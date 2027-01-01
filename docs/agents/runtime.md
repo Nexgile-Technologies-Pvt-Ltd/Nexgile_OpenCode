@@ -16,7 +16,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | Command | What it does |
 | --- | --- |
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
-| `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
+| `check` | Reads the settings and says everything that is wrong with them, and [what is hardly meant](#what-can-be-read-and-is-hardly-meant). Changes nothing |
 | `migrate` | Brings the tables up to date, with the login of the database's owner, and has PostgreSQL look at large ones of which it knows nothing, as after [a move to a newer version](install.md#a-newer-postgresql). `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
@@ -232,6 +232,17 @@ A person types an address on a page, a package names one, or another program sen
 - **Through a [proxy](models.md#proxy-and-certificates),** the proxy looks the name up. The Runtime refuses the names of the second and third row, and the numbers that it knows itself. A name that only the proxy knows goes through, so tell the proxy too where the Runtime may go.
 - **`network.only` and the hosts of `otherProxies`** are held against the name that was typed, not against its number.
 
+### What can be read, and is hardly meant
+
+A mistake in the file stops the start, and each one is told with its field and its line: also which name you may have meant, such as `timeZone` for `timezone`. Some things can be read and do not do what you want. The program starts with them, because each can be right. `check` names them below its answer, and the log at the start (`setting_hardly_meant`):
+
+- **A sign that came along when somebody copied:** a space or a line break at the end of a name, quotation marks inside the quotation marks, a sign that nobody sees. A group of the sign-in service called `finance-leads ` has nobody in it.
+- **A letter that cannot be read,** because the file was not saved as UTF-8: `Entwürfe` is shown as `Entw�rfe`. A file in UTF-16 is refused.
+- **A secret that is not what you gave:** its variable is not set, its file is not there, it has quotation marks around it, or it still says what stood in the example. One line break at its end, as `echo` makes it, is no part of a secret.
+- **A role that is nearly one of the Runtime,** such as `aprover`. A package can ask for roles of its own, so the program takes it, and nobody is an approver.
+
+No line says what a secret is.
+
 ### When the settings change while cases are open
 
 The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
@@ -248,6 +259,8 @@ For the last two, the program looks at its start at each release that is active 
 A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings: each one works with the connections of its own file, whatever the database says. A row of the database that says something else about a connection or the place of its secret stands in the log as `connection_is_not_as_set`, with the area, the name and when the row was changed. While you start several programs with changed settings one after the other, this is normal for a moment. At any other time somebody has written into the database: find out who.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+**A database that the program cannot reach** is no reason to end at once: it waits a minute for it, and the log says every second where it looks and what it finds there (`database_does_not_answer` with `host`, `port` and `says`): no machine of this name, nothing that listens at the port, or no answer at all, as from a firewall. A wrong login, an address that is none, and two addresses that lead to two databases end the start with the field and what to change.
 
 **A database that wants encryption** gets `?sslmode=verify-full` at the end of its address. The program then checks the certificate and the name in it. It knows the public authorities. Name another one in `NODE_EXTRA_CA_CERTS`, or for the database alone in its address: `?sslmode=verify-full&sslrootcert=/etc/nexgile-agents/database-ca.pem`. The weaker words `require`, `prefer` and `verify-ca` mean `verify-full` here too, because a certificate that nobody checks keeps nobody out.
 

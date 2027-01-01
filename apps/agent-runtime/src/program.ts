@@ -143,6 +143,7 @@ import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller, usedSince } from './sign-in/session.ts'
 import { settingsFilePart } from './settings-file-part.ts'
+import { whyAway } from './database-away.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
 import { createSharedTime } from './shared-time.ts'
 import { connectionEventSecrets, eventSecrets, eventsToTell, lookAtEventSecrets } from './event-secrets.ts'
@@ -315,6 +316,7 @@ export interface ProgramOptions {
 }
 
 export type PartsBase = Pick<Runtime, 'settings' | 'classes' | 'areaSettings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'releases' | 'network' | 'models' | 'workflows' | 'studio' | 'log' | 'clock'> & {
+  env: Environment
   areaSettingsPart: Part
   workbenches: StoredWorkbenches
   /** Null: this Runtime takes no rules from Studio. */
@@ -378,7 +380,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'classes' | 'areaSettings' | 
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.studioTrustPart, base.organizationRulesPart, base.areaSettingsPart, ...(base.studioRulesPart ? [base.studioRulesPart] : []), base.recovery, base.outsidePlaces, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.otherAgents, base.repairs, base.files, base.startKeeper, base.budgets, base.usage, base.reports, base.guard, base.classesPart, base.conversations, base.publicAgents, base.programs, base.alerts, base.runQuestions, base.runFiles, base.pageReading, base.readingTests, base.channels, base.recordKeeper, base.tries, base.connectionChecks, base.connectionProofs, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, base.quality, base.caseSets, base.knowledge, base.search, base.memoryServices, base.memoryHealth]), base.personRequests, countingPart(base), memoryPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.studioTrustPart, base.organizationRulesPart, base.areaSettingsPart, ...(base.studioRulesPart ? [base.studioRulesPart] : []), base.recovery, base.outsidePlaces, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.otherAgents, base.repairs, base.files, base.startKeeper, base.budgets, base.usage, base.reports, base.guard, base.classesPart, base.conversations, base.publicAgents, base.programs, base.alerts, base.runQuestions, base.runFiles, base.pageReading, base.readingTests, base.channels, base.recordKeeper, base.tries, base.connectionChecks, base.connectionProofs, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, base.quality, base.caseSets, base.knowledge, base.search, base.memoryServices, base.memoryHealth]), base.personRequests, countingPart(base), memoryPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log, env: base.env })])]
 }
 
 export interface Program {
@@ -438,6 +440,12 @@ async function assertOwnDatabase(ownerUrl: string): Promise<void> {
 /** What `putAreas` writes into an area in development. */
 const isDevelopment = (settings: unknown): boolean => (settings as { development?: unknown } | null)?.development === true
 
+/** The owner has brought its tables up to date a moment ago, so they are in the database of that address. */
+const isOther = (err: unknown, ownerUrl: string | null, url: string): boolean => {
+  const [owners, own] = [ownerUrl, url].map((text) => (text === null ? null : URL.parse(text)))
+  return err instanceof StoreError && err.code === 'older_database' && Boolean(owners && own) && (owners!.host !== own!.host || owners!.pathname !== own!.pathname)
+}
+
 async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, { signal, connectionsIn = 'settings', waitForConnectionMs }: Pick<ProgramOptions, 'signal' | 'connectionsIn' | 'waitForConnectionMs'>): Promise<Store> {
   const { url, ownerUrl, connections } = settings.database
   const end = clock.now().getTime() + waitMs
@@ -458,8 +466,10 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
         onInside: ({ outer, inner }) => log.warn(CALL_INSIDE, { outer, inner }),
       })
     } catch (err) {
-      if (!isDown(err) || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
-      log.warn('database_does_not_answer', { waits: true, code: err.code })
+      if (isOther(err, ownerUrl, url)) throw new SettingsError([{ field: 'database.url', message: 'leads to another database than "ownerUrl": that one has the tables of the Runtime, and this one has none' }])
+      const away = isDown(err) && err.code === 'unreachable' ? await whyAway(field === 'database.url' ? url : ownerUrl!) : null
+      if (!isDown(err) || clock.now().getTime() >= end) throw asSettingsProblem(away ? new StoreError('unreachable', `The database does not answer at ${away.host}:${away.port}. ${away.says}`, { cause: err }) : err, field)
+      log.warn('database_does_not_answer', { waits: true, code: err.code, ...away })
       await pause(clock, 1000, signal)
     }
   }
@@ -770,7 +780,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     })
     // looks for people and deletes what somebody has said, wherever the Runtime keeps something
     const personRequests = createPersonRequests({ settings, areaSettings, connectionsNow, store, clock, content, kept, bases: knowledge.bases, engine, log })
-    const parts = [...(options.parts ?? partsOf)({ settings, classes, classesPart, areaSettings, areaSettingsPart, workbenches, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, connectionChecks: connectionChecksPart, connectionProofs: connectionProofsPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, guard: guardPart, usage: usagePart, quality: qualityPart, caseSets: caseSetsPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, publicAgents: publicAgentsPart, alerts: alertsPart, reports: reportsPart, runQuestions: runQuestionsPart, runFiles: runFilesPart, pageReading: pageReadingPart, readingTests: readingTests.part, files: filesPart, search: search.part, memoryServices: memoryServices.part, outsidePlaces: outsidePlacesPart, memoryHealth: memoryHealth.part, personRequests: personRequests.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), namesGone, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(whole ? [whole.part] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, env, classes, classesPart, areaSettings, areaSettingsPart, workbenches, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, connectionChecks: connectionChecksPart, connectionProofs: connectionProofsPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, guard: guardPart, usage: usagePart, quality: qualityPart, caseSets: caseSetsPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, publicAgents: publicAgentsPart, alerts: alertsPart, reports: reportsPart, runQuestions: runQuestionsPart, runFiles: runFilesPart, pageReading: pageReadingPart, readingTests: readingTests.part, files: filesPart, search: search.part, memoryServices: memoryServices.part, outsidePlaces: outsidePlacesPart, memoryHealth: memoryHealth.part, personRequests: personRequests.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), namesGone, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(whole ? [whole.part] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
     const keptSecrets = new KeptSecrets({
       store, clock, keys: settings.encryptionKeys,
       async look(connection, value) {

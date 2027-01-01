@@ -248,7 +248,9 @@ describe('on the page', () => {
       [{ ...TEAMS, inChannels: 'yes' }, 'settings.inChannels', /true or false/],
       // a bot without an agent is for what people are asked there, and `alsoForGood` alone lets nobody answer anything
       [{ ...TEAMS, agents: [], approvals: 'none', alsoForGood: true }, 'settings.agents', /answer no approval and no question/],
-      ...['some', true, null, {}, { upTo: '500.00' }, { upTo: { value: '500.00' } }, { upTo: { value: 500, currency: 'EUR' } }].map((approvals): [object, string, RegExp] => [{ ...TEAMS, approvals }, 'settings.approvals', /"none", "all" or the most/]),
+      ...['some', true, null, {}].map((approvals): [object, string, RegExp] => [{ ...TEAMS, approvals }, 'settings.approvals', /"none", "all" or the most/]),
+      [{ ...TEAMS, approvals: { upTo: '500.00' } }, 'settings.approvals.upTo', /a group of settings/], [{ ...TEAMS, approvals: { upTo: { value: '500.00' } } }, 'settings.approvals.upTo.currency', /is missing/],
+      [{ ...TEAMS, approvals: { upTo: { value: 500, currency: 'EUR' } } }, 'settings.approvals.upTo.value', /a text/],
       ...['0', '0.00', '-1', '1,5', '', '1e3'].map((value): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value, currency: 'EUR' } } }, 'settings.approvals.upTo.value', /more than zero|"5000\.00"/]),
       [{ ...TEAMS, approvals: { upTo: { value: '5', currency: 'EUR', more: 1 } } }, 'settings.approvals.upTo.more', /not a setting/],
       ...['euro', 'eur', ''].map((currency): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value: '5', currency } } }, 'settings.approvals.upTo.currency', /EUR/]),

@@ -12,6 +12,8 @@ describe('a first connection that does not begin', () => {
       ['certificate has expired', 'Renew it'],
       ["Hostname/IP does not match certificate's altnames: IP: 10.0.0.2 is not in the cert's list: ", 'Write the name that the certificate has'],
       ['no pg_hba.conf entry for host "10.0.0.3", user "agents_owner", database "agents", no encryption', '?sslmode=verify-full'],
+      ['Unable to access caFile path', 'sslrootcert'],
+      ['channel binding required, but SSL not in use', 'sslmode=verify-full'],
       ['Server does not support SSL', 'cannot encrypt'],
       ['The server does not support SSL connections', 'cannot encrypt'],
     ] as const) {
@@ -20,6 +22,19 @@ describe('a first connection that does not begin', () => {
       expect([problem.code, problem.message]).toEqual(['wrong_encryption', expect.stringContaining(does)])
       expect(problem.message).not.toContain('10.0.0')
     }
+  })
+
+  test('says which part behind the "?" of the address the server does not take, and not what it was given', () => {
+    for (const [message, does] of [
+      ['unrecognized configuration parameter "sslmod"', 'has "sslmod" behind its "?", and the server knows no setting of this name'],
+      ['invalid value for parameter "statement_timeout": "hidden"', 'has "statement_timeout" behind its "?", with a value that the server cannot use'],
+    ] as const) {
+      const problem = openingError(Object.assign(new Error(message), { code: '42704' }), 'open') as StoreError
+      expect([problem.code, problem.message]).toEqual(['wrong_login', expect.stringContaining(does)])
+      expect(problem.message).not.toContain('hidden')
+    }
+    // a piece of a password that was taken for a parameter
+    expect((openingError(Object.assign(new Error('unrecognized configuration parameter "hidden@db.example.com/agents"'), { code: '42704' }), 'open') as StoreError).message).not.toContain('hidden')
   })
 
   test('leaves everything else to the other rules', () => {

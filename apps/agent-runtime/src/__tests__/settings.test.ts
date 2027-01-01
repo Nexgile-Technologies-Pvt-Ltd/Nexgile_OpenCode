@@ -47,6 +47,31 @@ describe('settings without a mistake', () => {
     expect(read(SOUND, { ...ENV, DB_URL: 'postgres://program:a%3Fsslmode=require@db.example.com/agents' }).database.url).toBe('postgres://program:a%3Fsslmode=require@db.example.com/agents')
   })
 
+  test('an address of the database that is none says what to change, and nothing of itself', () => {
+    const says = (DB_URL: string) => {
+      try {
+        return read(SOUND, { ...ENV, DB_URL }) && null
+      } catch (err) {
+        return (err as Error).message
+      }
+    }
+    for (const [address, words] of [
+      ['jdbc:postgresql://db.example.com/agents', 'is not an address that begins with postgres://'],
+      ['db.example.com:5432/agents', 'is not an address that begins with postgres://'],
+      ['postgres://program:hidden#word@db.example.com/agents', 'in the password as "%23", "%2F" or "%3F"'],
+      ['postgres://program:hidden/word@db.example.com/agents', 'in the password as "%23", "%2F" or "%3F"'],
+      ['postgres://program:hidden%word@db.example.com/agents', 'as "%25"'],
+      ['postgres://program:hidden-word@one.example.com:5432,two.example.com:5432/agents', 'names more than one machine'],
+      ['postgres://program:hidden-word@one.example.com,two.example.com/agents', 'names more than one machine'],
+      ['postgres://program:hidden-word@db.example.com/agents?sslmode=hidden', 'Write sslmode=verify-full'],
+    ] as const) {
+      expect([address, says(address)]).toEqual([address, expect.stringContaining(words)])
+      expect(says(address)).toContain('database.url (line 5)')
+      expect(says(address)).not.toMatch(/hidden|example/)
+    }
+    for (const sound of ['postgres://program:hidden,word@db.example.com/agents', 'postgresql://program:hidden%2Cword%25@[::1]:5432/agents?sslmode=disable', 'postgres:///agents']) expect(says(sound)).toBeNull()
+  })
+
   test("the owner's login of the database: the file first, then the variable, read as any other address", () => {
     const without = SOUND.replace(/ {2}ownerUrl.*\n/, '')
     const env = (NEXGILE_AGENTS_DATABASE_OWNER_URL: string) => ({ ...ENV, NEXGILE_AGENTS_DATABASE_OWNER_URL })
@@ -386,7 +411,7 @@ describe('what happens with personal data in texts', () => {
     const wrong = "{ scheme: pspf, rules: [{ from: protected, models: { labels: { region: au } }, system: [] }] }"
     for (const [text, path] of [[wrong, 'classes'], [`[${wrong}]`, 'classes.0']] as const) {
       expect(problems(content(`{ classes: ${text} }`))).toMatchObject([
-        { field: `areas.finance.content.${path}.rules.0.models.labels` }, { field: `areas.finance.content.${path}.rules.0.system`, message: 'is not a setting' },
+        { field: `areas.finance.content.${path}.rules.0.models.labels` }, { field: `areas.finance.content.${path}.rules.0.system`, message: 'is not a setting. Do you mean "systems"?' },
       ])
     }
     expect(problems(content('{ classes: { scheme: pspf } }'))).toMatchObject([{ field: 'areas.finance.content.classes.rules', message: 'is missing' }])
@@ -396,8 +421,8 @@ describe('what happens with personal data in texts', () => {
   test.each([
     ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
     ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],
-    ['a rule that does not exist', '{ places: { to_model: { email: hidden-word } } }', 'places.to_model.email', 'Invalid option'],
-    ['a mark that refuses', '{ marks: { coded_part: refuse } }', 'marks.coded_part', 'Invalid option'],
+    ['a rule that does not exist', '{ places: { to_model: { email: hidden-word } } }', 'places.to_model.email', 'has to be one of '],
+    ['a mark that refuses', '{ marks: { coded_part: refuse } }', 'marks.coded_part', 'has to be one of '],
     ['a rule without words and without a pattern', '{ own: [{ name: hidden-word }] }', 'own.0', 'needs "words" or "pattern"'],
     ['a pattern that is none', "{ own: [{ name: a, pattern: 'hidden-word[' }] }", 'own.0.pattern', 'is not closed'],
     ['a pattern that fits everything', "{ own: [{ name: a, pattern: '.*' }] }", 'own.0.pattern', 'fits in every text'],
@@ -414,7 +439,7 @@ describe('what happens with personal data in texts', () => {
     ['a role that is none', '{ harm: { tell: [Hidden-Word] } }', 'harm.tell.0', 'is not a role'],
     ['a text that helps nobody', '{ harm: { says: { self_harm: hidden-word } } }', 'harm.says.self_harm.any', 'fewer than 20 characters'],
     ['a text in no language', "{ harm: { says: { refused: { german: 'Bitte rufen Sie uns gleich an.' } } } }", 'harm.says.refused.german', 'is not a language'],
-    ['nothing or something while the model is away', '{ harm: { away: hidden-word } }', 'harm.away', 'Invalid option'],
+    ['nothing or something while the model is away', '{ harm: { away: hidden-word } }', 'harm.away', 'has to be one of '],
   ])('%s is a mistake, so that nobody believes in a rule that does not hold', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toMatchObject([{ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) }])
     expect(JSON.stringify(problems(content(yaml)))).not.toContain('hidden-word')
@@ -422,7 +447,7 @@ describe('what happens with personal data in texts', () => {
 
   test.each([
     ['a topic without a sentence', '{ topics: [{ name: a, about: law }] }', 'topics.0.about', 'needs a sentence'],
-    ['a topic that hides', '{ topics: [{ name: a, about: All about the law., then: hide }] }', 'topics.0.then', 'Invalid option'],
+    ['a topic that hides', '{ topics: [{ name: a, about: All about the law., then: hide }] }', 'topics.0.then', 'has to be one of '],
   ])('%s is a mistake', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toContainEqual({ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) })
   })
@@ -461,7 +486,7 @@ describe('the servers of the company that check', () => {
     ['a server that is not there', `{ a: { ${OPA} } }`, '{ b: }', 'areas.finance.checks.b', 'is no server of "checks"'],
     ['places for an OPA server', `{ a: { ${OPA} } }`, '{ a: { places: [input] } }', 'areas.finance.checks.a.places', 'an OPA server is asked about every read and every action'],
     ['no place', `{ a: { ${HTTP} } }`, '{ a: { places: [] } }', 'areas.finance.checks.a.places', 'names no place'],
-    ['another word for away', `{ a: { ${HTTP} } }`, '{ a: { away: hidden-word } }', 'areas.finance.checks.a.away', 'Invalid option'],
+    ['another word for away', `{ a: { ${HTTP} } }`, '{ a: { away: hidden-word } }', 'areas.finance.checks.a.away', 'has to be one of '],
   ])('refuses %s', (_, checks, area, field, says) => {
     expect(problems(withChecks(checks, area), SECRET)).toMatchObject([{ field, message: expect.stringContaining(says) }])
   })
@@ -511,7 +536,7 @@ describe('the services of clouds that check', () => {
     ['a language that is none', `{ a: { ${PERSONAL}, access: machine, language: German } }`, '', 'checks.a.language', 'is not a language'],
     ['more than sure', `{ a: { ${PERSONAL}, access: machine, sure: 80 } }`, '', 'checks.a.sure', '1'],
     ['no access', `{ a: { ${AZURE} } }`, '', 'checks.a.access', 'use machine'],
-    ['a key in the file', `{ a: { ${AZURE}, access: { key: hidden-word } } }`, '', 'checks.a.access', 'A key itself never stands in this file'],
+    ['a key in the file', `{ a: { ${AZURE}, access: { key: hidden-word } } }`, '', 'checks.a.access.key', 'does not stand in this file'],
     ['an address without encryption', `{ a: { ${AZURE.replace('https:', 'http:')}, access: machine } }`, '', 'checks.a.url', 'has to begin with https://'],
     ['no address at Azure', '{ a: { kind: azure-content-safety, access: machine } }', '', 'checks.a.url', 'is missing'],
     ['a region that is none', `{ a: { ${AMAZON.replace('eu-central-1', 'Frankfurt')}, access: machine } }`, '', 'checks.a.region', 'is not the name of an AWS region'],
@@ -523,7 +548,7 @@ describe('the services of clouds that check', () => {
     ['a key service that is not there', `{ a: { ${AZURE}, access: { key: { vault: "kv/safety#key" } } } }`, '', 'checks.a.access.key.vault', 'needs "secrets.vault"'],
     ['no place', `{ a: { ${AZURE}, access: machine } }`, '{ a: { away: ask } }', 'areas.finance.checks.a.places', 'say which texts go to this service'],
     ['nothing said at all', `{ a: { ${AZURE}, access: machine } }`, '{ a: }', 'areas.finance.checks.a.places', 'say which texts go to this service'],
-    ['another word for what is found', `{ a: { ${AZURE}, access: machine } }`, '{ a: { places: [input], found: hidden-word } }', 'areas.finance.checks.a.found', 'Invalid option'],
+    ['another word for what is found', `{ a: { ${AZURE}, access: machine } }`, '{ a: { places: [input], found: hidden-word } }', 'areas.finance.checks.a.found', 'has to be one of '],
     ['what is found, for a server of the company', '{ a: { kind: opa, url: https://opa.example.com, path: x } }', '{ a: { found: note } }', 'areas.finance.checks.a.found', 'goes with the service of a cloud alone'],
   ])('refuses %s', (_, checks, area, field, says) => {
     expect(problems(withChecks(checks, area))).toMatchObject([{ field, message: expect.stringContaining(says) }])
@@ -658,7 +683,7 @@ models:
     expect(wrong('connection: claude, ', '')).toMatchObject([{ field: 'models.areas.finance.main.connection', message: 'is missing' }])
     expect(wrong('connection: claude', 'connection: gpt')).toMatchObject([{ field: 'models.areas.finance.main.connection', line: 40, message: 'there is no connection "gpt"' }])
     expect(wrong('model: made-up', 'model: made-up, prices: { input: 3, output: "15" }')).toMatchObject([{ field: 'models.areas.finance.main.prices.input', message: 'write a price as text, such as "2.50"' }])
-    expect(wrong('model: made-up', 'model: made-up, modell: x')).toMatchObject([{ field: 'models.areas.finance.main.modell', message: 'is not a setting' }])
+    expect(wrong('model: made-up', 'model: made-up, modell: x')).toMatchObject([{ field: 'models.areas.finance.main.modell', message: 'is not a setting. Do you mean "model"?' }])
     expect(wrong('    finance:', '    marketing:')).toMatchObject([{ field: 'models.areas.marketing', line: 39, message: 'is no area of "areas"' }])
     expect(wrong('http://proxy', 'http://name:hidden-word@proxy')).toMatchObject([{ field: 'network.proxy', message: expect.stringContaining('"proxyLogin"') }])
     expect(wrong('[.internal.example.com]', "['a b']")).toMatchObject([{ field: 'network.noProxy.0', message: 'use the name of a host, or .example.com for all below it' }])
@@ -779,7 +804,7 @@ describe('the business systems of an area', () => {
   const testIs = (value: string): [string, string] => ['        secret: { env: LEDGER_KEY }\n', `        secret: { env: LEDGER_KEY }\n        test: ${value}\n`]
   test.each<[string, string, string, string, string]>([
     ['tests with a word that is no answer', ...testIs('false'), `${field}.ledger.test`, 'is true for a system that is there for tests, or { worlds, system } for one that is made for each test'],
-    ['a place for tests without the name of the system', ...testIs('{ worlds: "http://127.0.0.1:4151/_dev/worlds" }'), `${field}.ledger.test`, 'is true for a system'],
+    ['a place for tests without the name of the system', ...testIs('{ worlds: "http://127.0.0.1:4151/_dev/worlds" }'), `${field}.ledger.test.system`, 'is missing'],
     ['a place for tests with a login in it', ...testIs('{ worlds: "http://clerk:hidden-word@127.0.0.1:4151/_dev/worlds", system: ledgerly }'), `${field}.ledger.test.worlds`, 'no login in it'],
     ['a database that is made for each test', '        secret: { file: ./stock-password }\n', '        secret: { file: ./stock-password }\n        test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: stockly }\n', `${field}.stock.test`, 'has to be true'],
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
@@ -924,7 +949,7 @@ describe('the action workers of an area', () => {
   const field = 'areas.finance.connections'
   test.each<[string, string, string, string, string]>([
     ['tests with a word that is no answer', 'test: true', 'test: false', `${field}.prices.test`, 'is true for'],
-    ['a place for tests without the name of the system', 'test: true', 'test: { worlds: "http://127.0.0.1:4151/_dev/worlds" }', `${field}.prices.test`, 'is true for'],
+    ['a place for tests without the name of the system', 'test: true', 'test: { worlds: "http://127.0.0.1:4151/_dev/worlds" }', `${field}.prices.test.system`, 'is missing'],
     ['a secret that is not there', '          bank: { file: ./bank }\n', '', `${field}.prices.settings.functions.book.secrets.0`, 'names "bank", which is missing in "secrets"'],
     ['a secret that no function gets', '[bank, table]', '[table]', `${field}.prices.secrets.bank`, 'goes to nobody'],
     ['the secret itself', '{ env: TAX_TABLE }', 'hidden-word', `${field}.prices.secrets.table`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
@@ -1011,7 +1036,7 @@ describe('the key services of the company', () => {
 
   test('a mistake names the field, and no value', () => {
     expect(problems(services('  vault: { address: https://vault.example.com, access: { token: hidden-word } }\n  gcp: {}', '{ vault: secret/../hidden-word#key }')).map(({ field, message }) => `${field} ${message}`)).toEqual([
-      'secrets.vault.access use { token: … }, { roleId: …, secretId: … } or { kubernetesRole: … }',
+      'secrets.vault.access.token say where the key lies: { env: NAME } or { file: /path }. Never write a key into the settings',
       'secrets.gcp is not a setting',
       'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together',
     ])
