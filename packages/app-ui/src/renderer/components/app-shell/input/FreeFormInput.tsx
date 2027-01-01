@@ -1,6 +1,7 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { ownUseOfHost, useDictationHost, useMapSearch, useRoleAllows } from '@/host'
 import type { HostDictation } from '@/dictation/source'
@@ -2057,12 +2058,13 @@ export function FreeFormInput({
 
   // EVR-6: the form of a hint, below what was written; the caret goes to its first line
   const handleHintInsert = (text: string, caret: number) => {
-    setInput(text)
-    syncToParent(text)
-    setTimeout(() => {
-      richInputRef.current?.focus()
-      richInputRef.current?.setSelectionRange(caret, caret)
-    }, 0)
+    // At once and not with a timer: the button is gone by then, and on a slow computer what is typed next comes before the timer and is lost
+    flushSync(() => {
+      setInput(text)
+      syncToParent(text)
+    })
+    richInputRef.current?.focus()
+    richInputRef.current?.setSelectionRange(caret, caret)
   }
   /** Opens the choice of the folder, which the chip in the row below keeps. */
   const folderToChoose = React.useMemo(() => ({
