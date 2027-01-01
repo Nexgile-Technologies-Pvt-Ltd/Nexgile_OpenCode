@@ -37,7 +37,9 @@ Somebody who wants a number types a question and gets an answer with what it res
 4. **Count** takes two statements. Both go to the database at the same moment. When they do not give the same, there is no number: the model is told and tries again, and at the
    end the person reads that two ways of counting did not agree.
 5. The card is made from the rows. What the model says beside the number (the unit, the time, how the second way counts) is shown only when it has no number, name or address that
-   the question, the statement or the source did not bring (`company-map/ask/words.ts`). A statement that holds its own answer, such as `select 318 from orders`, is refused.
+   the question, the statement or the source did not bring, and no claim such as "approved" (`company-map/ask/words.ts`). The same holds for the words of a page that somebody else
+   keeps. A statement that holds its own answer, such as `select 318 from orders` or `count(*) * 0 + 318`, is refused. What was tried against all this stands in the
+   [list of tries](../security/company-map-tries.md#questions-without-a-workspace).
 
 It takes at most seven questions to the model and two and a half minutes. All limits are in [limits](limits.md).
 

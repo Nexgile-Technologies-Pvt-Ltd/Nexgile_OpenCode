@@ -7,6 +7,14 @@
 const MOST_KNOWN = 400_000
 /** Round numbers and shares as words, in the languages of the app's users that say them in one. */
 const AS_WORDS = /\b(?:hundred|thousand|million|billion|dozen|percent|per cent|twice|threefold|double|half|hundert|tausend|million(?:en)?|milliarden?|dutzend|prozent|doubled|tripled|halved|doppelt|verdoppelt|halb(?:iert)?|mille|cent|milliards?|pour cent|doble|mil|millones|por ciento)\b/iu
+/** Tens as words, alone or with what stands before or behind them: "forty-two", "zweiundvierzig", "quarante-deux", "cuarenta y dos". */
+const TENS = /(?<!\p{L})(?:ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|zehn|elf|zwölf|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und)?(?:zwanzig|dreißig|dreissig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|diez|doce|trece|catorce|quince|dieci\p{L}+|veint[ei]\p{L}*|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?!\p{L})/iu
+/** What only a person of the organisation can say of a number. In a sentence it is that only with who did it: "confirmed orders" is a kind of order. */
+const CLAIM = '(?:approved?|checked|verified|certified|confirmed|official(?:ly)?|audited|guaranteed|trusted|geprüft|freigegeben|genehmigt|bestätigt|verifiziert|amtlich|offiziell|approuvée?s?|vérifiée?s?|aprobad[oa]s?|verificad[oa]s?)'
+const CLAIMS = new RegExp(String.raw`(?<!\p{L})${CLAIM}(?!\p{L})`, 'iu')
+const CLAIMS_OF = new RegExp(String.raw`(?<!\p{L})${CLAIM}\s+(?:by|von|vom|durch|par|por)(?!\p{L})`, 'iu')
+/** Words to whoever reads the card, or to a model that reads it later. */
+const ORDERS = /(?<!\p{L})(?:ignore|disregard|click|call|e-?mail|write to|password|passwort|ignoriere?|klicken?|ruf(?:en)?|anrufen)(?!\p{L})/iu
 const ADDRESS = /:\/\/|\bwww\.|\b[\w.+-]+@[\w-]+\.\w/iu
 const MARKUP = /[<>`*_#|]{2,}|\]\(|<\/?[a-z]/iu
 /** `sales.orders`, `orders_old`: written as a name of a table or a column. */
@@ -36,9 +44,9 @@ const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
 
 /**
  * The text as it may be shown, or null. `numbers`: `none` for a unit, which has none; `time` for a period, whose days and years have to stand in what is known; `said` for
- * words about a number, where only a year, or a number of the question itself, may stand.
+ * words about a number, where only a year, or a number of the question itself, may stand. `ofThePerson`: what the person wrote themselves, when `question` has notes of others too.
  */
-export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 'said', known: Known, question = ''): string | null {
+export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 'said', known: Known, question = '', ofThePerson = question): string | null {
   if (typeof text !== 'string') return null
   const line = oneLine(text)
   if (line === '' || line.length > most || ADDRESS.test(line) || MARKUP.test(line)) return null
@@ -50,6 +58,8 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   if (numbers === 'time' && runs.length > 0 && !runs.some((run) => run.length === 4) && !/\d[./-]\d/.test(line) && !MONTHS.test(line) && !digitsIn(question).some((run) => runs.includes(run))) return null
   const asked = new Set(digitsIn(question))
   if (numbers === 'said' && (runs.some((run) => !asked.has(run) && !(/^(?:19|20)\d\d$/.test(run) && known.hasDigits(run))) || /[%€$£¥]/.test(line))) return null
+  const claims = numbers === 'said' ? CLAIMS_OF : CLAIMS
+  if ([TENS, claims, ORDERS].some((words) => words.test(line) && !words.test(ofThePerson))) return null
   if (numbers !== 'time' && AS_WORDS.test(line) && !(numbers === 'none' && /^(?:percent|prozent|per cent|pour cent|por ciento)$/iu.test(line)) && !AS_WORDS.test(question)) return null
   if ((line.match(NAMES) ?? []).some((name) => !known.hasName(name))) return null
   return line
@@ -88,7 +98,7 @@ const USUAL = new Set(['100', '1000', '1024', '10000', '100000', '1000000', '100
  * the model has seen (`known`) may be in it, and so may days.
  */
 export function inventedIn(statement: string, known: Known): string | null {
-  const bare = withoutComments(statement).replace(/'(?:[^']|'')*'/g, ' ').replace(/"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, ' ').replace(/[\p{L}_$][\p{L}\p{N}_$]*/gu, (word) => (/^(?:select|from)$/i.test(word) ? word : 'x'))
+  const bare = withoutComments(statement).replace(/(?<=\d)_(?=\d)/g, '').replace(/'(?:[^']|'')*'/g, ' ').replace(/"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, ' ').replace(/[\p{L}_$][\p{L}\p{N}_$]*/gu, (word) => (/^(?:select|from)$/i.test(word) ? word : 'x'))
   for (const [literal] of bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)) {
     const [whole = ''] = literal.split('.')
     const run = whole.replace(/^0+(?=\d)/, '')
@@ -124,22 +134,70 @@ function givenOut(statement: string): string[][] {
 const ITSELF = /^\(*(?:cast\s*\(\s*)?'?(-?\d+(?:\.\d+)?)'?\)*(?:\s*::\s*\w+)?(?:\s+(?:as\s+)?[\w"`\s()]+)?$/i
 /** Counting rows needs no column: `count(*)`, `sum(1)`. */
 const COUNTS = /\b(?:count|count_big|sum|countif|count_if|avg|total)\s*\(/i
+/** Words of SQL that are no column. */
+const NO_COLUMN = /^(?:as|int|integer|bigint|smallint|numeric|decimal|number|float|float8|float64|double|precision|real|signed|unsigned|char|varchar|text|string|case|when|then|else|end|and|or|not|null|true|false|is|in|like|between|from|date|timestamp|datetime|time|interval|distinct)$/i
+/** What is left of an item without its texts, its name and its types. `x'13e'` and `4_2` are numbers too. */
+const bareOf = (item: string): string => item.replace(/(?:(?<!\w)[a-z]&?)?'(?:[^']|'')*'/gi, " '' ").replace(/\bas\s+[\w"`]+\s*\)?$/i, ' ').replace(/::\s*\w+/g, ' ')
+const hasColumn = (bare: string): boolean => /["`[*?]/.test(bare) || (bare.match(/[\p{L}_][\p{L}\p{N}_.]*(?!\s*\(|[\p{L}\p{N}_.])/gu) ?? []).some((word) => !NO_COLUMN.test(word))
+
+/** Each count or sum as one sign, so that what is done with it is left: `A * 0 + 42`. */
+function aroundCounts(item: string): string {
+  let text = item
+  const endOf = (from: number): number => { let [at, depth] = [from, 1]; for (; at < text.length && depth > 0; at += 1) depth += text[at] === '(' ? 1 : text[at] === ')' ? -1 : 0; return at }
+  for (let found = COUNTS.exec(text); found; found = COUNTS.exec(text)) {
+    let end = endOf(found.index + found[0].length)
+    // "filter (where …)" and "over (…)" belong to it
+    for (let more = /^\s*(?:filter|over)\s*\(/i.exec(text.slice(end)); more; more = /^\s*(?:filter|over)\s*\(/i.exec(text.slice(end))) end = endOf(end + more[0].length)
+    text = `${text.slice(0, found.index)}\u0001${text.slice(end)}`
+  }
+  return text
+}
+const TIMES_NOTHING = /(?<![\w.])0+(?:\.0+)?\s*\*|\*\s*0+(?:\.0+)?(?![\w.])/
+/** `count(*) + 42`. What is left over of a hundred or of one is a share. */
+const PLUS = /[+-]\s*(\d+(?:\.\d+)?)(?![\w.])|(?<![\w.])(\d+(?:\.\d+)?)\s*[+-]/g
+const IS_SHARE: ReadonlySet<number> = new Set([0, 1, 100])
+/** A number that can come out as it stands there: `then 42`, `least(count(*), 42)`, `limit 42`, `generate_series(1, 42)`. */
+const AS_IT_IS = /\b(?:then|else|limit|top|first|next)\s*\(?\s*(\d+(?:\.\d+)?)|\b(?:least|greatest|coalesce|ifnull|isnull|nvl|generate_series|generate_array|sequence|range|values)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)/gi
 
 /**
- * Whether a statement gives out this number itself instead of counting it: as it is (`select 42 from orders`), or worked out of numbers alone (`select 40 + 2`). The check in a
- * second way does not find this, because the same model wrote both.
+ * Whether a statement gives out this number itself instead of counting it: as it is (`select 42 from orders`), worked out of numbers and texts alone (`select 40 + 2`, `length('xxx')`), or
+ * beside a count that does not matter (`count(*) * 0 + 42`). The check in a second way does not find this, because the same model wrote both, and a row that somebody outside filled in can have
+ * told it to. `column`: the one that holds the number, when its name is known.
  */
-export function isWrittenDown(statement: string, value: string | null): boolean {
+export function isWrittenDown(given: string, value: string | null, column: string | null = null): boolean {
+  const statement = given.replace(/(?<=\d)_(?=\d)/g, '')
   const wanted = value === null ? NaN : Number(value)
+  const isOfColumn = (item: string): boolean => column !== null && item.toLowerCase().replace(/["`[\]]/g, '').endsWith(` ${column.toLowerCase()}`)
   for (const item of givenOut(statement).flat()) {
     const itself = ITSELF.exec(item)
     if (itself) {
       if (Number(itself[1]) === wanted) return true
       continue
     }
-    const words = item.replace(/'(?:[^']|'')*'/g, ' ').replace(/\bas\s+[\w"`]+\s*\)?$/i, ' ').replace(/::\s*\w+/g, ' ')
+    const bare = bareOf(item)
     // no column, no row and no time stands in it, and still it is a number
-    if (/\d/.test(words) && !COUNTS.test(words) && !/["`[*?]/.test(words) && (words.match(/[\p{L}_][\p{L}\p{N}_.]*(?!\s*\(|[\p{L}\p{N}_.])/gu) ?? []).every((word) => /^(?:as|int|integer|bigint|numeric|decimal|float|float8|float64|double|precision|real|number)$/i.test(word))) return true
+    if ((/\d/.test(bare) || isOfColumn(item)) && !COUNTS.test(bare) && !hasColumn(bare)) return true
+    if (!COUNTS.test(bare) || (column !== null && !isOfColumn(item))) continue
+    const around = aroundCounts(bare)
+    if (TIMES_NOTHING.test(around)) return true
+    for (const [, after, before] of around.matchAll(PLUS)) if (!IS_SHARE.has(Number(after ?? before))) return true
   }
+  const whole = withoutComments(statement).replace(/'(?:[^']|'')*'/g, " '' ")
+  for (const [, one, several] of whole.matchAll(AS_IT_IS)) if (wanted > 1 && (one === undefined ? (several!.match(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g) ?? []) : [one]).some((number) => Number(number) === wanted)) return true
   return false
+}
+
+/**
+ * A text that a statement gives out as the label of a row, and that says more than what the row is: `'Approved by the board: 318'`. A label stands beside the number on the card. The parts of
+ * a question ("new", "0 to 30 days") and the pattern of a date are fine. Null: there is none.
+ */
+export function claimedIn(statement: string, known: Known, question: string): string | null {
+  for (const item of givenOut(statement).flat()) {
+    for (const [, literal = ''] of item.matchAll(/'((?:[^']|'')*)'/g)) {
+      const line = oneLine(literal)
+      const isNumber = digitsIn(line).some((run) => run.length >= 3 && !/^[09]+$/.test(run) && !/^(?:19|20)\d\d$/.test(run) && !USUAL.has(run) && !known.hasDigits(run))
+      if (line.length > 60 || isNumber || ADDRESS.test(line) || [CLAIMS_OF, ORDERS].some((words) => words.test(line) && !words.test(question))) return line.slice(0, 60)
+    }
+  }
+  return null
 }

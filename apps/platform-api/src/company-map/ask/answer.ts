@@ -30,7 +30,7 @@ import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor } from './sources.ts'
 import * as asked from './store.ts'
-import { daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 7
@@ -145,7 +145,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let row = await inOrg('before', (tx) => asked.askedById(tx, id))
     let putBack = async (text: string): Promise<string> => text
     let hasSigns = false
-    if (!row && q.question === undefined) return fail({ error: 'gone' })
+    // one of somebody else is not there, also when it came between the look of the route and this one, or when another program than the route asks
+    if (row ? row.personId !== userId : q.question === undefined) return fail({ error: 'gone' })
     if (!row) {
       const earlier = q.follows === null ? [] : await inOrg('earlier', (tx) => asked.chainOf(tx, userId, q.follows!))
       // CTL-13: before anything is kept, asked or paid
@@ -159,6 +160,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now() }))
       row = (await inOrg('begun', (tx) => asked.askedById(tx, id)))!
       if (!row) throw new Lost()
+      if (row.personId !== userId) return fail({ error: 'gone' })
       isHeld = isMine || row.heldBy === by
     }
     if (!isHeld) {
@@ -227,7 +229,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     if (own) return own
     const page = row.follows === null ? await inOrg('page', (tx) => asked.pageFor(tx, asker, row.question)) : null
     const kept = page && usable({ ...page, notes: null, at: null })
-    if (kept) return kept
+    // whoever keeps a page decides how it is counted, and not what stands beside the number of somebody else
+    if (kept) return { ...kept, plan: { ...kept.plan, look: ownWords(kept.plan, row.question) } }
     const [same] = await inOrg('same', (tx) => asked.samePlans(tx, userId, row.questionKey))
     return same ? usable({ connectionId: same.connectionId, plan: same.plan, notes: same.planNotes, at: same.createdAt }) : null
   }
@@ -366,9 +369,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       }
       if (tool === 'ask_back') {
         const may = [chain, ...noteTexts].join('\n')
-        const options = [...new Set((Array.isArray(args.options) ? args.options : []).flatMap((one) => shown(one, 200, 'said', known, may) ?? []))].slice(0, MAP_ASK_LIMITS.options)
+        const options = [...new Set((Array.isArray(args.options) ? args.options : []).flatMap((one) => shown(one, 200, 'said', known, may, chain) ?? []))].slice(0, MAP_ASK_LIMITS.options)
         if (options.length < 2) return { tell: 'Give two to four options in options, each a few words, without numbers, tables or addresses that the person did not name.' }
-        return { ending: { result: 'which', which: { question: shown(args.question, 400, 'said', known, may), options } } }
+        return { ending: { result: 'which', which: { question: shown(args.question, 400, 'said', known, may, chain), options } } }
       }
       return countOf(args)
     }
@@ -383,6 +386,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       for (const statement of [sql, check ?? '']) {
         const invented = inventedIn(statement, given)
         if (invented !== null) return { tell: `The number ${invented} in your statement comes from nowhere: it stands in no question, no note and no row that you have seen. Let the source count it.` }
+        const claimed = claimedIn(statement, given, chain)
+        if (claimed !== null) return { tell: `Your statement gives out the text "${claimed}". A label only says what its row is: no claim, no address, no order and no number of your own.` }
       }
       const [statement, checkStatement] = [await desk.putBackOf(sql), check === null ? null : await desk.putBackOf(check)]
       const time = new Known().add(chain, daysIn(statement))
@@ -415,10 +420,19 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   }
 }
 
+/** The look of a page that somebody else keeps, with those of its words that could stand on a card of a model too. */
+function ownWords({ look, statement, checkStatement }: asked.Plan, question: string): DataAnswerLook {
+  const known = new Known().add(question, statement, checkStatement)
+  return {
+    ...look, question: question.replace(/\s+/g, ' ').slice(0, 300), why: null, unit: shown(look.unit, 40, 'none', known, question), period: shown(look.period, 120, 'time', known, question),
+    checkedHow: shown(look.checkedHow, 300, 'said', known, question), because: look.because === null ? null : (shown(look.because, 300, 'said', known, question) ?? ''),
+  }
+}
+
 /** A card whose number was written into the statement, or that no table stands behind. */
 function problemOf(card: DataAnswerCard, statement: string): string | null {
   if (card.tables.length === 0) return 'Your statement reads no table, so it counts nothing.'
-  if (isWrittenDown(statement, card.value)) return 'The number stands in your statement itself, so nothing was counted. Let the source count it.'
+  if (isWrittenDown(statement, card.value, card.look?.valueColumn ?? null)) return 'The number stands in your statement itself, so nothing was counted. Let the source count it.'
   return null
 }
 

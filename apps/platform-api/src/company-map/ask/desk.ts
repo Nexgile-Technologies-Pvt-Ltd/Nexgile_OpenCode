@@ -208,6 +208,7 @@ export class Desk {
 
   async look(name: string, args: Record<string, unknown>): Promise<LookedUp> {
     const { db, orgId } = this.o
+    if (!LOOKS.some((tool) => tool.name === name)) return { text: `There is no tool "${oneLine(name).slice(0, 60)}".`, isError: true }
     const source = this.sourceNamed(asked(args, 'source'))
     if (!source) return { text: `There is no such source. There are: ${this.o.sources.map(({ row }) => `"${oneLine(row.name)}"`).join(', ')}.`, isError: true }
     const said = async (answer: string, isError = false): Promise<LookedUp> => {
@@ -225,14 +226,11 @@ export class Desk {
       for (const table of found) this.saw(table)
       return said(found.length === 0 ? `None of these tables is there, or none may be seen: ${names.join(', ')}. Look with find_tables.` : columnsText(source.database, found.map(columnsOf), { table: names.join(', ') }, undefined, true), found.length === 0)
     }
-    if (name === 'look_at_rows') {
-      const statement = await this.o.putBack(asked(args, 'sql'))
-      if (statement === '' || statement.length > DATA_LIMITS.statementChars) return { text: 'Give one statement in sql.', isError: true }
-      const { question, answer } = await this.o.ask(source, asked(args, 'title') || 'A look at some rows', statement)
-      const { id, state, message, statedBytes, readBytes, usd, ms, at, tables, reason } = question
-      // what stands in the rows may be a name in the next statement, and never a number on the card
-      return said(answerText(source.row.name, { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), tables, notes: [], rows: answer && { ...answer, rows: answer.rows.slice(0, ROWS_SHOWN), isCut: answer.isCut || answer.rows.length > ROWS_SHOWN } }, null), state !== 'ok')
-    }
-    return { text: `There is no tool "${name.slice(0, 60)}".`, isError: true }
+    const statement = await this.o.putBack(asked(args, 'sql'))
+    if (statement === '' || statement.length > DATA_LIMITS.statementChars) return { text: 'Give one statement in sql.', isError: true }
+    const { question, answer } = await this.o.ask(source, asked(args, 'title') || 'A look at some rows', statement)
+    const { id, state, message, statedBytes, readBytes, usd, ms, at, tables, reason } = question
+    // what stands in the rows may be a name in the next statement, and never a number on the card
+    return said(answerText(source.row.name, { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), tables, notes: [], rows: answer && { ...answer, rows: answer.rows.slice(0, ROWS_SHOWN), isCut: answer.isCut || answer.rows.length > ROWS_SHOWN } }, null), state !== 'ok')
   }
 }

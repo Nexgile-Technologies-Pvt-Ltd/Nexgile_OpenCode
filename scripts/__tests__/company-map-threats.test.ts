@@ -52,11 +52,10 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
     if (builders.length === 0) say('names nobody who builds it')
     for (const [, task, issue] of builders) if (issueOf(task!) !== Number(issue)) say(`says that ${task} is #${issue}`)
     const proof = parts.Test ?? ''
-    const waits = proof.match(/^waits for #(\d+)$/)?.[1]
-    if (waits !== undefined) {
-      if (!builders.some(([, , issue]) => issue === waits)) say(`waits for #${waits}, which does not build it`)
-      continue
-    }
+    // a part that is there has its tests, and the others still wait
+    const waits = proof.match(/(?:^|; the rest )waits for #(\d+)$/)?.[1]
+    if (waits !== undefined && !builders.some(([, , issue]) => issue === waits)) say(`waits for #${waits}, which does not build it`)
+    if (proof === `waits for #${waits}`) continue
     const tests = [...proof.matchAll(/\[[a-z0-9-]+\]\(([^)]+)\) "([^"]+)"/g)]
     if (tests.length === 0) say('has no test as [file](path) "title of the test", and waits for no issue')
     for (const [, link, name] of tests) {
@@ -89,6 +88,7 @@ describe('the threat model of the company map', () => {
     const broken: Array<[to: string, says: RegExp]> = [
       [rule.replace(/^- \*\*Left:\*\* .*$/m, ''), /S1 .*does not say "Left"/], [rule.replace('#### S1.', '#### S2.'), /S2 .*stands there twice/], [rule.replace('CMP-1 (#2433)', 'CMP-1 (#2434)'), /says that CMP-1 is #2434/],
       [proof('later'), /has no test as/], [proof('waits for #2425'), /waits for #2425, which does not build it/], [proof('[none](../../scripts/none.test.ts) "nothing"'), /which is not there/],
+      [proof('[none](../../scripts/none.test.ts) "nothing"; the rest waits for #2433'), /which is not there/], [proof('[company-map-threats](../../scripts/__tests__/company-map-threats.test.ts) "a rule that somebody breaks is found"; the rest waits for #2425'), /waits for #2425, which does not build it/],
       [proof('[company-map-threats](../../scripts/__tests__/company-map-threats.test.ts) "a test that nobody' + ' wrote"'), /which .* does not have/],
     ]
     for (const [to, says] of broken) expect(problemsOf(page.replace(rule, () => to)).join('\n')).toMatch(says)
