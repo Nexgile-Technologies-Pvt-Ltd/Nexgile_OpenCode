@@ -216,4 +216,4 @@ Everything is in `packages/agent-runtime/src/people/outside`:
 - **Locks:** always the question or the approval first, then the invitation.
 - `sampleMail` of `@nexgile/agent-spec/mails` makes a preview out of a package and a test, without a server.
 
-Measured on 28 December 2026 on a virtual machine with 4 processors, with 1,000 people asked in one area: the page behind the code opens in 0.2 s, the page of the question in the inbox in 0.2 s, and 1,000 allowed domains show in 0.4 s.
+Measured on 28 December 2026 on a virtual machine with 4 processors, with 1,000 people asked in one area: the page behind the code opens in 0.2 s, the page of the question in the inbox in 0.2 s, and the page of 1,000 allowed domains in 0.2 s, in Firefox too. It shows the first 50 of them, a button shows 50 more, and the search looks through all.

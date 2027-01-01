@@ -60,6 +60,7 @@ export function whyWords(texts: Texts, { step, why, because }: Pick<Result, 'ste
 
 /** The phrases that the program writes, in English, because the report is for an issue. */
 const PHRASES: Readonly<Record<string, TextKey>> = {
+  'at least 1': 'proofs.said.at_least', 'no number': 'proofs.said.no_number', 'a field with a text': 'proofs.said.field_with_text', 'whether there are more': 'proofs.said.whether_more',
   nothing: 'proofs.said.nothing', 'yes or no': 'proofs.said.yes_no', 'only reads': 'proofs.said.only_reads', everything: 'proofs.said.everything', 'an index of its own': 'proofs.said.own_index', 'an answer': 'proofs.said.an_answer',
   'another answer': 'proofs.said.another_answer', 'an answer after a while': 'proofs.said.answer_later', 'an answer while it is written': 'proofs.said.answer_while', timeout: 'proofs.said.timeout', canceled: 'proofs.said.canceled',
   too_long: 'proofs.said.too_long', too_large: 'proofs.said.too_large', found: 'proofs.said.found', 'a word from the beginning of the text': 'proofs.said.first_word', 'that there are more': 'proofs.said.more',
