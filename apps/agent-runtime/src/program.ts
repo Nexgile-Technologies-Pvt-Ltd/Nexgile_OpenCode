@@ -64,6 +64,7 @@ import { createGuard } from './guard-part.ts'
 import { type CaseSetTimes, createCaseTests } from './case-tests-part.ts'
 import { noteSettingsFiles } from './area-proofs.ts'
 import { createAreaSettings } from './area-settings-part.ts'
+import { ConsoleBuilds } from './console-builds.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { botsOfChannels, channelSecrets, type ChannelsOf, createChannels } from './channels-part.ts'
 import { createChecks } from './checks-part.ts'
@@ -305,6 +306,8 @@ export interface ProgramOptions {
   channels?: ChannelsOf
   /** Where the built Console lies. */
   consoleFolder?: string
+  /** Whether the code of the Console goes into the object store too, for the pages of other versions: of a program that may be one of several, and of no test bench. */
+  keepsConsole?: boolean
   /** Another release, with other libraries at the registries, for tests. */
   release?: Runtime['release']
   /** What the whole Runtime may take at most (RDY-8): of one that somebody runs for others. */
@@ -841,10 +844,12 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const workerFiles = new WorkerFiles({ exchange: workers, filesToSend, content, record, cameAlong, isOn: (area) => files.isOn(area) })
     const streams = new EventStreams({ store, clock, log, usedSince: (now) => usedSince(settings, now) }, options.streamTimes)
     onParts(areaSettings, () => streams.endWhereOff())
-    const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
+    const consoleBuilds = options.keepsConsole ? new ConsoleBuilds({ objects, keys: settings.encryptionKeys, log }) : null
+    const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION, builds: consoleBuilds })
     if (consoleFiles === null) log.warn('no_console', { why: 'it is not built: cd apps/agent-console && bun run build' })
     const runtime: Runtime = { whole, classes, namesGone, classChanges: new ClassChanges({ store, clock, record, classes }), visitorPages: consoleFiles?.visitors ?? null, help: options.help ?? null, doneSince: options.doneSince ?? doneSince, isLook: options.isLook ?? false, workerFiles, fileLinks, settings, areaSettings, newParts, modelsBefore: new ModelsBefore(areaSettings, (area) => settings.models.areas[area] ?? {}), priceDates: new PriceDates(areaSettings, (area) => ({ choices: settings.models.areas[area] ?? {}, facts: settings.areas.find(({ id }) => id === area)?.modelFacts ?? {} })), settingsDesk, organizationRules, mailDesigns, studioTrust, store, pages, memory, memoryServices, memoryServicePages, boxes, outsidePlaces, outsideAbove, memoryRepairs: memoryHealth.repairs, memoryKinds: memoryHealth.kinds, memoryCalls: new MemoryCalls({ store, clock, rulesOf: memoryRules(settings) }), agentMemory: new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, services: memoryServices.services, rulesOf: memoryRules(settings) }), memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten, rulesOf: memoryRules(settings) }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {}, rulesOf: memoryRules(settings) }), programMemories: new ProgramMemories({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten, rulesOf: (area) => settings.areas.find(({ id }) => id === area)!.memory }), kept, personRequests: personRequests.desk, code, calculations, computers, workbenches, record, recordCheck, engine, secrets, keptSecrets, connectors, makers, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, runFiles, otherAgents, savedConnections, secretDesk, indexDesk, graphDesk, tableDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, tries, connectionChecks, connectionProofs, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, ruleMeasures, files, pageReaders, readPagesNext, readingTests, starts, schedules, repeats, series, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, readyTool: createToolHandler({ version: VERSION, onError: (err) => log.warn('ready_tool_error', errorWords(err)) }), budgets, usage, useReports, reportSender, guard, quality, qualityRounds, caseTests, caseSets, conversations, live, streams, asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, publicAgents, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, basesAsOne: knowledge.asOne, facts: knowledge.facts, recordsInDocuments: documentRecords.desk, factsChangedThere: knowledge.changedThere, sourcesOfBases: knowledge.sources, notices: knowledge.notices, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, release: options.release ?? (() => ({ version: VERSION, releases: LIBRARY_RELEASES })), parts, grpc: null, stopping: false }
     await startParts(runtime.parts, log, clock)
+    if (consoleFiles) await consoleBuilds?.keep(consoleFiles.build, consoleFiles.code)
 
     let running = 0
     const answer = requestHandler(runtime, table, async (request) => (await keyCaller(runtime, request.headers.get('authorization'))) ?? (await sessionCaller(runtime, request)) ?? { kind: 'nobody' }, consoleFiles)
