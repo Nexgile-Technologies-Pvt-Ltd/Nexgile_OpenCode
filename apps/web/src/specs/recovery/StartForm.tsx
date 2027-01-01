@@ -5,9 +5,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, Inbox, Lock, Play, Ticket, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
+import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryRunSummary, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
 import { formatDate, formatLanguageName, formatList, formatNumber } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { WritesIn } from '../agent/chat/WritesIn'
@@ -413,3 +413,29 @@ export function useGoOnWords(last: RecoveryStart['last']): { label: string; says
     : { label: t('specs.wholeProduct.again.rest'), says: t('specs.wholeProduct.again.restSays', { day }) }
 }
 
+export interface RunOfOther {
+  runId: string
+  /** What stood in the form that this run took the place of. */
+  isAny: boolean
+  budgetUsd: number | null
+}
+
+/**
+ * Whose run stands where the form stood a moment ago, and that what was chosen there does not count for it. Without this a limit that somebody typed was
+ * lost without a word, and a run without a budget went on. Of one's own run of another tab it is said only when that began with another budget.
+ */
+export function StartedByOther({ run, other, userId, maySetBudget }: { run: Pick<RecoveryRunSummary, 'createdBy' | 'budgetUsd'>; other: RunOfOther; userId: string; maySetBudget: boolean }) {
+  const { t } = useTranslation()
+  const isOwn = run.createdBy?.id === userId
+  const wants = maySetBudget && run.budgetUsd === null ? other.budgetUsd : null
+  if (isOwn && wants === null) return null
+  return (
+    <Notice tone="info">
+      <span data-recovery-other={isOwn ? 'tab' : 'person'}>
+        {t(isOwn ? 'specs.wholeProduct.other.tab' : 'specs.wholeProduct.other.person', { name: run.createdBy?.name ?? t('specs.project.activity.formerMemberDid') })}
+        {other.isAny && ` ${t('specs.wholeProduct.other.chosen')}`}
+        {wants !== null && ` ${t('specs.wholeProduct.other.budget', { amount: usd(wants), button: t('specs.recovery.budget.button') })}`}
+      </span>
+    </Notice>
+  )
+}

@@ -1,7 +1,7 @@
 /** WHL-6: what the page of the start knows, asks and sends. */
 import { describe, expect, test } from 'bun:test'
 import type { RecoveryStart } from '@nexgile/platform-client'
-import { asksOf, chosenCode, codeFor, faultsOf, firstAnswers, keepAnswers, keptAnswers, leaveKey, missingFor, oldSystemsOf, runBody, stillThere } from '../start-model'
+import { asksOf, chosenCode, chosenInForm, codeFor, faultsOf, firstAnswers, keepAnswers, keptAnswers, leaveKey, missingFor, oldSystemsOf, runBody, stillThere } from '../start-model'
 import { APP_CODE, DESCRIPTION, DOCUMENTS, manyDocuments, OLD_CODE, SCAN, SHOP_CODE, START, STARTS } from './start-fixtures'
 import { TWO_MODELS } from './tree-fixtures'
 
@@ -130,4 +130,24 @@ describe('what stays when the page is loaded again', () => {
     expect(stillThere(first, STARTS.several)).toBe(first)
     expect(stillThere({ ...first, purpose: 'old' }, STARTS.new).purpose).toBe('product')
   })
+})
+
+test('#2231: what stood in the form when somebody else started a run: whether anything was chosen, and the limit', () => {
+  const kept = new Map<string, string>()
+  const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
+  const of = { userId: 'u1', projectId: 'p1' }
+  const first = firstAnswers(STARTS.several, 'Outdoor shop')
+  const chosen = (over: Partial<typeof first>, start = STARTS.several) => {
+    keepAnswers(of, { ...firstAnswers(start, 'Outdoor shop'), ...over }, store)
+    return chosenInForm(of, start, 'Outdoor shop', store)
+  }
+  expect(chosenInForm(of, STARTS.several, 'Outdoor shop', store)).toEqual({ isAny: false, budgetUsd: null })
+  // touched and put back is nothing chosen
+  expect(chosen({})).toEqual({ isAny: false, budgetUsd: null })
+  expect(chosen({ budget: '3' })).toEqual({ isAny: true, budgetUsd: 3 })
+  expect(chosen({ budget: '12,50' })).toEqual({ isAny: true, budgetUsd: 12.5 })
+  expect(chosen({ budget: 'ten' })).toEqual({ isAny: true, budgetUsd: null })
+  expect(chosen({ withoutText: ['file:a'] })).toEqual({ isAny: true, budgetUsd: null })
+  // the start of an old system has no budget: one that was typed before is not meant for it
+  expect(chosen({ purpose: 'old', budget: '3' })).toEqual({ isAny: true, budgetUsd: null })
 })
