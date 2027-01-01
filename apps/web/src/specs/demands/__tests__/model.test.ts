@@ -9,7 +9,7 @@ import { DEMAND_LIST_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { en } from '../../__tests__/fixtures'
 import { DEMAND_SKILL_SOURCE } from '../ask-agent'
 import { clauseFaults, clauseFormOf, firstFault } from '../clause'
-import { answerBody, followed } from '../DemandDialog'
+import { answerBody, followed, meets } from '../DemandDialog'
 import {
   CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, emptyRowsKey, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, nextOf, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, ownersFor, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, whyEmpty, withoutReason, writtenOver,
   type DemandFilters,
@@ -143,6 +143,13 @@ describe('an answer', () => {
     // the reason somebody else gave for their state says nothing of mine, and mine nothing of theirs
     expect(followed({ ...form, state: 'met' }, before, now)).toMatchObject({ state: 'met', reason: 'Old', answer: 'Theirs' })
     expect(followed({ ...form, reason: 'Mine' }, before, now)).toMatchObject({ state: 'refused', reason: 'Mine' })
+  })
+  test('two who changed the same of a demand are asked when they save; who changed something else is not', () => {
+    const now = { ...before, state: 'open' as const, answer: 'Theirs', revision: 5 }
+    expect([meets(form, before, now), meets({ ...form, dueOn: '2027-01-31' }, before, now), meets({ ...form, answer: 'Theirs' }, before, now)]).toEqual([false, false, false])
+    expect(meets({ ...form, answer: 'Mine' }, before, now)).toBe(true)
+    // a state and its reason are one
+    expect([meets({ ...form, reason: 'Mine' }, before, now), meets({ ...form, state: 'met' }, before, now), meets({ ...form, state: 'open' }, before, now)]).toEqual([true, true, false])
   })
 })
 
