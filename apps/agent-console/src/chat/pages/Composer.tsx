@@ -102,8 +102,8 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     field.current?.focus()
   }, [wanted])
   useEffect(() => {
-    // on a phone the keyboard would cover what stands above the field
-    if (isFirst && matchMedia('(pointer: fine)').matches) field.current?.focus()
+    // on a phone the keyboard would cover what stands above the field. A computer without a mouse has no pointer at all, and whoever sits there has only the keys
+    if (isFirst && !matchMedia('(pointer: coarse)').matches) field.current?.focus()
   }, [])
 
   const taken = (what: Taken | null): void => {

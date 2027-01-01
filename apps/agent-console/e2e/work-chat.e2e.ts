@@ -483,6 +483,11 @@ test('a source in an index of the company leads to its page there, and has no ve
 })
 
 test('with the keyboard alone, from signing in to the next question', async ({ bench, context }) => {
+  // a computer without a mouse says that it has no pointer, neither a fine nor a coarse one
+  await context.addInitScript(() => {
+    const ask = window.matchMedia.bind(window)
+    window.matchMedia = (query) => ask(query.replace(/\(pointer: (fine|coarse)\)/, 'not all'))
+  })
   const { page } = await atWork(bench, context, { area: 'desk-one' })
   await expect(field(page)).toBeFocused()
   await page.keyboard.type('What are the rules for returns?')

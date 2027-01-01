@@ -353,7 +353,8 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
 
   // the first one is open, and each of them opens with the keyboard
   await expect(table(page)).toHaveAccessibleName('Last 90 days: Cost centre, then Agent')
-  await expect(main(page).getByText(/^\d+ \w+( \d+)? – \d+ \w+ \d+, beside \d+ \w+( \d+)? – \d+ \w+ \d+$/)).toBeVisible()
+  // an older browser sets the dash between narrow spaces
+  await expect(main(page).getByText(/^\d+ \w+( \d+)?\s–\s\d+ \w+ \d+, beside \d+ \w+( \d+)?\s–\s\d+ \w+ \d+$/)).toBeVisible()
   await expect(table(page).getByRole('rowheader')).toHaveText(['▶4100 Service', 'writes · bookings', 'checks · bookings', '▶4200 Finance', 'All together'])
   const second = main(page).getByRole('button', { name: '4200 Finance: show what is in it' })
   await expect(second).toHaveAttribute('aria-expanded', 'false')
