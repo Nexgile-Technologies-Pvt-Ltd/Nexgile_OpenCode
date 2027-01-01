@@ -996,6 +996,8 @@ order in which the page draws them.
   first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line, and the
   chip of an answer marks that row.
 - **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
+- **Struck-through text** is read as `~~2 days~~ (removed)`, as in a Word file, so also what a Word file printed with its open changes
+  would take out. A line that somebody added with the comment tools of a PDF program is not seen, and neither are its comments.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
 - **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.
@@ -1482,7 +1484,7 @@ to a chat with the agent, show the same words.
 | A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
 | Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
 | Part of this file is missing (2). | These pages of a PDF, or parts of a Word file or a text, are damaged, took over a minute to read, or come after the 10 million characters that are kept of one file. The note names them (`page 7`, `pages 801 to 900`). | Open the file at these pages. When they matter, save them as a file of their own and upload it. |
-| This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file, a presentation, a PDF or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
 | This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
