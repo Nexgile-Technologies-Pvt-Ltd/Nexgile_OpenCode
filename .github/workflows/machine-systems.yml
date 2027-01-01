@@ -1,0 +1,65 @@
+name: Machines with Windows and macOS
+
+# MCH-11: the program of own machines and the runner that it starts there without a container (docs/cloud/own-machines.md), tried on
+# the systems that they are made for. A failure on any of them fails this run. No key and no secret is used.
+
+on:
+  push:
+    branches: [main, claude/project-thread-gastf9]
+    paths:
+      - apps/own-machine/**
+      - apps/cloud-runner/**
+      - .github/workflows/machine-systems.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: machine-systems-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  runner:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: What this system is
+        shell: bash
+        run: |
+          uname -a; id; bun --version; git --version; df -h .; env | cut -d= -f1 | sort | tr '\n' ' '
+          for p in docker podman node python3 pwsh xcrun sandbox-exec msbuild dotnet; do command -v $p || echo "no $p"; done
+
+      - name: The program of own machines
+        if: always()
+        shell: bash
+        run: cd apps/own-machine && bun test ./test 2>&1 | tee "$RUNNER_TEMP/own-machine.log" | grep -E "^\(fail\)|^ *[0-9]+ (pass|fail|skip)|^error|^Ran" | cut -c1-300 | tail -150
+
+      - name: The runner
+        if: always()
+        shell: bash
+        run: cd apps/cloud-runner && bun test --timeout 30000 ./src ./test 2>&1 | tee "$RUNNER_TEMP/runner.log" | grep -E "^\(fail\)|^ *[0-9]+ (pass|fail|skip)|^error|^Ran" | cut -c1-300 | tail -600
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/*.log
+          if-no-files-found: ignore
+          retention-days: 5
