@@ -68,7 +68,7 @@ export async function makeWay(env: BranchEnv, tx: OrgTx, actor: StudioActor, inp
   await holdWays(tx)
   const all = await listWays(tx)
   refuseName(all, input.name, null)
-  if (all.length >= L.ways) throw new ApiError('limit_reached', `An organisation can have at most ${L.ways} ways.`, { details: { limit: 'studio_ways' } })
+  if (all.length >= L.ways) throw new ApiError('limit_reached', `An organisation can have at most ${L.ways} ways.`, { details: { limit: 'studio_ways', max: L.ways } })
   const way = { id: Bun.randomUUIDv7(), name: input.name, isDefault: input.isDefault, steps: await stepsToKeep(env, tx, input.steps, []) }
   await insertWay(tx, way, actor.userId, new Date(env.now()))
   await recordWay(env, tx, actor, 'studio.way.made', { type: 'org', id: tx.orgId }, { wayId: way.id, steps: way.steps.length, isDefault: way.isDefault })
