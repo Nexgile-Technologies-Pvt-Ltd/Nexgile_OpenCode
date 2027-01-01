@@ -61,6 +61,8 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
   const { app, runners } = copies[0]!
   const path = (id = '', tail = '') => `/api/v1/orgs/${org}/workspaces${id && `/${id}`}${tail}`
   await until(async () => (await m!.shown(program!.machineId)).isReady, 60_000, 'the machine is ready', 250)
+  // without a container a machine is for the people whom an administrator named
+  if (SYSTEM.system) expect((await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${org}/machines/${program.machineId}/people/${editor.userId}`)).status).toBe(204)
 
   const at = new Date()
   const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]

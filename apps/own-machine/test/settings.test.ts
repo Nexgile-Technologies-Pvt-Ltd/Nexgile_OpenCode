@@ -7,6 +7,7 @@ import { rootCertificates } from 'node:tls'
 import { gatewayVariables } from '../src/egress.ts'
 import { mayKeep } from '../src/identity.ts'
 import { certificatesOf, folderOf, isLocal, Problem, proxyFor, readSettings, takeProxy, updateWindow } from '../src/settings.ts'
+import { isWindows } from './folders.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-settings-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -53,7 +54,9 @@ test('a folder that keeps nothing is named before the key is used, and one that 
   mayKeep(folder)
   expect(readdirSync(folder)).toEqual([])
   writeFileSync(join(dir, 'no-folder'), '')
-  expect(() => mayKeep(join(dir, 'no-folder/below'))).toThrow(/no-folder\/below keeps nothing \((?:ENOTDIR|EEXIST)\)\. It has to belong to the user \d+ that runs this program: install -d -m 700 -o \d+ -g \d+ /)
+  expect(() => mayKeep(join(dir, 'no-folder/below'))).toThrow(isWindows
+    ? /no-folder\\below keeps nothing \((?:ENOTDIR|EEXIST|ENOENT)\)\. It has to be a folder on a disk of this machine in which the administrators and the system may write\.$/
+    : /no-folder\/below keeps nothing \((?:ENOTDIR|EEXIST)\)\. It has to belong to the user \d+ that runs this program: install -d -m 700 -o \d+ -g \d+ /)
 })
 
 test('what is wrong is named with its place, and never with its value', () => {
@@ -96,7 +99,7 @@ test('what is wrong is named with its place, and never with its value', () => {
     expect([value, said]).toEqual([value, expect.stringContaining(says)])
     expect(said).not.toContain('s3cret')
   }
-  expect(() => readSettings(join(dir, 'nothing.json'), '/var/lib/x')).toThrow('There is no')
+  expect(() => readSettings(join(dir, 'nothing.json'), isWindows ? 'C:\\x' : '/var/lib/x')).toThrow('There is no')
 })
 
 test('on Windows and macOS the file may name a folder on another disk, and nothing that speaks of containers (MCH-11)', () => {

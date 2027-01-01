@@ -21,7 +21,7 @@ import { NativeRunners } from '../src/native/runners.ts'
 import { foldersIn, systemHere, type NativeSystem } from '../src/native/system.ts'
 import { doorsIn, type Settings } from '../src/settings.ts'
 import { RunnerCertificates } from '../src/tls.ts'
-import { shortFolder, wordsOfRunners } from './folders.ts'
+import { isWindows, shortFolder, wordsOfRunners } from './folders.ts'
 import { stubPackage } from './stub-package.ts'
 
 const folder = shortFolder('nm-')
@@ -114,7 +114,9 @@ describe('a runner without a container', () => {
 
   test('works on its own disk, with nothing of this program in its environment', async () => {
     process.env.NEXGILE_SECRET_OF_THE_MACHINE = 'x'
-    const { env, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    const { env: given, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    // On Windows HTTPS_PROXY and https_proxy are one variable, which has the name that came first.
+    const env: Record<string, string> = isWindows ? { ...given, ...Object.fromEntries(Object.entries(given).map(([name, value]) => [name.toUpperCase(), value])) } : given
     const disk = foldersIn(folder).disk(spec.workspaceId)
     expect(env).toMatchObject({ NEXGILE_RUNNER_DATA_DIR: disk, HOME: join(disk, 'home'), TMPDIR: join(disk, 'tmp'), NEXGILE_WORKSPACE_ROOT: join(disk, 'workspace'), NEXGILE_RUNNER_MODE: 'platform', NEXGILE_SANDBOX_REQUIRED: '1', NO_PROXY: 'localhost,127.0.0.1,::1' })
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
@@ -135,7 +137,7 @@ describe('a runner without a container', () => {
       const { providerRef } = await made(system).create(other)
       const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
       await runners.delete(providerRef)
-      expect([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
+      expect<unknown>([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
     }
   })
 
