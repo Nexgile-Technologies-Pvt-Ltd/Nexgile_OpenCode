@@ -152,6 +152,8 @@ describe('the database of the platform', () => {
     const id = Bun.randomUUIDv7()
     const answer = a.ask(TURNOVER_OF_OPEN, { id, env: { db, seenEveryMs: 60_000 } })
     await a.runsIn(id, 'ERP')
+    // the next end is the one that is lost, and not the beginning of a part that comes a moment later
+    await until(async () => (await states(id)).length === 4 && (await states(id)).filter((state) => state === 'running').length === (await inErp()))
     line.loseCommit('answer')
     await release()
     const { question, answer: got } = await answer
