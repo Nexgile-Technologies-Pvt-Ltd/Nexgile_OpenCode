@@ -340,6 +340,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             actions={contentsActions}
             orgSlug={org.slug}
             projectKey={project.key}
+            isEditor={projectAllows(project, 'document.edit')}
             mayCreate={mayCreate}
             now={serverNow()}
             filter={filter}

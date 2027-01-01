@@ -249,7 +249,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           orgId={org.orgId}
           projectId={project.id}
           client={client}
-          folders={contents.enabled && contents.mayEdit ? folderChoices(contents.tree.folders, items) : []}
+          folders={contents.enabled && contents.mayEdit && projectAllows(project, 'document.edit') ? folderChoices(contents.tree.folders, items) : []}
           folderId={folder.id}
           isGuest={project.guest === true}
           onClose={() => setWriting(false)}

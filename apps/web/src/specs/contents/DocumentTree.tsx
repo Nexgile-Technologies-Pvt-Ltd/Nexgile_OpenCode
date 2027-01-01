@@ -64,7 +64,10 @@ const searched = new Map<string, string>()
 export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreeProps) {
   const { t } = useTranslation()
   const { state: read, reload, actions } = useSpecTree(client, orgId, project.id)
-  const state = useLastRead(`tree:${project.id}`, read)
+  const last = useLastRead(`tree:${project.id}`, read)
+  const isEditor = projectAllows(project, 'document.edit')
+  // who has just become a Viewer changes nothing any more, also before the tree is read again
+  const state = useMemo(() => (last.status === 'ready' && last.tree.mayEdit && !isEditor ? { ...last, tree: { ...last.tree, mayEdit: false } } : last), [last, isEditor])
   const path = useShellPath()
   const half = halfAt({ orgSlug, projectKey: project.key }, path)
   const [view, setView] = useViewState(project.id)
