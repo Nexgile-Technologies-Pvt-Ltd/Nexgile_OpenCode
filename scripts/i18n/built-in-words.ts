@@ -9,6 +9,7 @@ import { Glob, YAML } from 'bun'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import matter from 'gray-matter'
+import { ERROR_SENTENCES } from '../../packages/shared/src/agent/error-sentences'
 import { ERROR_DEFINITIONS } from '../../packages/shared/src/agent/errors'
 import { DESIGN_STYLES } from '../../packages/shared/src/artifacts/design-styles'
 import { getBuiltinRegistry } from '../../packages/shared/src/catalog/builtin'
@@ -25,6 +26,7 @@ export function builtInWords(): Record<string, string> {
   const recipes = files('workflow-recipes/*.yaml').map((text) => YAML.parse(text) as { title?: string; goal?: string; params?: { description?: string }[]; nodes?: { title?: string }[] })
   const texts = [
     ...Object.values(ERROR_DEFINITIONS).flatMap(({ title, message, actions }) => [title, message, ...actions.map(({ label }) => label)]),
+    ...Object.values(ERROR_SENTENCES),
     getBuiltinRegistry().name,
     ...getBuiltinRegistry().entries.flatMap((entry) => [entry.description, 'setup' in entry ? entry.setup : undefined]),
     ...recipes.flatMap(({ title, goal, params = [], nodes = [] }) => [title, goal, ...params.map(({ description }) => description), ...nodes.map((node) => node.title)]),

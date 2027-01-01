@@ -11,6 +11,7 @@
 
 import type { ErrorCode } from '@nexgile/core/types';
 import { getProviderMetadata } from '../config/provider-metadata.ts';
+import { ERROR_SENTENCES, errorSentence } from './error-sentences.ts';
 
 export type { ErrorCode };
 
@@ -407,7 +408,7 @@ function buildProxyErrorMessage(errorMessage: string, fullErrorText: string): st
   }
 
   const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
-  return `Received an unexpected HTML error page${suffix} instead of a JSON API response. This is usually caused by a proxy, firewall, or captive portal intercepting the request. Check your proxy settings in Settings > Network.`;
+  return errorSentence('htmlPage', { details: suffix });
 }
 
 /**
@@ -603,7 +604,7 @@ export function parseError(
       return {
         code,
         ...definition,
-        message: `Model "${modelMatch[1]}" does not support tool/function calling, which is required for Nexgile Code. Please choose a different model with tool support in Settings.`,
+        message: errorSentence('noTools', { model: modelMatch[1] }),
         originalError: errorMessage,
         providerInfo,
       };
@@ -655,15 +656,11 @@ export function createAgentError(
 export function agentProcessEndedError(end: { code: number | null; signal: string | null; lastError?: string; inCloud: boolean }): AgentError {
   const reason = end.signal ? `signal ${end.signal}` : `code ${end.code}`;
   const killed = end.signal === 'SIGKILL';
-  const why = !killed
-    ? `Its process ended unexpectedly (${reason}).`
-    : end.inCloud
-      ? 'The system ended its process, most likely because the workspace ran out of memory. Stop an app or a build you do not need, or give the workspace a larger size.'
-      : 'The system ended its process, most likely because this computer ran out of memory. Close programs you do not need.';
+  const why = !killed ? errorSentence('ended', { reason }) : errorSentence(end.inCloud ? 'noMemoryInCloud' : 'noMemoryHere');
   return {
     ...createAgentError('unknown_error', `Pi subprocess exited unexpectedly (${reason})`),
-    title: 'The agent stopped',
-    message: `${why} What it did so far is kept: send your message again, or ask it to go on.`,
+    title: errorSentence('stopped'),
+    message: `${why} ${errorSentence('kept')}`,
     ...(end.lastError && !killed ? { details: [end.lastError] } : {}),
   };
 }
@@ -677,14 +674,14 @@ export class AgentEndedAtStart extends Error {
 }
 
 /** What only who looks after a shared connection can repair, not who chats with it. */
-const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
-  invalid_api_key: 'The provider rejected the API key of this AI connection.',
-  invalid_credentials: 'The credentials of this AI connection are missing or invalid.',
-  expired_oauth_token: 'The sign-in of this AI connection has expired.',
-  billing_error: 'The account behind this AI connection has a billing issue.',
-  data_policy_error: "The data policy of this AI connection's account does not allow this model.",
-  invalid_model: 'The provider does not know this model.',
-  context_full: "The chat and the agent's instructions fill the context window that this AI connection gives the model.",
+const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, keyof typeof ERROR_SENTENCES>> = {
+  invalid_api_key: 'sharedKey',
+  invalid_credentials: 'sharedCredentials',
+  expired_oauth_token: 'sharedSignIn',
+  billing_error: 'sharedBilling',
+  data_policy_error: 'sharedDataPolicy',
+  invalid_model: 'sharedNoModel',
+  context_full: 'sharedContextFull',
 };
 
 /**
@@ -696,12 +693,12 @@ export function sharedConnectionError(error: AgentError): AgentError {
   const problem = SHARED_CONNECTION_MESSAGES[error.code];
   if (!problem) return error;
   // The cloud's key proxy names its own reason (RUN-23), which says more than the code does
-  const reason = keyProxyRefusalReason(error.originalError ?? '') ?? problem;
+  const reason = keyProxyRefusalReason(error.originalError ?? '') ?? errorSentence(problem);
   // The connection's other models still answer
-  const instead = error.code === 'invalid_model' || error.code === 'context_full' ? 'choose another model' : 'choose a model of another connection';
+  const instead = error.code === 'invalid_model' || error.code === 'context_full' ? 'sharedOtherModel' : 'sharedOtherConnection';
   return {
     ...error,
-    message: `${reason} Your organisation shares this connection: an owner or admin can repair it in the organisation's AI settings, or you ${instead}.`,
+    message: `${reason} ${errorSentence(instead)}`,
     actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
   };
 }
@@ -714,7 +711,7 @@ export function cloudConnectionError(error: AgentError): AgentError {
   if (error.code !== 'network_error') return error;
   return {
     ...error,
-    message: "The workspace could not reach the AI service, or the answer broke off. Try again. If it stays like this, ask an organisation admin to check the AI connection and the workspace's network access.",
+    message: errorSentence('cloudNetwork'),
   };
 }
 
