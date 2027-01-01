@@ -7,7 +7,7 @@
  *   process that is stopped in between counts again, and changes the same message again.
  * - **Everything else is a sentence of ours**, which the queue of the bot brings like any other message (say.ts).
  */
-import type { OrgTx } from '@nexgile/db'
+import { type OrgTx, throughOutage } from '@nexgile/db'
 import { type Channel, type Message, problemOf, sendOnce, waitAfter } from '@nexgile/agent-runtime/chat'
 import type { MapAnswer, MapAskLine } from '@nexgile/platform-client'
 import { memberNow } from '../../../authz/own-roles.ts'
@@ -55,7 +55,8 @@ interface Work {
 }
 type Said = { answer: MapAnswer; part: readonly RowsPart[] } | { not: NotWhy }
 
-const inOrg = <T>({ env, orgId }: Pick<Work, 'env' | 'orgId'>, name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { name: `cowork_chat.data_${name}` })
+/** Holds out while the database is away for a moment, as the question itself does: each of these can be written twice, because only whoever holds the message writes. */
+const inOrg = <T>({ env, orgId }: Pick<Work, 'env' | 'orgId'>, name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => throughOutage(() => env.db.withOrg(orgId, work, { name: `cowork_chat.data_${name}` }))
 
 /** Whether the person may ask at this moment, where they asked: asked before each step, and before an answer is given out. */
 async function standing(tx: OrgTx, env: ChatEnv, { programId, accountId, content }: Pick<DataMessage, 'programId' | 'accountId' | 'content'>): Promise<Pick<Work, 'program' | 'account' | 'room' | 'person'> | null> {

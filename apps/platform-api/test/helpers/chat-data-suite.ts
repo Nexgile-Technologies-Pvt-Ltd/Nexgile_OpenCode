@@ -3,7 +3,7 @@
  * that says what a test says. A test does what people do, and looks at what each of them sees.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { OrgTx } from '@nexgile/db'
+import { DbUnavailableError, type OrgTx } from '@nexgile/db'
 import type { DataRowRules } from '@nexgile/platform-client'
 import { type AskWorld, askWorld, count, first } from '../../src/company-map/ask/__tests__/ask-world.ts'
 import { dataFull, endData, takeData } from '../../src/cowork/chat/data/store.ts'
@@ -635,6 +635,32 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(twice).toBeLessThanOrEqual(findsOwn ? 0 : 2)
       console.log(`[kills] ${runs} runs in which the process was stopped, and ${twice} times "I look it up" stood there twice`)
     }, 300_000)
+  })
+
+  test('the database of the platform is away for a moment while it is counted, and once more as the answer is written down: it holds out, and nothing is there twice', async () => {
+    const real = W.env.db
+    for (const people of [['dana', 'ravi'], ['dana', 'mia']] as const) {
+      const { at } = await asRoom(...people)
+      const alone = aloneOf('dana')
+      let back = 0
+      const isIn = new Set<string>()
+      W.env.db = Object.create(real, { withOrg: { value: (orgId: string, work: never, o: { name?: string }) => {
+        // each of its steps finds it away, for a second together
+        if (o?.name?.startsWith('cowork_chat.data_') && !isIn.has(o.name)) { isIn.add(o.name); back = performance.now() + 200 }
+        return performance.now() < back ? Promise.reject(new DbUnavailableError('connection', 'the database is away')) : real.withOrg(orgId, work, o)
+      } } }) as typeof real
+      counts()
+      try {
+        await says(who.dana, at, QUESTION)
+      } finally {
+        W.env.db = real
+      }
+      const isForAll = people[1] === 'ravi'
+      expect(isIn.size).toBeGreaterThan(4)
+      expect([people[1], W.fake.shown(at).length, (isForAll ? W.fake.shown(at) : alone()).map(({ text }) => text)]).toEqual([people[1], 1, [expect.stringContaining(isForAll ? BERLIN : BOTH)]])
+      // the plan of the same question is kept, so the second time nobody asks the model
+      expect(X.model.asked.length).toBeLessThanOrEqual(1)
+    }
   })
 
   describe('what stands there', () => {
