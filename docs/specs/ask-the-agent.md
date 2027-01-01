@@ -787,7 +787,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
   title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email
   sign-in)") and the agent's reason. **Apply changes** sets the phases and cancels the items as you, all at once; a
-  merge also leaves a note in both items' discussions. An item changed since the proposal ("BOOK-9 changed since this
+  merge also leaves a note in both items' discussions. In a project without phases, or when you ask for more, the plan brings
+  new ones: the card names them, **Apply changes** makes them, and **Take back** removes those that are empty again. An item changed since the proposal ("BOOK-9 changed since this
   proposal, so nothing was changed."), a phase deleted since, an item to merge into canceled since, or a dependency
   that now puts an item before the work it waits for refuses the whole list, and nothing changes: ask the agent again.
   The agent never proposes a phase earlier than an item waits for; [Review current phase](skills.md#review-current-phase)

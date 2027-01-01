@@ -198,6 +198,8 @@ export const AGENT_CHAT_LIMITS = {
    * 200), and the characters of the reason given for each change.
    */
   itemChangesPerProposal: 100,
+  /** #2231: the phases that a plan makes for its items. */
+  newPhasesPerProposal: 10,
   itemChangeReasonChars: 300,
   /**
    * TST-2: characters of one Propose test cases' text in all (its cases' titles, descriptions, preconditions, steps and
@@ -887,6 +889,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     kind: z.literal('work_item_changes'),
     summary: z.string().max(300),
     changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
+    /** #2231: the phases that Apply makes for these changes, in their order, behind those that are there. A change names one by this id, which is the card's own. */
+    newPhases: z.array(z.strictObject({ id: Id, name: z.string().min(1).max(100) })).min(1).max(AGENT_CHAT_LIMITS.newPhasesPerProposal).optional(),
     applied: AgentChatApplied.nullable(),
     takenBack: AgentChatTakenBack.optional(),
   }),

@@ -12986,6 +12986,8 @@
   "specs.agent.chat.proposal.itemChangesNoteCancels": "When you press Apply changes, these items are canceled, all together and as you.",
   "specs.agent.chat.proposal.itemChangesNoteLines": "When you press Apply changes, the lines are written under “Done when” as you. What stands there stays.",
   "specs.agent.chat.proposal.itemChangesNoteMerge": "A merged item is canceled, and both discussions name the item the work goes on in.",
+  "specs.agent.chat.proposal.itemChangesNoteNewPhases_one": "{{names}} is a new phase, which Apply changes makes.",
+  "specs.agent.chat.proposal.itemChangesNoteNewPhases_other": "{{names}} are new phases, which Apply changes makes in this order.",
   "specs.agent.chat.proposal.itemChangesNotePhases": "When you press Apply changes, these phases are set, all together and as you.",
   "specs.agent.chat.proposal.itemChangesNoteRestore": "A canceled item can be restored.",
   "specs.agent.chat.proposal.itemChanges_one": "Changes 1 work item",

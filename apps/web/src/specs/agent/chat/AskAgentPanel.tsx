@@ -830,7 +830,7 @@ function ProposalCard({
       {proposal.kind === 'work_item_changes' && <ProposedItemChanges proposal={proposal} place={place} {...(onFollow ? { onFollow } : {})} />}
       {proposal.kind === 'work_item_changes' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
-          {itemChangesNote(proposal, t)}
+          {itemChangesNote(proposal, t, locale)}
         </p>
       )}
       {proposal.kind === 'feedback' && <ProposedFeedbackChange proposal={proposal} applied={applied !== null} />}

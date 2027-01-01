@@ -420,7 +420,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework).
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 4 (DPH-7, #2242: the items of a feature come from its page) |
-| Phase planning | WI-2 (#748) | Yes, version 1 |
+| Phase planning | WI-2 (#748), #2231 | Yes, version 2 (version 2: plans the phases too in a project without any) |
 | Review current phase | WI-2 (#748) | Yes, version 1 |
 | Duplicate check | WI-2 (#748) | Yes, version 1 |
 | Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004), WRK-3 (#1890) | Yes, version 5 |
@@ -1089,8 +1089,9 @@ item that is not Canceled with `list_work_items` (each item's `phase` and `waits
 their order with the current one), and gives each item without a phase the earliest phase that is not over and is not
 before the phase of any item it waits for (as it is, or as planned in the same answer). Items that have a phase stay
 as they are; the answer names them. It proposes the plan with `propose_work_item_changes` (one change per item, each
-with a reason naming what it waits for), and answers with the plan by phase. A project without phases gets no plan:
-the answer says a person adds them with **Phases…** on the roadmap.
+with a reason naming what it waits for), and answers with the plan by phase. In a project without phases it plans two to
+four of them too, each named after what somebody can do when it is over (`newPhases`, version 2): **Apply changes** makes
+them with the plan, and **Take back** removes those that are empty again.
 
 **Apply changes.** The proposal under the answer lists each item (its key links to it), what happens to it ("goes in
 Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email sign-in)") and the agent's reason. Nothing

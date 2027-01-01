@@ -2280,8 +2280,8 @@ of the chat's project at once, for the built-in skills **Phase planning** and **
 that a person asks for. Each change names an
 `item` (its key or id) and a `reason` (one line, at most 300 characters), and exactly one of:
 
-- `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`), or `null` to take it out of
-  its phase;
+- `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`, or a name from `newPhases`), or
+  `null` to take it out of its phase;
 - `cancel: true`, with `duplicateOf` (another item's key or id) when the item is a duplicate: applying cancels it and
   adds a note to both items' discussions ("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was
   canceled as a duplicate of this item.");
@@ -2290,6 +2290,11 @@ that a person asks for. Each change names an
   changed since is no reason to refuse. Applying answers 409 `conflict` when the item was canceled since
   (`item_canceled`) or has no room for them any more (`done_when_full`). A line that the item has already, and more
   lines than its Done when holds, are refused when they are proposed. Read the project's writing rules for work items first.
+
+`newPhases` (1 to 10 names, in their order) are phases that the plan makes, for a project that has none or too few.
+**Apply changes** makes them behind the phases that are there; one of the same name that somebody made since is taken
+instead. Each needs at least one item in `changes`. Refused are a phase that the project has already, a name given twice,
+and more phases than a project may have. The card names them, and **Take back** removes those that hold nothing by then.
 
 Nothing changes now: the person reads the list under the answer and presses **Apply changes**, which sets the phases
 with the bulk edit of the work items list (one edit per phase) and cancels the others, as the person, all in one
@@ -3597,6 +3602,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
   them, and with `project` the answer has the project's `phases` in order (with the `current` one).
 - **2026-12 (WLK-6):** `propose_work_item_changes` takes `addDoneWhen`, lines for the **Done when** of an item that is there.
+- **2027-01 (#2231):** `propose_work_item_changes` takes `newPhases`, the phases that **Apply changes** makes for the plan.
 - **2026-12 (UX-1):** `propose_wireframe`, a write tool of the Ask the agent chat only: a self-contained HTML wireframe
   stored with the document and suggested as an embed, each change a new version replacing the embed. Kill switch
   `specs.agent_wireframes`. The request body of `POST /mcp` may now hold 2 MB (it was 1 MB), so a 1 MB page fits.
