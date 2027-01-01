@@ -5,13 +5,20 @@
  * The page of the machines says what keeps nothing apart before it shows a command, and what a Mac still waits for; a new workspace is asked for its system only where there is
  * a machine for it, and then shows only what fits.
  */
+import type { Page } from '@playwright/test'
 import type { MachineSystem, WorkspacePlaces } from '@nexgile/platform-client'
+import type { PhonesState, ScreenState } from '@nexgile/shared/protocol'
 import { id, key, machine as machineOf } from '../src/settings/__tests__/machines-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { ago, answerWith, FLAG, m, machinesPage, picture, place, placesAre, placeSelect, refuse, row } from './support/machines-page.ts'
+import { RPC } from './support/runner-sockets.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { FLAG as SCREEN_FLAG, newChat, openScreen, panel as screenPanel, WIDE } from './support/screen.ts'
 import { en } from './support/session-checks.ts'
+import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { FLAG as PHONE_FLAG, openPhones, panel as phonePanel } from './support/workspace-phone.ts'
 
 const KEY = 'NXM-7K2M-94QD-BX3T-0WHP' // gitleaks:allow: a test value, not a secret (OPS-05)
 const SIZES = [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]
@@ -151,4 +158,117 @@ test('a new workspace for Windows: only the places that fit, and it is asked for
   await create.click()
   await expect.poll(() => asked.length).toBe(2)
   expect(asked[1]).not.toHaveProperty('system')
+})
+
+/** The runner's answers about the screen and the phones are those of a company's computer; everything else is what the runner of this stack says. */
+async function onOwnSystem(page: Page, answers: { screen: ScreenState; phones: PhonesState }) {
+  const asked: Array<{ channel: string; args: unknown[] }> = []
+  const pages = new Set<(text: string) => void>()
+  const event = (channel: string, ...args: unknown[]) => { for (const send of pages) send(JSON.stringify({ id: crypto.randomUUID(), type: 'event', channel, args })) }
+  const frame = await page.evaluate(({ width, height }) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width, height })
+    const on = canvas.getContext('2d')!
+    on.fillStyle = '#0b5cad'
+    on.fillRect(0, 0, width, height)
+    on.fillStyle = '#fff'
+    on.font = '64px sans-serif'
+    on.fillText('Basket', 60, 200)
+    return canvas.toDataURL('image/jpeg').split(',')[1]!
+  }, { width: 590, height: 1278 })
+  const replies: Record<string, (args: unknown[]) => unknown> = {
+    'screen:state': () => answers.screen,
+    'phone:state': () => answers.phones,
+    'phone:takeover': () => answers.phones,
+    'phone:do': () => answers.phones,
+    'phone:watch': ([id]) => {
+      setTimeout(() => event('phone:frame', id, { seq: 1, data: frame, width: 590, height: 1278, at: Date.now() }), 50)
+      return { watching: true }
+    },
+  }
+  await page.routeWebSocket(RPC, (ws) => {
+    const runner = ws.connectToServer()
+    const send = (text: string) => ws.send(text)
+    pages.add(send)
+    ws.onClose((code, reason) => {
+      pages.delete(send)
+      void runner.close({ code, reason })
+    })
+    runner.onMessage((message) => {
+      // what the real runner says of its own screen and phones is not for this page
+      if (typeof message === 'string' && /"channel":"(screen|phone):state-changed"/.test(message)) return
+      ws.send(message)
+    })
+    ws.onMessage((message) => {
+      const { type, channel = '', id, args = [] } = typeof message === 'string' ? JSON.parse(message) as { type?: string; channel?: string; id?: string; args?: unknown[] } : {}
+      if (type !== 'request' || !/^(screen|phone):/.test(channel)) return runner.send(message)
+      asked.push({ channel, args })
+      ws.send(JSON.stringify({ id, type: 'response', channel, result: replies[channel]?.(args) ?? null }))
+    })
+  })
+  return {
+    asked,
+    now(next: Partial<typeof answers>) {
+      Object.assign(answers, next)
+      event('screen:state-changed', answers.screen)
+      event('phone:state-changed', answers.phones)
+    },
+  }
+}
+
+test.describe('the panels of a workspace there', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.beforeEach(async ({ org }) => {
+    for (const flag of [SCREEN_FLAG, PHONE_FLAG]) await setFlag(flag, '--allow-org', org.slug)
+  })
+  test.afterEach(async ({ org }) => {
+    for (const flag of [SCREEN_FLAG, PHONE_FLAG]) await setFlag(flag, '--remove-allow-org', org.slug)
+    await deleteWorkspaces(org)
+  })
+
+  test('the screen of a computer says why it is not there and comes by itself; an iPhone stands where the Android phones are, and what it lacks is grey', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+    await page.setViewportSize(WIDE)
+    await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, {})
+    const size = { width: 1920, height: 1080 }
+    const signIn = 'Nobody is signed in at this computer as nexgile-agent.'
+    const runner = await onOwnSystem(page, {
+      screen: { status: 'not-here', of: 'windows', reason: signIn, size, programs: [] },
+      phones: { status: 'not-here', reason: 'The Android emulator runs in workspaces on Linux only.', phones: [] },
+    })
+    await page.reload()
+    await newChat(page)
+
+    await openScreen(page)
+    await expect(screenPanel(page)).toContainText(signIn)
+    await expectNoSeriousViolations(page, { include: '[data-screen-panel]' })
+    await picture(page, 'machine-systems-screen-not-here')
+    runner.now({ screen: { status: 'ready', of: 'windows', size, programs: [] } })
+    await expect(screenPanel(page)).toContainText(en('cloud.screen.own.empty'))
+    await screenPanel(page).getByRole('button', { name: en('cloud.screen.own.start') }).click()
+    await expect.poll(() => runner.asked.some(one => one.channel === 'screen:start')).toBe(true)
+    await picture(page, 'machine-systems-screen')
+
+    await openPhones(page)
+    await expect(phonePanel(page)).toContainText('The Android emulator runs in workspaces on Linux only.')
+    await expect(phonePanel(page)).toContainText(en('cloud.phone.notHereHint'))
+    // the same panel in a workspace on a Mac
+    runner.now({ phones: { status: 'ready', systems: ['iphone'], phones: [] } })
+    await expect(phonePanel(page).getByRole('button', { name: en('cloud.phone.start', { system: 'iPhone' }) })).toBeVisible()
+    await expect(phonePanel(page)).not.toContainText('Android 15')
+    await phonePanel(page).getByRole('button', { name: en('cloud.phone.start', { system: 'iPhone' }) }).click()
+    await expect.poll(() => runner.asked.find(one => one.channel === 'phone:start')?.args).toEqual(['iphone'])
+    runner.now({ phones: { status: 'ready', systems: ['iphone'], phones: [{ id: 'phone-1', system: 'iphone', status: 'running', size: { width: 590, height: 1278 }, isTurned: false, isDark: false, hasNetwork: true, language: 'en-US', app: 'test.shop' }] } })
+    await expect(phonePanel(page).locator('[data-browser-live-view]')).toHaveAttribute('data-live-state', 'live', { timeout: 30_000 })
+    for (const [name, why] of [['cloud.phone.back', 'cloud.phone.iphoneNoBack'], ['cloud.phone.noNetwork', 'cloud.phone.iphoneNoNetwork']] as const) {
+      const button = phonePanel(page).getByRole('button', { name: en(name), exact: true })
+      await expect(button).toHaveAttribute('aria-disabled', 'true')
+      await expect(button).toHaveAttribute('title', en(why))
+      await button.click({ force: true })
+    }
+    await phonePanel(page).getByRole('button', { name: en('cloud.phone.home'), exact: true }).click()
+    await expect.poll(() => runner.asked.filter(one => one.channel === 'phone:do').map(one => one.args)).toEqual([['phone-1', { do: 'home' }]])
+    await expectNoSeriousViolations(page, { include: '[data-phone-panel]' })
+    await picture(page, 'machine-systems-iphone')
+  })
 })
