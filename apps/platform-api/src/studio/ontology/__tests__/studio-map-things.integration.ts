@@ -64,7 +64,7 @@ test('a match is found, approved like every other entry, and a change of what it
   const log = (await auditRows(m.w.t.admin, m.c.orgA.id, 'studio.entry.approved')).filter((row) => row.target_id === id)
   expect(log.map(({ details }) => (details as { entry: string }).entry)).toEqual([MATCH])
   expect(JSON.stringify(log)).not.toMatch(/company|0\.9/)
-  await m.save(id, [{ path: file, content: (await m.file(id, file)).replace('sure: "0.9"', 'sure: "0.7"') }])
+  await m.save(id, [{ path: file, content: (await m.file(id, file))!.replace('sure: "0.9"', 'sure: "0.7"') }])
   expect((await m.entry(id, MATCH)).state).not.toBe('approved')
 })
 

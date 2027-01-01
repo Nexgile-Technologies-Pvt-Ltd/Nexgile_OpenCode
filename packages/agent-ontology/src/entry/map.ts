@@ -1,5 +1,5 @@
 /** The map as a whole: ids that stay taken, entries that went, names that are there twice, and owners who are gone. */
-import type { AnyKind, EntryKind } from '../kinds.ts'
+import type { EntryKind } from '../kinds.ts'
 import { contentText } from './canonical.ts'
 import { newEntry, type Refusal } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from './entry.ts'
@@ -10,8 +10,8 @@ export type MapChanged = { ok: true; map: BusinessMap } | (Omit<Refusal, 'code'>
  * The kinds that share their ids with this one, itself too. A read and an action are both tools of an agent, and a policy tells tools apart by their names. An object and a thing are both tables of a
  * question, which names them by their ids: with one id for the two it means the object, and the thing is never found.
  */
-export const sharedIds = <Kind extends AnyKind>(kind: Kind): readonly Kind[] => (SHARED.find((kinds) => kinds.includes(kind)) as readonly Kind[] | undefined) ?? [kind]
-const SHARED: readonly (readonly AnyKind[])[] = [['read', 'action'], ['object', 'thing']]
+export const sharedIds = <Kind extends EntryKind>(kind: Kind): readonly Kind[] => (SHARED.find((kinds) => kinds.includes(kind)) as readonly Kind[] | undefined) ?? [kind]
+const SHARED: readonly (readonly EntryKind[])[] = [['read', 'action'], ['object', 'thing']]
 
 /** Every id that is in use or was once: a removed entry leaves its id behind, so that an old approval or record never points to something else. With those of the kinds that share theirs. */
 export function takenIds(map: BusinessMap, kind: EntryKind): Set<string> {
