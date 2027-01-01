@@ -37,7 +37,7 @@ const keyOf = (keys: readonly (string | null)[]): string => JSON.stringify(keys)
 const read = (text: string | null | undefined): Exact | null => {
   if (text === null || text === undefined) return null
   const exact = exactOf(text)
-  if (exact === null) throw new NoNumber(`A source has answered "${text.slice(0, 40)}" where a number should be.`)
+  if (exact === null) throw new NoNumber(`A source has answered "${text.slice(0, 40)}" where a number should be.`, 'not_possible', true)
   return exact
 }
 /** What a function gives over no rows. */

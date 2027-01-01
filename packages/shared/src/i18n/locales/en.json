@@ -63399,6 +63399,7 @@
   "studio.map.checked.read": "the lookup can be called",
   "studio.map.checked.records": "records that the lookups gave",
   "studio.map.checked.rule": "the rule can be worked out",
+  "studio.map.checked.secondWay": "the sum of its groups is the whole",
   "studio.map.checked.source": "the entry says where it comes from",
   "studio.map.checked.table": "the table and its columns",
   "studio.map.checked.tables": "its tables and columns are in the source",

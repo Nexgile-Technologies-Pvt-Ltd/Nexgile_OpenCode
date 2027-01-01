@@ -48,8 +48,8 @@ export interface Ask {
 /** Why there is no number, in words for whoever asked. It is never a number that is nearly right. */
 export class NoNumber extends Error {
   override readonly name = 'NoNumber'
-  /** `too_much`: with less in one question there would be one. */
-  constructor(message: string, readonly why: 'not_possible' | 'too_much' = 'not_possible') {
+  /** `too_much`: with less in one question there would be one. `isOfRows`: the words hold a value of a row, such as a currency, so they are only for whoever may see the rows. */
+  constructor(message: string, readonly why: 'not_possible' | 'too_much' = 'not_possible', readonly isOfRows = false) {
     super(message)
   }
 }

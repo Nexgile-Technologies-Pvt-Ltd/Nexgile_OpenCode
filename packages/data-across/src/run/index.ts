@@ -11,6 +11,9 @@ import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherA
 import type { Plan, PlanPart } from '../plan/types.ts'
 export { inPortions, type Portioned } from './portions.ts'
 
+/** In these `Open` and `open` are one text: SQL Server as its databases are made when nobody says otherwise, and the systems that are no database, as their readers say it (`ignoresCase`). */
+export const ANY_CAPITALS: ReadonlySet<string> = new Set(['sqlserver', 'salesforce', 'servicenow', 'dynamics'])
+
 /** Only the rows that belong to these keys, and each of them once. */
 export interface AmongKeys {
   columns: readonly string[]

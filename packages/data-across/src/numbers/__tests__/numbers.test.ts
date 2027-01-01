@@ -146,6 +146,12 @@ describe('a number of three sources', () => {
     await expect(worth(utc, 'both', { day: 'month' })).rejects.toThrow('has times, and nobody has said by which clock a day begins there')
     expect((await worth(withNumbers(numbers), 'each', { day: 'month' })).values).toEqual({ '2026-11': 'not_begun', '2026-12': 0.15, '': 'divided_by_zero' })
   })
+  test('has a line for each day of a field that is a date or a time', async () => {
+    const { values } = await worth(withNumbers(numbers), 'turnover', { by: ['customer.since'] })
+    expect(values).toEqual({ '2026-01-01': 100.1, '': 20 })
+    // by the clock of its source: half past four of UTC is the evening before
+    expect((await worth(withNumbers(numbers), 'tickets', { by: ['ticket.opened'] })).values).toEqual({ '2026-12-01': 2, '2026-12-31': 1, '': 1 })
+  })
   test('follows a link only for the rows that it is about', async () => {
     const some = withNumbers({ tickets: { object: 'ticket', formula: 'count()', where: undefined } }, (own) => { own.links['ticket-invoice'] = { ...own.links['ticket-invoice']!, when: { field: 'state', equals: 'about invoice' } } })
     const rows = small()

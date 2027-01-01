@@ -22,6 +22,7 @@ export type FindingCode =
   | 'other_decision'
   | 'other_rule'
   | 'other_answer'
+  | 'not_added_up'
 
 /** Something about the data that a person should know, also when the check passed. */
 export interface Finding {

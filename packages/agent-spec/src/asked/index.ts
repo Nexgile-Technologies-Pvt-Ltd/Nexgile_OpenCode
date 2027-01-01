@@ -2,7 +2,7 @@
  * Questions in plain language (DAT-5, docs/agents/questions.md). A model writes one SELECT over the names of the map, and here a program reads it, holds each
  * table, column, function and link against the map, and gives a tree from which the query of the database is written. The text of the model goes no further.
  */
-export { askableOf, objectsOfNumber, openColumns, queryName, rowsFor } from './askable.ts'
+export { askableOf, objectsOfNumber, objectsOnWay, openColumns, queryName, rowsFor } from './askable.ts'
 export type { AcrossSources, Askable, AskableAcross, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries, OverThings, RowsSeen } from './askable.ts'
 export { evenly, keyOfPart, objectsOf, openNote } from './things.ts'
 export type { AskablePart, AskableThing, CommonKey } from './things.ts'

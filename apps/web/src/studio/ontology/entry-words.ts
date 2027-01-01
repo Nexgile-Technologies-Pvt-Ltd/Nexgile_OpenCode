@@ -280,7 +280,7 @@ export const approveWords = (t: TFunction, { approvals: { needed, given } }: Pic
 /** The checks of docs/agents/map-checks.md, by the name that a result has. */
 export const CHECK_WORDS = {
   table: 'table', key: 'key', fields: 'fields', age: 'age', partner: 'partner', 'how many': 'howMany', rule: 'rule', cases: 'cases', decisions: 'decisions', 'other rules': 'otherRules',
-  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', query: 'query',
+  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', 'second way': 'secondWay', query: 'query',
   'common key': 'commonKey', partners: 'partners',
   // what the company map tries of each entry (docs/cloud/company-map.md)
   complete: 'complete', names: 'names', tables: 'tables', days: 'days',

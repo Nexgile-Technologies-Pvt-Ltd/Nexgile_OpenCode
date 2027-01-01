@@ -9,6 +9,7 @@ import { lacksSource, recordChecks } from '../entry/change.ts'
 import { entryDigest } from '../entry/canonical.ts'
 import { heard } from '../across/heard.ts'
 import { WHY_NOT_HEARD } from '../across/say.ts'
+import { objectsOf as tablesIn } from '@nexgile/agent-spec/asked'
 import { commonNames, ownField, type KeyReading, type MapThing } from '@nexgile/agent-spec/schema'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost, type TableName } from '../from-sql/describe.ts'
@@ -25,7 +26,8 @@ import { recordTable, type AnsweredRecords } from './records.ts'
 import { withoutExamples, type RowQuestions } from './rows.ts'
 import { listed } from './say.ts'
 import { checkThing, keyOfPart, leadOf, partsIn, type PartEnd, type PartNumbers, type ThingLook } from './things.ts'
-import { checkNumberEntry, type NumberLook, type NumberNumbers } from './numbers.ts'
+import { checkNumberEntry, noNumber, type NumberLook, type NumberNumbers } from './numbers.ts'
+import { type AskSeveral, checkNumberAcross, readyAcross, type ReadyAcross, type TableThere } from './numbers-across.ts'
 import { ruleChecks, type RuleNumbers } from './rules.ts'
 
 /** The longest time for the checks of one entry. */
@@ -57,6 +59,8 @@ export interface CheckOptions {
   databases: ReadonlyMap<string, DatabaseToCheck>
   /** Settled cases of the past. Without them, nobody looks at rules. */
   cases?: PastFile
+  /** Asks several databases in one question, for the numbers over things. Without it, nobody looks at those. */
+  several?: AskSeveral
   /** What reads have answered, by the id of the object. For the objects of a service, which have no database. */
   records?: ReadonlyMap<string, readonly AnsweredRecords[]>
   /** Year-month-day, in the time zone of whoever asks. */
@@ -80,7 +84,7 @@ export const ONLY_FIXED_READS = 'Agents cannot answer questions out of DynamoDB:
 const NO_THING: EntryContent = { id: '', title: '' }
 const NO_DATABASE = 'Nobody said where its database is.'
 const NO_KEYS = 'Its keys cannot be looked at yet: it is not asked in SQL.'
-const ACROSS = 'It names a thing, whose parts lie in several sources. This check looks at one of them.'
+const ALONE = 'It is counted over several sources, and this program asks only one at a time. The command "check-map" of the Runtime asks all of them.'
 
 const keyAt = (source: string, { table: { schema, name }, columns }: { table: TableName; columns: readonly string[] }): KeyAt => ({ source, table: { schema, name }, columns: [...columns] })
 
@@ -105,8 +109,13 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   const written = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, content]))
   const things = new Map<unknown, EntryContent>(map.entries.filter(({ kind }) => kind === 'thing').map(({ content }) => [content.id, content]))
   const thingOfSide = (link: EntryContent, side: string) => (link[side] as { thing?: unknown } | undefined)?.thing
+  let asked: ReturnType<typeof askableMap> | undefined
+  const askable = () => (asked ??= askableMap(map.entries))
+  /** What a number over a thing needs. */
+  const across = new Map<EntryContent, ReadyAcross>(options.several ? wanted.filter(({ kind, content }) => kind === 'number' && namesThing(content)).map(({ content }) => [content, readyAcross(content, askable(), (id) => databasesOf(written.get(id)!).some((one) => databases.get(one)?.rows.lines !== undefined))]) : [])
+  const tablesOfNumber = (ready: ReadyAcross | undefined): string[] => (ready ? [ready, ...ready.splits].flatMap(({ objects: ids }) => ids) : [])
   // a link needs the tables of its two sides, and a number the one of its rows, also when nobody asks about those
-  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'example' ? [] : kind === 'thing' ? partsIn(content).map(([, { object }]) => object) : kind === 'object' ? [content.id] : kind === 'number' ? [content.object] : [objectOfSide(content, 'from'), objectOfSide(content, 'to'), ...['from', 'to'].flatMap((side) => partsIn(things.get(thingOfSide(content, side)) ?? NO_THING).map(([, { object }]) => object))])
+  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'example' ? [] : kind === 'thing' ? partsIn(content).map(([, { object }]) => object) : kind === 'object' ? [content.id] : kind === 'number' ? [content.object, ...tablesOfNumber(across.get(content))] : [objectOfSide(content, 'from'), objectOfSide(content, 'to'), ...['from', 'to'].flatMap((side) => partsIn(things.get(thingOfSide(content, side)) ?? NO_THING).map(([, { object }]) => object))])
   const needed = new Set<unknown>(wanted.flatMap(objectsOf))
   const tables = new Map<string, Map<string, TableAt>>()
   for (const [name, { reader }] of databases) {
@@ -203,7 +212,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
 
   const lookAtNumber = async ({ content }: MapEntry): Promise<NumberLook> => {
     const none = (result: Checked): NumberLook => ({ results: [result], numbers: { value: null } })
-    if (namesThing(content)) return none(notRun('formula', ACROSS))
+    if (namesThing(content)) return options.several ? await lookAcross(content, across.get(content)!, options.several) : none(notRun('formula', ALONE))
     const object = typeof content.object === 'string' ? written.get(content.object) : undefined
     if (!object) return none(failed('formula', [], 'The object over whose rows it goes is not in the map.'))
     const name = databasesOf(object).find((one) => databases.has(one))
@@ -225,6 +234,33 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     }))
     return { ...look, found: foundInThing(look.numbers, leadOf(content), places) }
   }
+  /** A number over a thing: every table that it goes over is asked where it lies. */
+  const lookAcross = async (content: EntryContent, ready: ReadyAcross, several: AskSeveral): Promise<NumberLook> => {
+    const { number, no, splits } = ready
+    if (number === null) return noNumber(content, no!)
+    const described = tablesIn(askable().tables)
+    const at = new Map<string, TableThere | Checked>()
+    for (const id of new Set(tablesOfNumber(ready))) {
+      const object = written.get(id)!
+      const name = databasesOf(object).find((one) => databases.has(one))
+      if (name === undefined) { at.set(id, notRun('formula', `Nobody said where the database of "${object.title}" is.`)); continue }
+      const { result, table } = tables.get(name)!.get(id)!
+      const { reader, rows, zone } = databases.get(name)!
+      if (!table) at.set(id, { ...result, name: 'formula', note: `"${object.title}" cannot be looked at. ${result.note ?? ''}`.trim() })
+      else if (!rows.lines) at.set(id, notRun('formula', `"${object.title}" cannot be asked together with others yet: it is not asked in SQL.`))
+      // the known answer is one for all rows, whatever the rows of a role are
+      else at.set(id, { asked: { ...described.get(id)!, connection: name, seen: { where: null } }, engine: reader.engine, table, clock: zone, lines: rows.lines })
+    }
+    const isThere = (one: TableThere | Checked): one is TableThere => 'asked' in one
+    for (const id of ready.objects) { const one = at.get(id)!; if (!isThere(one)) return noNumber(content, one) }
+    const late = AbortSignal.timeout(timeoutMs)
+    const ask = several({ map: askable().overThings!.map, tables: [...at.values()].filter(isThere), today, signal: signal ? AbortSignal.any([signal, late]) : late })
+    const personal = new Map([...at.keys()].map((id) => [id, new Set(fieldsAt(objects.get(id)!).filter((field) => field.personal).map(({ field }) => field))]))
+    // a split by something in a source that is away is left out, and the number is there all the same
+    const possible = splits.filter((split) => split.objects.every((id) => isThere(at.get(id)!)))
+    return checkNumberAcross({ ...ready, number, splits: possible }, { askable: askable(), ask, isPersonal: (object, field) => personal.get(object)?.has(field) ?? false, examples: options.examples !== false })
+  }
+
   /** One part lies in one source: the one that its name says, or the one that it names. */
   const partAt = ([name, part]: [string, Record<string, unknown>]): PartEnd => {
     const object = typeof part.object === 'string' ? (objects.get(part.object) ?? null) : null
@@ -237,7 +273,6 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return at.table ? { name, part, object, at: { table: at.table, rows: databases.get(source)!.rows } } : none(`"${object.title}" cannot be looked at. ${at.result.note ?? ''}`.trim(), ...(at.result.outcome === 'failed' ? [true as const] : []))
   }
 
-  let asked: ReturnType<typeof askableMap> | undefined
   const lookAtRule = options.cases && ruleChecks(rules, pastCases(options.cases), today, options.examples)
 
   const looks = new Map<MapEntry, EntryLook>()
@@ -253,7 +288,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
       let look: EntryLook
       try {
         if (kind === 'rule' || kind === 'variant') { const { results, numbers } = lookAtRule!(entry); look = { digest, results, rule: numbers } }
-        else if (kind === 'example') look = { digest, results: checkExampleEntry(content, (asked ??= askableMap(map.entries)), today) }
+        else if (kind === 'example') look = { digest, results: checkExampleEntry(content, askable(), today) }
         else if (lost >= GIVE_UP_AFTER) look = without(LOST)
         else {
           look = await within(timeoutMs, async (): Promise<EntryLook> => {

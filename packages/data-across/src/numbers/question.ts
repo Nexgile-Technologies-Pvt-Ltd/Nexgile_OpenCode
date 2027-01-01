@@ -116,12 +116,13 @@ export function questionOf(part: PartQuestion, around: Around): CheckedQuestion 
   for (const [object, way] of part.ways) tables.follow(object, way)
   const pathOf = ({ object, field }: Pick<FieldAt, 'object' | 'field'>): string => `${tables.names.get(object)!}.${field}`
   const inTables = (expr: Expr): Expr => mapColumns(expr, ([object, field]) => [pathOf({ object: object!, field: field! })])
-  const keys = part.keys.map(({ by, field }: PartKey): CheckedKey => (by === 'field' ? { kind: 'field', field: pathOf(field) } : { kind: 'part', part: by, field: pathOf(field) }))
+  // a field that is a day, or a time, has one group for each day
+  const keys = part.keys.map(({ by, field }: PartKey): PartKey => (by === 'field' && ['day', 'time'].includes(kindOf(around.tables.get(field.object)!.fields[field.field]!)) ? { by: 'day', field } : { by, field }))
   return asked(tables.all, around, {
     where: together([...(part.where === null ? [] : [inTables(part.where)]), ...(part.days === null ? [] : [inSpans(pathOf(part.days.of), part.days.spans)])]),
-    keys, isGrouped: true,
+    keys: keys.map(({ by, field }): CheckedKey => (by === 'field' ? { kind: 'field', field: pathOf(field) } : { kind: 'part', part: by, field: pathOf(field) })), isGrouped: true,
     columns: [
-      ...part.keys.map(({ by, field }, at) => column(by === 'field' ? kindOf(around.tables.get(field.object)!.fields[field.field]!) : by, { key: at })),
+      ...keys.map(({ by, field }, at) => column(by === 'field' ? kindOf(around.tables.get(field.object)!.fields[field.field]!) : by, { key: at })),
       ...part.calls.map(({ name, args }) => column(name.startsWith('count') ? 'whole' : 'number', { formula: call(name, args.map(inTables)) }, name.startsWith('count') ? 0 : EVERY_DIGIT)),
     ],
   })
