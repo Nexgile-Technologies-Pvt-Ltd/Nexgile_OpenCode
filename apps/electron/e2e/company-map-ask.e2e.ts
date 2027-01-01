@@ -74,9 +74,18 @@ test('the card has the number and what counted; the agent and the files of the c
   await picture(first.window, 'asked-dark')
   await first.app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
 
-  // the way to the same question in the browser
+  // twice as large, in a window of a small screen: nothing of it lies beside the card
+  const zoom = (factor: number) => first.app.evaluate(({ BrowserWindow }, by) => { const window = BrowserWindow.getAllWindows()[0]!; window.setSize(1280, 800); window.webContents.setZoomFactor(by) }, factor)
+  await zoom(2)
+  await expect.poll(() => first.window.evaluate(() => innerWidth)).toBeLessThan(700)
+  const beside = () => card.evaluate((one) => [one, ...one.querySelectorAll('button, [data-answer-number], [data-point], [data-asked-question]')].filter((part) => part.getBoundingClientRect().right > innerWidth || part.scrollWidth > part.clientWidth + 1).map((part) => part.textContent))
+  await expect.poll(beside).toEqual([])
+  await zoom(1)
+
+  // the way to the same question in the browser, with the keyboard
   const id = (await card.getAttribute('data-asked'))!
-  await card.locator('[data-asked-in-browser]').click()
+  await card.locator('[data-asked-in-browser]').focus()
+  await first.window.keyboard.press('Enter')
   await expect.poll(() => browser.opened().at(-1)).toBe(`${cloud.address}/o/${MAP_ORG.slug}/map/ask?question=${id}`)
 
   // asked once, with the words of the person and the sign-in of this computer, and the agent heard nothing of the answer
