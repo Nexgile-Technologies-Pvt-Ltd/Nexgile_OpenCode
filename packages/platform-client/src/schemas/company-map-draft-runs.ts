@@ -194,10 +194,10 @@ export type CompanyMapDraftPaper = z.infer<typeof CompanyMapDraftPaper>
 
 /**
  * DRF-2: why a number has no try beside a place. `by_group`: the place only says it for each of several groups. `no_time`: the place counts by no time that could be read. `still_open`: all its
- * times are still going on. `no_rows`: there was nothing to count. `no_answer`: the source, or the place, gave no answer. `changes`: the place gives something else each time. `no_place`: it was
+ * times are still going on. `no_rows`: there was nothing to count. `no_answer`: the source, or the place, gave no answer. `limit`: the limits of the source did not allow the question. `changes`: the place gives something else each time. `no_place`: it was
  * only read about, and nobody counts it there. `never_run`: a procedure could change something, so it is read and not run. `own_rows`: whoever started the run sees only some rows of its tables.
  */
-export const MAP_DRAFT_NOT_TRIED = ['by_group', 'no_time', 'still_open', 'no_rows', 'no_answer', 'changes', 'no_place', 'never_run', 'own_rows'] as const
+export const MAP_DRAFT_NOT_TRIED = ['by_group', 'no_time', 'still_open', 'no_rows', 'no_answer', 'limit', 'changes', 'no_place', 'never_run', 'own_rows'] as const
 /**
  * Why a number is not proposed, beside the codes of a translation (docs/cloud/company-map-models.md). `two_currencies`: amounts in several currencies are added up. `not_used`: its place has had no
  * line for more than a year. `no_own_value`: the source gave no answer to its formula. `differs`: it gives something else than its place. `other_there`: the map has one of this name that counts in another way. `removed`: somebody took it out of the

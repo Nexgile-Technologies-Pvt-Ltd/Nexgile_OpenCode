@@ -6205,6 +6205,7 @@
   "companyMap.agent.numbers.none": "It proposes none of the numbers that it found.",
   "companyMap.agent.numbers.notTried.by_group": "Not compared: that place only says it for each of several groups.",
   "companyMap.agent.numbers.notTried.changes": "Not compared: that place gives something else each time.",
+  "companyMap.agent.numbers.notTried.limit": "Not compared: the limits of this source did not allow the question.",
   "companyMap.agent.numbers.notTried.never_run": "Not compared: a procedure is read here and never run.",
   "companyMap.agent.numbers.notTried.no_answer": "Not compared: that place gave no answer.",
   "companyMap.agent.numbers.notTried.no_place": "Not compared: nobody counts it anywhere yet.",

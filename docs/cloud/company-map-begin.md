@@ -8,7 +8,7 @@ For who begins. At the end of this page two systems of your company are connecte
 | --- | --- |
 | The role **Owner** or **Admin** | An Owner gives it under **Settings**, **Members** |
 | **Map** in the top row | It is not there? Whoever runs the installation [turns it on](company-map-run.md#the-switches) |
-| For each of two systems an account that can only read, and its address | Whoever looks after the database. Ask for an account that was made for this alone |
+| For each of two systems an account that can only read, and its address | Whoever looks after the database. Ask for an account that was made for this alone, and for [the rights that help](data-connections.md#rights-that-help) |
 | A model under **Settings**, **AI** | An Owner or an Admin connects it with **Add connection**. Without one the agent drafts too, and then the words are yours to write |
 | A second person who may approve | Nobody approves what they wrote themselves. What the agent wrote you can approve alone |
 
@@ -56,7 +56,7 @@ There is no model, or you want to write the first ones yourself? Press **New ent
 
 ## 4. Decide (10 minutes)
 
-1. Begin with the group on top. It has one thing, such as the customer, and where it stands in each system. Press **Decide on …**. The first entry is open, and after each decision the next one opens.
+1. The draft is still open? Then go on there. Did you leave it, open **Map**, **Drafts**, and press it under **Drafts of the agent**. What it found stands under **What it drafted**, in groups. Begin with the one on top. It has one thing, such as the customer, and where it stands in each system. Press **Decide on …**. The first entry is open, and after each decision the next one opens.
 2. Read the sentence and not the formula. Is it what your company means? Then press **Approve**. Is it nearly right? Press **Change**, and let somebody else approve your change. Is it wrong? Press **Reject**, and say why.
 3. Does it ask something, such as by which clock a day begins? The question stands below what the entry says, in a box of its own. **Answer it** opens the form at that place. What you do not answer is said as it is: without a clock, a day begins by UTC.
 4. Look longest at numbers, and at tables that are a copy or an export of another one. Two questions find most mistakes: which ones do not count (cancelled ones, those of tests), and which day counts (the day of the order, or of the invoice).

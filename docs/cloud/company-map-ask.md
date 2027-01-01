@@ -69,7 +69,7 @@ ERP and Support, and gets one number out of both.
   question that was counted before is worked out anew after another choice. What the page Quality measures goes without the choices of anybody.
 - **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
 
-A card over several sources cannot be kept as a page yet (USE-3). An organisation without a map notices nothing of all this.
+A card of the map, also one over several sources, can be [kept as a page](data-questions.md#a-page-over-the-company-map) and asked again. An organisation without a map notices nothing of all this.
 
 ## How a question is answered
 

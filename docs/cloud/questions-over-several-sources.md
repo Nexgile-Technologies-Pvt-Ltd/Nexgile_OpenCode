@@ -75,7 +75,7 @@ An agent of Cowork has three more tools while the person it works for may ask so
   number is an approved one.
 - In the mode **Data** the agent looks into the map first, and counts the second way with the map too where it knows one.
 
-A card over several sources cannot be kept as a page and asked again yet (USE-3).
+A card over several sources can be [kept as a page](data-questions.md#a-page-over-the-company-map), asked again by itself, and sent every Monday.
 
 A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
 before the switch was turned on gets the tools with its next message.

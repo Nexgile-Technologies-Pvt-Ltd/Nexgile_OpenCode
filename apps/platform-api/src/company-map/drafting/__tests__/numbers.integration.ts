@@ -52,6 +52,20 @@ describe('numbers out of 14 views of two systems', () => {
     for (const name of ['v_open_deals', 'v_sellers', 'v_margin', 'v_revenue']) expect(places).not.toContain(`sales.${name}`)
   }, 60_000)
 
+  test('where the limits of a source do not allow the question over a view, the page says that, and not that the source is at fault', async () => {
+    const { admin } = w.w.t
+    const before = await admin`select id, max_rows from data_connections where name = 'ERP'`
+    // the view has one line for each month, and the number itself is one line
+    await admin`update data_connections set max_rows = 1 where name = 'ERP'`
+    try {
+      const all = byPlace(await drafted())
+      expect(all.get('v_sales_month.UMSATZ_EUR')).toMatchObject({ state: 'proposed', notTried: 'limit', tried: { value: expect.any(String), there: null, isSame: null } })
+      expect(all.get('v_open_deals.OFFEN_EUR')).toMatchObject({ state: 'proposed', notTried: null, tried: { value: KNOWN.OFFEN_EUR, there: KNOWN.OFFEN_EUR } })
+    } finally {
+      for (const { id, max_rows: rows } of before) await admin`update data_connections set max_rows = ${rows} where id = ${id}`
+    }
+  }, 60_000)
+
   test('a number of the map is a draft with its places, its words, and what a person has to look at, and no value of it stands there', async () => {
     const run = await drafted()
     const entries = await numbersOfMap()
