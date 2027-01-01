@@ -19015,6 +19015,8 @@
   "shell.pages": "Seiten",
   "shell.pasteCut_one": "Hier passen nur {{max}} Zeichen hinein. Das letzte Zeichen des eingefügten Texts fehlt.",
   "shell.pasteCut_other": "Hier passen nur {{max}} Zeichen hinein. Die letzten {{count}} Zeichen des eingefügten Texts fehlen.",
+  "shell.pasteLeft": "Vom eingefügten Text weggelassen: {{what}}. Gehört es zum Wert, tippen Sie es ein.",
+  "shell.pasteLeft.blank": "ein Leerzeichen davor oder danach",
   "shell.place.line": "Zeile {{number}}",
   "shell.place.page": "Seite {{number}}",
   "shell.place.pages": "Seiten {{from}} bis {{to}}",

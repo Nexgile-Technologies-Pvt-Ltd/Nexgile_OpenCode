@@ -19,8 +19,6 @@ import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
 import { appStringsOptions } from './app-strings'
-import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
-import { formatNumber } from './format'
 import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
 import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './browser-support/gate'
@@ -37,7 +35,6 @@ import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
-import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installFinger } from './finger'
@@ -83,11 +80,8 @@ const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
 const cleanupTyping = installFocusWhileTyping()
 const cleanupSilence = silenceBehind()
-const cleanupCutPaste = installCutPasteNotice(
-  (cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }),
-  'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-md border border-border bg-background px-3 py-2 text-label text-foreground shadow-elev-2',
-)
-const cleanupOneLinePaste = installOneLinePaste()
+// Behind the first page: nobody pastes before it
+const pasting = import('./pasting').then(({ installPasting }) => installPasting(i18n), () => () => {})
 const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()
@@ -109,8 +103,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTyping)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
-if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
-if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
+if (import.meta.hot) import.meta.hot.dispose(() => void pasting.then((remove) => remove()))
 if (import.meta.hot) import.meta.hot.dispose(cleanupPlainCopy)
 if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
 if (import.meta.hot) import.meta.hot.dispose(cleanupNumberWheel)

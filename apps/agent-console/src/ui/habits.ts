@@ -2,6 +2,7 @@
  * What the whole Console does for the ways in which people use it: how they write, click and read. It comes a moment after the page, because a start has little room
  * (`scripts/size-budget.ts`), and nobody does any of it that early.
  */
+import { asSeen } from '@nexgile/agent-spec/signs'
 import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
@@ -15,7 +16,8 @@ import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 
-export function lookAfterHabits(cut: (characters: number, max: number) => string): void {
+/** `leftOut`: what came along with a key that somebody pasted. Null: a blank. */
+export function lookAfterHabits(cut: (characters: number, max: number) => string, leftOut: (left: Array<string | null>) => string): void {
   // The browser translates the page for whoever reads neither English nor German
   installTranslatedPage()
   installFrameFocus()
@@ -34,7 +36,8 @@ export function lookAfterHabits(cut: (characters: number, max: number) => string
   installStrayFiles()
   // A name in Arabic is copied without the signs that hold it in its place
   installPlainCopy()
-  // Two lines or cells for a field of one line stay two words, and a text that is too long does not lose its end without a word
-  installOneLinePaste()
-  installCutPasteNotice(cut, 'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-lg border border-subtle bg-floating px-3 py-2 text-label shadow-elev-3')
+  // Two lines or cells for a field of one line stay two words, a sign that nobody sees does not come along, and a text that is too long does
+  // not lose its end without a word. The notice goes first: it looks at what was copied, before the other one puts something else in its place
+  installCutPasteNotice(cut, 'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-lg border border-subtle bg-floating px-3 py-2 text-label shadow-elev-3', leftOut)
+  installOneLinePaste(asSeen)
 }

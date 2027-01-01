@@ -1,7 +1,8 @@
 /**
  * Text of several lines or cells, pasted into a field of one line (one-line-paste.ts): its words stay apart, no tab that
  * nobody sees stays in it, and the page hears of it as of typed text. In every field an address that a mail program wrapped leads to the page
- * itself, and what a field reads out of the clipboard in its own way goes in as one step (paste-instead.ts).
+ * itself, and what a field reads out of the clipboard in its own way goes in as one step (paste-instead.ts). Signs that nobody sees stay out, and of
+ * a key what stood around it (pasted-key.ts).
  *
  * Needs Chromium (`npx playwright install chromium`); without it the second part is skipped with that reason.
  */
@@ -164,6 +165,68 @@ describe.skipIf(typeof browser === 'string')('pasted into the fields of a browse
       expect(await paste('#mail')).toBe('mara@shop.test')
       await copy('se cret\tword')
       expect(await paste('#secret')).toBe('se cret\tword')
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('signs that nobody sees stay out of every field of one line, and what stands around a key stays out of its field, which says so', async () => {
+    const lib = join(import.meta.dir, '../../../../packages/ui/src/lib')
+    const entry = `import { asSeen } from '${join(import.meta.dir, '../../../../packages/agent-spec/src/signs')}'
+      import { KEY_FIELD } from '${lib}/key-field'\nimport { installOneLinePaste } from '${lib}/one-line-paste'\nimport { installCutPasteNotice } from '${lib}/cut-paste'
+      for (const [name, value] of Object.entries(KEY_FIELD)) document.getElementById('key').setAttribute(name, String(value))
+      installCutPasteNotice((cut, max) => cut + ' of ' + max, '', (left) => 'Without ' + left.map((one) => one ?? 'a blank').join(' and '))
+      installOneLinePaste(asSeen)
+      document.body.dataset.ready = ''`
+    const built = await Bun.build({ entrypoints: ['signs-entry.js'], files: { 'signs-entry.js': entry }, format: 'esm', target: 'browser' })
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent('<textarea id="from"></textarea><input id="title"><input id="key" type="password" maxlength="40"><input id="password" type="password"><input id="server" inputmode="url"><input id="person" type="email"><textarea id="text"></textarea>')
+      await page.addScriptTag({ type: 'module', content: await built.outputs[0]!.text() })
+      await page.waitForSelector('body[data-ready]')
+      const pasted = async (field: string, text: string) => {
+        await page.fill('#from', text)
+        await page.focus('#from')
+        await page.keyboard.press('ControlOrMeta+a')
+        await page.keyboard.press('ControlOrMeta+c')
+        await page.fill(field, '')
+        await page.focus(field)
+        await page.keyboard.press('ControlOrMeta+v')
+        return page.inputValue(field)
+      }
+      const notice = page.locator('[data-cut-paste]')
+
+      // out of a chat, a web page, a PDF, and the window of a certificate in Windows
+      expect(await pasted('#title', '\u200bNorth\u00a0wind\u2060 \u00adLtd\ufeff')).toBe('North wind Ltd')
+      expect(await pasted('#title', '\u200e5f 3a 91')).toBe('5f 3a 91')
+      expect(await pasted('#title', '\u05e9\u05dc\u05d5\u05dd\u200f \u0e20\u0e32\u200b\u0e29\u0e32')).toBe('\u05e9\u05dc\u05d5\u05dd \u0e20\u0e32\u0e29\u0e32')
+      // what belongs to a word or a picture stays
+      for (const name of ['\u0639\u0644\u06cc\u200c\u0631\u0636\u0627', '\u{1f469}\u200d\u{1f4bb} Team']) expect(await pasted('#title', name)).toBe(name)
+      // a text of several lines is the person's own
+      expect(await pasted('#text', 'a\u200bb')).toBe('a\u200bb')
+      await page.waitForTimeout(50)
+      expect(await notice.count()).toBe(0)
+
+      // an address out of a sentence, and one out of a mail program
+      expect(await pasted('#server', '(https://tools.shop.test/mcp\u200b).\n')).toBe('https://tools.shop.test/mcp')
+      expect(await pasted('#person', 'Fischer, Lena <lena@shop.test>;')).toBe('lena@shop.test')
+      expect(await pasted('#title', '(https://tools.shop.test/mcp).')).toBe('(https://tools.shop.test/mcp).')
+
+      expect(await pasted('#key', 'sk-made-up\u200b\n')).toBe('sk-made-up')
+      await page.waitForTimeout(50)
+      expect(await notice.count()).toBe(0)
+      expect(await pasted('#key', 'SHOP_KEY="Bearer sk-made-up" ')).toBe('sk-made-up')
+      expect(await notice.innerText()).toBe('Without a blank and SHOP_KEY= and "\u2026" and Bearer')
+      await page.keyboard.type('1')
+      expect(await notice.count()).toBe(0)
+      // it can be looked at while it is entered
+      await page.evaluate(() => { (document.getElementById('key') as HTMLInputElement).type = 'text' })
+      expect(await pasted('#key', "'sk-made-up'")).toBe('sk-made-up')
+      // that it does not fit is said first
+      expect(await pasted('#key', `"${'k'.repeat(50)}"`)).toBe('k'.repeat(40))
+      expect(await notice.innerText()).toBe('10 of 40')
+      // the password of an account is what somebody thought of
+      expect(await pasted('#password', '"Bearer x" ')).toBe('"Bearer x" ')
     } finally {
       await page.close()
     }

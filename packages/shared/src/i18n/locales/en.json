@@ -81489,6 +81489,8 @@
   "web.ownSignIns.withoutYours": "Without yours: the one for all, only reading",
   "web.pasteCut_one": "Only {{max}} characters fit here. The last character of what you pasted was left out.",
   "web.pasteCut_other": "Only {{max}} characters fit here. The last {{cut}} characters of what you pasted were left out.",
+  "web.pasteLeft": "Left out of what you pasted: {{what}}. If it is part of the value, type it in.",
+  "web.pasteLeft.blank": "a space before or after it",
   "web.preview.ask.text": "This preview belongs to {{name}} at {{org}}, and it was not shared with you.",
   "web.preview.ask.textNobody": "This preview of {{org}} was not shared with you.",
   "web.preview.ask.title": "Ask {{name}} for it",

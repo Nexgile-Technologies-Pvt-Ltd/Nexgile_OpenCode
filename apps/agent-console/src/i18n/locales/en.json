@@ -19015,6 +19015,8 @@
   "shell.pages": "Pages",
   "shell.pasteCut_one": "Only {{max}} characters fit here. The last character of what you pasted was left out.",
   "shell.pasteCut_other": "Only {{max}} characters fit here. The last {{count}} characters of what you pasted were left out.",
+  "shell.pasteLeft": "Left out of what you pasted: {{what}}. If it is part of the value, type it in.",
+  "shell.pasteLeft.blank": "a space before or after it",
   "shell.place.line": "Line {{number}}",
   "shell.place.page": "Page {{number}}",
   "shell.place.pages": "Pages {{from}} to {{to}}",
