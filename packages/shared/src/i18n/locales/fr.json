@@ -7203,6 +7203,7 @@
   "companyMap.graph.edit.changes.none": "Vous n’avez rien modifié.",
   "companyMap.graph.edit.changes.same": "Tout ensemble ne change rien, il n’y a donc rien à enregistrer.",
   "companyMap.graph.edit.changes.title": "Vos modifications",
+  "companyMap.graph.edit.changes.tooMany": "Vous avez modifié {{number}} entrées, alors qu'un enregistrement peut en contenir {{max}}. Annulez les dernières étapes, enregistrez, puis poursuivez à partir de là.",
   "companyMap.graph.edit.choice.follows": "Va vers « {{follows}} »",
   "companyMap.graph.edit.choice.keeps": "Continue de compter ce qu’il compte",
   "companyMap.graph.edit.choice.object": "Reste tel quel",

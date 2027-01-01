@@ -6958,6 +6958,7 @@
   "companyMap.graph.edit.changes.none": "You have not changed anything.",
   "companyMap.graph.edit.changes.same": "All of it together changes nothing, so there is nothing to save.",
   "companyMap.graph.edit.changes.title": "Your changes",
+  "companyMap.graph.edit.changes.tooMany": "You have changed {{number}} entries, and one save can hold {{max}}. Undo the last steps, save, and go on from there.",
   "companyMap.graph.edit.choice.follows": "Goes to “{{follows}}”",
   "companyMap.graph.edit.choice.keeps": "Goes on counting what it counts",
   "companyMap.graph.edit.choice.object": "Stays as it is",

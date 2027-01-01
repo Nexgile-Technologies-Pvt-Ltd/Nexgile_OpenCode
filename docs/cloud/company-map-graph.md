@@ -209,7 +209,7 @@ The order is the one in which it is easiest: first a thing, then the tables in w
 | `PUT /orgs/{orgId}/company-map/graph/here` | Says that the caller looks at the graph, and which entry they have open. `window` is the name that the page gave its stream (`GET …/company-map/events?window=`), on which it hears of the others. An entry that is not there for the caller is taken as none, without a word. Needs `company_map.read`. |
 | `GET /orgs/{orgId}/company-map/graph/texts?of=` | What up to 40 entries say, what hangs on them, and what one of all these names: everything that a step has to know. Needs `company_map.write`. |
 | `POST /orgs/{orgId}/company-map/graph/try-link` | Tries a link between two lists, which the page describes by their tables and keys. Answers within a minute. Needs `company_map.write`, and the right to ask both sources. |
-| `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 300 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
+| `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 1,000 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
 | `PUT /orgs/{orgId}/company-map/graph/places` | Keeps places of boxes, up to 2,000 at once, for everybody. A box that the caller does not see is left out without a word. Needs `company_map.write`. |
 
 With more than 2,000 entries `…/graph` comes `short`: each entry without its fields and with how many it has (`fieldCount`), and `…/graph/parts` has the rest. 20,000 entries are 0.3 MB that way.

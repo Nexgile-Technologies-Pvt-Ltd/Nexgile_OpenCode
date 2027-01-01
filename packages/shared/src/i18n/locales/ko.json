@@ -6593,6 +6593,7 @@
   "companyMap.graph.edit.changes.none": "변경한 내용이 없습니다.",
   "companyMap.graph.edit.changes.same": "전체를 합쳐도 바뀌는 것이 없으므로 저장할 것이 없습니다.",
   "companyMap.graph.edit.changes.title": "내 변경 사항",
+  "companyMap.graph.edit.changes.tooMany": "{{number}}개 항목을 변경했습니다. 한 번에 저장할 수 있는 항목은 {{max}}개입니다. 마지막 단계를 되돌리고 저장한 뒤 이어서 진행하세요.",
   "companyMap.graph.edit.choice.follows": "“{{follows}}”(으)로 이동",
   "companyMap.graph.edit.choice.keeps": "계속 같은 것을 셉니다",
   "companyMap.graph.edit.choice.object": "그대로 유지",

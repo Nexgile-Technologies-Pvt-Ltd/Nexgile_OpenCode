@@ -6593,6 +6593,7 @@
   "companyMap.graph.edit.changes.none": "你还没有更改任何内容。",
   "companyMap.graph.edit.changes.same": "全部合在一起没有任何变化，因此没有可保存的内容。",
   "companyMap.graph.edit.changes.title": "你的更改",
+  "companyMap.graph.edit.changes.tooMany": "你已更改 {{number}} 个条目，一次保存最多可容纳 {{max}} 个。请撤销最后几步，保存后再继续。",
   "companyMap.graph.edit.choice.follows": "归到“{{follows}}”",
   "companyMap.graph.edit.choice.keeps": "继续统计它统计的内容",
   "companyMap.graph.edit.choice.object": "保持原样",

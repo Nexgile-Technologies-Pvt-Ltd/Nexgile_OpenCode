@@ -6898,6 +6898,7 @@
   "companyMap.graph.edit.changes.none": "Du hast nichts geändert.",
   "companyMap.graph.edit.changes.same": "Zusammen ändert das alles nichts. Es gibt also nichts zu speichern.",
   "companyMap.graph.edit.changes.title": "Deine Änderungen",
+  "companyMap.graph.edit.changes.tooMany": "Du hast {{number}} Einträge geändert, und einmal Speichern fasst {{max}}. Mach die letzten Schritte rückgängig, speichere und mach dann weiter.",
   "companyMap.graph.edit.choice.follows": "Geht zu „{{follows}}“",
   "companyMap.graph.edit.choice.keeps": "Zählt weiter, was es zählt",
   "companyMap.graph.edit.choice.object": "Bleibt, wie es ist",

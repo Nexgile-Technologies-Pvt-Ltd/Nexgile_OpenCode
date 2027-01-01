@@ -4836,7 +4836,7 @@ CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes,
 | Entries of which the graph says at once what is in them | request | 2,000 | — | with more it comes short, and `…/graph/parts` says it of the ones that are asked for | GRF-5 |
 | Entries that are asked for in `…/graph/parts`, and those of one answer | request | 40 and 1,000 | — | 400 `validation_failed`; `more`: read the graph | GRF-5 |
 | People who look at the graph at the same time and are named, and entries that one of them has open | organisation | 50 and 5 | — | the rest is counted | GRF-5 |
-| Entries that somebody changed in the graph and saves at once | request | 300 | — | 400 `validation_failed` | GRF-2 |
+| Entries that somebody changed in the graph and saves at once | request | 1,000 | — | 400 `validation_failed` | GRF-2 |
 | What hangs on an entry that somebody changes in the graph | request | 3,000 entries and 16 MiB | — | 422 `limit_reached` (`details.limit`: `company_map_texts`) | GRF-2 |
 
 ## Models of other programs for the company map

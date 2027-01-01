@@ -6593,6 +6593,7 @@
   "companyMap.graph.edit.changes.none": "変更はありません。",
   "companyMap.graph.edit.changes.same": "すべて合わせても変更はないため、保存するものはありません。",
   "companyMap.graph.edit.changes.title": "変更内容",
+  "companyMap.graph.edit.changes.tooMany": "{{number}} 件のエントリを変更しましたが、1 回の保存で保持できるのは {{max}} 件までです。直前の操作を取り消して保存し、続きを行ってください。",
   "companyMap.graph.edit.choice.follows": "「{{follows}}」へ移動",
   "companyMap.graph.edit.choice.keeps": "数えているものを引き続き数える",
   "companyMap.graph.edit.choice.object": "そのままにする",

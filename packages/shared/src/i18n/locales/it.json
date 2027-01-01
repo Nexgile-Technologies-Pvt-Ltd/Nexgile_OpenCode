@@ -7203,6 +7203,7 @@
   "companyMap.graph.edit.changes.none": "Non hai cambiato niente.",
   "companyMap.graph.edit.changes.same": "Tutto insieme non cambia niente, quindi non c'è niente da salvare.",
   "companyMap.graph.edit.changes.title": "Le tue modifiche",
+  "companyMap.graph.edit.changes.tooMany": "Hai modificato {{number}} voci e un salvataggio può contenerne {{max}}. Annulla gli ultimi passaggi, salva e riprendi da lì.",
   "companyMap.graph.edit.choice.follows": "Va a «{{follows}}»",
   "companyMap.graph.edit.choice.keeps": "Continua a contare ciò che conta",
   "companyMap.graph.edit.choice.object": "Resta com'è",
