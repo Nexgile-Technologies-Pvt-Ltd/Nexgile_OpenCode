@@ -3,7 +3,7 @@
  * somebody takes out of it is missing in both, and both tests say so. What is about limits of a day, hidden columns, rights and rows of a person stands in `ask-across.integration.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { createDb } from '@nexgile/db'
+import { createDb, type OrgTx } from '@nexgile/db'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { PASSWORD } from '../../../data-connections/__tests__/data-world.ts'
 import type { DataEnv } from '../../../data-connections/env.ts'
@@ -146,6 +146,23 @@ describe('the database of the platform', () => {
     // what only counts who has no partner is asked once too, before the line was down or after it
     expect((await a.sent(id)).map(({ part, state }) => `${part} ${state}`).sort()).toEqual(['p0 ok', 'p1 ok', 'p2 ok', 'p3 ok'])
   }, 90_000)
+
+  /** The line breaks right at the end of the first transaction of this name: it is written, and nobody hears it. */
+  const unheard = (name: string): typeof db => {
+    let isLost = false
+    return Object.assign(Object.create(db) as typeof db, {
+      withOrg: <T>(orgId: string, work: (tx: OrgTx) => Promise<T>, options?: Parameters<typeof db.withOrg>[2]): Promise<T> => {
+        if (options?.name === name && !isLost) { isLost = true; line.loseCommit('answer') }
+        return db.withOrg(orgId, work, options)
+      },
+    })
+  }
+  test.each(['data_across.running', 'data.waits', 'data.reserve', 'data.ended', 'data_across.ended'])('breaks right at the end of `%s`: the answer comes, each source was asked once, and nothing stands there as if it ran', async (name) => {
+    const id = Bun.randomUUIDv7()
+    const { question, answer: got } = await a.ask(TURNOVER_OF_OPEN, { id, env: { db: unheard(name), seenEveryMs: 60_000 } })
+    expect([question.state, question.message, got?.rows]).toEqual(['ok', null, RIGHT()])
+    expect([(await a.sent(id)).map(({ part, state }) => `${part} ${state}`).sort(), (await a.record(id))!.state, await told(id)]).toEqual([['p0 ok', 'p1 ok', 'p2 ok', 'p3 ok'], 'ok', ['success']])
+  }, 60_000)
 
   test('takes the end, and the line breaks before that is heard: the rows are given all the same, and it ends once', async () => {
     const release = await a.hold(a.erpShop)

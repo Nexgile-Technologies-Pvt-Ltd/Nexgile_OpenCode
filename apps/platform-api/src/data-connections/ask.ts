@@ -573,7 +573,21 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
   /** It stands in the record as one that runs: from when it waits for its turn, or from when the source gets it. */
   let isInRecord = false
   /** One that stands there has to end there: it waits while the database of the platform is away for a moment. */
-  const inRecord = <T>(work: () => Promise<T>, isOnce = false): Promise<T> => (isInRecord ? insist(work, isOnce) : work())
+  const inRecord = <T>(work: () => Promise<T>): Promise<T> => (isInRecord ? insist(work) : work())
+  /** The line broke right when its first entry was written, so nobody knows whether it stands there. */
+  let isPerhapsThere = false
+  const entering = (work: () => Promise<Asked | 'full' | null>): Promise<Asked | 'full' | null> => (isInRecord ? insist(work, taken !== undefined) : work()).catch((error: unknown) => {
+    if (!isDbUnavailable(error) || !error.maybeDone) throw error
+    // left as one that runs it would take a place of this person, and nobody would end it
+    if (isInRecord) return notAsked(new NoAnswer('failed', 'database', 'The question was not asked, because the line to our own database broke at that moment. Ask again.'), read?.names)
+    isPerhapsThere = true
+    return insist(work)
+  })
+  /** What a try before this one has written, without hearing it: this question by its moment, and not another one that was sent with the same id. */
+  const writtenBefore = async (tx: OrgTx): Promise<store.QuestionRow | null> => {
+    const there = isPerhapsThere && !isInRecord ? await store.questionById(tx, questionId) : null
+    return there !== null && there.at.getTime() === at.getTime() ? there : null
+  }
   const entered = async (tx: OrgTx, no: NoAnswer, names: readonly string[]): Promise<Asked> => {
     const isNew = isInRecord
       ? (await store.questionGoesOn(tx, questionId, { tables: names, statedBytes: no.statedBytes, calls: taken?.calls ?? null })) && (await store.endQuestion(tx, questionId, { state: no.state, reason: no.reason, message: no.message, rows: null, readBytes: null, usd: null, calls: taken?.calls ?? null, ms: null }))
@@ -625,8 +639,10 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     if (before) return await notAsked(before.no, before.names)
     if (env.turns.isOn(orgId)) {
       // it stands in the record while it waits, so that whoever looks sees it there, and one of a program that was stopped is found
-      const other = await ofThisPerson(() => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
+      const other = await ofThisPerson(() => entering(() => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
         await store.lockDay(tx, row.id, userId)
+        const there = await writtenBefore(tx)
+        if (there) return there.state === 'running' ? null : { question: there, answer: null }
         const today = (await readNow(tx)).get(row.id) ?? { bytes: 0, running: 0 }
         const isFull = today.running >= PERSON_AT_ONCE
         if (isFull && performance.now() < placeUntil && !signal.aborted) return 'full'
@@ -635,7 +651,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
         if (await store.insertQuestion(tx, entry({ state: 'running', tables: read!.names, statedBytes: null }))) return null
         // whoever asked the same one at the same moment goes on with it
         return { question: (await store.questionById(tx, questionId))!, answer: null }
-      }, { name: 'data.waits' }))
+      }, { name: 'data.waits' })))
       if (other) return other
       isInRecord = true
       goesOn()
@@ -697,8 +713,10 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
 
     // what it takes of the calls of the day until it is known how many it took. One that says nothing can take all that a question may
     const reserved = taken ? Math.max(taken.calls, taken.needs ?? row.calls!.question) : 0
-    const other = await ofThisPerson(() => inRecord(() => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
+    const other = await ofThisPerson(() => entering(() => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
       await store.lockDay(tx, row.id, userId)
+      const there = await writtenBefore(tx)
+      if (there) return there.state === 'running' ? null : { question: there, answer: null }
       const today = (await readNow(tx)).get(row.id) ?? { bytes: 0, running: 0 }
       const isFull = !isInRecord && today.running >= PERSON_AT_ONCE
       if (isFull && performance.now() < placeUntil && !signal.aborted) return 'full'
@@ -711,7 +729,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
       if (taken) await store.countCalls(tx, row.id, { at, calls: taken.calls - reserved })
       return { question: (await store.questionById(tx, questionId))!, answer: null }
       // calls that were taken perhaps are not taken a second time
-    }, { name: 'data.reserve' }), taken !== null))
+    }, { name: 'data.reserve' })))
     if (other) return other
     isInRecord = true
     goesOn()
