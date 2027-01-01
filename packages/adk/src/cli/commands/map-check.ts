@@ -243,7 +243,9 @@ async function accountOf(database: OpenedDatabase, isOneOfSeveral: boolean): Pro
   try {
     return await aboutAccount(database)
   } catch (error) {
-    if (isOneOfSeveral && (error instanceof ConnectionLost || error instanceof SqlFailed)) return []
+    // the others are looked at all the same, and somebody has to know why nobody looked at this one
+    if (isOneOfSeveral && error instanceof ConnectionLost) return [error.message]
+    if (isOneOfSeveral && error instanceof SqlFailed) return []
     throw error
   }
 }

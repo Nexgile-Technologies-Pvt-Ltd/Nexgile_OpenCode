@@ -295,6 +295,11 @@ valid: { from: 2027-01-01, until: null }
     const part = await look(...all.slice(0, 4))
     expect([part.exit, state()]).toEqual([0, 'draft'])
     expect(part.out).toContain('"support": Nobody said where its database is.')
+    // or it does not answer: the others are looked at all the same, and the command says why nobody looked at this one
+    const away = await map.call(['map', 'check', map.folder, ...all, '--entry', 'thing/customer'], { ...env, SUPPORT: 'postgres://nobody@127.0.0.1:1/none' })
+    expect([away.exit, state()]).toEqual([0, 'draft'])
+    expect(away.out).toContain('10 of 100 keys (10%) of "erp" are not in "crm"')
+    expect(away.error).toMatch(/support: Cannot reach the database: .+ \(ECONNREFUSED\)\./)
   } finally {
     map.remove()
     await Promise.all(Object.values(databases).map((one) => one!.drop()))

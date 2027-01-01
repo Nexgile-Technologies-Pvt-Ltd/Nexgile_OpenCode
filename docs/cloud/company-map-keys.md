@@ -22,6 +22,10 @@ A key that is made of two columns gets a rule for each of them, and is put toget
 
 Each source of a thing has a rule of its own, and all of them come to the same common key: "take "C-" off, no zeros in front" for the CRM, "no zeros in front" for the ERP. A fixed table of values (`values`) is never proposed, because nobody can see in the keys that `HAMBURG` is the plant `1000`. A person writes it.
 
+## On the page of a thing
+
+Open a thing in the map, such as the customer. Below its card, "Where it lies, and how its key is read" has one line for each source: the table and its key, which source leads, and its rule in words. Press **Try the rules** and type a key as it stands in each source: `C-004711` for the CRM, `0000004711` for the ERP. Beside each one stands the key that counts, and below the table whether they are found as one. What you type stays in your browser: nobody asks a source, and nothing is kept. For what the sources really hold, there is [the check](#is-it-still-right).
+
 ## What you read about it
 
 > 870 of 900 keys of CRM (97%) find a partner in ERP, 30 find none.

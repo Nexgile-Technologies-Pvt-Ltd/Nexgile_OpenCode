@@ -155,12 +155,12 @@ const thing: Sentences = ({ t, content, named, name }) => {
   return [
     places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) }),
     // how the key of each source becomes the common one decides about right and wrong, so it stands in the first sentences
-    ...parts.flatMap(({ name: _name, source, object, key, fields: _own, ...rule }) => {
+    ...parts.flatMap(({ name: _name, source, object, key, match, fields: _own, ...rule }) => {
       const id = textOf(object)
       const keys = textsOf(Array.isArray(key) ? key : [key])
       if (id === null || keys.length === 0) return []
       const titles = named.columnsOf(id)
-      return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...v.keyRuleLines(rule as Json, say)].join(' ')]
+      return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...(textOf(match) === null ? v.keyRuleLines(rule as Json, say) : [t('studio.map.say.partMatch', { match: textOf(match) })])].join(' ')]
     }),
     parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: parts.find((part) => part.name === content.leading)?.source ?? textOf(content.leading) }),
   ]

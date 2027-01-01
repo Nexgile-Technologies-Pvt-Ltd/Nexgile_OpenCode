@@ -18,6 +18,7 @@ import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
 import { ownerWord } from './graph/words'
+import { KeyTable } from './KeyTable'
 import { fieldsOfOthers, namedIn, plainOf } from './plain'
 import { useRead } from './read'
 import { useSourceName } from './sources'
@@ -41,7 +42,7 @@ function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
   const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf])
-  return { named, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
+  return { named, read, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
 }
 /** Of a thing each place is a line of its own, because somebody compares them. */
 export function Sentences({ kind, of }: { kind: MapKind; of: readonly string[] }) {
@@ -78,7 +79,7 @@ export interface EntryCardProps {
 export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswer, chip, children }: EntryCardProps) {
   const t = useMapText()
   const { kind, content, checks } = entry
-  const { named, sentences } = useSentences(entry, calls)
+  const { named, read, sentences } = useSentences(entry, calls)
   const by = useWrittenBy(entry)
   const nameOf = useSourceName()
   const description = textOf(content.description)
@@ -101,6 +102,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
     ...(textOf(valid.from) !== null || textOf(valid.until) !== null ? rowsOf(t, kind, { valid: content.valid }).map(({ label, lines }) => ({ name: 'valid', label, value: lines.join(' ') })) : []),
   ]
   return (
+    <>
     <section className={CARD} data-entry-card={`${kind}/${entry.id}`}>
       <header className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <h2 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 text-title font-semibold outline-none wrap-anywhere">{entryName(entry)}</h2>
@@ -111,7 +113,8 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       </header>
       {entry.counts && entry.state !== 'approved' && entry.state !== 'outdated' && <p className="text-label-sm text-secondary" data-entry-counts="">{t('companyMap.card.stillCounts')}</p>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
-      <Sentences kind={kind} of={sentences} />
+      {/* where each part lies, and its rule, stands in the table below */}
+      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : sentences} />
       {formula !== null && (
         <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
       )}
@@ -136,5 +139,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
         </p>
       )}
     </section>
+    {kind === 'thing' && <KeyTable key={entry.revision} thing={content} read={read} sourceOf={nameOf} />}
+    </>
   )
 }
