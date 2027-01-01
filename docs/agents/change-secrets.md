@@ -10,6 +10,7 @@ One order holds for all of them: **make the new one beside the old one, give it 
 | [Password of the database](#the-passwords-of-the-database) | the start | Runs wait and requests get 503. Everything goes on after the start with the new one |
 | [Key of the object store](#the-key-of-the-object-store) | the start | The same |
 | [Secret of the sign-in service](#the-secret-of-the-sign-in-service) | the start | Nobody can sign in. Whoever is signed in works on, and so do the runs |
+| [Keys of the services beside the Runtime](#the-keys-of-the-services-beside-the-runtime) | the start of both | A program, a workbench or a computer waits for five minutes, and is refused then. An old Office file waits for as long as it takes |
 | [Login of the mail server](#the-login-of-the-mail-server) | the start | Emails wait, and go out after the start. The inbox shows everything meanwhile |
 | [Key of a business system](#the-key-of-a-business-system) | the next call | Steps that need it fail, and an agent goes on without what it wanted to read. Operators are told |
 | [Key of a model](#the-key-of-a-model) | the next question | Agents wait and go on where they were. Operators are told |
@@ -173,6 +174,20 @@ It stands in the address `mail.smtp.url`. Change it there and start the programs
 
 **When it has leaked:** somebody can send emails in the name of your sender. Change it at once. The emails of the Runtime hold no data of a case, and no button that decides.
 
+## The keys of the services beside the Runtime
+
+The service that makes the [sealed boxes](sealed-box.md), the workbenches and the computers of agents, and the one that opens [old Office files](files.md#files-of-old-office-programs), each have a `key` in their own settings. The Runtime sends it, and has the same one as `boxes.key` or `office.key`. A service takes two at the same time:
+
+1. Make the new one with `openssl rand -hex 32`. Give it to the service as `key`, and the one of before as `oldKey`, and start the service. What was open there begins anew and goes on, as after any new start.
+2. Write the new one into `boxes.key` or `office.key` of the Runtime, and start the programs one after the other. The old and the new one work side by side.
+3. Take `oldKey` out of the settings of the service, and start it.
+
+With [the chart](install.md), both keys lie in one Secret, and `boxes.keySecret.oldKey` or `office.keySecret.oldKey` names the entry with the one of before. Empty it in step 3. When you have changed only what is in the Secret, the chart sees no change: start the service with `kubectl rollout restart`.
+
+**While a service refuses the key,** the page [Sealed box](console.md#sealed-box) says "The service of the sealed boxes does not take the key of this Runtime". A program of an agent or a step waits for five minutes. After that, an agent goes on without it, and a step fails, which you can [let go on](console.md#trying-a-failed-step-again). A run that needs an old Office file waits until the service takes the key, and the operators have the entry `files.office_away` with the reason.
+
+**When it has leaked:** leave step 1 out, and give the new one to the service and to the programs at once. Whoever has it and reaches the service can run programs in boxes there, and these reach what the service lets a box reach, such as its `sitesInside`. They come to no case and no secret of the Runtime, because the service knows none.
+
 ## The key of a business system
 
 It is the `secret` of a [connection](secrets.md#where-a-secret-can-lie), also the secret of a client with which the Runtime signs itself or [people](person-access.md) in.
@@ -224,9 +239,15 @@ An [access key](runtime.md#access-keys) never gets another value, and it ends af
 | Secret of [signed events](starts.md#with-a-signature) | Write the new one as `secret` and the old one as `oldSecret`, change it at the sender, and take `oldSecret` out. No start is needed when it lies in a file or a key service | Do not write it as `oldSecret`: whoever has it could go on sending. Events of the sender are refused with 401 until it has the new one, and a sender that follows the standard sends them again |
 | The Runtime's key for [Studio](connect-studio.md) | Take it back in Studio, make a new code there, and `studio pair --code …`. Only what goes to Studio waits meanwhile. No run waits | The same, at once. The key lies only in the database, encrypted |
 | [Release keys](releases.md#the-settings), also [when their time ends](releases.md#when-the-time-of-a-key-ends) | Put the new public key beside the old one, in the settings or on [the page **Studio**](connect-studio.md#the-page-studio), and sign new releases with the new one. What the old one has signed stays | Write `state: revoked` to it. The open runs of its releases stop. Then [sign the same files again](releases.md#sign-the-same-files-again) with the new key: the stop goes away by itself |
+| A [secret with a name of its own](named-secrets.md#renew-one) | On its page, for every place that uses it at once. The old one stays beside it for as long as you choose | Let the old one stay "not at all" |
+| A [key with which steps lock and sign](protect.md#renew-it) | **New key** on its page. What was locked with the one of before still opens | Take the new one, and let signatures of the old one count no longer. What was locked with it can be read by whoever has it and the text |
+| The secrets of a [bot in a chat program](channels.md) | In the box of the channel, or in the file. The next message goes out with the new one. What the bot has to say waits while the chat program refuses the old one | Take it back in the chat program at once, and then give the new one here |
+| The secret of an [address for events](event-addresses.md#the-secret) | **Renew** on its page. The one of before holds for 24 more hours | Choose **The old one ends at once** |
+| The secret with which the Runtime signs its [calls to your programs](programs.md) and its [alerts](alerts.md) | **New secret**. For 24 hours each call is signed with both | Take the old one out of your program at once: it decides which one it believes |
+| The `secret` or `token` of a [check server of yours](company-checks.md) | Let your server take both, change it in the settings, start the programs, and then let it take the new one alone | The same, at once. Whoever has it can ask your server and learn your rules |
 | Keys for [your own systems](telemetry.md) (`telemetry`, a proxy) | Change it, and start the programs. What was not taken meanwhile is sent afterwards. Of the lines of the log, the last 5,000 are; the standard output has all of them | Whoever has it can write into your log server, and read nothing here |
 | The test database of Studio's drafts (`studio.testDatabase`) | Change it, and start the programs. A test that runs in this moment has to be started again | It holds only made-up cases. Make it anew |
 
 ## How this was tried
 
-`infra/load/agents/change-secrets.integration.ts` starts the real programs with a case at each of 15 places, such as an approval, a question, an agent in the middle of its work or an action whose answer is missing. Then it does what stands here, and looks that each case comes to its right end and nothing was done twice: a new encryption key and one that is lost, another login of the database, another key of a business system, of a model and of an agent of another kit, and a business system that takes its key no more. The sign-in, the mail server, action workers, accounts of people, events, Studio and release keys have tests of their own.
+`infra/load/agents/change-secrets.integration.ts` starts the real programs with a case at each of 15 places, such as an approval, a question, an agent in the middle of its work or an action whose answer is missing. Then it does what stands here, and looks that each case comes to its right end and nothing was done twice: a new encryption key and one that is lost, another login of the database, another key of a business system, of a model and of an agent of another kit, and a business system that takes its key no more. The sign-in, the mail server, action workers, accounts of people, events, Studio, release keys and the key of the service for sealed boxes have tests of their own.

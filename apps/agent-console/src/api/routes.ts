@@ -20456,6 +20456,7 @@ export interface ApiRoutes {
         at: string
       } | null
       service: "there" | "none" | "silent"
+      why: string | null
       state: {
         way: "gvisor" | "container" | "e2b" | null
         why: string | null
@@ -20505,6 +20506,7 @@ export interface ApiRoutes {
         at: string
       } | null
       service: "there" | "none" | "silent"
+      why: string | null
       state: {
         way: "gvisor" | "container" | "e2b" | null
         why: string | null

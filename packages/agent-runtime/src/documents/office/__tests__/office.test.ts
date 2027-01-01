@@ -55,6 +55,12 @@ describe('the service for files of old Office programs', () => {
     for (const answer of [{ ok: false, why: 'too_much', said: 'a line\n' }, { ok: false, why: 'broken' }, { ok: false, why: 'no_room' }] as const) expect(await officeAt(serviceOf(says(answer)).url).run(DOC, whole)).toEqual(answer)
   })
 
+  test('while the key is changed, the one before counts as well, and no other', async () => {
+    const service = serveOffice({ reader: says({ ok: true, said: '{}' }), atOnce: 1, key: 'new-key-of-a-test', oldKey: KEY, version: '1.2.3', listen: { host: '127.0.0.1', port: 0 }, onError: () => {} })
+    open.push(service.stop)
+    expect(await Promise.all(['new-key-of-a-test', KEY, 'null', 'another-key'].map((key) => officeAt(service.url, key).state().then(() => 'in', () => 'out')))).toEqual(['in', 'in', 'out', 'out'])
+  })
+
   test('nobody comes in without its key, and only what needs LibreOffice can be ordered', async () => {
     const reader = says({ ok: true, said: '{}' })
     const { url } = serviceOf(reader)

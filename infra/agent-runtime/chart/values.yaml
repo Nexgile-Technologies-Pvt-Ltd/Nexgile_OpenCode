@@ -160,6 +160,8 @@ boxes:
   keySecret:
     name: ""
     key: boxes-key
+    # While the key is changed: the entry of the same Secret that has the one of before. It counts as well until you empty this again
+    oldKey: ""
   # Where the boxes are. The service may make and delete pods there, and nowhere else, so nothing else belongs there
   namespace:
     # Without a name, that of the Runtime with "-boxes" behind it
@@ -255,6 +257,8 @@ office:
   keySecret:
     name: ""
     key: office-key
+    # While the key is changed: the entry of the same Secret that has the one of before. It counts as well until you empty this again
+    oldKey: ""
   replicas: 1
   # So many files one pod opens at the same time. Each takes a second or two, a processor, and up to 1 GB of memory
   atOnce: 2

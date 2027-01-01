@@ -8,7 +8,7 @@ import { Trials } from '../boxes/pages/Trials.tsx'
 import { Walls } from '../boxes/pages/Walls.tsx'
 import { WhereItRuns } from '../boxes/pages/WhereItRuns.tsx'
 import { SearchCard } from '../boxes/search/SearchCard.tsx'
-import { type Box, standingOf } from '../boxes/standing.ts'
+import { type Box, standingOf, whyNot } from '../boxes/standing.ts'
 import { inUse } from '../boxes/where.ts'
 import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { type Shown, useAnswer, usePlace, useTexts } from '../state/console.tsx'
@@ -58,7 +58,7 @@ function OwnBox({ area, box, known, timeZone, isAlone }: { area: AreaOfMe; box: 
       <Said when={standing} className="max-w-6xl empty:hidden">
         {standing !== 'works' && (
           <Notice kind="bad" title={t(`box.standing.${standing}.more`)}>
-            {box.state?.why && <p>{box.state.why}</p>}
+            {whyNot(box) && <p>{whyNot(box)}</p>}
             {!isAlone && <p>{t('places.instead')}</p>}
           </Notice>
         )}

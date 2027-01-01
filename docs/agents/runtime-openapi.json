@@ -170983,6 +170983,12 @@
                         "silent"
                       ]
                     },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "anyOf": [
                         {
@@ -171147,6 +171153,7 @@
                   "required": [
                     "switch",
                     "service",
+                    "why",
                     "state",
                     "brokenOff"
                   ],
@@ -171335,6 +171342,12 @@
                         "silent"
                       ]
                     },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "anyOf": [
                         {
@@ -171499,6 +171512,7 @@
                   "required": [
                     "switch",
                     "service",
+                    "why",
                     "state",
                     "brokenOff"
                   ],
