@@ -56,7 +56,12 @@ function keyboardOnly(page: Page): Hand {
     await expect(what).toBeVisible()
     for (let i = 0; i < 300; i++) {
       if (await what.evaluate((el) => el === document.activeElement)) return
+      const before = await page.evaluateHandle(() => document.activeElement)
       await page.keyboard.press('Tab')
+      // behind the last button Tab goes on at the top; Firefox without its own bars stays where it is, so the test goes there itself
+      await page.evaluate((last) => {
+        if (last === document.activeElement && last !== document.body) (document.querySelector('dialog[open]') ?? document).querySelector<HTMLElement>('a[href], button:enabled')?.focus()
+      }, before)
     }
     throw new Error(`Tab does not come to ${String(what)}`)
   }
