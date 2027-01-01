@@ -96,7 +96,7 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
   const plain = Parser.format(withoutTexts, writing.dialect)
   const made = new Rewriting(shows, writing, texts)
   const query = onlyOne(plain, writing)
-  if (bare(query) !== bare(onlyOne(withoutTexts, writing))) refuse('unknown_part', 'Nexgile cannot write this statement again in the same words. Write it in a simpler way.')
+  if (!isAlike(query, onlyOne(withoutTexts, writing))) refuse('unknown_part', 'Nexgile cannot write this statement again in the same words. Write it in a simpler way.')
   made.query(query, OUTSIDE)
   const sql = withTexts(edited(plain, made.edits), texts, writing)
   if (sql.length > MOST_TO_WAREHOUSE) refuse('too_long', 'With the rows that you may see, this statement is too long for a warehouse. Ask about fewer tables at once.')
@@ -133,8 +133,15 @@ function sentenceOf(error: unknown): string {
   return [expected && `expected ${expected}`, at && `at line ${at[1]}, column ${at[2]}`].filter(Boolean).join(' ') || 'it does not follow the rules of this language'
 }
 
-/** What is the same in two statements that are only laid out in another way. */
-const bare = (part: Json): string => JSON.stringify(part, (key, value: Json) => (key === 'span' || key.endsWith('_token') || key === 'token' ? undefined : value))
+/** What the parts of one are called, without where they stand in the text. */
+const namesOf = (part: Part): string[] => Object.keys(part).filter((name) => name !== 'span' && name !== 'token' && !name.endsWith('_token'))
+/** Two statements, or parts of them, that are the same and only laid out in another way. It ends at the first thing that differs. */
+function isAlike(one: Json, other: Json): boolean {
+  if (Array.isArray(one)) return Array.isArray(other) && one.length === other.length && one.every((part, at) => isAlike(part, other[at]!))
+  if (!isPart(one) || !isPart(other)) return one === other
+  const [names, others] = [namesOf(one), namesOf(other)]
+  return names.length === others.length && names.every((name, at) => name === others[at] && isAlike(one[name]!, other[name]!))
+}
 
 /** A text, or the texts of a list: `in ('a', 'b')` stands as one of them while the rest is worked on, because a question for the keys of another source has thousands. */
 type Texts = string | readonly string[]
@@ -634,9 +641,9 @@ export function projectionOf({ path, columns, hidden, rows }: ShownTable, system
 
 /** Reads what goes to the warehouse once more, without knowing how it was made. Each table is one of ours, and one with hidden columns or rows stands only in the list of the others. */
 function proven(sql: string, shows: Shows, writing: Writing): void {
-  const projections = new Map(shows.tables.filter(isInList).map((table) => [table.path.join('\0'), { table, list: bare(onlyOne(projectionOf(table, shows.system, writing), writing)) }]))
+  const projections = new Map(shows.tables.filter(isInList).map((table) => [table.path.join('\0'), { table, list: onlyOne(projectionOf(table, shows.system, writing), writing) }]))
   // the list of one table, and with a condition of its own where it has to have one
-  const isList = (part: Part): boolean => [...projections.values()].some(({ table, list }) => bare(part) === list || (table.rows !== undefined && bare(withoutCopies(part, table, table.rows.column !== null)) === list))
+  const isList = (part: Part): boolean => [...projections.values()].some(({ table, list }) => isAlike(part, list) || (table.rows !== undefined && isAlike(withoutCopies(part, table, table.rows.column !== null), list)))
   const known = new Set(shows.tables.map(({ path }) => path.join('\0')))
   const fail = (): never => { throw new Error('A statement that was checked is another one than it should be. It was not asked.') }
   const look = (part: Json, ctes: ReadonlySet<string>): void => {
