@@ -5369,6 +5369,7 @@
   "cloud.workspace.state.starting": "起動中",
   "cloud.workspace.state.stopped": "停止済み",
   "cloud.workspace.state.stopping": "停止中",
+  "cloud.workspace.unsentText": "入力した内容は送信されませんでした",
   "cloud.workspace.viewOnly": "閲覧のみ",
   "cloud.workspace.viewOnlyDescription": "この workspace のチャット、スレッド、ファイルを閲覧できます。変更を許可するには、workspace の所有者が権限を付与します。",
   "cloud.workspace.viewOnlyRefused": "この workspace は閲覧のみのため、変更は行われませんでした。",

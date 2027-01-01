@@ -5557,6 +5557,7 @@
   "cloud.workspace.state.starting": "Wird gestartet",
   "cloud.workspace.state.stopped": "Gestoppt",
   "cloud.workspace.state.stopping": "Wird gestoppt",
+  "cloud.workspace.unsentText": "Das hattest du geschrieben, und es wurde nicht abgeschickt",
   "cloud.workspace.viewOnly": "Nur Ansicht",
   "cloud.workspace.viewOnlyDescription": "Du kannst die Chats, Threads und Dateien dieses Workspace lesen. Der Owner des Workspace kann dir Änderungen erlauben.",
   "cloud.workspace.viewOnlyRefused": "Du kannst diesen Workspace nur ansehen, daher wurde diese Änderung nicht vorgenommen.",

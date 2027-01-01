@@ -15,7 +15,7 @@ import { installAppHost, resetAppHostForTests } from '../../../../host'
 import { createConsoleLogger } from '../../../../host/console'
 import { createTestHost } from '../../../../host/test'
 import type { WorkspaceAccess } from '../../../../host/types'
-import { LooksOnly } from '../../../NoStartRight'
+import { LooksOnly, NoStartRight } from '../../../NoStartRight'
 import { ThreadAppLine, ThreadAppsContext } from '../ThreadApp'
 import { ThreadCardChecks } from '../ThreadChecks'
 import { forHowLong, lastLines, ThreadMachineLine, ThreadMachinesContext, ThreadMemoryLine, ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn, ThreadsWorkOnSetting, worksOnOptions } from '../ThreadOwnMachine'
@@ -194,5 +194,15 @@ describe('a viewer', () => {
 
   test('reads why there is no message box', () => {
     expect(words(draw(<LooksOnly />, { access: 'viewer' }))).toContain("You can read this workspace's chats, threads and files.")
+  })
+
+  test('keeps what they had written and not sent in sight, to read and to copy', () => {
+    for (const box of [<LooksOnly unsent={'Ask Olivia\nabout the budget'} />, <NoStartRight unsent={'Ask Olivia\nabout the budget'} />]) {
+      const markup = draw(box, { access: 'viewer' })
+      expect(markup).toContain('You had written this, and it was not sent')
+      expect(markup).toContain('Ask Olivia\nabout the budget')
+      expect(markup).toContain('title="Copy"')
+    }
+    for (const nothing of [undefined, '', ' \n ']) expect(draw(<LooksOnly unsent={nothing} />, { access: 'viewer' })).not.toContain('unsent-text')
   })
 })

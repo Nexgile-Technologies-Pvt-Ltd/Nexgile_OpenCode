@@ -180,7 +180,7 @@ export function ChatInputZone({
       )}
 
       {/* A question of the agent stays there for whoever may answer it (CTL-3) */}
-      {looksOnly ? <LooksOnly /> : !mayWrite && !inputProps.structuredInput ? <NoStartRight /> : (
+      {looksOnly ? <LooksOnly unsent={inputProps.inputValue} /> : !mayWrite && !inputProps.structuredInput ? <NoStartRight unsent={inputProps.inputValue} /> : (
         <InputErrorBoundary
           sessionId={sessionId}
           resetKey={inputResetKey}

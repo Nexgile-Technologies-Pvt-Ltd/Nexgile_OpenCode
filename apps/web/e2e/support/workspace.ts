@@ -155,6 +155,10 @@ export async function runnerCall(page: Page, target: { orgId: string; workspaceI
   }), { ...target, channel, args })
 }
 
+/** A message sent through the page's own functions, whatever its screens offer: what the page does with a refusal. */
+export const sentByHand = (page: Page, text: string): Promise<'sent' | 'refused'> => page.evaluate((text) =>
+  (window as unknown as { electronAPI: { sendMessage(sessionId: string, text: string): Promise<unknown> } }).electronAPI.sendMessage('sent-by-hand', text).then(() => 'sent' as const, () => 'refused' as const), text)
+
 /** The organisation owner's platform client for `fn`, closed after it. */
 export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => Promise<T>): Promise<T> {
   const { request } = await signedInRequestContext(org.owner.email)

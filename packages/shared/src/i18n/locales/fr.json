@@ -5745,6 +5745,7 @@
   "cloud.workspace.state.starting": "Démarrage",
   "cloud.workspace.state.stopped": "Arrêté",
   "cloud.workspace.state.stopping": "Arrêt",
+  "cloud.workspace.unsentText": "Vous aviez écrit ceci, et le message n’a pas été envoyé",
   "cloud.workspace.viewOnly": "Lecture seule",
   "cloud.workspace.viewOnlyDescription": "Vous pouvez lire les chats, les fils et les fichiers de ce workspace. Le propriétaire du workspace peut vous autoriser à faire des modifications.",
   "cloud.workspace.viewOnlyRefused": "Vous pouvez seulement consulter ce workspace, la modification n’a donc pas été faite.",

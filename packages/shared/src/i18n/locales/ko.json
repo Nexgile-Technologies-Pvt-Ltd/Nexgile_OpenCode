@@ -5369,6 +5369,7 @@
   "cloud.workspace.state.starting": "시작 중",
   "cloud.workspace.state.stopped": "중지됨",
   "cloud.workspace.state.stopping": "중지 중",
+  "cloud.workspace.unsentText": "작성하신 내용이 전송되지 않았습니다",
   "cloud.workspace.viewOnly": "보기 전용",
   "cloud.workspace.viewOnlyDescription": "이 workspace의 채팅, 스레드, 파일을 읽을 수 있습니다. workspace 소유자가 변경 권한을 줄 수 있습니다.",
   "cloud.workspace.viewOnlyRefused": "이 workspace는 보기만 가능하므로 변경하지 않았습니다.",

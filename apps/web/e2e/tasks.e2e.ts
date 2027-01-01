@@ -29,7 +29,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, gate, hasTools, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, sentByHand } from './support/workspace.ts'
 
 /** The file's workspace, ready on its project. */
 interface TaskWorkspace {
@@ -672,7 +672,7 @@ test.describe('coming back and several people', () => {
     await expectNoSeriousViolations(page)
   })
 
-  test('a viewer sees "View only", and a send is refused with one toast and keeps its words', async ({ page, taskWorkspace, addMember, signInAs: signIn }) => {
+  test('a viewer sees "View only" and no message box, and a send by hand is refused with one toast', async ({ page, taskWorkspace, addMember, signInAs: signIn }) => {
     const { org, workspace } = taskWorkspace
     // Once per worker: the organisation keeps the member for the file's other runs (`--repeat-each`)
     viewerId ??= await addMember(org, 'viewer@acme.test', 'editor')
@@ -683,11 +683,10 @@ test.describe('coming back and several people', () => {
     const banner = page.getByRole('status').filter({ hasText: en('cloud.workspace.viewOnly') })
     await expect(banner).toBeVisible()
     const words = `A viewer's words ${randomBytes(3).toString('hex')}`
-    const input = page.getByTestId('project-chat-input')
-    await input.fill(words)
-    await input.press('Enter')
+    await expect(page.getByTestId('looks-only')).toHaveText(en('cloud.workspace.viewOnlyDescription'))
+    await expect(page.getByTestId('project-chat-input')).toHaveCount(0)
+    expect(await sentByHand(page, words)).toBe('refused')
     await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
-    await expect(input).toHaveValue(words)
     await expect(page.locator('[data-chat-kind="user"]').filter({ hasText: words })).toHaveCount(0)
     await expectNoSeriousViolations(page)
   })

@@ -387,7 +387,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   }
 
-  if (!mayWrite) return <NoStartRight />
+  if (!mayWrite) return <NoStartRight unsent={text} />
   return (
     <form
       ref={formRef}

@@ -276,7 +276,15 @@ test.describe('the person added in Settings opens the workspace', () => {
       await expect(entry(page, editorId)).toHaveAttribute('data-access-role', 'viewer')
       await expect(editor.locator('[data-view-only]')).toBeVisible({ timeout: 60_000 })
       await expect(editor.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })
-      await expect(input).toHaveValue(unsent)
+      // No message box any more; what stood in it is still there to read and to copy
+      await expect(editor.getByTestId('looks-only')).toHaveText(en('cloud.workspace.viewOnlyDescription'))
+      await expect(input).toHaveCount(0)
+      await expect(editor.getByTestId('unsent-text')).toContainText(unsent)
+      await expect(editor.getByTestId('unsent-text').getByRole('button', { name: en('common.copy') })).toBeVisible()
+      // An editor again: it is back in the box
+      await entry(page, editorId).getByLabel(en('web.settings.workspaces.roleOf', { name: 'Eddie Editor' })).selectOption('editor')
+      await expect(input).toHaveValue(unsent, { timeout: 120_000 })
+      await expect(editor.getByTestId('unsent-text')).toHaveCount(0)
 
       // Removed in Settings: the connection ends (access_removed) and the page is the not-found page
       await entry(page, editorId).getByRole('button', { name: en('web.settings.workspaces.removeOf', { name: 'Eddie Editor' }) }).click()

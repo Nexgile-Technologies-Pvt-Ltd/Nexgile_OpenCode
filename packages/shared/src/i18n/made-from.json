@@ -5365,6 +5365,7 @@
   "cloud.workspace.state.starting": "34272554",
   "cloud.workspace.state.stopped": "e118116c",
   "cloud.workspace.state.stopping": "2e405b95",
+  "cloud.workspace.unsentText": "7c68e610",
   "cloud.workspace.viewOnly": "a9460d7d",
   "cloud.workspace.viewOnlyDescription": "94b5aafb",
   "cloud.workspace.viewOnlyRefused": "2b4279d3",

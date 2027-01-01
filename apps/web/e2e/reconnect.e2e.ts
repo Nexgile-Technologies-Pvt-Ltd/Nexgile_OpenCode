@@ -50,7 +50,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand } from './support/workspace.ts'
 
 const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 
@@ -1007,14 +1007,14 @@ test.describe('several tabs and several people', () => {
     await holds(() => toasts.count(), 0, 3_000, 'the toasts on opening')
     await expect(page.locator('[data-chat-kind="user"]')).toHaveCount(0)
 
-    // A change the shared app still sends: the runner refuses it (FORBIDDEN_ROLE), the page says so once
+    // In the place of the message box stands why there is none. A change that is sent all the same is refused (FORBIDDEN_ROLE), and the page says so once
     const input = page.getByTestId('project-chat-input')
     const text = 'A viewer tries to send this.'
-    await input.fill(text)
-    await input.press('Enter')
+    await expect(page.getByTestId('looks-only')).toHaveText(en('cloud.workspace.viewOnlyDescription'))
+    await expect(input).toHaveCount(0)
+    expect(await sentByHand(page, text)).toBe('refused')
     await expect(toasts.filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
     await holds(() => toasts.count(), 1, 2_000, 'the toasts after a refused send')
-    await expect(input).toHaveValue(text)
     await expect(chatTurns(page, 'user', text)).toHaveCount(0)
     await expect(overlay(page, 'protocol-error')).toHaveCount(0)
     await expect(transportBanner(page)).toHaveCount(0)

@@ -117,8 +117,8 @@ async function readsAndMerges(app: Page, hand: Hand, { door, start, repository, 
   const pane = app.getByTestId('thread-pane')
   await expect(pane).toBeVisible({ timeout: LONG })
   await looksRight(app, '07-thread')
-  // on a phone it stands under the changes; on a wide screen it is the card of the thread, beside them
-  const decides = isPhone ? pane.getByTestId('review-decision') : app.locator('[data-chat-kind="thread-card"]').filter({ hasText: ROUND }), pullRequests = () => fakeGithub.pullRequests(repository)
+  // on a phone it stands under the changes; on a wide screen it is a card beside them, the thread's and then the pull request's
+  const cardWith = (kind: string) => (isPhone ? pane.getByTestId('review-decision') : app.locator(`[data-chat-kind="${kind}"]`).filter({ hasText: ROUND })), pullRequests = () => fakeGithub.pullRequests(repository)
   await hand.press(pane.getByTestId('thread-pane-review'))
   await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'items.map(Math.round)' }).first()).toBeVisible({ timeout: LONG })
   await looksRight(app, '08-review')
@@ -131,11 +131,11 @@ async function readsAndMerges(app: Page, hand: Hand, { door, start, repository, 
   await hand.press(pane.getByTestId('thread-pane-review'))
   await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'Math.round(items.reduce' }).first()).toBeVisible({ timeout: LONG })
   await looksRight(app, '10-review-again')
-  await hand.press(decides.locator('[data-pr-action="create_pr"]'))
+  await hand.press(cardWith('thread-card').locator('[data-pr-action="create_pr"]'))
   await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['open'])
-  await hand.press(decides.locator('[data-pr-action="merge_it"]'))
+  await hand.press(cardWith('pr-card').locator('[data-pr-action="merge_it"]'))
   await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['closed'])
-  await expect(decides).toContainText(de('threads.pr.state.merged'), { timeout: LONG })
+  await expect(cardWith('pr-card')).toContainText(de('threads.pr.state.merged'), { timeout: LONG })
   await looksRight(app, '11-merged')
 }
 
@@ -169,7 +169,7 @@ test.describe('everyday, as one way (#2304)', () => {
 
   test.describe('on a phone', () => {
     const { userAgent, isMobile, hasTouch } = devices['Pixel 7']
-    test.use({ viewport: { width: 390, height: 844 }, userAgent, isMobile, hasTouch })
+    test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent, isMobile, hasTouch })
 
     test('a morning without a laptop, in German: answered on the locked phone and in the app, a change read, changed and merged, and a task started by voice @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
       test.setTimeout(600_000)
@@ -268,7 +268,7 @@ test.describe('everyday, as one way (#2304)', () => {
 
     const email = `everyday-new-${org.slug}@example.test`
     const { acceptUrl } = await owner.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role: 'editor' } })
-    const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 1280, height: 800 } })
+    const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
     try {
       const guest = await context.newPage()
       guest.setDefaultTimeout(20_000)
@@ -412,7 +412,8 @@ test.describe('everyday, as one way (#2304)', () => {
           await viewer.goto(`/o/${org.slug}/settings/${name}`)
           await hasLoaded(viewer)
           await expect(viewer.locator(part).locator('select, input:enabled, button:enabled')).toHaveCount(0)
-          await looksRight(viewer, `53-viewer-${name}`)
+          // a connection has the name that an admin gave it
+          await looksRight(viewer, `53-viewer-${name}`, { except: '[data-ai-connection-name], [data-ai-policy]' })
         }
         expect(await refused(platformClient(viewer.request))).toEqual(all(403))
       } finally {

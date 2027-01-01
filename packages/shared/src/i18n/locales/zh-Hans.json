@@ -5369,6 +5369,7 @@
   "cloud.workspace.state.starting": "正在启动",
   "cloud.workspace.state.stopped": "已停止",
   "cloud.workspace.state.stopping": "正在停止",
+  "cloud.workspace.unsentText": "你写了这段内容，但尚未发送",
   "cloud.workspace.viewOnly": "仅查看",
   "cloud.workspace.viewOnlyDescription": "你可以查看此 workspace 的对话、线程和文件。workspace 的所有者可以允许你进行更改。",
   "cloud.workspace.viewOnlyRefused": "你只能查看此 workspace，因此未进行该更改。",
