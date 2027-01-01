@@ -7,9 +7,7 @@
  * 3. An administrator keeps other AI tools out of the map, and lets them in again.
  */
 import { randomBytes } from 'node:crypto'
-import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { MAP_MCP_TOOL_NAMES, type MapMcpToolInput, type MapMcpToolName, type MapMcpToolOutput } from '@nexgile/platform-client/company-map-mcp-tools'
+import { MAP_MCP_TOOL_NAMES } from '@nexgile/platform-client/company-map-mcp-tools'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { setCompanyMap } from './support/company-map-ask.ts'
@@ -17,6 +15,7 @@ import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs as signIn, test } from './support/fixtures.ts'
 import { decide, exchange, opens, registerClient } from './support/oauth-client.ts'
+import { connected } from './support/other-tool.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -39,26 +38,6 @@ test.afterEach(async ({ page, org }) => {
   await sources.close()
   sources = undefined
 })
-
-async function connected(access: string) {
-  const client = new McpClient({ name: 'desk-assistant', version: '1.0.0' })
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${stack.web}/mcp`), { requestInit: { headers: { authorization: `Bearer ${access}` } } }))
-  const ask = async (name: string, input: object) => (await client.callTool({ name, arguments: input as Record<string, unknown> })) as { isError?: boolean; structuredContent?: unknown; content: Array<{ text: string }> }
-  return {
-    client,
-    names: async () => (await client.listTools()).tools.map(({ name }) => name).filter((name) => (MAP_MCP_TOOL_NAMES as string[]).includes(name)),
-    call: async <N extends MapMcpToolName>(name: N, input: MapMcpToolInput<N>) => {
-      const answer = await ask(name, input)
-      expect(answer.isError, answer.content[0]?.text).toBeFalsy()
-      return { ...(answer.structuredContent as MapMcpToolOutput<N>), text: answer.content[0]!.text }
-    },
-    refused: async <N extends MapMcpToolName>(name: N, input: MapMcpToolInput<N>) => {
-      const answer = await ask(name, input)
-      expect(answer.isError).toBe(true)
-      return answer.content[0]!.text
-    },
-  }
-}
 
 test('another AI tool: the map alone, then the systems too; taken back; kept out by an administrator', async ({ page, signInNew, addMember, org, requestGuard }) => {
   test.setTimeout(240_000)

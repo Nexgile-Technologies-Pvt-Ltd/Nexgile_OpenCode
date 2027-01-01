@@ -34,11 +34,15 @@ test('the page of the walks has the same ones, in the same order, and the comman
   expect(inTheLoop).toEqual(WALKS.flatMap(({ tests: [first] }) => /company-map-walk-(.+)\.e2e\.ts$/.exec(first)?.[1] ?? []))
 })
 
-test('the walk of the same question names as many places as are asked', () => {
-  const places = /\.toEqual\(\[((?:'[A-Za-z]+'(?:, )?)+)\]\)/.exec(read('scripts/company-map/__tests__/places.integration.ts'))![1]!.split(', ').map((name) => name.slice(1, -1))
-  expect(places).toEqual(['Ask', 'Cowork', 'MCP', 'API', 'Slack', 'Runtime'])
-  expect(words['companyMap.walks.places.title']).toBe('The same question in six places')
-  for (const name of places) expect(words['companyMap.walks.places.ends']).toContain(name === 'Runtime' ? 'your own agents' : name)
+test('the walk of the same question names each place where one of its tests asks', () => {
+  const inside = /\.toEqual\(\[((?:'[A-Za-z]+'(?:, )?)+)\]\)/.exec(read('scripts/company-map/__tests__/places.integration.ts'))![1]!.split(', ').map((name) => name.slice(1, -1))
+  const inBrowser = [...read('apps/web/e2e/company-map-walk-places.e2e.ts').matchAll(/^  (?:'([^']+)'|(\w+)): async \(/gm)].map(([, quoted, plain]) => quoted ?? plain!)
+  expect([inside, inBrowser]).toEqual([['Ask', 'Cowork', 'MCP', 'API', 'Slack', 'Runtime'], ['Ask', 'A chat of Cowork', 'Slack', 'Specs', 'The API', 'Another AI tool']])
+  const SAID: Record<string, string> = { 'A chat of Cowork': 'Cowork', 'The API': 'API', 'Another AI tool': 'MCP', Runtime: 'your own agents' }
+  const places = new Set([...inside, ...inBrowser].map((name) => SAID[name] ?? name))
+  expect(places.size).toBe(7)
+  expect(words['companyMap.walks.places.title']).toBe('The same question in seven places')
+  for (const name of places) expect(words['companyMap.walks.places.ends']).toContain(name)
 })
 
 test('the house of the sixth walk runs the tests that the card stands for', () => {

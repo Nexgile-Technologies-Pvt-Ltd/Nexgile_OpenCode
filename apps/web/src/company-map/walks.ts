@@ -4,7 +4,7 @@
  */
 export const WALKS = [
   { id: 'answer', tests: ['apps/web/e2e/company-map-walk-first-answer.e2e.ts'] },
-  { id: 'places', tests: ['scripts/company-map/__tests__/places.integration.ts'] },
+  { id: 'places', tests: ['apps/web/e2e/company-map-walk-places.e2e.ts', 'scripts/company-map/__tests__/places.integration.ts'] },
   { id: 'meaning', tests: ['apps/web/e2e/company-map-walk-change.e2e.ts'] },
   { id: 'breaks', tests: ['apps/web/e2e/company-map-walk-breaks.e2e.ts'] },
   { id: 'rights', tests: ['apps/web/e2e/company-map-walk-rights.e2e.ts'] },
