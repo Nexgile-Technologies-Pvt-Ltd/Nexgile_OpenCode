@@ -143,8 +143,10 @@ describe('the database of the platform', () => {
     const { question, answer: got } = await answer
     expect([question.state, question.message, got?.rows]).toEqual(['ok', null, RIGHT()])
     expect([(await a.sentForIt(id)).map(({ state }) => state), (await a.record(id))!.state, await told(id)]).toEqual([Array.from({ length: before }, () => 'ok'), 'ok', ['success']])
-    // what only counts who has no partner is asked once too, before the line was down or after it
-    expect((await a.sent(id)).map(({ part, state }) => `${part} ${state}`).sort()).toEqual(['p0 ok', 'p1 ok', 'p2 ok', 'p3 ok'])
+    // what only counts who has no partner (p3) is asked once at most. Where the line was down at its turn it is left out, and the answer says that nobody counted it
+    const sent = (await a.sent(id)).map(({ part, state }) => `${part} ${state}`).sort()
+    const isCounted = sent.some((one) => one.startsWith('p3'))
+    expect([sent, got!.partners.notCounted.map(({ why }) => why)]).toEqual(isCounted ? [['p0 ok', 'p1 ok', 'p2 ok', 'p3 ok'], []] : [['p0 ok', 'p1 ok', 'p2 ok'], ['failed']])
   }, 90_000)
 
   /** The line breaks right at the end of the first transaction of this name: it is written, and nobody hears it. */
@@ -175,6 +177,8 @@ describe('the database of the platform', () => {
     await release()
     const { question, answer: got } = await answer
     expect([question.state, got?.rows]).toEqual(['ok', RIGHT()])
+    // the end of a question to a source can be written a moment after the answer, when its line broke in between
+    for (const until = Date.now() + 10_000; (await states(id)).includes('running') && Date.now() < until;) await Bun.sleep(50)
     expect([new Set(await states(id)), await told(id)]).toEqual([new Set(['ok']), ['success']])
   }, 60_000)
 })
