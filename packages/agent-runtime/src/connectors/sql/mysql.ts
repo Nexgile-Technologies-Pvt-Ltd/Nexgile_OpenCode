@@ -157,6 +157,7 @@ export async function openMysql(settings: Settings, secret: DatabaseSecret, sign
 
 class MysqlSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   private readonly isMariaDb: boolean
 
   constructor(
@@ -321,7 +322,7 @@ class MysqlSession implements Session {
   private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     const stop = () => {
       this.usable = false
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     // a new session on the same connection: a query can set a variable of the session, or take a lock of a name
     const undo = () => new Promise<void>((resolve, reject) => (this.connection as unknown as { reset(done: (error: Error | null) => void): void }).reset((error) => (error ? reject(error) : resolve())))
@@ -372,7 +373,7 @@ class MysqlSession implements Session {
       /** There can be millions of rows behind those that were asked for. */
       const leave = (error?: unknown) => {
         this.usable = false
-        void this.cancel()
+        this.isOver ??= this.cancel()
         end(error)
       }
       const asked = this.connection.execute(text, values.map((value) => value.text)) as unknown as { on(event: string, listener: (given: never) => void): void }
@@ -401,17 +402,19 @@ class MysqlSession implements Session {
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
-  private async cancel(): Promise<void> {
+  private async cancel(): Promise<boolean> {
     const id = (this.connection as unknown as { threadId: number | null }).threadId
-    if (id === null) return
+    if (id === null) return true
     try {
       const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
       const timer = setTimeout(() => close(helper), CANCEL_MS)
-      await new Promise<void>((resolve) => helper.query(`kill ${Number(id)}`, () => resolve()))
+      const isTold = await new Promise<boolean>((resolve) => helper.query(`kill ${Number(id)}`, (error) => resolve(!error)))
       clearTimeout(timer)
       close(helper)
+      return isTold
     } catch {
       // the time limit of the statement is still there
+      return false
     } finally {
       close(this.connection)
     }

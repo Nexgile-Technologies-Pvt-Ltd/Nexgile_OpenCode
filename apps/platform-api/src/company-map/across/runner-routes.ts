@@ -15,7 +15,7 @@ import { DATA_ACROSS_LIMITS, DATA_LIMITS, type ROUTES } from '@nexgile/platform-
 import { DATA_LINES_TYPE, RUNNER_DATA_LIMITS, RUNNER_MAP_LIMITS, type RunnerDataAcrossLine, type RunnerDataMap, type RunnerDataMapWords } from '@nexgile/platform-client/internal'
 import { type DataEnv, dataEnv } from '../../data-connections/env.ts'
 import { isHeardOutside } from '../../data-connections/rows-of-person.ts'
-import { inLines, isIn, noteFor } from '../../data-connections/runner-routes.ts'
+import { inLines, isIn, isOfProgram, noteFor } from '../../data-connections/runner-routes.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { runnerPrincipal, runnerRoute } from '../../modules/runners/control-handlers.ts'
@@ -97,7 +97,7 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
           }, { name: 'data_across.session_asks' })
           if (!found) return { line: 'no', why: 'no_right' }
           const asked = await askAcross(env, {
-            orgId, id: body.id, userId: personId, workspaceId, sessionId, chatId, isHere, isForOthers: found.isForOthers, title: body.title ?? oneLine(body.question).slice(0, DATA_LIMITS.titleChars), question: body.question,
+            orgId, id: body.id, userId: personId, workspaceId, sessionId, chatId, isHere, isForOthers: found.isForOthers, isProgram: isOfProgram(body.from), title: body.title ?? oneLine(body.question).slice(0, DATA_LIMITS.titleChars), question: body.question,
           }, signal)
           const { question } = asked
           ctx.log.info('A session asked with the company map', { event: 'data.session_asked_across', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, question_id: body.id, state: question.state, reason: question.reason, parts: question.parts.length, rows: question.rows, ms: question.ms })

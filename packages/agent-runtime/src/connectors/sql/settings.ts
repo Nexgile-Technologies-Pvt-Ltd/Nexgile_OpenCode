@@ -16,6 +16,8 @@ export const MOST_MEGABYTES = 500
 
 const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 'Write one line.')
 
+export const DEFAULT_AT_ONCE = 5
+
 const machine = line(255).regex(/^[^\s/@?#]+$/, 'Write only the name or the address of the machine, without "//" and without a port.')
 
 const port = z.int().min(1).max(65_535).optional()
@@ -24,7 +26,7 @@ const everywhere = {
   ca: AuthoritySchema.optional(),
   /** The zone of times that the database keeps without one. */
   time_zone: z.string().refine(isTimeZone, 'Write a name of the time zone database, such as "Europe/Berlin".').optional(),
-  /** Reads at the same time. The others wait. */
+  /** Reads at the same time. The others wait. Without it: `DEFAULT_AT_ONCE`. */
   at_once: z.int().min(1).max(50).optional(),
 }
 /** The most rows that one read may ask for, whatever stands in its file. */

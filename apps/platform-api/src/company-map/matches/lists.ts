@@ -30,6 +30,8 @@ export interface Reader {
   userId: string
   /** They look after the connections (`data.manage`). */
   manages: boolean
+  /** ACR-9: a program works with their rights, and they do not wait for it. It comes after the people at each source (data-connections/turns.ts). */
+  isProgram?: boolean
 }
 export interface ListOf {
   connectionId: string

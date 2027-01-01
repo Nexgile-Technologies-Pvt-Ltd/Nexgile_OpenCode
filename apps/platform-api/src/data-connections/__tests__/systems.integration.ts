@@ -64,6 +64,8 @@ function ends(world: () => SystemWorld, fake: () => Sized, renew: (settings: Rec
     const asked = await x.ask(sales.id, 'select id from orders')
     expect(asked).toMatchObject({ state: 'failed', answer: null })
     await x.call(x.P.admin, 'POST', `${x.at(sales.id)}/check`, undefined, 202)
+    // one that did not let us in is tried once in half a minute (ACR-9), and with another key at once
+    await x.halfAMinute()
     await x.work()
     const { state, proof } = await x.get(sales.id)
     expect([state, proof!.steps.find((step) => step.state === 'no')?.name]).toEqual(['failing', 'sign_in'])

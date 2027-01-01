@@ -113,7 +113,7 @@ export async function askNumberOf(work: DraftWork, { title, said, objects, thing
   })
   if (question === null) return { why: 'no_time' }
   work.counts(1)
-  const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: DRAFT_TITLE, question, lines: 1, map: (tx, viewer) => draftedMap(tx, viewer, change) }, signal)
+  const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: DRAFT_TITLE, question, lines: 1, isProgram: true, map: (tx, viewer) => draftedMap(tx, viewer, change) }, signal)
   signal.throwIfAborted()
   if (asked.answer) {
     const value = asked.answer.rows[0]?.[0] ?? null

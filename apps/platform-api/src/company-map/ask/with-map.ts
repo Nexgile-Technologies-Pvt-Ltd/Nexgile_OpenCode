@@ -65,8 +65,8 @@ const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows com
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
 /** One small question with the names of the map, whose rows a model looks at. */
-export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { title, query, isCount = false }: Pick<MapQuestion, 'title' | 'query' | 'isCount'>, signal: AbortSignal): Promise<AskedAcross> =>
-  askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
+export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt, isProgram }: AskingMap, { title, query, isCount = false }: Pick<MapQuestion, 'title' | 'query' | 'isCount'>, signal: AbortSignal): Promise<AskedAcross> =>
+  askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, isProgram, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
 
 /** Throws `forbidden` when they may not ask any more. */
 export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {

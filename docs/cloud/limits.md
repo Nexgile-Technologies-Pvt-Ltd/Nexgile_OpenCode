@@ -313,6 +313,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.askAgain` (POST /api/v1/orgs/:orgId/data-answers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.beginMyAccount` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/my-account/sign-in) | person | 20 | 5 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.check` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.costs` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/costs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.create` (POST /api/v1/orgs/:orgId/data-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.delete` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.deleteMyAccount` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId/my-account) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

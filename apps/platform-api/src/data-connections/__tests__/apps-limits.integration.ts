@@ -100,9 +100,10 @@ describe('the calls of a day', () => {
     other.env.sessions.read = () => new Promise(() => undefined)
     void other.app.call(x.P.editor, 'POST', `${x.at(id)}/questions`, { title: 'lost', statement: said('select Name from Opportunity') }).catch(() => undefined)
     let running: Array<{ id: string; calls: number }> = []
+    // while it waits for its turn it stands there too, and has taken none yet
     for (let tries = 0; tries < 100 && running.length === 0; tries++) {
       await Bun.sleep(50)
-      running = await x.w.t.admin`select id, calls from data_questions where connection_id = ${id} and state = 'running'`
+      running = await x.w.t.admin`select id, calls from data_questions where connection_id = ${id} and state = 'running' and calls > 0`
     }
     expect(running[0]!.calls).toBeGreaterThan(1)
     expect((await x.get(id)).calls!.today).toBe(before + running[0]!.calls)

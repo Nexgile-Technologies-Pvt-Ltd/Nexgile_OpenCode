@@ -9,16 +9,16 @@ import type { Plan } from '../ask/store.ts'
 import { askMapForAnswer } from '../ask/with-map.ts'
 
 /** Somebody who may ask, as the questions to a database take them. */
-export interface Asker { orgId: string; userId: string; manages: boolean }
+export interface Asker { orgId: string; userId: string; manages: boolean; /** A program counts, and nobody waits for it (data-connections/turns.ts). */ isProgram?: boolean }
 export type Counted = { card: DataAnswerCard } | { no: DataNoAnswer }
 
 /** Counts once more what was counted before, with the rights of whoever asks now. Nothing of it is kept. */
-export async function countAgain(env: DataEnv, { orgId, userId, manages }: Asker, { connectionId, plan }: { /** Null: through the company map. */ connectionId: string | null; plan: Plan }, signal: AbortSignal): Promise<Counted> {
+export async function countAgain(env: DataEnv, { orgId, userId, manages, isProgram = false }: Asker, { connectionId, plan }: { /** Null: through the company map. */ connectionId: string | null; plan: Plan }, signal: AbortSignal): Promise<Counted> {
   if (connectionId === null) {
-    const answered = await askMapForAnswer(env, { orgId, userId, manages }, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain: true }, signal)
+    const answered = await askMapForAnswer(env, { orgId, userId, manages, isProgram }, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain: true }, signal)
     return 'no' in answered ? { no: answered.no } : { card: answered.card }
   }
-  const answered = await askForAnswer(env, { orgId, connectionId, userId, manages, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain: true }, signal)
+  const answered = await askForAnswer(env, { orgId, connectionId, userId, manages, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain: true, isProgram }, signal)
   return 'no' in answered ? { no: answered.no } : { card: answered.card }
 }
 

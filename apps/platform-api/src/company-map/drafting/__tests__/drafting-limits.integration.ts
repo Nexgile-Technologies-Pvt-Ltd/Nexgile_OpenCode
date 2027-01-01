@@ -99,6 +99,7 @@ describe('a source', () => {
       // nobody goes on before that
       expect(await w.work(run.id)).toBe('nothing')
     } finally { await w.erpShop.admin.query(`alter role ${w.erpShop.reader} login`) }
+    await w.halfAMinute()
     await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
     expect(await w.work(run.id)).toBe('done')
     expect(await w.get(run.id)).toMatchObject({ pause: null, why: null, drafts: EVERYTHING })
@@ -116,6 +117,7 @@ describe('a source', () => {
         await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
       }
     } finally { await w.erpShop.admin.query(`alter role ${w.erpShop.reader} login`) }
+    await w.halfAMinute()
     expect(waited.slice(-14)).toEqual([1, 2, 5, 10, 20, 30, 60, 60, 60, 60, 60, 60, 60, 60])
     // as long as the other source gives something new, the count begins again
     expect(waited.length).toBeLessThan(18)

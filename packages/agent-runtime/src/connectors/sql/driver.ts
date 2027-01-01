@@ -172,6 +172,8 @@ export interface Session {
   destroy(): void
   /** False when the connection cannot be used for another read. */
   readonly usable: boolean
+  /** After a read that was stopped: whether the server has ended it, once it said so. False: it did not, so the read goes on there until its time is over. Absent: the system does not say it. */
+  readonly isOver?: Promise<boolean> | null
 }
 
 export interface AccountReport {

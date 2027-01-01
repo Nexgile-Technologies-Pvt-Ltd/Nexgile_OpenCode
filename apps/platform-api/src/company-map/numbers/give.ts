@@ -126,7 +126,7 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
   const question = questionFor(offer, { from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by })
   const askedAt = new Date(env.now())
   const title = (token ? `Asked by the API token "${token.name}": ${offer.title}` : offer.title).slice(0, 200)
-  const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title, question, isForOthers: token !== null, lines: L.lines }, signal)
+  const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title, question, isForOthers: token !== null, isProgram: token !== null, lines: L.lines }, signal)
   // somebody changed what it is made of while it was worked out
   if (asked.answer === null && asked.question.reason === 'map_changed') return null
   const answer = asked.answer ?? noAnswer(asked)

@@ -70,7 +70,7 @@ function held(answered: { card: DataAnswerCard } | { no: DataNoAnswer }): Counte
 export const countNow = async (env: WrongEnv, asker: Asker, of: { connectionId: string | null; plan: Plan }, signal: AbortSignal): Promise<Counted> => held(await countAgain(env, asker, of, signal))
 /** One question with the names of the map, with a map that is only tried. Its second way is not asked: it is no answer for anybody. */
 export const countWith = async (env: WrongEnv, asker: Asker, { query, plan, mapAt }: { query: string; plan: Pick<Plan, 'look' | 'isCount'>; mapAt: MapAt | undefined }, signal: AbortSignal): Promise<Counted> =>
-  held(await askMapForAnswer(env, { orgId: asker.orgId, userId: asker.userId, manages: asker.manages, mapAt }, {
+  held(await askMapForAnswer(env, { orgId: asker.orgId, userId: asker.userId, manages: asker.manages, isProgram: asker.isProgram, mapAt }, {
     title: `A change of the map is tried: ${plan.look.question}`.slice(0, DATA_LIMITS.titleChars), query, checkQuery: null, look: plan.look, noteIds: [], isCount: plan.isCount, isAgain: true,
   }, signal))
 

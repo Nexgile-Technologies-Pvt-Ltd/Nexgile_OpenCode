@@ -13,8 +13,9 @@ import { systemOfDatabase } from '../relay/systems/store.ts'
 import type { LineRules } from './line.ts'
 import { createDataMetrics, type DataMetrics } from './metrics.ts'
 import { relayedOf } from './relayed.ts'
-import { type OpenPlace, DataSessions } from './sessions.ts'
+import { AT_ONCE, type OpenPlace, DataSessions } from './sessions.ts'
 import { type ConnectionRow, secretOfConnection } from './store.ts'
+import { SourceTurns } from './turns.ts'
 
 export const DATA_FLAG = 'cloud.data_agent'
 export const MAP_FLAG = 'cloud.company_map'
@@ -32,6 +33,8 @@ export interface DataEnv {
   rules: LineRules
   sessions: DataSessions
   metrics: DataMetrics
+  /** ACR-9: who asks a source next, among everybody who asks it. */
+  turns: SourceTurns
   isOn: (orgId: string) => boolean
   /** ACR-5: whose rows a question gets can be chosen (`cloud.company_map`). What was chosen holds whatever this says. */
   mapIsOn: (orgId: string) => boolean
@@ -58,16 +61,20 @@ export function dataEnv(deps: AppDeps): DataEnv {
   const before = envs.get(deps)
   if (before) return before
   const rules: LineRules = { allowPrivate: deps.config.dataHosts.allowPrivateAddresses }
+  const [metrics, switches] = [createDataMetrics(deps.metrics.registry), switchesOf(deps)]
   const env: DataEnv = {
-    db: deps.db, now: deps.now, log: deps.logger, queue: createJobQueue(deps.db), audit: deps.auditSink, rules, metrics: createDataMetrics(deps.metrics.registry),
+    db: deps.db, now: deps.now, log: deps.logger, queue: createJobQueue(deps.db), audit: deps.auditSink, rules, metrics,
     sessions: new DataSessions(rules, deps.now, (database, to, signal) => deps.relays.systems.tunnels.dial(database, to, signal)),
     encryptForOrg: (tx, of, text) => deps.keys.encryptForOrg(tx, of, text), decryptForOrg: (tx, of, value) => deps.keys.decryptForOrg(tx, of, value),
-    ...switchesOf(deps), seenEveryMs: 10_000,
+    ...switches, turns: new SourceTurns({ db: deps.db, now: deps.now, log: deps.logger, isOn: switches.mapIsOn, metrics }, AT_ONCE), seenEveryMs: 10_000,
     notifier: deps.notifier, chatsOn: (orgId) => chatProgramsOn(deps, orgId), publicUrl: deps.config.publicUrl,
   }
   env.metrics.reads(() => env.sessions.nowBySystem())
   envs.set(deps, env)
-  deps.lifecycle.onShutdown('data.sessions', async () => env.sessions.close())
+  deps.lifecycle.onShutdown('data.sessions', async () => {
+    env.sessions.close()
+    await env.turns.close()
+  })
   return env
 }
 

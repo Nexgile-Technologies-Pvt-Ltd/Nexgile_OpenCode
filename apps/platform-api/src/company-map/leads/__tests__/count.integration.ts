@@ -127,6 +127,7 @@ describe('nobody and nothing to count with', () => {
     expect(row.fields.part).toBe(200)
     await w.a.set(w.a.erp, { isPaused: false })
     await w.pass(HOUR)
+    await w.a.x.halfAMinute()
     expect(await w.count()).toBe('counted')
   }, 60_000)
 })

@@ -44,7 +44,8 @@ describe('the plan of an answer', () => {
     // the number of the customers, and never one of them
     expect([second.waitsFor, second.keys, second.state]).toEqual([expect.stringMatching(/^p\d$/), open, 'ok'])
     expect(second.by).toBe('account_no')
-    expect(JSON.stringify(seen)).not.toMatch(/C-0000|00000000\d\d/)
+    // what one may read there in a day has as many zeros as one of their numbers
+    expect(JSON.stringify(seen, (key, value) => (key === 'dayBytes' ? null : value))).not.toMatch(/C-0000|00000000\d\d/)
     expect(seen.map.uses.map(({ kind, id: one }) => `${kind}/${one}`)).toEqual(expect.arrayContaining(['thing/customer', 'object/invoice', 'link/complaint-account']))
   })
   test('of one source alone has one part, and nothing was put together', async () => {

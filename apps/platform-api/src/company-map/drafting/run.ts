@@ -219,7 +219,7 @@ export class DraftWork {
     const names = namesOf(found.sources)
     const title = DRAFT_TITLE
     for (const { key, about, connectionId } of found.sources) {
-      const source: PersonSource = await sourceOfPerson(env, { orgId, userId, manages: found.manages }, connectionId, {
+      const source: PersonSource = await sourceOfPerson(env, { orgId, userId, manages: found.manages, isProgram: true }, connectionId, {
         title, signal: this.signal, onAsked: () => { this.asked++ }, onRefused: (why, isAway) => { if (why === 'day' || isAway) this.awayOf = { source: key, why: why === 'day' ? 'day' : 'source' }; if (why === 'day') this.stop.abort(new NoDraft('day', key)) },
       })
       this.sources.push({ ...source, name: names.get(key)!, connection: key, ...(about && { about }) })

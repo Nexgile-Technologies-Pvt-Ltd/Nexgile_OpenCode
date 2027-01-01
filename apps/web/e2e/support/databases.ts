@@ -34,6 +34,10 @@ export const closeShop = ({ name }: Shop): Promise<string> => script('drop', nam
 /** Something in the shop changes, by whoever owns it. */
 export const inShop = ({ name }: Shop, statement: string): Promise<string> => script('sql', name, statement)
 export const fillRecord = (connectionId: string, questions: number): Promise<string> => script('questions', connectionId, String(questions))
+/** What the questions of so many days cost it, by everybody who is in the organisation now and by programs (ACR-9). */
+export const fillCosts = (connectionId: string, days: number): Promise<string> => script('worked', connectionId, String(days))
+/** How it answers now, as the platform would have found it out. */
+export const answersNow = (connectionId: string, how: 'usual' | 'slow' | 'away'): Promise<string> => script('answers', connectionId, how)
 /** Questions of whoever connected it, on their page Ask (USE-10). */
 export const fillAsked = (connectionId: string, questions: number): Promise<string> => script('asked', connectionId, String(questions))
 /** The newest draft of the agent wrote every word of the map, in groups of 25 (DRF-1). */

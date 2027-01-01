@@ -204,6 +204,7 @@ export async function openPostgres(settings: Settings, secret: DatabaseSecret, s
 
 class PostgresSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   /** The number of this session at the server, to end its work from another one. */
   private pid: string | null = null
   private readonly ownKinds = new Map<number, ColumnKind>()
@@ -408,7 +409,7 @@ class PostgresSession implements Session {
     const drop = () => { this.usable = false }
     const stop = () => {
       drop()
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     // everything that a query could set for the session is undone, also what it did not set for the transaction alone
     return guarded({ signal, isUsable: () => this.usable, stop, undo: () => this.run('rollback'), drop, failure }, work)
@@ -424,16 +425,19 @@ class PostgresSession implements Session {
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
-  private async cancel(): Promise<void> {
-    if (this.pid === null) return
+  private async cancel(): Promise<boolean> {
+    // no question has gone there yet
+    if (this.pid === null) return true
     try {
       const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
       const timer = setTimeout(helper.destroy, CANCEL_MS)
-      await helper.client.query('select pg_cancel_backend($1)', [this.pid]).catch(() => {})
+      const isTold = await helper.client.query('select pg_cancel_backend($1)', [this.pid]).then(() => true, () => false)
       clearTimeout(timer)
       helper.destroy()
+      return isTold
     } catch {
       // the time limit of the statement is still there
+      return false
     }
   }
 }

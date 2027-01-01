@@ -84,7 +84,7 @@ async function begin(env: WatchEnv, tx: OrgTx, id: string, at: Date): Promise<Be
   if ('why' in counted) return { row, shape, asked: [], why: counted.why }
   const who = await askerNow(tx, { userId: counted.reader.userId })
   const thing = who && (await thingFor(env.data, tx, who, id))
-  return { row, shape, asked: [...counted.ways.values()], ...(who && thing ? { thing, reader: readerOf(tx, who) } : { why: 'nobody' as const }) }
+  return { row, shape, asked: [...counted.ways.values()], ...(who && thing ? { thing, reader: { ...readerOf(tx, who), isProgram: true } } : { why: 'nobody' as const }) }
 }
 
 /** Whether the numbers are about what the map says now, and not older than a week. */

@@ -141,10 +141,12 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       await shop.admin.query('select pg_advisory_lock(7)')
       return async () => { await shop.admin.query('select pg_advisory_unlock_all()') }
     },
-    /** Waits until a question of it runs in a source. */
+    /** Waits until a question of it runs in a source that is held: there, and not only in our record, where it stands while it waits for its turn, too. */
     async runsIn(id: string, name: string): Promise<void> {
       const until = Date.now() + 15_000
-      while (!(await world.sent(id)).some((one) => one.name === name && one.state === 'running')) { if (Date.now() > until) throw new Error(`nothing runs in ${name}`); await Bun.sleep(20) }
+      const shop = name === 'ERP' ? erpShop : crmShop
+      const isHeld = async (): Promise<boolean> => (await shop.admin.query(`select 1 from pg_locks where locktype = 'advisory' and objid = 7 and not granted and database = (select oid from pg_database where datname = current_database())`)).rows.length > 0
+      while (!((await world.sent(id)).some((one) => one.name === name && one.state === 'running') && (await isHeld()))) { if (Date.now() > until) throw new Error(`nothing runs in ${name}`); await Bun.sleep(20) }
     },
     record: async (id: string): Promise<AcrossRow | null> => x.env.db.withOrg(x.A, (tx) => acrossById(tx, id)),
     limits: async (one: DataConnection, limits: Partial<DataConnection['limits']>) => x.change(one.id, { limits: { ...one.limits, ...limits } }),
@@ -158,6 +160,8 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       }
       await sql`delete from data_questions_across`
       await sql`delete from data_questions`
+      // no source is taken for one that is away or slow (ACR-9)
+      await sql`delete from data_source_load`
     },
     close: async () => { await x.close(); await crmShop.close(); await erpShop.close() },
   }

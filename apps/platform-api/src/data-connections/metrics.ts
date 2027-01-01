@@ -9,6 +9,7 @@ import { DATA_ACROSS_REASONS, type DataSystem } from '@nexgile/platform-client'
 import type { AcrossRow } from '../company-map/across/asked.ts'
 import type { Counter, Gauge, Histogram, MetricsRegistry } from '../observability/metrics.ts'
 import type { QuestionRow } from './store.ts'
+import type { NoTurn } from './turns.ts'
 
 /** Of one holder of connections: how many are open, and how many questions wait for one. */
 type OpenNow = ReadonlyMap<DataSystem, { open: number; waiting: number }>
@@ -28,6 +29,13 @@ export interface DataMetrics {
   draftLate: Gauge
   clockRuns: Counter
   draftsEnded: Counter
+  /** ACR-9: who stood in line at a source, by whether somebody waited for the question, and what became of it. */
+  turns: Counter
+  /** Of those that got their turn. */
+  turnSeconds: Histogram
+  workSeconds: Counter
+  /** Sampled too. */
+  slowSources: Gauge
   /** The open connections of this process are read there when somebody asks for its numbers. */
   reads(now: () => OpenNow): void
 }
@@ -36,6 +44,12 @@ export interface DataMetrics {
 const SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120, 300, 600] as const
 /** The closed process may work for 20 seconds. */
 const TOGETHER_SECONDS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20] as const
+
+export type TurnMetrics = Pick<DataMetrics, 'turns' | 'turnSeconds' | 'workSeconds'>
+/** `late`: no turn in time. `hour`: the work of the hour is used up. `gone`: the connection, or the right to it, went away while it waited. */
+export type TurnOutcome = 'taken' | 'stopped' | NoTurn['why']
+const TURN_OUTCOMES: readonly TurnOutcome[] = ['taken', 'late', 'away', 'hour', 'people_only', 'gone', 'stopped']
+const KINDS = ['person', 'program'] as const
 
 const made = new WeakMap<MetricsRegistry, DataMetrics>()
 
@@ -63,12 +77,20 @@ export function createDataMetrics(registry: MetricsRegistry): DataMetrics {
     drafts: registry.gauge('company_map_drafts', 'Drafts of the company map that are not over, by state: waiting (an agent works on them, or will) or asking (they wait for a person), sampled every minute by the worker (PRV-4).', ['state']),
     draftLate: registry.gauge('company_map_draft_late_seconds', 'How long the longest waiting draft of the company map is overdue, 0 when none is, sampled every minute by the worker (PRV-4).'),
     draftsEnded: registry.counter('company_map_drafts_ended_total', 'Drafts of the company map that have ended, by state: done, failed or stopped (PRV-4).', ['state']),
+    turns: registry.counter('data_turns_total', 'Questions that stood in line at a database of a customer, over all instances, by who waited for them (person, program) and outcome: taken, late (no turn in time), away, hour (the work of the hour is used up), people_only, gone or stopped (ACR-9).', ['kind', 'outcome']),
+    turnSeconds: registry.histogram('data_turn_wait_seconds', 'Seconds that a question waited until it was its turn at a database of a customer, by who waited for it (ACR-9).', ['kind'], [0.05, 0.25, 1, 3, 10, 30, 60, 120]),
+    workSeconds: registry.counter('data_source_work_seconds_total', 'Seconds that databases of customers worked on our questions, added up, by who waited for them (ACR-9).', ['kind']),
+    slowSources: registry.gauge('data_sources_slow', 'Databases that get fewer questions at once from us because they answer much slower than they usually do, by kind, sampled every minute by the worker (ACR-9).', ['system']),
     reads: (of) => void sessions.push(of),
   }
   registry.gauge('data_together_processes', 'Closed processes of this instance that put rows of several sources together now (PRV-4).').collect(() => closedNow().atWork)
   registry.gauge('data_together_waiting', 'Questions that wait now until a closed process of this instance is free (PRV-4).').collect(() => closedNow().waiting)
   for (const state of ['sent', 'waiting', 'left_out', 'failed']) metrics.clockRuns.inc({ state }, 0)
   for (const state of ['done', 'failed', 'stopped']) metrics.draftsEnded.inc({ state }, 0)
+  for (const kind of KINDS) {
+    for (const outcome of TURN_OUTCOMES) metrics.turns.inc({ kind, outcome }, 0)
+    metrics.workSeconds.inc({ kind }, 0)
+  }
   // a series that begins with 1 has no increase, so an alarm would not see the first one
   metrics.across.inc({ state: 'ok', reason: 'none' }, 0)
   for (const reason of ['no_room', 'lost', 'failed'] satisfies Array<(typeof DATA_ACROSS_REASONS)[number]>) metrics.across.inc({ state: reason === 'lost' ? 'stopped' : 'failed', reason }, 0)
@@ -90,4 +112,13 @@ export function countAcross({ across, acrossSeconds, togetherSeconds }: DataMetr
   across.inc({ state, reason: reason ?? 'none' })
   if (ms !== null) acrossSeconds.observe(undefined, ms / 1000)
   if (together !== null) togetherSeconds.observe(undefined, together.ms / 1000)
+}
+
+export const kindOf = ({ isProgram }: { isProgram: boolean }): (typeof KINDS)[number] => (isProgram ? 'program' : 'person')
+
+/** One question does not stand in line any more. */
+export function countTurn({ turns, turnSeconds }: TurnMetrics, of: { isProgram: boolean }, outcome: TurnOutcome, waitedMs: number): void {
+  const kind = kindOf(of)
+  turns.inc({ kind, outcome })
+  if (outcome === 'taken') turnSeconds.observe({ kind }, waitedMs / 1_000)
 }

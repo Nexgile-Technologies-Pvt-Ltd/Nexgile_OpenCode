@@ -74,6 +74,12 @@ export const DataAcrossPart = z.strictObject({
   usd: z.number().min(0).nullable(),
   calls: Count.nullable(),
   ms: Count.nullable(),
+  /** ACR-9: what its person could read there in a day, when it was asked. Null: nobody knows it, or it is for that person alone. */
+  dayBytes: Count.nullable(),
+  /** So many questions of this answer the source got at the same time, and so many it takes of one person. Null: it was not asked, or nobody counts them. */
+  places: z.strictObject({ taken: Count, of: Count }).nullable(),
+  /** One of its questions waits for its turn at the source, and so many others come before it. Null: none waits. */
+  before: Count.nullable(),
 })
 export type DataAcrossPart = z.infer<typeof DataAcrossPart>
 

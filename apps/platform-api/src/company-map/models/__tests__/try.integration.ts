@@ -105,6 +105,7 @@ describe('a number that cannot be tried says why', () => {
     await w.shop.admin.query(`alter role ${w.shop.reader} nologin`)
     expect(['not_ready', 'failed']).toContain((await why(['turnover'], w.P.editor, w.makeApp()))[0]!)
     await w.shop.admin.query(`alter role ${w.shop.reader} login`)
+    await w.halfAMinute()
     // what happens at a moment is no result of the check
     expect((await w.entry('number/turnover')).checks!.results.find(({ name }) => name === 'formula')!.outcome).toBe('passed')
   })

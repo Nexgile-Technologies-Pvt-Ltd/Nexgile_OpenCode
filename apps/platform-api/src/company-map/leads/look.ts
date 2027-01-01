@@ -92,7 +92,7 @@ export async function lookNow(env: DataEnv, reader: Reader, thing: ThingHere, { 
 const sourceFor = (env: DataEnv, reader: Reader, { places }: ThingHere, { parts }: WholeThing, title: string): PartsSource => partsSource({
   places, records: new Map(parts.map((part) => [part.id, recordOf(part, places, parts)])), person: { id: reader.userId, email: null }, onChange: () => {},
   ask: ({ connectionId, statement, recorded }, signal) => ask(env, {
-    orgId: reader.orgId, userId: reader.userId, manages: reader.manages, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title, statement, ...(recorded !== undefined && { recorded }), waitsForPlaceMs: PLACE_MS,
+    orgId: reader.orgId, userId: reader.userId, manages: reader.manages, isProgram: reader.isProgram, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title, statement, ...(recorded !== undefined && { recorded }), waitsForPlaceMs: PLACE_MS,
   }, signal),
 })
 

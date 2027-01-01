@@ -8,12 +8,15 @@ import { uuidList } from '../studio/lists.ts'
 import { type DataEnv, isThere, switchesOf } from './env.ts'
 import { createDataMetrics } from './metrics.ts'
 import type { ConnectionRow } from './store.ts'
+import { isSlowNow } from './turns.ts'
 import { stateOf } from './views.ts'
 
 export const HEALTH_EVERY_MS = 60_000
 
 export interface DataHealth {
   sources: Array<{ system: DataSystem; state: SourceState; count: number }>
+  /** Those that get fewer questions at once from us, because they answer slower than usual (ACR-9). */
+  slow: Array<{ system: DataSystem; count: number }>
   clockLateSeconds: number
   drafts: { waiting: number; asking: number }
   draftLateSeconds: number
@@ -27,7 +30,7 @@ function stateForOperator(row: Parameters<typeof stateOf>[0]): SourceState {
   return row.proof?.steps.some(({ name, state: step }) => (name === 'reached' || name === 'certificate') && step === 'no') ? 'away' : 'refused'
 }
 
-type Looked = Pick<ConnectionRow, 'system' | 'isPaused' | 'provenAt' | 'proof' | 'confirmed' | 'seen'> & { orgId: string }
+type Looked = Pick<ConnectionRow, 'system' | 'isPaused' | 'provenAt' | 'proof' | 'confirmed' | 'seen'> & { orgId: string; slowSince: Date | null; lookedAt: Date | null; clock: Date }
 
 type HealthEnv = Pick<DataEnv, 'db' | 'now' | 'log' | 'metrics' | 'isOn' | 'mapIsOn'>
 /** Not `dataEnv`: this begins while the program starts, and that one needs parts that come later. */
@@ -37,9 +40,11 @@ export async function lookAtHealth({ db, now, isOn, mapIsOn }: Pick<DataEnv, 'db
   const at = new Date(now())
   return db.system('data.due', async (tx) => {
     const rows = (await tx.named('data.health_sources')<Looked>`
-      select c.org_id as "orgId", c.system, c.is_paused as "isPaused", c.proven_at as "provenAt", c.proof, c.seen, case when c.reading_confirmed_at is null then null else jsonb_build_object('at', c.reading_confirmed_at, 'by', null) end as confirmed
-      from data_connections c join organizations o on o.id = c.org_id where o.deleted_at is null and o.suspended_at is null`).filter((row) => isOn(row.orgId) && isThere({ mapIsOn }, row.orgId, row))
+      select c.org_id as "orgId", c.system, c.is_paused as "isPaused", c.proven_at as "provenAt", c.proof, c.seen, case when c.reading_confirmed_at is null then null else jsonb_build_object('at', c.reading_confirmed_at, 'by', null) end as confirmed,
+        l.slow_since as "slowSince", l.looked_at as "lookedAt", clock_timestamp() as clock
+      from data_connections c join organizations o on o.id = c.org_id left join data_source_load l on l.org_id = c.org_id and l.connection_id = c.id where o.deleted_at is null and o.suspended_at is null`).filter((row) => isOn(row.orgId) && isThere({ mapIsOn }, row.orgId, row))
     const counted = Map.groupBy(rows.map((row) => `${row.system} ${stateForOperator(row)}`), (key) => key)
+    const slow = Map.groupBy(rows.filter(({ orgId, slowSince, lookedAt, clock }) => mapIsOn(orgId) && isSlowNow({ slowSince: slowSince && slowSince.getTime(), lookedAt: lookedAt && lookedAt.getTime(), now: clock.getTime() })), ({ system }) => system)
     const on = [...new Set(rows.map(({ orgId }) => orgId))]
     const withMap = on.filter(mapIsOn)
     const [clock] = await tx.named('data.health_clock')<{ late: number | null }>`
@@ -53,6 +58,7 @@ export async function lookAtHealth({ db, now, isOn, mapIsOn }: Pick<DataEnv, 'db
       from company_draft_runs where state in ('waiting', 'asking') and org_id = any(${uuidList(tx, withMap)})`
     return {
       sources: [...counted].map(([key, all]) => { const [system, state] = key.split(' ') as [DataSystem, SourceState]; return { system, state, count: all.length } }),
+      slow: [...slow].map(([system, all]) => ({ system, count: all.length })),
       clockLateSeconds: Math.max(0, clock?.late ?? 0), drafts: { waiting: drafts!.waiting, asking: drafts!.asking }, draftLateSeconds: Math.max(0, drafts!.late ?? 0),
     }
   }, { name: 'data.health' })
@@ -64,10 +70,13 @@ export function startDataHealth(deps: AppDeps, everyMs = HEALTH_EVERY_MS): { sam
   const { metrics } = env
   /** Each series that was there, so that one that is gone stands at 0. */
   const seen = new Map<string, { system: string; state: string }>()
+  const slowSeen = new Set<string>()
   let running: Promise<void> | null = null
-  const sample = (): Promise<void> => (running ??= lookAtHealth(env).then(({ sources, clockLateSeconds, drafts, draftLateSeconds }) => {
+  const sample = (): Promise<void> => (running ??= lookAtHealth(env).then(({ sources, slow, clockLateSeconds, drafts, draftLateSeconds }) => {
     for (const labels of seen.values()) metrics.sources.set(0, labels)
     for (const { system, state, count } of sources) { seen.set(`${system} ${state}`, { system, state }); metrics.sources.set(count, { system, state }) }
+    for (const system of slowSeen) metrics.slowSources.set(0, { system })
+    for (const { system, count } of slow) { slowSeen.add(system); metrics.slowSources.set(count, { system }) }
     metrics.clockLate.set(clockLateSeconds)
     for (const state of ['waiting', 'asking'] as const) metrics.drafts.set(drafts[state], { state })
     metrics.draftLate.set(draftLateSeconds)

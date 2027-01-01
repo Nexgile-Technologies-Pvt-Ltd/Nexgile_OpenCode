@@ -41,6 +41,7 @@ person, a source or a question.
 - How long they take: `histogram_quantile(0.95, sum by (le) (rate(data_across_question_seconds_bucket{job="nexgile-platform-api"}[15m])))` as a whole,
   `data_question_seconds_bucket` by `system` in the sources, `data_across_together_seconds_bucket` in the closed process.
 - What is going on now: `data_together_processes`, `data_together_waiting`, `sum by (system) (data_connections_open)`, `data_connections_waiting`.
+- Who waits for a source, over all instances: `sum by (kind, outcome) (increase(data_turns_total[15m]))`, `histogram_quantile(0.95, sum by (le, kind) (rate(data_turn_wait_seconds_bucket[15m])))`. `kind` is `person` or `program`; many `late` or `hour` of programs is the [budget of a source](../cloud/data-connections.md#the-budget-of-a-source) at work, and no fault. `max by (system) (data_sources_slow)`: sources that get fewer questions because they answer slower than usual.
 - What was read: `sum by (system) (increase(data_question_read_bytes_total[1d]))`.
 - How the sources are: `max by (system, state) (data_sources)`. `away`: it does not answer. `refused`: it answers, and does not let us in or lets us do too much.
 - By the clock: `max(data_clock_late_seconds)`, `sum by (state) (increase(data_clock_answers_total[1h]))`. Drafts: `max by (state) (company_map_drafts)`, `max(company_map_draft_late_seconds)`.
@@ -114,4 +115,4 @@ Everything that a draft has found is kept, so the next worker goes on where the 
 - `failed` stays after a rollback, or a number turns out to be wrong: call the owner of PRV-4, and switch `cloud.company_map` off for that organisation until it is understood.
 - Somebody got an answer with rows that they may not see, a statement changed something in a source, or a value of a source stands in a log line, a label, a file or the database of the platform: switch `cloud.data_agent` off at once, and follow
   [security-incident.md](security-incident.md) and [data-breach.md](data-breach.md).
-- A source is asked without a pause and its owner complains: pause the connection, or switch `cloud.data_agent` off for the organisation. Questions that run there end within seconds.
+- A source is asked without a pause and its owner complains: whoever looks after the connection gives it a smaller [budget](../cloud/data-connections.md#the-budget-of-a-source), which counts at once. If nobody can, pause the connection, or switch `cloud.data_agent` off for the organisation. Questions that run there end within seconds.

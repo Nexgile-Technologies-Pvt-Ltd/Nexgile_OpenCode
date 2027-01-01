@@ -117,7 +117,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   const signal = AbortSignal.any([q.signal, stop.signal, late])
   const by = crypto.randomUUID()
   const { orgId, userId, id } = q
-  const asker = q.readers ? { userId, manages: false, readers: q.readers } : { userId, manages: q.manages }
+  const asker = { ...(q.readers ? { userId, manages: false, readers: q.readers } : { userId, manages: q.manages }), isProgram: q.isMeasured ?? false }
   const askingMap: AskingMap = { orgId, ...asker, mapAt: q.mapAt }
   /** Whose questions may stand before this one. Null: of everybody who wrote there. */
   const whose = q.isReadByAll ? null : userId

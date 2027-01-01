@@ -64,7 +64,7 @@ async function take(env: QualityEnv, orgId: string, id: string): Promise<Taken |
       await ends(env, tx, id, holder, { state: 'failed', ended: why, at })
       return why
     }
-    return { measure, holder, before: await beforeOf(tx, measure), tries: measure.tries + 1, asker: { orgId, userId: measure.person!.id, manages: memberAllows(standing!, 'data.manage') } }
+    return { measure, holder, before: await beforeOf(tx, measure), tries: measure.tries + 1, asker: { orgId, userId: measure.person!.id, manages: memberAllows(standing!, 'data.manage'), isProgram: true } }
   }, { name: 'map_quality.take' })
 }
 

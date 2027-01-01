@@ -8,13 +8,13 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FIELD, FOCUS, LABEL } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
-import { dayName, type KeptPlace } from './kept'
+import { DaysChoice } from './DaysChoice'
+import type { KeptPlace } from './kept'
 import { Refusal } from './kept-parts'
 import { NotRead } from './parts'
 import { dataProblem } from './words'
 
 type Draft = Omit<DataScheduleBody, 'id' | 'when' | 'goesTo'> & { every: 'week' | 'month'; days: number[]; monthDay: number; to: 'me' | 'chat' | 'channel'; programId: string; roomId: string }
-const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 const MONTH_DAYS = Array.from({ length: 28 }, (_, at) => at + 1)
 
 function draftOf(before: DataSchedule | null): Draft {
@@ -83,14 +83,7 @@ export function ScheduleDialog({ place: { client, orgId }, before, isKept, keep,
             {(['week', 'month'] as const).map((every) => <Radio key={every} name={`${id}-every`} checked={draft.every === every} onChoose={() => change({ every })} value={every}>{t(`web.data.clock.every.${every}`)}</Radio>)}
           </div>
           {draft.every === 'week' ? (
-            <div role="group" aria-label={t('web.data.clock.days')} className="flex flex-wrap gap-1.5" data-days="">
-              {DAYS.map((day) => (
-                <label key={day} className={`inline-flex min-h-9 cursor-pointer items-center rounded-md border px-2.5 text-label max-sm:min-h-11 has-focus-visible:ring-2 has-focus-visible:ring-accent ${draft.days.includes(day) ? 'border-accent bg-accent-tint font-medium text-accent' : 'border-[color:var(--border-control)] text-foreground hover:bg-fill-hover'}`}>
-                  <input type="checkbox" className="sr-only" aria-label={dayName(day)} checked={draft.days.includes(day)} onChange={({ target }) => change({ days: target.checked ? [...draft.days, day].sort() : draft.days.filter((one) => one !== day) })} data-day={day} />
-                  <span aria-hidden="true">{dayName(day, 'short')}</span>
-                </label>
-              ))}
-            </div>
+            <DaysChoice days={draft.days} label={t('web.data.clock.days')} onChange={(days) => change({ days })} />
           ) : (
             <label className="flex flex-wrap items-center gap-2 text-label">{t('web.data.clock.monthDay')}
               <select value={draft.monthDay} onChange={({ target }) => change({ monthDay: Number(target.value) })} className={`${FIELD} h-9 max-sm:h-11`} data-month-day="">{MONTH_DAYS.map((day) => <option key={day} value={day}>{formatNumber(day)}</option>)}</select>

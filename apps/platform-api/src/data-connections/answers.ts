@@ -28,6 +28,8 @@ export interface AskingAnswer {
   noteIds: readonly string[]
   /** What was said of the numbers of before is not said of these. */
   isAgain: boolean
+  /** ACR-9: nobody waits for it (turns.ts). */
+  isProgram?: boolean
   /** The ids of both questions, when whoever asks has written them down before. */
   ids?: { asked: string; checked: string }
 }
@@ -37,7 +39,7 @@ export type Answered = { card: DataAnswerCard; part: RowsPart[] } | { no: DataNo
 /** So long a question waits for a place: the same page in several tabs is asked one after the other. */
 const PLACE_MS = 25_000
 
-const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'time', 'too_many_at_once', 'stopped'])
+const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'time', 'too_many_at_once', 'stopped', 'hour', 'people_only'])
 const LIMIT: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
 const CLOSED: ReadonlySet<DataReason> = new Set(['hidden_column', 'no_table', 'no_column', 'look_at_view', 'lost_rule', 'no_right', 'rows_not_set', 'rows_no_value', 'rows_nobody', 'rows_others_read', 'rows_own_account'])
 export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (reason === null ? 'other' : AWAY.has(reason) ? 'away' : LIMIT.has(reason) ? 'limit' : CLOSED.has(reason) ? 'closed' : 'other')
@@ -88,7 +90,7 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
   // CMP-8: the source is not asked for a number that nobody gets
   const { stopped } = await notesOf()
   if (stopped) return { no: stopped, reason: null }
-  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, ...(readers && { readers }), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
+  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, ...(readers && { readers }), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS, isProgram: asking.isProgram }, signal)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
   const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
   if (first.status === 'rejected') throw first.reason

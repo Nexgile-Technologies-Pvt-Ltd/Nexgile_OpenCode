@@ -3,14 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import type { DataAcross, DataAcrossPart } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import i18next from 'i18next'
-import { aboutPart, endOfPart, endOfTogether, inOneLine, puttingBy, stepsOf, timeOf, tookOf } from '../plan'
+import { aboutPart, beforeWords, costsOf, costWords, endOfPart, endOfTogether, inOneLine, puttingBy, stepsOf, timeOf, tookOf } from '../plan'
 
 const words = i18next.createInstance()
 await words.init({ lng: 'en', resources: { en: { translation: en } }, keySeparator: false, nsSeparator: false, interpolation: { escapeValue: false } })
 const t = words.t
 const part = (id: string, more: Partial<DataAcrossPart> = {}): DataAcrossPart => ({
   id, connection: { id: `c-${id}`, name: `Source ${id}` }, title: 'Invoice', waitsFor: null, by: null, isAddedUp: false, isFirstLines: false, state: 'ok', reason: null, message: null,
-  rows: 1_084, keys: null, questions: 1, bytes: 38_000_000, usd: null, calls: null, ms: 900, ...more,
+  rows: 1_084, keys: null, questions: 1, bytes: 38_000_000, usd: null, calls: null, ms: 900, places: null, dayBytes: null, before: null, ...more,
 })
 const order = (...parts: DataAcrossPart[]) => stepsOf(parts).map(({ id }) => id)
 
@@ -76,5 +76,43 @@ describe('the words of a step', () => {
   })
   test('never say that something took no time', () => {
     expect([0, 4, 99, 100, 249, 9_960, 47_400, 125_000].map((ms) => timeOf(ms, t))).toEqual(['1 ms', '4 ms', '99 ms', '0.1 s', '0.2 s', '10 s', '47 s', '125 s'])
+  })
+})
+
+describe('what an answer cost its sources (ACR-9)', () => {
+  const erp = { connection: { id: 'erp', name: 'ERP' } }
+  test('each source once, in the order in which it was asked, with all of its parts', () => {
+    const costs = costsOf([
+      part('p1', { ...erp, waitsFor: 'p0', bytes: 30, ms: 700, dayBytes: 2_000, places: { taken: 1, of: 3 } }),
+      part('p0', { bytes: null, ms: 40, calls: 2 }),
+      part('p2', { ...erp, waitsFor: 'p0', bytes: 10, ms: 300, dayBytes: 2_000, places: { taken: 2, of: 3 } }),
+    ])
+    expect(costs).toEqual([
+      { name: 'Source p0', ofDay: null, places: null, calls: 2, ms: 40 },
+      { name: 'ERP', ofDay: 2, places: { taken: 2, of: 3 }, calls: null, ms: 1_000 },
+    ])
+  })
+  test('one that was never asked is not among them, and neither is one that only waited', () => {
+    expect(costsOf([part('p0', { state: 'over_limit', questions: 0, ms: null }), part('p1', { state: 'refused', questions: 1, ms: null })])).toEqual([])
+    expect(costsOf([])).toEqual([])
+  })
+  test('two sources with one name are two, and one that was deleted has its name alone', () => {
+    const named = (id: string | null) => part(`p-${id}`, { connection: { id, name: 'CRM' } as never })
+    expect(costsOf([named('a'), named('b'), named(null), named(null)]).map(({ name, ms }) => [name, ms])).toEqual([['CRM', 900], ['CRM', 900], ['CRM', 1_800]])
+  })
+  test.each([
+    [{ ofDay: 2, places: { taken: 1, of: 3 } }, true, '2% of your day, 1 of 3 places'],
+    [{ ofDay: 0.1 }, true, '0.1% of your day'],
+    [{ ofDay: 0.004 }, true, 'less than 0.1% of your day'],
+    [{ ofDay: 0 }, true, 'less than 0.1% of your day'],
+    [{ ofDay: 0.96 }, false, "1% of this person's day"],
+    [{ ofDay: 140 }, false, "140% of this person's day"],
+    [{ ofDay: null, ms: 2_100, calls: 3 }, true, '2.1 s of work, 3 calls'],
+    [{ ofDay: null, ms: null, places: { taken: 1, of: 1 } }, true, '1 of 1 place'],
+  ] as const)('%j says it in a line', (cost, isMine, said) => {
+    expect(costWords({ name: 'ERP', places: null, calls: null, ms: 900, ...cost }, isMine, t as never)).toBe(said)
+  })
+  test('how many come before one that waits', () => {
+    expect([0, 1, 3, 1_200].map((n) => beforeWords(n, t as never))).toEqual(['waits for its turn, and is the next', 'waits for its turn, 1 before you', 'waits for its turn, 3 before you', 'waits for its turn, 1,200 before you'])
   })
 })

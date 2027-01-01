@@ -1417,6 +1417,7 @@ describe('the registry', () => {
       'data.askAgain',
       'data.beginMyAccount',
       'data.check',
+      'data.costs',
       'data.create',
       'data.delete',
       'data.deleteMyAccount',

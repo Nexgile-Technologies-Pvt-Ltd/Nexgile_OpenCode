@@ -216,6 +216,7 @@ describe('a question that is not answered', () => {
     const got = await w.ask('How many customers do we have?', { by: app })
     expect(got.answer).toMatchObject({ result: 'no', no: { why: 'away' }, connection: { name: 'shop' } })
     w.model.reset()
+    await w.halfAMinute()
     const again = await w.ask('How many customers do we have?', { id: got.id })
     expect(numberOf(again)).toBe('200')
     expect(w.model.asked).toHaveLength(0)

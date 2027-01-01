@@ -105,6 +105,9 @@ describe('the databases in a chat', () => {
     above.work = { from: ['person:ben', 'door:slack'] } as never
     expect(await ask(above)).toEqual({ sessionId: 'above', chatId: undefined, from: ['door:slack'] })
     expect(await ask(below)).toEqual({ sessionId: 'below', chatId: 'above', from: ['door:slack'] })
+    // ACR-9: a program began the turn in the name of Ana, so it stands behind the people at the source. When Ana writes herself, she does not
+    expect(await ask(chat(['service:ana'], 'begun'))).toEqual({ sessionId: 'begun', chatId: undefined, from: ['start:service'] })
+    expect(await ask(chat(['ana'], 'begun'))).toMatchObject({ from: undefined })
   })
 
   it('are described by a table and by words, and one that is not there is said', async () => {

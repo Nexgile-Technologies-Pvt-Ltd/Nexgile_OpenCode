@@ -29,7 +29,7 @@ import { MayNotAsk } from './MayNotAsk'
 import { SeparateDialog } from './SeparateDialog'
 import { REREAD_MS } from './SourceList'
 import { TablesCard } from './TablesCard'
-import { isForCowork, isInCowork, isInRuntime, placeOfWay, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from './words'
+import { isForCowork, isInCowork, isInRuntime, isShared, placeOfWay, shareWords, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from './words'
 
 /** Only for whoever looks after the databases. */
 const SourceRows = lazy(() => import('./SourceRows'))
@@ -128,6 +128,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
             {ways.map((way) => <Way key={way.id} way={way} onSeparate={manage && ways.length > 1 ? () => setDialog(way) : null} />)}
             {manage && <Missing source={source} />}
           </ul>
+          {isShared(source) && <p className={SAID} data-shared="">{t('companyMap.sources.ways.share.apart')}</p>}
         </section>
         <section aria-labelledby="source-facts" className={`${CARD} flex min-w-0 flex-col gap-1 p-4`}>
           <h3 id="source-facts" className="flex items-center gap-2 text-label-lg font-semibold"><Waypoints aria-hidden="true" className="size-4 text-accent" />{t('companyMap.sources.facts.title')}</h3>
@@ -210,6 +211,7 @@ function Way({ way, onSeparate }: { way: CompanySourceWay; onSeparate: (() => vo
       {facts !== '' && <span className={SAID}>{facts}</span>}
       {part && <span className={SAID} data-way-part={part.key}>{t('companyMap.sources.ways.part', { name: apart(shortName(part.name)) })}</span>}
       {state !== 'ready' && <span className={SAID}>{t(kind === 'cowork' ? `companyMap.sources.ways.cowork.${state}` : `companyMap.sources.ways.runtime.${state}`)}</span>}
+      {shareWords(way, t).map((words) => <span key={words} className={SAID} data-way-share="">{words}</span>)}
     </Line>
   )
 }

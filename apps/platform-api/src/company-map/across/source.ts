@@ -27,6 +27,8 @@ export interface Reader {
   userId: string
   /** They look after the connections (`data.manage`). */
   manages: boolean
+  /** ACR-9: a program works with their rights, and they do not wait for it. It comes after the people at each source (data-connections/turns.ts). */
+  isProgram?: boolean
 }
 export interface PersonSource extends Source {
   connectionId: string
@@ -58,7 +60,7 @@ const WHY: Partial<Record<DataReason, ReturnType<WhyOf>>> = {
 }
 /** Over a limit of the connection, which is no fault of the source. */
 const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls', 'too_large'])
-const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped'])
+const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped', 'hour', 'people_only'])
 /** As PostgreSQL says it, which everybody here knows. */
 const NO_LOGIN = '28000'
 /** Null: nobody gets in any more, so nothing else has to be asked. Whatever our own check refuses it would refuse once more, so the question stays without an answer and the next one is asked. */

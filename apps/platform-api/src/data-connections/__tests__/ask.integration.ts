@@ -5,6 +5,7 @@ import { createDb } from '@nexgile/db'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { ask } from '../ask.ts'
 import { CHECK_JOB } from '../check.ts'
+import { MAP_FLAG } from '../env.ts'
 import { MayWrite } from '../sessions.ts'
 import { connectionById, endForgotten, secretOfConnection } from '../store.ts'
 import { WAYS, WHOLE_ROWS } from '../statement/__tests__/ways.ts'
@@ -35,6 +36,12 @@ async function until(what: () => Promise<boolean> | boolean, ms = 10_000): Promi
     await Bun.sleep(25)
   }
 }
+/** The company map, with which a source has a budget of everybody together (turns.integration.ts). */
+const map = async (isOn: boolean) => {
+  await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${MAP_FLAG}, ${{ enabled: isOn, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  await x.w.deps.flags.refresh()
+}
+/** Since a source that is away was tried. */
 const stateOf = async (id: string) => ((await x.w.t.admin`select state, reason, row_count as rows from data_questions where id = ${id}`) as Array<{ state: string; reason: string | null; rows: number | null }>).map((row) => ({ ...row }))[0]
 
 /** A question of the editor, with a part of the world as a test wants it. */
@@ -456,10 +463,30 @@ describe('in the middle of a question', () => {
     const over = (questionId: string) => asking(questionId, undefined, SECOND, { db, seenEveryMs: 60_000 })
     const told = async (id: string) => (await x.audits(made.id)).filter(({ details }: { details: { question?: string } }) => details.question === id).map(({ outcome }: { outcome: string }) => outcome)
 
+    /** The source works on it: it stands in the record before that, while it waits for its turn and while the source says how much it would read. */
+    const isAtWork = async (id: string) => (await x.w.t.admin`select 1 from data_questions where id = ${id} and state = 'running' and stated_bytes is not null`).length === 1 && (await running()) === 1
+
+    test('is away while the source says how much a question would read: it is asked when it is back, once', async () => {
+      const id = Bun.randomUUIDv7()
+      const sessions = Object.create(x.env.sessions) as typeof x.env.sessions
+      const tried = { estimates: 0, reads: 0 }
+      sessions.estimate = async (...of: Parameters<typeof x.env.sessions.estimate>) => {
+        tried.estimates++
+        const bytes = await x.env.sessions.estimate(...of)
+        line.down()
+        setTimeout(() => line.up(), 1_500)
+        return bytes
+      }
+      sessions.read = (...of: Parameters<typeof x.env.sessions.read>) => { tried.reads++; return x.env.sessions.read(...of) }
+      const { question, answer: rows } = await asking(id, undefined, 'select 1 as one', { db, sessions, seenEveryMs: 60_000 })
+      expect([question.state, rows?.rows.length, tried]).toEqual(['ok', 1, { estimates: 1, reads: 1 }])
+      expect([await stateOf(id), await told(id)]).toMatchObject([{ state: 'ok' }, ['success']])
+    }, 60_000)
+
     test(`is away for ${AWAY_SECONDS} seconds: what the warehouse has read is given when it is back, and stands in the record once`, async () => {
       const id = Bun.randomUUIDv7()
       const answer = over(id)
-      await until(async () => (await stateOf(id))?.state === 'running' && (await running()) === 1)
+      await until(() => isAtWork(id))
       line.down()
       await until(async () => (await running()) === 0)
       await Bun.sleep(AWAY_SECONDS * 1000)
@@ -473,7 +500,7 @@ describe('in the middle of a question', () => {
     test('writes the end, and the line breaks before that is heard: the rows are given all the same, and it ends once', async () => {
       const id = Bun.randomUUIDv7()
       const answer = over(id)
-      await until(async () => (await stateOf(id))?.state === 'running' && (await running()) === 1)
+      await until(() => isAtWork(id))
       line.loseCommit('answer')
       const { question, answer: rows } = await answer
       expect([question.state, rows?.rows.length]).toEqual(['ok', 1])
@@ -514,7 +541,8 @@ describe('in the middle of a question', () => {
     await x.w.t.admin`delete from data_questions where id = any(${`{${lost.join(',')}}`}::uuid[])`
   })
 
-  test('a line to the database that breaks says so, and the next question goes over a new one', async () => {
+  test.each([[true, 'one question tries it every half a minute'], [false, 'every question tries it']] as const)('a line to the database that breaks says so, and the next question goes over a new one (with the company map %p: %s)', async (isOn) => {
+    await map(isOn)
     const { port } = shop.settings()
     const proxy = startTcpProxy({ host: '127.0.0.1', port })
     const over = await x.connected(shop.body({ settings: { ...shop.settings(), port: proxy.port } }), { seen: { schemas: ['sales'], tables: [] }, limits: { ...sales.limits, bytes: 1e14, personDayBytes: 1e14 } })
@@ -528,14 +556,20 @@ describe('in the middle of a question', () => {
     expect((await x.ask(over.id, 'select 1 as one')).state).toBe('ok')
     proxy.stop()
     expect(await x.ask(over.id, 'select 1 as one')).toMatchObject({ state: 'failed', reason: 'not_reachable' })
+    if (isOn) await x.halfAMinute()
     // it is away for a moment, which says nothing about the account
     await x.call(x.P.admin, 'POST', `${x.at(over.id)}/check`, undefined, 202)
     await x.work()
     expect((await x.get(over.id)).state).toBe('failing')
     // so it is asked again as soon as it is there, and not only after the next check
     proxy.up()
+    if (isOn) {
+      expect(await x.ask(over.id, 'select 1 as one')).toMatchObject({ state: 'failed', reason: 'not_reachable', message: expect.stringContaining('so it was not asked again') as unknown as string })
+      await x.halfAMinute()
+    }
     expect((await x.ask(over.id, 'select 1 as one')).state).toBe('ok')
     proxy.stop()
+    await map(true)
   }, 60_000)
 
   test('a place that was changed at one copy of the platform is the new one at the other copy too, which nobody told', async () => {

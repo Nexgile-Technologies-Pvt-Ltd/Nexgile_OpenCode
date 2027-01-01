@@ -66,6 +66,8 @@ export interface AskingAcross {
   isForCount?: boolean
   /** Told how its parts are, each time that one of them is another way than before: for whoever waits (USE-8). */
   onParts?: (parts: readonly PartRecord[]) => void
+  /** ACR-9: nobody waits for the answer, such as with an order by the clock. At each source it comes after the people (data-connections/turns.ts). */
+  isProgram?: boolean
   /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet, or one that is only tried (tried.ts). Undefined: what counts now. */
   mapAt?: MapAt | undefined
   /** Another map than what counts today, for whoever compares two texts of it (versions/side.ts). It is opened once more before the answer is given. */
@@ -199,6 +201,8 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   /** One sum has no answer, so there is none at all. */
   const ends = new AbortController()
   const signal = AbortSignal.any([outside, stop.signal, ends.signal])
+  /** How many questions of this one each source has at this moment. */
+  const atSource = new Map<string, number>()
   /** One after the other: what is written last is how it is. */
   let writes: Promise<unknown> = Promise.resolve()
   const goesOn = (): void => {
@@ -272,10 +276,17 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   async function askPart({ part, connectionId, statement, recorded: written }: AskOfPart, until: AbortSignal): Promise<Asked> {
     const now = await env.db.withOrg(orgId, (tx) => askerNow(tx, asking), { name: 'data_across.still_may' })
     if (!now) throw new No('stopped', 'rights', NO_RIGHT)
+    const many = (atSource.get(connectionId) ?? 0) + 1
+    atSource.set(connectionId, many)
     return ask(env, {
       orgId, connectionId, questionId: Bun.randomUUIDv7(), userId, manages: now.manages, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, isForOthers: asking.isForOthers,
-      ...(asking.readers && { readers: asking.readers }), ...(asking.isHere && { isHere: asking.isHere }), title: asking.title, statement, ...(written !== undefined && { recorded: written }), waitsForPlaceMs: PLACE_MS, across: { id, part },
-    }, until).catch((error: unknown) => {
+      ...(asking.readers && { readers: asking.readers }), ...(asking.isHere && { isHere: asking.isHere }), title: asking.title, statement, ...(written !== undefined && { recorded: written }), waitsForPlaceMs: PLACE_MS, across: { id, part }, isProgram: asking.isProgram,
+    }, until).then((asked) => {
+      // what the person had of the source: as many of the places as this question wanted at once, and as anybody gets
+      const record = records.find((one) => one.id === part)
+      if (record && asked.places !== undefined) record.places = { taken: Math.min(Math.max(many, record.places?.taken ?? 0), asked.places), of: asked.places }
+      return asked
+    }).finally(() => atSource.set(connectionId, atSource.get(connectionId)! - 1)).catch((error: unknown) => {
       // closed for them, or gone, since the last look: no word about which one it was
       throw error instanceof ApiError && error.code === 'not_found' ? new No('stopped', 'rights', NO_RIGHT) : error
     })
@@ -579,7 +590,7 @@ function written(write: () => string): string | NotWritten {
 }
 
 /** Step 3. Whether each part would be asked, and all of them together fit into a day. Throws `NoPart` before the first source has given a row. */
-async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, chatId, isForOthers, readers }: AskingAcross, { places, person, manages }: Ready, planned: readonly Planned[], signal: AbortSignal): Promise<void> {
+async function lookAtAll(env: DataEnv, { orgId, id, userId, workspaceId, sessionId, chatId, isForOthers, readers, isProgram }: AskingAcross, { places, person, manages }: Ready, planned: readonly Planned[], signal: AbortSignal): Promise<void> {
   const parts = planned.flatMap((of) => of.plan.parts.map((part) => ({ of, part })))
   // one source looks at its own question right before it is asked
   if (parts.length < 2) return
@@ -593,7 +604,7 @@ async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, 
         const statement = written(() => statementOf(place, part, part.asks, person, { among }).text)
         if (statement instanceof NotWritten) return { no: { state: 'refused', reason: 'not_read', message: statement.message }, bytes: null }
         const times = part.keys === null && !part.isFirstLines && part.expected !== null ? Math.min(DATA_ACROSS_LIMITS.questionsOfPart, Math.max(1, Math.ceil(part.expected / place.row.limits.rows))) : 1
-        return lookAhead(env, { orgId, connectionId, userId, manages, statement, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, ...(readers && { readers }) }, signal, { bytes, times })
+        return lookAhead(env, { orgId, connectionId, userId, manages, statement, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, isProgram, across: { id, part: of.records.get(part.id)!.id }, ...(readers && { readers }) }, signal, { bytes, times })
       }
       let looked = await look(false)
       // nobody knows yet for how many keys it is asked: what fits for a few is begun, and the limits are looked at again for each question

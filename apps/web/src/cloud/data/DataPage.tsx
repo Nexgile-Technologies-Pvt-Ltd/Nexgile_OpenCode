@@ -25,9 +25,11 @@ import { LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { AppsCard } from './AppsCard'
+import { BudgetCard } from './BudgetCard'
 import { CheckCard } from './CheckCard'
 import { CallsCard } from './CallsCard'
 import { ConnectDialog } from './ConnectDialog'
+import { CostsCard } from './CostsCard'
 import { keptPagesPath } from './kept'
 import { KnownCard } from './KnownCard'
 import { LimitsCard } from './LimitsCard'
@@ -223,7 +225,9 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       )}
       {connection.calls ? <CallsCard connection={connection} calls={connection.calls} onSave={change} /> : <LimitsCard connection={connection} onSave={change} />}
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
+      {connection.budget && <BudgetCard connection={connection} budget={connection.budget} onSave={change} />}
       <NotesCard place={{ client: platform, orgId, slug }} connection={connection} Frame={NotesFrame} />
+      {connection.budget && <CostsCard key={connection.id} connection={connection} />}
       <RecordCard connection={connection} />
       {dialog === 'place' && list.value && <ConnectDialog before={connection} hasApps={isDataApp(connection.system)} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
       {dialog === 'delete' && (

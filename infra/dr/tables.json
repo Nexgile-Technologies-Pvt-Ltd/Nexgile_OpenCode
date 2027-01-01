@@ -2927,7 +2927,13 @@
   "data_schedules": {
     "optional": true
   },
+  "data_source_load": {
+    "optional": true
+  },
   "data_tables": {
+    "optional": true
+  },
+  "data_turns": {
     "optional": true
   },
   "environments": {

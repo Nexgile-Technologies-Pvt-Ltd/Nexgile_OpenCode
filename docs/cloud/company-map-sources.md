@@ -52,6 +52,8 @@ Two names of one machine are not noticed (a second name, or an address on one si
 
 **What is in a source.** The names of its schemas, tables and columns with their types, comments, keys and links to other tables, and how many rows a table has, as the database itself believes. Cowork reads them once a day, and when somebody presses **Check**. Where Cowork has no way, they are what the Runtime told. Where it has one, nobody but those who look after the databases hears what a Runtime tells of the same database, not even how many tables it has, also while Cowork has not read it yet. Columns that are hidden and tables that nobody chose follow the settings of the database. No row is read for this, and none is kept.
 
+**How many questions it gets.** Each way says how many questions it asks at once: Cowork for all people, orders by the clock and programs together, as its [budget](data-connections.md#the-budget-of-a-source) says, and a Runtime by its own setting `at_once`. The two do not know of each other, so a source with two ways can get both numbers at the same time. The page says so, and then you can lower one. It also says since when a source gives no answer, and when it answers slower than usual and therefore gets fewer questions.
+
 **Take a source out.** That works when Cowork has no database for it any more, and when no entry of the map stands on it. Its key is never given to another source, so that no entry means another system one day.
 
 ## The states
@@ -116,4 +118,5 @@ The job `company_sources.due` takes in once a minute what was connected while th
 ## For who runs it
 
 - **Limits:** 1,000 sources for an organisation, 20 ways for a source ([limits](limits.md)).
+- **What the sources of everybody get from us** is at `/metrics`, always by `kind` (`person`, `program`) and never with the name of an organisation or a source: `data_turns_total{kind,outcome}` counts the questions that stood in line by what became of them (`taken`, `late`, `away`, `hour`, `people_only`, `gone`, `stopped`), `data_turn_wait_seconds{kind}` how long they waited, and `data_source_work_seconds_total{kind}` how long the sources worked for us. `data_sources_slow{system}` is how many get fewer questions at once because they are slower than usual. What they read, and how each question ended, stands beside it ([runbook](../runbooks/company-map.md#dashboard)).
 - **Switch it off:** `cloud.company_map` ([runbook](../runbooks/kill-switches.md)). The list and its routes are gone at once; the databases of Cowork and the Runtimes work on.

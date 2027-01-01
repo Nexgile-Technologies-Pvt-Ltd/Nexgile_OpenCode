@@ -10,6 +10,8 @@ import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { keepContents, readContents } from './catalogue.ts'
 import { type DataEnv, isThere, openPlace } from './env.ts'
 import { type ConnectionRow, checkEnds, checkGoesOn, connectionById, lockConnection, orderCheck } from './store.ts'
+import type { Turned } from './sessions.ts'
+import { type HowItWas, NoTurn, type Turn } from './turns.ts'
 
 export const CHECK_JOB = 'data.check'
 /** A check that nobody works on for so long is ordered again (jobs.ts). A warehouse can take a minute to wake, and one with many tables some more to say them. */
@@ -17,13 +19,17 @@ export const CHECK_WITHIN_MS = 5 * 60_000
 const AGAIN_MS = 24 * 3600_000
 /** After a check that did not get there. */
 const AGAIN_SOON_MS = 3600_000
+/** ACR-9: so long it waits for its turn among those who ask the source, also while that is away. After that it is ordered again. */
+const TURN_MS = 2 * 60_000
+/** One question for the list of what is in it takes no longer. */
+const LIST_MS = 65_000
 
-/** In the transaction that made the connection, or changed its place. Another check that runs counts no more. */
-export async function beginCheck(env: Pick<DataEnv, 'queue' | 'now'>, tx: OrgTx, connectionId: string): Promise<void> {
+/** In the transaction that made the connection, or changed its place. Another check that runs counts no more. `isProgram`: nobody waits for it, as for the one of every day. */
+export async function beginCheck(env: Pick<DataEnv, 'queue' | 'now'>, tx: OrgTx, connectionId: string, isProgram = false): Promise<void> {
   const checkId = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await orderCheck(tx, connectionId, checkId, new Date(at.getTime() + CHECK_WITHIN_MS))
-  await env.queue.enqueue({ kind: CHECK_JOB, orgId: tx.orgId, payload: { connectionId, checkId }, runAt: at, dedupeKey: `data-check:${checkId}`, maxAttempts: 3 }, tx)
+  await env.queue.enqueue({ kind: CHECK_JOB, orgId: tx.orgId, payload: { connectionId, checkId, ...(isProgram && { isProgram }) }, runAt: at, dedupeKey: `data-check:${checkId}`, maxAttempts: 3 }, tx)
 }
 
 /** What the account was asked, in the words of the check. */
@@ -47,22 +53,36 @@ function isProven(row: Pick<ConnectionRow, 'system' | 'confirmed'>, proof: DataP
   return stopped?.name === 'no_write' || stopped?.name === 'sign_in' || stopped?.code === 'no_access' ? false : null
 }
 
-/** Does the check that was ordered. True: it has ended, whatever it found. False: another one took its place. */
-export async function check(env: DataEnv, orgId: string, connectionId: string, checkId: string, signal: AbortSignal): Promise<boolean> {
+/** Does the check that was ordered. True: it has ended, whatever it found. False: another one took its place, or its turn at the source did not come, and it is ordered again. */
+export async function check(env: DataEnv, orgId: string, connectionId: string, checkId: string, signal: AbortSignal, isProgram = false): Promise<boolean> {
   const row = await env.db.withOrg(orgId, (tx) => checkGoesOn(tx, connectionId, checkId, new Date(env.now() + CHECK_WITHIN_MS)), { name: 'data.check' })
   if (!row || !isThere(env, orgId, row)) return false
-  const open = openPlace(env, orgId, row)
+  let turn: Turn
+  try {
+    turn = await env.turns.take({ orgId, connectionId, id: Bun.randomUUIDv7(), userId: null, isProgram, limitMs: LIST_MS, waitMs: TURN_MS, waitsWhileAway: true }, signal)
+  } catch (error) {
+    if (error instanceof NoTurn) return false
+    throw error
+  }
+  const open = { ...openPlace(env, orgId, row), turn }
   // a session of before could go on with rights that the account has no more
   env.sessions.forget(orgId, connectionId)
-  let proof = await tested(env, open)
+  let how: HowItWas = null
   let contents: Awaited<ReturnType<typeof readContents>> | null = null
-  if (isProven(row, proof)) {
-    try {
-      contents = await readContents(env.sessions, open, AbortSignal.any([signal, AbortSignal.timeout(CHECK_WITHIN_MS - 60_000)]))
-    } catch (error) {
-      signal.throwIfAborted()
-      proof = withoutTables(proof, messageOf(error))
+  let proof: DataProof
+  try {
+    proof = await tested(env, open)
+    how = proof.steps.some(({ name, state }) => state === 'no' && (name === 'reached' || name === 'certificate' || name === 'sign_in')) ? 'away' : 'there'
+    if (isProven(row, proof)) {
+      try {
+        contents = await readContents(env.sessions, open, AbortSignal.any([signal, AbortSignal.timeout(CHECK_WITHIN_MS - TURN_MS - 30_000)]))
+      } catch (error) {
+        signal.throwIfAborted()
+        proof = withoutTables(proof, messageOf(error))
+      }
     }
+  } finally {
+    turn.give(how)
   }
   const at = new Date(env.now())
   const isRight = proof.steps.every(({ state }) => state !== 'no')
@@ -79,7 +99,7 @@ export async function check(env: DataEnv, orgId: string, connectionId: string, c
 /** What of a check is news: not the time, and not how many milliseconds the server took. */
 const said = ({ proof }: Pick<ConnectionRow, 'proof'>): string => (proof ? JSON.stringify([proof.onlyReads, proof.steps.map(({ state, code }) => [state, code])]) : '')
 
-async function tested(env: DataEnv, open: ReturnType<typeof openPlace>): Promise<DataProof> {
+async function tested(env: DataEnv, open: Turned): Promise<DataProof> {
   const at = new Date(env.now())
   try {
     return proofOf(await env.sessions.test(open), at)

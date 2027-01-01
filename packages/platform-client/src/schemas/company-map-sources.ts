@@ -24,7 +24,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, noUnseenSigns, ONE_LINE_MESSAGE, Page, PageQuery, Timestamp } from './common.ts'
-import { DATA_LIMITS, DATA_SHOWN, DataTableEntry } from './data-connections.ts'
+import { DATA_LIMITS, DATA_SHOWN, DataLoad, DataTableEntry } from './data-connections.ts'
 
 export const COMPANY_SOURCE_LIMITS = {
   sources: 1_000,
@@ -68,6 +68,13 @@ export const CompanySourceWayRef = z.discriminatedUnion('kind', [
 ])
 export type CompanySourceWayRef = z.infer<typeof CompanySourceWayRef>
 
+/**
+ * ACR-9 (#2464): what the source gets on one way, and how it answers there. `atOnce`: so many questions at the same time, all people and programs of Cowork together, or each program of a Runtime.
+ * Every way keeps its own count: Cowork does not know what a Runtime asks.
+ */
+export const CompanySourceShare = z.strictObject({ atOnce: z.number().int().min(1), away: DataLoad.shape.away, slow: DataLoad.shape.slow })
+export type CompanySourceShare = z.infer<typeof CompanySourceShare>
+
 export const CompanySourceWay = z.strictObject({
   id: Id,
   kind: z.enum(['cowork', 'runtime']),
@@ -77,6 +84,8 @@ export const CompanySourceWay = z.strictObject({
   /** When its tables were read there. */
   readAt: Timestamp.nullable(),
   tables: z.number().int().min(0).nullable(),
+  /** Null: nobody knows it, as with a Runtime that does not say it. */
+  share: CompanySourceShare.nullable(),
   /** Of Cowork. Null: it was deleted. */
   connectionId: Id.nullable(),
   /** Cowork asks it through a relay in the network of the company. Said to who looks after the databases, as there. */

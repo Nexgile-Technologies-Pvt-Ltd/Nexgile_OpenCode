@@ -32,7 +32,7 @@ import { signed, whoWrote } from '../own-answers'
 import type { ManagedSession } from './managed-session'
 import { type AskPerson, isBeside, lastSaid, type MapWordsHost, settleWords } from './map-words'
 import { sessionLog } from './runtime'
-import { comesFrom, turnPersonOf } from './turn-persons'
+import { comesFrom, gitPersonOf, turnPersonOf } from './turn-persons'
 
 export type DatabasesLook = { personId: string } & ({ what: 'list' } | { what: 'describe'; connection: string; table?: string; query?: string } | { what: 'notes'; connection: string; question: string })
 export interface DatabasesSeen {
@@ -55,7 +55,7 @@ export interface DatabaseQuestion {
   sessionId: string
   /** The chat for which this session works, when it is not the chat itself. */
   chatId?: string
-  /** Where the work comes from when that is outside of the app, such as `door:slack`: its answer can go back there. */
+  /** Where the work comes from when that is outside of the app, such as `door:slack`: its answer can go back there. `start:service`: a program began it for this person (ACR-9). */
   from?: readonly string[]
   /** The same for a question that is sent once more. */
   id: string
@@ -117,7 +117,10 @@ function whereItGoes(managed: ManagedSession, of: (sessionId: string) => Managed
     if (!above || above === chat) break
     chat = above
   }
-  const from = [...new Set([...comesFrom(managed), ...comesFrom(chat)])].filter((one) => one.startsWith('door:')).slice(0, 20)
+  const who = gitPersonOf(managed)
+  // ACR-9: a program began this turn, in the name of a person who does not wait for it. At each source it comes after the people
+  const begun = who.kind === 'nobody' && who.start ? [`start:${who.start}`] : []
+  const from = [...begun, ...new Set([...comesFrom(managed), ...comesFrom(chat)])].filter((one) => /^(?:door|start):/.test(one)).slice(0, 20)
   return { ...(chat === managed ? {} : { chatId: chat.id }), ...(from.length > 0 ? { from } : {}) }
 }
 

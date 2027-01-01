@@ -57,7 +57,7 @@ const enqueue = (env: Pick<MatchEnv, 'queue'>, tx: OrgTx, runId: string, at: Dat
 /** What somebody may do now, or null when they may ask no database at all. */
 export async function readerNow(tx: OrgTx, userId: string): Promise<Reader | null> {
   const standing = await standingIn(tx, userId)
-  return standing !== null && memberAllows(standing, 'data.ask') ? { orgId: tx.orgId, userId, manages: memberAllows(standing, 'data.manage') } : null
+  return standing !== null && memberAllows(standing, 'data.ask') ? { orgId: tx.orgId, userId, manages: memberAllows(standing, 'data.manage'), isProgram: true } : null
 }
 
 /** Orders a match, or gives the one that is on its way already. */

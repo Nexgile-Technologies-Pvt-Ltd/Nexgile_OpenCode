@@ -18,6 +18,8 @@ import { tellAsked } from './ask.ts'
 import { askByTheClock, CLOCK_JOB, lookAtTheClock } from './clock.ts'
 import type { DataEnv } from './env.ts'
 import { dropOldRuns } from './pages.ts'
+import { onlyPeopleUntil } from './turns-order.ts'
+import { dropOldTurns } from './turns-store.ts'
 import { connectionById, dropOldQuestions, dueConnections, endForgotten, forgottenQuestions, lockConnection, organisationsWithConnections, questionById } from './store.ts'
 
 export const DATA_DUE_JOB = 'data.due'
@@ -40,6 +42,8 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
       // the whole first: its parts go with it
       dropped: (await dropOldAcross(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 1_000)) + (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)) +
         // USE-10: what people asked the company map
+        // ACR-9: those of a copy that is gone, at sources that nobody asks any more
+        (await dropOldTurns(tx)) +
         (await dropOldAsked(tx, new Date(at.getTime() - MAP_ASK_LIMITS.keptDays * DAY_MS), 5_000)),
     }
   }, { name: 'data.due' })
@@ -71,7 +75,9 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
       const row = await connectionById(tx, id)
       // another worker was here first
       if (!row || row.isPaused || (row.checkUntil !== null && row.checkUntil > at)) return
-      await beginCheck(env, tx, id)
+      // ACR-9: nobody waits for it, so it comes after the hours that the source has for people
+      if (env.turns.isOn(orgId) && onlyPeopleUntil(row.budget.peopleOnly, at.getTime()) !== null) return
+      await beginCheck(env, tx, id, true)
       checks += 1
     }, { name: 'data.due_check' })
   }
@@ -86,13 +92,13 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv, af
     samplePayload: { connectionId: '0190a0a0-0000-7000-8000-000000000001', checkId: '0190a0a0-0000-7000-8000-000000000002' },
     maxAttempts: 3,
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler({ connectionId, checkId }, ctx) {
+    async handler({ connectionId, checkId, isProgram }, ctx) {
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || typeof connectionId !== 'string' || typeof checkId !== 'string' || !env.isOn(orgId)) return
-      const isOver = await check(env, orgId, connectionId, checkId, ctx.signal)
+      const isOver = await check(env, orgId, connectionId, checkId, ctx.signal, isProgram === true)
       if (isOver) await afterCheck?.(orgId, connectionId)
-      ctx.log.info(isOver ? 'A database that chats can ask was checked' : 'Another check took the place of this one', { event: CHECK_JOB, connection_id: connectionId })
+      ctx.log.info(isOver ? 'A database that chats can ask was checked' : 'This check has not ended: another one took its place, or its turn did not come', { event: CHECK_JOB, connection_id: connectionId })
     },
   })
   registry.register(DATA_DUE_JOB, {

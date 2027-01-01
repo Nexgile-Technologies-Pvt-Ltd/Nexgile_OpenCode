@@ -131,7 +131,7 @@ test('each minute: how the last check found each database, and answers by the cl
   await a.flag('cloud.company_map', false)
   expect(await lookAtHealth(env)).toMatchObject({ sources: [{ state: 'ready', count: 2 }], drafts: { waiting: 0, asking: 0 } })
   await a.x.flag(false)
-  expect(await lookAtHealth(env)).toEqual({ sources: [], clockLateSeconds: 0, drafts: { waiting: 0, asking: 0 }, draftLateSeconds: 0 })
+  expect(await lookAtHealth(env)).toEqual({ sources: [], slow: [], clockLateSeconds: 0, drafts: { waiting: 0, asking: 0 }, draftLateSeconds: 0 })
   await sample()
   expect(text()).toContain('data_sources{system="postgresql",state="ready"} 0')
   for (const end of ends) await end()
@@ -141,11 +141,28 @@ test('each minute: how the last check found each database, and answers by the cl
   await sql`delete from data_pages`
 }, 60_000)
 
+test('ACR-9: who stood in line at a source, people and programs apart, how long the sources worked, and those that get fewer questions because they are slow', async () => {
+  const turns = (kind: string, outcome: string) => () => read('data_turns_total', { kind, outcome })
+  const worked = (kind: string) => () => read('data_source_work_seconds_total', { kind })
+  const [taken, ofPrograms, waits, work, workOfPrograms] = await grew(() => a.ask(ONE_SOURCE), turns('person', 'taken'), turns('program', 'taken'), () => read('data_turn_wait_seconds_count', { kind: 'person' }), worked('person'), worked('program'))
+  expect([taken, ofPrograms, waits, workOfPrograms]).toEqual([1, 0, 1, 0])
+  expect(work).toBeGreaterThan(0)
+  expect(await grew(() => a.ask(ONE_SOURCE, { isProgram: true }), turns('person', 'taken'), turns('program', 'taken'))).toEqual([0, 1])
+
+  expect((await lookAtHealth(a.x.env)).slow).toEqual([])
+  await a.sql`update data_source_load set slow_since = clock_timestamp(), slow_times = 4, looked_at = clock_timestamp() where connection_id = ${a.erp.id}`
+  expect((await lookAtHealth(a.x.env)).slow).toEqual([{ system: 'postgresql', count: 1 }])
+  // nobody has looked at it for a while, so it gets all of its questions again
+  await a.sql`update data_source_load set looked_at = clock_timestamp() - interval '1 day' where connection_id = ${a.erp.id}`
+  expect((await lookAtHealth(a.x.env)).slow).toEqual([])
+  await a.sql`update data_source_load set slow_since = null, slow_times = null where connection_id = ${a.erp.id}`
+}, 30_000)
+
 test('no number names a person, an organisation, a source, an entry, a question or a value', () => {
   const all = text().split('\n').filter((line) => /^(data_|company_map_)/.test(line))
   expect(all.length).toBeGreaterThan(40)
   const labels = new Set(all.flatMap((line) => [...line.matchAll(/([a-z_]+)="([^"]*)"/g)].map(([, name, value]) => (name === 'le' ? 'le' : `${name}=${value}`))))
-  for (const one of labels) expect([one, one === 'le' || /^(system=(postgresql|gone)|state=[a-z_]+|reason=[a-z_]+)$/.test(one)]).toEqual([one, true])
+  for (const one of labels) expect([one, one === 'le' || /^(system=(postgresql|gone)|state=[a-z_]+|reason=[a-z_]+|kind=(person|program)|outcome=[a-z_]+)$/.test(one)]).toEqual([one, true])
   const said = all.join('\n')
   for (const word of [a.x.A, a.crm.id, a.erp.id, 'CRM', 'ERP', a.editor.userId, 'acme', 'turnover', 'invoice', 'sales', accountNo(13), 'North']) expect([word, said.toLowerCase().includes(word.toLowerCase())]).toEqual([word, false])
 })

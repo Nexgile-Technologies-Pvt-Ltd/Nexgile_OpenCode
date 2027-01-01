@@ -18,7 +18,7 @@ const USES: Readonly<Record<string, readonly string[]>> = {
   'data-connections/env.ts': ['close', 'nowBySystem'],
   'data-connections/handlers.ts': ['forget'],
   'data-connections/own-sign-in.ts': ['forgetPerson', 'tryOut', 'wayTo'],
-  'data-connections/rows-handlers.ts': ['forgetPerson', 'tryOut'],
+  'data-connections/rows-handlers.ts': ['forgetPerson'],
 }
 /** Who names their type or makes them. */
 const NAMES = ['data-connections/catalogue.ts', 'data-connections/env.ts', 'data-connections/sessions.ts']

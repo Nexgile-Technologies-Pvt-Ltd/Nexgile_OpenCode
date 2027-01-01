@@ -24,6 +24,8 @@ export interface Asker {
   manages: boolean
   /** USE-4: everybody who will read the answer. Only what each of them may ask is a source then. */
   readers?: readonly string[]
+  /** ACR-9: nobody waits for the answer (data-connections/turns.ts). */
+  isProgram?: boolean
 }
 export interface Source {
   row: store.ConnectionRow

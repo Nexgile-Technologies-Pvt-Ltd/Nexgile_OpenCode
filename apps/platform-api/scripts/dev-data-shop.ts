@@ -8,6 +8,8 @@
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts asked <id of a connection> <n>        puts so many made-up questions of whoever connected it on their page Ask (USE-10)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drafted <id of a connection>          says that the newest draft of the agent over it wrote every word that stands in the company map (DRF-1)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts told <id of a connection>             says that the company map of its organisation has rested for three minutes, and waits until whoever uses it was told (CMP-7)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts worked <id of a connection> <days>   writes the made-up questions of so many days into its record, of four people and some programs (ACR-9)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts answers <id of a connection> <usual|slow|away>   how the source answers now, as the platform would have found it out (ACR-9)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
  *
@@ -92,6 +94,28 @@ else if (command === 'make') {
     select gen_random_uuid(), c.org_id, c.id, c.name, c.created_by, 'Question ' || n, 'SELECT ' || n || ' FROM sales.orders', case when n % 5 = 0 then 'refused' else 'ok' end, case when n % 5 = 0 then 'writes' end, '["sales.orders"]'::jsonb,
       case when n % 5 = 0 then null else n end, 1000 * n, 1000 * n, 20, now() - n * interval '7 minutes', now() - n * interval '7 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'worked') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  // the same rows in each run: on a weekday more than on a Sunday, and the nights belong to the programs
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into data_questions (id, org_id, connection_id, connection_name, user_id, title, statement, state, reason, tables, row_count, stated_bytes, read_bytes, usd, ms, is_program, asked_at, seen_at)
+    select gen_random_uuid(), c.org_id, c.id, c.name, p.ids[1 + k % cardinality(p.ids)], 'Question ' || d || '-' || k, 'SELECT ' || k || ' FROM sales.orders', case when k % 9 = 8 then 'refused' else 'ok' end, case when k % 9 = 8 then 'bytes' end,
+      '["sales.orders"]'::jsonb, case when k % 9 = 8 then null else k end, 40000000 * (1 + k % 7), case when k % 9 = 8 then null else 40000000 * (1 + k % 7) end, case when k % 9 = 8 then null else 0.00025 * (1 + k % 7) end,
+      case when k % 9 = 8 then null else 400 + 900 * ((d * 5 + k * 3) % 11) end, k % 6 = 5, t.at, t.at
+    from data_connections c
+    cross join lateral (select array_agg(m.user_id order by m.user_id = c.created_by desc, m.user_id) as ids from memberships m where m.org_id = c.org_id) p
+    cross join generate_series(0, $2::int - 1) d cross join generate_series(0, 24) k
+    cross join lateral (select now() - d * interval '1 day' - k * interval '1 second' as at) t
+    where c.id = $1 and k < case extract(isodow from t.at) when 7 then 4 when 6 then 7 else 12 + d % 5 * 3 end`, [given, Number(options[0])]))
+} else if (command === 'answers') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  const how = options[0] ?? 'usual'
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into data_source_load (org_id, connection_id, away_since, tried_at, slow_since, slow_times, looked_at)
+    select c.org_id, c.id, case when $2 = 'away' then now() - interval '6 minutes' end, case when $2 = 'away' then now() end, case when $2 = 'slow' then now() - interval '4 minutes' end, case when $2 = 'slow' then 4.5 end, now() from data_connections c where c.id = $1
+    on conflict (org_id, connection_id) do update set away_since = excluded.away_since, tried_at = excluded.tried_at, slow_since = excluded.slow_since, slow_times = excluded.slow_times, looked_at = excluded.looked_at`, [given, how]))
 } else if (command === 'asked') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname

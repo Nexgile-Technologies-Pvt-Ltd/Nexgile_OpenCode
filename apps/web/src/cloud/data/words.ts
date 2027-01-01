@@ -1,7 +1,8 @@
 /** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
-import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataLoad, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
-import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
+import { serverNow } from '../../server-clock'
 import type { SettingsProblem } from '../../settings/settings-errors'
 import { busyWords, codeOf, detailNumber, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
@@ -22,6 +23,18 @@ export function stateOf({ state, isChecking, confirmed }: Pick<DataConnection, '
   if (state === 'choose') return { key: 'web.data.state.choose', tone: 'warn' }
   // a person said it here, where the system does not tell it
   return { key: confirmed ? 'web.data.state.confirmed' : 'web.data.state.ready', tone: 'good' }
+}
+
+const isSameDay = (one: Date, other: Date): boolean => one.toDateString() === other.toDateString()
+/** "10:12" today, and with the day before. */
+export function whenOf(at: string, now: number = serverNow()): string {
+  const date = new Date(at)
+  return isSameDay(date, new Date(now)) ? dateTimeFormat(activeLanguage(), { hour: '2-digit', minute: '2-digit' }).format(date) : formatDateTime(date)
+}
+/** ACR-9: how it answers now, in a sentence. Null: as usual. */
+export function loadWords({ away, slow }: Pick<DataLoad, 'away' | 'slow'>, t: TFunction): string | null {
+  if (away) return t('web.data.budget.away', { time: whenOf(away.since) })
+  return slow && t('web.data.budget.slow', { times: formatNumber(slow.times), count: slow.atOnce, number: formatNumber(slow.atOnce) })
 }
 
 const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls'])
