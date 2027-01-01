@@ -37,6 +37,12 @@
   padding-block: 3rem;
 }
 
+/* The line takes no room: as a border, Firefox keeps up to a pixel less for a picture than it needs, and the page moves as they come. */
+.legal-body img {
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
 .legal-action {
   padding: clamp(1.25rem, 4vw, 2.5rem);
   border: 1px solid var(--border);
