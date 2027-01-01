@@ -401,11 +401,13 @@ export class DraftWork {
     this.map = await mapSeenBy(tx, viewer)
     this.pool.knows(this.map)
     const at = new Date(env.now())
-    const { finds } = this.pool.finds(selection, at.toISOString())
+    const { finds, opened } = this.pool.finds(selection, at.toISOString())
     if (finds.length === 0) return { tables: 0, links: 0, things: 0 }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
     const standing = await this.standing(tx)
     const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), standing, writer: null })
+    // these say all of a table that the map has: a draft gets it at once, and beside a table that somebody has approved it waits for them
+    if (opened.length > 0) await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: opened as CompanyFind[], writer: null, named: true })
     const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), ...rowOf(part) }] : [] })
     await store.putEntries(tx, run.id, written, at)
     this.map = await mapSeenBy(tx, viewer)

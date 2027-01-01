@@ -66,13 +66,15 @@ export function findsInside(drafts: DatabaseDrafts, { connection, map, at, only,
   }
   const result: InsideFinds = { objects: [], links: [], withoutEnd: [] }
   const contents = new Map<string, EntryContent>(known)
+  // a column that leads to one of two tables leads to one of them, whatever a person says to it
+  const doubts = drafts.questions.flatMap(({ code, links: all = [] }) => (code === 'two_targets' ? all : []))
   for (const table of drafts.tables) {
     const place = placeOf(table)
     if (known.has(place) || (only && !only.has(place))) continue
     const key = tableKey(table)
     const meaning = meanings.get(key)
     const find = objectDraft(source, names, table, {
-      key: drafts.keys.get(key) ?? null, linked: linkedColumns(links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === key), at, ask: connection, rowsAtSource: true, ...(meaning && { meaning }),
+      key: drafts.keys.get(key) ?? null, linked: linkedColumns([...links, ...doubts], table), questions: drafts.questions.filter((question) => tableKey(question.table) === key), at, ask: connection, rowsAtSource: true, ...(meaning && { meaning }),
     })
     if (origins.has(originOf('object', find.content) ?? '')) continue
     const content = { ...find.content, id: wish('object', find.content.id!) } as EntryContent

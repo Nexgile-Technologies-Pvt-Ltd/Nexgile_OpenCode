@@ -178,9 +178,9 @@ export class Pool {
 
   /**
    * The drafts of these tables, with each link whose other end is in the map or comes with it, and of these things with their tables. What the map has from the same place is not drafted
-   * again, so the same selection a second time gives nothing. `not`: proposals that became no draft.
+   * again, so the same selection a second time gives nothing. `not`: proposals that became no draft. `opened`: tables that the map has, and that are only now brought together with others.
    */
-  finds({ tables, things = [], meanings = new Map() }: Selection, at: string): { finds: PooledFind[]; not: NotDrafted[] } {
+  finds({ tables, things = [], meanings = new Map() }: Selection, at: string): { finds: PooledFind[]; not: NotDrafted[]; opened: AcrossFind[] } {
     const free = new Set(this.free)
     const chosen = this.things.filter((thing) => (things === 'all' || things.includes(this.leadOf(thing))) && this.isWhole(thing) && !this.hasThing(thing))
     const only = new Set([...tables, ...chosen.flatMap(({ parts }) => parts.map(this.refIn))].filter((ref) => free.has(ref)))
@@ -229,7 +229,23 @@ export class Pool {
       const lead = ref !== null && this.table(ref) ? ref : chosen.map(this.leadOf).find((one) => objects.has(this.inMap.get(one) ?? ''))
       if (lead !== undefined) add(find, withArea(lead))
     }
-    return { finds: found, not: across.not }
+    return { finds: found, not: across.not, opened: this.opensWays(found) }
+  }
+  /**
+   * Agents bring tables together only by fields whose table says so. A table can be written long before somebody finds what it leads to, so the fields of each new link, and the keys of each new
+   * thing, get this right here: in the finds themselves, and in what the map has, where it is a change that waits when somebody has approved the table. A field that is closed stays closed.
+   */
+  private opensWays(found: PooledFind[]): AcrossFind[] {
+    const wanted = new Map<string, Set<string>>()
+    for (const { find } of found) for (const [object, fields] of joinedBy(find)) wanted.set(object, new Set([...(wanted.get(object) ?? []), ...fields]))
+    for (const one of found) {
+      const open = one.find.kind === 'object' ? withJoins(one.find.content, wanted.get(one.find.content.id!)) : null
+      if (open) { one.find = { ...one.find, content: open }; wanted.delete(open.id!) }
+    }
+    return this.map.entries.flatMap((entry): AcrossFind[] => {
+      const content = entry.kind === 'object' && entry.state !== 'outdated' ? withJoins(entry.content, wanted.get(entry.content.id)) : null
+      return content ? [{ kind: 'object', content }] : []
+    })
   }
   /** Where entries of the map belong now, by `object/accounts`: a thing can have got its name since they were written, or have turned out to be two. One of which nobody knows it is not there. */
   partsNow(keys: readonly string[]): Map<string, Part> {
@@ -263,6 +279,18 @@ export class Pool {
   get openThings(): ThingProposal[] { return this.things.filter((thing) => this.isWhole(thing) && !this.hasThing(thing)) }
 }
 
+/** The fields by which a link or a thing brings tables together, by the object that has them. */
+function joinedBy({ kind, content }: AcrossFind): Array<[object: string, fields: string[]]> {
+  const { from, to, in: parts } = content as { from?: { object?: string; fields?: string[] }; to?: { object?: string; fields?: string[] }; in?: Record<string, { object?: string; key?: string | string[] }> }
+  const ends = kind === 'link' ? [from, to].map((end) => [end?.object, end?.fields] as const) : kind === 'thing' ? Object.values(parts ?? {}).map(({ object, key }) => [object, key === undefined ? [] : [key].flat()] as const) : []
+  return ends.flatMap(([object, fields]) => (object !== undefined && fields !== undefined ? [[object, fields]] : []))
+}
+/** The same object, whose tables agents may bring together by these fields. Null: they may already, or nobody may. */
+function withJoins<Of extends object>(content: Of, names: ReadonlySet<string> | undefined): Of | null {
+  const fields = (content as { fields?: Record<string, { agents_may?: unknown; personal?: unknown }> }).fields ?? {}
+  const more = [...(names ?? [])].flatMap((name) => { const field = Object.hasOwn(fields, name) ? fields[name]! : undefined; const may = field?.agents_may; return Array.isArray(may) && !may.includes('join') && field!.personal !== true ? [[name, { ...field, agents_may: [...may, 'join'] }] as const] : [] })
+  return more.length === 0 ? null : { ...content, fields: { ...fields, ...Object.fromEntries(more) } }
+}
 /** What a link joins. */
 const endsOf = (content: object): string[] => {
   const { from, to } = content as Record<'from' | 'to', { object?: string; thing?: string }>

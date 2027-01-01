@@ -10,9 +10,24 @@ import { type DraftWorld, draftWorld, MODEL, OF_A_ROW, ORDER, steps } from './dr
 let w: DraftWorld
 beforeAll(async () => { w = await draftWorld() }, 120_000)
 afterAll(async () => { await w?.close() }, 60_000)
-afterEach(() => w.empty())
+afterEach(async () => {
+  const closed = await closedWays()
+  await w.empty()
+  // whatever a draft was asked and told: somebody who approves it can ask over each of its links, and nobody has to change a field first
+  expect(closed).toEqual([])
+})
 
 const keys = async () => (await w.entries()).map(({ key }) => key)
+type End = { object?: string; fields?: string[] }
+/** Columns by which a link or a thing brings tables together, and whose table does not let agents do it. */
+const closedWays = async (): Promise<string[]> => {
+  const entries = new Map((await w.entries()).map(({ key, content }) => [key, content as Record<string, any>]))
+  const closed = ({ object, fields = [] }: End): string[] => fields.flatMap((name) => (object !== undefined && entries.has(`object/${object}`) && !entries.get(`object/${object}`)!.fields[name].agents_may.includes('join') ? [`${object}.${name}`] : []))
+  return [...entries].flatMap(([key, content]) => {
+    const ends: End[] = key.startsWith('link/') ? [content.from, content.to] : key.startsWith('thing/') ? Object.values(content.in as Record<string, { object: string; key: string | string[] }>).map(({ object, key: of }) => ({ object, fields: [of].flat() })) : []
+    return ends.flatMap(closed).map((one) => `${key}: ${one}`)
+  })
+}
 const groupsOf = ({ groups }: CompanyMapDraftRun) => groups.map(({ kind, title, entries }) => [kind, title, entries.map((one) => `${one.kind}/${one.id}`)])
 /** Somebody who may approve goes through a group: what may be decided together at once, and the others one after the other, as the page does it. */
 const approves = async (run: string, { id }: CompanyMapDraftRun['groups'][number]) => {
@@ -104,6 +119,27 @@ describe('the programs alone, without a model', () => {
     expect(entries.find(({ key }) => key === 'thing/customer')!.content.in).toMatchObject({ erp: { object: 'cust-all' } })
     expect(entries.map(({ key }) => key)).toContain('link/vbak-cust-all')
     expect(entries.map(({ key }) => key)).not.toContain('object/kna1')
+  }, 60_000)
+
+  test('a table that somebody approved before its partner was there gets a change that waits for a person', async () => {
+    const at = `/api/v1/orgs/${w.A}/company-map/entries/object/call`
+    const alone = await w.start({ sources: ['crm'] })
+    expect(await w.work(alone.id)).toBe('done')
+    const call = async () => (await w.app.call(w.P.admin, 'GET', at)).body
+    const mayNow = (content: Record<string, any>) => content.fields.order_ref.agents_may
+    expect(mayNow((await call()).content)).toEqual(['show'])
+    for (const group of (await w.get(alone.id)).groups) await approves(alone.id, group)
+    expect(await call()).toMatchObject({ state: 'approved', proposals: [] })
+
+    const both = await w.start()
+    await w.work(both.id)
+    expect((await keys())).toContain('link/call-order')
+    const now = await call()
+    expect([now.state, mayNow(now.content), now.proposals.map(({ changes }: { changes: unknown }) => changes)]).toEqual(['approved', ['show'], [[{ path: ['fields', 'order_ref', 'agents_may'], before: ['show'], after: ['show', 'join'] }]]])
+    // it is no draft of this run, and the page of the run does not count it
+    expect((await w.get(both.id)).groups.flatMap(({ entries }) => entries.map(({ id }) => id))).not.toContain('call')
+    expect((await w.app.call(w.P.admin, 'POST', at, { decision: 'take', proposal: now.proposals[0].digest, revision: now.revision })).status).toBe(200)
+    expect(mayNow((await call()).content)).toEqual(['show', 'join'])
   }, 60_000)
 
   test('a question that nobody answers for two weeks is "I do not know"', async () => {

@@ -95,7 +95,7 @@ export const notesMark = (notes: readonly KeptNote[]): string =>
 
 export interface Offer extends MapAskExample {
   score: number
-  /** Of a word that people explained: the table whose name, or a column of which, has it. What a word such as "week" counts is not to be seen, so it is no good example. */
+  /** Of a word that people explained: the table whose name, or a column of which, has it. What a word such as "week" counts is not to be seen, so it is no good example. Of a table that people or the map say something about: itself. */
   near?: string | null
 }
 /**
@@ -124,7 +124,9 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
     // a table that people warn of is no example
     for (const table of tables) {
       const warned = notes.some((note) => note.table === table.name && note.schema === table.schema && /\b(?:never|not use|don't use|nie|nicht|old copy|alte kopie|test)\b/i.test(note.note.slice(0, 80)))
-      if (!warned) offers.push({ kind: 'table', text: `${table.schema}.${table.name}`, connection: row.name, score: score(table.name) })
+      const known = notes.some((note) => note.table === table.name && note.schema === table.schema)
+      const text = `${table.schema}.${table.name}`
+      if (!warned) offers.push({ kind: 'table', text, connection: row.name, score: score(table.name), near: known ? text : null })
     }
   }
   const seen = new Set<string>()
@@ -133,10 +135,10 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
 }
 export const exampleOf = ({ kind, text, connection }: Offer): MapAskExample => ({ kind, text: text.slice(0, 600), connection })
 
-/** A few of each kind, so that somebody sees what there is: words about different tables first, and last the ones that no table has. Of tables only when people wrote down nothing better. */
+/** A few of each kind, so that somebody sees what there is: words about different tables first, and last the ones that no table has. Of tables only when people wrote down nothing better, and first those that the map has: one that was left out of it is a copy, or nobody needs it. */
 export function examplesOf(offers: readonly Offer[]): MapAskExample[] {
   const seen = new Set<string>()
-  const rank = new Map(offers.map((offer) => [offer, offer.kind !== 'term' ? 0 : !offer.near ? 2 : seen.has(offer.near) ? 1 : (seen.add(offer.near), 0)]))
+  const rank = new Map(offers.map((offer) => [offer, offer.kind === 'page' ? 0 : !offer.near ? 2 : seen.has(offer.near) ? 1 : (seen.add(offer.near), 0)]))
   const of = (kind: Offer['kind'], most: number) => offers.filter((offer) => offer.kind === kind).sort((a, b) => rank.get(a)! - rank.get(b)!).slice(0, most)
   const better = [...of('page', 3), ...of('term', 4)]
   return [...better, ...of('table', Math.max(0, 4 - better.length))].slice(0, MAP_ASK_LIMITS.examples).map(exampleOf)

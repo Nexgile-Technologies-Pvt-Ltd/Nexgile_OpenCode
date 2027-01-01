@@ -262,6 +262,9 @@ describe('who may ask, and what a request has to say', () => {
     await note({ term: 'turnover' }, 'Paid orders, without tax.')
     for (const table of ['big', 'contact_list', 'totals']) await note({ schema: 'sales', table }, 'Never use this one.')
     expect((await start()).examples).toEqual([{ kind: 'term', text: 'turnover', connection: 'shop' }, { kind: 'table', text: 'sales.customers', connection: 'shop' }, { kind: 'table', text: 'sales.orders', connection: 'shop' }])
+    // a table that somebody says something about, as the company map does, comes before one that nobody knows
+    await note({ schema: 'sales', table: 'orders' }, 'One row for each order.')
+    expect((await start()).examples.map(({ text }) => text)).toEqual(['turnover', 'sales.orders', 'sales.customers'])
     // what a word counts that no table has is not to be seen: it comes after the words about different tables
     for (const term of ['late', 'order value', 'open orders', 'customers from Berlin']) await note({ term }, 'Made up for this test.')
     expect((await start()).examples.map(({ text }) => text)).toEqual(['customers from Berlin', 'open orders', 'order value', 'late'])
