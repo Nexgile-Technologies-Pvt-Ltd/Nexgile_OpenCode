@@ -140,6 +140,19 @@ describe('the routes the shell starts with', () => {
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(STUDIO_PROGRESS_ROUTES)])].toSorted())
   })
 
+  test('no page of the company map asks for a route that only the whole table has: its schemas hold the browser for a quarter of a second', async () => {
+    const files = readdirSync(join(SRC, 'company-map'), { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name) && !name.includes('__tests__'))
+    const ids = new Set(files.flatMap((name) => [...readFileSync(join(SRC, 'company-map', name), 'utf8').matchAll(/\.(?:call|download)\(\s*'([\w.]+)'/g)].map((match) => match[1]!)))
+    expect(ids).toContain('data.list')
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    for (const id of ids) {
+      await client.call(id as 'me.get', {} as never).catch(() => undefined)
+      expect(Object.hasOwn(client.routes, id), id).toBe(true)
+      expect(Object.hasOwn(client.routes, 'orgs.create'), `${id} loads the whole table`).toBe(false)
+    }
+  })
+
   test('the questions of the bell load their routes alone', async () => {
     const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
     const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })

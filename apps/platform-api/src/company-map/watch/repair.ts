@@ -146,7 +146,9 @@ export async function askRepair(env: WatchEnv, models: WikiModels, act: Decider,
     const byRow = Map.groupBy(rows, ({ row }) => row)
     const isOther = (names: readonly FoundName[], { from }: FoundName): boolean => !names.some((one) => one.from.column === from.column && placeKey(one.from.table) === placeKey(from.table))
     await putWatched(tx, [...byRow].map(([row, news]) => { const names = news.map(({ name }) => name); return { ...row, found: [...row.found.filter((one) => isOther(names, one)), ...names] } }))
-    const count = new Set(rows.map(({ name }) => JSON.stringify(name.from))).size
+    // two people asked at the same time: what came first stands, and both hear that there is a name
+    const meanwhile = [...changes.values()].filter(({ change: of }) => seen.groups.some(({ id, change }) => id === of && change.fits.some(({ because }) => because !== undefined))).length
+    const count = new Set(rows.map(({ name }) => JSON.stringify(name.from))).size + meanwhile
     await record(env, tx, act, 'company_map.repair_asked', { source: seen.source.key, asked: changes.size, found: count })
     const left = rows.length === 0 ? seen : (await seenChanges(env, tx, viewer, key)).sources[0]
     return { source: left && left.view.total + left.view.newTables.total > 0 ? left.view : null, asked: changes.size, found: count }

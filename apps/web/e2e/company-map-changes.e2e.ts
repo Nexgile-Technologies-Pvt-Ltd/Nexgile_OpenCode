@@ -263,6 +263,71 @@ test('the agent is asked for a repair: what it found is chosen with its reason, 
   for (const key of ['object/customer', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
 })
 
+test('odd names as they were typed, an answer that takes its time, pressed twice, reloaded, two tabs, and a zoom of 200 %', async ({ page, org, addMember, context }) => {
+  await addMember(org, 'admin@acme.test', 'admin')
+  const odd = '<b>L\u00e4nd</b> \u{1F642} "a.b" \u05d0\u05d1'
+  const quoted = `"${odd.replaceAll('"', '""')}"`
+  const title = `<b>K\u00e4ufer</b> \u05dc\u05e7\u05d5\u05d7 \u{1F642} ${'sehr langer Name '.repeat(12)}`.slice(0, 195).trim()
+  erp = await connectErp(page, org)
+  await inErp(erp, `alter table dbo."KNA1" rename column "LAND1" to ${quoted}`)
+  // no entry rests on the source yet, so no look compares it: its list says when it was read
+  const client = platformClient(page.request)
+  const ofErp = { orgId: org.id, source: 'erp' }
+  await client.call('companyMap.lookAgain', { params: ofErp, body: {} })
+  await expect.poll(async () => (await client.call('companySources.table', { params: ofErp, query: { schema: 'dbo', name: 'KNA1' } })).table.columns.map(({ name }) => name), { timeout: 60_000 }).toContain(odd)
+  const customer = { ...CUSTOMER, title, fields: { ...CUSTOMER.fields, country: { ...CUSTOMER.fields.country, column: odd } } }
+  await approved(page, org, [['object', customer]])
+  await readAgain(page, org)
+  await inErp(erp, `alter table dbo."KNA1" rename column ${quoted} to "select"`)
+  await readAgain(page, org)
+  const other = await context.newPage()
+  await open(other, org)
+  await open(page, org)
+  const change = box(page).locator('[data-change]')
+  await expect(change).toContainText(odd)
+  await expect(change).toContainText(title)
+  await expect(change.locator('b')).toHaveCount(0)
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 720, height: 450 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(viewport)
+    await expect(change).toBeVisible()
+    expect(await layoutProblems(page), String(viewport.width)).toEqual([])
+    await expectNoSidewaysScroll(page, String(viewport.width))
+    await shot(page, `odd-${viewport.width}`)
+  }
+  await page.setViewportSize(WIDE)
+
+  // to the entry and back: nothing was decided by it
+  await change.getByRole('link').first().click()
+  await expect(page).toHaveURL(/\/map\/entries/)
+  await page.goBack()
+  await expect(change).toBeVisible()
+  await page.goForward()
+  await page.goBack()
+
+  let presses = 0
+  await page.route(`${ROUTE}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    presses++
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    return route.continue()
+  })
+  const same = change.locator('[data-answer="same"]')
+  await same.focus()
+  await page.keyboard.press('Enter')
+  await expect(same).toBeDisabled()
+  await page.keyboard.press('Enter')
+  await expect(said(page)).toBeFocused({ timeout: 30_000 })
+  expect(presses).toBe(1)
+  await expect(page.locator('[data-changes-of]')).toHaveCount(0)
+  await page.reload()
+  await expect(row(page, 'erp')).toBeVisible()
+  await expect(page.locator('[data-changes-of]')).toHaveCount(0)
+  // the other tab hears of it by itself
+  await expect(other.locator('[data-changes-of]')).toHaveCount(0, { timeout: 60_000 })
+  expect(await stateOf(page, org, 'object/customer')).toBe('approved')
+  await other.close()
+})
+
 test('120 columns with new names: five stand there, all on one press, and two presses answer them', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 500|Failed to load resource/)
   await addMember(org, 'admin@acme.test', 'admin')

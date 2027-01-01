@@ -131,9 +131,17 @@ export interface WebPlatformClientOptions {
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
 const mapRoutes = async () => (await import('@nexgile/platform-client/company-map-routes')).COMPANY_MAP_AREA_ROUTES
 const sourceRoutes = async () => (await import('@nexgile/platform-client/schemas/company-map-sources')).COMPANY_SOURCE_ROUTES
+/** The sources of Settings, Data and what hangs on them: the map's page of one source asks for them. */
+const dataRoutes = async () => {
+  const [connections, notes, pages, rows, across] = await Promise.all([
+    import('@nexgile/platform-client/schemas/data-connections'), import('@nexgile/platform-client/schemas/data-notes'),
+    import('@nexgile/platform-client/schemas/data-pages'), import('@nexgile/platform-client/schemas/data-rows'), import('@nexgile/platform-client/schemas/data-across'),
+  ])
+  return { ...connections.DATA_CONNECTION_ROUTES, ...notes.DATA_NOTE_ROUTES, ...pages.DATA_PAGE_ROUTES, ...rows.DATA_ROWS_ROUTES, ...across.DATA_ACROSS_ROUTES }
+}
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes }
 
 /**
  * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the

@@ -250,6 +250,22 @@ describe('who, and what goes wrong', () => {
     expect((await w.entry(customer)).content).toMatchObject({ fields: { country: { column: 'land' } } })
     expect(await kept()).toEqual([])
   })
+  test('two people ask at the same time: the name that came first stands, and both hear that there is one', async () => {
+    await change()
+    let first: CompanyMapRepairAsked | null = null
+    model.reset(async (got) => {
+      if (first) return finds(['country', 'land'])(got)
+      model.reset(finds(['country', 'region']))
+      first = await repaired(w.owner)
+      return finds(['country', 'land'])(got)
+    })
+    const second = await repaired(w.editor)
+    for (const one of [first!, second]) {
+      expect(one.found).toBe(1)
+      expect(one.source!.changes[0]!.fits.map(({ column, because }) => [column, because])).toEqual([['region', 'language'], ['land', null]])
+    }
+    expect(await kept()).toHaveLength(1)
+  })
   test('whose right is taken away while the model thinks keeps nothing of it, and no transaction stands open meanwhile', async () => {
     await change()
     let open = -1
