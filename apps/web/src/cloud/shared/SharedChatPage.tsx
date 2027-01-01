@@ -67,7 +67,7 @@ export function SharedChatPage({ client, sharedChatId }: { client: VisitClient; 
       )}
       {problem && !closed && !problem.silent && (
         <div className="flex flex-col items-start gap-3 pb-8">
-          <Notice>{t(problem.key, problem.values)}</Notice>
+          <Notice tone={itself ? 'info' : 'error'}>{t(problem.key, problem.values)}</Notice>
           {state.status === 'failed' && <SecondaryButton onClick={() => follow.again()}>{t('cloud.sharedChat.reader.again')}</SecondaryButton>}
           {itself && <ShellLink href={chatInWorkspacePath(slug, itself.workspaceId, itself.chatId)} className={`${LINK} inline-flex min-h-10 items-center text-label`} data-shared-itself="">{t('cloud.sharedChat.reader.inWorkspace')}</ShellLink>}
           <UnsentWords text={draft} />

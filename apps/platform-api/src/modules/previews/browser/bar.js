@@ -47,6 +47,7 @@
     .over { position: absolute; inset: 0; pointer-events: auto; background: light-dark(#f7f9f9, #101716); }
     @media (pointer: coarse) { button { min-height: 44px; } }
     @media (max-width: 480px) { .card { right: 8px; bottom: 8px; width: calc(100% - 16px); } }
+    .kept { position: absolute; left: 0; top: 0; height: 1px; width: var(--nexgile-preview-room, 0px); visibility: hidden; }
     @media print { :host { display: none !important; } }
     @media (forced-colors: active) { .bar, .card { border: 1px solid CanvasText; } }`
 
@@ -84,7 +85,10 @@
   const layer = el('div', { class: 'layer', hidden: true })
   const around = el('div', { class: 'around', hidden: true })
   const frameBox = el('div')
-  const box = el('div', {}, layer, around, bar, again, frameBox)
+  // As wide as the room is high: an app that sets its style sheets anew (a dev server does, with each change of the code) takes the room away
+  // without a word, and then this changes
+  const roomKept = el('div', { class: 'kept', 'aria-hidden': 'true' })
+  const box = el('div', {}, layer, around, bar, again, frameBox, roomKept)
   root.append(box)
 
   function tell() {
@@ -132,7 +136,7 @@
     }
     box.className = state.side
     const height = state.isHidden || state.isOver ? 0 : bar.offsetHeight
-    room.replaceSync(height === 0 ? '' : `@media screen { html { margin-${state.side}: ${height}px !important; } }`)
+    room.replaceSync(height === 0 ? '' : `@media screen { html { margin-${state.side}: ${height}px !important; --nexgile-preview-room: ${height}px; } }`)
     if (!document.adoptedStyleSheets.includes(room)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, room]
   }
 
@@ -564,7 +568,9 @@
     again.hidden = !state.isHidden
     put()
     place()
-    new ResizeObserver(() => place()).observe(bar)
+    const sizes = new ResizeObserver(() => place())
+    sizes.observe(bar)
+    sizes.observe(roomKept)
     // A framework that writes the whole page anew takes the bar away with it
     new MutationObserver(() => { if (!host.isConnected) { put(); place() } }).observe(document.documentElement, { childList: true })
     let settle

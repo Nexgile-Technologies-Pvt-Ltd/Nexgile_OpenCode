@@ -202,6 +202,11 @@ test.describe('shown to others, as one way (#2298)', () => {
     await expect(pay).toHaveText('Order and pay', { timeout: 60_000 })
     test.info().annotations.push({ type: 'from the comment to the repair on the open page, with a model that answers at once', description: `${Date.now() - sent} ms` })
     expect(await victor.evaluate(() => (globalThis as unknown as { stays?: boolean }).stays), 'the page did not load again').toBe(true)
+    // A dev server that swaps the code sets the page's style sheets anew, and the bar must not lie over the app then
+    const top = () => victor.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).marginTop))
+    await expect.poll(top, { message: 'the room for the bar' }).toBeGreaterThan(30)
+    await victor.evaluate(() => { document.adoptedStyleSheets = [] })
+    await expect.poll(top, { message: 'the room for the bar, after the app threw its style sheets away' }).toBeGreaterThan(30)
     await shot(victor, '2-repaired')
     await expect(page.getByText('Say Order and pay here, please').first()).toBeVisible()
     await shot(page, '3-comment-in-chat')
