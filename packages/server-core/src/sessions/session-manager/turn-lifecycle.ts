@@ -582,7 +582,8 @@ export async function onProcessingStopped(
         ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
         ...(reason !== 'complete' && mistakes ? { mistakes } : {}),
         ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),
-        backgroundWorkRunning: this.countRunningBackgroundWork(managed),
+        // CTL-7: the turn after a sign-in begins at once, so the work is no more over than with an agent in the background
+        backgroundWorkRunning: this.countRunningBackgroundWork(managed) + (managed.signInFollows ? 1 : 0),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,
       })

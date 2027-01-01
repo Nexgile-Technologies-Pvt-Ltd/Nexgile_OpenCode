@@ -413,6 +413,26 @@ describe('sources that each person signs in to themselves', () => {
     expect(said).toHaveLength(1)
   })
 
+  it('the turn that is followed by another one at once does not count as the end of the work, and one that waits for a sign-in does', async () => {
+    const ends: unknown[] = []
+    sm.onSessionComplete(({ backgroundWorkRunning, waitsFor }) => { ends.push([backgroundWorkRunning, waitsFor]) })
+    const turn = async (how: 'complete' | 'interrupted', during: () => unknown) => {
+      sm.setProcessing(managed, true)
+      await during()
+      if (how === 'interrupted') managed.stopRequested = true
+      await sm.onProcessingStopped('chat', how)
+      managed.stopRequested = false
+      await tick()
+    }
+    signIns.set('s1', { state: 'signed_in', person: 'olivia', signIn: '1' })
+    await turn('complete', () => askForOwnSignIn('chat', source('tickets')))
+    await turn('complete', () => {})
+    await turn('interrupted', () => askForOwnSignIn('chat', source('tickets')))
+    signIns.clear()
+    await turn('complete', () => needed())
+    expect(ends).toEqual([[1, undefined], [0, undefined], [0, undefined], [0, expect.stringContaining('to sign in to Tickets')]])
+  })
+
   it('a chat that was begun without the source has it from the next turn on, once its person is signed in, and one of a project that switched it off does not', async () => {
     const turned = () => events.flatMap(event => (event.type === 'sources_changed' ? [[event.sessionId, (event as { enabledSourceSlugs?: string[] }).enabledSourceSlugs]] : []))
     // signed in already when the agent asks

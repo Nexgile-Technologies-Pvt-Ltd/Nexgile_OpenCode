@@ -438,6 +438,8 @@ export interface ManagedSession {
   ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
   signInFor?: Map<string, string>
   signInNotice?: SignInNotice
+  /** The turn that ended is followed by one that begins by itself at once, since somebody is signed in. */
+  signInFollows?: boolean
   /** The source for which the turn that runs went on. */
   signInWentOn?: string
   /** CLI-1: the environment of the shell that the chat is used from (`shell-env.ts`). Never persisted or logged. */

@@ -250,11 +250,15 @@ function putCardsLast(manager: SessionManager, managed: ManagedSession): void {
 /** The turn ended: what waited goes on, after the words of people that wait. */
 export function endTurnSignIns(this: SessionManager, managed: ManagedSession): void {
   putCardsLast(this, managed)
+  managed.signInFollows = undefined
   const notice = managed.signInNotice
   if (!notice || this.quitting) return
   // They stopped it, so nothing begins by itself
   if (managed.stopRequested) settleCards.call(this, managed, notice.wait)
-  else if (managed.messageQueue.length === 0) setTimeout(() => goOn(this, managed), 0)
+  else if (managed.messageQueue.length === 0) {
+    managed.signInFollows = !managed.isArchived
+    setTimeout(() => goOn(this, managed), 0)
+  }
 }
 
 function goOn(manager: SessionManager, managed: ManagedSession): void {

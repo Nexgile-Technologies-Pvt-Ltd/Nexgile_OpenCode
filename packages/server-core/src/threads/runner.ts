@@ -4266,7 +4266,10 @@ export class ThreadRunner {
     const sessionId = thread.sessionId
     if (thread.running && this.bySession.has(sessionId)) {
       void Promise.resolve().then(() => from ? this.host.sessions.sendMessage(sessionId, text, undefined, undefined, from) : this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
-        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+        const why = error instanceof Error ? error.message : String(error)
+        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${why}`)
+        // CTL-7: its turn had ended, and this was to begin the next one: nobody else would say that it does not work any more
+        if (this.host.sessions.getSessionSnapshot?.(sessionId)?.isProcessing === false) this.ended({ sessionId, workspaceId, reason: 'error', finalText: why })
       })
       return 'sent'
     }
