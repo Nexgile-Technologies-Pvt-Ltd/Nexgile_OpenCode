@@ -58,7 +58,7 @@ The agents that work for the goal can change the files that measure it. So a val
 - **nothing that must stay got worse.**
 
 A value that does not count stands beside the line with the reason, reaches no goal, and the coordinator is told. When a change of the measurement is right, a person
-presses **Count from now on**. Work that changed nothing (less than 2 %) or made the number worse can be taken back with a pull request of its own.
+presses **Count from now on**. Work that changed nothing (less than 2 %, or less than what its own 3 or 5 measurements lie apart) or made the number worse can be taken back with a pull request of its own.
 
 Only a person changes a goal, and only on this page. No message, issue, file or web page does. An agent can read the file it is kept in, but neither its commands nor its file tools can change it, in every permission mode and whoever asks.
 
