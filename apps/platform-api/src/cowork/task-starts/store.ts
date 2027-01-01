@@ -397,10 +397,14 @@ interface Known {
 /** The messages of a task that these ids belong to (`NewMessage.keyHash`), by the hash. */
 export async function knownKeys(tx: OrgTx, { workspaceId, taskId }: TaskKey, hashes: readonly string[]): Promise<Map<string, Known>> {
   if (hashes.length === 0) return new Map()
-  const rows = await tx.named('cowork.task_messages_known')<Known>`
-    select key_hash as "keyHash", id, number from cowork_task_messages
-    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is not null and key_hash = any(${textArray(hashes)}::text[])`
-  return new Map(rows.map((r) => [r.keyHash, r]))
+  // One look into the index of the hashes for each. Asked in one go, a plan that is made once for every task reads all messages that the task ever kept,
+  // for each new one (LST-4). The numbers that tell PostgreSQL how many those are: migration 0832.
+  const rows = await tx.named('cowork.task_messages_known')<Omit<Known, 'number'> & { number: number | null }>`
+    select asked.hash as "keyHash", m.id, m.number from unnest(${textArray(hashes)}::text[]) as asked(hash)
+      cross join lateral (
+        select id, number from cowork_task_messages
+        where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and key_hash = asked.hash and key_hash is not null limit 1) as m`
+  return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.keyHash, { ...r, number: r.number }] as const])))
 }
 
 export type Taken = { result: 'taken'; id: string; number: number; repeated: boolean; skipped: boolean } | { result: 'too_many' }
@@ -416,9 +420,12 @@ export type Taken = { result: 'taken'; id: string; number: number; repeated: boo
 export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly NewMessage[], now: Date, full: Full | null = null): Promise<{ taken: Taken[]; isNew: boolean; toCheck: boolean; skipped: number }> {
   const { workspaceId, taskId } = key
   const known = await knownKeys(tx, key, messages.flatMap((m) => m.keyHash ?? []))
+  // Two looks, because each state has an index of its own: asked for both at once the database reads every message that the task ever kept (LST-4)
+  const here = tx.fragment`org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
   const [there] = await tx.named('cowork.task_messages_waiting')<{ n: number; bytes: number }>`
-    select count(*)::int as n, coalesce(sum(bytes), 0)::float8 as bytes from cowork_task_messages
-    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state in ('waiting', 'checking')`
+    select count(*)::int as n, coalesce(sum(bytes), 0)::float8 as bytes from (
+      select bytes from cowork_task_messages where ${here} and state = 'waiting'
+      union all select bytes from cowork_task_messages where ${here} and state = 'checking') as open`
   let { n, bytes } = there!
   const rows: Array<Record<string, unknown>> = []
   const out: Taken[] = []
@@ -477,12 +484,12 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
     if (waiting > 0) isNew = await wantsToStart(tx, workspaceId, now)
   }
   if (again.size > 0) {
-    const cameAgain = [...again].map(([id, times]) => ({ id, times }))
+    const came = uuidArray([...again.keys()])
     await lockMessages(tx, [...again.keys()])
     await tx.named('cowork.task_messages_again')`
       update cowork_task_messages m set times = m.times + n.times, last_came_at = ${now}
-      from jsonb_to_recordset((${{ cameAgain }}::jsonb)->'cameAgain') as n (id uuid, times int)
-      where m.org_id = ${tx.orgId} and m.id = n.id`
+      from unnest(${came}::uuid[], ${textArray([...again.values()].map(String))}::int[]) as n (id, times)
+      where m.org_id = ${tx.orgId} and m.id = any(${came}::uuid[]) and m.id = n.id`
   }
   return { taken: out, isNew, toCheck: checking > 0, skipped }
 }

@@ -2842,6 +2842,8 @@ The base tables:
 - `0831_spec_map_reads.sql` (USE-5, [words of the company map in Specs](../specs/terms.md#words-of-the-company-map)) adds `spec_map_reads`, on the tenant convention with `area_limit`: which entries of the
   company map a document uses, in which of its requirements, and the requirements that set a target for a number, as a program read them out of the revision that the row names. It holds ids and numbers of
   requirements, and no word of the document. Gone with the document. Expand only: a new table.
+- `0832_cowork_task_messages_counted.sql` (LST-4, [limits under load](limits-under-load.md#what-was-found-and-repaired)) tells PostgreSQL that a task of `cowork_task_messages` is in one workspace and a
+  workspace in one organisation (`create statistics`), and counts the table anew. Without it a plan that is made once for every task reads all messages that the task ever kept for each new one.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -105,7 +105,8 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   late hears it at once, and `Retry-After` grows up to 20 seconds while it is too much. Those who are in the line are served.
 - **News of a runner that the full disk of the database refused** were counted as taken, and the answer of a model was missing in the chat. Now the
   platform asks the runner for them again when the disk has room.
-- **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.
+- **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call. And it read
+  this person and all their places again for each of its workspaces. Now each of these is read once.
 - **Each message and each end of a thread made a job of its own**, although the first of them works through all that waits. At three times the threads five
   jobs waited for each one, four of them for nothing, and the platform had not caught up after five minutes. Now one job waits for a thread.
 - **The platform's own jobs shared one turn**, as if they were one organisation. While threads and tasks began by the hundred, a look at designs that is due every
@@ -118,6 +119,9 @@ Each of these came out of the walk, was repaired, and has a test that fails with
 - **Messages at an address were tried one after the other when the database was full.** Those that come together are written together. When such a batch found
   no connection within five seconds, each of its messages tried for itself, and the last one heard "come again" after half a minute, when its sender
   had given up. Now all of them hear it at once, and only a message that is refused itself is told apart from the others.
+- **The busier a task had been, the slower was its next message.** For each message at an address the database looked whether its id had come before, and how many
+  still wait. Both times it read every message that the task had kept, and it keeps them for 30 days. After an hour of load these two questions were a third
+  of all that the database read, and after a peak the platform could no longer catch up. Now each is one look into an index, however long the task has been busy.
 - **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
   4 of the 6 milliseconds of the question that each page begins with.
 
