@@ -108,6 +108,10 @@ export function OpenButton({ work, size = 'lg', children, testId }: { work: Open
 export const isPlain = ({ metaKey, ctrlKey, shiftKey, altKey, button }: MouseEvent): boolean =>
   !metaKey && !ctrlKey && !shiftKey && !altKey && button === 0
 
+/** Enter or a screen reader, and no hand. Firefox counts Enter on a link as one press, so its `detail` is not 0 there, but a key names no pointer. */
+export const isByKey = ({ detail, nativeEvent }: Pick<MouseEvent, 'detail' | 'nativeEvent'>): boolean =>
+  detail === 0 || (nativeEvent as Partial<PointerEvent>).pointerType === ''
+
 function Asked({ item, ask, host, drafts, onAnswered }: { item: WorkItem; ask: WorkAsk; host: AllWorkHost; drafts: Map<string, string>; onAnswered(result: WorkAnswerResult): void }) {
   const { t } = useTranslation()
   const id = useId()

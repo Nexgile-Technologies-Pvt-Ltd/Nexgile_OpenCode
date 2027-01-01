@@ -14,7 +14,7 @@ import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { isPlain, OpenButton, WorkCard } from './WorkCard'
+import { isByKey, isPlain, OpenButton, WorkCard } from './WorkCard'
 import { ageWords, costWords, nowWords, placeWords, stateWords, titleOf } from './work-words'
 
 export interface OpenWork {
