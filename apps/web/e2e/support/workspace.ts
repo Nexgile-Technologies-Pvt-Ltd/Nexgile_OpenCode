@@ -28,7 +28,7 @@ import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from 
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
 import { platformClient } from './platform.ts'
-import type { ConsoleGuard } from './guards.ts'
+import { noteTakenAway, type ConsoleGuard } from './guards.ts'
 import { loadUntilShown } from './load.ts'
 import { runnerContainers } from './runners.ts'
 import { en } from './session-checks.ts'
@@ -363,6 +363,7 @@ export async function deleteWorkspaces(org: TestOrg): Promise<void> {
 /** The same with a client of somebody who may: for an owner who is none of the seeded people. */
 export async function deleteWorkspacesAs(client: PlatformClient, orgId: string): Promise<void> {
   const { items } = await client.call('workspaces.list', { params: { orgId }, query: { kind: 'interactive', limit: 100 } })
+  for (const ws of items) noteTakenAway(ws.id)
   for (const ws of items) await client.call('workspaces.delete', { params: { orgId, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
   // A workspace reads deleted once its runner and RUN-09's gateway network are gone. A network taken off this machine
   // makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED), so the next test waits for that (at most

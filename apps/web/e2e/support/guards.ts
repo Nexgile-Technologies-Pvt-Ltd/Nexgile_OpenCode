@@ -286,6 +286,10 @@ function inOtherWords(text: string): string[] {
 
 const NOT_FOUND = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/
 const FORBIDDEN = /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/
+const WORKSPACE_OF_ADDRESS = /\/workspaces\/([\w-]+)(?:[/?]|$)/
+/** The workspaces that a test takes away at its end. Its page is still open then, and asks about what it shows until it is closed. */
+const takenAway = new Set<string>()
+export const noteTakenAway = (workspaceId: string): void => { takenAway.add(workspaceId) }
 const ORG_OF_ADDRESS = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/([\w-]+)(?:[/?]|$)/
 
 const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
@@ -324,6 +328,8 @@ export class ConsoleGuard {
     source.on('console', (message) => {
       if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
+      // From the moment on in which the test itself deletes the workspace, and not before
+      if (NOT_FOUND.test(message.text()) && takenAway.has(WORKSPACE_OF_ADDRESS.exec(where ?? '')?.[1] ?? '')) return
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
     source.on('pageerror', (error) => {
