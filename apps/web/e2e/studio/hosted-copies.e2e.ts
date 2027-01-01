@@ -251,7 +251,8 @@ test('@speed a thousand entries are there within a second, come page by page, an
   const find = page.getByRole('searchbox', { name: en('studio.hosted.history.find') })
   await find.fill('2026-12-14')
   await expect(page).toHaveURL(/find=2026-12-14/)
-  await expect(page.locator('[data-hosted-entry]')).toHaveCount(1)
+  // the one that was made on this day, and the one that was deleted on it
+  await expect(page.locator('[data-hosted-entry]')).toHaveCount(2)
   await find.fill('nothing has this')
   await expect(page.locator('[data-hosted-none]')).toHaveText(en('studio.hosted.history.foundNone'))
   await find.fill('')
