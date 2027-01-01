@@ -32,7 +32,7 @@ import { workspaceSubject } from './subjects.ts'
 import { BLOCKED_BY, inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
 import { restsNow } from './room.ts'
 import {
-  askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
+  askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, holdWaiting, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
   peopleGone, projectsGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow, type Resume,
 } from './store.ts'
 
@@ -185,15 +185,16 @@ export function createLine(deps: LineDeps): Line {
     }
     let rows = await waitingRows(tx)
     const forgotten = rows.filter((r) => r.resume === null && r.kind !== 'cowork' && r.subject !== self && now.getTime() - r.seenAt.getTime() >= FORGOTTEN_MS)
-    await endRows(tx, forgotten.map((r) => r.id), 'gone', now)
+    await endRows(tx, [...(await holdWaiting(tx, forgotten.map((r) => r.id)))], 'gone', now)
     rows = rows.filter((r) => !forgotten.includes(r))
     if (rows.length === 0) return done
     const gone = await peopleGone(tx, rows.flatMap((r) => (r.userId ? [r.userId] : [])))
     const deleted = await projectsGone(tx, rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))
     const leaves = rows.filter((r) => (r.userId && gone.has(r.userId)) || (r.projectId && deleted.has(r.projectId)))
     // Work that a job goes on with says itself why it ends; for everything else nobody is there any more.
-    await begin(tx, leaves.filter((r) => r.resume), now, self)
-    await endRows(tx, leaves.filter((r) => !r.resume).map((r) => r.id), 'gone', now)
+    const leaving = await holdWaiting(tx, leaves.map((r) => r.id))
+    await begin(tx, leaves.filter((r) => r.resume && leaving.has(r.id)), now, self)
+    await endRows(tx, leaves.filter((r) => !r.resume && leaving.has(r.id)).map((r) => r.id), 'gone', now)
     rows = rows.filter((r) => !leaves.includes(r))
     if (rows.length === 0) return done
 
@@ -208,21 +209,27 @@ export function createLine(deps: LineDeps): Line {
     // The row of the whole environment is locked only by those who start something in it.
     if (next.start.some((id) => !elsewhere.has(id))) next = look(await capacityLeft(tx))
 
+    // From here on the round has started workspaces and the count of the environment, so it waits for no row: a request that somebody ends at this moment
+    // keeps its place until the next look, and no workspace starts for it.
+    const mine = await holdWaiting(tx, next.begin.map((r) => r.id))
+    const ready = next.begin.filter((r) => mine.has(r.id))
+    if (ready.length < next.begin.length) done.again = true
+
     const locked = new Set<string>()
     const refused = new Set<string>()
     for (const id of next.start) {
-      const row = next.begin.find((r) => r.workspaceId === id)!
-      const outcome = locked.size > 0 ? 'locked' : await start(tx, row, row.subject === self ? from : undefined)
+      const row = ready.find((r) => r.workspaceId === id)
+      const outcome = locked.size > 0 || !row ? 'locked' : await start(tx, row, row.subject === self ? from : undefined)
       if (outcome === 'started') done.started.push(id)
       else if (outcome === 'locked') locked.add(id)
       else refused.add(id)
       if (outcome !== 'started') done.again = true
     }
     // The reconciler holds a workspace while it stops it: its requests stay where they are, and those after them too.
-    const begins = next.begin.filter((r) => !locked.has(r.workspaceId) && !(refused.has(r.workspaceId) && !r.resume))
-    await endRows(tx, next.begin.filter((r) => refused.has(r.workspaceId) && !r.resume).map((r) => r.id), 'gone', now)
+    const begins = ready.filter((r) => !locked.has(r.workspaceId) && !(refused.has(r.workspaceId) && !r.resume))
+    await endRows(tx, ready.filter((r) => refused.has(r.workspaceId) && !r.resume).map((r) => r.id), 'gone', now)
     await begin(tx, begins, now, self)
-    for (const by of BLOCKED_BY) await markBlocked(tx, next.wait.filter((w) => w.blockedBy === by).map((w) => w.row.id), by)
+    for (const by of BLOCKED_BY) await markBlocked(tx, next.wait.filter((w) => w.blockedBy === by && w.row.blockedBy !== by).map((w) => w.row.id), by)
     if (locked.size === 0) await makeRoom(tx, next, all)
     return done
   }

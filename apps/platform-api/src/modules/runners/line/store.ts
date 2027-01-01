@@ -87,6 +87,18 @@ export async function waitingRows(tx: OrgTx): Promise<LineRow[]> {
 }
 
 /**
+ * Takes the rows of these requests for this transaction, and says which it got: one that is not among them is ended at this moment by somebody else. Without
+ * waiting: whoever ends several pieces of work, such as those of a project that goes, has their rows one after the other and may go on to ask for what
+ * the round has (#2487).
+ */
+export async function holdWaiting(tx: OrgTx, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await tx.named('runners.line_hold')<{ id: string }>`
+    select id from workspace_line where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[]) and state = 'waiting' order by id for update skip locked`
+  return new Set(rows.map((r) => r.id))
+}
+
+/**
  * Whether anybody waits in this organisation. Cheap: most of the time nobody does. `forUs`: for the plan or for our environment, so that a new one has to wait
  * behind them. Who waits for a machine of a pool (MCH-10) holds up nobody else.
  */
@@ -129,10 +141,12 @@ export async function markStarted(tx: OrgTx, ids: readonly string[], at: Date): 
     where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[]) and state = 'waiting'`
 }
 
+/** What they wait for. A row that somebody ends at this moment needs no word of it, and is not waited for. */
 export async function markBlocked(tx: OrgTx, ids: readonly string[], by: BlockedBy): Promise<void> {
-  if (ids.length === 0) return
+  const mine = await holdWaiting(tx, ids)
+  if (mine.size === 0) return
   await tx.named('runners.line_blocked')`
-    update workspace_line set blocked_by = ${by} where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[]) and state = 'waiting' and blocked_by is distinct from ${by}`
+    update workspace_line set blocked_by = ${by} where org_id = ${tx.orgId} and id = any(${[...mine]}::uuid[])`
 }
 
 /** The work of a subject has begun, or its instance still works on it: it is not started a second time. */

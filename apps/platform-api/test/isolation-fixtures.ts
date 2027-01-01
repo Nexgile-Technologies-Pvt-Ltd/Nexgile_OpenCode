@@ -9093,7 +9093,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.standards.check': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: {} })),
   'specs.standards.project': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
   'specs.standards.setKinds': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { kinds: [] } })),
-  'specs.standards.ask': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { ruleId: s.ruleId, documentId: s.documentId, reason: 'By B', until: '2027-01-15' } })),
+  'specs.standards.ask': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { ruleId: s.ruleId, documentId: s.documentId, reason: 'By B', until: new Date(ctx.world.clock.now + 14 * 86_400_000).toISOString().slice(0, 10) } })),
   'specs.standards.decide': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), exceptionId: s.exceptionId }, body: { version: 1, approve: true } })),
   'specs.standards.withdraw': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), exceptionId: s.exceptionId } })),
 

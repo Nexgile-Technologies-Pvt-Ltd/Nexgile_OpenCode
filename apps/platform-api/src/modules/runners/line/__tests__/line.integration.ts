@@ -4,7 +4,7 @@ import type { Person } from '../../../../../test/helpers/two-orgs.ts'
 import { WorkspaceUnavailableError } from '../../errors.ts'
 import type { LineRank } from '../order.ts'
 import { MOVES_UP_AFTER_MS } from '../order.ts'
-import { FORGOTTEN_MS, NOT_BEGUN_MS } from '../store.ts'
+import { FORGOTTEN_MS, leaveLine, NOT_BEGUN_MS } from '../store.ts'
 import { lineWorld, WORK_JOB, type LineWorld } from './line-world.ts'
 
 let l: LineWorld
@@ -252,6 +252,56 @@ describe('who leaves the line', () => {
     expect(await states()).toMatchObject({ q3: 'started' })
     expect(await resumed()).toContain('q3')
     await l.w.t.admin`update workspaces set desired_state = 'stopped', state = 'stopped', deleted_at = null where id = ${agents[1]!}`
+  })
+})
+
+describe('two changes at the same moment (#2487)', () => {
+  /** What somebody does to requests, one after the other, in a transaction of its own; `between` comes after the first one. */
+  const endsThem = (subjects: readonly string[], between: () => Promise<unknown>) =>
+    l.w.t.db.withOrg(
+      acme.orgId,
+      async (tx) => {
+        for (const [i, subject] of subjects.entries()) {
+          if (i === 1) await between()
+          await leaveLine(tx, subject, new Date(l.w.clock.now), 'taken_out')
+        }
+      },
+      { name: 'test' },
+    )
+
+  test('three pieces of work are ended together while the line begins them: nobody waits in a circle, and no workspace starts for the one that is over', async () => {
+    const server = { runners: l.services() }
+    await ask(server, 0, 'q1')
+    await settle(server)
+    for (const [i, subject] of ['w1', 'w2', 'w3'].entries()) await ask(server, i + 1, subject)
+    l.limits.maxRunning = 4
+    let round: Promise<void> | undefined
+    // the last one first: the line goes from the first one on
+    await endsThem(['w3', 'w2', 'w1'], async () => {
+      round = server.runners.line.advance(acme.orgId)
+      await Promise.race([round, Bun.sleep(700)])
+    })
+    await round
+    expect(await states()).toMatchObject({ w1: 'ended', w2: 'ended', w3: 'ended' })
+    const [ws] = (await l.w.t.admin`select desired_state from workspaces where id = ${agents[3]!}`) as [{ desired_state: string }]
+    expect(ws.desired_state).toBe('stopped')
+  })
+
+  test('whoever only looks at a request, or does not end it after all, takes it no place: it begins with the next look', async () => {
+    const server = { runners: l.services() }
+    await ask(server, 0, 'q1')
+    await settle(server)
+    await ask(server, 1, 'w1')
+    await ask(server, 2, 'w2')
+    l.limits.maxRunning = 2
+    await l.w.t.admin.begin(async (tx) => {
+      await tx`select 1 from workspace_line where org_id = ${acme.orgId} and subject = 'w1' for update`
+      await server.runners.line.advance(acme.orgId)
+      // the second one does not go in front of it
+      expect(await states()).toMatchObject({ w1: 'waiting', w2: 'waiting' })
+    })
+    await server.runners.line.advance(acme.orgId)
+    expect(await states()).toMatchObject({ w1: 'started', w2: 'waiting' })
   })
 })
 
