@@ -6,6 +6,7 @@ import { DATA_APPS, DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, i
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { PRIVATE_NETWORK_FLAG } from '../../settings/pages/private-network-model'
+import { timeZones, zoneName } from '../../format'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useUnsaved } from '../../specs/hooks/useUnsaved'
@@ -80,6 +81,13 @@ function OneField({ id, field: { name, type, isRequired }, system, value, isSecr
               </span>
             </>
           )
+        : name === 'time_zone'
+          ? (
+              <select {...shared} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 w-full`}>
+                <option value="">{t('web.data.form.clockUnsaid')}</option>
+                {timeZones(value === '' ? 'UTC' : value).map((one) => <option key={one} value={one}>{zoneName(one)}</option>)}
+              </select>
+            )
         : (
             <input
               {...shared} type={isSecret ? 'password' : 'text'} autoComplete="off" {...(isSecret && KEY_FIELD)} inputMode={type === 'number' ? 'numeric' : undefined} maxLength={type === 'number' ? 5 : 2_000}

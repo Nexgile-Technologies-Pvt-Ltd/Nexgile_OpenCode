@@ -209,7 +209,14 @@ March in UTC. **Time zone** under **More settings** of the connection says it on
 - **As long as nobody has said it, UTC is taken**, and each answer of the [company map](company-map-ask.md) that makes days, months or minutes of such a column says so below the number. When UTC is
   right, enter `UTC`: then nothing is said any more.
 - It holds for what the company map asks. A statement that a chat writes by itself gets such a time as it stands in the database.
-- To change it is no other place for the connection: nobody enters a password again, and the list of tables stays. What was counted before keeps its number until it is asked again.
+- To change it is no other place for the connection: nobody enters a password again, and the list of tables stays. What was counted before keeps its number until it is asked again: a
+  [kept answer](data-questions.md) and a look at a [watched number](company-map-watched-numbers.md) say when they were counted.
+- **Whoever needs to know it is told where they are**: in the form of a table that somebody takes into the map, beside its entry, and first of all in what the [drafting agent](company-map-drafts.md)
+  could not find out, once for the whole source.
+- **How to find out:** look for an order whose time somebody remembers, or ask whoever looks after the system. Orders that seem to come in the middle of the night are a sign that the clock is another one.
+- **The nights in which the clocks change are right too.** One hour is there twice in autumn. A time without a zone does not say which of the two it was, and both belong to the same day.
+- **By which clock a day of your company begins** is another question. Each object of the map [says it](../agents/questions.md), and sources that are counted together by month have to say the same.
+- Two clocks in one database, such as one for each country? Then say the one of most tables, and give the map a view for the others, in which the times have their time zone.
 
 ## When something does not work
 

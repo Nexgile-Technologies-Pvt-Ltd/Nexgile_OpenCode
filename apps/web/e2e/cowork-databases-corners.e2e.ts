@@ -79,8 +79,7 @@ test('a name of every script, a press twice, Back and Forward, and a change that
   await save(page)
 })
 
-test('the time zone of a database: refused at its field, and taken without another check', async ({ page, org, consoleGuard }) => {
-  consoleGuard.allow(/status of 400/)
+test('the time zone of a database: one that the world has, and taken without another check', async ({ page, org }) => {
   await page.setViewportSize(WIDE)
   const { id } = await connect(page.request, org, bodyOf(shop))
   const { proof } = await change(page.request, org, id, { seen: { schemas: ['sales'], tables: [] } })
@@ -88,11 +87,14 @@ test('the time zone of a database: refused at its field, and taken without anoth
   await page.locator('[data-change-place]').click()
   await dialog(page, 'data-connect').locator('[data-more] summary').click()
   await expect(dialog(page, 'data-connect').getByText(words('hints.database.time_zone'))).toBeVisible()
-  await field(page, 'time_zone').fill('Berlin')
-  await dialog(page, 'data-connect').locator('[data-save]').click()
-  await expect(field(page, 'time_zone')).toHaveAttribute('aria-invalid', 'true')
-  await shot(page, 'time-zone-refused')
-  await field(page, 'time_zone').fill('Europe/Berlin')
+  // nobody has to know how it is written, and a name that the world does not have cannot be chosen. The platform refuses it all the same
+  await expect(field(page, 'time_zone').locator('option:checked')).toHaveText(words('form.clockUnsaid'))
+  await expect(field(page, 'time_zone').locator('option[value="Berlin"]')).toHaveCount(0)
+  const { settings, version } = await readConnection(page.request, org, id)
+  const { sign_in: way, ...place } = settings!
+  const refused = await platformClient(page.request).call('data.update', { params: { orgId: org.id, connectionId: id }, body: { expectedVersion: version, place: { way: way as 'password', settings: { ...place, time_zone: 'Berlin' }, relaySystemId: null } } }).catch((error: unknown) => error)
+  expect(refused).toMatchObject({ status: 400 })
+  await field(page, 'time_zone').selectOption('Europe/Berlin')
   await inBothThemes(page)
   await dialog(page, 'data-connect').locator('[data-save]').click()
   await expect(dialog(page, 'data-connect')).toHaveCount(0)

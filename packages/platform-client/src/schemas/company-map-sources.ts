@@ -165,6 +165,8 @@ export const CompanySourceTable = z.strictObject({
   primaryKey: z.array(Name).max(64).nullable(),
   references: z.array(CompanySourceReference).max(1_000).nullable(),
   state: DataTableEntry.shape.state,
+  /** Columns with times that say no time zone, while nobody has said by which clock the source writes them (PRV-8). They are read as UTC. Left out: none. */
+  unsaidClock: z.array(Name).max(DATA_LIMITS.columns).optional(),
 })
 export type CompanySourceTable = z.infer<typeof CompanySourceTable>
 
