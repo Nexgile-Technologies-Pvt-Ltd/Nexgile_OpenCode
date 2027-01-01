@@ -45,6 +45,7 @@ import { useUses, type VersionsClient } from './versions/use-versions'
 import type { ValuesSeen } from './versions/Values'
 import { THUMB, versionsQuery } from './versions/place'
 import { COMPANY_WORDS, READER_WORDS } from './words'
+import { formCode } from './write/ChangeForm'
 import type { Writing } from './write/EntryForm'
 
 /** The list is there without the code of what an entry holds, which is twelve times as much. That comes as soon as the browser has nothing else to do, and with the entry for whoever is faster. */
@@ -140,7 +141,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   })
   const isReady = about !== null
   const mayWrite = about?.may?.write === true
-  useEffect(() => (isReady ? whenIdle([() => void openCode.ask().catch(() => {}), () => { if (mayWrite) newCode().catch(() => {}) }]) : undefined), [isReady, mayWrite])
+  useEffect(() => (isReady ? whenIdle([() => void openCode.ask().catch(() => {}), () => { if (mayWrite) formCode.ask().then(newCode).catch(() => {}) }]) : undefined), [isReady, mayWrite])
   // whoever comes with a link to an entry, or to the next one, sees its place in the list too
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
@@ -264,7 +265,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
                   if (!isCompanyKind(entry.kind)) return null
                   const both = props.isOlder && before?.whole && before.from && before.text === null ? code.bothOf(before.from, entry.content, before.whole) : null
                   return (
-                    <code.EntryForm
+                    <code.ChangeForm
                       {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
                       first={before ? { content: both?.content ?? { ...(before.whole ?? entry.content) }, text: before.text } : null} meanwhile={both}
                       onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text, from: entry.content })}

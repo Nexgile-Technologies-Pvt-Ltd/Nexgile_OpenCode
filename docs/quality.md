@@ -504,14 +504,19 @@ request over a budget fails with the table.
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~147 KB (1 Jan) |
 | Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,600 KB (1 Jan) |
-| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 101, 176, 191 and 137 KB (1 Jan) |
+| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 103, 178, 194 and 141 KB (1 Jan) |
+| An open entry of the company map, its code without the form of a change, gzip | 760 KB | 687 KB (1 Jan) |
 
 The list of the map's entries has 151 KB of its own, and what an open entry needs
 has 1,900 KB more (the whole schema of an agent, each kind's form, the comparison
 of two versions). So the list comes first, and that code follows as soon as the
 browser has nothing else to do, or with the entry for whoever is faster
 (`apps/web/src/company-map/open-entry.ts`, `lateCode` of `shell/late-code.ts`). A
-part for an open entry is exported there. A page that only names an entry takes
+part for an open entry is exported there. The form of a change comes after the
+entry (`company-map/write/ChangeForm.tsx`). Whoever comes with a link to an entry
+waits for neither: what the page asks the server first is asked before its code is
+there (`company-map/entries-ahead.ts`), and `company-map/route-parts.ts`, which the
+build fills, says which schemas that takes. A page that only names an entry takes
 its name, kind, owner and source from `studio/ontology/entry-name.ts`: an import
 of `entry-words.ts` brings all of the rest along, and the budget says so.
 

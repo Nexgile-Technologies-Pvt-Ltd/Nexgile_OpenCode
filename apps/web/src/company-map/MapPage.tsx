@@ -13,7 +13,7 @@ import { LoadingScreen } from '../shell/LoadingScreen'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
-import { platform } from '../shell/platform'
+import { addRouteParts, platform } from '../shell/platform'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
@@ -21,9 +21,12 @@ import { ShellLink } from '../shell/ShellLink'
 import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
+import { MAP_ROUTE_PARTS } from './route-parts'
 import { MapSources } from './sources'
 import { loadAhead, MAP_TABS, type MapTab } from './tabs'
 
+// before the first call of one
+addRouteParts(MAP_ROUTE_PARTS)
 if (typeof window !== 'undefined') void loadAhead(window.location.pathname)
 
 /** A made-up company, to try everything before anything is connected. */

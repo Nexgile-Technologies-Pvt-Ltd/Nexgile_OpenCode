@@ -190,6 +190,21 @@ async function loadStudio() {
 }
 /** The company map (#2424) with its strings. It asks for the code of its open tab itself (`company-map/tabs.ts`). */
 const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
+const loadMapEntries = withMapStrings(i18n, () => import('../company-map/EntriesPage'))
+const loadMapEntry = withMapStrings(i18n, () => import('../company-map/open-entry'))
+/**
+ * People come to the tab Entries with a link to an entry. What its page asks first is asked as soon as it is known who is there (`company-map/entries-ahead.ts`), and its
+ * code comes beside the map's page, which would ask for it only once it is there itself (`company-map/tabs.ts`).
+ */
+function fetchMapAhead(pathname: string): void {
+  if (!/^\/o\/[^/]+\/map\/entries\/?$/.test(pathname)) return
+  // the few files that ask, and then the two hundred that show: a browser runs them in the order in which they come
+  const page = () => {
+    loadMapEntries().catch(() => undefined)
+    if (/[?&]entry=/.test(window.location.search)) loadMapEntry().catch(() => undefined)
+  }
+  import('../company-map/entries-ahead').then(({ startEntriesAhead }) => startEntriesAhead()).then(page, page)
+}
 /**
  * The code of a page of Specs, of Studio or of the company map is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what
  * such a page waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the
@@ -199,7 +214,10 @@ export function startAreaCode(pathname: string): void {
   const area = /^\/o\/[^/]+\/(specs|studio|map)(?:\/|$)/.exec(pathname)?.[1]
   if (area === 'specs') loadSpecsCode(pathname).catch(() => undefined)
   if (area === 'studio') loadStudio().catch(() => undefined)
-  if (area === 'map') loadMap().catch(() => undefined)
+  if (area === 'map') {
+    loadMap().catch(() => undefined)
+    fetchMapAhead(pathname)
+  }
 }
 const StudioArea = lazy(loadStudio)
 const MapPage = lazy(loadMap)

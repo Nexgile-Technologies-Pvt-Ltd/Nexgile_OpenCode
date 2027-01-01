@@ -17,12 +17,17 @@ const AHEAD_MS = 10_000
 const aheadOf = (orgId: string, entryId: string): string => `${orgId} ${entryId}`
 /** A page that reads an entry by its address knows that it is a thing: its fields come with it, and not after it. */
 export function readAhead(client: LeadsClient, orgId: string, entryId: string, now = Date.now()): void {
+  const before = ahead.get(aheadOf(orgId, entryId))
+  // the address asked for it already, before the page was there
+  if (before && now - before.at < AHEAD_MS) return
   const answer = client.call('companyMap.leads.get', { params: { orgId, entryId } })
   // whoever takes it says what went wrong
   answer.catch(() => {})
   ahead.clear()
   ahead.set(aheadOf(orgId, entryId), { at: now, answer })
 }
+/** What was asked ahead and not taken yet is from before a change. */
+export const forgetFields = (): void => ahead.clear()
 /** Null: nobody has asked for them, or it is a while ago. */
 export function takeAhead(orgId: string, entryId: string, now = Date.now()): Promise<MapThingFields> | null {
   const found = ahead.get(aheadOf(orgId, entryId))

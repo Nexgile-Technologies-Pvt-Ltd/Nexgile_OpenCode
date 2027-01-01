@@ -3,8 +3,8 @@
  *
  * The web app's client loads the route table at the first call that needs a route the shell does not have. The whole table is 2,700
  * routes in 370 files, and making their schemas takes the browser a third of a second, which stood before the first row of every list.
- * A page calls about a dozen of them. So the build writes down where each route of an area is (`src/specs/route-parts.ts` and
- * `src/studio/route-parts.ts` are empty in the sources), and the client loads the file of the route it calls. For all other pages there is
+ * A page calls about a dozen of them. So the build writes down where each route of an area is (`src/specs/route-parts.ts`,
+ * `src/studio/route-parts.ts` and `src/company-map/route-parts.ts` are empty in the sources), and the client loads the file of the route it calls. For all other pages there is
  * one list of every route (`src/shell/route-parts.ts`), which the client loads at the first call that no area has. Whatever is not found
  * loads the whole table, as before; for Studio, whose 116 files take a sixth of a second, its own table (`studio-routes.ts`).
  *
@@ -18,19 +18,21 @@ export const SCHEMAS_DIR = resolve(__dirname, '../../../packages/platform-client
 export interface RoutePartsArea {
   /** The module that the build fills, and what it exports. */
   module: string
+  /** The module in the same folder that everything of the area is opened from. */
+  from: string
   name: string
   /** The area's own routes, and those of others that its pages call too. `''` begins every one. */
   starts: readonly string[]
 }
-/** What the pages of both areas ask beside their own: may I, is there a model, what is left of my budget, who works here. */
+/** What the pages of these areas ask beside their own: may I, is there a model, what is left of my budget, who works here. */
 const BOTH = ['ai.connections.', 'ai.policy.', 'budgets.', 'me.apiTokens.', 'orgs.members.', 'orgs.personalData.', 'orgs.roleRequest.', 'repositories.', 'repositoryRights.', 'threadMachines.', 'workspaces.'] as const
 export const ROUTE_PARTS_AREAS: readonly RoutePartsArea[] = [
   {
-    module: '/apps/web/src/specs/route-parts.ts', name: 'SPECS_ROUTE_PARTS',
+    module: '/apps/web/src/specs/route-parts.ts', name: 'SPECS_ROUTE_PARTS', from: 'routes.tsx',
     starts: [...BOTH, 'specs.', 'companyMapNumbers.list', 'companyMapNumbers.value', 'studio.assistant.stop', 'handover.', 'ticketStarts.', 'objects.', 'git.installations.', 'incidents.', 'me.oauthGrants.', 'me.push.', 'oauth.resourceMetadataMcp', 'orgs.home.', 'orgs.invitations.', 'orgs.keepRecordings.'],
   },
   {
-    module: '/apps/web/src/studio/route-parts.ts', name: 'STUDIO_ROUTE_PARTS',
+    module: '/apps/web/src/studio/route-parts.ts', name: 'STUDIO_ROUTE_PARTS', from: 'routes.tsx',
     starts: [
       ...BOTH, 'studio.', 'studioLink.', 'me.given.', 'me.hosted.', 'me.trials.', 'me.tryPlace.', 'orgs.timeZone.',
       // what Studio shares with Specs: the pictures of a file, the people to name, and how work is stopped
@@ -38,10 +40,15 @@ export const ROUTE_PARTS_AREAS: readonly RoutePartsArea[] = [
       'specs.recovery.pause', 'specs.testRuns.agentRunStop',
     ],
   },
+  {
+    module: '/apps/web/src/company-map/route-parts.ts', name: 'MAP_ROUTE_PARTS', from: 'MapPage.tsx',
+    // what it has from Studio: its map of a project and what is beside it, and the work that watches a number
+    starts: [...BOTH, 'companyMap', 'companySources.', 'ai.cowork', 'orgs.timeZone.', 'studio.companyMap.', 'studio.map.', 'studio.tables.asked', 'studio.tryFiles.', 'tasks.'],
+  },
 ]
 
-/** The list for every page that is in neither area: each route that is in a file of schemas. */
-export const ALL_ROUTE_PARTS: RoutePartsArea = { module: '/apps/web/src/shell/route-parts.ts', name: 'ROUTE_PARTS', starts: [''] }
+/** The list for every page that is in none of them: each route that is in a file of schemas. */
+export const ALL_ROUTE_PARTS: Omit<RoutePartsArea, 'from'> = { module: '/apps/web/src/shell/route-parts.ts', name: 'ROUTE_PARTS', starts: [''] }
 
 /** Where a route is: its file without the ending, and the name of the table in it. */
 export interface RoutePlace {

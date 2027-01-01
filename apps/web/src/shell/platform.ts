@@ -145,7 +145,7 @@ const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/
 const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes, 'skills.library.': skillRoutes }
 
 /**
- * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the
+ * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`, `company-map/route-parts.ts`); until then a call of one loads the
  * whole table. They stand before what is there: the client takes the first beginning that fits, and `studio.` fits every route of Studio.
  */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {

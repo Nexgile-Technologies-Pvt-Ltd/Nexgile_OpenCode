@@ -3,7 +3,7 @@
  * Specs area's with its page, the shared app's with the workspace page.
  */
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -280,10 +280,19 @@ describe('shellModules', () => {
     const isWrong = readFileSync(resolve(src, 'cloud/data/this-is-wrong.tsx'), 'utf8').replaceAll("import('../../", "import('../")
     // … and the pages of a note and of a term, whose text can stand in it (CMP-6)
     const beside = readFileSync(resolve(src, 'shell/on-company-map.tsx'), 'utf8')
-    expect([...`${routes}${chat}${fromTheMap}${kept}${beside}${isWrong}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    expect([...`${routes}${chat}${fromTheMap}${kept}${beside}${isWrong}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(([, path]) => `/apps/web/src${path}${existsSync(resolve(src, `.${path}.ts`)) ? '.ts' : '.tsx'}`)).toEqual([...MAP_BOUNDARIES])
+    // what the shell asks for the map before its page is there says nothing to anybody (#2516)
+    const AHEAD = '../company-map/entries-ahead'
+    const says = [resolve(src, 'shell', `${AHEAD}.ts`)]
+    for (const file of says) for (const [, path] of readFileSync(file, 'utf8').matchAll(/^import (?!type )[^'\n]* from '(\.[^']*)'/gm)) {
+      const found = ['.ts', '.tsx'].map(end => `${resolve(dirname(file), path!)}${end}`).find(existsSync)!
+      if (/\/company-map\//.test(found) && !says.includes(found)) says.push(found)
+    }
+    expect(says.length).toBeGreaterThan(5)
+    expect(says.filter(file => /\bt\(\s*['"`]companyMap\./.test(readFileSync(file, 'utf8')))).toEqual([])
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
       // the name of a route is no text: a page of the settings may ask one
-      const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').replace(/platform\.call\('companyMap\.\w+'/g, '')
+      const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').replace(/platform\.call\('companyMap\.\w+'/g, '').replace(`import('${AHEAD}')`, '')
       // … which is not the folder of Studio for what a project takes from it (CMP-5): that one has its texts from Studio
       const modules = [...code.matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'([^']*)'/gm)].map(([, path]) => path!.startsWith('.') ? resolve('/', dirname(name), path!) : `/${path}`)
       return /['"`]companyMap\./.test(code) || modules.some(path => /(?:^|\/)company-map\//.test(path) && !path.startsWith('/studio/company-map/'))

@@ -96,7 +96,7 @@ describe('bundleReport', () => {
         isDynamicEntry: true, imports: ['assets/shared.js', 'assets/rows.js'], dynamicImports: ['assets/open-entry.js'], moduleIds: ['/repo/apps/web/src/company-map/EntriesPage.tsx'],
       }),
       'assets/rows.js': chunk('assets/rows.js', 'rows'),
-      'assets/open-entry.js': chunk('assets/open-entry.js', 'entry'.repeat(100), { isDynamicEntry: true }),
+      'assets/open-entry.js': chunk('assets/open-entry.js', 'entry'.repeat(100), { isDynamicEntry: true, imports: ['assets/shared.js', 'assets/rows.js'], moduleIds: ['/repo/apps/web/src/company-map/open-entry.ts'] }),
     } as unknown as Rollup.OutputBundle
     const report = bundleReport(bundle)
     expect(report.shell.js.files).toEqual(['assets/index.js', 'assets/shared.js'])
@@ -104,6 +104,7 @@ describe('bundleReport', () => {
     expect(report.app.js.files).toEqual(['assets/AppRoot.js', 'assets/app-vendor.js'])
     // what a list asks for later is not of its start
     expect(report.mapPages.EntriesPage!.js.files).toEqual(['assets/EntriesPage.js', 'assets/rows.js'])
+    expect(report.mapPages['open-entry']!.js.files).toEqual(['assets/open-entry.js', 'assets/rows.js'])
     expect(report.mapPages.QualityPage!.js.files).toEqual([])
     expect(report.locales.files).toEqual(['assets/locale-en-Abc123.js'])
     expect(report.locales.bytes).toBe(600)
