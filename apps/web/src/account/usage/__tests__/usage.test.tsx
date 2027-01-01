@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { OwnAsks, OwnBudgets, OwnUse as Use, OwnUsePlace } from '@nexgile/platform-client'
 import { i18n, render, textOf } from '../../../specs/__tests__/fixtures'
-import { after, askedOf, before, placeHref, placeKind, placeName, spanWords, timeWords, usagePath, workspaceHref } from '../model'
+import { after, askedOf, before, namelessWorkspace, placeHref, placeKind, placeName, spanWords, timeWords, usagePath, workspaceHref } from '../model'
 import { limitedOf, OwnUse, spanOfNow } from '../OwnNow'
 import { partWords } from '../../../budgets/OwnUse'
 import { AsOf, Line, Lines } from '../parts'
@@ -120,6 +120,13 @@ describe('the lines', () => {
     expect(placeName(quick, say)).toBe('Quick chats')
     expect(placeName({ ...quick, work: 'transcription' }, say)).toBe('Dictation')
     expect([placeKind(place(), say), placeKind(thread, say), placeKind(place({ work: 'automation' }), say), placeKind(quick, say)]).toEqual(['Chat', 'Thread', 'Automations', null])
+  })
+
+  test('a workspace of somebody else, where a chat was shared to write in, has no name and no way there; one that is gone says so', () => {
+    const [others, gone] = [{ id: 'w-2', name: null, isGone: false, isRest: false, usedUsd: 1, seconds: 0 }, { id: 'w-3', name: null, isGone: true, isRest: false, usedUsd: 1, seconds: 0 }]
+    expect([namelessWorkspace(others, say), workspaceHref(others, 'acme')]).toEqual(["Somebody else's workspace", null])
+    expect([namelessWorkspace(gone, say), workspaceHref(gone, 'acme')]).toEqual(['A deleted workspace', null])
+    expect(workspaceHref({ ...others, name: 'Shop' }, 'acme')).toContain('w-2')
   })
 
   test('a chat opens as itself, a thread beside its project; what cannot be opened has no link', () => {

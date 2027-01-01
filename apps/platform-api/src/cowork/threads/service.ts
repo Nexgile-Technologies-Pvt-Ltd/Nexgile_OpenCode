@@ -37,7 +37,7 @@ import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runs
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
-import { placeFor } from '../../modules/runners/access.ts'
+import { mayNotThere, placeFor } from '../../modules/runners/access.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.ts'
 import type { Line } from '../../modules/runners/line/line.ts'
@@ -661,7 +661,7 @@ async function threadFor(tx: OrgTx, caller: DoorCaller, threadId: string, need: 
   const row = await readThreadRow(tx, threadId, { lock: need === 'change' })
   const place = row ? await placeOf(tx, caller, row) : null
   if (!row || !place) throw new ApiError('not_found', 'This thread was not found.')
-  if (need === 'change' && !mayThere(place, 'cowork.threads.start')) throw new ApiError('forbidden', "Only the workspace's owner and its editors can write in this thread or stop it.", { details: { workspaceRole: place.role } })
+  if (need === 'change' && !mayThere(place, 'cowork.threads.start')) throw mayNotThere(place, 'cowork.threads.start', "Only the workspace's owner and its editors can write in this thread or stop it.")
   return row
 }
 

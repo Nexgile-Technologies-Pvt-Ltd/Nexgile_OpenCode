@@ -18,7 +18,7 @@ import { useSettled } from '../../settings/components/use-settled'
 import { apart } from '../../shell/display'
 import { platform } from '../../shell/platform'
 import type { Membership } from '../../shell/session'
-import { after, before, placeHref, placeKind, placeName, spanWords, timeWords, workspaceHref } from './model'
+import { after, before, namelessWorkspace, placeHref, placeKind, placeName, spanWords, timeWords, workspaceHref } from './model'
 import { clockTime, REFRESH_MS } from './OwnNow'
 import { AsOf, Line, Lines, PeriodChoice } from './parts'
 
@@ -90,7 +90,7 @@ function Sums({ use, today, orgSlug, onDay }: { use: OwnUse; today: string; orgS
           }))} />
           <Lines name="workspace" title={t('web.account.usage.by.workspace')} of={of} lines={use.workspaces.map(w => ({
             key: w.isRest ? 'rest' : (w.id ?? 'none'),
-            name: w.isRest ? t('web.account.usage.rest') : w.id === null ? t('web.account.usage.noWorkspace') : (w.name ?? t('web.account.usage.goneWorkspace')),
+            name: w.isRest ? t('web.account.usage.rest') : w.id === null ? t('web.account.usage.noWorkspace') : (w.name ?? namelessWorkspace(w, t)),
             isTyped: w.name !== null,
             href: workspaceHref(w, orgSlug),
             ...(w.isGone && w.name !== null ? { detail: t('web.account.usage.gone') } : {}),
@@ -118,7 +118,7 @@ function Places({ space, period, at, isEmpty }: Omit<WhereProps, 'onChoose'> & {
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   if (isEmpty && snapshot.items.length === 0 && !search) return <div data-use-empty=""><ListEmpty icon={ListTree} title={t('web.account.usage.empty')}>{t('web.account.usage.emptyHint')}</ListEmpty></div>
   const detail = (place: OwnUsePlace): string => {
-    const where = place.workspace && (place.workspace.name === null ? t('web.account.usage.goneWorkspace') : place.workspace.isGone ? t('web.account.usage.goneNamed', { name: apart(place.workspace.name) }) : apart(place.workspace.name))
+    const where = place.workspace && (place.workspace.name === null ? namelessWorkspace(place.workspace, t) : place.workspace.isGone ? t('web.account.usage.goneNamed', { name: apart(place.workspace.name) }) : apart(place.workspace.name))
     return [placeKind(place, t), where, formatRelative(place.lastAt), place.hasPrice ? null : t('web.account.usage.noPrice')].filter(Boolean).join(' · ')
   }
   return (

@@ -71038,6 +71038,7 @@
   "web.account.usage.of": "of {{amount}} US dollars, {{left}} left",
   "web.account.usage.onTheWay": "Being used right now",
   "web.account.usage.onTheWayHint": "It gets its own line when the step ends.",
+  "web.account.usage.othersWorkspace": "Somebody else's workspace",
   "web.account.usage.period.day": "Day",
   "web.account.usage.period.label": "Time",
   "web.account.usage.period.month": "Month",

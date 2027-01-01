@@ -45,6 +45,10 @@ ${table(['Forbidden', ...DOOR_IDS.map((door) => DOORS[door].title)], RULE_IDS.ma
 
 Run it: \`TEST_DATABASE_URL=… bun run test:platform doors-and-rules\`. \`SHOW_KNOCKS=1\` prints what each door said.
 
+The corners of the table have a test of their own at the door for programs, [\`doors-and-rules-corners.integration.ts\`](../../apps/platform-api/test/doors-and-rules-corners.integration.ts):
+a rule that changes in the second in which it is asked, a second copy of the platform that heard of no change, a person with two roles and three groups, and the
+person who set the rules.
+
 ## A new door, a new rule
 
 \`scripts/__tests__/doors-and-rules.test.ts\` runs with every push. It fails when

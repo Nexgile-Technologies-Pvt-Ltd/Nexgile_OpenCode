@@ -194,6 +194,8 @@ export interface FakePlatformOptions {
   dataKey?: FakeDataKey
   /** `register`'s `settings.heartbeatSeconds` (default 30, PLT-15's). */
   heartbeatSeconds?: number
+  /** CTL-7: the organisation has sets of rules, and this is their version; a test routes `GET …/rules` itself. */
+  rulesVersion?: string
   /** RUN-08: `register`'s `settings.idleStopMinutes` (default 30, PLT-07's). */
   idleStopMinutes?: number
   /** `register`'s session token lifetime (default 24 hours, PLT-15's). */
@@ -483,6 +485,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       workspace: workspaceInfo(),
       platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
       settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: opts.idleStopMinutes ?? 30 },
+      ...(opts.rulesVersion === undefined ? {} : { rulesVersion: opts.rulesVersion }),
       ...(heartbeatExtra.containers ? { containers: heartbeatExtra.containers } : {}),
     }, noStore)
   })

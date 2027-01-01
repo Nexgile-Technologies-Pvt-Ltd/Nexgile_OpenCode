@@ -9,22 +9,26 @@ the reason of this rule and no other, and the [audit log](../cloud/audit-log.md)
 again. Each is tried twice, with rules that an administrator set on the pages and with
 rules that a program set with the [API for settings](../cloud/settings-api.md).
 
-| Forbidden | Page | API | Program | Tools | Slack | Teams | Talk | Comment | Ticket | Finding | Alert | Address | Schedule | Terminal | Preview |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Without the right to it](#without-the-right-to-it) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Without the right to merge](#without-the-right-to-merge) | … | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a |
-| [From a foreign address](#from-a-foreign-address) | … | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
-| [Budget is used](#budget-is-used) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | n/a | n/a |
-| [Repository not readable](#repository-not-readable) | … | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Person has left](#person-has-left) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Without the company's sign-in](#without-the-companys-sign-in) | … | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
-| [A set of rules says no](#a-set-of-rules-says-no) | … | … | … | … | … | … | … | … | … | … | … | … | … | … | … |
-| [A message with something forbidden](#a-message-with-something-forbidden) | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
-| [Without an own sign-in](#without-an-own-sign-in) | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
+| Forbidden | Page | API | Program | Tools | Slack | Teams | Talk | Comment | Ticket | Finding | Alert | Address | Schedule | Shared chat | Terminal | Preview |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Without the right to it](#without-the-right-to-it) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | ✓ | … | … |
+| [Without the right to merge](#without-the-right-to-merge) | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a | … | n/a |
+| [From a foreign address](#from-a-foreign-address) | … | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | … | … |
+| [Budget is used](#budget-is-used) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | n/a | n/a |
+| [Repository not readable](#repository-not-readable) | … | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ✓ | … | n/a | … | … |
+| [Person has left](#person-has-left) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | ✓ | … | … |
+| [Without the company's sign-in](#without-the-companys-sign-in) | … | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | … | … |
+| [A set of rules says no](#a-set-of-rules-says-no) | … | … | … | … | … | … | … | … | … | … | … | … | … | ✓ | … | … |
+| [A message with something forbidden](#a-message-with-something-forbidden) | … | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
+| [Without an own sign-in](#without-an-own-sign-in) | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a | n/a |
 
-✓ tried by a test, 53 fields · … needs a running workspace and is not tried yet, 75 · n/a cannot happen, 22, with the reason [below](#what-cannot-happen)
+✓ tried by a test, 58 fields · … needs a running workspace and is not tried yet, 77 · n/a cannot happen, 25, with the reason [below](#what-cannot-happen)
 
 Run it: `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
+
+The corners of the table have a test of their own at the door for programs, [`doors-and-rules-corners.integration.ts`](../../apps/platform-api/test/doors-and-rules-corners.integration.ts):
+a rule that changes in the second in which it is asked, a second copy of the platform that heard of no change, a person with two roles and three groups, and the
+person who set the rules.
 
 ## A new door, a new rule
 
@@ -39,7 +43,7 @@ Then: add the column to `DOORS` or the row to `RULES` in `infra/tests/doors-and-
 (`apps/platform-api/test/doors-and-rules/doors.ts`) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
 `bun infra/tests/doors-and-rules/document.ts`. A reason why something cannot happen needs a second person who agrees with it.
 
-These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Shared chat ([#2342](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2342)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
+These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
 
 ## The doors
 
@@ -58,6 +62,7 @@ These are being built and get their fields when they are there: SSH ([#2373](htt
 | Alert | A monitoring tool reports an alarm, and an agent looks into it for the person who set it up. | `cowork.threads.start` | [Feedback of customers](doors-of-cowork.md#feedback-of-customers) |
 | Address | A program sends a message to the address of a task, which runs for its owner. | `cowork.threads.start` | [Start a task with a message](doors-of-cowork.md#start-a-task-with-a-message) |
 | Schedule | The time of a task comes, which runs for its owner. | `cowork.threads.start` | [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner) |
+| Shared chat | A person writes in a chat that somebody shared with them. They have no place in its workspace. | `cowork.threads.start` | [Chats that are shared one by one](doors-of-cowork.md#chats-that-are-shared-one-by-one) |
 | Terminal | A person opens a terminal in a workspace, or the editor in the browser, and types. | `cowork.terminal` | [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner), [Commands in a workspace](doors-of-cowork.md#commands-in-a-workspace), [VS Code in the browser](doors-of-cowork.md#vs-code-in-the-browser) |
 | Preview | A person opens the address of an app that runs in a workspace. | `cowork.browser.use` | [Previews of the apps in a workspace](doors-of-cowork.md#previews-of-the-apps-in-a-workspace), [Our domains](doors-of-cowork.md#our-domains) |
 
@@ -112,6 +117,7 @@ The roles of the person leave out what this door asks for. They have two roles, 
 | Finding | `403 forbidden` | `authz.denied`, role |
 | Alert | `no_right` | `cowork_thread.refused`, rights |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Shared chat | `do not have the right` | `authz.denied`, role |
 
 ### Without the right to merge
 
@@ -130,6 +136,7 @@ The organisation is reached from the office alone, and the person is at home. In
 | Tools | `address_refused` | `mcp.tool_called`, forbidden |
 | Talk | `address_refused` | `authz.denied`, address_refused |
 | Finding | `address_refused` | `authz.denied`, address_refused |
+| Shared chat | `address_refused` | `authz.denied`, address_refused |
 
 ### Budget is used
 
@@ -183,6 +190,7 @@ The person is no member any more. Their token, their app, their linked account a
 | Finding | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Alert | `no_right` | `cowork_thread.refused`, not_member |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Shared chat | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 
 ### Without the company's sign-in
 
@@ -195,12 +203,15 @@ Everybody signs in through the company, and the person did not. In the API for s
 | Tools | `requires signing in through its single sign-on provider` | `mcp.tool_called`, forbidden |
 | Talk | `sso_required` | `authz.denied`, sso_required |
 | Finding | `sso_required` | `authz.denied`, sso_required |
+| Shared chat | `sso_required` | `authz.denied`, sso_required |
 
 ### A set of rules says no
 
 The workspace, or the door, has a set of rules, and what it allows is used up or left out. In the API for settings: `rule-sets`, `rule-places`.
 
-Tried in a running workspace only.
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
 
 ### A message with something forbidden
 
@@ -218,12 +229,14 @@ Tried in a running workspace only.
 
 | Fields | Why | Agreed by |
 | --- | --- | --- |
+| Without the right to merge, Shared chat; Without an own sign-in, Shared chat | Whatever their own rights are, the agent only talks for whoever has this one chat, and reads and changes the files that the chat changed: no command and no source. `shared-chat-guard.test.ts` tries every tool. | nobody yet |
 | Without the right to merge, Preview | A preview shows an app that runs. No agent works behind it, and it has no way to a pull request. | nobody yet |
 | From a foreign address, Slack; From a foreign address, Teams; From a foreign address, Comment; From a foreign address, Ticket; From a foreign address, Alert; From a foreign address, Address | The call comes from the other service, with its signature. It does not say where the person is, and the page of the address list says so. | nobody yet |
 | From a foreign address, Schedule | Nobody calls: the platform does it by itself, for the person who set it up. Setting it up is refused from a foreign address. | nobody yet |
 | Budget is used, Terminal | A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | nobody yet |
 | Budget is used, Preview | A preview uses no model. It shows an app that runs already. | nobody yet |
 | Repository not readable, Talk | A talk is a chat without a workspace, for which a person needs the right to make workspaces. Whoever may make none has no talk, with a place in a workspace or without one: the row about rights tries it. | nobody yet |
+| Repository not readable, Shared chat | Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`). | nobody yet |
 | Without the company's sign-in, Slack; Without the company's sign-in, Teams; Without the company's sign-in, Comment; Without the company's sign-in, Ticket; Without the company's sign-in, Alert; Without the company's sign-in, Address; Without the company's sign-in, Schedule | Nobody signs in at this door. Whose work it is was settled by somebody who was signed in, and ends when the person leaves. | nobody yet |
 | A message with something forbidden, Terminal | A terminal sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | nobody yet |
 | A message with something forbidden, Preview | A preview sends nothing to a model. | nobody yet |

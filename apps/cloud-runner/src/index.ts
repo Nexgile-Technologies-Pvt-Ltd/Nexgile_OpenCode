@@ -694,6 +694,8 @@ const specsConnection = platformApi && session
   : null
 // CTL-3: what the agent does for somebody only with their right; the heartbeat says what each of them may do here
 const people = createWorkspacePeople({ hasPlatform: !!platformApi, staleMs: STALE_MS * cfg.timeScale })
+// Null until the engine runs. It stands before everything that asks it, because rules and commands of the start ask before the engine is there
+let browserSessions: SessionManagerT | null = null
 const askersOf = (sessionId: string): string[] => {
   const managed = browserSessions?.sessions.get(sessionId)
   return managed ? personsBehind(managed) : []
@@ -1518,7 +1520,6 @@ const used = (): void => {
 // RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
 // on the first browser call, not here. Each chat's browser uses the main profile of the member who
 // started it (`startedBy`), and a project's .nexgile/browser.json applies, as on desktop (BRW-01).
-let browserSessions: SessionManagerT | null = null
 // RUN-17: the browser, thread apps and their port checks reach the workspace's dev servers through their sandboxes'
 // inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
 let devServerSockets: RunnerTerminalsT | null = null

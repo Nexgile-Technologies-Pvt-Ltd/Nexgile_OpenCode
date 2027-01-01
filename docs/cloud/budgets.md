@@ -101,6 +101,9 @@ that asks a model or writes such a meter, and fails when there is a new one that
 **Whose work it is.** The person who asked. An automation or schedule counts for the person it runs as. Work in an
 interactive workspace that names nobody, or somebody who has nothing to do with the workspace, counts for its owner, so
 that leaving the name out is no way around a budget. The work of somebody who left counts for the organisation alone.
+Somebody without a place in the workspace who writes in [a chat of it that is shared with them](share-a-chat.md) pays for
+what they ask there. At the end of their budget their message stays in the chat, and the chat says why nothing happens; those
+who work in the workspace go on with their own.
 
 **What it costs.** The price list of the product (the catalogue of models), or the price that the organisation enters for
 its contract at the connection (Settings, AI: input, output, reading from and writing to the cache, each per million
@@ -208,6 +211,9 @@ opens the chat. The same numbers come from the API with the person's own token (
 - **Names of chats and threads** come with the end of a turn from their workspace, which takes secrets out of them
   (`spend_places`). Only the person reads them: a name stays when the workspace is deleted, so that a line does not lose its
   meaning, and goes with the person's account, or after 400 days.
+- **A chat of somebody else's workspace** that was shared to write in has the name that its readers see, while it is shared,
+  and the workspace is "Somebody else's workspace". Nothing of it is written down: a chat can be named after words that were
+  left out for readers.
 - **What has no chat of its own** is one line for each kind of work: quick chats without a workspace, dictation, suggestions
   while typing, the agents of Specs and Studio, scans.
 - **Whoever sees the use of the organisation** reads one sum for each person and month ("What each person used this month"),

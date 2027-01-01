@@ -73,6 +73,13 @@ describe('the copy of a chat', () => {
     expect(entries.map(({ content }) => content)).toEqual(['Repair the bills'])
   })
 
+  it('says that a budget is at its end, without the amount: a reader whose words wait knows why', async () => {
+    const budgetEnd = { scope: 'person', work: 'all', period: 'month', resetsAt: '2027-02-01T00:00:00.000Z', timeZone: 'Europe/Berlin', amountUsd: 25, person: ME } as const
+    const entries = await entriesOf([message('user', 'Repair the bills'), message('info', "This month's budget of the person whom this work is for is used.", { infoLevel: 'warning', budgetEnd })])
+    expect(entries.map(({ type, content }) => [type, content])).toEqual([['user', 'Repair the bills'], ['error', "This month's budget of the person whom this work is for is used."]])
+    expect(JSON.stringify(entries)).not.toMatch(/25|amount|budgetEnd/)
+  })
+
   it('masks secrets everywhere, and counts them', async () => {
     const token = `ghp_${'a1B2c3D4e5'.repeat(4).slice(0, 36)}`
     const messages = [

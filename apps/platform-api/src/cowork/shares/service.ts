@@ -351,7 +351,13 @@ const nameOf = async (tx: OrgTx, userId: string): Promise<string> => {
 
 async function writer(deps: SharesDeps, tx: OrgTx, by: Person, id: string): Promise<{ chat: SharedChatRow; place: SharedPlace }> {
   const { chat, place } = await opened(tx, by, await findOne(tx, id, true), new Date(deps.now()))
-  if (place.can !== 'write') throw new ApiError('forbidden', 'This chat was shared with you for reading only.', { details: { reason: 'read_only' } })
+  if (place.can !== 'write') {
+    throw new AuthzRefusal('shared_chat.say', place.isKeptByRole ? 'role' : 'read_only', 'forbidden', {
+      target: { workspace_id: chat.workspaceId },
+      message: place.isKeptByRole ? 'Your roles in the organisation do not have the right "Start threads", so you only read along in this chat.' : 'This chat was shared with you for reading only.',
+      details: { reason: 'read_only' },
+    })
+  }
   return { chat, place }
 }
 

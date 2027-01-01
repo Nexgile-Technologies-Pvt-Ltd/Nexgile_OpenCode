@@ -36,7 +36,7 @@ import type { HandoffConfig } from '../config.ts'
 import { heldThreads, ROOM_JOB as THREADS_ROOM_JOB } from '../cowork/threads/store.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
-import { placeFor } from '../modules/runners/access.ts'
+import { mayNotThere, placeFor } from '../modules/runners/access.ts'
 import type { Line } from '../modules/runners/line/line.ts'
 import { leaveLine } from '../modules/runners/line/store.ts'
 import { cloudSubject } from '../modules/runners/line/work.ts'
@@ -342,9 +342,7 @@ export async function checkWorkspace(tx: OrgTx, workspaceId: string, userId: str
   const ws = rows[0]
   if (!ws || ws.kind !== 'interactive' || ws.state === 'deleted' || ws.state === 'deleting' || ws.desiredState === 'deleted') throw new ApiError('not_found')
   const place = await placeFor(tx, workspaceId, userId)
-  if (!mayThere(place, 'cowork.threads.start')) {
-    throw new ApiError('forbidden', "Only the workspace's owner and its editors can run work in it.", { details: { workspaceRole: place?.role ?? null } })
-  }
+  if (!mayThere(place, 'cowork.threads.start')) throw mayNotThere(place, 'cowork.threads.start', "Only the workspace's owner and its editors can run work in it.")
 }
 
 /** The repository when it is one of the workspace's and connected to the project (not removed), else null. `archived`: nothing can be pushed there. */

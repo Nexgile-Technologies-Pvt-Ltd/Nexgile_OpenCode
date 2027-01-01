@@ -5,8 +5,9 @@
  * A person reads what they used and nobody else does: whoever sees the use of the organisation reads the sum of each person (`useOfEach`), never the names
  * of their chats or how long they worked.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { OWN_USE_LIMITS, type BudgetPeriod, type OwnUse, type OwnUseOfChat, type OwnUsePlace, type SpendWork, type UseOfEach } from '@nexgile/platform-client'
+import { titleForReader } from '../../cowork/shares/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { showsPeople } from '../../studio/builders/store.ts'
 import { placeFor } from '../runners/access.ts'
@@ -40,15 +41,32 @@ async function personOf(tx: OrgTx, turn: TurnOver): Promise<{ userId: string | n
     select user_id::text as "userId", work from spend_entries
     where org_id = ${tx.orgId} and workspace_id = ${turn.workspaceId} and session_id = ${turn.sessionId} and work_ms = 0 order by at desc limit 1`
   const work = last?.work ?? (await workIn(tx, turn.workspaceId, turn.threadId ? 'thread' : 'chat'))
-  return { userId: turn.userId === null && last ? last.userId : await payerIn(tx, turn.workspaceId, turn.userId), work }
+  return { userId: turn.userId === null && last ? last.userId : await payerIn(tx, turn.workspaceId, turn.userId, turn.at), work }
 }
+
+/**
+ * Somebody asked for it who has no place in the workspace: in a chat that is shared with them alone (SHW-4). They see nothing else of the workspace, and the
+ * chat may be called something else there, so nothing is written down of it. That there is no row says later that its name was never theirs to know.
+ */
+async function isOutsider(tx: OrgTx, turn: TurnOver, userId: string, work: SpendWork): Promise<boolean> {
+  if (work !== 'chat' && work !== 'thread') return false
+  const rows = await tx.named('own_use.outsider')`
+    select 1 from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+    where w.org_id = ${tx.orgId} and w.id = ${turn.workspaceId} and home.kind = 'interactive' and not exists (${accessOf(tx, userId, tx.fragment`home.id`)})`
+  return rows.length > 0
+}
+
+const accessOf = (tx: OrgTx, userId: string, workspaceId: SqlFragment) => tx.fragment`select 1 from workspace_access a where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and a.user_id = ${userId}`
+/** The name of the workspace `w`, for whoever has a place in it or had one when something of theirs was written down. */
+const nameFor = (tx: OrgTx, userId: string) => tx.fragment`case when exists (${accessOf(tx, userId, tx.fragment`w.id`)})
+  or exists (select 1 from spend_places k join workspaces m on m.org_id = k.org_id and m.id = k.workspace_id where k.org_id = ${tx.orgId} and k.user_id = ${userId} and coalesce(m.thread_of, m.id) = w.id) then left(w.name, 200) end`
 
 /** Keeps how long the turn took, and what its chat is called now. */
 export async function noteTurn(tx: OrgTx, turn: TurnOver): Promise<void> {
   const { userId, work } = await personOf(tx, turn)
   if (turn.ms) await recordTurn(tx, { ...turn, userId, work, ms: turn.ms })
   const title = turn.title?.trim().slice(0, 200) || null
-  if (!userId || (!title && !turn.threadId && !turn.runnerProjectId)) return
+  if (!userId || (!title && !turn.threadId && !turn.runnerProjectId) || (await isOutsider(tx, turn, userId, work))) return
   await tx.named('spend.place')`
     insert into spend_places (org_id, user_id, workspace_id, session_id, thread_id, runner_project_id, title, at)
     values (${tx.orgId}, ${userId}, ${turn.workspaceId}, ${turn.sessionId}, ${turn.threadId}, ${turn.runnerProjectId}, ${title}, ${turn.at})
@@ -150,7 +168,7 @@ export async function ownUse(tx: OrgTx, userId: string, asked: Asked, now: Date)
     more(places, workspaceId, microusd)
     more(works, work, microusd)
   }
-  const names = await workspacesNamed(tx, [...places.keys()])
+  const names = await workspacesNamed(tx, userId, [...places.keys()])
   const byModel = by('model')
   return {
     period,
@@ -185,11 +203,11 @@ function daysIn(span: Span, timeZone: string): Date[] {
   return starts
 }
 
-async function workspacesNamed(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string | null, { name: string; isGone: boolean }>> {
+async function workspacesNamed(tx: OrgTx, userId: string, ids: ReadonlyArray<string | null>): Promise<Map<string | null, { name: string | null; isGone: boolean }>> {
   const wanted = ids.filter((id) => id !== null)
   if (wanted.length === 0) return new Map()
-  const rows = await tx.named('own_use.workspaces')<{ id: string; name: string; isGone: boolean }>`
-    select id::text as id, left(name, 200) as name, (deleted_at is not null or state in ('deleting', 'deleted')) as "isGone" from workspaces where org_id = ${tx.orgId} and id = any(${`{${wanted.join(',')}}`}::uuid[])`
+  const rows = await tx.named('own_use.workspaces')<{ id: string; name: string | null; isGone: boolean }>`
+    select w.id::text as id, ${nameFor(tx, userId)} as name, (w.deleted_at is not null or w.state in ('deleting', 'deleted')) as "isGone" from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${`{${wanted.join(',')}}`}::uuid[])`
   return new Map(rows.map(({ id, ...w }) => [id, w]))
 }
 
@@ -214,7 +232,7 @@ interface PlaceRow {
 }
 
 /** Where the person used something, the most expensive first. A row for what goes on now has no costs yet and is left out: `ownUse` says it. */
-export async function ownPlaces(tx: OrgTx, userId: string, { span }: Asked, page: { q?: string | undefined; cursor?: string | undefined }): Promise<{ items: OwnUsePlace[]; nextCursor: string | null }> {
+export async function ownPlaces(tx: OrgTx, userId: string, { span }: Asked, page: { q?: string | undefined; cursor?: string | undefined }, now: Date): Promise<{ items: OwnUsePlace[]; nextCursor: string | null }> {
   const after = readCursor(page.cursor)
   const like = likeOf(page.q)
   const rows = await tx.named('own_use.places')<PlaceRow>`
@@ -231,12 +249,17 @@ export async function ownPlaces(tx: OrgTx, userId: string, { span }: Asked, page
           case when key like 'work:%' then null else max(thread_id) end as thread_id, max(runner_project_id) as runner_project_id,
           max(at) as last_at, sum(microusd)::bigint as microusd, sum(work_ms)::bigint as ms, bool_and(priced) as priced
         from placed group by key having sum(microusd) > 0 or sum(work_ms) > 0 or not bool_and(priced)
+      ),
+      named as (
+        select u.key, u.work, u.workspace_id, u.session_id, u.thread_id, u.runner_project_id, u.last_at, u.microusd, u.ms, u.priced,
+          coalesce(u.title, ${titleForReader(tx, userId, now, { workspaceId: tx.fragment`u.workspace_id`, chatId: tx.fragment`u.session_id` })}) as title
+        from sums u
       )
-    select s.key, s.work, s.title, s.workspace_id::text as "workspaceId", left(w.name, 200) as "workspaceName", (w.id is null or w.deleted_at is not null or w.state in ('deleting', 'deleted')) as "isGone",
+    select s.key, s.work, s.title, s.workspace_id::text as "workspaceId", w.name as "workspaceName", (w.id is null or w.is_gone) as "isGone",
       s.session_id as "sessionId", s.thread_id as "threadId", s.runner_project_id as "runnerProjectId",
-      exists (select 1 from workspace_access a where a.org_id = ${tx.orgId} and a.workspace_id = s.workspace_id and a.user_id = ${userId}) as "mayOpen",
+      exists (${accessOf(tx, userId, tx.fragment`s.workspace_id`)}) as "mayOpen",
       s.last_at as "lastAt", s.microusd::float8 as microusd, s.ms::float8 as ms, s.priced
-    from sums s left join workspaces w on w.org_id = ${tx.orgId} and w.id = s.workspace_id
+    from named s left join lateral (select w.id, ${nameFor(tx, userId)} as name, (w.deleted_at is not null or w.state in ('deleting', 'deleted')) as is_gone from workspaces w where w.org_id = ${tx.orgId} and w.id = s.workspace_id) w on true
     where (${like}::text is null or lower(concat_ws(chr(10), s.title, w.name, case when s.work = 'thread' and s.thread_id is null and s.title is null then s.runner_project_id end)) like ${like})
       and (${after?.n ?? null}::bigint is null or s.microusd < ${after?.n ?? null}::bigint or (s.microusd = ${after?.n ?? null}::bigint and s.key > ${after?.key ?? null}::text))
     order by s.microusd desc, s.key limit ${OWN_USE_LIMITS.page + 1}`

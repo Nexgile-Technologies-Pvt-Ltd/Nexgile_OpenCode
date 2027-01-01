@@ -31,6 +31,7 @@ import type { Action } from '../../authz/actions.ts'
 import { memberIdOf, registerResourceGrantResolver, type ResourceGrantResolver } from '../../authz/authorize.ts'
 import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { WorkspaceRow } from './store.ts'
 
 /** The notification channel of access changes (PLT-08 listens with `Db.listen`). */
@@ -80,6 +81,15 @@ export async function placeFor(tx: OrgTx, workspaceId: string, userId: string): 
   if (!r || !isOpenToPeople(r.kind) || r.is_going) return null
   return placeIn(r.role, r.who)
 }
+
+/**
+ * Why somebody with this place may not do this there. An editor lacks the right itself, which no place in a workspace gives: they are told that, and not to
+ * ask whoever the workspace belongs to. `words` are for whoever only looks on there, or has no place at all.
+ */
+export const mayNotThere = (place: PersonPlace | null, right: CoworkRight, words: string): ApiError =>
+  worksThere(place)
+    ? new ApiError('forbidden', `Your roles in the organisation do not have a right that this needs (${right}).`, { details: { right } })
+    : new ApiError('forbidden', words, { details: { workspaceRole: place?.role ?? null } })
 
 /** Who may do this in a workspace, of the people on its list: `cowork.approve` for those who may answer the agent. */
 export async function workspacePeopleWho(tx: OrgTx, workspaceId: string, right: CoworkRight): Promise<string[]> {

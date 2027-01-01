@@ -16,15 +16,17 @@ import * as tickets from '../../src/automations/ticket-starts/__tests__/world.ts
 import { findingsWorld } from '../../src/security/findings/__tests__/world.ts'
 import { incidentsWorld } from '../../src/incidents/__tests__/incidents-world.ts'
 import { startsWorld, task } from '../../src/cowork/task-starts/__tests__/world.ts'
+import { SHARED_CHATS_FLAG } from '../../src/cowork/shares/service.ts'
 import type { DoorId } from '../../../../infra/tests/doors-and-rules/table.ts'
 import type { Ground, Office } from '../../../../infra/tests/doors-and-rules/rules.ts'
 import { HOME, OFFICE } from '../helpers/address-list.ts'
 import { mintToken } from '../helpers/api-tokens.ts'
 import { chatWorld, type ChatFake } from '../helpers/chat-world.ts'
+import { createFakeRunnerCalls } from '../helpers/fake-runner-calls.ts'
 import { slackChat } from '../helpers/slack-chat.ts'
 import { teamsChat } from '../helpers/teams-chat.ts'
 import { threadsWorld, type ThreadsWorld } from '../helpers/threads-world.ts'
-import { addMember, type OrgsWorld, type Person, type WorldApp } from '../helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../helpers/two-orgs.ts'
 
 export interface Knock {
   through: boolean
@@ -51,7 +53,8 @@ export interface OpenDoor {
 
 const TASK = 'Fix the red test in cart.test.ts.'
 const SCOPES: ApiTokenScope[] = ['threads:read', 'threads:write']
-const told = (status: number, body: any): string => `${status} ${body?.error?.code ?? ''} ${JSON.stringify(body?.error?.details ?? {})} ${body?.error?.message ?? ''}`
+/** What a program is told at a door, as the table writes it. */
+export const told = (status: number, body: any): string => `${status} ${body?.error?.code ?? ''} ${JSON.stringify(body?.error?.details ?? {})} ${body?.error?.message ?? ''}`
 const threadsOf = async (w: OrgsWorld, orgId: string): Promise<number> => Number(((await w.t.admin`select count(*)::int as n from cowork_threads where org_id = ${orgId}`)[0] as { n: number }).n)
 
 /** The administrator at the desk in the office: the pages with their session, the API for settings with a token of theirs. */
@@ -345,7 +348,48 @@ async function address(): Promise<OpenDoor> {
   }
 }
 
+/** The workspace is somebody else's, and the person has no place in it: one chat was shared with them to write in. */
+async function shared(): Promise<OpenDoor> {
+  const w = await orgsWorld()
+  const c = await twoOrgs(w, 'lst3shr')
+  const T = await threadsWorld('lst3shr-t', { w, c })
+  const { owner, editor: who } = c.members.A
+  const A = c.orgA.id
+  const runner = createFakeRunnerCalls()
+  const app = w.app({ deps: { runnerCalls: { ...w.deps.runnerCalls, ...runner.deps } } })
+  await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${SHARED_CHATS_FLAG}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  await app.deps.flags.refresh()
+  // what the runner does with a message is tried in a real workspace
+  const taken: string[] = []
+  runner.onCall('sharedChats:look', () => ({ result: 'seen', look: { title: 'Repair the export', items: [], files: [], pictures: 0, films: 0, creations: 0, secrets: 0 } }))
+  runner.onCall('sharedChats:follow', () => ({}))
+  runner.onCall('sharedChats:say', ([said]: any) => {
+    taken.push(said.id)
+    return { result: 'taken' }
+  })
+  const workspaceId = await T.workspace(owner, [T.repos.app.id])
+  const gives = async (): Promise<string> => {
+    const { status, body, text } = await app.call(owner, 'PUT', `/api/v1/orgs/${A}/workspaces/${workspaceId}/shared-chats/chat-1/people`, { to: { userId: who.userId }, can: 'write', until: null, was: null }, { 'x-test-ip': OFFICE })
+    if (status !== 200) throw new Error(`the chat was not shared: ${text}`)
+    return body.id
+  }
+  let id = await gives()
+  return {
+    w, app, orgId: A, owner, who, workspaceId,
+    async knock() {
+      const words = { id: Bun.randomUUIDv7(), text: TASK }
+      const { status, body } = await app.call(who, 'POST', `/api/v1/orgs/${A}/shared-chats/${id}/messages`, words, { 'x-test-ip': HOME })
+      return { through: status < 300 && taken.includes(words.id), says: told(status, body) }
+    },
+    async back() {
+      await w.t.admin`delete from workspace_access where workspace_id = ${workspaceId} and user_id = ${who.userId}`
+      id = await gives()
+    },
+    close: () => T.close(),
+  }
+}
+
 /** The doors that the platform holds alone. */
 export const PLATFORM_DOORS: Partial<Record<DoorId, () => Promise<OpenDoor>>> = {
-  api, program, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address,
+  api, program, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address, shared,
 }

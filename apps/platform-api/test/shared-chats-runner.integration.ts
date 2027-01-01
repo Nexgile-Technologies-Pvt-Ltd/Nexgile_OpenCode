@@ -183,7 +183,10 @@ test('killed thirty times over a line that loses calls: the reader misses nothin
     if (round % 40 === 39) {
       // somebody leaves something out meanwhile
       hides = { ...hides, steps: [...hides.steps, at.chat.entries[Math.floor(random() * at.chat.entries.length)]!.entry.id].slice(-SHARED_CHAT_LIMITS.chosen) }
-      expect((await app.call(owner, 'PUT', `${chatPath}/hides`, { hides, revision: revision++ })).status).toBe(200)
+      const changed = await app.call(owner, 'PUT', `${chatPath}/hides`, { hides, revision })
+      expect(changed.status).toBe(200)
+      // chance picks the same step twice now and then, and that changes nothing
+      revision = SharedChat.parse(changed.body).revision
       at.teller.follow()
     }
     if (round % 25 === 10) {

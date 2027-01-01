@@ -232,6 +232,8 @@ export async function dropWordsOfOthers(tx: OrgTx, chatId: string, at: Date): Pr
 
 export interface SharedPlace {
   can: SharedChatCan
+  /** It is shared to write, and their roles in the organisation let them start no work. */
+  isKeptByRole: boolean
   /** They may have files changed that the chat changed. */
   mayChange: boolean
   until: Date | null
@@ -264,9 +266,24 @@ export async function placeOf(tx: OrgTx, chatId: string, userId: string, at: Dat
   if (!best || best.most === 'nobody') return null
   // as far as they could go in a workspace where they were an editor
   const place = placeIn('editor', best.who)
-  const can = best.can === 'write' && best.most !== 'read' && mayThere(place, 'cowork.threads.start') ? 'write' : 'read'
-  return { can, mayChange: mayThere(place, 'cowork.files.change'), until: best.until, givenBy: best.givenBy, givenByName: cutName(best.givenByName), givenAt: best.givenAt }
+  const isToWrite = best.can === 'write' && best.most !== 'read'
+  const can = isToWrite && mayThere(place, 'cowork.threads.start') ? 'write' : 'read'
+  return { can, isKeptByRole: isToWrite && can === 'read', mayChange: mayThere(place, 'cowork.files.change'), until: best.until, givenBy: best.givenBy, givenByName: cutName(best.givenByName), givenAt: best.givenAt }
 }
+
+/** Whether they may write in one of the chats of this workspace that are shared one by one: what they ask for there is work of theirs, which their budget pays. */
+export async function writesIn(tx: OrgTx, workspaceId: string, userId: string, at: Date): Promise<boolean> {
+  const [chat] = await tx.named('shared_chats.writes_in')<{ id: string }>`
+    select s.id from shared_chat_people p join shared_chats s on s.org_id = p.org_id and s.id = p.shared_chat_id
+    where s.org_id = ${tx.orgId} and s.workspace_id = ${workspaceId} and p.can = 'write' and ${isFor(tx, userId)} and ${counts(tx, at)} limit 1`
+  // what the organisation's rule and their roles leave of it is the same for each of them
+  return chat !== undefined && (await placeOf(tx, chat.id, userId, at))?.can === 'write'
+}
+
+/** What a chat is called for somebody with whom it is shared now, as one value of a query; null for everybody else, and while it has no name for its readers. */
+export const titleForReader = (tx: OrgTx, userId: string, at: Date, chat: { workspaceId: SqlFragment; chatId: SqlFragment }) => tx.fragment`(
+  select nullif(s.title, '') from shared_chats s where s.org_id = ${tx.orgId} and s.workspace_id = ${chat.workspaceId} and s.chat_id = ${chat.chatId}
+    and exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${isFor(tx, userId)} and ${counts(tx, at)}))`
 
 // ── lists ───────────────────────────────────────────────────────────────────
 
