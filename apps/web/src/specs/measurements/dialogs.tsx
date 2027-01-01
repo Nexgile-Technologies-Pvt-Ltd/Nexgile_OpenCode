@@ -16,6 +16,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { loadStandard } from '../checks/id-style'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useLastWords } from '../hooks/last-words'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
@@ -41,23 +42,19 @@ function useSend(onStale: () => void) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<MeasurementsProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const { open, failed } = useLastWords()
   async function send(action: () => Promise<void>, onError?: (error: unknown) => MeasurementsProblem | null) {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       await action()
     } catch (error) {
       const found = onError?.(error) ?? measurementsProblem(error)
       if (open.current) setProblem(found)
+      failed(found)
       if (found.stale) onStale()
     } finally {
       running.current = false

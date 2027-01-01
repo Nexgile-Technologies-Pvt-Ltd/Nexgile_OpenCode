@@ -2,7 +2,7 @@
  * RPL-7: the forms of the page of the places: a state for the chosen cells, places to add, their group, their name, what
  * they are called, a place that goes, and the export.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
 import { PLACE_DAY } from '@nexgile/spec-model/places'
@@ -13,6 +13,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useLastWords } from '../hooks/last-words'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
@@ -33,28 +34,24 @@ interface DialogProps {
   onSaved(places: Places): void
 }
 
-/** One request at a time, its problem kept for the place that asked; nothing is set once that is closed. */
+/** One request at a time, its problem kept for the place that asked, and said over the page when that is gone (`last-words.ts`). */
 export function useSend(onStale: () => void) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PlaceProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const { open, failed } = useLastWords()
   async function send(action: () => Promise<void>, names?: readonly string[]) {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       await action()
     } catch (error) {
       const found = placesProblem(error, names)
       if (open.current) setProblem(found)
+      failed(found)
       if (found.stale) onStale()
     } finally {
       running.current = false

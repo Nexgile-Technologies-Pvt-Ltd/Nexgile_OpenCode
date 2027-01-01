@@ -23,6 +23,7 @@ import { oldSystemProblem } from '../old-system/model'
 import { describedBy, Field } from '../parity/parts'
 import { knowledgePath, oldSystemStepPath, projectSettingsPath, takeOverPath, templatesPath } from '../paths'
 import { projectAllows } from '../permissions'
+import type { SpecsProblem } from '../specs-errors'
 import { AmountInput, useAmountFault, type ProjectParams } from './dialogs'
 import { recoveryProblem, usd } from './model'
 import { Tick } from './parts'
@@ -143,6 +144,9 @@ export interface StartFormProps {
   onCancel: (() => void) | null
 }
 
+/** Whose run it is, and what does not count for it, stands on the page then (`StartedByOther`). */
+const ACTIVE = 'specs.recovery.errors.active'
+
 export function StartForm({ client, params, userId, place, start, may, onStale, onStarted, onCancel }: StartFormProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -171,7 +175,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
     if (!fault) return null
     return fault === 'budget' ? amountFault(answers.budget) : t(FAULTS[fault], { max: formatNumber(fault === 'tooMany' ? RECOVERY_LIMITS.leftOutFiles : OLD_SYSTEM_LIMITS.nameChars) })
   }
-  const { busy, problem, send } = useSendOf(isOld ? oldSystemProblem : recoveryProblem, onStale)
+  const { busy, problem, send } = useSendOf<SpecsProblem & { stale?: boolean }>(isOld ? oldSystemProblem : recoveryProblem, onStale, { isSaid: (found) => found.key === ACTIVE })
   // the same words sent twice make one run, also when the first answer got lost
   const sent = useRef({ words: '', key: '' })
   const keyOf = (body: object) => {
