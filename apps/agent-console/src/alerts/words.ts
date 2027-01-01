@@ -1,6 +1,7 @@
 /** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
 import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -9,7 +10,7 @@ import { FOLLOWED } from '../rules/words.ts'
 import { seconds } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import { failedWords, type Failed } from '../tries/why.ts'
-import { clearly, nearDayIn } from '../ui/time.ts'
+import { clearly, dayOf, nearDayIn } from '../ui/time.ts'
 import { roleTitle } from './shared.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
@@ -233,7 +234,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     case 'ends_soon': {
       const what = isEnding(about.what) ? about.what : null
       const name = what === null ? Object.values(about).filter((one) => one !== about.what).map(visible).join(', ') : visible(about[ENDS[what]] ?? about.workflow ?? about.package ?? '')
-      const day = found.until === null ? null : nearDayIn(language, new Intl.DateTimeFormat('en-CA', { timeZone }).format(Date.parse(String(found.until))))
+      const day = found.until === null ? null : nearDayIn(language, dayOf(Date.parse(String(found.until)), timeZone), dayOf(serverNow(), timeZone))
       const thing = t(`alerts.thing.${what ?? 'other'}`, { name })
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
