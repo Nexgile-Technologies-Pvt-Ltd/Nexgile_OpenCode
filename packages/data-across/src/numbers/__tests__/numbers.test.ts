@@ -159,6 +159,14 @@ describe('rows that only another source takes out', () => {
       }
       expect(wrong.slice(0, 5)).toEqual([])
       expect(taken).toBeGreaterThan(QUESTIONS / 20)
+      // who is not there takes nothing out, so a row without a partner is never said to be missing for the sake of a table that only takes rows out
+      const said = all.flatMap(({ two }) => {
+        const made = planQuestion({ question: two.out, tables: named, rowsOf: () => 100, partners: { extraParts: 6 } })
+        if (!made.ok) return []
+        const inAll = new Set(two.all.tables.map(({ id }) => id))
+        return (made.plan.partners ?? []).filter(({ partner }) => two.out.tables.some(({ id }) => id === partner.object) && !inAll.has(partner.object)).map(({ kind }) => kind)
+      })
+      expect([said.length > QUESTIONS / 20, new Set(said)]).toEqual([true, new Set(['empty'])])
     }, Math.max(120_000, QUESTIONS * 400))
   }
 })

@@ -90,6 +90,11 @@ export interface CheckedQuestion {
   isPart?: true
   /** It only asks since when there are rows of a table, for a number that holds several of them against each other. */
   isFirstDay?: true
+  /**
+   * It asks only for what another question counts too much (`packages/data-across/src/numbers/apart.ts`). A row that has no partner in one of these tables, by their name here, is not in this
+   * question, and so it stays in the answer.
+   */
+  stays?: readonly string[]
   tables: CheckedTable[]
   where: Expr | null
   /** Only in a question that may go to several sources: `EXISTS`. Each of them has to hold, beside `where`. */
