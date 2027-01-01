@@ -231,7 +231,7 @@ describe('cloud-ci.yml', () => {
     const steps = job.steps ?? []
     const runOf = (name: string) => steps.find((s) => s.name === name)?.run ?? ''
     expect(runOf('Load the AppArmor profile')).toBe('sudo infra/runner/security/load-apparmor.sh --require')
-    expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach')
+    expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach --web=tests')
     expect(runOf('Phase 4 journey (@phase4)')).toBe('bun run test:e2e:web -- --project=chromium --grep @phase4')
     expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4" --pass-with-no-tests')
     const names = steps.map((s) => s.name ?? '')

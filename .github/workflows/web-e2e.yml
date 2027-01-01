@@ -545,9 +545,11 @@ jobs:
       - name: Load the AppArmor profile
         run: sudo infra/runner/security/load-apparmor.sh --require
 
+      # `--web=tests` as in the stack jobs, and more needed here: each network that comes or goes with a container cuts short
+      # what Chromium loads just then, and of Vite's hundreds of files for a page some were always among it
       - name: Start the local stack (runner containers)
         id: stack
-        run: bun run cloud:dev --detach
+        run: bun run cloud:dev --detach --web=tests
 
       - name: Phase 4 journey (@phase4)
         env:
