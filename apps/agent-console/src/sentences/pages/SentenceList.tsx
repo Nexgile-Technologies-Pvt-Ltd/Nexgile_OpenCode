@@ -2,7 +2,7 @@
  * The answer of an agent, sentence by sentence (SAF-5): behind each one the sources that say it, or that none does. Whoever is asked about the answer reads it here,
  * and opens at a sentence what stands in its source.
  */
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useId } from 'react'
 import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
 import { InBrackets } from '@nexgile/ui/in-brackets'
 import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
@@ -10,6 +10,7 @@ import type { Approval } from '../../inbox/words.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { sourceName } from '../../runs/source-name.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -50,13 +51,15 @@ export interface SentenceListProps {
   view: Checked
   /** Whoever was asked about it has answered, or nobody did in time. */
   isOver?: boolean
+  /** Which one it is, where a page has several. */
+  nth?: number
 }
 
-export function SentenceList({ view, isOver = false }: SentenceListProps) {
+export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProps) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const [open, setOpen] = useState<number | null>(null)
+  const [open, setOpen] = useOpened<number | null>(`sentence of ${nth}`, null)
   const lines = linesOf(view)
   const isEnough = view.claims === 0 || view.held / view.claims >= Number(view.least) - 1e-9
   return (

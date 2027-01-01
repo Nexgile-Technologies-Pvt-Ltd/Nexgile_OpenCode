@@ -167,7 +167,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
           </OutsideBox>
         </Section>
       )}
-      {view.sentences.map((one, index) => <Sentences key={index} view={one} />)}
+      {view.sentences.map((one, index) => <Sentences key={index} nth={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

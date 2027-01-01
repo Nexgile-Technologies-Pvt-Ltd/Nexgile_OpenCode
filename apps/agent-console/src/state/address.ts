@@ -94,12 +94,16 @@ export class Address {
   /** After the button "back": the address to which they had gone from this page. The link to it is where they were, or the one with this number when several lead there. */
   cameBackFrom: string | null = null
   cameBackBy = 0
+  /** What `keepSoon` has still to write. */
+  private readonly soon = new Map<string, unknown>()
+  private timer: ReturnType<typeof setTimeout> | undefined
   private readonly moved = (): void => {
     this.hasMoved = true
     this.visits++
     this.show()
   }
   private readonly popped = (): void => {
+    this.soon.clear()
     const went = this.wentTo.get(this.full())
     ;[this.cameBackFrom, this.cameBackBy] = [went?.url ?? null, went?.nth ?? 0]
     this.moved()
@@ -159,6 +163,7 @@ export class Address {
     if (url !== this.full()) {
       this.wentTo.set(this.full(), { url, nth })
       // the browser knows it too, but gives up when the page is not that long yet as it comes back (ui/came-back.ts)
+      this.keepNow()
       this.keep('down', Math.round(this.window.scrollY))
       this.window.history.pushState(null, '', url)
     }
@@ -171,6 +176,16 @@ export class Address {
   }
   keep(name: string, value: unknown): void {
     this.window.history.replaceState({ ...(this.window.history.state as object | null), [name]: value }, '')
+  }
+  /** The same for words while somebody types them: a browser takes only so many changes of its history in a while, and then the next page does not open either. */
+  keepSoon(name: string, value: unknown): void {
+    this.soon.set(name, value)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.keepNow, 300)
+  }
+  private readonly keepNow = (): void => {
+    for (const [name, value] of this.soon) this.keep(name, value)
+    this.soon.clear()
   }
 
   /**

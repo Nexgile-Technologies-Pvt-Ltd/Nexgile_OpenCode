@@ -21,6 +21,7 @@ import { LINK, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { BADGE, Segments } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { CARD, SECTION_TITLE } from '../layout'
 import { studioContentRulesPath } from '../paths'
 import { useStep } from '../release/parts'
@@ -248,7 +249,7 @@ function proofLine(t: TFunction, kind: string, what: string, count: number, exce
 
 function RuleRow({ rule }: { rule: StudioPeriodRule }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${rule.id}`)
   const own = useId()
   const { id, points, place, url, title, verdict, why, wanted, is_own: isOwn, question, answer, proof, areas, more_areas: more } = rule
   const wrong = areas.filter((area) => area.wrong + area.missing > 0 || area.proof.some(({ exceptions }) => (exceptions ?? 0) > 0))
@@ -297,7 +298,7 @@ const LINES = 50
 /** What people asked about their own data. Who they were is known in the area alone. */
 function Requests({ requests: { count, late, open, list, more, untold } }: { requests: StudioPeriodRequests }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('requests')
   const name = t('studio.contentRules.sets.period.requests')
   const words = (key: string, of: number) => t(`studio.contentRules.sets.period.request.${key}`, { count: of, number: formatNumber(of) })
   return (
@@ -333,7 +334,7 @@ function Requests({ requests: { count, late, open, list, more, untold } }: { req
 
 function Areas({ report: { areas } }: { report: StudioRulesPeriod }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('areas')
   // a hole in the days is what somebody looks for
   const inOrder = areas.toSorted((a, b) => Number(b.missing.length > 0) - Number(a.missing.length > 0))
   const name = t('studio.contentRules.sets.time.areas')

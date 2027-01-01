@@ -15,6 +15,7 @@ import { consolePath } from '../all-runtimes/words'
 import { LINK } from '../changes/parts'
 import { localDay } from '../findings/words'
 import { BADGE } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { studioContentRulesPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { LABEL, WordsField } from '../release/parts'
 import { useUnsentFields } from '../unsent'
@@ -221,7 +222,7 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
 
 function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${fact}`)
   const page = consolePageOf(fact)
   const head = 'px-2.5 py-2 text-start font-normal'
   return (

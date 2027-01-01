@@ -363,7 +363,8 @@ Conventions for web pages, on top of the desktop's above:
 - **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
   with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
   were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
-  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`. A `<details>` is open again without more.
+  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`, for what somebody looks for in a list and ticks there too. A `<details>` is
+  open again without more.
 - **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document
   itself (`firstFiles()` of `@nexgile/ui/first-files`, a plugin of each Vite config) then load the page again once its address answers, with longer and
   longer waits, and say what is wrong from the third time on. A style sheet alone is asked for without that. The Runtime lets these lines in by their

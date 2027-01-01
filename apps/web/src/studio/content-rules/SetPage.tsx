@@ -17,6 +17,7 @@ import { fileNameOf } from '../../specs/file-name'
 import { consolePath } from '../all-runtimes/words'
 import { LINK, Problem } from '../changes/parts'
 import { Switch } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { CARD, SECTION_TITLE } from '../layout'
 import { useStep } from '../release/parts'
 import { useUnsentFields } from '../unsent'
@@ -189,7 +190,7 @@ function Stricter({ id, rules, adds }: { id: LawSetId; rules: Rules; adds: Param
 /** `of`: the id of the heading of its rule. */
 function Proof({ rule, of, areas }: { rule: LawRule; of: string; areas: readonly StudioRuleSetArea[] | null }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${rule.id}`)
   const shown = showsAll ? areas : areas?.slice(0, AREAS_SHOWN)
   const test = <p className="text-secondary wrap-anywhere">{t('studio.contentRules.sets.test', { name: rule.test.name })} <code className="font-mono break-all">{rule.test.file}</code></p>
   return (

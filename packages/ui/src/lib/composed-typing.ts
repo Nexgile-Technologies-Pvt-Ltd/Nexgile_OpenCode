@@ -7,7 +7,7 @@
  */
 
 /** What is needed of Playwright, which this package does not depend on. */
-interface Keyboard { send(method: string, params: object): Promise<unknown>; detach(): Promise<unknown> }
+interface Keyboard { send(method: string, params: object): Promise<unknown> }
 interface Filled {
   fill(text: string, options?: object): Promise<void>
   focus(options?: object): Promise<void>
@@ -26,28 +26,32 @@ export function composedTyping(value: string | undefined = process.env.NEXGILE_E
 }
 
 const isComposed = Symbol('composed')
+/** Nobody puts more than that together by hand, and Chromium itself stands still over 200,000 letters. */
+const MOST = 4_000
+
+/** One for each page, for as long as it is there: a computer without a network has one again for Chromium as soon as such a connection ends. */
+const keyboards = new WeakMap<Filling, Promise<Keyboard>>()
 
 async function compose(field: Filled, text: string): Promise<void> {
-  const keyboard = await field.page().context().newCDPSession(field.page())
-  try {
-    // the page hears of each key, and that it is not for the page
-    const key = () => keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', windowsVirtualKeyCode: 229 })
-    // a word never goes over the end of a line: that one is made between two words
-    for (const [at, line] of text.split('\n').entries()) {
-      if (at > 0) await keyboard.send('Input.insertText', { text: '\n' })
-      if (line === '') continue
-      const letters = [...line]
-      for (const end of new Set([1, Math.ceil(letters.length / 2), letters.length])) {
-        const word = letters.slice(0, end).join('')
-        await key()
-        await keyboard.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length })
-      }
-      // the Enter that chooses it
-      await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
-      await keyboard.send('Input.insertText', { text: line })
+  const page = field.page()
+  const known = keyboards.get(page) ?? page.context().newCDPSession(page)
+  keyboards.set(page, known)
+  const keyboard = await known
+  // the page hears of each key, and that it is not for the page
+  const key = () => keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', windowsVirtualKeyCode: 229 })
+  // a word never goes over the end of a line: that one is made between two words
+  for (const [at, line] of text.split('\n').entries()) {
+    if (at > 0) await keyboard.send('Input.insertText', { text: '\n' })
+    if (line === '') continue
+    const letters = [...line]
+    for (const end of new Set([1, Math.ceil(letters.length / 2), letters.length])) {
+      const word = letters.slice(0, end).join('')
+      await key()
+      await keyboard.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length })
     }
-  } finally {
-    await keyboard.detach().catch(() => {})
+    // the Enter that chooses it
+    await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
+    await keyboard.send('Input.insertText', { text: line })
   }
 }
 
@@ -58,7 +62,7 @@ function teach(page: Filling): void {
   locators[isComposed] = true
   const { fill } = locators
   locators.fill = async function (text, options) {
-    const isWritten = text !== '' && (await this.evaluate((element) =>
+    const isWritten = text !== '' && text.length <= MOST && (await this.evaluate((element) =>
       // a field of another page in this one is written in as ever
       window === window.top && (element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && ['text', 'search', 'url', 'tel'].includes(element.type))),
     undefined, options))
