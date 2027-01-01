@@ -24,8 +24,8 @@ export function longer(text: string): string {
 
 export async function withLongerTexts(page: Page): Promise<void> {
   const texts = JSON.stringify(Object.fromEntries(Object.keys(wordsIn('de')).filter((key) => english[key] !== undefined).map((key) => [key, longer(english[key]!)])))
-  // the first part of the language brings them all
-  await page.route(/nexgile-locale-lang:de\//, (route) => route.fulfill({ contentType: 'text/javascript', body: `export default ${/de\/shell/.test(route.request().url()) ? texts : '{}'}` }))
+  // the first part of the language brings them all. A development build asks for it under another address than a built app
+  await page.route(/nexgile-locale-lang:de\/|\/locale-lang-de-/, (route) => route.fulfill({ contentType: 'text/javascript', body: `export default ${/de[/-]shell/.test(route.request().url()) ? texts : '{}'}` }))
 }
 
 /** Waits until nothing on the page says any more that it loads. */

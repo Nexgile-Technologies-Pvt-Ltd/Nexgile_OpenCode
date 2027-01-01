@@ -60,7 +60,7 @@ function listensTo(page: Page): { all: Array<{ url: string; text: string }>; isQ
     await answer.text().then((text) => all.push({ url: `${answer.status()} ${pathname}${search}`, text }), () => undefined)
     ends(answer.request())
   })
-  return { all, isQuiet: async () => { await expect.poll(() => open.size === 0 && Date.now() - last > 700, { timeout: 30_000, message: 'the page goes on asking' }).toBe(true) } }
+  return { all, isQuiet: async () => { await expect.poll(() => (open.size > 0 || Date.now() - last <= 700 ? ['asked just now', ...[...open].map((one) => `${one.method()} ${one.url()}`)] : []), { timeout: 30_000, message: 'the page goes on asking' }).toEqual([]) } }
 }
 type Heard = ReturnType<typeof listensTo>
 /** The page stands there with all that it asked for. */
@@ -198,15 +198,17 @@ test('somebody leaves the company while the map is open: nothing of it comes any
     await platformClient(page.request).call('orgs.members.remove', { params: { orgId: org.id, userId: String(userId) } })
     await heard.isQuiet()
     heard.all.length = 0
-    await mia.locator('[data-map-row="object/account"]').click()
-    await heard.isQuiet()
+    // the page mostly hears of it by itself and is closed already; who is faster presses on, and gets the same
     const main = mia.locator('main')
+    await mia.locator('[data-map-row="object/account"]').click({ timeout: 2_000 }).catch(() => undefined)
+    await heard.isQuiet()
     await expect(main).toContainText(org.name)
     await shot(mia, 'walk-mia-left')
     const ofMap = ['Complaint', 'Account', 'Customer', 'Support', 'sales.complaints', 'object/complaint']
     expect(found(ofMap, await main.innerText())).toEqual([])
     expect(came(heard, ofMap)).toEqual([])
-    expect(heard.all.filter(({ url }) => url.includes('/company-map')).map(({ url }) => url.slice(0, 3))).toContain('404')
+    expect(heard.all.filter(({ url }) => url.includes('/company-map') && !url.startsWith('404'))).toEqual([])
+    expect(await platformClient(mia.request).call('companyMap.list', { params: { orgId: org.id }, query: {} }).then(() => 'read', (error: { status?: number }) => error.status)).toBe(404)
     // what the browser keeps for the next time holds no word of the map either
     expect(found(ofMap, await keptInBrowser(mia))).toEqual([])
     for (const path of ['map/entries', 'map/graph', 'map/sources/support']) expect(found(ofMap, await opens(mia, org, heard, path)), path).toEqual([])
