@@ -38,7 +38,7 @@ With a [company map](company-map.md) the agent looks there first and asks with i
 - **When there is an approved number and the agent did not take it**, it gets no card at first and hears which number it is. If it stays with its own, the card names the approved number, says that
   this answer does not use it, and gives the reason of the agent.
 - **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
-
+- **Something is not right?** **This is wrong** stands on the card, with the right number or in your own words, and you hear [what became of it](company-map-wrong-answers.md).
 - **Beside the chat, under "How it was worked out"**, stands the same with more room: a small picture of the number and its things, and below it each entry with its formula, its sentence and who
   approved it. Press on a box of the picture, and its entry opens. When the chat asked a source after that without the map, the panel says so.
 
