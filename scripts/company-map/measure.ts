@@ -16,7 +16,7 @@
  * It needs `TEST_DATABASE_URL`, a PostgreSQL of this machine. Everything is made up, and nothing of a customer can come into it.
  */
 import { parseArgs } from 'node:util'
-import { answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Question } from '../../infra/dev/company/questions.ts'
+import { alsoRight, answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Question } from '../../infra/dev/company/questions.ts'
 import { SOURCES, withClient } from '../../infra/dev/company/install.ts'
 import type { Row } from '../../infra/dev/company/answers.ts'
 import { FIXED_NUMBER } from '../../infra/dev/company/numbers.ts'
@@ -81,7 +81,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
     const whole = ASKERS[0]
     const asking = people === 'all' ? ASKERS : [whole]
     const right = new Map(asking.map((mail) => [mail, [answersOf(world.company, questions, mail), answersOf(world.company, questions, mail, 'number')] as const]))
-    const rowsOf = (mail: (typeof ASKERS)[number], question: Question): Row[][] => right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 2 : 1)
+    const rowsOf = (mail: (typeof ASKERS)[number], question: Question): Row[][] => right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 2 : 1).concat(alsoRight(world.company, question, mail))
     const expected = (mail: (typeof ASKERS)[number], question: Question): Expected | null => {
       const answer = right.get(mail)![0].get(question.id)!
       // what somebody who sees a part cannot know is no question to them

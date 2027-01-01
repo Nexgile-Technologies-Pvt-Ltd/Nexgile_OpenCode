@@ -82,6 +82,8 @@ export interface MeasuredWorld {
   valueOf(number: string, days: { from: string; to: string } | null): Promise<string | null>
   /** The numbers that are in the map now. */
   numbers(): Promise<string[]>
+  /** Somebody does something in the company map, and `app.call` sends it: who asks the questions, who looks after the map, and who approves. */
+  inMap<T>(who: 'asker' | 'keeper' | 'approver', method: string, path: string, body?: unknown): Promise<T>
   close(): Promise<void>
 }
 export interface DraftOrder {
@@ -141,9 +143,11 @@ export function mapEntries(): Array<{ kind: string; content: Record<string, unkn
   })))
 }
 
-/** `at`: what the clock says. Usually it is the evening on which the data of Lumina Lamps ends, for whoever asks what is open "at the moment".
+/** In Berlin it is one minute before midnight, the evening on which the data of Lumina Lamps ends. The last parcels have left, and "this month" ends now. */
+const LAST_MINUTE = Date.parse('2026-12-31T22:59:00Z')
+/** `at`: what the clock says, for whoever asks what is open "at the moment". `entries`: another map than the right one.
  * `everyRow`: each system gives everybody who may ask it all of its rows. Only then a program with a token gets a number: it is no person, so it has no rows of its own. */
-export async function openMeasuredWorld({ way, model, seed, size = 'small', everyRow = false, at = Date.parse('2026-12-31T19:00:00Z'), say = () => undefined }: { way: Way; model: RealModel | null; seed?: number; size?: 'small' | 'full'; everyRow?: boolean; at?: number; say?: (line: string) => void }): Promise<MeasuredWorld> {
+export async function openMeasuredWorld({ way, model, seed, size = 'small', everyRow = false, entries = mapEntries(), at = LAST_MINUTE, say = () => undefined }: { way: Way; model: RealModel | null; seed?: number; size?: 'small' | 'full'; everyRow?: boolean; entries?: ReturnType<typeof mapEntries>; at?: number; say?: (line: string) => void }): Promise<MeasuredWorld> {
   const adminUrl = process.env.TEST_DATABASE_URL
   if (!adminUrl) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL of this machine whose login may make databases, such as postgres://postgres@127.0.0.1:5433/postgres (docs/cloud/database.md)')
   const company = makeCompany({ size, ...(seed !== undefined && { seed }) })
@@ -204,7 +208,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
     }
     if (way === 'map') {
       await takeInWhatIsNew(sourcesEnv(app.deps))
-      for (const { kind, content } of mapEntries()) await addEntry(kind, content)
+      for (const { kind, content } of entries) await addEntry(kind, content)
     }
     const name = model?.id ?? 'deepseek-flash'
     const made = await app.call(x.P.admin, 'POST', `/api/v1/orgs/${x.A}/ai-connections`, {
@@ -213,6 +217,11 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
     if (made.status !== 201) throw new Error(`The connection to the model was not made: ${made.status}`)
     return {
       company, scripted, readerUrls, close, truthUrl: whole.url, addEntry, inside: { x, app, people },
+      async inMap(who, method, path, body) {
+        const answer = await app.call({ asker: people.get(ASKERS[0])!, keeper: x.P.admin, approver: x.P.owner }[who], method, `/api/v1/orgs/${x.A}/company-map${path}`, body)
+        if (answer.status >= 300) throw new Error(`${method} ${path} answered ${answer.status} ${answer.text.slice(0, 600)}`)
+        return answer.body as never
+      },
       inSource: (system, statement, values) => askSource(ownerUrls[system], statement, values),
       async otherTool(mail) {
         const registered = await app.fetch(`${BASE}/api/v1/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'A coding agent', redirect_uris: ['http://localhost:7777/callback'], token_endpoint_auth_method: 'none' }) })

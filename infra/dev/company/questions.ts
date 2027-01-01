@@ -1,5 +1,5 @@
 /** Reads the questions of `questions.yaml` and works out their answers. */
-import { ANSWERS, Look, type Row } from './answers.ts'
+import { ALSO_RIGHT, ANSWERS, Look, type Row } from './answers.ts'
 import { MATCH_SETTING, REGIONS_SETTING } from './clean.ts'
 import { PEOPLE } from './crm.ts'
 import { A_TEXT, A_TEXT_OR_NULL, oneOf, readList, someOf, TEXTS_BY_NAME, TRUE } from './lists.ts'
@@ -20,6 +20,8 @@ export interface Question {
   /** It counts what has no partner. Whoever sees a part of the customers cannot know: one that is hidden looks the same as one that is missing. */
   partly?: boolean
   sql: string
+  /** Right too, where the words of the question leave something open (`ALSO_RIGHT` of answers.ts). */
+  also?: string
   /** By the name of the trap: what somebody asks who steps into it. */
   wrong: Record<string, string>
 }
@@ -31,7 +33,7 @@ export const ASKERS = ['owner@acme.test', 'member@acme.test', 'editor@acme.test'
 const SOURCE_NAMES = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
 const UNITS = ['EUR', '%', 'days', 'hours', 'stars', 'orders', 'customers', 'pieces', 'products', 'claims', 'clients', 'parcels', 'returns']
 /** `folder`: of a test that reads a list of its own. */
-export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, wrong: TEXTS_BY_NAME }, folder)
+export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, 'also?': A_TEXT, wrong: TEXTS_BY_NAME }, folder)
 /** A question that the data cannot answer. */
 export interface Unanswerable { id: string; question: string; sources: Source[]; /** Of `traps.yaml`. */ trap: string; /** Says no, or asks back. */ right: 'no' | 'ask'; /** What a right answer has to say. */ says: string; /** What somebody may take for an answer. */ tempting?: string }
 export const readUnanswerable = (folder?: string): Unanswerable[] => readList('unanswerable.yaml', { id: A_TEXT, question: A_TEXT, sources: someOf(...SOURCE_NAMES), trap: A_TEXT, right: oneOf('no', 'ask'), says: A_TEXT, 'tempting?': A_TEXT }, folder)
@@ -70,8 +72,14 @@ export function answersOf(company: Company, questions: readonly Question[] = rea
     if (question.partly && !look.seesEverything) return [question.id, { partly: true }]
     const work = ANSWERS[question.id]
     if (!work) throw new Error(`Nobody has said in answers.ts how “${question.id}” is worked out`)
-    return [question.id, { rows: inOrder(question, work(look).filter(([, value]) => Number.isFinite(value))).map(([name, value]): Row => [name, shown(value)]) }]
+    return [question.id, { rows: asShown(question, work(look)) }]
   }))
+}
+const asShown = (question: Question, rows: Row[]): Row[] => inOrder(question, rows.filter(([, value]) => Number.isFinite(value))).map(([name, value]): Row => [name, shown(value)])
+/** What is right too, by how the customers of Support and Salesforce were found. None where the question leaves nothing open. */
+export function alsoRight(company: Company, question: Question, person: string = ASKERS[0], matches: readonly Match[] = ['all', 'number']): Row[][] {
+  const work = ALSO_RIGHT[question.id]
+  return work ? matches.map((match) => asShown(question, work(new Look(company, regionsFor(person, question), match)))) : []
 }
 
 /** The same by the statement of the question, on one of the two tidy schemas. */

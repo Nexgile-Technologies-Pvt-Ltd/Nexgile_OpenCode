@@ -151,15 +151,15 @@
 - id: open-opportunities-of-late-payers
   query: select sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and exists (select 1 from invoice i join "order" o on o.order_no = i.order_no where o.customer_no = c.customer_no and i.cancelled is null and i.paid_on is null and i.due_on < '2026-12-31')
 - id: shipping-cost-by-branch-fourth-quarter
-  query: select c.branch, sum(s.cost) from parcel s left join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-Q4') group by c.branch
+  query: select c.branch, sum(s.cost) from parcel s left join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-Q4') group by c.branch
   label: branch
 - id: parcels-december-by-region
-  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-12') group by c.region
+  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-12') group by c.region
   label: region
 - id: days-on-the-way-key-accounts
   query: select avg(days_between(s.sent_at, s.arrived_at)) from parcel s join customer c on c.account_no = s.customer_key where c.key_account and s.arrived_at is not null and during(s.sent_at, '2026-Q4')
 - id: lost-parcels-by-region
-  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and s.arrived_at is null and s.sent_at < '2026-12-01' group by c.region
+  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where s.arrived_at is null and s.sent_at < '2026-12-01' group by c.region
   label: region
 - id: customers-served-from-two-sites
   query: select c.name from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-07 to 2026-12') group by c.name having count(distinct s.site) > 1
@@ -197,7 +197,7 @@
 - id: turnover-of-customers-with-open-opportunity
   query: select turnover from customer c where during('2026') and exists (select 1 from opportunity x where x.account_id = c.account_id and x.stage not in ('Closed Won', 'Closed Lost'))
 - id: parcels-with-claim-by-carrier
-  query: select s.carrier, 100 * parcels filter (where exists (select 1 from claim_letter q join "order" o on o.order_no = q.order_ref where o.order_no = s.order_no)) / parcels as share from parcel s left join customer c on c.account_no = s.customer_key where not c.is_test and during('2026-Q3') group by s.carrier
+  query: select s.carrier, 100 * parcels filter (where exists (select 1 from claim_letter q join "order" o on o.order_no = q.order_ref where o.order_no = s.order_no)) / parcels as share from parcel s where during('2026-Q3') group by s.carrier
   label: carrier
 - id: margin-with-customers-who-claimed
   query: select margin from customer c where during('2026-Q4') and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026'))
