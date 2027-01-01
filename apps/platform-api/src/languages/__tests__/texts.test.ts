@@ -25,8 +25,11 @@ const TEXTS = Object.entries(ENGLISH as Record<string, string>).flatMap(([key, t
   const german = (GERMAN as Record<string, string>)[key]
   return [{ looks: new RegExp(`^${words.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`), length: words.join('').length, isTranslated: german !== undefined && german !== text }]
 })
-/** Of the texts that a line may be, the one with the most words of its own: "{{name}} … in {{orgName}}" fits many lines that are another text. */
-const isTranslated = (line: string): boolean => TEXTS.filter(({ looks }) => looks.test(line)).sort((a, b) => b.length - a.length)[0]?.isTranslated ?? false
+/**
+ * Of the texts that a line may be, the one with the most words of its own: "{{name}} … in {{orgName}}" fits many lines that are another text. Behind
+ * the words of a button stands its address, which is no part of its text.
+ */
+const isTranslated = (line: string): boolean => TEXTS.filter(({ looks }) => looks.test(line.replace(/: https?:\/\/\S+$/, ''))).sort((a, b) => b.length - a.length)[0]?.isTranslated ?? false
 
 describe('an email in another language', () => {
   it('is in German from the subject to the last line, for every kind of notification', () => {
