@@ -42,6 +42,7 @@ import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
 import { NAMES_IN_PLACE, namesInPlace } from './names-in-place'
 import { installPressAfterDrag } from './press-after-drag'
+import { installSecondHalf } from './second-half'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
@@ -91,6 +92,7 @@ const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
+const cleanupSecondHalf = installSecondHalf()
 const cleanupPressFocus = installPressFocus()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
@@ -115,6 +117,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
 if (import.meta.hot) import.meta.hot.dispose(cleanupNumberWheel)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSecondHalf)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
