@@ -6,6 +6,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { firstSteps, type StepFacts } from '../first-steps'
 import { FourSteps, type FirstStepsProps } from '../FirstSteps'
 import { readStepFacts } from '../use-step-facts'
+import { WALKS } from '../walks'
 import { madeUpMap, OLIVIA, ORG } from './server'
 
 setupI18n()
@@ -71,6 +72,22 @@ describe('the page', () => {
     expect(named(3)).toContain('3 are connected: Source 1, Source 2, and Source 3.')
     expect(named(9)).toContain('9 are connected: Source 1, Source 2, Source 3, and others.')
     expect(draw({ sources: [{ name: 'CRM' }, { name: 'ERP' }] }).step('sources')).toContain('data-step-state="done"')
+  })
+})
+
+describe('the walk through everything', () => {
+  const draw = () => renderToStaticMarkup(<I18nextProvider i18n={i18n}><FourSteps org={{ slug: 'acme', role: 'viewer' }} sources={null} /></I18nextProvider>).split('data-walks=""')[1]!
+  const wordsOf = (html: string) => html.replace(/<[^>]+>/g, '|').split('|').filter((one) => one.trim() !== '')
+
+  test('stands below the steps, and says of each walk who made it and how it ended', () => {
+    const rows = draw().split('data-walk="').slice(1).map((row) => row.slice(0, row.indexOf('</tr>')))
+    expect(rows.map((row) => row.slice(0, row.indexOf('"')))).toEqual(WALKS.map(({ id }) => id))
+    expect(wordsOf(rows[0]!.slice(rows[0]!.indexOf('>') + 1))).toEqual(['From nothing to the first answer', 'Olivia, owner', 'A right number over CRM and ERP, in under 60 minutes', 'done'])
+    for (const row of rows) expect(wordsOf(row.slice(row.indexOf('>') + 1))).toHaveLength(4)
+  })
+  test('counts them, and holds no raw key', () => {
+    expect(wordsOf(draw())).toContain('6 of 6 done')
+    expect(wordsOf(draw()).join(' ')).not.toMatch(/companyMap\.|\{\{/)
   })
 })
 

@@ -111,7 +111,10 @@ for walk in first-answer change breaks rights; do
   (cd apps/web && NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bunx playwright test --config e2e/playwright.config.ts --project=chromium --trace off company-map-walk-$walk)
 done
 bun test ./scripts/company-map/__tests__/places.integration.ts   # the same question in every place; needs TEST_DATABASE_URL
+bun scripts/company-map/own-house.ts                              # a customer's own house; needs Docker, and no database
 ```
+
+The last one runs its tests in a container without any network, with PostgreSQL in the same container. So whatever asks for something outside fails there.
 
 Each walk leaves a page with its steps, their times and a picture of each in `NEXGILE_E2E_PICTURES`. Whoever uses an entry hears of a change when the map has rested for two minutes. The third walk
 moves the clock of its made-up organisation for that, so it takes about three minutes.

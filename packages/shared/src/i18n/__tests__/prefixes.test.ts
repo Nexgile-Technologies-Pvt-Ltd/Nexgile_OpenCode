@@ -261,6 +261,7 @@ describe("prefix registry", () => {
       "companyMap.versions.made.*": "apps/web/src/company-map/versions/words.ts",
       "companyMap.versions.means.*": "apps/web/src/company-map/versions/ChangedEntry.tsx",
       "companyMap.versions.total.*": "apps/web/src/company-map/versions/VersionsPage.tsx",
+      "companyMap.walks.*": "apps/web/src/company-map/WalksCard.tsx",
       "companyMap.why.*": "apps/web/src/company-map/EntryCard.tsx",
       "companyMap.write.about.*": "apps/web/src/company-map/write/NewEntry.tsx",
       "companyMap.write.call.*": "apps/web/src/company-map/write/EntryForm.tsx",

@@ -20,6 +20,7 @@ import { EXAMPLE, EXAMPLE_NAME, mapPath } from './paths'
 import { useSources, type KnownSource } from './sources'
 import { MAP_TABS } from './tabs'
 import { useStepFacts } from './use-step-facts'
+import { WalksCard } from './WalksCard'
 
 /** More names are a list, and there is a page for that. */
 const NAMES_SHOWN = 3
@@ -97,6 +98,7 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
         </div>
         <ShellLink href={mapPath(org.slug, EXAMPLE)} className={SECONDARY_BUTTON_CLASS}>{t('companyMap.example.try.do')}</ShellLink>
       </div>
+      <WalksCard />
     </section>
   )
 }
