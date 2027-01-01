@@ -1,5 +1,6 @@
 /** From a thing in the facts of a base to its records in the systems (USE-7): what the CRM and the ERP have of it now, for whoever looks. Nobody is asked before somebody presses. */
 import { rowsOf } from '@nexgile/agent-spec/values'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import { One, OutsideBox, Values } from '../../inbox/pages/Values.tsx'
@@ -31,7 +32,7 @@ function useAsked<T>(ask: (signal: AbortSignal) => Promise<T>, said: (answer: T)
     last.current?.abort()
     const now = (last.current = new AbortController())
     setAsked({ is: 'asks' })
-    const end: Asked<T> = await ask(now.signal).then((answer) => ({ is: 'here', answer, at: new Date().toISOString() }) as const, (error: unknown) => ({ is: 'not', why: failureOf(error) }) as const)
+    const end: Asked<T> = await ask(now.signal).then((answer) => ({ is: 'here', answer, at: new Date(serverNow()).toISOString() }) as const, (error: unknown) => ({ is: 'not', why: failureOf(error) }) as const)
     if (now.signal.aborted) return
     setAsked(end)
     if (end.is === 'here') voice.say(said(end.answer))
@@ -92,7 +93,7 @@ export function InSystems({ area, base, thing }: OfThing) {
 function WhileAsked({ asked }: { asked: Asked<unknown> }) {
   const { t } = useTexts()
   if (asked.is === 'here') return null
-  if (asked.is === 'asks') return <p role="status">{t('bases.facts.systems.asks')}</p>
+  if (asked.is === 'asks') return <p>{t('bases.facts.systems.asks')}</p>
   const { why } = asked
   return <div role="alert">{why instanceof Lost ? <Notice kind="bad">{t('bases.facts.systems.unsure')}</Notice> : why.code === 'not_found' ? <Notice>{t('bases.facts.systems.gone')}</Notice> : <Refused failure={{ error: why, isHeard: true }} />}</div>
 }
