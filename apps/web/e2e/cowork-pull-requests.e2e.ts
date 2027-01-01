@@ -265,6 +265,51 @@ test.describe('with the account of the person at GitHub', () => {
       await expect(row(page, 'src/invoice.ts', 1)).toContainText('vat = 0.19')
     }
   })
+
+  test('what the automatic review found stands beside its lines, and in What to look at', async ({ page, org, fakeGithub }) => {
+    const [shop] = await connectShops(org, fakeGithub)
+    await fillShop(fakeGithub, shop!)
+    const number = await openChange(fakeGithub, shop!)
+    await setFlag('cloud.auto_review', '--allow-org', org.slug)
+    try {
+      const { head } = await readPage(page.request, org, shop!.id, number)
+      const at = new Date().toISOString()
+      const finding = {
+        side: 'new', code: 'const v = await voucherOf(id)', category: 'correctness', reason: 'A voucher that ran out is taken.', failure: 'Somebody pays too little.', suggestion: null, status: 'open', statusAt: at, solvedSha: null, url: null, fix: null,
+      } as const
+      const answer: PullRequestReviewAnswer = {
+        repositoryId: shop!.id, isOn: true,
+        review: {
+          id: randomUUID(), prNumber: number, headSha: head, status: 'completed', step: 'write', reason: null, summary: 'Rounds once.', counts: null, notRead: [], model: null, costUsd: 0.01, maxCostUsd: 1, hostError: null, createdAt: at, finishedAt: at,
+        },
+        findings: [
+          { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 86, severity: 'must', certainty: 'sure', title: 'The voucher is not checked again' },
+          { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 5, severity: 'note', certainty: 'likely', title: 'A line that this page does not show' },
+        ],
+      }
+      await page.route('**/api/v1/orgs/*/review/pull-request?**', (route) => route.fulfill({ json: answer }))
+      await page.setViewportSize(WIDE)
+      await openPage(page, org, shop!, number)
+      const card = file(page, 'src/checkout.ts')
+      const under = card.locator('tr[data-new="86"] + tr')
+      await expect(under).toContainText('The voucher is not checked again')
+      await expect(card.locator('table')).not.toContainText('A line that this page does not show')
+      await expect(card).toContainText('A line that this page does not show')
+      await page.locator('[data-look-at]').getByRole('link', { name: 'checkout.ts:86' }).click()
+      await expect(row(page, 'src/checkout.ts', 86)).toHaveAttribute('data-spot', '')
+      await inBothThemes(page, 'findings')
+      // who merges is told of the one that must be fixed, and may merge all the same (#2296)
+      await letPeopleWriteAsThemselves(org, page.request)
+      await linkMyGithub(page, org, 'acme-owner')
+      await openPage(page, org, shop!, number)
+      await page.locator('[data-merge]').click()
+      await expect(page.locator('[data-merge-against] li')).toHaveText([en('web.pullRequests.merge.against.mustBeFixed_one')])
+      await expect(page.locator('[data-merge-now]')).toBeEnabled()
+      await inBothThemes(page, 'findings-merge')
+    } finally {
+      await setFlag('cloud.auto_review', '--remove-allow-org', org.slug)
+    }
+  })
 })
 
 test('the whole way with the keyboard alone, and on a phone', async ({ page, org, fakeGithub }) => {
@@ -418,51 +463,6 @@ test('without a model the page has everything else and says so in one line; one 
     await expect(explanation(page)).toHaveCount(0)
   } finally {
     await setFlag('cloud.ai', '--remove-deny-org', org.slug)
-  }
-})
-
-test('what the automatic review found stands beside its lines, and in What to look at', async ({ page, org, fakeGithub }) => {
-  const [shop] = await connectShops(org, fakeGithub)
-  await fillShop(fakeGithub, shop!)
-  const number = await openChange(fakeGithub, shop!)
-  await setFlag('cloud.auto_review', '--allow-org', org.slug)
-  try {
-    const { head } = await readPage(page.request, org, shop!.id, number)
-    const at = new Date().toISOString()
-    const finding = {
-      side: 'new', code: 'const v = await voucherOf(id)', category: 'correctness', reason: 'A voucher that ran out is taken.', failure: 'Somebody pays too little.', suggestion: null, status: 'open', statusAt: at, solvedSha: null, url: null, fix: null,
-    } as const
-    const answer: PullRequestReviewAnswer = {
-      repositoryId: shop!.id, isOn: true,
-      review: {
-        id: randomUUID(), prNumber: number, headSha: head, status: 'completed', step: 'write', reason: null, summary: 'Rounds once.', counts: null, notRead: [], model: null, costUsd: 0.01, maxCostUsd: 1, hostError: null, createdAt: at, finishedAt: at,
-      },
-      findings: [
-        { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 86, severity: 'must', certainty: 'sure', title: 'The voucher is not checked again' },
-        { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 5, severity: 'note', certainty: 'likely', title: 'A line that this page does not show' },
-      ],
-    }
-    await page.route('**/api/v1/orgs/*/review/pull-request?**', (route) => route.fulfill({ json: answer }))
-    await page.setViewportSize(WIDE)
-    await openPage(page, org, shop!, number)
-    const card = file(page, 'src/checkout.ts')
-    const under = card.locator('tr[data-new="86"] + tr')
-    await expect(under).toContainText('The voucher is not checked again')
-    await expect(card.locator('table')).not.toContainText('A line that this page does not show')
-    await expect(card).toContainText('A line that this page does not show')
-    await page.locator('[data-look-at]').getByRole('link', { name: 'checkout.ts:86' }).click()
-    await expect(row(page, 'src/checkout.ts', 86)).toHaveAttribute('data-spot', '')
-    await inBothThemes(page, 'findings')
-    // who merges is told of the one that must be fixed, and may merge all the same (#2296)
-    await letPeopleWriteAsThemselves(org, page.request)
-    await linkMyGithub(page, org, 'acme-owner')
-    await openPage(page, org, shop!, number)
-    await page.locator('[data-merge]').click()
-    await expect(page.locator('[data-merge-against] li')).toHaveText([en('web.pullRequests.merge.against.mustBeFixed_one')])
-    await expect(page.locator('[data-merge-now]')).toBeEnabled()
-    await inBothThemes(page, 'findings-merge')
-  } finally {
-    await setFlag('cloud.auto_review', '--remove-allow-org', org.slug)
   }
 })
 

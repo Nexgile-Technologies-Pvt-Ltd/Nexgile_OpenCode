@@ -25,7 +25,7 @@ test('an Owner finds from each page what it does, what it costs and who may do w
   await signInAs(page, org.owner.email, '/unsubscribe')
   for (const { part, path, heading } of PARTS) {
     await page.goto(`/o/${org.slug}${path}`)
-    const link = page.locator(`[data-pull-request-guide="${part}"]`).getByText(en('web.pullRequests.guide'), { exact: true })
+    const link = page.locator(`[data-pull-request-guide="${part}"]`).getByText(en('web.pullRequestGuide.link'), { exact: true })
     await link.scrollIntoViewIfNeeded()
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/guide-${part}.png` })
     const opened = page.context().waitForEvent('page')
