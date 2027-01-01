@@ -53,7 +53,7 @@ export function BuildersView({ client, orgId, orgSlug, seesAll, mayTurn, asked, 
       below={(columns, hasNumbers) => report && (
         <>
           {hasNumbers && <Notes report={report} columns={columns} seesAll={seesAll} />}
-          {mayTurn && <ShowsPeople client={client} orgId={orgId} read={report} disabled={reading.isOther} onTurned={reading.onRetry} />}
+          {mayTurn && <ShowsPeople client={client} orgId={orgId} report={report} disabled={reading.isOther} onTurned={reading.onRetry} />}
         </>
       )}
     />
@@ -96,45 +96,39 @@ function Notes({ report, columns, seesAll }: { report: StudioBuildersReport; col
 }
 
 /** For Owners and Admins: whether they see what single people do. It is one choice for the whole organisation, and each change of it stands in the audit log. */
-function ShowsPeople({ client, orgId, read, disabled, onTurned }: { client: BuildersClient; orgId: string; read: StudioBuildersReport; disabled: boolean; onTurned(): void }) {
+function ShowsPeople({ client, orgId, report, disabled, onTurned }: { client: BuildersClient; orgId: string; report: StudioBuildersReport; disabled: boolean; onTurned(): void }) {
   const { t } = useTranslation()
-  const isShown = read.people === 'all'
-  const now = useRef(read)
-  useEffect(() => { now.current = read }, [read])
-  /** What the page had read when no answer came. What it reads after that is how it is, and an older one may be of before the last press but one. */
-  const [lost, setLost] = useState<StudioBuildersReport | null>(null)
+  const isShown = report.people === 'all'
   // a switch that stands where it stood before is wrong when only the answer got lost, so the report is read again
-  const { busy, error, run, isDone } = useStep(useCallback(() => {
-    setLost(now.current)
-    onTurned()
-  }, [onTurned]))
-  /** Until the report says it too. */
-  const [turned, setTurned] = useState<boolean | null>(null)
-  const [asked, setAsked] = useState<boolean | null>(null)
-  const isOn = turned ?? isShown
+  const { busy, error, run, isDone } = useStep(onTurned)
+  const newest = useRef(report)
+  useEffect(() => { newest.current = report }, [report])
+  /** What the service answered, until the page has read the next report: that one knows it too, and what somebody else did after it. */
+  const [turned, setTurned] = useState<{ to: boolean; at: StudioBuildersReport } | null>(null)
+  /** `at`: the report that the page had at the press. It can be one from before the last press, so only another one says whether this press was done. */
+  const [asked, setAsked] = useState<{ to: boolean; at: StudioBuildersReport } | null>(null)
+  const isOn = turned?.at === report ? turned.to : isShown
   const turn = () => {
-    setAsked(!isOn)
-    setLost(null)
+    setAsked({ to: !isOn, at: report })
     void run('people', async () => {
       const { shown } = await client.call('studio.builders.setPeople', { params: { orgId }, body: { shown: !isOn } })
-      setTurned(shown)
+      setTurned({ to: shown, at: newest.current })
       onTurned()
     })
   }
-  const isReadSince = error !== null && !isRefused(error) && lost !== null && read !== lost
+  const isThere = error !== null && !isRefused(error) && asked !== null && isShown === asked.to && report !== asked.at
   useEffect(() => {
-    if (!isReadSince) return
-    setLost(null)
-    setTurned(isShown === asked ? isShown : null)
-    if (isShown === asked) isDone()
-  }, [isReadSince, isShown, asked, isDone])
+    if (!isThere) return
+    setTurned({ to: isShown, at: report })
+    isDone()
+  }, [isThere, isShown, report, isDone])
   return (
     <div className="flex min-w-0 max-w-4xl flex-col gap-1 text-label">
       <SwitchRow
         name={t('studio.builders.people.switch')} about={t('studio.builders.people.switch.more')} isOn={isOn} disabled={disabled || busy !== null} problem={null} mark="shows-people" onTurn={turn} more={null} isOpen={false}
         onOpen={() => {}}
       >{null}</SwitchRow>
-      <SaidHere>{turned !== null && <p className="text-label-sm text-secondary" data-people-said="">{t(turned ? 'studio.builders.people.isOn' : 'studio.builders.people.isOff')}</p>}</SaidHere>
+      <SaidHere>{turned?.to === isOn && <p className="text-label-sm text-secondary" data-people-said="">{t(isOn ? 'studio.builders.people.isOn' : 'studio.builders.people.isOff')}</p>}</SaidHere>
       <Refused error={error} />
     </div>
   )

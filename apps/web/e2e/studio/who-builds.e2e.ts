@@ -21,7 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { Hands } from './support/hands.ts'
-import { loseAnswers } from './support/lost-answers.ts'
+import { loseAnswers, slowAnswer } from './support/lost-answers.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -151,8 +151,11 @@ test('the whole way with the keyboard, and from one report to the other', async 
   await expect(turn).toHaveAttribute('aria-checked', 'false')
   await expect(page.locator('[data-people-said]')).toHaveText(en('studio.builders.people.isOff'))
   await expect(turn).toBeEnabled()
+  // the report after this press takes its time, so the page still has the one from before it when the next press comes
+  const report = await slowAnswer(page, /\/studio\/builders$/, { method: 'GET' })
   await page.keyboard.press('Space')
   await expect(turn).toHaveAttribute('aria-checked', 'true')
+  await report.reached
   // the answer gets lost, also those of the two times that the browser asks by itself: the page reads that it is done
   consoleGuard.allow(/ERR_FAILED/)
   const line = await loseAnswers(page, /\/builders\/people$/)
@@ -163,6 +166,11 @@ test('the whole way with the keyboard, and from one report to the other', async 
   await expect(page.getByText(en('cloud.common.offline'))).toHaveCount(0)
   expect(line.lost()).toBe(3)
   await line.arrive()
+  // somebody else turns it on again: the page says what is true, once it has read it
+  await platformClient(page.request).call('studio.builders.setPeople', { params: { orgId: org.id }, body: { shown: true } })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(turn).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('[data-people-said]')).toHaveCount(0)
   const [saved] = await Promise.all([page.waitForEvent('download'), hands.press(page.locator('[data-use-file="csv"]'))])
   expect(saved.suggestedFilename()).toMatch(/\.csv$/)
 })
