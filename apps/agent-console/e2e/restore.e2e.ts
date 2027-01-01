@@ -301,7 +301,7 @@ test('a copy to try something says over every page of both Consoles which of the
   const phone = await open('de-DE', 'Timo', { 'desk-three': ['employee'] })
   await phone.setViewportSize({ width: 320, height: 640 })
   await phone.goto(`${bench.address}/work/desk-three/cases`)
-  await expect(phone.getByRole('region', { name: 'Das ist eine Kopie zum Ausprobieren' })).toContainText('E-Mails bekommt nur, wer sich seitdem hier angemeldet hat.')
+  await expect(phone.getByRole('region', { name: 'Das ist eine Kopie zum Ausprobieren' })).toContainText(`Diese Seiten sind eine Kopie von denen unter ${from} und seit dem 30. Dezember 2026 von ihnen getrennt.`)
   await fits(phone)
   await expectAccessible(phone)
 })
