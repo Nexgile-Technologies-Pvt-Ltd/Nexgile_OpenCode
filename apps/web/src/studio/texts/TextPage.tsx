@@ -82,7 +82,7 @@ function Change({ client, now, onWritten }: { client: StudioClient; now: StudioT
     }
   })
   return (
-    <TextForm value={fields} onChange={change} onSend={(sent) => send(sent, isBehind ? version : base)} busy={busy !== null} hasNote>
+    <TextForm value={fields} onChange={change} onSend={(sent) => send(sent, isBehind ? version : base)} busy={busy !== null} hasNote isStored={isSame(fields, newest) && fields.note === ''}>
       {isBehind && (
         <Notice tone="info">
           <p data-text-behind={version}>{t('studio.texts.behind', { version, name: now.text.writtenBy?.name ?? t('studio.changes.maker.nobody') })}</p>

@@ -151,6 +151,12 @@ html {
         min-height: 1.5rem;
       }
 
+      /* A box without words around it, such as the first thing of a row */
+      input:is([type="checkbox"], [type="radio"]):not(label *) {
+        min-width: 1.5rem;
+        min-height: 1.5rem;
+      }
+
       button[role="switch"]::after {
         position: absolute;
         inset: -0.25rem;
