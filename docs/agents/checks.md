@@ -3109,10 +3109,11 @@ An agent may send more commits to a pull request, and can open none. A push goes
 
 <!-- end -->
 
-## Approvals that a word decides
+## Approvals and branches that a word decides
 
-An approval can depend on what stands in the input of its action: `approval: { when: "${input.amount} > 500", … }`. A number, a day and a
-choice (`enum`) have one way of writing. A free text of an agent has many, and only one of them leads to a person.
+An approval can depend on what stands in the input of its action: `approval: { when: "${input.amount} > 500", … }`. A branch can depend on
+what an agent has answered. A number, a day and a choice (`enum`) have one way of writing. A free text of an agent has many, and only one of
+them leads to a person. A word for nothing, such as `none`, is not reported: no list of values can hold it.
 
 <!-- codes: approvals -->
 
@@ -3131,6 +3132,22 @@ choice (`enum`) have one way of writing. A free text of an agent has many, and o
 
 - **The check says:** A person is asked about "move-delivery" only when "reason" has certain words in it, and the agent "dispatcher" writes it freely. The same in other letters or other words goes past the approval.
 - **Repair:** Name the possible values of "reason" with "enum" in "input". Or turn the condition around in line 30 of ontology/actions/move-delivery.yaml, so that each word that you do not know leads to a person: ${input.reason} != "…". Or write "when: always".
+
+### BRANCH_BY_A_WORD
+
+**A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.
+
+`agents/credit-expert.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ properties:
+-  reliable: { type: string, maxLength: 20 }
++  reliable: { type: string, enum: [good, unsure, bad] }
+   why: { type: string, maxLength: 1000 }
+```
+
+- **The check says:** This branch goes by what the agent "credit-expert" writes into "reliable", and it can write any text there. Only exactly "bad" counts: in other letters or other words, the case takes another way, and nobody is told.
+- **Repair:** Name the possible values of "reliable" with "enum" in "output" of agents/credit-expert.yaml: then the agent can write no other one.
 
 <!-- end -->
 

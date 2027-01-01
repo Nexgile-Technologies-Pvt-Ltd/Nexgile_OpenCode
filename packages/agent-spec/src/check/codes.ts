@@ -47,7 +47,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
   computers: { title: 'Steps on a computer', about: 'An agent can work on a computer of its own, with a browser that opens only the sites of the step ([A computer for an agent](computer.md)). What it sends, buys, deletes or accepts, a person has seen first.' },
   workbenches: { title: 'Agents with a workbench', about: 'An agent can have a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what the package and the area both name ([A workbench for an agent](workbench.md)).' },
-  approvals: { title: 'Approvals that a word decides', about: 'An approval can depend on what stands in the input of its action. A number or a choice says clearly whether a person is asked. A free text of a model does not.' },
+  approvals: { title: 'Approvals and branches that a word decides', about: 'An approval can depend on what stands in the input of its action, and a branch on what an agent has answered. A number or a choice says clearly what happens. A free text of a model does not.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   lists: { title: 'Lists in a short form', about: 'With `lists`, long lists stand in what a model reads with their names once ([Long lists in a short form](short-lists.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
@@ -929,6 +929,11 @@ export const CODES = codes({
     group: 'approvals', severity: 'warning',
     says: 'An action needs an approval only when a field is a certain word, and an agent writes this field freely.',
     why: 'The agent writes "Gift", "a gift" or the same with a sign that nobody sees, or a text from outside tells it to, and then nobody is asked.',
+  },
+  BRANCH_BY_A_WORD: {
+    group: 'approvals', severity: 'warning',
+    says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',
+    why: 'The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.',
   },
   ACTS_ON_CALCULATION: {
     group: 'calculations', severity: 'warning',

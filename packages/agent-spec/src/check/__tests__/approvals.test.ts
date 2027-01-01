@@ -1,4 +1,4 @@
-/** An approval that hangs on a word which an agent writes freely: where the check warns, and where it has to be quiet. */
+/** An approval or a branch that hangs on a word which an agent writes freely: where the check warns, and where it has to be quiet. */
 import { describe, expect, test } from 'bun:test'
 import type { Change } from '../examples/index.ts'
 import { swap } from '../examples/example.ts'
@@ -70,4 +70,34 @@ describe('a step hands on what an agent has written', () => {
   test('not when the word comes from the system that starts the workflow', () => expect(codes('complaints', asks("${input.customerId} == 'C-1'"))).toEqual([]))
   test('not when the agent can only choose', () =>
     expect(codes('complaints', asks("contains(${input.text}, 'refund')"), swap(CLERK, 'answer: { type: string, maxLength: 5000 }', 'answer: { type: string, enum: [refund, sorry] }'))).toEqual([]))
+})
+
+describe('a branch goes by what an agent has written', () => {
+  const [CHECK, EXPERT] = ['workflows/check-customer.yaml', 'agents/credit-expert.yaml']
+  const RELIABLE = "${steps.assess.output.reliable}"
+  const when = (condition: string) => swap(CHECK, `${RELIABLE} != 'good'\n`, `${condition}\n`)
+  const free = swap(EXPERT, 'enum: [good, unsure, bad] }', 'maxLength: 20 }')
+  const warning = `BRANCH_BY_A_WORD ${CHECK} steps[1].branches[0].when`
+
+  for (const condition of [`${RELIABLE} == 'bad'`, `${RELIABLE} != 'good'`, `lower(trim(${RELIABLE})) == 'bad'`, `one_of(${RELIABLE}, 'bad', 'unsure')`, `not ('good' == ${RELIABLE})`]) {
+    test(`warns: ${condition}`, () => expect(codes('credit-check', free, when(condition))).toEqual([warning]))
+    test(`is quiet when the agent can only choose: ${condition}`, () => expect(codes('credit-check', when(condition))).toEqual([]))
+  }
+  // a word for nothing stands in no list of values, and words inside a long text are looked for on purpose
+  for (const condition of [`${RELIABLE} == 'none'`, `${RELIABLE} == ''`, `contains(${RELIABLE}, 'bad')`, `len(${RELIABLE}) > 10`, `${RELIABLE} == \${input.customerId}`]) {
+    test(`is quiet: ${condition}`, () => expect(codes('credit-check', free, when(condition))).toEqual([]))
+  }
+
+  test('each item of a list that an agent has written', () => {
+    const mark = swap(COMPLAINT, "        title: Mark the invoice\n", `        title: Mark the invoice\n        when: "\${item} == 'INV-1'"\n`)
+    expect(codes('complaints', mark)).toEqual([`BRANCH_BY_A_WORD ${COMPLAINT} steps[1].steps[0].when`])
+    expect(found('complaints', mark)[0]!.message).toStartWith('This step goes by what the agent "reader" writes into "invoiceIds"')
+  })
+
+  test('one warning for a field, with each word', () => {
+    const [finding, ...others] = found('credit-check', free, when(`${RELIABLE} == 'bad' or ${RELIABLE} == 'unsure'`))
+    expect(others).toEqual([])
+    expect(finding!.message).toBe('This branch goes by what the agent "credit-expert" writes into "reliable", and it can write any text there. Only exactly "bad" and "unsure" count: in other letters or other words, the case takes another way, and nobody is told.')
+    expect(finding!.fix).toBe('Name the possible values of "reliable" with "enum" in "output" of agents/credit-expert.yaml: then the agent can write no other one.')
+  })
 })

@@ -1,11 +1,12 @@
 /**
- * An approval that hangs on a word which a model writes (docs/agents/checks.md): "ask when the kind is 'gift'". The model writes "Gift" or "a gift",
- * or a hidden order tells it to, and nobody is asked. Turned around, every other word leads to a person.
+ * An approval or a branch that hangs on a word which a model writes (docs/agents/checks.md): "ask when the kind is 'gift'". The model writes "Gift"
+ * or "a gift", or a hidden order tells it to, and nobody is asked. Turned around, every other word leads to a person.
  */
-import { type Expr, parseExpression, referencesOf } from '../expr/index.ts'
-import { type Action, type Agent, agentOfStep, type DataSchema, filePath, type Workflow } from '../schema/index.ts'
+import { type Expr, parseExpression, type Reference } from '../expr/index.ts'
+import type { Place, PlaceCheck } from '../places/index.ts'
+import { type Action, type Agent, agentOfStep, type DataSchema, filePath, type ProblemPath, type Workflow } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
-import type { Known } from './known.ts'
+import type { Known, PlacedStep } from './known.ts'
 
 /** What compares a text with others, and is true when it fits. */
 const FITS: ReadonlySet<string> = new Set(['contains', 'starts_with', 'ends_with', 'matches', 'one_of'])
@@ -42,10 +43,13 @@ function wordsOf(expr: Expr, asks: boolean): Expr[] {
 /** `"gift"`. An empty text is none: whoever writes nothing has no other word for it. */
 const isWord = (expr: Expr): boolean => expr.kind === 'literal' && expr.type === 'text' && expr.value.trim() !== ''
 
+/** The text in `lower(trim(…))`: in small letters it is as free as before. */
+const itself = (expr: Expr): Expr => (expr.kind === 'call' && (expr.name === 'lower' || expr.name === 'trim') && expr.args[0] ? itself(expr.args[0]) : expr)
+
 /** The fields of the input in such a side that can hold any text. Its length, or a number that it holds, is no word. */
 function freeTextsIn(side: Expr, { input }: Action): string[] {
-  if (side.kind === 'call' && !['lower', 'trim'].includes(side.name)) return []
-  return [...referencesOf(side)].flatMap((reference) => (reference.root === 'input' && isFreeText(fieldAt(input, reference.path)) ? [reference.path.join('.')] : []))
+  const text = itself(side)
+  return text.kind === 'reference' && text.reference.root === 'input' && isFreeText(fieldAt(input, text.reference.path)) ? [text.reference.path.join('.')] : []
 }
 
 /** An address is one too: "Anna@shop.test" is another text than "anna@shop.test". */
@@ -53,10 +57,94 @@ const isFreeText = (schema: DataSchema | undefined): boolean =>
   schema?.type === 'array' ? isFreeText(schema.items)
   : schema?.type === 'string' && schema.enum === undefined && (schema.format === undefined || schema.format === 'email') && !('from_person' in schema && schema.from_person !== undefined)
 
+/** A field of each item of a list is looked at as if there were one. */
 function fieldAt(schema: DataSchema, path: readonly string[]): DataSchema | undefined {
   let at: DataSchema | undefined = schema
-  for (const name of path) at = at?.type === 'object' && Object.hasOwn(at.properties, name) ? at.properties[name] : undefined
+  for (const name of path) {
+    const fields: DataSchema | undefined = at?.type === 'array' ? at.items : at
+    at = fields?.type === 'object' && Object.hasOwn(fields.properties, name) ? fields.properties[name] : undefined
+  }
   return at
+}
+
+/** What an agent is told to write when there is nothing: no choice stands behind it, so no list of values can hold it. */
+const NOTHING: ReadonlySet<string> = new Set(['none', 'nothing', 'unknown', 'empty', 'n/a', '-', 'null'])
+
+/** Steps and branches that are taken when an answer of an agent is a certain word. */
+export class BranchWords {
+  private readonly found = new Map<string, { file: string; path: ProblemPath; agent: string; field: string; words: Set<string> }>()
+  private readonly workflows: ReadonlyMap<string, Workflow>
+  private readonly known: Known
+
+  constructor(known: Known) {
+    this.known = known
+    this.workflows = new Map(Object.values(known.pkg.workflows).map((workflow) => [filePath('workflows', workflow.id), workflow]))
+  }
+
+  /** Takes a place that was checked (`checkExpressions`). */
+  see(place: Place & { file: string }, { checked }: PlaceCheck): void {
+    if (place.form !== 'expression' || place.path.at(-1) !== 'when' || checked?.form !== 'expression') return
+    const workflow = this.workflows.get(place.file)
+    if (!workflow) return
+    for (const [side, words] of comparedIn(checked.checked.expr)) {
+      const named = words.filter((word) => !NOTHING.has(word.trim().toLowerCase()))
+      const written = named.length === 0 ? undefined : this.writtenBy(workflow, place.path, side)
+      if (!written) continue
+      const key = JSON.stringify([place.file, written.agent, written.field])
+      const one = this.found.get(key) ?? { file: place.file, path: place.path, ...written, words: new Set() }
+      this.found.set(key, one)
+      for (const word of named) one.words.add(word)
+    }
+  }
+
+  report(add: Add): void {
+    for (const { file, path, agent, field, words } of this.found.values()) {
+      add({
+        code: 'BRANCH_BY_A_WORD', file, path,
+        message: `This ${path.at(-3) === 'branches' ? 'branch' : 'step'} goes by what the agent "${agent}" writes into "${field}", and it can write any text there. Only exactly ${listed([...words], 5)} ${words.size === 1 ? 'counts' : 'count'}: in other letters or other words, the case takes another way, and nobody is told.`,
+        fix: `Name the possible values of "${field}" with "enum" in "output" of ${filePath('agents', agent)}: then the agent can write no other one.`,
+      })
+    }
+  }
+
+  /** The agent and the field of its answer, when the answer can hold any text there. */
+  private writtenBy(workflow: Workflow, at: ProblemPath, side: Expr): { agent: string; field: string } | undefined {
+    const text = itself(side)
+    if (text.kind !== 'reference') return undefined
+    const { reference } = text
+    const steps = this.known.stepsOf(workflow)
+    if (reference.root === 'item') {
+      const each = steps.filter(({ step, path }) => step.kind === 'each' && path.length < at.length && path.every((part, index) => part === at[index])).at(-1)?.step
+      const items = each?.kind === 'each' && typeof each.items === 'string' ? parseExpression(each.items) : undefined
+      return items?.ok && items.expr.kind === 'reference' ? this.fieldOf(steps, items.expr.reference, reference.path) : undefined
+    }
+    return this.fieldOf(steps, reference, [])
+  }
+
+  private fieldOf(steps: readonly PlacedStep[], reference: Reference, more: readonly string[]): { agent: string; field: string } | undefined {
+    if (reference.root !== 'steps') return undefined
+    const step = steps.find(({ step: { id } }) => id === reference.step)?.step
+    const id = step ? agentOfStep(step) : null
+    const agent = id === null ? undefined : this.known.agent(id)
+    const path = [...reference.path, ...more]
+    return agent && isFreeText(fieldAt(agent.output, path)) ? { agent: agent.id, field: path.join('.') } : undefined
+  }
+}
+
+/** Each side that is held against fixed words, with these words. */
+function* comparedIn(expr: Expr): Generator<[side: Expr, words: string[]], void> {
+  const wordOf = (one: Expr): string[] => (isWord(one) && one.kind === 'literal' ? [String(one.value)] : [])
+  switch (expr.kind) {
+    case 'not': return yield* comparedIn(expr.of)
+    case 'logic':
+      yield* comparedIn(expr.left)
+      return yield* comparedIn(expr.right)
+    case 'compare':
+      if (expr.op !== '==' && expr.op !== '!=') return
+      yield [expr.left, wordOf(expr.right)]
+      return yield [expr.right, wordOf(expr.left)]
+    case 'call': if (expr.name === 'one_of') yield [expr.args[0]!, expr.args.slice(1).flatMap(wordOf)]
+  }
 }
 
 const sayAgent = ({ id }: Agent): string => `the agent "${id}"`
