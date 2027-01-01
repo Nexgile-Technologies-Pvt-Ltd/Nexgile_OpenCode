@@ -7,13 +7,13 @@ import type { MatchRow } from '../fields.ts'
 import type { Learned } from '../learn.ts'
 import type { Lessons, Said } from '../teach.ts'
 
-/** Rows that wait to be given to the closed process. They lie here as bytes, in which nobody looks, and one list of 200,000 takes about 30 MB. */
+/** Rows that wait to be given to a closed process. They lie here as bytes, in which nobody looks, and one list of 200,000 takes about 30 MB. */
 export class RowsForMatch {
   readonly pieces: Uint8Array[] = []
   count = 0
   bytes = 0
 
-  add(rows: readonly MatchRow[]): void {
+  add(rows: ReadonlyArray<ReadonlyArray<string | null>>): void {
     if (rows.length === 0) return
     const piece = new TextEncoder().encode(`${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
     this.pieces.push(piece)

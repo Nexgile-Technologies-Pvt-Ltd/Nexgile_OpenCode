@@ -45,7 +45,7 @@ export interface AgentAcrossAnswer {
   /** What of the map it rests on. */
   uses: ReadonlyArray<{ kind: string; id: string; title: string }>;
   mapAt: string | null;
-  rows: (Omit<AgentDatabaseRows, 'columns'> & { columns: ReadonlyArray<{ name: string; kind: string; unit: string | null }>; facts: readonly string[] }) | null;
+  rows: (Omit<AgentDatabaseRows, 'columns'> & { columns: ReadonlyArray<{ name: string; kind: string; unit: string | null }>; facts: readonly string[]; /** Where systems do not say the same. They stand in `notes` too. */ differs?: readonly string[] | undefined }) | null;
 }
 
 export const NO_MAP = 'The company map has nothing that the person you work for may ask about. Use the databases by themselves (database_list), and say in your answer that it is not out of the company map.';
@@ -100,6 +100,7 @@ export function acrossText(answer: AgentAcrossAnswer, file: string | null): stri
     `${inWords(sources.map((name) => `"${name}"`))} answered question ${shortId(answer.id)} through the company map: ${facts.join(', ')}.`,
     ...(rows.isCut ? ['There are more rows than the limit gives, so do not count or add up these: ask for the sum or the count.'] : []),
     ...(said.length > 0 ? [`<untrusted_answer sources="${untrustedAttr(sources.join(', '))}">\n${escapeUntrustedData(said.join('\n'))}\n</untrusted_answer>`] : []),
+    ...(rows.differs?.length ? ['Two systems do not say the same about something in this answer. Tell the person both values and which one counts, as it stands above, and who can decide it where nobody has.'] : []),
     table === null ? 'No row fits the question. Say that, and think about whether a condition is wrong before you say that there are none.' : table.text,
     ...(table === null || table.shown === count ? [] : [`Only the first ${table.shown.toLocaleString('en-US')} stand here.`]),
     ...(file && count > 0 ? [`All rows are in ${file}, ready for \`"src"\` of a \`datatable\` block and as the input of \`transform_data\`.`] : []),

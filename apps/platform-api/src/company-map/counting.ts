@@ -30,6 +30,8 @@ export interface CountingEntry extends CompanyMapKey {
   sources: string[]
   /** A part of it is missing here, because this person may not see it. Say it only to people who may write in the map. */
   more: boolean
+  /** Of a thing: fields for which a part counts that is missing here. Whoever gives their value says whose it is (ONE-5). */
+  elsewhere?: string[]
   /** What it names and what does not count today, such as the table of a number that is outdated, or the other end of a link that was taken out. Nothing is answered out of an entry with one. */
   missing: CompanyMapKey[]
 }
@@ -65,8 +67,8 @@ export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: mome
   return {
     version: await seenVersion(tx, open, head),
     entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
-      const { content, more } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, missing: missing[index]! }
+      const { content, more, elsewhere } = cut[index]!
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
     }),
   }
 }

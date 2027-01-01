@@ -79,6 +79,8 @@ describe('the card', () => {
     const text = html(made())
     expect([text, html({ ...made(), ownRows: true })].map((one) => one.includes('dataAnswer.ownRows'))).toEqual([false, true])
     for (const part of ['data-answer-number="2914"', '2,914 customers', 'data-answer-check="same"', '28 December to 3 January, dataAnswer.asOf · dataAnswer.change.less', 'Two shops were closed.', 'SELECT 1', 'SELECT 2', 'sales.orders', '$0.008', 'dataAnswer.note', 'dataAnswer.asFile']) expect(text).toContain(part)
+    const says = html({ ...made(), differs: ['Name: CRM says "<b>Lind</b>", and ERP says "Lind & Co". CRM counts.'] })
+    expect([says.includes('data-answer-systems'), says.includes('CRM says &quot;&lt;b&gt;Lind&lt;/b&gt;&quot;'), text.includes('data-answer-systems')]).toEqual([true, true, false])
     // what was typed is shown as it was typed
     expect(text).toContain('How many &lt;b&gt;customers&lt;/b&gt;')
     expect(text).not.toContain('<b>')

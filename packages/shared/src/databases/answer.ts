@@ -57,7 +57,7 @@ export interface AnswerSource {
   bytes: number | null;
   usd: number | null;
   /** `unit`: what the company map says that is counted there. */
-  rows: { columns: ReadonlyArray<{ name: string; kind: string; unit?: string | null }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[] };
+  rows: { columns: ReadonlyArray<{ name: string; kind: string; unit?: string | null }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[]; /** ONE-5: where systems do not say the same about what stands here, in sentences. */ differs?: readonly string[] | undefined };
   /** ACR-3: it was asked with the names of the company map, and each source gave its part. `connection` has the names of all of them, and `statement` the question. */
   across?: { id: string } | undefined;
   /** There is a company map, and this statement is not out of it. */
@@ -108,6 +108,8 @@ export interface AnswerCard {
   look: AnswerLook | null;
   /** There can be rows that whoever asked may not see, and nothing here counts them. */
   ownRows?: true;
+  /** ONE-5: systems that do not say the same about it: both values, and which one counts. */
+  differs?: string[];
   /** ACR-3: the question over several sources with this id, whose plan can be opened. */
   across?: { id: string };
   /** The agent wrote the statement itself although there is a company map. */
@@ -302,7 +304,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { l
       check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
       // by its name from now on: a page that finds NULL there says so
       look: { ...look, unit, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
-      ...hasOwnRows(asked, checked), ...wayOf(asked),
+      ...hasOwnRows(asked, checked), ...(asked.rows.differs?.length ? { differs: asked.rows.differs.slice(0, ANSWER_LIMITS.notes) } : {}), ...wayOf(asked),
     },
     words: `${check?.words ?? 'it was counted in one way only'}${value === null ? '. It has rows and no number of its own: when the person asked for one number, such as that of a whole year, ask for that one and make the card of it' : ''}`,
   };
@@ -334,6 +336,7 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull)) return null;
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
+  if (value.differs !== undefined && !(Array.isArray(value.differs) && value.differs.every(isText))) return null;
   if (value.outsideMap !== undefined && value.outsideMap !== true) return null;
   if (value.across !== undefined && !(isObject(value.across) && isText(value.across.id))) return null;
   if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)) && (one.entry === undefined || isText(one.entry)))) return null;

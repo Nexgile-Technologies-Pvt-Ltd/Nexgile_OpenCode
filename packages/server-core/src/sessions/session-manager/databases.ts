@@ -247,7 +247,7 @@ const askedFile = (managed: ManagedSession, id: string): string => join(getSessi
 /** What was asked and came back, with all digits, for a card that is made of it later: also after the workspace slept. */
 async function keepAsked(managed: ManagedSession, { rows, ...asked }: Omit<KeptQuestion, 'isTooMuch'>): Promise<void> {
   const isTooMuch = rows.rows.length > CARD_ROWS || rows.rows.reduce((sum, row) => sum + row.reduce((all, value) => all + (value?.length ?? 0), 0), 0) > CARD_CHARS
-  const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [] } }
+  const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [], ...(rows.differs && { differs: rows.differs }) } }
   await keep(managed, askedFile(managed, asked.id), kept)
 }
 async function questionOf(managed: ManagedSession, id: string): Promise<KeptQuestion | string> {

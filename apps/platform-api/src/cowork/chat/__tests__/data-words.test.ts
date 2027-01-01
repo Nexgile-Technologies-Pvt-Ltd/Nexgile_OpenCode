@@ -27,6 +27,9 @@ describe('the answer', () => {
   test('says that it is less without the values when nobody can name them, and nothing when everybody sees all of it', () => {
     expect(answerShown(card({ ownRows: true }), [], shown()).text).toContain('Only what everybody in this channel may see.')
     expect(answerShown(card(), [], shown({ isLess: true })).text).toContain('Only what everybody in this channel may see.')
+    const says = answerShown(card({ differs: ['Name: CRM says "*Lind*", and ERP says "Lind & Co". CRM counts.', 'b', 'c', 'd'] }), [], shown()).text
+    expect(says).toContain('CRM says "\\*Lind\\*", and ERP says "Lind & Co"\\. CRM counts\\.\nb\nc')
+    expect(says).not.toContain('\nd')
     const all = answerShown(card(), [], shown())
     expect([all.text.includes('Only what'), labelsOf(all)]).toEqual([false, ['Open', 'This is wrong']])
     // alone it is what this person sees

@@ -32,6 +32,10 @@ export interface AskableThing {
   from: Readonly<Record<string, { part: string; field: string }>>
   /** Fields that several parts have, and nobody has decided which of them counts: with the names of these parts. `from` names the first one. */
   open: Readonly<Record<string, readonly string[]>>
+  /** Each field that several parts have, with its name in each of them. The one of which an answer has the value (`from`) is the first. */
+  shared: Readonly<Record<string, ReadonlyArray<{ part: string; field: string }>>>
+  /** Fields for which somebody has decided, and the part that counts is not there for whoever asks. They hear whose value they get, and neither that there is another one nor that nobody has decided. */
+  elsewhere: readonly string[]
 }
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, name: string): T | undefined => (all !== undefined && Object.hasOwn(all, name) ? all[name] : undefined)
@@ -58,8 +62,9 @@ const mayJoin = ({ fields }: AskableTable, names: readonly string[]): boolean =>
 
 /**
  * `tableOf`: the object as a table, or null when nobody may ask it today. `has`: whether the question can go to a connection. `linked`: the fields of an object by which links of the map find it.
+ * `elsewhere`: fields of which the part that counts was left out of `thing`, because this person may not ask its source.
  */
-export function thingTable(thing: MapThing, name: string, tableOf: (object: string) => AskableTable | null, has: (connection: string) => boolean, linked: (object: string) => readonly string[]): AskableTable | null {
+export function thingTable(thing: MapThing, name: string, tableOf: (object: string) => AskableTable | null, has: (connection: string) => boolean, linked: (object: string) => readonly string[], elsewhere: readonly string[] = []): AskableTable | null {
   const leads = leadingPart(thing)
   const parts = Object.entries(thing.in).flatMap(([part, one]): Array<AskablePart & { own: ThingPart }> => {
     // whose partners a match finds: the pairs are no matter of a package
@@ -84,6 +89,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   const fields: Record<string, ObjectField> = {}
   const from: Record<string, { part: string; field: string }> = {}
   const open: Record<string, string[]> = {}
+  const shared: Record<string, Array<{ part: string; field: string }>> = {}
   const take = (name: string, part: AskablePart, field: string): void => {
     fields[name] = part.table.fields[field]!
     from[name] = { part: part.name, field }
@@ -94,7 +100,8 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     const first = decided === undefined ? all[0] : all.find(({ part }) => part.name === decided)
     if (!first) continue
     take(name, first.part, first.field)
-    if (decided === undefined && all.length > 1) open[name] = all.map(({ part }) => part.name)
+    if (all.length > 1) shared[name] = [first, ...all.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
+    if (decided === undefined && all.length > 1 && !elsewhere.includes(name)) open[name] = all.map(({ part }) => part.name)
   }
   /** A field of this part and of no other one. Where the thing has another one of this name, the part stands in front of it: `crm_id`. */
   const nameIn = (part: AskablePart, field: string): string => {
@@ -113,13 +120,13 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     if (field.type !== 'string' || field.currency_field === undefined) continue
     // amounts are in the currency of their own row, and never in that of another system
     const currency = nameOf(from, from[name]!.part, field.currency_field)
-    if (currency === undefined) { delete fields[name]; delete from[name]; delete open[name] } else if (currency !== field.currency_field) fields[name] = { ...field, currency_field: currency }
+    if (currency === undefined) { delete fields[name]; delete from[name]; delete open[name]; delete shared[name] } else if (currency !== field.currency_field) fields[name] = { ...field, currency_field: currency }
   }
   const { table } = lead
   return {
     id: thing.id, name, title: thing.title, description: thing.description ?? null, also: table.also, place: table.place, key, fields, connection: table.connection, zone: table.zone,
     ...(table.seen !== undefined && { seen: table.seen }),
-    thing: { parts: parts.map(({ name, table, key }) => ({ name, table, key })), from, open },
+    thing: { parts: parts.map(({ name, table, key }) => ({ name, table, key })), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)) },
   }
 }
 
@@ -197,10 +204,15 @@ const keyOfThing = (table: AskableTable): CommonKey => {
 /** The objects of these tables and of the parts of things among them, by their ids. */
 export const objectsOf = (tables: readonly AskableTable[]): Map<string, AskableTable> => new Map(tables.flatMap((table) => (table.thing ? table.thing.parts.map((part) => part.table) : [table])).map((table) => [table.id, table]))
 
-/** A field that several parts have, and nobody has decided which of them counts. Null: it has one place, or somebody has said it. */
+/**
+ * Of whom an answer has the value of a field, where it has to be said: several parts have it and nobody has decided which of them counts, or the one that counts is not there for whoever asks.
+ * Null: it has one place, or somebody has said it.
+ */
 export function openNote({ thing, fields, title }: Pick<AskableTable, 'thing' | 'fields' | 'title'>, field: string): string | null {
+  const named = `"${fields[field]?.title ?? field}" of ${title}`
+  if (thing?.elsewhere.includes(field)) return `${named} is the one of "${thing.from[field]!.part}" here.`
   const open = own(thing?.open, field)
   if (!open) return null
-  return `"${fields[field]!.title ?? field}" of ${title} stands in ${listed(open.map((part) => `"${part}"`))}, and nobody has decided which of them counts. This answer has the value of "${thing!.from[field]!.part}". Say so.`
+  return `${named} stands in ${listed(open.map((part) => `"${part}"`))}, and nobody has decided which of them counts. This answer has the value of "${thing!.from[field]!.part}". Say so.`
 }
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)

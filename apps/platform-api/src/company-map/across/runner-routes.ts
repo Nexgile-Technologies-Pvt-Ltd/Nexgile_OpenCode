@@ -91,7 +91,7 @@ export function answerFor({ question, answer }: AskedAcross, { userId, manages }
     parts: parts.map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
     plan: answer?.plan ?? [],
     rows: answer && {
-      columns: answer.columns.map(({ title, kind, unit }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: answer.notes,
+      columns: answer.columns.map(({ title, kind, unit }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: [...answer.differs.map((one) => one.slice(0, 2_000)), ...answer.notes].slice(0, 100), ...(answer.differs.length > 0 && { differs: answer.differs.map((one) => one.slice(0, 2_000)).slice(0, 20) }),
     },
   }
 }

@@ -20,6 +20,8 @@ test('a thing is there for whoever may ask one of its sources, without the parts
   expect([sees(customer, 'crm'), sees(customer, 'erp'), sees(customer, 'shop'), sees(customer)]).toEqual([true, true, false, false])
   expect(cutThing(customer, open('crm'), objects)).toEqual({
     content: { id: 'customer', title: 'Customer', description: 'One of ours', in: { crm: { object: 'account', key: 'no' } }, leads: { name: 'crm' }, source: [{ kind: 'database', ref: 'crm' }] } as unknown as EntryContent, more: true,
+    // somebody has decided, and it is not the value that they get (ONE-5)
+    elsewhere: ['country'],
   })
   expect(cutThing(customer, open('crm', 'erp'), objects)).toEqual({ content: customer, more: false })
 })

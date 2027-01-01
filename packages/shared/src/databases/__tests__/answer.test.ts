@@ -52,6 +52,15 @@ describe('the card', () => {
     const told = card(make({}, own(asked), checked))
     expect([cardOf(JSON.parse(JSON.stringify(told))), cardOf({ ...told, ownRows: 'yes' })]).toEqual([told, null])
   })
+  test('says where two systems do not say the same about what it counts (ONE-5)', () => {
+    const says = ['Credit limit: ERP says "20 EUR", and CRM says "9999 EUR". ERP counts.']
+    const differing = (one: AnswerSource): AnswerSource => ({ ...one, rows: { ...one.rows, differs: says } })
+    const [asked, checked] = [source(['n'], [['20']]), second(['n'], [['20']])]
+    const told = card(make({}, differing(asked), checked))
+    expect([told.differs, card(make({}, asked, differing(checked))).differs]).toEqual([says, undefined])
+    expect([cardOf(JSON.parse(JSON.stringify(told))), cardOf({ ...told, differs: 'ERP' }), cardOf({ ...told, differs: [1] })]).toEqual([told, null, null])
+    expect(card(make({}, { ...asked, rows: { ...asked.rows, differs: Array.from({ length: 30 }, (_, at) => String(at)) } }, checked)).differs).toHaveLength(20)
+  })
   test('a change from zero has no percent, and one from NULL is none', () => {
     const only = { labelColumn: 'w', because: 'It is a try' }
     expect(card(make(only, source(['w', 'n'], [['1', '0'], ['2', '5']]))).change).toEqual({ percent: null, value: '0', label: '1' })

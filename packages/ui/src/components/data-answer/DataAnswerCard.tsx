@@ -68,6 +68,7 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
         </div>
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
+        {card.differs && card.differs.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
         {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}

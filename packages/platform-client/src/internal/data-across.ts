@@ -99,6 +99,8 @@ export const RunnerDataAcrossAnswer = z.object({
       /** Sums, differences and the largest lines, which a program worked out. */
       facts: z.array(z.string().max(4_000)).max(50),
       notes: z.array(z.string().max(2_000)).max(100),
+      /** ONE-5: where systems do not say the same about what stands in the rows. They are in `notes` too, for a runner that does not know this field. */
+      differs: z.array(z.string().max(2_000)).max(20).optional(),
     })
     .nullable(),
 })

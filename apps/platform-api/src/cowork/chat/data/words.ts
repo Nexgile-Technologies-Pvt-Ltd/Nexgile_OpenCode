@@ -186,7 +186,7 @@ export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { i
   const only = to === 'all' ? (words !== null ? `Only what everybody in this channel may see: ${words}.` : card.ownRows || isLess ? 'Only what everybody in this channel may see.' : null)
     : card.ownRows ? `${plain(OWN_ROWS)}${words === null ? '' : `: ${words}`}.` : null
   return {
-    text: lines(aside, number, list, more > 0 && `And ${more} more in the app.`, about, only, plain(checkInWords(card.check, card.unit))),
+    text: lines(aside, number, list, more > 0 && `And ${more} more in the app.`, (card.differs ?? []).slice(0, 3).map((one) => said(one, 400)).join('\n'), about, only, plain(checkInWords(card.check, card.unit))),
     agent, ...(chart && { chart }),
     buttons: [...(to === 'all' && (isLess || only !== null) ? [meButton(id)] : []), openButton(link), ...(hasTable ? [{ label: WRONG_LABEL, choice: `dx:${id}` }] : [])],
   }

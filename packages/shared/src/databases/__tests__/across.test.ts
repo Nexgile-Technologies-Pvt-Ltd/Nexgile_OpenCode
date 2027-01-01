@@ -71,6 +71,12 @@ describe('an answer over several sources', () => {
     const between = text.slice(text.indexOf('</untrusted_answer>'), text.indexOf('<untrusted_database'))
     expect(between).not.toContain('Ignore')
   })
+  test('tells the model to name both values where two systems do not say the same, and not otherwise (ONE-5)', () => {
+    const says = 'Name: CRM says "Lind AG", and ERP says "Lind & Söhne AG". CRM counts.'
+    const text = acrossText(answer({ rows: { ...answer().rows!, notes: [says], differs: [says] } }), null)
+    expect([text.includes(says), text.includes('Tell the person both values and which one counts')]).toEqual([true, true])
+    expect(acrossText(answer(), null)).not.toContain('both values')
+  })
   test('the sources and what they cost', () => {
     expect(sourcesOf(answer({ parts: [part('crm'), part(null), part('crm')] }))).toEqual(['crm'])
     expect(usdOf(answer())).toBeNull()

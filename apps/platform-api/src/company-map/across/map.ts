@@ -36,7 +36,7 @@ export const ASKED_KINDS = Object.keys(PARTS) as AskedKind[]
 const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema } as const
 
 /** An entry as a question needs it. */
-export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'missing'>
+export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'elsewhere' | 'missing'>
 
 /** What was read of a text, by its digest: the same text says the same, and an organisation asks it again and again. Null: it has a mistake. */
 const kept = new Map<string, object | null>()
@@ -105,7 +105,7 @@ function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 
   for (const entry of good) { const read = readOf(entry); if (read !== null) map[PARTS[entry.kind as AskedKind]][entry.id] = read }
   const all = map as unknown as Required<MapEntries>
   const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]
-  const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections })
+  const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections, elsewhere: Object.fromEntries(good.flatMap(({ id, elsewhere }) => (elsewhere ? [[id, elsewhere]] : []))) })
   return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, entries: new Map(good.map(({ kind, id, title, digest }) => [nameOf({ kind, id }), { kind, id, title, digest }])) }
 }
 /** A plan wants to know whose rows are meant. Here the connection says it for every question, and the map has no second rule. */

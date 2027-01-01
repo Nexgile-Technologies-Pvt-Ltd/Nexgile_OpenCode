@@ -7,9 +7,9 @@ import { type Asker, isOpenFor, like } from './store.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
 
-/** What of a card is kept: its numbers. The statements, what was said about the rows and the notes stand beside it, so that they are those of the page. */
-export type KeptCard = Omit<DataAnswerCard, 'statement' | 'look' | 'notes'>
-export const keptOf = ({ statement: _, look: __, notes: ___, ...card }: DataAnswerCard): KeptCard => ({ ...card, check: { ...card.check, statement: null } })
+/** What of a card is kept: its numbers, and no value that another system has. The statements, what was said about the rows and the notes stand beside it, so that they are those of the page. */
+export type KeptCard = Omit<DataAnswerCard, 'statement' | 'look' | 'notes' | 'differs'>
+export const keptOf = ({ statement: _, look: __, notes: ___, differs: ____, ...card }: DataAnswerCard): KeptCard => ({ ...card, check: { ...card.check, statement: null } })
 
 export interface PageRow {
   id: string
