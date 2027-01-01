@@ -3375,10 +3375,10 @@ Sunday, the first day of a year, and the two nights when the clock jumps.
 
 - Only the time of day moves: a wait takes as long as it did, and the time limits of PostgreSQL hold. (Under `faketime`
   PostgreSQL never ends a statement at its `statement_timeout`.)
-- What a test starts as a program of its own with a short environment has today's clock, unless the test passes
-  `CLOCK_ENV` on (`apps/platform-api/test/helpers/process.ts`; `spawnPlatform` does it, so a whole service that is
-  killed and started again has the same day). The made-up hosted Runtimes of Studio do not get it: their tests can fail
-  for that reason alone. The times of files are today's as well.
+- What a test starts as a program of its own has the other day as well, also when it gets an environment of its own.
+- The times of files are today's. A test that compares one of them with now is red on every other day, and Git can take a
+  changed file for an old one. So look at a red test on an ordinary day too (`+7`) before you blame the day.
+- Leave out the tests that start a browser: Chromium does not work with a moved clock.
 
 A test that names a day turns red by itself once that day is over, on a morning when nobody changed anything. So:
 

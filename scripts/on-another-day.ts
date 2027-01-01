@@ -14,8 +14,8 @@
  * anything. And the product does things by the calendar: months of 28 days, a day that is 23 hours long.
  *
  * It needs Linux and a C compiler (`cc`): the clock is a small library in front of both programs (on-another-day/clock.c).
- * What a test starts as a program of its own with a short environment has today's clock, unless the test passes it on
- * (CLOCK_ENV of apps/platform-api/test/helpers/process.ts). The times of files are today's, too.
+ * The programs that a test starts get it too (on-another-day/programs.ts). The times of files are today's: a test that
+ * compares one of them with now is red on every other day, so a red test tells something only when it is green with `+0`.
  */
 import { spawnSync } from 'node:child_process'
 import { chownSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -80,9 +80,12 @@ export function readArgs(args: readonly string[], now = Date.now(), here = Intl.
   return { ahead: Math.round((then - now) / 1000), zone, db: flags.includes('--db') || files.some((f) => f.endsWith('.integration.ts')), files }
 }
 
+/** What each Bun of the run loads first, so that the programs which a test starts with an environment of their own have the other day too. */
+const PROGRAMS = join(import.meta.dir, 'on-another-day', 'programs.ts')
+
 /** The environment that moves the clock of a program and of what it starts. */
-export function clockEnv(library: string, ahead: number, preload = process.env.LD_PRELOAD): Record<string, string> {
-  return { LD_PRELOAD: [preload, library].filter(Boolean).join(':'), CLOCK_AHEAD_SECONDS: String(ahead) }
+export function clockEnv(library: string, ahead: number, preload = process.env.LD_PRELOAD, options = process.env.BUN_OPTIONS): Record<string, string> {
+  return { LD_PRELOAD: [preload, library].filter(Boolean).join(':'), CLOCK_AHEAD_SECONDS: String(ahead), BUN_OPTIONS: [options, `--preload=${PROGRAMS}`].filter(Boolean).join(' ') }
 }
 
 /** Builds the library once for each version of its source. Its path, or why there is none. */
