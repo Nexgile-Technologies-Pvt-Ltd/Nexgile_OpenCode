@@ -334,6 +334,9 @@ function Reading() {
 
 interface RowProps { item: WorkItem; group: WorkGroup; now: number; isChosen: boolean; isManyOrganisations: boolean; host: AllWorkHost; onChoose(item: WorkItem): void }
 
+/** Pressed by a key. Such a press has no detail, but in Firefox Enter on a link has one like that of a mouse, and the event says beside it that it came from the keys. */
+const isByKey = ({ detail, nativeEvent }: MouseEvent): boolean => detail === 0 || (nativeEvent as { mozInputSource?: number }).mozInputSource === 6
+
 /** Press: shows it beside the list. Enter, or a double press: opens it. */
 const Row = memo(function Row({ item, group, now, isChosen, isManyOrganisations, host, onChoose }: RowProps) {
   const { t, i18n } = useTranslation()
@@ -345,8 +348,7 @@ const Row = memo(function Row({ item, group, now, isChosen, isManyOrganisations,
   const onClick = (event: MouseEvent) => {
     if (!isPlain(event)) return
     event.preventDefault()
-    // A key has no detail
-    if (event.detail === 0) open()
+    if (isByKey(event)) open()
     else onChoose(item)
   }
   const props = {

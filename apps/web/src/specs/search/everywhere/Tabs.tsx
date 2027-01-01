@@ -37,7 +37,8 @@ export function Tabs({ tabs, open, counts, missing, isCounting, id, onOpen }: Ta
     buttons.current.get(tabs[next]!)?.focus()
   }
   return (
-    <div role="tablist" aria-label={t('specs.search.tabs.label')} className="relative -mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto p-1 [scrollbar-width:none]" data-search-tabs="">
+    // without a place of its own in the row of Tab: Firefox would stop at the box, because it scrolls, and only then at its tab
+    <div role="tablist" tabIndex={-1} aria-label={t('specs.search.tabs.label')} className="relative -mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto p-1 outline-none [scrollbar-width:none]" data-search-tabs="">
       {tabs.map((tab) => {
         const count = tab !== 'all' && missing.includes(tab as SearchTab) ? undefined : counts?.get(tab)
         return (
