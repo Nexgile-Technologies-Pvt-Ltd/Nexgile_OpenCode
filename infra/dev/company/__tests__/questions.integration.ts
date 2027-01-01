@@ -11,11 +11,11 @@ import { checkMap, postgresRows } from '../../../../packages/agent-ontology/src/
 import type { MapEntry } from '../../../../packages/agent-ontology/src/entry/index.ts'
 import { postgresReader } from '../../../../packages/agent-ontology/src/from-sql/index.ts'
 import { askSeveral } from '../../../../packages/data-across/src/check/index.ts'
-import { ALSO_RIGHT, ANSWERS } from '../answers.ts'
+import { ALSO_RIGHT, ANSWERS, STANDS_IN } from '../answers.ts'
 import { PEOPLE as ALL_PEOPLE, PERSON_SETTING } from '../crm.ts'
 import { type Installed, installInPostgres, removeFromPostgres, SCHEMAS, SOURCES, SYSTEMS, TRUTH } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
-import { alsoRight, answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps } from '../questions.ts'
+import { alsoRight, answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps, standsIn } from '../questions.ts'
 import { entriesOf, knownAnswers, written } from '../right-map.ts'
 import { makeCompany } from '../truth.ts'
 
@@ -41,13 +41,14 @@ const query = (text: string) => client.query(text)
 test('each question has its two ways, and no way is there without a question', () => {
   expect(questions.map(({ id }) => id).sort()).toEqual(Object.keys(ANSWERS).sort())
   expect(questions.flatMap(({ id, also }) => (also ? [id] : [])).sort()).toEqual(Object.keys(ALSO_RIGHT).sort())
+  expect(questions.flatMap(({ id, instead }) => (instead ? [id] : [])).sort()).toEqual(Object.keys(STANDS_IN).sort())
 })
 
 /** Each person with a connection of their own, so that they are asked at the same time. */
 const PEOPLE = [...ASKERS, 'viewer@acme.test']
 test('each answer is the same in both ways, and the same out of the systems, for each person and with and without those who were found by name', async () => {
   const differ: string[] = []
-  let asked = 0
+  let [asked, stoodIn] = [0, 0]
   await Promise.all(PEOPLE.flatMap((person) => (['all', 'number'] as const).map(async (match) => {
     const own = new pg.Client({ connectionString: url })
     await own.connect()
@@ -55,6 +56,14 @@ test('each answer is the same in both ways, and the same out of the systems, for
       const right = answersOf(company, questions, person, match)
       for (const question of questions) {
         const answer = right.get(question.id)!
+        if ('refused' in answer && question.instead) {
+          for (const schema of [TRUTH, SOURCES]) {
+            const [mine] = standsIn(company, question, person, [match])
+            const other = await askSql((text) => own.query(text), question, { schema, statement: question.instead, person, match })
+            if (!isSame(other, mine!)) differ.push(`${question.id}, out of another source (${person}, ${match}, ${schema}): ${JSON.stringify(mine)} is not ${JSON.stringify(other)}`)
+            stoodIn++
+          }
+        }
         // the numbers of Support and of Salesforce are all that the second way changes
         if (!('rows' in answer) || (match === 'number' && !needsNumbers(question))) continue
         for (const schema of [TRUTH, SOURCES]) {
@@ -71,6 +80,7 @@ test('each answer is the same in both ways, and the same out of the systems, for
   })))
   expect(differ).toEqual([])
   expect(asked).toBeGreaterThan(800)
+  expect(stoodIn).toBe(8)
 }, 120_000)
 
 test('an account of whom the database decides sees the rows of the person it asks for, and without a person none at all', async () => {

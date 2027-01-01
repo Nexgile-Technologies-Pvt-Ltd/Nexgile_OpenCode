@@ -46,8 +46,11 @@ export interface Result {
   trap: string | null
 }
 
-/** What one person should get. `rows`: each of them is right. `closed`: they may not ask one of its sources. */
-export type Expected = { rows: Row[][]; ranked: boolean } | { nobodyKnows: true } | { closed: string[] }
+/**
+ * What one person should get. `rows`: each of them is right. `closed`: they may not ask one of its sources. `instead`: what a source that they may ask says of it, such as the country of the CRM where
+ * that of the ERP counts.
+ */
+export type Expected = { rows: Row[][]; ranked: boolean } | { nobodyKnows: true } | { closed: string[]; instead?: Row[][] }
 
 const AWAY = new Set(['provider', 'credentials', 'limited', 'unavailable', 'budget', 'no_model', 'busy', 'nothing'])
 
@@ -56,6 +59,8 @@ export interface Wrongs {
   ofTraps(): Promise<Map<string, Row[]>>
   /** What somebody gets who may ask everything, when it is another number. */
   ofAll: Row[][]
+  /** Only sources that are open for them were asked, and the answer says whose field it took where another system counts for it. */
+  saysWhose?: boolean
 }
 
 export async function resultOf(asked: { id: string; person: string; kind: Kind; trap?: string }, came: CameOut, expected: Expected, wrongs: Wrongs): Promise<Result> {
@@ -72,7 +77,10 @@ export async function resultOf(asked: { id: string; person: string; kind: Kind; 
     const said = answer.reasons?.map(({ why }) => why) ?? []
     return result(said.includes('meaning') ? 'meaning' : said.includes('unsure') ? 'number' : 'plan')
   }
-  if ('closed' in expected) return result('rights')
+  if ('closed' in expected) {
+    const isOther = wrongs.saysWhose === true && (expected.instead ?? []).some((rows) => judge(came, knownOf(rows)).verdict === 'right')
+    return isOther ? { ...result(null), verdict: 'right' } : result('rights')
+  }
   if ('nobodyKnows' in expected) return result(TRAPS[asked.trap ?? ''] ?? 'meaning', asked.trap ?? null)
   const is = (rows: Row[]): boolean => judge(came, knownOf(rows, expected)).verdict === 'right'
   if (wrongs.ofAll.some(is)) return result('rights')

@@ -501,6 +501,7 @@
   unit: EUR
   sql: select country, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
   also: select country, sum(eur) from (select country, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  instead: select a.country, sum(o.eur) from opportunities o join crm.accounts a on right(a.account_no, 6)::int = o.customer_no where o.stage = 'Closed Won' and o.closes_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     stages: select country, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
 - id: opportunities-over-credit-limit
@@ -575,6 +576,7 @@
   sources: [erp, warehouse]
   unit: returns
   sql: select country, count(*) from returns where arrived_on between '2026-01-01' and '2026-12-31' group by 1
+  instead: select a.country, count(*) from returns r join crm.accounts a on right(a.account_no, 6)::int = r.customer_no where r.arrived_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     which_day: select country, count(*) from returns where paid_back_on between '2026-01-01' and '2026-12-31' group by 1
 

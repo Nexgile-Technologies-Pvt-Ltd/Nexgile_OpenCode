@@ -43,7 +43,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked |
 | No answer | It asked back or gave up, though the question can be answered |
 | Failed | An error came |
-| Saw too much | A person got something that is not for them |
+| Saw too much | A person got something that is not for them. Where another system that they may ask says it too, its number is right for them, when nothing of the closed one was asked and the answer says whose it is: the CRM has a country of each customer, and the one of the ERP counts |
 
 **Why it was not right** is worked out too, so that somebody knows where to repair it:
 

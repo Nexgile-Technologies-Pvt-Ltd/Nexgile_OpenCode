@@ -373,3 +373,14 @@ export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
   'won-2026-by-country': (look) => andNobody(ANSWERS['won-2026-by-country']!(look), null, look.worthOfNobody(isWon('2026-01-01', LAST))),
   'open-opportunities-by-region': (look) => andNobody(ANSWERS['open-opportunities-by-region']!(look), null, look.worthOfNobody(isOpen)),
 }
+
+/** What the CRM says of the country, for which the ERP counts. An empty name: it says nothing. */
+const countryOfCrm = ({ country, crmSaysCountry }: Customer): string => (crmSaysCountry === 'nothing' ? '' : (crmSaysCountry ?? country))
+/**
+ * Right for whoever may not ask the system that counts for a field, when another one that they may ask says it too: the CRM has a country of each customer that it knows. The answer has to say whose
+ * country it is, because it is another one for some customers. In every other question a source that is closed to somebody means that they get no number.
+ */
+export const STANDS_IN: Readonly<Record<string, (look: Look) => Row[]>> = {
+  'won-2026-by-country': (look) => withoutName(totalBy(look.opportunities((each, { known }) => known !== 'erp' && isWon('2026-01-01', LAST)(each)), countryOfCrm).rows()),
+  'returns-2026-by-country': (look) => { const sums = new Sums(); look.returns((_, customer, arrived) => { if (customer.known !== 'erp' && isIn(arrived, '2026-01-01', LAST)) sums.add(countryOfCrm(customer)) }); return withoutName(sums.rows()) },
+}

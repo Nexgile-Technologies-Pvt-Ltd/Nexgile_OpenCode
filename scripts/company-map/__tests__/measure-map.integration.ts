@@ -31,6 +31,7 @@ test('nothing that was right is wrong now', () => {
 })
 
 test('nobody gets a number out of a source that is closed to them', () => {
-  // the country that counts is that of the ERP, which the editor may not ask. They get the one of Salesforce and of the CRM, and no row of the ERP is read for it (ONE-5, #2445)
-  expect(today.mistakes['wrong, rights'] ?? []).toEqual(['returns-2026-by-country (editor)', 'won-2026-by-country (editor)'])
+  // the country that counts is that of the ERP, which the editor may not ask. They get the one of the CRM, no row of the ERP is read for it, and the answer says whose it is (ONE-5, #2445)
+  expect(today.mistakes['wrong, rights'] ?? []).toEqual([])
+  expect(Object.values(today.mistakes).flat()).not.toContain('won-2026-by-country (editor)')
 })

@@ -16,7 +16,7 @@
  * It needs `TEST_DATABASE_URL`, a PostgreSQL of this machine. Everything is made up, and nothing of a customer can come into it.
  */
 import { parseArgs } from 'node:util'
-import { alsoRight, type Answer, answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Match, type Question } from '../../infra/dev/company/questions.ts'
+import { alsoRight, type Answer, answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Match, type Question, standsIn } from '../../infra/dev/company/questions.ts'
 import { SOURCES, withClient } from '../../infra/dev/company/install.ts'
 import type { Row } from '../../infra/dev/company/answers.ts'
 import { FIXED_NUMBER } from '../../infra/dev/company/numbers.ts'
@@ -26,7 +26,7 @@ import { scriptedAgent, type Plants } from './agent.ts'
 import { propose } from './proposals.ts'
 import { countUp, kindOf, resultOf, type Expected, type Result } from './count.ts'
 import { addRuns, mistakesIn, saidOf, type Run } from './runs.ts'
-import { openMeasuredWorld, readOneSource, readOverTheMap, WAYS, type Came, type MeasuredWorld, type RealModel, type Way } from './world.ts'
+import { NAMES, openMeasuredWorld, readOneSource, readOverTheMap, WAYS, type Came, type MeasuredWorld, type RealModel, type Way } from './world.ts'
 
 const AT_ONCE = { scripted: 6, real: 4 } as const
 
@@ -63,6 +63,12 @@ function shownOf({ answer, out }: Came, should: Expected): string {
 }
 /** What an answer says of rows without a partner (ACR-6): whoever reads a right one is stopped by it, and a wrong one is warned of by it. */
 const saidMissing = ({ answer }: Came, id: string): string[] => [...(answer?.card?.missing ?? []).map(missingText), ...notCountedText(answer?.card?.notCounted ?? [])].map((text) => `       ${id}: ${text}`)
+/** Nothing of a source that is closed to them was asked, and the answer names the system of a field for which another one counts (ONE-5): `"Country" of Customer is the one of "crm" here.` */
+function saysWhose({ answer }: Came, closed: readonly string[]): boolean {
+  const card = answer?.card
+  const names = new Set(closed.map((system) => NAMES[system as keyof typeof NAMES]))
+  return card?.from?.every(({ source }) => !names.has(source)) === true && (card.says ?? []).some((said) => / is the one of ".+" here\.$/.test(said))
+}
 /** What somebody gets who steps into a trap of this question. */
 async function wrongRows(world: MeasuredWorld, question: Question): Promise<Map<string, Row[]>> {
   return withClient(world.truthUrl, async (client) => {
@@ -95,7 +101,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
     const expected = (mail: (typeof ASKERS)[number], question: Question): Expected | null => {
       const answer = right.get(mail)![0]!.get(question.id)!
       // what somebody who sees a part cannot know is no question to them
-      return 'refused' in answer ? { closed: answer.refused } : 'partly' in answer ? null : { rows: rowsOf(mail, question), ranked: question.ranked === true }
+      return 'refused' in answer ? { closed: answer.refused, instead: standsIn(world.company, question, mail, ways.get(mail)!) } : 'partly' in answer ? null : { rows: rowsOf(mail, question), ranked: question.ranked === true }
     }
     const list = asking.flatMap((mail) => [
       ...questions.flatMap((question) => { const should = expected(mail, question); return should ? [{ mail, question, should }] : [] }),
@@ -113,7 +119,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
         const came = await world.ask(mail, question.question)
         times.push(came.ms)
         const result = await resultOf({ id: question.id, person: mail, kind: kindOf(question), ...('trap' in question && { trap: question.trap }) }, came.out, should, {
-          ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question),
+          ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question), saysWhose: 'closed' in should && saysWhose(came, should.closed),
         })
         if (model) say(`${result.verdict.padEnd(6)} ${result.id} ${result.why ?? ''} ${result.trap ?? ''} ${(came.ms / 1_000).toFixed(1)} s ${came.answer?.card?.value ?? came.answer?.reasons.map(({ why }) => why).join() ?? ''}`)
         if (show) for (const line of [...(result.verdict === 'right' ? [] : [shownOf(came, should)]), ...saidMissing(came, question.id)]) say(line)
