@@ -8,7 +8,8 @@
  * A list inside of a document is a table of its own, such as `orders.lines[]`: each of its items is a row, and has the fields of the document above it too.
  *
  * MongoDB looks into another collection once for each row, which takes five times as long as reading the row. So what can be done before that look is done there: the rows
- * are put in order, and then it looks only until the answer has its lines; or those with the same link are put together, and it looks once for all of them.
+ * are put in order, and then it looks only until the answer has its lines; or those with the same link are put together, and it looks once for all of them. Together they are
+ * one row with the numbers of all, or, where the answer needs each of them, a list that is taken apart again behind the look.
  */
 import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
@@ -98,6 +99,7 @@ export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<str
   const finds = joins.filter(({ find }) => find !== null)
   const areLast = finds.length > 0 && joins.slice(-finds.length).every(({ find }) => find !== null)
   const isOfSame = (expr: Expr): boolean => columnsIn(expr).every((path) => same.has(tableOf(path)))
+  const asksSame = (expr: Expr): boolean => columnsIn(expr).some((path) => same.has(tableOf(path)))
   const rest = wheres.filter((expr) => !isAbout(expr, first.as))
   const [restBefore, restAfter] = areLast ? [rest.filter(isOfSame), rest.filter((expr) => !isOfSame(expr))] : [[], rest]
   const only = (exprs: Expr[]): Stage[] => (exprs.length === 0 ? [] : [{ $match: { $expr: allOf(exprs.map((expr) => rows.condition(expr))) } }])
@@ -105,7 +107,8 @@ export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<str
   const lines = new Lines(question, rows, isPlain || !areLast ? null : {
     same,
     by: [...new Set(finds.flatMap(({ find }) => find!.by))],
-    asksMore: [...restAfter, ...finds.flatMap(({ table: { on } }) => (on!.only ? [on!.only] : []))].some((expr) => columnsIn(expr).some((path) => same.has(tableOf(path)))),
+    linksAsk: finds.some(({ table: { on } }) => on!.only && asksSame(on!.only)),
+    restAsks: restAfter.some(asksSame),
     isEach: restAfter.length === 0 && finds.every(({ table: { isOptional } }) => isOptional),
     // with a condition nobody knows how many rows are left
     isAll: !asking.among && seen(first).length === 0 && !wheres.some(isOfSame),
@@ -135,6 +138,7 @@ export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<str
     ...before,
     ...lines.before,
     ...(areLast ? finds.flatMap(joined) : []),
+    ...lines.behind,
     ...after,
     ...lines.stages,
   ]
@@ -235,8 +239,10 @@ interface Before {
   same: ReadonlySet<string>
   /** Their fields that the links to the other collections need: `$t0.person`. */
   by: string[]
-  /** A condition of a link, or one behind it, needs others of their fields too. */
-  asksMore: boolean
+  /** A condition of a link needs others of their fields too. */
+  linksAsk: boolean
+  /** And one behind all links. */
+  restAsks: boolean
   /** Each row stays, whatever the look finds. */
   isEach: boolean
   /** They are those of all documents. */
@@ -245,10 +251,19 @@ interface Before {
   isOne(path: string): boolean
 }
 
+/** The fields of the links, in the rows of their tables. */
+function linksOf({ by }: Before): { [table: string]: { [name: string]: Part } } {
+  const fields: { [table: string]: { [name: string]: Part } } = {}
+  for (const path of by) { const as = tableOf(path.slice(1)); (fields[as] ??= {})[path.slice(as.length + 2)] = path }
+  return fields
+}
+
 /** From the rows to the lines of the answer. */
 class Lines {
   /** What is done before the look into another collection. */
   readonly before: Stage[] = []
+  /** What has to be done right behind it for that. */
+  readonly behind: Stage[] = []
   /** That look does not get all rows, and the answer may need others. */
   readonly isCut: boolean = false
   readonly stages: Stage[]
@@ -312,7 +327,10 @@ class Lines {
       this.isCut = !before.isEach && before.isAll && question.limit < ENOUGH_ROWS
       this.before.push({ $set: Object.fromEntries(names.map((name) => [name, this.inner[name]!])) }, ...sorted, ...(before.isEach ? limited : this.isCut ? [{ $limit: ENOUGH_ROWS }] : []))
       for (const name of names) this.inner[name] = `$${name}`
-    } else if (before !== null && question.isGrouped && !before.asksMore && ![...before.by.map((path) => path.slice(1)), ...question.keys.flatMap((key) => (key.kind === 'field' ? [key.field] : []))].some((path) => before.isOne(path))) this.before.push(...this.putTogether(keys, before))
+    } else if (before !== null && (question.isGrouped || ordered.length > 0) && !before.linksAsk && !before.by.some((path) => before.isOne(path.slice(1)))) {
+      const areFew = question.isGrouped && !before.restAsks && !question.keys.some((key) => key.kind === 'field' && before.isOne(key.field))
+      this.before.push(...((areFew ? this.putTogether(keys, before) : null) ?? this.collected(before)))
+    }
 
     this.stages = [
       { $project: Object.keys(this.inner).length > 0 ? this.inner : { [this.own.add('line')]: { $literal: 1 } } },
@@ -344,18 +362,17 @@ class Lines {
   }
 
   /**
-   * The rows that the look into the other collections cannot tell apart, as one with the numbers of all of them. Nothing, when a part of the answer needs each of them, or
+   * The rows that the look into the other collections cannot tell apart, as one with the numbers of all of them. Null, when a part of the answer needs each of them, or
    * how many they are: a sum of what the look finds.
    */
-  private putTogether(keys: readonly string[], before: Before): Stage[] {
-    const { same, by } = before
+  private putTogether(keys: readonly string[], before: Before): Stage[] | null {
+    const { same } = before
     const isBehind = (name: string): boolean => !this.madeOf.get(name)!.some((path) => same.has(tableOf(path)))
     const early = this.functions.filter(({ of }) => of === '' || this.isBefore(of, before))
     const late = this.functions.filter((one) => !early.includes(one))
     const known = keys.filter((name) => this.isBefore(name, before))
-    if (early.some(({ kind }) => kind === 'count_different') || late.some(({ kind }) => kind === 'sum' || kind === 'count') || ![...keys.filter((name) => !known.includes(name)), ...late.map(({ of }) => of)].every(isBehind)) return []
-    const fields: { [table: string]: { [name: string]: Part } } = {}
-    for (const path of by) { const as = tableOf(path.slice(1)); (fields[as] ??= {})[path.slice(as.length + 2)] = path }
+    if (early.some(({ kind }) => kind === 'count_different') || late.some(({ kind }) => kind === 'sum' || kind === 'count') || ![...keys.filter((name) => !known.includes(name)), ...late.map(({ of }) => of)].every(isBehind)) return null
+    const fields = linksOf(before)
     const numbers: Stage = Object.fromEntries(early.map((one) => [one.name, this.takes(one, one.of === '' ? '' : this.inner[one.of]!)]))
     const stages: Stage[] = [
       { $group: { _id: { ...fields, ...Object.fromEntries(known.map((name) => [name, this.inner[name]!])) }, ...numbers } },
@@ -365,6 +382,16 @@ class Lines {
     for (const name of [...known, ...Object.keys(numbers)]) this.inner[name] = `$${name}`
     for (const one of early) this.early.add(one)
     return stages
+  }
+
+  /** The same rows as a list. */
+  private collected(before: Before): Stage[] {
+    const [fields, tables] = [linksOf(before), [...before.same]]
+    this.behind.push({ $unwind: '$rows' }, { $set: Object.fromEntries(tables.map((as) => [as, `$rows.${as}`])) })
+    return [
+      { $group: { _id: fields, rows: { $push: Object.fromEntries(tables.map((as) => [as, `$${as}`])) } } },
+      { $project: { _id: 0, ...Object.fromEntries(Object.keys(fields).map((as) => [as, `$_id.${as}`])), rows: '$rows' } },
+    ]
   }
 
   /** What a function takes of each row. `at`: where the value stands, or nothing for the row itself. */

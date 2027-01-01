@@ -531,7 +531,7 @@ is a text in 12, "shippedAt" is missing in 204." Without a model the names of th
 - **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
   one, because the database would read all of that collection again for each row.
 - **What can be done before the look into another collection is done there.** MongoDB looks there once for each row, which takes about five times as long as reading the row. So rows with the
-  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take about one second on a small machine. When that
+  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take one to two seconds on a small machine. When that
   needs more memory than MongoDB gives, or the answer could need rows that were left away, the question is asked once more without it, and **How this was asked** shows that one.
 
 | Limit | What holds |
