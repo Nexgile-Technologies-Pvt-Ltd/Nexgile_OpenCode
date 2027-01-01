@@ -8,8 +8,9 @@
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { settingsPath } from '../settings/registry'
-import { isId, matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingPath, studioFindingsPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { isId, matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingPath, studioFindingsPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioSkillPath, studioStoreEntryPath, studioTableLibraryPath, studioTrialPath, studioUnitsPath } from './paths'
 import { placeOf, queryOf } from './release/place'
+import { placeOf as testsPlace, queryOf as testsQuery } from './tests/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
 export function studioReleaseLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
@@ -70,7 +71,27 @@ export function studioProjectLink(item: Pick<InboxItem, 'payload'>, org: { slug:
   return route.page === 'project' ? studioProjectPath(org.slug, route.projectId) : studioPath(org.slug)
 }
 
+/** The skill, the decision table or the project in the app store that waits for a second person, or that one decided about (#2215). Skills that came in together are looked at together. */
+export function studioLibraryLink({ type, payload }: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  const [what, id] = [payloadString({ payload }, 'what'), payloadString({ payload }, 'id') ?? '']
+  if (!isId(id)) return studioPath(org.slug)
+  if (what === 'table') return studioTableLibraryPath(org.slug, id)
+  if (what === 'app') return studioStoreEntryPath(org.slug, id)
+  const more = (payload as Record<string, unknown> | null)?.more
+  return studioSkillPath(org.slug, id, {}, type === 'studio.library.waits' && typeof more === 'number' && more > 0 ? '/together' : '')
+}
+
+/** On the page of the project's tests: the set with the cases, or the judge. */
+export function studioProposalLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/tests`)
+  if (route.page !== 'project') return studioPath(org.slug)
+  const at = payloadString(item, 'at') ?? ''
+  return studioProjectPath(org.slug, route.projectId, route.view, testsQuery(testsPlace(new URLSearchParams(payloadString(item, 'what') === 'set' ? { set: at } : { page: 'judges', judge: at }).toString())))
+}
+
 registerNotificationLink('studio.release.', studioReleaseLink)
+registerNotificationLink('studio.library.', studioLibraryLink)
+registerNotificationLink('studio.proposal.', studioProposalLink)
 registerNotificationLink('studio.promotion.', studioPromotionLink)
 registerNotificationLink('studio.agents.nobody', (_, org) => studioAgentsPath(org.slug, { owner: 'nobody' }))
 registerNotificationLink('studio.rules.', (_, org) => studioContentRulesPath(org.slug))

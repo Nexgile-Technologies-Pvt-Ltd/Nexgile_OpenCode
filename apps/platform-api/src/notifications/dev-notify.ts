@@ -400,6 +400,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'studio.promotion.waits':
     case 'studio.promotion.decided':
       return { projectId: crypto.randomUUID(), promotionId: crypto.randomUUID(), name: 'Refunds', from: 'new-form', into: 'main', actorName: 'A development owner', ...(type === 'studio.promotion.decided' ? { what: 'came_in' } : {}) }
+    case 'studio.library.waits':
+    case 'studio.library.decided':
+      return { what: 'skill', id: crypto.randomUUID(), name: 'Answer a complaint', version: 3, more: 0, actorName: 'A development owner', ...(type === 'studio.library.decided' ? { decision: 'approved' } : {}) }
+    case 'studio.proposal.waits':
+    case 'studio.proposal.decided':
+      return { projectId: crypto.randomUUID(), name: 'Refunds', what: 'set', at: crypto.randomUUID(), title: 'Runs of December', actorName: 'A development owner', ...(type === 'studio.proposal.decided' ? { decision: 'approved' } : {}) }
     case 'studio.rules.waits':
     case 'studio.rules.decided':
       return { number: 9, actorName: 'A development owner', ...(type === 'studio.rules.decided' ? { what: 'signed' } : {}) }
