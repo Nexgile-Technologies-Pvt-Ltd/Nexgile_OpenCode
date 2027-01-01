@@ -223,7 +223,7 @@ export function ArrivingMeetingsEntry({ client, orgId, orgSlug, projectId, proje
   const { t } = useTranslation()
   const id = useId()
   const isOn = useSetFlag(ARRIVING_FLAG, orgId)
-  const { data } = useArrivals(client, orgId, isOn ? projectId : null)
+  const { data, problem } = useArrivals(client, orgId, isOn ? projectId : null)
   const row = useCallback(({ words }: { words: ReturnType<typeof entryWords> }): RowWords => ({
     id: 'arriving-meetings',
     name: t('specs.knowledge.arrivals.title'),
@@ -231,6 +231,7 @@ export function ArrivingMeetingsEntry({ client, orgId, orgSlug, projectId, proje
     symbol: <CalendarClock aria-hidden="true" className="size-4" />,
     href: arrivingMeetingsPath(orgSlug, projectKey),
   }), [t, orgSlug, projectKey])
+  if (isOn && !data && !problem) return <div data-answer-waits="" />
   if (!isOn || !data?.enabled || (data.places.length === 0 && !data.mayConnect)) return null
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-arrivals-entry={data.waiting.length}>

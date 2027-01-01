@@ -20,10 +20,12 @@ const NOTHING_BELOW: Readonly<Record<string, string>> = {
   'programmes/ProgrammesBlock.tsx': 'a block of the start page',
   'restricted/DocumentMark.tsx': 'a card of the document says it',
   'shares/SharedWithMe.tsx': 'a block of the start page',
+  'skills-library/SkillsLibraryPage.tsx': 'the settings, the last part of the page',
   'summaries/OnePage.tsx': 'entries of a menu',
 }
 
-const IS_ASKED = /status === 'loading'.*\) return null$|status !== 'ready'.*\) return null$|return .*status === 'ready'.* \? .* : null$/
+/** What holds an answer, and nothing before it. */
+const IS_ASKED = /status === 'loading'.*\) return null$|^ {2}if \((?:!\w+ \|\| )?!(?:data|list|settings|waiting)\b(?!\.).*\) return null$|status !== 'ready'.*\) return null$|return .*status === 'ready'.* \? .* : null$/
 
 /** The lines of a file's components that answer with nothing while something is asked, and do not say in the lines before that they wait. */
 const silent = (text: string): string[] => {
@@ -55,6 +57,8 @@ test('it knows a silent part when it sees one', () => {
   expect(part("  if (state.status !== 'ready' || state.value.items.length === 0) return null")).toHaveLength(1)
   expect(part("  return state.status === 'ready' ? <Some value={state.value} /> : null")).toHaveLength(1)
   expect(part("  if (state.status === 'loading') return <div data-answer-waits=\"\" />", "  if (state.status !== 'ready') return null")).toEqual([])
+  expect(part('  if (!data) return null')).toHaveLength(1)
+  expect(part('  if (!on || !list || list.items.length === 0) return null')).toHaveLength(1)
   expect(part("  const value = state.status === 'ready' ? state.value : null")).toEqual([])
   expect(silent("function kindOf(file) {\n  if (file.status !== 'ready') return null\n}")).toEqual([])
 })

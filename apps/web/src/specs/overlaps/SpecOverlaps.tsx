@@ -144,6 +144,7 @@ export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey
       quiet: { label: t('specs.frame.alert.notNow'), onPress: close },
     },
   ], isReading)
+  if (isReading) return <div data-answer-waits="" />
   if (!list) return null
   // the pair as it was read last: a wording may change while the dialog is open
   const current = target && (list.items.find(o => o.id === target.id) ?? target)
