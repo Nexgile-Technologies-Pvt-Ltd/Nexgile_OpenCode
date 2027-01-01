@@ -70,6 +70,8 @@ import { useModeText } from '@/components/app-shell/input/mode-text'
 import { SKILL_MCP_STATE_LABEL_KEYS } from '@/components/mcp/SkillMcpServers'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { unlessTypedOn, useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -666,7 +668,8 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
         ...(requireSigned && allowedSigners.trim() ? { allowedSigners: allowedSigners.trim() } : {}),
       })
       if (result.ok) {
-        setUrl(''); setRef(''); setPath(''); setRequireSigned(false); setAllowedSigners('')
+        setUrl(unlessTypedOn(url, '')); setRef(unlessTypedOn(ref, '')); setPath(unlessTypedOn(path, ''))
+        setRequireSigned(unlessTypedOn(requireSigned, false)); setAllowedSigners(unlessTypedOn(allowedSigners, ''))
       } else {
         setAddError(orgErrorText(t, result.error))
       }
@@ -860,7 +863,8 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   hasFolder: boolean
-  onCreated: (file: string) => void
+  /** `isThisOne`: the dialog that made it is still open. */
+  onCreated: (file: string, isThisOne: boolean) => void
 }) {
   const { t } = useTranslation()
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
@@ -874,17 +878,19 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
 
   useEffect(() => {
     if (!open) return
-    setChoice('stub'); setName(''); setDescription(''); setLocation('workspace'); setPurpose(''); setError(null)
+    setChoice('stub'); setName(''); setDescription(''); setLocation('workspace'); setPurpose(''); setError(null); setBusy(false)
   }, [open])
 
+  const sameOpening = useSameOpening(open)
   const create = async () => {
     const problem = validateNewSkill(name, description)
     if (problem) { setError(t(`settings.skills.validation.${problem}`)); return }
     if (!activeWorkspaceId) return
     setBusy(true)
+    const isThisOne = sameOpening()
     try {
       const { file } = await window.electronAPI.createSkill(activeWorkspaceId, { name: name.trim(), description: description.trim(), location, workingDirectory: activeSessionWorkingDirectory })
-      onCreated(file)
+      onCreated(file, isThisOne())
     } catch (e) {
       const code = e instanceof Error ? e.message.replace(/^.*Error invoking remote method '[^']+': (Error: )?/, '') : ''
       setError(code === 'alreadyExists'
@@ -911,7 +917,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
           <DialogTitle>{t('settings.skills.createDialog.title')}</DialogTitle>
           <DialogDescription>{t('settings.skills.createDialog.choiceLabel')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <SavingFields saving={busy} className="flex flex-col gap-3">
           <div role="radiogroup" aria-label={t('settings.skills.createDialog.choiceLabel')} className="flex flex-col gap-2">
             {(['stub', 'agent'] as const).map((value) => (
               <label key={value} className="flex cursor-pointer items-start gap-2 rounded-md border border-subtle px-3 py-2">
@@ -952,7 +958,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
               <Textarea value={purpose} rows={4} onChange={(e) => setPurpose(e.target.value)} placeholder={t('settings.skills.createDialog.agentPlaceholder')} />
             </label>
           )}
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           {choice === 'stub'
@@ -1243,10 +1249,11 @@ export default function SkillsSettingsPage() {
         open={creating}
         onOpenChange={setCreating}
         hasFolder={Boolean(activeSessionWorkingDirectory)}
-        onCreated={(file) => {
-          setCreating(false)
+        onCreated={(file, isThisOne) => {
           toast.success(t('settings.skills.created'))
           void load()
+          if (!isThisOne) return
+          setCreating(false)
           openSkillFile(file)
         }}
       />

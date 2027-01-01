@@ -55,6 +55,7 @@ import type {
 import type { PluginInstallResult } from '@nexgile/shared/plugins/types'
 import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { registryStatusText } from './registry-status-text'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -273,8 +274,8 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
     try {
       setRefused(await refusedHosts([hostOf(url.trim())]))
       onAdded(await window.electronAPI.addCatalogRegistry(name.trim(), url.trim()))
-      setName('')
-      setUrl('')
+      setName(unlessTypedOn(name, ''))
+      setUrl(unlessTypedOn(url, ''))
     } catch (error) {
       toast.error(t('settings.directory.addRegistryFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -432,7 +433,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
       onAdded(view)
       const added = view.marketplaces.find(m => m.id === view.changedId)
       toast.success(t('settings.directory.marketplaceAdded', { name: added?.name ?? input.trim() }))
-      setInput('')
+      setInput(unlessTypedOn(input, ''))
     } catch (e) {
       // Errors from the main process arrive as "Error invoking remote method …: Error: message"
       const message = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')

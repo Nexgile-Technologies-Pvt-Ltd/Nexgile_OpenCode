@@ -13,6 +13,7 @@ import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function ProjectLinksSection({ workspaceId, project, onChanged }: { workspaceId: string; project: LoadedProject; onChanged?: () => void }) {
   const { t } = useTranslation()
@@ -27,8 +28,8 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
     setAdding(true)
     try {
       await window.electronAPI.addProjectUrl(workspaceId, project.config.slug, { url, title: title.trim() || undefined })
-      setUrl('')
-      setTitle('')
+      setUrl(unlessTypedOn(url, ''))
+      setTitle(unlessTypedOn(title, ''))
       onChanged?.()
       toast.success(t('projectInfo.linkAdded'))
     } catch (err) {

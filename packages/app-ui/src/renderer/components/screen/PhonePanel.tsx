@@ -32,6 +32,7 @@ import { LiveBrowserView } from '../browser/LiveBrowserView'
 import { degrees, languageName, phoneNumber, phoneSource, shownPhone, systemName } from './phone-view'
 import { PanelButton } from './ScreenPanel'
 import { megabytes, screenDriver } from './screen-view'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 const TOAST_ID = 'workspace-phone'
 const ENDED: Record<NonNullable<PhonesState['ended']>['how'], string> = {
@@ -97,13 +98,15 @@ function PlaceDialog({ onSet, onClose }: { onSet: (action: PhoneAction) => Promi
   const [longitude, setLongitude] = React.useState('')
   const [wrong, setWrong] = React.useState(false)
   const id = React.useId()
+  const placeSince = useUnchangedSince(`${latitude} ${longitude}`)
   const set = async () => {
     const [north, east] = [degrees(latitude, PHONE_LIMITS.latitude), degrees(longitude, PHONE_LIMITS.longitude)]
     if (north === null || east === null) {
       setWrong(true)
       return
     }
-    if (await onSet({ do: 'place', latitude: north, longitude: east })) onClose()
+    const isPlaceOfThen = placeSince()
+    if (await onSet({ do: 'place', latitude: north, longitude: east }) && isPlaceOfThen()) onClose()
   }
   const field = (label: string, value: string, change: (value: string) => void, autoFocus = false) => (
     <label className="flex min-w-0 flex-1 flex-col gap-1.5">

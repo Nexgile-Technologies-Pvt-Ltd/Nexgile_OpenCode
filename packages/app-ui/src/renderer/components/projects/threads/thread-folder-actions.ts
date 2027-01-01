@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { APPLY_REFUSAL_KEYS, type ApplyResult } from '@nexgile/shared/threads/review'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { unsavedEditorPaths } from '@/lib/workbench-bridge'
+import { navigateFromHere, type GoFromHere } from '@/lib/navigate'
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -20,7 +21,7 @@ export function applyRefusalText(t: (key: string, options?: Record<string, unkno
   return t(APPLY_REFUSAL_KEYS[result.reason], { files: (result.files ?? []).join(', '), detail: result.detail ?? '' })
 }
 
-export function useThreadFolderActions(workspaceId: string, projectSlug: string, thread: ThreadRecord, onMovedBack?: (sessionId: string) => void) {
+export function useThreadFolderActions(workspaceId: string, projectSlug: string, thread: ThreadRecord, onMovedBack?: (sessionId: string, goFromHere: GoFromHere) => void) {
   const { t } = useTranslation()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState<ThreadFolderAction | null>(null)
@@ -28,6 +29,7 @@ export function useThreadFolderActions(workspaceId: string, projectSlug: string,
     if (busy) return
     setRefusal(null)
     setBusy(action)
+    const goFromHere = navigateFromHere()
     // A large change takes some seconds: the page says that it goes on
     const progress = toast.loading(t(action === 'apply' ? 'threads.apply.applying' : 'threads.moveBack.moving'))
     try {
@@ -43,7 +45,7 @@ export function useThreadFolderActions(workspaceId: string, projectSlug: string,
         toast.success(t('threads.apply.applied', { count: result.files.length }))
       } else {
         toast.success(t('threads.moveBack.done', { count: result.files.length }))
-        if (thread.sessionId) onMovedBack?.(thread.sessionId)
+        if (thread.sessionId) onMovedBack?.(thread.sessionId, goFromHere)
       }
     } catch (err) {
       setRefusal(errorText(err))

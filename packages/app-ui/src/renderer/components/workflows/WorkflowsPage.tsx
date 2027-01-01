@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, UserCheck, Workflow, X } from 'lucide-react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { oneAtATime } from '@/lib/one-at-a-time'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -152,10 +152,11 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               onStart={(params) =>
                 act(async () => {
                   if (!activeWorkspaceId) return
+                  const goFromHere = navigateFromHere()
                   const started = await window.electronAPI.startWorkflow(activeWorkspaceId, { slug: wf.slug, params })
-                  setRunFormFor(null)
+                  setRunFormFor((cur) => (cur === wf.slug ? null : cur))
                   toast.success(t('workflows.started', { title: builtIn(wf.title) }))
-                  openRun(started.slug, started.runId)
+                  goFromHere(routes.view.workflows({ workflowSlug: started.slug, runId: started.runId }))
                 })
               }
             />

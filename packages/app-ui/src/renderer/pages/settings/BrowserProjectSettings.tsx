@@ -26,6 +26,7 @@ import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '..
 import { SettingsCard, SettingsCardFooter, SettingsMenuSelectRow, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { environmentReviewLines } from './browser-file-review'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 function useProjectFile() {
   const { activeWorkspaceId } = useAppShellContext()
@@ -236,12 +237,16 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  const valueSince = useUnchangedSince(value)
   const save = async () => {
     setError(null)
+    const isValueOfThen = valueSince()
     try {
       await window.electronAPI.browserSettings.setSecret(secretKey, value)
-      setEditing(false)
-      setValue('')
+      if (isValueOfThen()) {
+        setEditing(false)
+        setValue('')
+      }
       onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

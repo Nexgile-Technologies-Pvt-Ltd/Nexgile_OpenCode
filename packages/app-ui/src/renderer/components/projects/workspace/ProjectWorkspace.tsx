@@ -133,6 +133,7 @@ import {
   rowTooNarrow,
   useProjectPanelWidth,
 } from './ProjectPanelSash'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -391,7 +392,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (!next) return
     try {
       await window.electronAPI.updateProject(workspaceId, slug, { name: next })
-      setRenaming(null)
+      setRenaming(unlessTypedOn(renaming, null))
       toast.success(t('projectInfo.saved'))
     } catch (err) {
       console.error('[ProjectWorkspace] Rename failed:', err)

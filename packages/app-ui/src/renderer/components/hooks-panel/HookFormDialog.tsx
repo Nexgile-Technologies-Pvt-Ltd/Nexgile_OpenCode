@@ -37,6 +37,9 @@ import {
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
 import { confirmOptionsText, hookMatcherRest, hookMatcherText, hookActionTypeName, hookEventLabel, hookCommandHint, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
+import { toast } from 'sonner'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -120,6 +123,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
     return { ...(message ? { message } : {}), ...(options.length > 0 ? { options } : {}) }
   }
 
+  const sameOpening = useSameOpening(open)
   const handleSave = async () => {
     if (!canSave) return
     const timeoutValue = Number(timeout)
@@ -137,16 +141,22 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
     }
     setSaving(true)
     setError(null)
+    const isThisOne = sameOpening()
     try {
       const saved = await window.electronAPI.saveHook(
         workspaceId,
         { scope, ...(hook ? { id: hook.id } : {}), hook: input, createOnly: !editing },
         workingDirectory,
       )
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       onSaved?.(saved)
     } catch (err) {
-      setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err))
+      const message = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err)
+      if (!isThisOne()) {
+        toast.error(message)
+        return
+      }
+      setError(message)
       setSaving(false)
     }
   }
@@ -164,6 +174,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
             void handleSave()
           }}
         >
+          <SavingFields saving={saving} className="space-y-3.5">
           <Field id="hook-name" label={t('hooks.form.name')}>
             <Input id="hook-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('hooks.form.namePlaceholder')} autoFocus />
           </Field>
@@ -280,6 +291,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
               <span aria-hidden>{t('hooks.enabled')}</span>
             </label>
           </div>
+          </SavingFields>
           {error && (
             <Info_Alert variant="error" inline icon={<AlertCircle />} role="alert">
               <Info_Alert.Description className="whitespace-pre-wrap break-words">{error}</Info_Alert.Description>

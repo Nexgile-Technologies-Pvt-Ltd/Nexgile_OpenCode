@@ -41,6 +41,7 @@ import {
   selectionQuote,
   textRoot,
 } from './artifact-selection-dom'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface Picked {
   selection: ArtifactSelection
@@ -343,15 +344,17 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
   }, [picked, field, putAway])
 
   const sendAsk = useSendAskToChange(workspaceId, artifact.id, besideSessionId)
+  const askSince = useUnchangedSince(instruction)
   const send = React.useCallback(async () => {
     if (!selection || !instruction.trim() || sending) return
     setSending(true)
     try {
-      if (await sendAsk(version, selection, instruction)) close()
+      const isAskOfThen = askSince()
+      if (await sendAsk(version, selection, instruction) && isAskOfThen()) close()
     } finally {
       setSending(false)
     }
-  }, [selection, instruction, sending, version, sendAsk, close])
+  }, [selection, instruction, sending, version, sendAsk, askSince, close])
 
   // Ask agent: the part quoted in a chat's message box. The creation's popup over that chat closes,
   // so the person can type there at once.

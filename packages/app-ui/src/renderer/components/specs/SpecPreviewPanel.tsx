@@ -9,6 +9,7 @@ import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/c
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
 import { MarkdownPreviewFileActions } from '@/components/markdown-review/MarkdownReview'
 import { fileErrorText } from '@/lib/file-error'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const OPEN_SPEC_PREVIEW = 'nexgile:open-spec-preview'
 
@@ -153,7 +154,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
         ...annotation,
         meta: { ...annotation.meta, followUp: { ...asRecord(annotation.meta?.followUp), lastSentAt: Date.now(), lastSentText: submitted.get(annotation.id) } },
       } : annotation))
-      setFeedback('')
+      setFeedback(unlessTypedOn(feedback, ''))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
       setReviewOpen(true)

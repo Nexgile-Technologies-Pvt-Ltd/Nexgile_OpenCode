@@ -209,6 +209,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
                   ref={(element) => { if (element) inputs.current.set(item.id, element); else inputs.current.delete(item.id) }}
                   type="text"
                   value={item.note}
+                  readOnly={sending}
                   maxLength={BROWSER_ANNOTATION_NOTE_CHARS}
                   placeholder={t('browser.annotate.notePlaceholder')}
                   aria-label={t('browser.annotate.noteFor', { name: nameOf(item) })}

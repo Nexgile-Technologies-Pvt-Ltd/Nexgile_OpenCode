@@ -57,6 +57,7 @@ import type { ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import { TextWithCode } from './TextWithCode'
 import { PlannedWorksOn } from './ThreadOwnMachine'
 import { PartNumber, StackHeading, StackSizeText, StackSource } from './StackCard'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface CardProps<C> {
   card: C
@@ -184,13 +185,15 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
   const shown = stack ? editedStack(card, now) : now
   const startable = shown.length < least ? undefined : startablePlan(shown)
   /** **Done editing**: the edited plan is kept on the card; one that cannot start stays in edit. */
+  const draftSince = useUnchangedSince(draft)
   const doneEditing = async () => {
     if (!draft) {
       setEditing(false)
       return
     }
     if (!startable) return
-    if (await run({ action: 'edit_plan', threads: startable })) {
+    const isDraftOfThen = draftSince()
+    if (await run({ action: 'edit_plan', threads: startable }) && isDraftOfThen()) {
       setDraft(null)
       setEditing(false)
     }

@@ -115,6 +115,7 @@ import {
   validThreadTitle,
   type ThreadFilter,
 } from '@nexgile/shared/threads/overview'
+import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
 
 /** The stripe of each color. */
 export const THREAD_COLOR_CLASSES: Record<ThreadColor, string> = {
@@ -624,7 +625,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const reason = waitReason(thread, t)
   const snoozed = isSnoozed(thread, now)
   // THR-11: Apply to my folder and Move back to my folder; a refusal is a red line until the next try.
-  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => navigate(routes.view.allSessions(sessionId)))
+  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId, goFromHere) => { goFromHere(routes.view.allSessions(sessionId)) })
   const moveBack = moveBackState(thread)
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
   const editorPlace = useThreadEditorPlace(thread)
@@ -657,7 +658,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
         {renaming ? (
           <RenameField
             title={thread.title}
-            onSave={async (title) => { if (await onMarks({ title })) setRenaming(false) }}
+            onSave={title => onMarks({ title })}
+            onSaved={() => setRenaming(false)}
             onCancel={() => setRenaming(false)}
           />
         ) : (
@@ -714,7 +716,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
               title={thread.title}
               value={snoozeUntil}
               onChange={setSnoozeUntil}
-              onSave={async (iso) => { if (await onMarks({ snooze: { until: iso } })) setSnoozeUntil(null) }}
+              onSave={async (iso) => { if (await onMarks({ snooze: { until: iso } })) setSnoozeUntil(unlessTypedOn<string | null>(snoozeUntil, null)) }}
               onCancel={() => setSnoozeUntil(null)}
             />
           )}
@@ -855,18 +857,20 @@ function useFieldFromMenu() {
 }
 
 /** **Rename…**: the title as a text field. Enter saves, Escape leaves it as it was. */
-function RenameField({ title, onSave, onCancel }: { title: string; onSave: (title: string) => Promise<void>; onCancel: () => void }) {
+function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSave: (title: string) => Promise<boolean>; onSaved: () => void; onCancel: () => void }) {
   const { t } = useTranslation()
   const [value, setValue] = useState(title)
   const [invalid, setInvalid] = useState(false)
   const ref = useFieldFromMenu()
-  const save = () => {
+  const valueSince = useUnchangedSince(value)
+  const save = async () => {
     const valid = validThreadTitle(value)
     if (!valid) {
       setInvalid(true)
       return
     }
-    void onSave(valid)
+    const isTitleOfThen = valueSince()
+    if (await onSave(valid) && isTitleOfThen()) onSaved()
   }
   return (
     <div className="space-y-1">
@@ -876,7 +880,7 @@ function RenameField({ title, onSave, onCancel }: { title: string; onSave: (titl
         onChange={(e) => { setValue(e.target.value); setInvalid(false) }}
         enterKeyHint="done"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() }
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void save() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() }
         }}
         aria-label={t('threads.overview.rename.label', { title })}

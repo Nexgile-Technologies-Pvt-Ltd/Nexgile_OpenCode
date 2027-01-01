@@ -37,6 +37,8 @@ import {
   type ProfileModelSettingsForm,
 } from "@config/profile-settings"
 import type { ModelDefinition } from "@config/models"
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export interface ProfileModelSettingsTarget {
   slug: string
@@ -156,6 +158,7 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
       setForm(profileModelSettingsForm(profile.modelSettings))
       setError(null)
       setRefresh({ state: 'idle' })
+      setSaving(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileSlug])
@@ -176,8 +179,9 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
   const claudeBackend = profile?.providerType === 'anthropic'
   const mistakeLimitZero = form.consecutiveMistakeLimit.trim() !== '' && Number(form.consecutiveMistakeLimit) === 0
 
+  const sameOpening = useSameOpening(profileSlug)
   const handleSave = async () => {
-    if (!profile) return
+    if (!profile || saving) return
     const result = profileModelSettingsFromForm(form, profile.modelSettings?.reasoningEffort)
     if (!result.ok) {
       const { field, ...range } = result.error
@@ -185,7 +189,9 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
       return
     }
     setSaving(true)
+    const isThisOne = sameOpening()
     const failure = await onSave(result.settings)
+    if (!isThisOne()) return
     setSaving(false)
     if (failure) setError(failure)
     else onOpenChange(false)
@@ -220,7 +226,8 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
           <DialogTitle>{t("settings.ai.profiles.modelSettings.title", { name: profile?.name ?? '' })}</DialogTitle>
         </DialogHeader>
 
-        <DialogBody className="block space-y-5">
+        <DialogBody className="block">
+        <SavingFields saving={saving} className="space-y-5">
           {/* Model info */}
           <section className="space-y-1.5" data-testid="profile-model-info">
             <div className="flex items-center justify-between gap-2">
@@ -364,6 +371,7 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
               <NumberField id="profile-cache-writes-price" label={t("settings.ai.profiles.modelSettings.cacheWritesPrice")} value={form.cacheWritesPrice} onChange={(v) => set('cacheWritesPrice', v)} step="0.01" />
             </div>
           </section>
+        </SavingFields>
         </DialogBody>
 
         <DialogFooter>

@@ -28,6 +28,8 @@ import {
   type GoalDraft, type GoalProblems, type GuardDraft, type MeasureDraft,
 } from './goal-form'
 import type { WorkstreamGoalState } from './use-goal'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export interface GoalDialogProps {
   open: boolean
@@ -122,11 +124,13 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
     requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
     return undefined
   }
+  const sameOpening = useSameOpening()
   const save = async () => {
     if (isRunning.current) return
     const input = readForm(false)
     if (!input) return
     isRunning.current = true
+    const isThisOne = sameOpening()
     setBusy('save')
     setFailed(null)
     try {
@@ -134,7 +138,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
       keepGoalDraft(workspaceId, projectId, null)
       isTouched.current = false
       state.show(view)
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
     } catch (error) {
       setFailed(ipcErrorMessage(error))
       await state.refresh()
@@ -184,6 +188,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
             <Button size="sm" variant="ghost" onClick={throwAway}>{t('projectGoal.form.throwAway')}</Button>
           </div>
         )}
+        <SavingFields saving={busy === 'save'} className="contents">
         <Field label={t('projectGoal.form.title')} said={say('title')}>
           {props => <Input {...props} value={draft.title} placeholder={t('projectGoal.form.titleExample')} onChange={event => change({ title: event.target.value })} data-testid="goal-form-title" />}
         </Field>
@@ -260,6 +265,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
             <Zone value={draft.timeZone} onChange={timeZone => change({ timeZone })} />
           </CollapsibleContent>
         </Collapsible>
+        </SavingFields>
       </DialogBody>
       {failed !== null && !isChangedMeanwhile && <Problem>{t('projectGoal.form.notSaved', { reason: failed })}</Problem>}
       {failed === null && Object.keys(problems).length > 0 && <Problem>{t('projectGoal.form.lookAbove')}</Problem>}

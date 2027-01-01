@@ -29,6 +29,7 @@ import { rowKeys, useNoteList } from '@/components/memory/note-list'
 import { useUsed } from '@/components/memory/note-words'
 import { useTidyMemory } from '@/components/memory/use-tidy'
 import { confirmDeleteMemory } from '@/lib/confirm-delete'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface ProjectMemorySectionProps {
   workspaceId: string
@@ -113,16 +114,18 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
     setDraft(entry.content || entry.title)
   }, [])
 
+  const draftSince = useUnchangedSince(draft)
   const saveEdit = React.useCallback(async (entry: MemoryEntry) => {
     if (!draft.trim()) return
     setSavingEdit(true)
+    const isDraftOfThen = draftSince()
     try {
       const updated = await window.electronAPI.updateMemoryEntry(workspaceId, { projectId, id: entry.id, content: draft })
       if (!updated) {
         toast.error(t('projectMemory.saveFailed'))
       } else {
         toast.success(t('projectMemory.saved'))
-        setEditingId(null)
+        if (isDraftOfThen()) setEditingId(now => (now === entry.id ? null : now))
       }
     } catch (error) {
       console.error('[ProjectMemory] Failed to edit memory:', error)
@@ -131,7 +134,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       setSavingEdit(false)
     }
     await load()
-  }, [draft, workspaceId, projectId, load, t])
+  }, [draft, draftSince, workspaceId, projectId, load, t])
 
   const deleteEntry = React.useCallback(async (entry: MemoryEntry) => {
     if (!await confirmDeleteMemory(entry)) return
@@ -142,9 +145,9 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       console.error('[ProjectMemory] Failed to delete memory:', error)
       toast.error(t('settings.memory.deleteFailed'), { description: error instanceof Error ? error.message : undefined })
     }
-    if (editingId === entry.id) setEditingId(null)
+    setEditingId(now => (now === entry.id ? null : now))
     await load()
-  }, [workspaceId, projectId, editingId, load, t])
+  }, [workspaceId, projectId, load, t])
 
   const clearAll = React.useCallback(async () => {
     if (!await confirmDialog({ title: t('projectMemory.clearConfirm', { name: projectName }), confirmLabel: t('projectMemory.clear'), destructive: true })) return

@@ -181,9 +181,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
   const [busy, setBusy] = useState(false)
-  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => {
-    onClose()
-    navigate(routes.view.allSessions(sessionId))
+  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId, goFromHere) => {
+    if (goFromHere(routes.view.allSessions(sessionId))) onClose()
   })
   const moveBack = moveBackState(thread)
   const held = !!pausedAt || !!runningElsewhere

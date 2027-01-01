@@ -57,6 +57,8 @@ import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, cardLeftFindings } from './artifact-view-model'
 import { isValidArtifactName } from './save-as-artifact-model'
 import { ArtifactPanelContext, openArtifact, openArtifactInBrowser, openArtifactPage } from './artifact-open'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 /** The version a card shows, read once per artifact and version, and again when a fix pass replaced it. */
 type CardContent =
@@ -505,14 +507,16 @@ export function RenameArtifactDialog({ workspaceId, artifact, onClose }: { works
   const { t } = useTranslation()
   const [draft, setDraft] = React.useState(artifact.name)
   const [saving, setSaving] = React.useState(false)
+  const sameOpening = useSameOpening()
   const save = async () => {
     const next = draft.trim()
     if (!next || next === artifact.name) return onClose()
     if (!isValidArtifactName(next)) { toast.error(t('artifacts.viewer.renameFailed'), { description: t('artifacts.viewer.renameRule') }); return }
     setSaving(true)
+    const isThisOne = sameOpening()
     try {
       await window.electronAPI.renameArtifact(workspaceId, artifact.id, next)
-      onClose()
+      if (isThisOne()) onClose()
     } catch (err) {
       toast.error(t('artifacts.viewer.renameFailed'), { description: err instanceof Error ? err.message : String(err) })
       setSaving(false)
@@ -530,13 +534,15 @@ export function RenameArtifactDialog({ workspaceId, artifact, onClose }: { works
             void save()
           }}
         >
-          <Input
-            autoFocus
-            value={draft}
-            maxLength={120}
-            aria-label={t('artifacts.card.nameLabel')}
-            onChange={event => setDraft(event.target.value)}
-          />
+          <SavingFields saving={saving}>
+            <Input
+              autoFocus
+              value={draft}
+              maxLength={120}
+              aria-label={t('artifacts.card.nameLabel')}
+              onChange={event => setDraft(event.target.value)}
+            />
+          </SavingFields>
           <DialogFooter className="mt-4">
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('common.cancel')}

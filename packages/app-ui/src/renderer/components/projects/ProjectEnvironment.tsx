@@ -33,6 +33,7 @@ import {
   variableRowProblem,
   type EnvironmentForm,
 } from './project-environment'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -57,8 +58,14 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
 
   // A save elsewhere (or a broadcast) reloads the project: take its saved environment
   const savedKey = JSON.stringify({ v: project.config.environment?.variables, s: project.config.environment?.setupCommand, r: project.config.environment?.runCommand, p: project.config.environment?.basePort })
+  // … but never over what the person typed since the save, or has not saved yet
+  const savedForm = React.useRef(form)
+  const sentForm = React.useRef<EnvironmentForm | null>(null)
   React.useEffect(() => {
-    setForm(environmentFormFromConfig(project.config))
+    const before = savedForm.current
+    const saved = environmentFormFromConfig(project.config)
+    savedForm.current = saved
+    setForm(now => (now === before || now === sentForm.current ? saved : now))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey])
 
@@ -78,6 +85,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
 
   const handleSave = async () => {
     setSaving(true)
+    sentForm.current = form
     try {
       await window.electronAPI.saveProjectEnvironment(workspaceId, slug, environmentInputFromForm(form))
       toast.success(t('projectEnvironment.saved'))
@@ -96,8 +104,8 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
     try {
       await window.electronAPI.setProjectSecret(workspaceId, slug, secretName.trim(), secretValue)
       toast.success(t('projectEnvironment.secretSaved', { name: secretName.trim() }))
-      setSecretName('')
-      setSecretValue('')
+      setSecretName(unlessTypedOn(secretName, ''))
+      setSecretValue(unlessTypedOn(secretValue, ''))
     } catch (err) {
       toast.error(t('projectEnvironment.secretFailed'), { description: cleanError(err) })
     } finally {

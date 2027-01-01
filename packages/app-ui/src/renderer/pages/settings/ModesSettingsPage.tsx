@@ -60,6 +60,8 @@ import { routes } from '@/lib/navigate'
 import { useSharedWorkspace } from '@/host'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { useSameOpening, useUnchangedSince } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -164,6 +166,7 @@ export default function ModesSettingsPage() {
 
   // Dialogs
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [creating, setCreating] = React.useState(false)
   const [form, setForm] = React.useState<NewModeForm | null>(null)
   const [formErrors, setFormErrors] = React.useState<ModeFieldErrors>({})
   const createForm = React.useRef<HTMLFormElement>(null)
@@ -224,6 +227,7 @@ export default function ModesSettingsPage() {
     setRenameError('')
     setRenaming(true)
   }
+  const nameSince = useUnchangedSince(renameValue)
   const saveRename = async () => {
     const name = renameValue.trim()
     if (!customMode || !name) return setRenaming(false)
@@ -233,17 +237,20 @@ export default function ModesSettingsPage() {
     }
     const { name: limit } = modeLengthErrors({ slug: customMode.slug, name })
     if (limit && name !== customMode.name) return setRenameError(t('prompts.modes.tooLong', { max: limit }))
-    if (await saveCustom({ ...customMode, name })) setRenaming(false)
+    const isNameOfThen = nameSince()
+    if (await saveCustom({ ...customMode, name }) && isNameOfThen()) setRenaming(false)
   }
 
   const openCreate = () => {
     const { name, slug } = freshModeName(allModes)
     setForm({ name, slug, source: 'global', roleDefinition: '', description: '', whenToUse: '', customInstructions: '', groups: [...EDITABLE_TOOL_GROUPS] })
     setFormErrors({})
+    setCreating(false)
     setCreateOpen(true)
   }
+  const sameOpening = useSameOpening(createOpen)
   const createMode = async () => {
-    if (!form) return
+    if (!form || creating) return
     const mode: ModeConfig = {
       slug: form.slug,
       name: form.name.trim(),
@@ -263,7 +270,11 @@ export default function ModesSettingsPage() {
     if (tooLong.name) errors.name = t('prompts.modes.tooLong', { max: tooLong.name })
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
+    const isThisOne = sameOpening()
+    setCreating(true)
     const ok = await run(() => window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, mode.slug, mode, { isNew: true }))
+    if (!isThisOne()) return
+    setCreating(false)
     if (ok) {
       setSelected(mode.slug)
       setCreateOpen(false)
@@ -654,6 +665,7 @@ export default function ModesSettingsPage() {
           </DialogHeader>
           {form && (
             <form ref={createForm} className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void createMode() }}>
+              <SavingFields saving={creating} className="contents">
               <div>
                 <label className="mb-1 block text-label font-semibold" htmlFor="new-mode-name">{t('prompts.createModeDialog.name.label')}</label>
                 <Input id="new-mode-name" value={form.name} placeholder={t('prompts.createModeDialog.name.placeholder')}
@@ -714,9 +726,10 @@ export default function ModesSettingsPage() {
                 <p className="m-0 mb-1 text-caption text-tertiary">{t('prompts.createModeDialog.customInstructions.description')}</p>
                 <Textarea id="new-mode-instructions" rows={4} value={form.customInstructions} onChange={event => setForm({ ...form, customInstructions: event.target.value })} />
               </div>
+              </SavingFields>
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>{t('prompts.createModeDialog.buttons.cancel')}</Button>
-                <Button type="submit" data-testid="create-mode-submit">{t('prompts.createModeDialog.buttons.create')}</Button>
+                <Button type="submit" disabled={creating} data-testid="create-mode-submit">{t('prompts.createModeDialog.buttons.create')}</Button>
               </DialogFooter>
             </form>
           )}

@@ -31,6 +31,8 @@ import { SpecTypeToggle } from './SpecTypeToggle'
 import { SpecFlowPicker, type FeatureSpecFlow } from './SpecFlowPicker'
 import type { DesignLevel } from '@nexgile/shared/specs/flows'
 import type { SpecNewVariant } from '@nexgile/shared/slash-commands'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export interface NewSpecDialogProps {
   open: boolean
@@ -94,9 +96,11 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
 
   const canSubmit = name.trim().length > 0 && !submitting
 
+  const sameOpening = useSameOpening(open)
   const handleSubmit = async () => {
     if (!canSubmit) return
     setSubmitting(true)
+    const isThisOne = sameOpening()
     try {
       const spec = await window.electronAPI.createSpec(workspaceId, {
         name: name.trim(),
@@ -106,7 +110,7 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
         ...(type === 'feature' ? { flow, ...(flow === 'design-first' ? { designLevel } : {}) } : {}),
         workingDirectory,
       })
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       await startSpecSession({
         prompt: buildWriteSpecPrompt(t, spec.name, type, description.trim() || name.trim(), flow, designLevel),
         workingDirectory,
@@ -117,7 +121,7 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
       toast.error(t('specs.createFailed'), {
         description: err instanceof Error ? err.message : undefined,
       })
-      setSubmitting(false)
+      if (isThisOne()) setSubmitting(false)
     }
   }
 
@@ -135,6 +139,7 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
             void handleSubmit()
           }}
         >
+          <SavingFields saving={submitting} className="space-y-3">
           <SpecTypeToggle value={type} onChange={setType} />
           {type === 'feature' && (
             <SpecFlowPicker flow={flow} designLevel={designLevel} onFlowChange={setFlow} onDesignLevelChange={setDesignLevel} />
@@ -153,6 +158,7 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
             onChange={(e) => setDescription(e.target.value)}
             className="min-h-20"
           />
+          </SavingFields>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}

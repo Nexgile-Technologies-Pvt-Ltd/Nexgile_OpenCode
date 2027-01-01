@@ -49,6 +49,7 @@ import { ClaudeCodeSyncSection } from './ClaudeCodeSyncSection'
 import { OrganizationPluginsSection, useOrganizationPlugins } from './OrganizationPluginsSection'
 import { heldBackText } from './plugin-held-back'
 import { ScanFindings, ScanSummary, SecurityReviewDialog, useOverrideAllowed, useReviewedInstall } from '@/components/settings/SecurityScanReview'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -119,7 +120,7 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
       const result = await reviewed.install(acceptScan =>
         window.electronAPI.installPluginFromFolder(workspaceId, path, acceptScan ? { acceptScan } : undefined))
       setIssues(feedback(result))
-      if (result?.success) setFolder('')
+      if (result?.success) setFolder(unlessTypedOn(folder, ''))
     } catch (error) {
       toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -200,8 +201,8 @@ function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
         window.electronAPI.installPluginFromGit(workspaceId, repository, path || acceptScan ? { path, acceptScan } : undefined))
       setIssues(feedback(result))
       if (result?.success) {
-        setUrl('')
-        setFolder('')
+        setUrl(unlessTypedOn(url, ''))
+        setFolder(unlessTypedOn(folder, ''))
       }
     } catch (error) {
       toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
