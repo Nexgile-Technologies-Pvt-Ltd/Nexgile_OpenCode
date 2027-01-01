@@ -420,6 +420,36 @@ test('a personal space: one person writes, approves and goes back alone, and no 
   }
 })
 
+test('with many versions a day finds what counted then, also on a phone', async ({ page, browser, org }) => {
+  const ids = Array.from({ length: 31 }, (_, n) => `word-${n}`)
+  await asPerson(browser, org, EDITOR, (hers) => sendDrafts(hers, org, ids.map((id, n) => ({ kind: 'word', content: { id, title: `Word ${n}`, description: 'A word of the shop.', source: { kind: 'person', ref: 'Olivia' } } }))))
+  await approveAll(page, org, ids.map((id) => `word/${id}`))
+  await page.goto(path(org))
+  const day = page.locator('[data-versions-day]')
+  const daysAgo = (days: number) => page.evaluate((back) => { const at = new Date(Date.now() - back * 86_400_000); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` }, days)
+  await expect(comparison(page).locator('[data-changed]')).toHaveCount(1)
+  await expect(comparison(page).locator('[data-version-time]')).toHaveCount(0)
+  // before the first one
+  await day.fill(await daysAgo(3))
+  await expect(page.getByText(words('versions.nothingThen'))).toBeVisible()
+  await expect(page).toHaveURL(/[?&]to=/)
+  // today is what counts now, and the address says no day
+  await day.fill(await daysAgo(0))
+  await expect(comparison(page).locator('[data-changed]')).toHaveCount(1)
+  await expect(page).not.toHaveURL(/[?&]to=/)
+  // an older one says since when it counted
+  await page.locator('[data-version] a').nth(3).click()
+  await expect(comparison(page).locator('[data-version-time]')).toContainText(/began to count on .*20\d\d/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(path(org))
+  await day.fill(await daysAgo(3))
+  await expect(page.getByText(words('versions.nothingThen'))).toBeVisible()
+  await expectNoSidewaysScroll(page, 'a day before the first version')
+  await page.locator('[data-versions-back]').click()
+  await expect(day).toBeVisible()
+  await expectNoSidewaysScroll(page, 'the list with the field for a day')
+})
+
 test('@speed with 1,000 entries the versions stand within a second', async ({ page, browser, org, consoleGuard }) => {
   test.setTimeout(300_000)
   consoleGuard.allow(/ERR_CONNECTION_FAILED/)

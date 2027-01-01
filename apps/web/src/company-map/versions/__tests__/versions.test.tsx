@@ -12,7 +12,7 @@ import { MapWords } from '../../../studio/ontology/map-text'
 import { madeUpMap, OLIVIA, ORG } from '../../__tests__/server'
 import { companyMap } from '../../map'
 import { COMPANY_WORDS } from '../../words'
-import { BEFORE_ALL, versionsPlaceOf, versionsQuery, withFirstPage } from '../place'
+import { BEFORE_ALL, dayOf, placeOfDay, versionsPlaceOf, versionsQuery, withFirstPage } from '../place'
 import { inOrder, placesIn, Uses } from '../Uses'
 import { isUnknown, Known, Period } from '../Values'
 import { VersionList } from '../VersionList'
@@ -41,6 +41,17 @@ describe('the address', () => {
     for (const bad of ['now', '12', '2026-13-45T00:00:00Z', '2026-12-20', "'; drop table", '<b>', '9'.repeat(400)]) expect([bad, versionsPlaceOf(`?to=${encodeURIComponent(bad)}`).to]).toEqual([bad, null])
     for (const bad of ['turnover', 'number/', 'table/turnover', 'number/a,number/b', 'number/a b', `number/${'a'.repeat(65)}`]) expect([bad, versionsPlaceOf(`?entry=${encodeURIComponent(bad)}`).entry]).toEqual([bad, null])
     expect(versionsPlaceOf('?to=2026-12-20T09:02:00%2B01:00').to).toBe(at(2))
+  })
+
+  test('a day means what counted at its end, by the clock of the reader; today means now', () => {
+    const now = new Date(2026, 11, 20, 9, 30)
+    const june = placeOfDay('2026-06-30', now)!.to!
+    expect([dayOf(new Date(june)), new Date(june).getHours(), dayOf(new Date(Date.parse(june) + 1))]).toEqual(['2026-06-30', 23, '2026-07-01'])
+    expect(versionsPlaceOf(`?${versionsQuery({ to: june })}`).to).toBe(june)
+    expect(placeOfDay('2026-12-20', now)).toEqual({ to: null })
+    expect(placeOfDay('2024-02-29', now)).not.toBeNull()
+    // somebody types the year, the field is empty, a day that is still to come or never was
+    for (const none of ['0002-06-30', '0202-06-30', '', '2026-12-21', '2027-01-01', 'June']) expect([none, placeOfDay(none, now)]).toEqual([none, null])
   })
 
   test('a list that was read in pages keeps them when its first page is read again', () => {
@@ -99,6 +110,8 @@ describe('the words of a version', () => {
     // nobody did it, and a list that is whole has no button for more
     const whole = html(<VersionList list={{ versions: [version(null, 3, { by: null })], next: null }} open={null} hrefOf={() => '/v'} isMore={false} moreError={null} onMore={() => {}} />)
     expect(whole).not.toContain('data-versions-more')
+    // few versions are all in sight, so nobody looks for a day
+    expect([markup.includes('data-versions-day'), whole.includes('data-versions-day')]).toEqual([true, false])
     expect(textOf(whole)).not.toMatch(RAW)
   })
 })
