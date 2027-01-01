@@ -97,6 +97,8 @@ export interface App {
   worded(table: AppTable, test: Test): Worded | null
   /** Whether the system can add up like this. */
   canSum(table: AppTable, sums: Sums): boolean
+  /** So many calls give these sums. Without it, one does. */
+  callsToSum?(sums: Sums): number
   /** So many calls give so many rows. */
   callsFor(table: AppTable, rows: number): number
   /** So many records fit. Nothing of them is read. Null: this system does not say it before. */

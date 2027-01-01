@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { startFakeBusiness } from '../../../../../../../infra/dev/fake-business.ts'
 import { differences, expectSame, upTo, whole, ZONES } from './compare.ts'
+import { asInDynamics, dynamicsWorld, idOf as idOfDynamics, NAMES as NAMES_OF_DYNAMICS, startOf as startOfDynamics } from './dynamics-world.ts'
 import { MadeUpApp, type Ways } from './made-up-app.ts'
 import { company, firstOnes, question, ticked, withoutZones } from './random-questions.ts'
 import { asInSap, NAMES as NAMES_OF_SAP, ownPath, SERVICE, sapWorld, startOf as startOfSap } from './sap-world.ts'
@@ -41,6 +42,12 @@ describe('a question that a program made up has the same answer as over the whol
     const connection = await whole(tables, 'Europe/Berlin', true, [22, 6])
     const { app } = await salesforceWorld(await apps, startOf(tables))
     for (const made of [question, firstOnes]) expectSame(await differences({ seeds: upTo(1, 50), tables, connection, app, zone: 'Europe/Berlin', names: NAMES, ignoresCase: true, made }), 40)
+  })
+  test('Dynamics 365', async () => {
+    const tables = asInDynamics(company(9, 260, idOfDynamics))
+    const connection = await whole(tables, 'America/New_York', true, [22, 6])
+    const { app } = dynamicsWorld(await apps, startOfDynamics(tables, { most_added: 220 }))
+    for (const made of [question, firstOnes]) expectSame(await differences({ seeds: upTo(3_000, 50), tables, connection, app, zone: 'America/New_York', names: NAMES_OF_DYNAMICS, ignoresCase: true, made }), 40)
   })
   const business = startFakeBusiness({ port: 0 })
   afterAll(async () => (await business).stop())

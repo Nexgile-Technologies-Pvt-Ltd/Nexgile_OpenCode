@@ -110,7 +110,8 @@ export class AppSession implements Session {
     return this.within(signal, readMs, async (inTime) => {
       app.client.begin(mostCalls)
       // the number of rows that will be asked for is known only then, and it can only be smaller
-      const { steps } = await this.planned(await this.textOf(question, MOST_RECORDS, inTime), MOST_RECORDS, inTime, true)
+      const most = this.mostRecords - 1
+      const { steps } = await this.planned(await this.textOf(question, most, inTime), most, inTime, true)
       const sizes = steps.map(({ scan, parts }) => (parts.some(({ records }) => records === null) ? null : parts.reduce((sum, { records }) => sum + records! * bytesOf(scan), 0)))
       return sizes.some((size) => size === null) ? null : sizes.reduce<number>((sum, size) => sum + size!, 0)
     })
@@ -219,7 +220,7 @@ export class AppSession implements Session {
   }
 
   private callsOf({ scan, parts }: Step): number {
-    return parts.reduce((sum, { records }) => sum + (scan.sums ? Number(records !== 0) : records === null ? 1 : records === 0 ? 0 : this.app.callsFor(scan.table, records)), 0)
+    return parts.reduce((sum, { records }) => sum + (scan.sums ? (records === 0 ? 0 : (this.app.callsToSum?.(scan.sums) ?? 1)) : records === null ? 1 : records === 0 ? 0 : this.app.callsFor(scan.table, records)), 0)
   }
 
   private async count(table: AppTable, where: string | null, signal: AbortSignal): Promise<number | null> {

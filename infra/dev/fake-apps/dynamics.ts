@@ -6,8 +6,10 @@
  * back. Sources: `guide` at the end of this file. Where a document leaves something open, the code says `Not documented` and takes the stricter way.
  */
 import { BadCommand, filesIn, isRecord, jsonOf, onlyFields, PEOPLE, personOf, textIn, typeOf, uuidOf, type Answer, type AppCall, type AppService, type Around, type Input, type Person } from './core.ts'
-import { COMPANIES, customerOf, CUSTOMERS, cursorOf, fromCursor, maybeText } from './desk.ts'
-import { type Column, columnId, describedTable, shownAs, type Table, tableIn, tableOf, TABLES } from './dynamics/tables.ts'
+import { COMPANIES, customerOf, CUSTOMERS, maybeText } from './desk.ts'
+import { addUp, appliedIn, MOST_ADDED, type Plain } from './dynamics/apply.ts'
+import { ownTablesIn } from './dynamics/own-tables.ts'
+import { type Column, columnId, type ColumnType, describedTable, RIGHTS, rightId, shownAs, type Table, TABLES } from './dynamics/tables.ts'
 import type { MicrosoftService } from './microsoft.ts'
 import { DEV_ENTRA, DYNAMICS_HOST, DYNAMICS_RIGHT, tokenOf } from './microsoft/entra.ts'
 import { BadQuery, fieldsIn, filterOf, type Like, ordersOf, sorted, tokensOf } from './microsoft/odata.ts'
@@ -25,6 +27,8 @@ const APP_USER = 'nexgile-agents'
 const QUEUES = [['Support', 'support@fabrikam.test'], ['Reklamationen', 'returns@fabrikam.test']] as const
 /** As a base64 text: the usual size of a file. */
 const MOST_FILE = 5_242_880
+/** An answer has so many rows at the most, a question so many conditions, and an address so many letters. */
+const [MOST_ROWS, MOST_CONDITIONS, MOST_LETTERS] = [5_000, 500, 32_768]
 const WORDS = 'OData.Community.Display.V1.FormattedValue'
 const TABLE = 'Microsoft.Dynamics.CRM.lookuplogicalname'
 const GUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
@@ -51,7 +55,17 @@ export function createDynamics(around: Around): AppService {
   let mails: Array<{ to: string; subject: string; text: string; from: string; record: string | null }>
   let closings: Array<{ opportunity: string; subject: string; text: string; revenue: number | null }>
   let hasAppUser: boolean
+  /** What the company has made beside the tables that come with the system. */
+  let own: Table[]
+  /** Those whose roles only read: a person by their key, or the program. */
+  let readers: Set<string>
+  /** `mia/new_deal`: this user reads only the rows that they own, or none of them. */
+  let reads: Map<string, 'own' | 'none'>
+  let mostAdded: number
 
+  const allTables = (): Table[] => [...TABLES, ...own]
+  const tableOf = (name: string): Table | null => allTables().find((one) => one.name === name) ?? null
+  const tableIn = (set: string): Table | null => allTables().find((one) => one.set === set) ?? null
   const entra = () => around.service<MicrosoftService>('microsoft').entra
   const at = () => now().toISOString().replace(/\.\d{3}Z$/, 'Z')
   const columnsOf = ({ name, columns }: Table): Column[] => [...columns, ...(added.get(name) ?? [])].map((column) => (secured.has(`${name}.${column.name}`) ? { ...column, isSecured: true as const } : column))
@@ -103,9 +117,14 @@ export function createDynamics(around: Around): AppService {
     mails = []
     closings = []
     hasAppUser = true
+    own = []
+    readers = new Set([READS_ONLY])
+    reads = new Map()
+    mostAdded = MOST_ADDED
     const start = (table: string, id: string, values: Record<string, Value>): Row => put(tableOf(table)!, values, 'olivia', id)
     for (const { key, name, email } of USERS) start('systemuser', userId(key), { fullname: name, internalemailaddress: email })
     start('systemuser', userId(APP_USER), { fullname: '# Nexgile Agents', internalemailaddress: 'agents@fabrikam.test', applicationid: DEV_ENTRA.connections.clientId, accessmode: 4 })
+    start('transactioncurrency', uuidOf('dynamics/transactioncurrency/EUR'), { currencyname: 'Euro', isocurrencycode: 'EUR', currencysymbol: '€', exchangerate: 1 })
     for (const [name, emailaddress] of QUEUES) start('queue', queueId(name), { name, emailaddress })
     start('team', uuidOf('dynamics/team/Service'), { name: 'Service' })
     COMPANIES.forEach(({ key, name, domain }) => start('account', companyId(key), { name, websiteurl: `https://${domain}`, emailaddress1: `info@${domain}`, customertypecode: 3, address1_city: 'Berlin', address1_country: 'Germany', new_contractlevel: key === 'kunde' ? 100_000_000 : null }))
@@ -154,7 +173,15 @@ export function createDynamics(around: Around): AppService {
   }
   const maySee = (user: string, { name }: Table, column: Column): boolean => column.isSecured !== true || profiles.has(`${user}/${name}.${column.name}`)
   function needRight(user: string, { name, label }: Table, right: 'Create' | 'Write' | 'Delete'): void {
-    if (user === READS_ONLY) throw new No(403, '0x80040220', `Principal user (Id=${userId(user)}, type=8, roleCount=1, privilegeCount=120, accessMode=0) is missing prv${right}${label.replace(/\W/g, '')} privilege (Id=${uuidOf(`dynamics/right/${right}/${name}`)}) on OTC=112 for entity '${name}' (LocalizedName='${label}').`)
+    if (readers.has(user) || own.some((one) => one.name === name)) throw new No(403, '0x80040220', `Principal user (Id=${userId(user)}, type=8, roleCount=1, privilegeCount=120, accessMode=0) is missing prv${right}${label.replace(/\W/g, '')} privilege (Id=${rightId(right, name)}) on OTC=112 for entity '${name}' (LocalizedName='${label}').`)
+  }
+
+  /** A role gives the right to read a table, and can say that it is only for the rows that somebody owns. Those of others are in no list, and nothing says so. */
+  function readable(user: string, { name, label }: Table): (row: Row) => boolean {
+    const how = reads.get(`${user}/${name}`)
+    if (how === 'none') throw new No(403, '0x80040220', `Principal user (Id=${userId(user)}, type=8, roleCount=1, privilegeCount=120, accessMode=0) is missing prvRead${label.replace(/\W/g, '')} privilege (Id=${rightId('Read', name)}) on OTC=1 for entity '${name}'.`)
+    if (how === undefined) return () => true
+    return ({ values }) => { const owner = values.get('ownerid'); return isLink(owner) && owner.id === userId(user) }
   }
 
   // ── What is written ──────────────────────────────────────────────────────────────────
@@ -329,7 +356,7 @@ export function createDynamics(around: Around): AppService {
     const wants = (name: string) => asked.includes('*') || asked.includes(name)
     const out: Record<string, unknown> = { '@odata.etag': `W/"${row.version}"`, [table.id]: row.id }
     for (const column of columns) {
-      const value = seenValue(user, table, column, row)
+      const value = asSaid(column, seenValue(user, table, column, row))
       const name = shownAs(column)
       const words = wordsFor(column, value)
       if (words !== null && wants(WORDS)) out[`${name}@${WORDS}`] = words
@@ -342,14 +369,17 @@ export function createDynamics(around: Around): AppService {
     }
     return out
   }
+  /** For its database "Müller" and "MULLER" are one word. */
+  const same = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ß', 'ss').toLowerCase()
+  const sameWhole = (text: string): string => same(text).trimEnd()
   /** "%", "_" and "[…]" mean more than themselves, unless they stand in brackets. */
   const like: Like = (value, part, how) => {
     if (how !== 'contains' && /^%/.test(part)) throw new No(400, '0x80048570', 'This query uses a leading wildcard value in a filter condition.')
-    const pattern = part.replace(/\[\^?[^\]]*\]|[%_]|[\\^$.*+?()[\]{}|/]/g, (one) => (one === '%' ? '[^]*' : one === '_' ? '[^]' : one.length > 1 ? `[${one.slice(1, -1).replace(/[\\\]]/g, '\\$&')}]` : `\\${one}`))
-    return new RegExp(`${how === 'endswith' ? '' : how === 'startswith' ? '^' : ''}${pattern}${how === 'endswith' ? '$' : ''}`, 'iu').test(value)
+    const pattern = same(part).replace(/\[\^?[^\]]*\]|[%_]|[\\^$.*+?()[\]{}|/]/g, (one) => (one === '%' ? '[^]*' : one === '_' ? '[^]' : one.length > 1 ? `[${one.slice(1, -1).replace(/[\\\]]/g, '\\$&')}]` : `\\${one}`))
+    return new RegExp(`${how === 'endswith' ? '' : how === 'startswith' ? '^' : ''}${pattern}${how === 'endswith' ? '$' : ''}`, 'iu').test(same(value))
   }
   /** What a filter compares has to be of the kind of its column. */
-  const FITS: Readonly<Record<string, readonly string[]>> = { String: ['text'], Memo: ['text'], Integer: ['number'], Money: ['number'], Picklist: ['number'], State: ['number'], Status: ['number'], DateTime: ['date'], Boolean: ['name'], Lookup: ['id'], Customer: ['id'], Owner: ['id'], Uniqueidentifier: ['id'], MultiSelectPicklist: ['text'] }
+  const FITS: Readonly<Record<string, readonly string[]>> = { String: ['text'], Memo: ['text'], Integer: ['number'], BigInt: ['number'], Decimal: ['number'], Double: ['number'], Money: ['number'], Picklist: ['number'], State: ['number'], Status: ['number'], DateTime: ['date'], Boolean: ['name'], Lookup: ['id'], Customer: ['id'], Owner: ['id'], Uniqueidentifier: ['id'], MultiSelectPicklist: ['text'] }
   const FUNCTION = /'(?:[^']|'')*'|Microsoft\.Dynamics\.CRM\.(\w+)\(PropertyName='([^']+)'(?:,PropertyValues=(\[[^\]]*\]))?\)/g
   function matching(user: string, table: Table, filter: string | null): (row: Row) => boolean {
     if (filter === null) return () => true
@@ -373,21 +403,24 @@ export function createDynamics(around: Around): AppService {
       if (!found) throw new No(400, '0x80060888', `Could not find a property named '${name}' on type 'Microsoft.Dynamics.CRM.${table.name}'.`)
       return found
     }
-    for (const name of fieldsIn(text)) if (!/^f\d+$/.test(name)) named(name)
+    const names = fieldsIn(text)
+    if (names.length > MOST_CONDITIONS) throw new No(400, '0x8004430C', 'Number of conditions in query exceeded maximum limit.')
+    for (const name of names) if (!/^f\d+$/.test(name)) named(name)
+    const used = columns.filter((column) => names.includes(shownAs(column)) || names.includes(column.name))
     const tokens = tokensOf(text)
     for (const [index, { kind, text: name }] of tokens.entries()) {
       const [operator, value] = [tokens[index + 1], tokens[index + 2]]
       if (kind !== 'name' || /^f\d+$/.test(name) || operator?.kind !== 'name' || !['eq', 'ne', 'gt', 'ge', 'lt', 'le'].includes(operator.text) || !value || value.text === 'null') continue
-      const { type } = named(name)
-      if (!FITS[type]!.includes(value.kind)) throw new No(400, '0x80060888', `A binary operator with incompatible types was detected. Found operand types '${type}' and '${value.kind}' for operator kind '${operator.text}'.`)
+      const { type, format } = named(name)
+      if (!FITS[type]!.includes(value.kind) || (format === 'DateOnly' && value.text.includes('T'))) throw new No(400, '0x80060888', `A binary operator with incompatible types was detected. Found operand types '${type}' and '${value.kind}' for operator kind '${operator.text}'.`)
     }
-    const test = filterOf(text, like)
+    const test = filterOf(text, like, sameWhole)
     return (row) => {
       const value = (column: Column): unknown => {
         const found = seenValue(user, table, column, row)
         return isLink(found) ? found.id : found
       }
-      const item: Record<string, unknown> = Object.fromEntries(columns.map((column) => [shownAs(column), value(column)]))
+      const item: Record<string, unknown> = Object.fromEntries(used.flatMap((column) => [[shownAs(column), value(column)], [column.name, value(column)]]))
       for (const [as, way] of ways) {
         const there = behind(row, way)
         item[as] = there && Object.fromEntries(columnsOf(way.table).map((column) => [shownAs(column), column.name === way.table.id ? there.id : seenValue(user, way.table, column, there)]))
@@ -399,30 +432,66 @@ export function createDynamics(around: Around): AppService {
       return test(item)
     }
   }
+  /** What its database has beside what it says: a time has thousandths, and nobody sees them. */
+  const plainOf = (user: string, table: Table, column: Column, row: Row): Plain => {
+    const value = seenValue(user, table, column, row)
+    return isLink(value) ? value.id : (value as Plain)
+  }
+  const asSaid = ({ type, format }: Column, value: Value): Value => (type === 'DateTime' && format !== 'DateOnly' && typeof value === 'string' ? value.replace(/\.\d+Z$/, 'Z') : value)
+  const context = ({ set }: Table, more = '') => ({ '@odata.context': `${RESOURCE}${BASE}/$metadata#${set}${more}` })
+  function addedUp(user: string, table: Table, query: URLSearchParams): Answer {
+    if ([...query.keys()].some((name) => name !== '$apply')) throw new No(400, '0x80060888', 'This made-up service plays $apply alone.')
+    if (table.kind !== undefined) throw new No(400, '0x80060888', `The table ${table.name} cannot be added up.`)
+    const asked = appliedIn(query.get('$apply')!)
+    const columns = new Map([...asked.by, ...asked.parts.flatMap(({ name }) => name ?? [])].map((name) => [name, chosen(table, name)[0]!]))
+    for (const name of asked.by) if (columns.get(name)!.type === 'DateTime') throw new No(400, '0x80060888', `The column ${name} cannot be used in groupby, because it is a time.`)
+    for (const { how, name } of asked.parts) {
+      const type = name === null ? null : columns.get(name)!.type
+      if (type !== null && !['Integer', 'BigInt', 'Decimal', 'Double', 'Money', ...(how === 'min' || how === 'max' ? ['DateTime'] : [])].includes(type)) throw new No(400, '0x80060888', `The column ${name!} of the type ${type} cannot be used with ${how}.`)
+    }
+    const rows = [...rowsOf(table.name).values()].filter(readable(user, table)).filter(matching(user, table, asked.filter))
+    if (rows.length > mostAdded) throw new No(400, '0x8004E023', 'AggregateQueryRecordLimit exceeded. Cannot perform this operation.')
+    const out = addUp(rows, asked, (row, name) => plainOf(user, table, columns.get(name)!, row), (name) => columns.get(name)!.type as ColumnType, sameWhole)
+    for (const one of out) for (const { how, name, as } of asked.parts) if (how !== 'count' && Object.hasOwn(one, as)) one[as] = asSaid(columns.get(name!)!, one[as]!) as Plain
+    return { status: 200, body: { ...context(table), value: out.slice(0, MOST_ROWS), ...(out.length > MOST_ROWS && { '@odata.nextLink': `${RESOURCE}${BASE}/${table.set}?${query.toString()}&$skiptoken=more` }) } }
+  }
   function list(user: string, table: Table, call: AppCall): Answer {
     const { query, headers, pageSize } = call
-    const odd = [...query.keys()].find((name) => !['$select', '$filter', '$orderby', '$top', '$expand', '$skiptoken'].includes(name))
+    if (call.path.length + call.search.length > MOST_LETTERS) throw new No(414, '0x80060888', 'The request URI is too long.')
+    if (query.has('$apply')) return addedUp(user, table, query)
+    const odd = [...query.keys()].find((name) => !['$select', '$filter', '$orderby', '$top', '$expand', '$skiptoken', '$count'].includes(name))
     if (odd !== undefined) throw new No(400, '0x80060888', `The query parameter ${odd} is not supported.`)
     const prefer = headers.prefer ?? ''
     const columns = chosen(table, query.get('$select'))
     const expanded = expandedIn(table, query.get('$expand'))
     const orders = query.get('$orderby') === null ? [] : ordersOf(query.get('$orderby')!)
-    for (const { field } of orders) if (!columnsOf(table).some((one) => shownAs(one) === field)) throw new No(400, '0x80060888', `Could not find a property named '${field}' on type 'Microsoft.Dynamics.CRM.${table.name}'.`)
-    const all = [...rowsOf(table.name).values()].filter(matching(user, table, query.get('$filter')))
-    const items = sorted(all.map((row) => ({ row, ...Object.fromEntries(columnsOf(table).map((column) => [shownAs(column), row.values.get(column.name)])) })), [...orders, { field: table.id, down: false }]).map(({ row }) => row)
+    const sortedBy = orders.map(({ field }) => {
+      const column = columnsOf(table).find((one) => shownAs(one) === field)
+      if (!column) throw new No(400, '0x80060888', `Could not find a property named '${field}' on type 'Microsoft.Dynamics.CRM.${table.name}'.`)
+      return column
+    })
+    const all = [...rowsOf(table.name).values()].filter(readable(user, table)).filter(matching(user, table, query.get('$filter')))
+    // a lookup stands where the name of its row does
+    const items = sorted(all.map((row) => ({ row, [table.id]: row.id, ...Object.fromEntries(sortedBy.map((column) => { const value = row.values.get(column.name); return [shownAs(column), isLink(value) ? titleOf(value) : value] })) })), [...orders, { field: table.id, down: false }]).map(({ row }) => row)
+    const most = table.kind === 'Elastic' ? 500 : MOST_ROWS
+    const counted = query.get('$count') === 'true' ? { '@odata.count': Math.min(all.length, most), ...(/totalrecordcountlimitexceeded|annotations="\*"|CRM\.\*/.test(prefer) && { '@Microsoft.Dynamics.CRM.totalrecordcount': Math.min(all.length, most), '@Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded': all.length > most }) } : {}
     const top = query.get('$top')
-    if (top !== null) return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#${table.set}`, value: items.slice(0, Number(top)).map((row) => shown(user, table, row, columns, prefer, expanded)) } }
-    const asked = Number(/odata\.maxpagesize=(\d+)/.exec(prefer)?.[1] ?? 5_000)
-    const size = Math.min(asked, pageSize ?? asked, 5_000)
+    if (top !== null) return { status: 200, body: { ...context(table), ...counted, value: items.slice(0, Math.min(Number(top), most)).map((row) => shown(user, table, row, columns, prefer, expanded)) } }
+    const asked = Number(/odata\.maxpagesize=(\d+)/.exec(prefer)?.[1] ?? most)
+    const size = Math.min(asked, pageSize ?? asked, most)
     const token = query.get('$skiptoken')
-    const from = token === null ? 0 : fromCursor(decodeURIComponent(/made='([^']*)'/.exec(token)?.[1] ?? ''))
-    if (from === null) throw new No(400, '0x80060888', 'Malformed paging cookie')
-    const next = new URLSearchParams([...query].filter(([name]) => name !== '$skiptoken'))
-    next.set('$skiptoken', `<cookie pagenumber='2' made='${cursorOf(from + size)}' />`)
+    const last = token === null ? null : (new RegExp(`last="(${GUID})"`).exec(decodeURIComponent(/pagingcookie="([^"]*)"/.exec(token)?.[1] ?? ''))?.[1] ?? null)
+    if (token !== null && last === null) throw new No(400, '0x80060888', 'Malformed paging cookie')
+    // behind the last one that was given, whatever has come or gone since
+    const there = last === null ? -1 : items.findIndex(({ id }) => id === last)
+    const from = last === null ? 0 : there >= 0 ? there + 1 : Math.max(0, items.findIndex(({ id }) => id > last))
+    const next = [...query].filter(([name]) => name !== '$skiptoken').map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+    const behindIt = items[from + size - 1]
+    next.push(`$skiptoken=${encodeURIComponent(`<cookie pagenumber="2" pagingcookie="${encodeURIComponent(`<cookie page="1" last="${behindIt?.id ?? ''}" />`)}" istracking="False" />`)}`)
     return {
       status: 200,
       headers: { ...(prefer !== '' && { 'preference-applied': prefer }) },
-      body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#${table.set}`, value: items.slice(from, from + size).map((row) => shown(user, table, row, columns, prefer, expanded)), ...(from + size < items.length && { '@odata.nextLink': `${RESOURCE}${BASE}/${table.set}?${next.toString().replaceAll('+', '%20')}` }) },
+      body: { ...context(table), ...counted, value: items.slice(from, from + size).map((row) => shown(user, table, row, columns, prefer, expanded)), ...(from + size < items.length && { '@odata.nextLink': `${RESOURCE}${BASE}/${table.set}?${next.join('&')}` }) },
     }
   }
 
@@ -443,6 +512,11 @@ export function createDynamics(around: Around): AppService {
         if (isAbout) remove(name, row.id)
       }
     }
+  }
+  function seenRow(user: string, table: Table, id: string): Row {
+    const row = needRow(table, id)
+    if (!readable(user, table)(row)) throw new No(403, '0x80040220', `SecLib::AccessCheckEx failed. Entity Name: ${table.name}, OwnershipType: UserOwned, requiredAccess: ReadAccess`)
+    return row
   }
   function needRow(table: Table, id: string): Row {
     const row = find(table.name, id)
@@ -544,7 +618,7 @@ export function createDynamics(around: Around): AppService {
     const asked = jsonOf(Buffer.from(query.get('@p1') ?? '')) as { Properties?: { PropertyNames?: string[] }; Criteria?: Criteria; AttributeQuery?: { Properties?: { PropertyNames?: string[] }; Criteria?: Criteria } } | undefined
     if (!isRecord(asked)) throw new No(400, '0x80060888', 'The query is no EntityQueryExpression.')
     const names = asked.Properties?.PropertyNames ?? []
-    const all = TABLES.map((table) => describedTable(table, columnsOf(table))).filter((one) => holds(asked.Criteria, one)).map((table) => {
+    const all = allTables().map((table) => describedTable(table, columnsOf(table))).filter((one) => holds(asked.Criteria, one)).map((table) => {
       const attributes = (table.Attributes as Array<Record<string, unknown>>).filter((one) => holds(asked.AttributeQuery?.Criteria, one)).map((one) => only(one, asked.AttributeQuery?.Properties?.PropertyNames ?? []))
       return { ...only(table, names), Attributes: names.includes('Attributes') ? attributes : null }
     })
@@ -562,13 +636,23 @@ export function createDynamics(around: Around): AppService {
   }
   /** What nobody has asked for comes as null. */
   const only = (one: Record<string, unknown>, names: readonly string[]): Record<string, unknown> => Object.fromEntries(Object.entries(one).map(([name, value]) => [name, ['@odata.type', 'LogicalName', 'SchemaName', 'MetadataId', 'HasChanged', ...names].includes(name) ? value : null]))
-  const privileges = (key: string): unknown[] => TABLES.flatMap((table) => columnsOf(table).filter(({ isSecured, name }) => isSecured === true && profiles.has(`${key}/${table.name}.${name}`)).map(({ name }) => ({ AttributeId: columnId(table.name, name), CanCreate: 4, CanRead: 4, CanReadUnmasked: 4, CanUpdate: 4 })))
+  const privileges = (key: string): unknown[] => allTables().flatMap((table) => columnsOf(table).filter(({ isSecured, name }) => isSecured === true && profiles.has(`${key}/${table.name}.${name}`)).map(({ name }) => ({ AttributeId: columnId(table.name, name), CanCreate: 4, CanRead: 4, CanReadUnmasked: 4, CanUpdate: 4 })))
+  const rolesOf = (key: string): unknown[] => allTables().flatMap((table) => {
+    const depth = { own: 'Basic', none: null, all: 'Global' }[reads.get(`${key}/${table.name}`) ?? 'all']
+    return RIGHTS.filter((right) => (right === 'Read' ? depth !== null : !readers.has(key))).map((right) => ({ Depth: right === 'Read' ? depth : 'Global', PrivilegeId: rightId(right, table.name), BusinessUnitId: uuidOf('dynamics/unit'), PrivilegeName: `prv${right}${table.schema ?? table.name}`, RecordFilterId: '00000000-0000-0000-0000-000000000000', RecordFilterUniqueName: '' }))
+  })
 
   function data(user: string, call: AppCall): Answer {
     const { method } = call
     const path = decodeURIComponent(call.path.slice(BASE.length + 1))
     if (method === 'GET' && (path === 'WhoAmI' || path === 'WhoAmI()')) return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse`, BusinessUnitId: uuidOf('dynamics/unit'), UserId: userId(user), OrganizationId: DEV_DYNAMICS.organization } }
     if (method === 'GET' && path === 'RetrieveMetadataChanges(Query=@p1)') return metadata(call)
+    if (method === 'GET' && path === 'RetrieveTotalRecordCount(EntityNames=@p1)') {
+      const names = jsonOf(Buffer.from(call.query.get('@p1') ?? ''))
+      const asked = (Array.isArray(names) ? names : []).map((name) => tableOf(String(name)))
+      if (asked.length === 0 || asked.some((one) => one === null)) throw new No(400, '0x80060888', 'EntityNames is a list with the logical names of tables.')
+      return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#Microsoft.Dynamics.CRM.RetrieveTotalRecordCountResponse`, EntityRecordCountCollection: { Count: asked.length, IsReadOnly: false, Keys: asked.map((one) => one!.name), Values: asked.map((one) => rowsOf(one!.name).size) } } }
+    }
     if (method === 'POST' && path === 'CloseIncident') return closeCase(user, call)
     if (method === 'POST' && (path === 'WinOpportunity' || path === 'LoseOpportunity')) return closeOpportunity(user, call, path === 'WinOpportunity' ? 1 : 2)
     const [, set = '', id, rest] = new RegExp(`^([a-z_]+)(?:\\((${GUID})\\)(?:/(.+))?)?$`).exec(path) ?? []
@@ -583,6 +667,10 @@ export function createDynamics(around: Around): AppService {
       const { id: whose } = needRow(table, id)
       return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#Microsoft.Dynamics.CRM.RetrievePrincipalAttributePrivilegesResponse`, AttributePrivileges: privileges([...USERS.map(({ key }) => key), APP_USER].find((key) => userId(key) === whose)!) } }
     }
+    if (rest === 'Microsoft.Dynamics.CRM.RetrieveUserPrivileges()' && table.name === 'systemuser' && method === 'GET') {
+      const { id: whose } = needRow(table, id)
+      return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#Microsoft.Dynamics.CRM.RetrieveUserPrivilegesResponse`, RolePrivileges: rolesOf([...USERS.map(({ key }) => key), APP_USER].find((key) => userId(key) === whose)!) } }
+    }
     if (rest === 'Microsoft.Dynamics.CRM.SendEmail' && table.name === 'email' && method === 'POST') return sendEmail(user, call, id)
     const raw = /^(\w+)\/\$value$/.exec(rest ?? '')
     if (raw && method === 'GET') {
@@ -591,7 +679,7 @@ export function createDynamics(around: Around): AppService {
     }
     if (rest !== undefined) throw new No(404, '0x80060888', `Resource not found for the segment '${rest.slice(0, 80)}'.`)
     if (method === 'GET') {
-      const row = needRow(table, id)
+      const row = seenRow(user, table, id)
       return { status: 200, headers: { etag: `W/"${row.version}"` }, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#${table.set}/$entity`, ...shown(user, table, row, chosen(table, call.query.get('$select')), call.headers.prefer ?? '', expandedIn(table, call.query.get('$expand'))) } }
     }
     if (method === 'PATCH') return change(user, table, call, id)
@@ -663,7 +751,7 @@ export function createDynamics(around: Around): AppService {
     guide: {
       follows: [`${DOCS}/webapi/overview`, `${DOCS}/webapi/create-entity-web-api`, `${DOCS}/webapi/update-delete-entities-using-web-api`, `${DOCS}/webapi/perform-conditional-operations-using-web-api`, `${DOCS}/webapi/query/overview`, `${DOCS}/query-schema-definitions`, `${DOCS}/column-level-security`, `${DOCS}/attachment-annotation-files`, `${DOCS}/api-limits`, 'https://learn.microsoft.com/en-us/dynamics365/developer/reference/entities/incident'],
       read: '2026-12-28',
-      notPlayed: ['$expand of a list of rows, $apply and $batch', 'FetchXML and the search of Dataverse', 'who may see which row: everybody sees all of them, and a column can be secured', 'files in parts of 4 MB', 'webhooks: an administrator enters them with a program of Microsoft, and an app cannot'],
+      notPlayed: ['$expand of a list of rows, $batch, and of $apply more than one filter with one group and its sums', 'FetchXML, questions in SQL and the search of Dataverse', 'who may see which row by business units, teams and shared rows: everybody sees all of them, or by a command only their own, and a column can be secured', 'masks for secured columns', 'a sum over amounts in several currencies: no document says what Dataverse does', 'files in parts of 4 MB', 'webhooks: an administrator enters them with a program of Microsoft, and an app cannot'],
       refusals: [
         { what: 'A call without a token, with one that ran out, or with one for something else', answer: '401', document: `${DOCS}/webapi/authenticate-web-api` },
         { what: 'Somebody who has no user in this environment', answer: '403 with 0x80072560', document: `${DOCS}/reference/web-service-error-codes` },
@@ -676,6 +764,11 @@ export function createDynamics(around: Around): AppService {
         { what: 'A second contact with the same mail address, when the call asks for this check', answer: '412 with 0x80040333', document: `${DOCS}/webapi/manage-duplicate-detection-create-update` },
         { what: 'A case that is set to "Resolved" with a plain change', answer: '400: CloseIncident does it', document: 'https://learn.microsoft.com/en-us/dynamics365/customer-service/develop/case-entities' },
         { what: 'A mail to somebody who wants none, or without an address', answer: '400', document: `${DOCS}/email-activity-entities` },
+        { what: 'A sum over more than 50,000 rows', answer: '400 with 0x8004E023', document: `${DOCS}/webapi/query/aggregate-data` },
+        { what: 'A group by a time, and a sum of something that is no number', answer: '400', document: `${DOCS}/webapi/query/aggregate-data` },
+        { what: 'A question with more than 500 conditions', answer: '400 with 0x8004430C', document: `${DOCS}/webapi/query/filter-rows` },
+        { what: 'An address with more than 32,768 letters', answer: '414', document: `${DOCS}/webapi/compose-http-requests-handle-errors` },
+        { what: 'A row that somebody may not read', answer: '403 with 0x80040220 when it is asked for. A list leaves it out and says nothing', document: `${DOCS}/webapi/query/filter-rows` },
         { what: 'More than 6,000 calls in five minutes', answer: '429 with Retry-After', document: `${DOCS}/api-limits` },
       ],
     },
@@ -743,6 +836,19 @@ export function createDynamics(around: Around): AppService {
           added.set(table.name, [...(added.get(table.name) ?? []), { name, schema: name, label: maybeText(input, 'label') ?? name, type: 'String', most: 100 }])
         },
       },
+      role: {
+        takes: '{ "person": "mia", "writes"?: false, "table"?: "account", "reads"?: "own" }: an administrator gives this person ("app" for the program) a role that only reads, or that reads all, their own or none of the rows of a table',
+        run(input) {
+          onlyFields(input, 'person', 'writes', 'table', 'reads')
+          const key = input.person === 'app' ? APP_USER : personOf(input.person).key
+          if (typeof input.writes === 'boolean') readers[input.writes ? 'delete' : 'add'](key)
+          if (input.table === undefined) return
+          const table = tableOf(textIn(input, 'table'))
+          if (!table || !['all', 'own', 'none'].includes(input.reads as string)) throw new BadCommand('table is a table, and reads is all, own or none')
+          reads.delete(`${key}/${table.name}`)
+          if (input.reads !== 'all') reads.set(`${key}/${table.name}`, input.reads as 'own' | 'none')
+        },
+      },
       app_user: {
         takes: '{ "on": false }: an administrator takes the user of the program away, or makes it again',
         run(input) {
@@ -754,9 +860,22 @@ export function createDynamics(around: Around): AppService {
     },
     account: (person) => ({ access_token: entra().tokenFor(person, RESOURCE, [DYNAMICS_RIGHT]), token_type: 'Bearer', expires_in: 3_599 }),
     begin(start) {
-      if (!isRecord(start) || Object.keys(start).some((name) => name !== 'cases') || !Array.isArray(start.cases) || start.cases.some((one) => !isRecord(one))) throw new BadCommand('dynamics begins with { "cases": [{ "customer", "subject", "text"?, … }] }')
-      rowsOf('incident').clear()
-      for (const one of start.cases as Input[]) beginCase(one)
+      if (!isRecord(start) || Object.keys(start).some((name) => !['cases', 'tables', 'currencies', 'most_added'].includes(name)) || (start.cases !== undefined && (!Array.isArray(start.cases) || start.cases.some((one) => !isRecord(one))))) throw new BadCommand('dynamics begins with { "cases"?: [{ "customer", "subject", "text"?, … }], "tables"?: { "new_customer": { "columns": { "new_name": { "type": "String" } }, "rows": [{ "new_name": "Lumina" }] } }, "currencies"?: ["USD"], "most_added"?: 50000 }')
+      if (start.cases !== undefined) rowsOf('incident').clear()
+      for (const one of (start.cases ?? []) as Input[]) beginCase(one)
+      if (typeof start.most_added === 'number') mostAdded = start.most_added
+      for (const code of Array.isArray(start.currencies) ? start.currencies.map(String) : []) put(tableOf('transactioncurrency')!, { currencyname: code, isocurrencycode: code, currencysymbol: code, exchangerate: 2 }, 'olivia', uuidOf(`dynamics/transactioncurrency/${code}`))
+      const made = ownTablesIn(start.tables, TABLES.map(({ name }) => name))
+      own = made.map(({ table }) => table)
+      for (const { table, rows: given } of made) {
+        rows.set(table.name, new Map())
+        for (const row of given) {
+          const { ownerid, createdon, modifiedon } = row
+          const one = put(table, row, 'olivia', String(row[table.id] ?? nextId()))
+          // an import keeps the times and the owner of a row
+          for (const [name, value] of Object.entries({ ownerid, createdon, modifiedon })) if (value !== undefined) one.values.set(name, value)
+        }
+      }
     },
     messages: () => mails.map(({ from, to, subject, text }) => ({ at: at(), from, place: to, text: `${subject}\n${text}` })),
     reset,

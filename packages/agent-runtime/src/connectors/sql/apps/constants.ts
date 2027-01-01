@@ -91,10 +91,12 @@ export function constantOf(expr: Json, clock: Clock): Constant | null {
   }
 }
 
+/** `2026-12-31 08:00+02` as `2026-12-31T08:00:00+02:00`. */
+export const timeText = (text: string): string => text.trim().replace(' ', 'T').replace(/(T\d\d:\d\d)(?=$|Z$|[+-])/, '$1:00').replace(/(T.*[+-]\d\d)$/, '$1:00')
+
 function asTime(value: Constant, to: 'day' | 'clock' | 'moment' | null, zone: string): Constant | null {
   if (to === null || value.is === 'flag' || value.is === 'number') return null
-  const text = value.value.trim().replace(' ', 'T')
-  const whole = /T\d\d:\d\d$/.test(text) ? `${text}:00` : text
+  const whole = timeText(value.value)
   if (value.is === 'moment' && to !== 'moment') { const shown = shownAt(value.value, zone); return { is: to, value: to === 'day' ? shown.slice(0, 10) : shown } }
   if (to === 'day') return /^\d{4}-\d\d-\d\d(?:T[\d:.]+)?$/.test(whole) && timeForColumn(whole.slice(0, 10), 'date', zone) !== null ? { is: 'day', value: whole.slice(0, 10) } : null
   const time = timeForColumn(whole, to === 'clock' ? 'local_moment' : 'moment', zone)

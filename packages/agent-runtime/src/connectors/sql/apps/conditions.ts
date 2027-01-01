@@ -4,7 +4,7 @@
  */
 import { timeForColumn } from '../values.ts'
 import type { AppField, Comparison, Test } from './app.ts'
-import { beginOf, type Clock, type Constant, constantOf, plus, timeIn, type Unit, unitOf } from './constants.ts'
+import { beginOf, type Clock, type Constant, constantOf, plus, timeIn, timeText, type Unit, unitOf } from './constants.ts'
 import { argumentsOf, functionName, isPart, type Json, only, type Part, withoutBrackets } from './tree.ts'
 
 export interface Found {
@@ -251,13 +251,12 @@ export function fitting(field: Pick<AppField, 'type'>, value: Constant, { zone }
     }
     case 'moment': {
       if (value.is === 'flag' || value.is === 'number') return null
-      const text = value.value.trim().replace(' ', 'T')
-      return timeForColumn(/T\d\d:\d\d$/.test(text) ? `${text}:00` : text, 'moment', zone)
+      return timeForColumn(timeText(value.value), 'moment', zone)
     }
     case 'local': {
       if (value.is === 'flag' || value.is === 'number') return null
-      const text = value.value.trim().replace(' ', 'T')
-      const whole = /T\d\d:\d\d$/.test(text) ? `${text}:00` : /T/.test(text) ? text : `${text}T00:00:00`
+      const text = timeText(value.value)
+      const whole = /T/.test(text) ? text : `${text}T00:00:00`
       const local = timeForColumn(whole, 'local_moment', zone)
       // a clock shows some hours twice, and nobody knows which one is meant
       return local !== null && (value.is !== 'moment' || Date.parse(timeForColumn(local, 'moment', zone) ?? '') === Date.parse(value.value)) ? local : null
