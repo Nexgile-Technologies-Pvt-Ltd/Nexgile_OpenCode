@@ -57,6 +57,6 @@ function alwaysCounted(question: CheckedQuestion, askable: Askable): string | nu
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
-  const more = ids.flatMap((id) => { const table = askable.tables.find((one) => one.id === id); return (table && sayUnusual(askable, table, text, LOOKED_IN_MORE)) ?? [] })
+  const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE)
   return [alwaysCounted(question, askable), ...more].filter((one) => one !== null)
 }

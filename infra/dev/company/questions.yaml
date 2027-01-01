@@ -229,6 +229,7 @@
   sources: [crm, erp]
   unit: customers
   sql: select count(*) from customers c where in_crm and not is_test and not has_left and not exists (select 1 from sales s where s.customer_no = c.no)
+  also: select count(*) from customers c where in_crm and not is_test and not exists (select 1 from sales s where s.customer_no = c.no)
   wrong:
     doubles: select count(*) from crm.accounts a where not is_test and deleted_at is null and not exists (select 1 from sales s where s.customer_no = right(a.account_no, 6)::int)
 - id: orders-on-30-september
@@ -493,6 +494,7 @@
   sources: [crm, salesforce]
   unit: customers
   sql: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-03' and '2026-12-31')
+  also: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-02' and '2026-12-30')
   wrong:
     twelve_months: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-01-01' and '2026-12-31')
 - id: won-2026-by-country

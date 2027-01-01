@@ -369,8 +369,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfTime = false
     /** And once of a share that the question asks for, when the query gives amounts. */
     let isToldOfShare = false
+    let isToldOfEach = false
     let isToldOfMore = false
     let isToldOfMuch = false
+    /** Once, when they give up before they have tried to count. */
+    let isToldToTry = false
     let isCut = false
     let room = MOST_TOKENS
     for (let round = 1; round <= ROUNDS; round++) {
@@ -468,6 +471,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const named = (Array.isArray(args.closest) ? args.closest : []).flatMap((n) => (typeof n === 'number' ? (nearestOnes[n - 1] ?? []) : []))
         const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
         if (stopped) return { ending: endingOf(stopped) }
+        if (map && !isLast && !isToldToTry && once.length > 0 && once.every(({ why }) => Object.hasOwn(TRY_FIRST, why))) {
+          isToldToTry = true
+          return { tell: `${[...new Set(once.map(({ why }) => TRY_FIRST[why]!))].join(' ')} When it is as you say all the same, say it again.` }
+        }
         const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
         return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : await closestOf(sources, named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers)) } }
       }
@@ -553,6 +560,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
     async function countWithMap(args: Record<string, unknown>, isLast: boolean): Promise<{ ending: Ending } | { tell: string }> {
       const said = saidIn(args)
+      isToldToTry = true
       const [asks, check] = [said('query'), said('check_query')]
       if (asks === null || asks.length > DATA_LIMITS.statementChars || (check?.length ?? 0) > DATA_LIMITS.statementChars) return { tell: 'Give one SELECT in query.' }
       const brought = broughtAlong(asks) ?? broughtAlong(check ?? '')
@@ -595,16 +603,25 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days, isMore, isAlways } = counted
+      const { card, numbers, days, isMore, isAlways, isEach } = counted
       if (!isLast && numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
       if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) return otherYear(days)
       if (!isLast && !isToldOfTime && isAlways !== null) {
         isToldOfTime = true
         return { tell: `${isAlways} A time inside of EXISTS says only which rows are looked for. Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.` }
       }
+      const ofDays = !isLast && !isToldOfTime && asksForSingleDays(query) ? numbers.flatMap((number) => { const many = daysMeant(map!.text, number); return many === null ? [] : [{ number, many }] })[0] : undefined
+      if (ofDays !== undefined) {
+        isToldOfTime = true
+        return { tell: `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` }
+      }
       if (!isLast && !isToldOfMore && isMore !== null) {
         isToldOfMore = true
         return { tell: isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.` }
+      }
+      if (!isLast && !isToldOfEach && isEach.length > 0) {
+        isToldOfEach = true
+        return { tell: `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.` }
       }
       if (!isLast && !isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
         isToldOfShare = true
@@ -616,6 +633,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfZero = true
         return { tell: `It counts to 0. That can be right. It also comes out when ${unseen.map((word) => `"${word}"`).join(', ')} is written in another way. Look at the different values of that column with look_with_map, then call count_with_map again, with the same query when 0 is right.` }
       }
+      const ofToday = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 && isOfSomeTime ? numbers.find((number) => isOfToday(map!.text, number)) : undefined
+      if (ofToday !== undefined) {
+        isToldOfZero = true
+        return { tell: `It counts to 0. ${ofToday} says how things are today already, and with a time in WHERE only what has its day in this time is left of it. When the question is about now or about today, leave the time out. When 0 is right, count again as it is.` }
+      }
       // the program knows which days "last month" are, and the time on the card may name them
       const saidTime = shown(args.period, 120, 'time', time.add(days), chain)
       const period = saidTime !== null && /\d/.test(saidTime) && !isOfSomeTime ? null : saidTime
@@ -624,6 +646,26 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return { ending: { result: 'card', card: oneNumber({ ...card, period, look: lookNow }) } }
     }
   }
+}
+
+/** Who says one of these before they have tried to count hears once what is counted all the same. A small model gives up early: a question for the first three was a list for it, and who has left was missing. Who misses a meaning, or asks which one is meant, is never told to go on: it then counts what nobody can know. */
+const TRY_FIRST: Partial<Record<MapAskReason, string>> = {
+  list: 'The first few by a number are no list, such as the three with the largest amount: they are counted, with one row for each, ORDER BY and LIMIT.',
+  missing: 'You have not tried to count it yet. What is asked for needs no number of its own: often it is a column, a condition on one, whether a day stands there or not, or the span between two days. Look at the columns of the tables that are about it, and count it with them.',
+}
+/** The line of the map about a number. */
+const lineOf = (told: string, number: string): string | undefined => told.split('\n').find((line) => line.startsWith(`- ${number}`) && !/[\w-]/.test(line[number.length + 2] ?? ''))
+/** Whether a number of the map says how things are on this day, such as what runs: its line says by which condition it counts. */
+const isOfToday = (told: string, number: string): boolean => lineOf(told, number)?.includes('today()') === true
+/** Over how many days a number counts, when its sentence says so, such as who bought something in the last 90 days. */
+function daysMeant(told: string, number: string): number | null {
+  const many = Number(/\b(\d{1,3})[\s-](?:days|tagen?|jours|d[ií]as|giorni|dagen|dni)\b/i.exec(lineOf(told, number) ?? '')?.[1])
+  return many > 1 ? many : null
+}
+/** Whether every time in a query is a single day. */
+const asksForSingleDays = (query: string): boolean => {
+  const times = [...query.matchAll(/\bduring\s*\(([^)]*)\)/gi)]
+  return times.length > 0 && times.every(([, inside]) => /'\s*(?:today|yesterday|\d{4}-\d\d-\d\d)\s*(?:,[^']*)?'/i.test(inside!))
 }
 
 /** What a model wrote under a name, when it is a text. */

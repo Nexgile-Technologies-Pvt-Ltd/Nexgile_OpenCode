@@ -310,6 +310,7 @@ group by 1 order by 1
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
+| `not customer.is_test` in a query for orders, without `join` | brings the customer along as with `left join`, when exactly one link leads there and an order has at most one customer |
 | `contains(name, 'pump')`, `starts_with`, `like 'A%'`, `in (…)`, `between … and …`, `is null` | conditions |
 | `group by`, `having`, `order by`, `limit`, `distinct` | as in SQL |
 

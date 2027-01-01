@@ -99,6 +99,13 @@ one of its other words. The model hears the same of every other question. When i
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
 | 0 for a time before the first row of its source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
+| A name beside the number, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total |
+| A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
+| 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
+| Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
+| "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
+
+Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card.
 
 **How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.

@@ -151,6 +151,8 @@ describe('what agents may do with a column', () => {
     // what the message says can be written
     expect(said('select customer.name, turnover from order o join customer on o.customer = customer.customer_no group by customer.name')).toEqual([])
     expect(said('select sum(list_price) from product')).toEqual(['not_allowed: "list_price" may not be added up: a sum of it means nothing. It may only be shown.'])
+    // a limit or a price beside what is added up: the same in all rows of a group
+    expect(said('select list_price, count(*) from product group by list_price')[0]).toBe('not_allowed: Nothing may be grouped by "list_price". It may only be shown. Leave it out of GROUP BY. When all rows of a group have the same one, write max(product.list_price), also in HAVING.')
     expect(said('select avg(list_price) from product')[0]).toStartWith('not_allowed: "list_price" may not be added up')
     expect(said('select min(list_price), max(list_price), count(distinct product_no) from product')).toEqual([])
     const quiet = { ...FIGURES, objects: { ...FIGURES.objects, customer: { ...FIGURES.objects.customer!, fields: { ...FIGURES.objects.customer!.fields, customer_no: { type: 'string' as const, column: 'cust_id', agents_may: ['show' as const] }, city: { type: 'string' as const, column: 'ort01' } } } } }
@@ -296,6 +298,34 @@ describe('what is counted without a number of the company', () => {
   })
 })
 
+describe('what most numbers of other tables say of these rows', () => {
+  const [one] = ASKABLE.numbers.filter(({ table }) => table === 'order')
+  const of = (...wheres: Array<string | null>) => ({ ...ASKABLE, numbers: wheres.map((where, at) => ({ ...one!, id: `made-${at}`, name: `made_${at}`, written: { ...one!.written, where } })) })
+  const notes = (query: string, map = of(...Array(3).fill('state != "cancelled" and customer.city != "Testhausen"'))) => asked(query, map).notes.filter((note) => note.startsWith(COUNTED_MORE))
+  const note = `${COUNTED_MORE}: most of them take only the rows of customer with city != 'Testhausen', and this question says nothing about that.`
+
+  test('is said to whoever counts these rows, however the question names them', () => {
+    expect(notes('select count(*) from customer')).toEqual([note])
+    const late = 'from complaint k join order o on k.about_no = o.order_no join customer c on c.customer_no = o.customer'
+    for (const open of [`select count(distinct c.customer_no) ${late}`, `select c.segment, count(*) ${late} group by c.segment having count(*) > 1`]) expect([open, notes(open)]).toEqual([open, [note]])
+    // the orders leave them out as well, and once is enough
+    for (const open of ['select count(distinct c.customer_no)', 'select count(*)']) expect(notes(`${open} from order o join customer c on c.customer_no = o.customer where o.state <> 'open'`)).toEqual([note.replace('of customer with city', 'of order with customer.city')])
+    for (const closed of [
+      "select count(*) from customer where city = 'Hamburg'", 'select customer.city, count(*) from order join customer where state <> \'open\' group by customer.city having count(*) > 1',
+      // a complaint is counted here, and its customer only splits it
+      `select c.segment, count(*) ${late} group by c.segment`,
+    ]) expect([closed, notes(closed)]).toEqual([closed, []])
+  })
+  test('takes three of them, most of those that say anything of these rows, and no column that nobody may ask for', () => {
+    const where = 'customer.city != "Testhausen"'
+    expect(notes('select count(*) from customer', of(where, where))).toEqual([])
+    expect(notes('select count(*) from customer', of(where, where, where, null, null, null, null, 'state != "cancelled"'))).toEqual([note])
+    expect(notes('select count(*) from customer', of(where, where, where, ...Array(4).fill('customer.city == "Bonn"')))).toEqual([note.replace("city != 'Testhausen'", "city = 'Bonn'")])
+    expect(notes('select count(*) from customer', of(...Array(3).fill('customer.nowhere != "x"')))).toEqual([])
+    expect(notes('select count(*) from customer', of(...Array(3).fill('customer.city != state')))).toEqual([])
+  })
+})
+
 describe('what stands in a question is never left out without a word', () => {
   test('FILTER and DISTINCT behind a function that goes through one row are refused', () => {
     for (const query of ["select turnover from order group by date_trunc('quarter', order_day) filter (where region = 'DE')", "select turnover from order where during('2026') filter (where region = 'DE')", "select round(turnover, 1) filter (where region = 'DE') from order", "select coalesce(turnover, 0) filter (where region = 'DE') from order", "select count(*) from order where lower(region) filter (where state = 'x') = 'de'"]) expect(said(query)[0]).toStartWith('not_allowed: FILTER stands behind a sum, a count or a number of the company, and not behind')
@@ -311,6 +341,27 @@ describe('tables together', () => {
     expect(said('select count(*) from order o join customer c on o.region = c.city')[0]).toBe('unknown_link: No link of the map brings c together with o in this way. Known is c.customer_no = o.customer.')
     expect(said('select count(*) from invoice i join order o')[0]).toStartWith('unknown_link: No link of the map brings o together with i in this way. order has a link to')
     expect(said("select count(*) from order o join customer c on o.customer = c.customer_no or 1 = 1").length).toBe(1)
+  })
+
+  test('a column with its table in front brings that table along, where one link leads there and nothing counts twice', () => {
+    const tables = (text: string) => asked(text).tables.map(({ id, isOptional }) => `${id}${isOptional ? ' or nothing' : ''}`)
+    for (const text of ["select count(*) from order where customer.city = 'Bonn'", "select count(*) from order where not (customer.city in ('Bonn', 'Kiel') or customer.city is null)", 'select customer.city, count(*) from order group by customer.city', "select sum(net_amount) filter (where customer.city like 'B%') from order", "select sum(case when customer.city = 'Bonn' then 1 else 0 end) from order"])
+      expect([text, tables(text)]).toEqual([text, ['order', 'customer or nothing']])
+    // the same as with a LEFT JOIN that somebody wrote
+    const of = ({ where, tables: all }: ReturnType<typeof asked>) => [read(where), all.map(({ as, id, on }) => [as, id, on?.pairs])]
+    expect(of(asked("select count(*) from order where customer.city = 'Bonn'"))).toEqual(of(asked("select count(*) from order left join customer where customer.city = 'Bonn'")))
+    // a name alone stays one of the tables that the query names, though the other one has it too
+    const { city } = ASKABLE.tables.find(({ id }) => id === 'customer')!.fields
+    const both = { ...ASKABLE, tables: ASKABLE.tables.map((table) => (table.id === 'order' ? { ...table, fields: { ...table.fields, city: city! } } : table)) }
+    expect(read(asked("select count(*) from order where city = 'Bonn' and customer.city = 'Kiel'", both).where)).toBe('((t0.city == "Bonn") and (t1.city == "Kiel"))')
+    // several rows behind one, a table that is there under another name, and one that nothing leads to
+    expect(said("select count(*) from customer where order.region = 'DE'")[0]).toBe('unknown_table: "order" is no table of this query. It has customer. Bring order in with JOIN.')
+    expect(tables('select count(*) from order o join customer c where customer.city is null')).toEqual(['order', 'customer'])
+    expect(said("select count(*) from product where customer.city = 'Bonn'")[0]).toStartWith('unknown_table: "customer" is no table of this query.')
+    expect(said("select count(*) from order where nobody.city = 'Bonn'")[0]).toBe('unknown_table: "nobody" is no table of this query. It has order.')
+    // two ways lead there
+    const [link] = ASKABLE.links.filter(({ from, to }) => from.table === 'order' && to.table === 'customer')
+    expect(said("select count(*) from order where customer.city = 'Bonn'", { ...ASKABLE, links: [...ASKABLE.links, { ...link!, id: 'sent-to' }] })[0]).toStartWith('unknown_table: "customer" is no table of this query.')
   })
 
   test('a link that holds for some rows alone brings its condition with it', () => {

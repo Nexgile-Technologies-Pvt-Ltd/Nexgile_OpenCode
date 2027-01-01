@@ -158,7 +158,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
     ...acrossLines(askable, acrossOf(askable, table.id)),
-    ...(usual.length > 0 ? [`What counts here: most of these numbers take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
+    ...(usual.length > 0 ? [`What counts here: most numbers of the company take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
   ].join('\n')
 }
 const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`

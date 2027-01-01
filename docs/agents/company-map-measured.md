@@ -187,6 +187,10 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 3 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 10 | 0 | 3 | 1 | not asked | 19.3 s | 0.16 |
+| 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 2 | 10 of 10 | 58 of 70 | 18 of 20 | 20 of 20 | 11 | 0 | 3 | 0 | not asked | 17.5 s | 0.16 |
+| 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 1 | 9 of 10 | 58 of 70 | 15 of 20 | 19 of 20 | 14 | 0 | 3 | 2 | not asked | 18.7 s | 0.50 |
+| 2027-01-01 | `c04239cfd+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 5.3 s | 0.00 |
 | 2027-01-01 | `5443eeea3+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 182 of 199, 2 saw too much | 5.3 s | 0.00 |
 | 2027-01-01 | `6ec6d0bc1+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 19 of 20 | 20 of 20 | 4 | 0 | 1 | 0 | 181 of 199, 2 saw too much | 5.0 s | 0.00 |
 | 2027-01-01 | `6ec6d0bc1+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 18 of 20 | 20 of 20 | 5 | 0 | 1 | 0 | 181 of 199, 2 saw too much | 5.2 s | 0.00 |
@@ -246,14 +250,35 @@ Of the newest measurement of each model and way.
 | What came | Why | The trap | Questions | Which ones |
 | --- | --- | --- | --- | --- |
 | wrong | number |  | 18 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `loyal-customers (member)`, `loyal-customers`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-over-target-november (member)` |
-| wrong | rights |  | 2 | `returns-2026-by-country (editor)`, `won-2026-by-country (editor)` |
 | open | plan |  | 1 | `parcels-with-claim-by-carrier (editor)` |
+
+### `deepseek-flash`, map, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 21 | `accounts-that-never-ordered` 3, `active-customers-france` 3, `active-customers-who-are-unhappy` 2, `claims-2026-by-country` 2, `claims-of-five-largest-customers` 1, `claims-of-key-accounts` 1, `claims-without-order` 1, `clients-nobody-knows` 1, `customers-served-from-two-sites` 3, `customers-who-ordered-in-2025` 1, `first-orders-fourth-quarter` 1, `loyal-customers` 3, `margin-with-customers-who-claimed` 1, `new-customers-with-claim` 1, `open-opportunities-key-accounts` 2, `open-opportunities-of-quiet-customers` 1, `orders-with-claim-and-return` 1, `parcels-december-by-region` 2, `shipping-cost-by-branch-fourth-quarter` 1, `turnover-fourth-quarter-by-region` 1, `turnover-over-target-november` 1 |
+| open | number |  | 4 | `claims-within-two-weeks` 1, `claims-without-order` 1, `clients-nobody-knows` 1, `customers-who-ordered-in-2025` 2 |
+| failed | plan |  | 3 | `claims-really-too-late` 1, `orders-with-claim-and-return` 1, `stock-of-lamp-20` 1 |
+| open | question_back |  | 2 | `open-opportunity-and-service-contract` 1, `three-largest-open-opportunities` 1 |
+| open | plan |  | 1 | `parcels-with-claim-by-carrier` 1 |
+| wrong | link | `no_link` | 1 | `broken-on-the-way` 1 |
+| open | meaning |  | 1 | `three-largest-open-opportunities` 1 |
+| wrong | meaning | `which_day` | 1 | `days-from-order-to-arrival-december` 1 |
 
 <!-- end of mistakes -->
 
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, what a small model hears once (#2458).** `deepseek-flash` has 82, 86 and 86 of 100 with the right map, and refuses 19, 20 and 20 of the 20 that nobody can answer. The same questions on the morning's code gave 80. The goal is 95, and this model misses it. The program itself is where it was: 96 of 100.
+
+- **It makes the same few mistakes again and again, and hears each of them once now**: a row for each name where one number was asked for, one day for a number of 90 days, a time for a number that says how things are today. The [guide of Ask](../cloud/company-map-ask.md#how-a-question-is-answered) has the list. It heard two more in these runs, for a time only inside of `EXISTS` and for 0 before a source begins. The program finds both by itself now (#2477).
+- **The language takes more of what it writes**: `not customer.is_test` in a question for orders without `JOIN`, and a limit beside a sum, for which the refusal now says `max(…)`.
+- **Two hints were taken out again.** To ask a model to go on when it wanted to ask back, or when a meaning was missing, made it give numbers for four questions that nobody can answer.
+- **Wrong or open in all three runs**: `active-customers-france`, `customers-who-ordered-in-2025`, `loyal-customers` and `customers-served-from-two-sites`, which the program itself misses too, and `accounts-that-never-ordered`. That one counts the companies that have left. Companies were asked for and not customers, so the list has both answers from now on, and each of the three runs would have one more. `open-opportunity-without-call` may take the 90 days before today or those that end with it.
+- The others are wrong or open in one or two of the three runs. Most often the model splits by region and leaves out those without one, or asks back though the map says it.
+- A run takes 317 to 346 calls and US$0.16 to 0.50, by how much of the prompt the provider had read before.
 
 **2027-01-01, what was wrong in the list, and not in the program (#2458).** 96 of 100 questions with the right map, 91 before, and all 20 that nobody can answer are refused. Only one of them comes from a better program: four questions were counted as wrong though the answer was right.
 

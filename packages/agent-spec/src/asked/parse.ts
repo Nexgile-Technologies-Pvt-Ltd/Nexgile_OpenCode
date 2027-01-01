@@ -44,6 +44,8 @@ export interface AskedJoin extends AskedTableName {
   isLeft: boolean
   /** Null: along the only link between the two. */
   on: AskedExpr | null
+  /** No JOIN names it: a column with this table in front of it brought it along (`beside.ts`). */
+  isBeside?: true
 }
 export interface AskedQuery {
   isDistinct: boolean
@@ -222,7 +224,7 @@ class Reader {
     if (left) this.fail('not_allowed', 'Inside of EXISTS and IN there is only JOIN, and no LEFT JOIN.', left)
     const where = this.word('where') ? this.expr() : null
     const { next } = this
-    if (!this.isSign(')')) this.fail(next.kind === 'end' ? 'unfinished' : 'not_allowed', next.kind === 'end' ? 'The SELECT inside of the query has no end.' : `A SELECT inside of EXISTS or IN has only FROM, JOIN and WHERE. Here stands ${this.shown()}.`)
+    if (!this.isSign(')')) this.fail(next.kind === 'end' ? 'unfinished' : 'not_allowed', next.kind === 'end' ? 'The SELECT inside of the query has no end.' : `A SELECT inside of EXISTS or IN has only FROM, JOIN and WHERE. Here stands ${this.shown()}.${this.isWord('group') || this.isWord('having') ? ' To choose by a count or an average of other rows, bring their table in with JOIN, and let the whole query GROUP BY the name of what is counted, with HAVING: one row comes back for each that fits.' : ''}`)
     this.take()
     this.isInside = false
     return { kind: 'rows', of, query: { isDistinct, items, from, joins, where, groupBy: [], having: null, orderBy: [], limit: null }, from: begin, to: next.to }

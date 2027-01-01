@@ -156,7 +156,7 @@ class Numbers {
     const number = named(expr.name)
     if (number === null) return null
     if (expr.table !== null && this.scope.usedNamed(expr.table, expr).table.id !== number.table) return null
-    const isColumn = this.scope.used.some(({ table }) => Object.keys(table.fields).some((name) => wordOf(name) === wordOf(expr.name)))
+    const isColumn = this.scope.named.some(({ table }) => Object.keys(table.fields).some((name) => wordOf(name) === wordOf(expr.name)))
     if (!isColumn) return number
     if (wordOf(number.name) !== wordOf(expr.name) || expr.table !== null) return null
     return this.fail('two_meanings', `"${expr.name}" is a column and a number of the company. Write ${number.name}() for the number, or the table in front of the column.`, expr)
@@ -443,7 +443,7 @@ class Numbers {
           try { return this.outside(item) } finally { this.lookedUp.delete(item) }
         }
         this.scope.column(expr.table, expr.name, expr)
-        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Beside a number of the company stands another one, or a number that you write.`, expr)
+        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Beside a number of the company stands another one, or a number that you write.${this.byHand(expr.name)}`, expr)
       }
       case 'call': {
         const { name, args } = expr
@@ -457,6 +457,12 @@ class Numbers {
       }
       default: return this.fail('wrong_type', 'A number of the company has to stand here.', expr)
     }
+  }
+  /** How a number is held against a column: the same rows, added up in the question itself. */
+  private byHand(column: string): string {
+    const [id] = this.numbers.keys()
+    const number = [...this.over.numbers, ...this.scope.askable.numbers].find((one) => one.id === id)
+    return number ? ` To hold it against ${column}, add up its rows yourself: ${number.name} is ${number.written.formula}${number.written.where === null ? '' : ` of the rows with ${number.written.where}`}. Then sum(…) and max(${column}) can stand in one query, with GROUP BY.` : ''
   }
   private ofNumber(one: Mentioned, expr: AskedExpr): Outside {
     const number = this.made(one, expr)

@@ -6,6 +6,7 @@ import type { Expr, Spot } from '../expr/tree.ts'
 import { allOf, type AskedNumber, columnsIn, partsOf } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
+import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
 import { checkBeside, checkNumbers } from './numbers.ts'
@@ -145,7 +146,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
-  const checked = checkParsed(text, parsed.query, askable, options)
+  const checked = checkParsed(text, withTablesBeside(parsed.query, askable), askable, options)
   if (!checked.ok) return checked
   return { ok: true, question: { ...checked.question, notes: [...checked.question.notes, ...slipsIn(text, checked.question, askable)] } }
 }
@@ -252,10 +253,17 @@ class Check {
   /** Who counts without a number of the company hears what these numbers leave out: of the rows that are counted, and of those that are looked for. */
   private countedMore(): void {
     if (this.numbers.size > 0) return
-    for (const { table } of new Set([...this.scope.used.slice(0, 1), ...this.choices.used()])) {
-      const note = sayUnusual(this.scope.askable, table, this.text)
-      if (note !== null) this.notes.add(note)
-    }
+    const tables = new Set([...this.scope.used.slice(0, 1), ...this.countedBeside(), ...this.choices.used()].map(({ table }) => table))
+    for (const note of sayUnusual(this.scope.askable, [...tables], this.text)) this.notes.add(note)
+  }
+
+  /** What is counted though FROM does not begin with it: `count(distinct c.customer_no)`, and the customers that HAVING leaves of their parcels. */
+  private countedBeside(): UsedTable[] {
+    const { items, groupBy, having } = this.query
+    const tableOf = (expr: AskedExpr | undefined): UsedTable[] => { const column = expr?.kind === 'name' ? this.scope.columnIfAny(expr.table, expr.name, expr) : null; return column ? [column.used] : [] }
+    const counted = items.flatMap(({ expr }) => (expr.kind === 'call' && expr.name === 'count' && expr.isDistinct ? tableOf(expr.args[0]) : []))
+    const grouped = having === null ? [] : groupBy.flatMap((one) => tableOf(this.itemOf(one) ?? one))
+    return [...counted, ...(new Set(grouped).size === 1 && grouped.length === groupBy.length ? grouped : [])]
   }
 
   private onlySomeRows(): string[] {
@@ -330,7 +338,7 @@ class Check {
     const number = this.scope.numberNamed(expr.name)
     if (!number || this.scope.used.length === 0) return number
     if (expr.table !== null && this.scope.usedNamed(expr.table, expr).table.id !== number.table) return null
-    const column = this.scope.used.flatMap(({ table }) => Object.keys(table.fields)).find((name) => wordOf(name) === wordOf(expr.name))
+    const column = this.scope.named.flatMap(({ table }) => Object.keys(table.fields)).find((name) => wordOf(name) === wordOf(expr.name))
     if (column === undefined) return number
     // a column of the very same name
     if (wordOf(number.name) === wordOf(expr.name)) return expr.table === null ? this.fail('two_meanings', `"${expr.name}" is a column and a number of the company. Write ${number.name}() for the number, or the table in front of the column.`, expr) : null
@@ -348,7 +356,7 @@ class Check {
 
   /** Rows are counted here without a number of the company. Of one table, whose numbers all go by the same day, it is that one. Of two tables nobody can know which one is meant. */
   private dayOfTable(): UsedColumn | null {
-    const [used, ...others] = this.scope.used
+    const [used, ...others] = this.scope.named
     const days = new Set(this.scope.askable.numbers.flatMap((one) => (one.table === used?.table.id ? [one.day] : [])))
     const [name] = days
     return !used || others.length > 0 || days.size !== 1 || !name ? null : { used, name, field: used.table.fields[name]!, path: `${used.as}.${name}` }
@@ -462,7 +470,7 @@ class Check {
       case 'name': {
         const item = this.itemOf(expr)
         if (item && this.isOverRows(item)) return this.outside(item)
-        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Say what to make of them, such as sum(${expr.name}).`, expr)
+        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Say what to make of them, such as sum(${expr.name}), or max(${expr.name}) when all rows of a group have the same one.`, expr)
       }
       case 'call': return this.function(expr)
       default: return this.fail('wrong_type', 'A sum, a count or a number has to stand here.', expr)

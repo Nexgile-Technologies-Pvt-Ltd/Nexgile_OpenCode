@@ -360,6 +360,10 @@ const andNobody = (rows: Row[], name: string | null, value: number): Row[] =>
  * region may have its name of the CRM or of the ERP. And by the handbook "a customer is a company that has bought from us at least once and has not left us", so an open claim of somebody who has left counts or does not.
  */
 export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
+  // "the last 90 days", said on the last day of the year: with that day, or the 90 whole days before it
+  'open-opportunity-without-call': (look) => { const called = look.called('2026-10-02', '2026-12-30'); return one(new Set(look.opportunities((each, { no }) => isOpen(each) && !called.has(no)).map(({ customer }) => customer.no)).size) },
+  // companies are asked for, and not customers: who has left is one too
+  'accounts-that-never-ordered': (look) => { const bought = look.buyers('2024-01-01', LAST); return one(look.customers().filter(({ known, no }) => known !== 'erp' && !bought.has(no)).length) },
   'customers-with-open-claims': (look) => one(look.claimants(({ closed }, { left }) => closed === null && left === null).size),
   'stars-by-branch': (look) => {
     const [stars, many] = [new Sums(), new Sums()]
