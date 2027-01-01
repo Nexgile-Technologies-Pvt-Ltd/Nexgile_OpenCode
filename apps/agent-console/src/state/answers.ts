@@ -2,12 +2,13 @@
  * What the Runtime answered last, by route and input. A page shows it at once when somebody comes back to it, and goes on to show it while
  * the Runtime does not answer, with its age.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { ApiError, newsIn, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 
 export interface Known<T> {
   data: T | undefined
-  /** When `data` came, in the time of the browser. */
+  /** When `data` came, by the clock of the Runtime. */
   at: number | null
   /** When the Runtime last answered this question, also with a no. */
   heardAt: number | null
@@ -25,6 +26,10 @@ interface Entry extends Known<unknown> {
   open: number
   /** When the last one was asked, in the time of the browser, as long as it has no answer. */
   askedAt: number
+  /** When the last one was asked, also after its answer, by a clock that nobody sets. */
+  lastAt: number
+  /** How long the last one waits for its answer, for one that takes longer than others. */
+  timeoutMs: number | undefined
   /** Ends when the last question has its answer, or none comes. */
   last: Promise<void>
   /** Asks the same once more. */
@@ -45,14 +50,20 @@ export class Answers {
   private readonly saidForAll = new Map<unknown, number>()
   private readonly watchers = new Set<() => void>()
   private changedAt = -Infinity
+  /** The same by the clock of `ticks`. */
+  private changedTick = -Infinity
+  /** How often somebody has pressed "Try again". */
+  private presses = 0
 
   constructor(
     private readonly client: Client,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = serverNow,
     /** Nobody asks to sign in again here, so a page hears that its session is over, and keeps its data for the time after the next one. */
     private readonly saysItIsOver = false,
     /** Answers with what says that the page shows it now (`Voice.hold`). */
     private readonly comes: () => () => void = () => () => {},
+    /** Only goes on, whatever becomes of the clock of the computer. */
+    private readonly ticks: () => number = () => performance.now(),
   ) {}
 
   static key(id: RouteId, input: unknown): string {
@@ -72,6 +83,7 @@ export class Answers {
   /** Somebody has changed something with this Console: what came before may not be so any more. */
   changed(): void {
     this.changedAt = this.now()
+    this.changedTick = this.ticks()
   }
 
   /** The answer is not older than that, and nothing was changed here since. */
@@ -85,13 +97,19 @@ export class Answers {
     return (this.entries.get(key)?.open ?? 0) > 0
   }
 
+  /** Somebody has asked no longer ago than that, and nothing was changed here since. For parts of a page that ask again and again: one of them does it for all that show the same. */
+  wasAsked(key: string, withinMs: number): boolean {
+    const { lastAt = -Infinity } = this.entries.get(key) ?? {}
+    return lastAt > this.changedTick && this.ticks() - lastAt < withinMs
+  }
+
   /**
    * The answer is on its way, and nothing was changed here since somebody asked: another part of the same page waits for that one and does not ask again. `withinMs`: asked no longer
-   * ago than that.
+   * ago than that. `timeoutMs`: of an answer that takes longer than others. One that gives up sooner does not do for it.
    */
-  isComing(key: string, withinMs = Infinity): boolean {
-    const askedAt = this.entries.get(key)?.askedAt ?? -Infinity
-    return askedAt > this.changedAt && this.now() - askedAt <= withinMs
+  isComing(key: string, withinMs = Infinity, timeoutMs = 0): boolean {
+    const { askedAt = -Infinity, timeoutMs: waits = 0 } = this.entries.get(key) ?? {}
+    return askedAt > this.changedAt && this.now() - askedAt <= withinMs && waits >= timeoutMs
   }
 
   /**
@@ -107,14 +125,22 @@ export class Answers {
     return entry.last
   }
 
+  /** Ends when the page knows what holds since the last change: when all that it has asked since then has its answer, or none comes. After `mostMs` in any case. */
+  async whatHolds(mostMs: number): Promise<void> {
+    const asked = [...this.entries.values()].filter(({ listeners, open, lastAt }) => open > 0 && listeners.size > 0 && lastAt >= this.changedTick)
+    await Promise.race([Promise.all(asked.map(({ last }) => last)), new Promise((done) => setTimeout(done, mostMs))])
+  }
+
   /** What is on the page and ended with a mistake of the Runtime. */
   private failed(): Entry[] {
     return [...this.entries.values()].filter(({ listeners, error }) => listeners.size > 0 && (error?.status ?? 0) >= 500)
   }
 
-  /** So "Try again" beside one part brings back the others too. */
-  async askFailed(): Promise<void> {
-    await Promise.all(this.failed().map((one) => one.open === 0 && one.again()))
+  /** So "Try again" beside one part brings back the others too, also those whose mistake comes only after the press: they are asked once more then. */
+  async askFailed(own?: () => Promise<unknown>): Promise<void> {
+    // first, so that what the press itself asks counts as asked after it, and is not asked twice
+    this.presses++
+    await Promise.all([own?.(), ...this.failed().map((one) => one.open === 0 && one.again())])
   }
 
   /** A sentence about this mistake stands on the page. `isPage`: where the whole page would be. Gives what takes it back. */
@@ -143,8 +169,11 @@ export class Answers {
 
   private async askOnce<Id extends RouteId>(entry: Entry, id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const question = ++entry.question
+    const { presses } = this
     entry.open++
     entry.askedAt = this.now()
+    entry.lastAt = this.ticks()
+    entry.timeoutMs = timeoutMs
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
@@ -152,6 +181,8 @@ export class Answers {
       this.heard(entry, data, null)
     } catch (err) {
       if (question !== entry.question) return entry.last
+      // It was asked before the person pressed "Try again", and they pressed for the whole page
+      if (presses < this.presses && err instanceof ApiError && err.status >= 500 && entry.listeners.size > 0) return entry.again()
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
       if (err instanceof ApiError && err.status !== 401) this.heard(entry, undefined, newsIn(entry.error, err))
       else this.show(entry, { isLoading: false, isLost: !(err instanceof ApiError), ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
@@ -168,7 +199,7 @@ export class Answers {
       if (this.entries.size < KEPT) break
       if (listeners.size === 0) this.entries.delete(old)
     }
-    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, last: Promise.resolve(), again: () => Promise.resolve(), shown: NOTHING }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, lastAt: -Infinity, timeoutMs: undefined, last: Promise.resolve(), again: () => Promise.resolve(), shown: NOTHING }
     this.entries.set(key, entry)
     return entry
   }

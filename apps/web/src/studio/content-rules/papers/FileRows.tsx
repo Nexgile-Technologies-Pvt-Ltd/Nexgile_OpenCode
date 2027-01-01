@@ -14,6 +14,7 @@ import { useSaveFile } from './FileNames'
 import { SHOWN } from './FilesDialog'
 import { type Line, pointId } from './model'
 import { NothingFound, type Steps } from './PapersPage'
+import { useTicks } from './ticks'
 import { papersProblem } from './words'
 
 export function FileRows({ typed, onAll, ...steps }: Steps & { typed: string; onAll(): void }) {
@@ -64,18 +65,18 @@ function FileRow({ file, isBusy, mayChange, onSave, onOpen }: Pick<Steps, 'onOpe
 export function PointsDialog({ file, lines, client, orgId, set, onChanged, onMoved, onClose }: Steps & { file: StudioRulePaper; lines: readonly Line[]; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(file.points))
+  const chosen = useTicks((key) => file.points.includes(key))
   const [typed, setTyped] = useState('')
   const [isTouched, setTouched] = useState(false)
   const found = lines.filter((line) => isFound(typed, [line.id, line.title]))
-  const turn = (key: string) => setChosen((was) => { const next = new Set(was); if (!next.delete(key)) next.add(key); return next })
+  const points = [...file.points, ...lines.map(({ key }) => key).filter((key) => !file.points.includes(key))].filter(chosen.has)
   return (
     <ChangeDialog<string[]>
       name="papers-points" title={t('studio.contentRules.papers.pointsTitle', { name: file.name })} press={t('common.save')} problemOf={papersProblem} onClose={onClose}
-      change={() => { setTouched(true); return chosen.size === 0 ? null : [...file.points.filter((key) => chosen.has(key)), ...[...chosen].filter((key) => !file.points.includes(key))] }}
-      save={async (points) => {
+      change={() => { setTouched(true); return points.length === 0 ? null : points }}
+      save={async (next) => {
         try {
-          await client.call('studio.rulePapers.setPoints', { params: { orgId, set, fileId: file.id }, body: { points, seen: file.revision } })
+          await client.call('studio.rulePapers.setPoints', { params: { orgId, set, fileId: file.id }, body: { points: next, seen: file.revision } })
         } catch (error) {
           onMoved()
           throw error
@@ -90,14 +91,14 @@ export function PointsDialog({ file, lines, client, orgId, set, onChanged, onMov
           {found.map((line) => (
             <li key={line.key} className="min-w-0">
               <label className="flex min-h-9 min-w-0 cursor-pointer items-start gap-2 rounded-md px-1 py-1.5 text-label-sm hover:bg-fill-hover has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-accent max-md:min-h-11">
-                <input type="checkbox" checked={chosen.has(line.key)} onChange={() => turn(line.key)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none" data-point-choice={line.key} />
+                <input type="checkbox" checked={chosen.has(line.key)} onChange={() => chosen.turn(line.key)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none" data-point-choice={line.key} />
                 <span className="min-w-0 wrap-anywhere"><span className="font-medium">{line.id}</span> {line.title}</span>
               </label>
             </li>
           ))}
         </ul>
         {found.length === 0 && <p className="text-label-sm">{t('studio.contentRules.papers.nothingFound')}</p>}
-        {isTouched && chosen.size === 0 && <p role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t('studio.contentRules.papers.pointsMissing')}</p>}
+        {isTouched && points.length === 0 && <p role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t('studio.contentRules.papers.pointsMissing')}</p>}
       </fieldset>
     </ChangeDialog>
   )

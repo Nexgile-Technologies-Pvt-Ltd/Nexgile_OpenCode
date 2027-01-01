@@ -33,6 +33,7 @@ import { failedTokens, type RateLimitResult, type RateLimitStore } from '../../h
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import { lookupToken, rightsOfToken, touchToken, TOUCH_EVERY_MS } from './store.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export type ApiTokenFailure = 'malformed' | 'unknown' | 'expired' | 'revoked'
 export type ApiTokenCheck = { ok: true; principal: ApiTokenPrincipal } | { ok: false; reason: ApiTokenFailure; tokenId?: string }
@@ -167,7 +168,7 @@ export function withApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps: Pi
       if (route.auth !== 'session_or_token') throw sessionOnly()
       const now = deps.now()
       const token = bearerToken(header)
-      const failed = failedTokens(deps.rateLimitStore, `api_token_failed|ip:${input.clientIp}`, FAILED_AUTH_PER_IP_PER_MINUTE, token ?? '')
+      const failed = failedTokens(deps.rateLimitStore, `api_token_failed|ip:${networkOf(input.clientIp)}`, FAILED_AUTH_PER_IP_PER_MINUTE, token ?? '')
       const blocked = await failed.blocked()
       if (blocked) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)
       const check: ApiTokenCheck = token ? await auth.authenticateApiToken(token, { ip: input.clientIp }) : { ok: false, reason: 'malformed' }

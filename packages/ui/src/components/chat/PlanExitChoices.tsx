@@ -166,7 +166,7 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
         placeholder={t(documentLabel === 'plan' ? 'planReview.wholePlan' : 'planReview.wholeDocument')}
         onChange={event => updateFeedback(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !locked) { event.preventDefault(); submit() } }}
-        className="min-h-[56px] max-h-28 w-full shrink-0 resize-y rounded-md border border-subtle bg-background px-2.5 py-2 text-label" />
+        className="min-h-[56px] max-h-28 w-full shrink-0 resize-y rounded-md border border-[color:var(--border-control)] bg-background px-2.5 py-2 text-label" />
       {errors.feedback && <p role="alert" className="m-0 text-label-sm text-destructive">{errors.feedback}</p>}
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2">
@@ -333,7 +333,7 @@ export function PlanExitReviewPanel({
             submit()
           }
         }}
-        className="min-h-[64px] w-full resize-y rounded-md border border-subtle bg-background px-2.5 py-2 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="min-h-[64px] w-full resize-y rounded-md border border-[color:var(--border-control)] bg-background px-2.5 py-2 text-label text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
       <div className="flex items-center justify-between gap-2">
         <span className="text-label-sm text-tertiary">

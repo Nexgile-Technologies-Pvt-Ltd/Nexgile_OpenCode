@@ -6,6 +6,7 @@
  * has the focus back when the agent was opened and closed again meanwhile.
  */
 import { useCallback, useEffect, useRef } from 'react'
+import { currentPath, onEveryMove } from './router'
 
 /** Input types that are not typed in (a person who clicked one has not started typing). */
 const NOT_TYPED = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'])
@@ -37,6 +38,20 @@ export function isBusyElsewhere(heading: Element | null): boolean {
   if (focusedAt !== window.location.pathname) return false
   const opened = activeElement?.closest?.(OPENED)
   return opened ? !opened.contains(heading) : activeElement?.matches?.(AGENT_BUTTON) === true
+}
+
+/**
+ * Whoever wrote in a document has the caret there still when a link or a button leads on. When that page goes, Chromium tells a screen reader
+ * that the caret has moved into the next one: Orca takes its heading for read then, and is silent when the focus comes there. So the caret
+ * goes with its page. Who is typing keeps it: an address also changes around a field, as of what was just saved for the first time.
+ */
+export function leaveCaretBehind(): () => void {
+  let at = currentPath()
+  return onEveryMove(() => {
+    if (currentPath() === at) return
+    at = currentPath()
+    if (!typingIn(document.activeElement)) document.getSelection()?.removeAllRanges()
+  })
 }
 
 export function usePageHeadingFocus<T extends HTMLElement = HTMLHeadingElement>() {

@@ -2,6 +2,7 @@
  * What the alerts of an area found, whom they told, and the numbers that they are made of (OBS-4, #2050). Which alerts there are stands in the
  * settings of the area. docs/agents/alerts.md
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { Decimal, JsonObject } from '../contracts/json.ts'
 import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -190,10 +191,10 @@ export async function listAlertMessages(tx: AreaTx, timeIds: readonly string[]):
 export async function takeAlertMessages(tx: AreaTx, { now, until, mailUntil, limit }: { now: Date; until: Date; /** A mail server may take longer. */ mailUntil: Date; limit: number }): Promise<Array<AlertMessageRow & { alert: string }>> {
   return (await sqlOf(tx)<RawMessage & { alert: string }>`
     update alert_messages m set taken_until = case when m.by = 'email' then ${mailUntil}::timestamptz else ${until}::timestamptz end, tries = m.tries + 1 from alert_times t
-    where m.area_id = ${tx.area} and t.area_id = m.area_id and t.id = m.time_id and m.id in (
+    where m.area_id = ${tx.area} and t.area_id = m.area_id and t.id = m.time_id and m.id = any(array(
       select id from alert_messages where area_id = ${tx.area} and state = 'waits' and next_at <= ${now} and (taken_until is null or taken_until <= ${now})
         and not exists (select 1 from recoveries r where r.area_id = ${tx.area} and r.opened_at is null)
-      order by next_at, id limit ${limit} for update skip locked)
+      order by next_at, id limit ${limit} for update skip locked))
     returning ${messageColumns(tx)}, t.alert`).map(asMessage)
 }
 
@@ -250,7 +251,7 @@ export interface ToldQuestion {
 export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, before, search, forPerson, limit }: ToldQuestion): Promise<ToldAlertRow[]> {
   const part = partOf(tx)
   const nothing = part``
-  const like = search === undefined ? '' : `%${search.toLowerCase().replaceAll(/[\\%_]/g, '\\$&')}%`
+  const looked = lookedForIn(search ?? '')
   const rows = await sqlOf(tx)<RawTime & { takenByName: string | null; messages: string }>`
     select ${timeColumns(tx)}, p.name as "takenByName", coalesce((
       select json_agg(json_build_object('kind', m.kind, 'telling', m.telling, 'way', m.way, 'place', m.place, 'by', m.by, 'target', m.target, 'personId', m.person_id, 'personName', w.name, 'state', m.state,
@@ -263,7 +264,7 @@ export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, befo
       ${since === undefined ? nothing : part`and (t.opened_at >= ${since} or t.over_at is null)`}
       ${state === undefined ? nothing : state === 'now' ? part`and t.over_at is null` : part`and t.over_at is not null`}
       ${before === undefined ? nothing : part`and (t.opened_at, t.id) < (${before.at}::timestamptz, ${before.id})`}
-      ${search === undefined ? nothing : part`and (lower(t.alert) like ${like} or exists (select 1 from jsonb_each_text(t.about) one where lower(one.value) like ${like}))`}
+      ${search === undefined ? nothing : part`and (t.alert ~ ${looked} or exists (select 1 from jsonb_each_text(t.about) one where one.value ~ ${looked}))`}
       ${forPerson === undefined ? nothing : part`and exists (select 1 from alert_messages m where m.area_id = t.area_id and m.time_id = t.id and m.person_id = ${forPerson})`}
     order by t.opened_at desc, t.id desc limit ${pageSize(limit)}`
   type Message = Omit<ToldAlertRow['messages'][number], 'at' | 'endedAt'> & { at: string; endedAt: string | null }

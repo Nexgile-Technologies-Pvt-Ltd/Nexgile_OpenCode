@@ -4,6 +4,7 @@
  * write when the conversation is read again.
  */
 import type { StudioTry, StudioTryChat } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
 import type { StudioClient } from '../../home-store'
 import type { SeenTry } from '../seen'
 import { isForGood, TryStore, type TryStoreDeps } from '../try-store'
@@ -119,7 +120,7 @@ export class ChatStore {
         this.over.set(one.id, {
           try: one,
           // platform-api read each of them with the same schemas when the Runtime brought it
-          seen: { ...rest, try: one, together: tries.map((other) => other.try.id), newestVersion: chat.newestVersion, steps: steps.map(({ step }) => step) as unknown as SeenTry['steps'], said: said as unknown as SeenTry['said'], result: result as unknown as SeenTry['result'], isWhole: true, seenAt: (this.deps.now ?? Date.now)() },
+          seen: { ...rest, try: one, together: tries.map((other) => other.try.id), newestVersion: chat.newestVersion, steps: steps.map(({ step }) => step) as unknown as SeenTry['steps'], said: said as unknown as SeenTry['said'], result: result as unknown as SeenTry['result'], isWhole: true, seenAt: (this.deps.now ?? serverNow)() },
         })
       }
     }

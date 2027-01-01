@@ -83,7 +83,7 @@ function Row({ row, disabled, isAsked }: { row: LookRow; disabled: boolean; isAs
           <span className="flex min-w-0 items-start gap-2.5">
             <input id={`${id}-in`} type="checkbox" checked={tick?.isChosen === true} disabled={disabled || tick === null} onChange={({ target }) => tick?.onChange(target.checked)} aria-label={t('studio.skills.from.choose', { name: written(name) })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" data-look-tick="" />
             <span className="min-w-0 flex-1">
-              <label htmlFor={`${id}-in`} className="block text-label font-semibold wrap-anywhere"><bdi>{written(name)}</bdi></label>
+              <label htmlFor={`${id}-in`} className="block pointer-coarse:pb-1 text-label font-semibold wrap-anywhere"><bdi>{written(name)}</bdi></label>
               <span dir="auto" className={`${row.isTitle ? 'block' : 'line-clamp-2'} text-label-sm text-secondary wrap-anywhere`}>{written(sentence)}</span>
               <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-inside` : undefined} aria-label={t('studio.skills.from.insideOf', { name: written(name) })} onClick={() => setOpen(!isOpen)} className={`mt-1 inline-flex min-h-6 items-center gap-1 rounded-sm text-label-sm font-medium text-accent hover:text-foreground max-lg:min-h-9 ${FOCUS}`} data-look-inside="">
                 {t('studio.skills.from.inside')}<ChevronDown aria-hidden="true" className={`size-3.5 ${isOpen ? 'rotate-180' : ''}`} />

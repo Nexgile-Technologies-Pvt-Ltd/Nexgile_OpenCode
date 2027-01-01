@@ -103,7 +103,7 @@ async function keepChecked(key: string, summary: ChatSummary, upTo: number, keep
 }
 
 const noteOf = (key: string, note: ContentNote): { eventKey: string; event: RunEvent } => ({
-  eventKey: `content.checked:${key}`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', ...keptNote(note) },
+  eventKey: `content.checked:${key}`, event: { type: 'content.checked', v: 2, step: key, requestKey: null, place: 'to_model', ...keptNote(note) },
 })
 
 /** In their order, as many as fit into each call. */

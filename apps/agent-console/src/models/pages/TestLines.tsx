@@ -23,12 +23,13 @@ const WORDS: Readonly<Record<Line['question'], { yes: TextKey; no: TextKey; not_
 const NEEDED: readonly Line['question'][] = ['answers', 'tool', 'vectors', 'sorts', 'pictures']
 const toneOf = ({ question, state }: Line): Tone => (state === 'yes' ? 'good' : state === 'not_tested' ? 'plain' : NEEDED.includes(question) ? 'bad' : 'waiting')
 
-export function TestLines({ test, timeZone }: { test: Test; timeZone: string }) {
+/** `of`: the id of what says which model it is. */
+export function TestLines({ test, timeZone, of }: { test: Test; timeZone: string; of: string }) {
   const { t } = useTexts()
   const good = test.lines.filter(({ state }) => state === 'yes').length
   return (
     <details className="text-label">
-      <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t('models.can', { good, count: test.lines.length })}</summary>
+      <summary aria-describedby={of} className="cursor-pointer font-medium pointer-coarse:py-2">{t('models.can', { good, count: test.lines.length })}</summary>
       <EachLine lines={test.lines} at={test.at} timeZone={timeZone} />
     </details>
   )

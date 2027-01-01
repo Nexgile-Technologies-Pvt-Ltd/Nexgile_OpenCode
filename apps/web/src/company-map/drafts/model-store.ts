@@ -5,8 +5,10 @@
  * What was asked for later wins: an answer for other files or for another name than the one that is shown is dropped.
  */
 import type { TableAt } from '@nexgile/agent-ontology/from-models'
-import { COMPANY_MODEL_LIMITS, type COMPANY_MODEL_ROUTES, type CompanyModel, type CompanyModelChoice, type CompanyModelCompared, type CompanyModelFrom, type CompanyModelTables, type CompanyModelTake, type CompanyModelTaken, type CompanyModelTried, type PlatformClient } from '@nexgile/platform-client'
+import { COMPANY_MODEL_LIMITS, type COMPANY_MODEL_ROUTES, type CompanyModel, type CompanyModelChoice, type CompanyModelCompared, type CompanyModelFrom, type CompanyModelTables, type CompanyModelTake, type CompanyModelTaken, type CompanyModelTried, noUnseenSigns, type PlatformClient } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { serverNow } from '../../server-clock'
 import { codeOf, detailsOf } from '../../shell/errors'
 import { makeOnce } from '../../studio/once'
 import type { ModelAnswer, ModelDrafted, ModelQuestion, ModelRead, ModelRefused } from './answers'
@@ -86,12 +88,12 @@ export function nameFor(paths: readonly string[]): string {
   const name = first.includes('/') && folders.size === 1 ? first.split('/')[0]! : first.split('/').at(-1)!.replace(/\.[^.]+$/, '')
   return cleanName(name)
 }
-export const cleanName = (text: string): string => [...text.normalize('NFC').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim()].slice(0, COMPANY_MODEL_LIMITS.nameChars).join('').trim()
+export const cleanName = (text: string): string => [...withoutStrange(text.normalize('NFC').replace(/\p{Cc}+/gu, ' ')).trim()].slice(0, COMPANY_MODEL_LIMITS.nameChars).join('').trim()
 
 export type NameProblem = 'missing' | 'wrong'
 export function nameProblem(name: string): NameProblem | null {
   if (name.trim() === '') return 'missing'
-  return name.trim().length > COMPANY_MODEL_LIMITS.nameChars || /[\p{Cc}\p{Cf}]/u.test(name.trim()) ? 'wrong' : null
+  return name.trim().length > COMPANY_MODEL_LIMITS.nameChars || /\p{Cc}/u.test(name) || !noUnseenSigns(name) ? 'wrong' : null
 }
 
 /** Where a number stands in the model. It stays the same when other parts of the file change. */
@@ -229,7 +231,7 @@ export class ModelStore {
     if (read === null) return this.set({ reading: null })
     if (!read.ok) return this.set({ reading: null, notRead: { by: 'files', code: read.code, file: read.file, line: read.line, message: read.message } })
     if (read.do !== 'read') return
-    const readAt = this.deps.now?.() ?? new Date().toISOString()
+    const readAt = this.deps.now?.() ?? new Date(serverNow()).toISOString()
     const isTyped = this.snapshot.name.trim() !== '' && this.snapshot.name !== this.given
     if (!isTyped) this.given = name
     this.set({ reading: null, taken: { turn, from, readAt, read, others: others + read.others, unread: [...unread, ...read.unread] }, name: isTyped ? this.snapshot.name : name })

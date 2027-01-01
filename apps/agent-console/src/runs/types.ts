@@ -5,10 +5,10 @@ import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contrac
  * Whether the values of a case are in an event. `hidden`: this person has no right to them. `deleted`: the personal data of the case was
  * deleted, for everybody and for ever. `other_person`: they rest on what was read with the access of somebody else. `conversation`: they were
  * said in the conversation of somebody else with an agent. `left`: they left the record after the run, because the terms of the system that gave them
- * do not allow to keep them. `too_large`: they are too large for a page, and the event has to be opened alone. The fields are empty in each of these
- * cases.
+ * do not allow to keep them. `too_large`: they are too large for a page, and the event has to be opened alone. `lost`: their bytes are gone from
+ * the object store, or were changed there. The fields are empty in each of these cases.
  */
-export type ValueState = 'shown' | 'hidden' | 'other_person' | 'conversation' | 'deleted' | 'left' | 'too_large'
+export type ValueState = 'shown' | 'hidden' | 'other_person' | 'conversation' | 'deleted' | 'left' | 'too_large' | 'lost'
 
 export interface RunEventView {
   number: number
@@ -60,6 +60,8 @@ export interface RunNames {
   /** `notes`: what the package says about a row, for people. `variants`: those of its table, and the field that chooses one of them. */
   rules: Record<string, { title: string; notes: Record<string, string>; variants?: VariantNames | undefined }>
   agents: Record<string, string>
+  /** The systems of the package, where it gives them a name. */
+  connections?: Record<string, string>
   /** Of the other packages that the run uses, and of the one that has started it, by their names. */
   others?: Record<string, { title: string; workflows: Record<string, string>; agents: Record<string, string> }> | undefined
   /** The pages of the runs that this one has started in other packages, by the key of the step or of the call. */

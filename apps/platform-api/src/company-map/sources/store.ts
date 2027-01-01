@@ -50,8 +50,8 @@ const isOfCowork = (tx: OrgTx): SqlFragment => tx.fragment`exists (select 1 from
  * Cowork has a way, also when its database was deleted: a Runtime that reaches the same system opens nothing.
  */
 const isSourceOpen = (tx: OrgTx, asker: Asker): SqlFragment => {
-  if (asker.manages) return tx.fragment`true`
-  const person = asker.userId === null ? tx.fragment`false` : tx.fragment`exists (select 1 from company_source_people o where o.org_id = s.org_id and o.source_id = s.id and o.user_id = ${asker.userId}::uuid)`
+  if (asker.manages && !asker.readers) return tx.fragment`true`
+  const person = asker.userId === null || asker.readers ? tx.fragment`false` : tx.fragment`exists (select 1 from company_source_people o where o.org_id = s.org_id and o.source_id = s.id and o.user_id = ${asker.userId}::uuid)`
   return tx.fragment`case when ${isOfCowork(tx)}
     then exists (select 1 from data_connections c where c.org_id = s.org_id and c.id in (select w.connection_id from ${waysOfRoot(tx)}) and ${isOpenFor(tx, asker)})
     else s.audience = 'everyone' or (s.audience = 'people' and ${person}) end`
@@ -61,7 +61,7 @@ const isSourceOpen = (tx: OrgTx, asker: Asker): SqlFragment => {
  * joining two opens nothing: who may ask the one sees neither the name nor the entries of the other.
  */
 const isPartOpen = (tx: OrgTx, asker: Asker): SqlFragment => {
-  if (asker.manages) return tx.fragment`true`
+  if (asker.manages && !asker.readers) return tx.fragment`true`
   const own = tx.fragment`company_source_ways w where w.org_id = f.org_id and w.source_id = f.id and w.kind = 'cowork'`
   return tx.fragment`case when exists (select 1 from ${own})
     then exists (select 1 from data_connections c where c.org_id = f.org_id and c.id in (select w.connection_id from ${own}) and ${isOpenFor(tx, asker)})

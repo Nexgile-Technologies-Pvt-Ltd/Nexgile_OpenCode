@@ -185,6 +185,20 @@ test('the facts lie there, everybody gets the same answer, and somebody changes 
   expect(await api('eddie', 'POST', `/knowledge-bases/${base}/graph/differences/decisions`, { those, does: 'put_back' })).toMatchObject({ status: 200, settled: 1 })
   await until('it is there again', async () => (await there("MATCH (n:Nx_Unit { name: 'U-1' })-[r]-() RETURN count(r) AS count"))[0]!.count === 2)
   expect((await api('eddie', 'GET', `/knowledge-bases/${base}/graph/differences`)).differences).toEqual([])
+  // fifty are one page and the end of it; of one more there is a second page
+  for (const [most, ...pages] of [[50, 50], [51, 50, 1]] as Array<[number, ...number[]]>) {
+    await t.owner`insert into fact_graph_differences (area_id, graph_id, what, item_id, kind, theirs, seen_at)
+      select area_id, id, 'thing', 900000 + n, 'held', '{"name":"X"}', '2027-01-01T00:00:00Z' from fact_graphs, generate_series(1, ${most}::int) n where base_id = ${base} on conflict do nothing`
+    const turned: any[][] = []
+    for (let next: string | null = ''; next !== null; ) {
+      const answer = await api('olga', 'GET', `/knowledge-bases/${base}/graph/differences${next && `?after=${encodeURIComponent(next)}`}`)
+      expect(answer.status).toBe(200)
+      turned.push(answer.differences)
+      next = answer.next
+    }
+    expect([turned.map((one) => one.length), new Set(turned.flat().map(({ id }) => id)).size]).toEqual([pages, most])
+  }
+  await t.owner`delete from fact_graph_differences where item_id > 900000`
   // once more, and this time it is right that it is gone
   await there("MATCH (n:Nx_Unit { name: 'U-1' }) DETACH DELETE n")
   await until('it is noticed again, also when nobody asks', async () => (await api('eddie', 'GET', `/knowledge-bases/${base}/graph/differences`)).differences.length === 1, 45_000)

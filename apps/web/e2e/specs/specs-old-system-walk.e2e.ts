@@ -69,10 +69,10 @@ function keyboardOnly(page: Page): Hand {
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type(text)
     },
-    // the first press opens the list, on the entry that is chosen
+    // the first press opens the list, on the entry that is chosen; an arrow opens it too, but not in WebKit's build for Linux
     choose: async (where) => {
       await reach(where)
-      for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+      for (const key of ['Space', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
     },
   }
 }

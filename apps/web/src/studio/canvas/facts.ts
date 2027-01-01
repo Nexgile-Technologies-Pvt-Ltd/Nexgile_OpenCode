@@ -6,6 +6,7 @@ import { type ProtectWay, WAY_NAMES } from '@nexgile/agent-spec/protect'
 import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, type WriteFileStep, WRITING_WAYS, type WritingWay, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
+import { apart } from '../../shell/display'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideRule, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
 import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word } from '../changes/values'
@@ -128,7 +129,7 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'workflow': {
       if (!isOfOther(step)) return usedTitle(context, 'workflows', given('workflow'))
       const other = context.others?.(field('package'), field('release'))
-      return other ? [`${other.title} ${other.version ?? field('release')}`.trim(), other.unit].filter(Boolean).join(' · ') : `${field('package')}/${given('workflow')}`
+      return other ? [`${apart(other.title)} ${other.version ?? field('release')}`.trim(), other.unit].filter(Boolean).join(' · ') : `${field('package')}/${given('workflow')}`
     }
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
   }
@@ -560,4 +561,4 @@ const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** What the search looks at. */
 export const searchText = (context: Context, step: PictureStep): string =>
-  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n').toLowerCase()
+  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n')

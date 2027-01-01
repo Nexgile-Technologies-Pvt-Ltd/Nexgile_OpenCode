@@ -38,6 +38,14 @@ describe('the lines of a PDF page', () => {
     expect(linesOf([at('The end', 0), at('Next', 0, 688)])).toBe('The end\nNext')
   })
 
+  test('a cell or a box to tick in another font stands a little higher or lower, and in its row all the same', () => {
+    expect(linesOf([at('Sign', 0), at('a_b', 90, 701.2, 9), at('soft', 200, 700.4), at('Next', 0, 684)])).toBe('Sign   a_b   soft\nNext')
+    expect(linesOf([at('☐', 0, 698.5, 12), at('1. ', 16, 700), at('Ask the bank', 31, 700), at('☒', 0, 682.5, 12), at('2. ', 16, 684), at('Ask the lawyers', 31, 684)])).toBe('☐ 1. Ask the bank\n☒ 2. Ask the lawyers')
+    // a cell between two lines of the one before it, and a line that begins further left, are none of its row
+    expect(linesOf([at('Two lines', 0), at('of a cell', 0, 688), at('must', 90, 694)])).toBe('Two lines\nof a cell\nmust')
+    expect(linesOf([at('The end', 60), at('Next', 0, 697)])).toBe('The end\nNext')
+  })
+
   test('words drawn twice at one place to look bold are there once', () => {
     expect(linesOf([at('Rules', 0), at('Rules', 0.3), at('of', 28)])).toBe('Rules of')
     expect(linesOf([at('no', 0), at('no', 13)])).toBe('no no')
@@ -90,7 +98,7 @@ describe('the lines of a PDF page', () => {
       'Demands of the town', '1 Orders   2', '2 Payments   5', '1 Orders', 'No.   Demand   Kind',
       'REQ-001', 'The system must store each order for ten years.   must',
       'REQ-002', 'The system should answer within 10² ms, also when 5·10⁶ orders', 'are stored, and show a warning before that.', 'should',
-      'REQ-003', 'The room of the servers must be cooled without CO₂.', 'must',
+      'REQ-003', 'The room of the servers must be cooled without CO₂.   must',
       '1. The supplier must train the staff¹.', '2. The supplier must hand over the documents.', '',
       'Year   Orders   Staff', '2026   12   500', '2027   14   520',
       'המערכת תרשום כל הזמנה 123 של ACME עם השעה',

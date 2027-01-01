@@ -302,6 +302,10 @@ describe('without a terminal', () => {
     const thread = working(question('Which one?'))
     expect(await begin(thread, { person: null })).toBe(4)
     expect(output.notes).toEqual(['Which one?', 'It waits for an answer: nexgile cloud send 0198a1b2-c311 --answer "…"'])
+    // the answers that it offers, without numbers: there is nobody to type one
+    output.notes.length = 0
+    expect(await begin(working(question('Which \x1b[31mcolumns?', ['Method, Path', 'Method, Path,\x1b[2J Status'])), { person: null })).toBe(4)
+    expect(output.notes[1]).toBe('  Method, Path\n  Method, Path, Status')
     const other = working()
     threads.ask(other.id, { what: 'npm publish' })
     expect(await begin(threads.of(other.id).thread, { person: null })).toBe(4)

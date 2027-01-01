@@ -362,6 +362,7 @@ export function routeBackgroundMessage(this: ClaudeAgent, message: SDKMessage): 
       ...(toolUseId ? { toolUseId } : {}),
       // Optional chaining: partially constructed agents (teardown, test fixtures) have no adapter.
       launchedHere: this.eventAdapter?.wasLaunchedByMainAgent(taskId, toolUseId) ?? false,
+      ...(this.eventAdapter?.ranInForeground(taskId) ? { inForeground: true as const } : {}),
       status: classification.notification.status,
       ...(classification.notification.outputFile ? { outputFile: classification.notification.outputFile } : {}),
       ...(classification.notification.summary ? { summary: classification.notification.summary } : {}),

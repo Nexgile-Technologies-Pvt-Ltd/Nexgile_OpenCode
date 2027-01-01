@@ -14,6 +14,7 @@ import { setCompanyMap } from './support/company-map-ask.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
+import { TRIES } from '../src/company-map/sources/tries.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 import type { APIRequestContext, Page } from '@playwright/test'
@@ -171,6 +172,10 @@ test('by a column: every table closes first, one after the other is opened, and 
   await inBothThemes(page)
   await page.locator('[data-source-rows]').evaluate((cards) => cards.scrollIntoView({ block: 'start' }))
   await shot(page, 'in-the-map')
+  // beside it: what was tried to get around it, and what is kept (PRV-3)
+  await expect(page.locator('[data-tries-of]')).toHaveCount(TRIES.length)
+  for (const { key, tried } of TRIES) await expect(page.locator(`[data-tries-of="${key.split('.').at(-1)}"] dd`)).toHaveText(`0 of ${tried}`)
+  await expect(page.locator('[data-between]')).toContainText(en('companyMap.sources.between.nothing'))
   expect((await count(asMia.request, org, erp.id, 'erp.invoices')).rows).toEqual([['402']])
   expect((await count(asMia.request, org, erp.id, 'erp.cities')).rows).toEqual([['2']])
   expect((await count(asMia.request, org, crm.id, 'crm.customers')).rows).toEqual([['212']])
@@ -280,7 +285,7 @@ test('what goes wrong says so, nothing is lost, and a rule holds without the swi
   const away = { status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'made-up' } }) }
   await page.route(`**/data-connections/${id}`, (route) => (route.request().method() === 'PATCH' ? route.fulfill(away) : route.fallback()))
   await page.locator('[data-save-rows]').click()
-  await expect(page.getByText(en('cloud.common.offline'))).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(en('cloud.errors.unavailable'))).toBeVisible({ timeout: 30_000 })
   await page.unroute(`**/data-connections/${id}`)
   await expect(table(page, 'erp.invoices')).toHaveAttribute('data-rows-sees', 'own')
   await saveRows(page)

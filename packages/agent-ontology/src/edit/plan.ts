@@ -50,6 +50,8 @@ export class Draft {
   put(text: MapText): void { this.#put.set(keyOf(text), text); this.#out.delete(keyOf(text)) }
   out(key: string): void { this.#put.delete(key); if (this.map.has(key)) this.#out.add(key) }
   isOut(key: string): boolean { return this.#out.has(key) }
+  /** The map as it is with everything that was decided until now. */
+  all(): MapTexts { return new Map([...[...this.map].filter(([key]) => !this.#out.has(key)), ...this.#put]) }
 
   /** What the person chose among these, or the first one. */
   choose<C extends Choice>(text: MapText, choices: readonly [C, ...C[]]): C {

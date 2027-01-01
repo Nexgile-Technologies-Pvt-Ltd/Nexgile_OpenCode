@@ -234,7 +234,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent-tint-strong);
-  color: var(--accent-text);
+  color: var(--foreground); /* the tint lies over the tint of a chosen row */
   font-size: .5625rem;
   font-weight: 600;
 }
@@ -277,7 +277,10 @@
     min-width: 0;
     height: 2rem;
     flex: 1 1 auto;
-    outline: none;
+    padding-inline: .375rem;
+    border: 1px solid var(--border-control);
+    border-radius: .375rem;
+    outline-offset: -2px; /* the line itself: index.css, a field without a look of its own */
     background: none;
   }
 }
@@ -294,7 +297,7 @@
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 
-.work-list :is(.work-line, .work-choose, .work-main, .work-field, .work-menu, .work-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: .4375rem; }
+.work-list :is(.work-line, .work-choose, .work-main, .work-field, .work-menu, .work-fold):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: .4375rem; }
 
 @media (forced-colors: active) {
   .work-chip { border: 1px solid; }

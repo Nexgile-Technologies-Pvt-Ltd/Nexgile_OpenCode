@@ -25,7 +25,7 @@ afterAll(() => t?.drop())
 type Checked = Extract<RunEvent, { type: 'content.checked' }>
 const said = (says: 'note' | 'warn' | 'ask' | 'refuse', severity: 'low' | 'medium' | 'high' | 'critical', question: string | null = 'promises-return', name = 'Promises a return'): NonNullable<Checked['checks']>[number] =>
   ({ check: name, says, reason: 'It promises.', judged: { question, rule: 'The text promises a return.', sets: ['fca'], severity, sentence: 'You cannot lose with it.', words: null, path: '' } }) as never
-const checked = (checks: Checked['checks']): RunEvent => ({ type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false, checks }) as RunEvent
+const checked = (checks: Checked['checks']): RunEvent => ({ type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false, checks }) as RunEvent
 const runOf = (): Promise<string> => addTestRun(t.store, 'finance', { releaseId: release, at: clock.now() })
 const write = async (run: string, key: string, event: RunEvent): Promise<void> => void (await record.append({ scope: { areaId: 'finance', runId: run, releaseDigest: digest, caseId: (await t.store.inArea('finance', (tx) => getRun(tx, run)))!.caseId }, eventKey: key, actor: { kind: 'system' } as never, event }))
 const found = (more: object = {}) => t.store.inArea('finance', (tx) => listFoundByRules(tx, { from: new Date(0), to: clock.now(), ...more }))

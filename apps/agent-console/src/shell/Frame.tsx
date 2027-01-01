@@ -1,5 +1,6 @@
 /** The frame around every page: the areas, the pages that the roles allow, the language and the way out. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { LANGUAGE_NAMES, LANGUAGES, type Language, type TextKey } from '../i18n/index.ts'
 import { hasWork, isInNavigation, PAGE_GROUPS, type PageGroup, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath, workPath } from '../state/address.ts'
@@ -125,6 +126,7 @@ export interface FrameProps {
 export function Frame({ me, area, page, children }: FrameProps) {
   const { t } = useTexts()
   const main = useRef<HTMLElement>(null)
+  useLayoutEffect(() => fillsFromAbove(main.current!), [])
   const known = useAnswer('me.get')
   const { signOut, isLeaving, lost } = useSignOut()
   return (

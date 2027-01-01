@@ -90,6 +90,8 @@ beforeEach(() => {
     setItem: (k: string, v: string) => void (stored[k] = v),
   }
   g.document = {
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
     get activeElement() {
       return active
     },

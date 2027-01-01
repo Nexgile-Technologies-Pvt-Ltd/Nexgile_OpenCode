@@ -242,6 +242,8 @@ describeChromium('the cloud browser\'s limits, kill switch and counters (RUN-06)
   test('the kill switch: every call answers the switched-off message, open pages end as lost, Chromium closes; off again, the next call starts it', async () => {
     let off = false
     const manager = hostWith({ isSwitchedOff: () => off })
+    const removed: unknown[][] = []
+    manager.onRemoved((...told) => { removed.push(told) })
     const first = browsers.length
     const id = await manager.createForSessionAsync('chat-switch')
     await manager.navigate(id, `${origin}/`)
@@ -251,6 +253,7 @@ describeChromium('the cloud browser\'s limits, kill switch and counters (RUN-06)
     await expect(manager.getAccessibilitySnapshot(id)).rejects.toThrow(BROWSER_SWITCHED_OFF)
     expect(manager.isChromiumRunning()).toBe(false)
     expect(mine.isConnected()).toBe(false)
+    expect(removed, 'the panel is told that nobody closed it').toEqual([[id, 'lost']])
     expect(await manager.takeBrowserSessionEndAsync('chat-switch')).toEqual({ reason: 'lost', detail: 'the browser was switched off for this workspace' })
     expect(() => manager.createForSession('chat-switch')).toThrow(BROWSER_SWITCHED_OFF)
     await expect(manager.createForSessionAsync('chat-switch')).rejects.toThrow(BROWSER_SWITCHED_OFF)

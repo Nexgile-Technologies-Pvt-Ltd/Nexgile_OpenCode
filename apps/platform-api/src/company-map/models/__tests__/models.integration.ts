@@ -151,11 +151,14 @@ describe('a number that the map has already', () => {
 
   test('it is shown beside the new one, and stays out until somebody chose', async () => {
     const mine = await ours()
-    const { compared, taken } = await w.bring(DBT)
+    const { drafts, compared, taken } = await w.bring(DBT)
     const one = compared.entries.find(({ ours }) => ours !== null)!
     expect(one).toMatchObject({ kind: 'number', becomes: 'added', ours: { id: 'turnover', title: 'Turnover', digest: mine.digest, isSame: false, says: 'other', content: { formula: 'sum(total)', where: 'total > 10' } }, choice: null })
     expect([taken.undecided, taken.numbers]).toEqual([1, []])
     expect((await w.entry('number/turnover')).digest).toBe(mine.digest)
+    // the link came in with the other model. It is in the map already, and nothing of this model is missing in the answer
+    expect(compared.entries.filter(({ kind }) => kind === 'link').map(({ becomes, changes }) => [becomes, changes])).toEqual([['unchanged', []]])
+    expect(compared.entries.length).toBe(drafts.finds.length)
     // the others say the same as those of the other model, so they are in the map already
     expect((await w.keys('&kind=number'))).toEqual(['number/average-order', 'number/billed', 'number/customers', 'number/number-of-orders', 'number/turnover'])
     expect((await w.models()).find(({ name }) => name === 'Shop model')!.numbers).toEqual({ taken: 3, left: 2 })

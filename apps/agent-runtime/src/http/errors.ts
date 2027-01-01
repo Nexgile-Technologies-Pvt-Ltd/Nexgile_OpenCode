@@ -5,6 +5,7 @@ import { asStoreError } from '@nexgile/agent-runtime/engine'
 import { LinkedRefused, NotNow } from '@nexgile/agent-runtime/contracts'
 import { FileElsewhereOnly, FileLost, FileNotGiven } from '@nexgile/agent-runtime/files'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
+import { isLostValue } from '@nexgile/agent-runtime/record'
 import { StoreError } from '@nexgile/agent-runtime/store'
 
 /** The status of each code. A program reads the code; the message is for a person. */
@@ -55,16 +56,35 @@ export function overBudget(budget: BudgetStopTold): Pick<HttpError['more'], 'bud
   return { budget, headers: { 'retry-after': wait === undefined ? new Date(until).toUTCString() : String(wait), ...(own && limitHeaders({ ...own, seconds: wait! })) } }
 }
 
+/**
+ * Writes down that somebody has used a session or a key. A database that takes no changes for a while, or whose disk is full, can still be read: then the use
+ * is not written down, and the request goes on.
+ */
+export async function noteUse(write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write()
+  } catch (thrown) {
+    const err = asStoreError(thrown)
+    if (!(err instanceof StoreError && (err.takesNoChanges || err.code === 'full'))) throw thrown
+  }
+}
+
+/** The reason of an error: bytes of the object store are gone, or are other ones. */
+export const VALUE_LOST = 'value_lost'
+
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
 export function httpError(thrown: unknown): HttpError {
   if (thrown instanceof HttpError) return thrown
   const err = asStoreError(thrown)
   if (err instanceof StoreError) {
+    if (err.takesNoChanges) return new HttpError('unavailable', 'The database of the Runtime takes no changes now, so this was not done, or not to its end. Everything can still be read. Look at what holds, and try again in a moment.', { reason: 'no_changes', headers: { 'retry-after': '5' } })
     if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'login_refused' || err.code === 'certificate_refused') return new HttpError('unavailable', `The database ${err.code === 'login_refused' ? 'refuses the login of the Runtime, as after its password was changed' : 'shows a certificate that the Runtime does not trust'}. Nothing was done now. Try again when an operator has given it the new one.`, { headers: { 'retry-after': '5' } })
     // more than one thing can be written for a request, so this does not say that nothing was
     if (err.code === 'full') return new HttpError('unavailable', `The disk of the ${err.objectStore === undefined ? 'database' : 'object store'} of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.`, { reason: 'disk_full' })
   }
+  // only its digest is left, so no second try helps
+  if (isLostValue(err)) return new HttpError('internal', 'A part of what the Runtime has kept is not in its object store any more, or was changed there, so this cannot be shown or done. To try it again does not help: whoever runs the Runtime can bring it back from a copy of the object store.', { reason: VALUE_LOST })
   if (err instanceof FileElsewhereOnly) return new HttpError('conflict', `${err.message} Open it where it lies.`, { reason: 'file_elsewhere' })
   if (err instanceof FileNotGiven) return new HttpError('conflict', err.message, { reason: `file_${err.why}` })
   if (err instanceof LinkedRefused) return new HttpError('unavailable', err.message, { reason: 'link_away', headers: { 'retry-after': String(Math.max(1, Math.ceil((err.waitMs ?? 15_000) / 1000))) } })

@@ -53,7 +53,8 @@ interface InAreaProps {
 }
 
 function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
-  const { data = null } = useAnswer('work.get', { params: { area: area.id } })
+  const { data: known, error } = useAnswer('work.get', { params: { area: area.id } })
+  const data = known ?? (error ? null : undefined)
   // asked again from time to time, with the same answer
   const look = useMemo(() => data, [JSON.stringify(data)])
   useEffect(() => (look?.colour ? giveColour(look.colour) : undefined), [look?.colour])

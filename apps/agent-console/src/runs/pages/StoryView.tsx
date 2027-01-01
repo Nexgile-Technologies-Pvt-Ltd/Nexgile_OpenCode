@@ -12,6 +12,7 @@ import type { Fact } from '../words.ts'
 import { sizeOf } from '../../ui/size.ts'
 import { Written } from '../../ui/Written.tsx'
 import { Link } from '../../ui/Link.tsx'
+import { visible } from '../../ui/outside.ts'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 
@@ -80,12 +81,12 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, sco
   const box = useWanted<HTMLDivElement>(isWanted)
   const id = useId()
   return (
-    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 outline-none focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
+    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
       <p className="flex gap-2">
         <Dot tone={line.tone} className="mt-2" />
-        <span id={id} className="min-w-0 break-words">{line.text}</span>
+        <span id={id} className="min-w-0 break-words">{visible(line.text)}</span>
       </p>
-      <Values facts={line.facts} state={line.values} bytes={line.bytes} />
+      <Values facts={line.facts} state={line.values} bytes={line.bytes} of={id} />
       {line.values === 'too_large' && eventsPath !== undefined && (
         <p className="ml-4 text-label">
           <Link to={eventsPath} className="underline underline-offset-2">
@@ -129,8 +130,8 @@ export function useWanted<E extends HTMLElement>(isWanted: boolean) {
   return box
 }
 
-/** The values of a sentence, or why they are not there. */
-export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; state: ValueState; bytes?: number }) {
+/** The values of a sentence, or why they are not there. `of`: the id of the sentence. */
+export function Values({ facts, state, bytes = 0, of }: { facts: readonly Fact[]; state: ValueState; bytes?: number; of?: string }) {
   const { t, language } = useTexts()
   return (
     <>
@@ -140,7 +141,7 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
             if (written !== undefined)
               return (
                 <div key={index}>
-                  <dt className="text-secondary">{label}</dt>
+                  <dt className="text-secondary">{visible(label)}</dt>
                   <dd>
                     <Written title={label} text={written} role="group" />
                   </dd>
@@ -149,19 +150,19 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
             const text = values.map(({ name, value }) => (name === '' ? value : `${name}: ${value}`)).join(' · ')
             return (
               <div key={index} className="flex flex-wrap gap-x-2">
-                <dt className="text-secondary">{label}</dt>
+                <dt className="text-secondary">{visible(label)}</dt>
                 <dd className="min-w-0 break-words">
-                  {byName(text, (id, at) => <Fragment key={`${id} ${at}`}>{nameOfFile(id)}</Fragment>)}
+                  {byName(visible(text), (id, at) => <Fragment key={`${id} ${at}`}>{nameOfFile(id)}</Fragment>)}
                   {more && ` · ${more}`}
                   <GivenFiles text={text} />
                   {pages.map(({ name, to, is }) => (
-                    <Link key={to} to={to} className="ms-2 underline underline-offset-2">
-                      {is !== undefined ? name : t('runs.fact.asRead', { title: name })}
+                    <Link key={to} to={to} aria-describedby={of} className="ms-2 underline underline-offset-2">
+                      {visible(is !== undefined ? name : t('runs.fact.asRead', { title: name }))}
                     </Link>
                   ))}
                   {outside.map(({ name, url }) => (
                     <a key={url.href} href={url.href} target="_blank" rel="noopener noreferrer" className="ms-2 underline underline-offset-2">
-                      {t('runs.fact.outside', { title: name, host: url.host })}
+                      {t('runs.fact.outside', { title: visible(name), host: url.host })}
                     </a>
                   ))}
                 </dd>
@@ -192,7 +193,7 @@ function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
   const heading = (
     <>
       <Dot tone={group.tone} className="mt-2" />
-      <span className="min-w-0 break-words">{group.text}</span>
+      <span className="min-w-0 break-words">{visible(group.text)}</span>
     </>
   )
   // an item in which nothing was worth a sentence

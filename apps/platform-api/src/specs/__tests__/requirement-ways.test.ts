@@ -15,7 +15,7 @@ import { skillWords } from '../agent-chat/skills.ts'
 import { JOBS_AND_REQUIREMENTS, REQUIREMENT_WAYS, RUN_STEPS_AND_REQUIREMENTS, TASKS_AND_REQUIREMENTS, TOOLS_AND_REQUIREMENTS, type RequirementWork } from '../requirement-ways.ts'
 
 const SRC = resolve(import.meta.dir, '../..')
-const files = new Map([...new Bun.Glob('**/*.ts').scanSync(SRC)].filter((f) => !f.includes('__tests__')).sort().map((f) => [f, readFileSync(resolve(SRC, f), 'utf8')]))
+const files = new Map([...new Bun.Glob('**/*.ts').scanSync(SRC)].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('__tests__')).sort().map((f) => [f, readFileSync(resolve(SRC, f), 'utf8')]))
 
 /** The names that a file gives its kinds of agent jobs: what `kind` is where the object of one begins. */
 function kindsIn(text: string): string[] {
@@ -39,7 +39,8 @@ describe('the list of the ways in which agents write requirements', () => {
     const found = [...new Set(jobs.flatMap(([, text]) => kindsIn(text)))].sort()
     expect(found).toEqual(Object.keys(JOBS_AND_REQUIREMENTS).sort())
     expect(AGENT_JOB_KINDS.filter((k) => !found.includes(k))).toEqual([])
-  })
+    // it reads the whole program, beside other tests
+  }, 30_000)
 
   test('names every press that starts an answer', () => {
     expect(Object.keys(TASKS_AND_REQUIREMENTS).sort()).toEqual([...AGENT_CHAT_TASKS].sort())

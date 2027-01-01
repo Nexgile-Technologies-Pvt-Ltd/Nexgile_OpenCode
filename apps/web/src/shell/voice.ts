@@ -33,6 +33,12 @@ const IN_LINE = new Set(['b', 'bdi', 'code', 'em', 'i', 'mark', 'small', 'span',
  */
 const goesOnInSilence = (from: Element | null) => from !== null && !from.isConnected && !from.matches(':disabled') && CSS.supports('-moz-appearance', 'none')
 
+/**
+ * What Orca says of it when it gets the focus. Of a place with `role="status"` itself that is only that it is one, and no word of what stands in
+ * it, in Chromium and in Firefox. A single paragraph in it is read.
+ */
+const heardWithFocus = (one: Element): string => (one.matches(PLACE) && !(one.childNodes.length === 1 && one.firstElementChild?.matches('p:not([role])')) ? '' : wordsOf(one))
+
 /** What is read out of it, each line as a sentence: a title without a full stop would run into what follows. */
 export function wordsOf(place: Element): string {
   let text = ''
@@ -99,6 +105,8 @@ export function speakFor(area: HTMLElement): () => void {
   /** What has the focus, and what had it before. */
   let focused = document.activeElement
   let before: Element | null = null
+  /** What the person heard as the focus came there: what it says since then is news. */
+  let heard = ''
   /** A dialog or a menu was open when the box was looked at last. */
   let wasAway = false
 
@@ -127,7 +135,7 @@ export function speakFor(area: HTMLElement): () => void {
       const words = last.get(place)
       if (!place.isConnected || !place.checkVisibility() || !words) return false
       // The focus is on it, and has read it out
-      return !(wasRead && (place.contains(activeElement) || activeElement.contains(place)) && wordsOf(activeElement) === words)
+      return !(wasRead && (place.contains(activeElement) || activeElement.contains(place)) && heard === words)
     })
     waiting.clear()
     const own = news.filter((place) => !place.hasAttribute('data-aside'))
@@ -179,6 +187,7 @@ export function speakFor(area: HTMLElement): () => void {
   })
   const onFocus = ({ target }: FocusEvent) => {
     if (target !== focused) [before, focused] = [focused, target as Element]
+    heard = heardWithFocus(focused!)
     // On a slow line the page that a press leads to is there long after the sentence, and takes the focus then. That cuts the sentence off, so
     // it comes once more
     if (begun && performance.now() < begun.until && !isAway()) for (const place of begun.places) if (!waiting.has(place)) waiting.set(place, performance.now())

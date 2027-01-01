@@ -78,6 +78,8 @@ export interface OwnedKind {
   nobody: boolean
   /** The new person is asked, and has it once they say yes. */
   asks?: 'here' | 'in_place'
+  /** Its own module tells people that nobody looks after it any more, so the notice about what somebody left does not count it. */
+  toldElsewhere?: true
   /** The kind has no column for its person: `handover_things` keeps it. */
   kept?: true
   owned(tx: OrgTx, q: { userId: string; scope: Scope; limit: number }): Promise<{ things: Thing[]; total: number }>

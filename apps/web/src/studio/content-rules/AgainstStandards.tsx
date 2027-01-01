@@ -45,7 +45,7 @@ export function AgainstStandards({ rules, edit, roles }: CardProps & { roles: Re
       {!isOn && <p className="text-label-sm text-secondary" data-judged-none="">{t(edit ? 'studio.contentRules.judged.standards.begin' : 'studio.contentRules.judged.standards.none')}</p>}
       {lines.length > 0 && <Questions lines={lines} edit={edit} />}
       {isOn && (
-        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] items-start gap-3">
+        <div className="grid min-w-0 items-start gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(16rem, 100%), 1fr))' }}>
           {edit ? (
             <>
               <Choice<WhereAsked>
@@ -243,8 +243,10 @@ function Most({ most, onChange }: { most: { usd: string; seconds: number }; onCh
   const { t } = useTranslation()
   const id = useId()
   const [typed, setTyped] = useState<{ usd?: string; seconds?: string }>({})
-  const usd = typed.usd ?? most.usd
-  const seconds = typed.seconds ?? String(most.seconds)
+  // as it is meant. In the field stays what was typed: whoever writes with an input method would lose the word that is not chosen yet
+  const meant = (words: string): string => words.trim().replace(',', '.')
+  const usd = meant(typed.usd ?? most.usd)
+  const seconds = meant(typed.seconds ?? String(most.seconds))
   const usdRight = /^\d{1,3}(?:\.\d{1,6})?$/.test(usd) && Number(usd) > 0 && Number(usd) <= Number(JUDGED_LIMITS.usd)
   const secondsRight = /^\d{1,2}$/.test(seconds) && Number(seconds) >= 1 && Number(seconds) <= JUDGED_LIMITS.seconds
   const isWrong = !usdRight || !secondsRight
@@ -258,7 +260,7 @@ function Most({ most, onChange }: { most: { usd: string; seconds: number }; onCh
     <span className="flex min-w-0 flex-1 items-center gap-1.5 text-label-sm">
       <input
         value={value} inputMode="decimal" enterKeyHint="done" autoComplete="off" dir="ltr" aria-label={t(`studio.contentRules.judged.most.${name}`)} aria-invalid={!isRight || undefined} aria-describedby={isWrong ? `${id}-problem` : undefined} className={`${FIELD} h-9 w-full text-label-sm max-md:h-11`} data-judged-most={name}
-        onChange={(event) => { const next = event.target.value.trim().replace(',', '.'); setTyped((was) => ({ ...was, [name]: next })) }} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); take() } }}
+        onChange={(event) => { const next = event.target.value; setTyped((was) => ({ ...was, [name]: next })) }} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); take() } }}
       />
       <span aria-hidden="true" className="shrink-0 text-secondary">{t(`studio.contentRules.judged.most.unit.${name}`)}</span>
     </span>
@@ -266,7 +268,7 @@ function Most({ most, onChange }: { most: { usd: string; seconds: number }; onCh
   return (
     <fieldset className="flex min-w-0 flex-col gap-1">
       <legend className={`${LABEL} mb-1`}>{t('studio.contentRules.judged.most')}</legend>
-      <div className="flex min-w-0 items-center gap-2">{field('usd', usd, usdRight)}{field('seconds', seconds, secondsRight)}</div>
+      <div className="flex min-w-0 items-center gap-2">{field('usd', typed.usd ?? usd, usdRight)}{field('seconds', typed.seconds ?? seconds, secondsRight)}</div>
       {isWrong && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t('studio.contentRules.judged.most.wrong', { usd: formatDollars(Number(JUDGED_LIMITS.usd)), seconds: formatNumber(JUDGED_LIMITS.seconds) })}</p>}
     </fieldset>
   )

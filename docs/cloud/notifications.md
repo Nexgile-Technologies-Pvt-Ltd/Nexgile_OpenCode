@@ -75,6 +75,11 @@ an agent said or a credential.
 | `company_map.changed` | agents | CMP-7 | who uses the entry, or one that rests on it | on | off | An entry of the [company map](company-map-versions.md#who-hears-of-a-change) gives other numbers now, or none: what became of it, where this person uses it, and the two versions. Once for all changes since they were told last, two minutes after the last one or a quarter of an hour after the first; not to whoever decided it, and not about an entry or a place that the person may not see. |
 | `company_map.note_asked` | agents | CMP-6 | whoever wrote the note or the term | on | on | Somebody asks whether a [note on a database or a term of Specs](company-map-notes.md#when-two-say-something-else) is still right, because the company map says something else. The same note once a day. The link leads to the entry, for whoever may see it |
 | `company_map.note_decided` | agents | CMP-6 | whoever wrote the note or the term, and whoever wrote the entry or is responsible for it | on | off | Somebody decided which of the two is right, or that both are. Nobody hears of an entry that they may not see, and not whoever decided |
+| `company_map.number_told` | agents | USE-6 | whoever somebody chose to hear of a [number that they watch](company-map-watched-numbers.md), and the watcher | on | on | The number is not as it should be: under or over its limit, changed a lot, or without a value. The value is there only for people who may ask for the number themselves. In phones' messages and in chats it stands without words |
+| `company_map.watch_stopped` | agents | USE-6 | whoever watches the number | on | on | The watch does not go on, and why: the right is gone, the number does not count or means something else, or each person sees their own rows. Also, once, that a source gave no answer |
+| `company_map.worse` | agents | PRV-2 | who may approve in the company map, and sees one of the questions | on | on | A new version of the company map, or a new model, answers questions wrong that were right before, so it [does not count](company-map-quality.md#before-something-new-counts): how many of those that the person sees, and no question by its words. Once for each measurement that ends so |
+| `company_map.wrong_found` | agents | DRF-5 | who may approve in the company map, and may ask the sources of the answer; not who said it, unless nobody else is there | on | on | Somebody called an answer wrong, and the agent [proposes a change](company-map-wrong-answers.md#decide) or found nothing. Once for each. Nothing of what the person wrote, and not the question |
+| `company_map.wrong_answered` | agents | DRF-5 | who said that an answer is wrong | on | off | What became of it: the map is better, the answer was right, or the map stays as it is. Once, and only as long as they may ask its sources |
 | `company_map.source_changed` | agents | CMP-8 | who is responsible for the entry; without such a person who approved it; without one of them who may approve | on | on | A source of the company map has changed: entries give no answer any more, wait for a word, or can count again ([the source changed](company-map-changes.md)). One for each person and look at a source, however many entries it is about, and only about entries that the person may see. |
 | `company_map.source_repaired` | agents | CMP-8 | the same, without who did it | on | off | Entries that gave no answer after their source had changed give answers again. |
 | `machine.away` | agents | MCH-10 | who may look after the organisation's machines | on | on | Nothing was heard of an own machine for ten minutes; once for each absence and at most once an hour, from `machines.watch` every minute. Not of a paused one. What several machines have at the same time is one notice ([own-machines.md](own-machines.md#when-something-is-wrong)). |
@@ -120,7 +125,8 @@ as `NOTIFICATION_TYPES_PUBLIC` for the web app's settings page. It is generated:
 bun apps/platform-api/scripts/notification-types.ts
 ```
 
-`catalogue.test.ts` fails when the generated file is out of date (`--check` does the same from the command line).
+`catalogue.test.ts` fails when the generated file is out of date (`--check` does the same from the command line). The one of the web app
+fails for a new type that does not say which switch its part has: the settings page lists a type only where that switch is on.
 
 ### Adding a type
 
@@ -246,7 +252,8 @@ with the first thing and `more`, the number of the others.
 ### How an email is sent
 
 `notify()` only queues: an `email_outbox` row per address, in the event's transaction. The worker's `email.send` job
-(every 5 seconds) sends them. Each run claims due rows (`for update skip locked`, with a 60-second lease) and for each:
+(every 5 seconds) sends them. Each run claims ten due rows at a time (`for update skip locked`, with a lease of five
+minutes) and for each, after it has made sure that no other run has taken the row since:
 
 1. **Checks it again.** The address is not on the suppression list. For a person: they are still a member of the
    organisation, the address is still their verified primary address, email is still on for the type (their
@@ -258,11 +265,14 @@ with the first thing and `more`, the number of the others.
 2. **Applies the limits** (below).
 3. **Takes a digest** for a batched row: every pending batched row of the same person and organisation joins it.
 4. **Renders** the email now (so it shows the organisation's current name and detail setting), and hands it to the
-   provider with a 10-second limit and the outbox id as the idempotency key.
+   provider with the outbox id as the idempotency key. A send may take four minutes: a mail server looks for viruses
+   and spam before it says yes, and whoever goes away before that has to send the email again, and the person has it
+   twice. The job has a quarter of the worker's places at most, so a slow mail server holds up no other job.
 5. **Records the result.** Sent: `sent`, the provider's message id, and the data cleared. `EmailPermanentError`:
    `failed` (a `bounced` one also suppresses the address). Anything else (`EmailTransientError`, a timeout, a
    database error): back to `pending` after PLT-02's backoff, `min(2^attempts × 10 s, 1 h)` (or the provider's own
-   wait), and `failed` after 8 attempts.
+   wait), and `failed` after 32 attempts, which is about a day: a mail server that is away for the night loses no
+   email.
 
 A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
 claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
@@ -292,6 +302,16 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- The layout is made for the mail programs that read little of a style: the classic Outlook on Windows draws with Word,
+  which knows neither a greatest width nor room around a link. So the text stands in a table of 560 points for it, and
+  the button is the cell of a table (`inMailWidth` and `mailButton` in `packages/agent-spec/src/mails/form.ts`; the
+  emails of the Runtime and the designs of Studio use the same two). Every other program gets a width that fits a
+  telephone. Before the heading stands the first sentence, hidden: lists of emails show it beside the subject.
+- `Auto-Submitted` and `X-Auto-Response-Suppress` say that a program wrote the email, so nobody's holiday reply comes back.
+- A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
+  organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
+  puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
+  sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
@@ -363,7 +383,10 @@ interface EmailProvider {
 - Throw `EmailPermanentError(kind)` when the provider refuses the message for good (`invalid_address`, `rejected`,
   `bounced`), `EmailTransientError(message, retryAfterSeconds?)` when it may work later; never put the address or
   the content in the message.
-- Honour `signal` (10 seconds).
+- Honour `signal` (four minutes, `EMAIL_SEND_TIMEOUT_MS`).
+- Throw `EmailUnansweredError` when the provider has the whole message and gives no answer. The job sends it again later;
+  a page on which somebody waits (the sign-in code, the code for an address, the test email of a design) goes on,
+  because the email has most likely gone out.
 - Its bounce and complaint webhook must check the provider's signature before calling
   `recordEmailEvent({ db, auditSink }, { type, address, providerMessageId })`.
 
@@ -493,6 +516,10 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - Streams close when the instance shuts down; clients reconnect to another.
 - A proxy in front of platform-api must not buffer `text/event-stream` (platform-api sends `X-Accel-Buffering: no`
   and `Cache-Control: no-store`).
+- A proxy on the side of the person, such as the one of a company, may hold a stream back all the same. The pages notice it: when
+  nothing came after 4 seconds (each stream begins with a line), the bell asks for the unread count every 60 seconds, and the
+  chats with an agent in Specs and in Studio ask how their answer is now every second. After 5 minutes they try a stream again
+  (`apps/web/src/notifications/stream-way.ts`).
 
 `notification-stream.integration.ts` prints the time from the producing commit to the event (p95 over 100
 notifications) and the time to `resync` after the listener's connection is terminated.

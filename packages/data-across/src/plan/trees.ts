@@ -62,15 +62,16 @@ export function renamedQuestion(question: CheckedQuestion, to: (path: string) =>
     order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: expr(one.by.formula) } } : one)),
   }
 }
-export function renamed(expr: Expr, to: (path: string) => string): Expr {
+/** `instead`: what stands in place of a function, or null where it stays. */
+export function renamed(expr: Expr, to: (path: string) => string, instead: (call: Extract<Expr, { kind: 'call' }>) => Expr | null = () => null): Expr {
   switch (expr.kind) {
     case 'reference': { const path = columnOf(expr); return path === null ? expr : { ...expr, reference: { root: 'row', path: [to(path)] } } }
     case 'not':
-    case 'minus': return { ...expr, of: renamed(expr.of, to) }
+    case 'minus': return { ...expr, of: renamed(expr.of, to, instead) }
     case 'compare':
     case 'math':
-    case 'logic': return { ...expr, left: renamed(expr.left, to), right: renamed(expr.right, to) }
-    case 'call': return { ...expr, args: expr.args.map((arg) => renamed(arg, to)) }
+    case 'logic': return { ...expr, left: renamed(expr.left, to, instead), right: renamed(expr.right, to, instead) }
+    case 'call': return instead(expr) ?? { ...expr, args: expr.args.map((arg) => renamed(arg, to, instead)) }
     default: return expr
   }
 }

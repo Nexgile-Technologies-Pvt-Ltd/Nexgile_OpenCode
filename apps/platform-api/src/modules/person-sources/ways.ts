@@ -12,6 +12,7 @@
  */
 import type { PersonSourceSignIn } from '@nexgile/platform-client'
 import type { ReportedSource, SourceWay } from '@nexgile/platform-client/internal'
+import { spellingsOf } from '@nexgile/shared/agent/secret-spellings'
 import { discoverOAuthServerInfo } from '@modelcontextprotocol/sdk/client/auth.js'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { findSignIn, guarded, type OAuthRules, type SystemClient, type SystemSignIn } from '../../knowledge/systems/oauth.ts'
@@ -195,5 +196,5 @@ export function ownHeaders(way: KeptWay): string[] {
 /** What must not come back in an answer: a source that repeats what it was asked with would hand the sign-in to the workspace. */
 export function hiddenWords(secret: Secret): string[] {
   const words = secret.by === 'tokens' ? [secret.access] : [...Object.entries(secret.parts).filter(([name]) => name !== BASIC_PARTS[0]).map(([, value]) => value), ...(BASIC_PARTS[1] in secret.parts ? [basicOf(secret.parts)] : [])]
-  return [...new Set(words.flatMap((word) => [word, encodeURIComponent(word), JSON.stringify(word).slice(1, -1)]))].filter((word) => word.length >= 6)
+  return [...new Set(words.flatMap(spellingsOf))].filter((word) => word.length >= 6)
 }

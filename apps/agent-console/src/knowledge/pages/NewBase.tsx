@@ -1,7 +1,7 @@
 /** "New knowledge base": its name and who answers for it. All the rest has a usual value, and can be changed later. */
 import { useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
@@ -24,6 +24,7 @@ export interface NewBaseProps {
 export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
   const { t, language } = useTexts()
   const { client, address } = useConsole()
+  const leadOn = useWayOn()
   // the page of a release leads here with the name of the base that it lacks, and with those who will ask its agents
   const [wanted] = useState(() => askedBase(address.query()))
   const asked = wanted !== null && bases.every(({ id }) => id !== wanted.id) ? wanted : null
@@ -74,7 +75,7 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
       said={() => t('bases.new.said')}
       onDone={() => {
         if (asked?.release && asked.id === id) noteWanted(area.id, id, asked.release)
-        address.go(basePath(area.id, id))
+        leadOn(basePath(area.id, id))
       }}
     >
       <div key={round} ref={form} className="space-y-4">

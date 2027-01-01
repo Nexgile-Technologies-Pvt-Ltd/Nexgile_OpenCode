@@ -63,7 +63,7 @@ import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNo
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workstreamNewsNotifier } from './workstream-news.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, writeOutboxAgain, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
@@ -83,7 +83,7 @@ import { typistOf } from '@nexgile/server-core/services/code-completion/agent-na
 import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type UsageMeterOptions, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
-import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { AGENT_OOM_SCORE_ADJ, commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
@@ -323,13 +323,13 @@ const pidsMax = readPidsMax()
 // Without a PID limit (a host runner in development shares its user id with the desktop session), commands
 // get their share above what the user id already runs
 const userTasks = typeof pidsMax.value === 'number' ? null : readUserTasks()
-const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0)
 // The cap counts per user id across the kernel: where runners share the host's ids they count together
 const sharedUids = sharesHostUids()
+const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0, sharedUids === false ? 1 : cfg.onOneHost)
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
-  const agentWrapper = commandWrapper({ ...limits, nproc: limits.agentNproc })
+  const agentWrapper = commandWrapper({ ...limits, nproc: limits.agentNproc }, { oom: AGENT_OOM_SCORE_ADJ })
   const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
   setChildCommandWrapper(wrapper.argv, agentWrapper.argv ?? wrapper.argv)
   process.env[SANDBOX_NPROC_ENV] = String(limits.nproc)
@@ -342,6 +342,7 @@ logEvent('runner.process_limits', {
   ...(pidsMax.host !== undefined ? { pidsLimitFromHost: pidsMax.host } : {}),
   commandNproc: limits.nproc,
   agentNproc: limits.agentNproc,
+  ...(cfg.onOneHost ? { onOneHost: cfg.onOneHost } : {}),
   ...(userTasks !== null ? { userTasks } : {}),
   nice: limits.nice,
   oomScoreAdj: limits.oomScoreAdj,
@@ -514,6 +515,10 @@ const disk = createDiskWatch({
   intervalMs: Math.max(1000, DISK_CHECK_MS * cfg.timeScale),
   onChange: (state) => {
     logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
+    if (!state.full) {
+      usage.meter.writeAgain()
+      writeOutboxAgain()
+    }
     pushStatus?.(state)
     void beatNow?.()
   },
@@ -1159,7 +1164,7 @@ if (environment) setPlainCommandEnv(() => environment.variables)
 const environmentBuilds = building && github && workspaceSecrets
   ? new EnvironmentBuilds({
     newDisk: volume?.firstStart ?? false,
-    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices }),
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices, systemsKnown: async () => { await innerSystems?.known() } }),
   })
   : null
 if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
@@ -1192,7 +1197,7 @@ let personShells: import('./tunnels/shells.ts').PersonShells | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
-    { createSandboxLauncher, ownHistoryFolder, sandboxEnv },
+    { createSandboxLauncher, droppedForCommands, makeHiddenFolders, ownHistoryFolder, sandboxEnv },
     { setCommandLauncher },
     { setCommandEnvRule },
     { engineTempRoot, getSandboxBackend },
@@ -1242,6 +1247,7 @@ if (sandboxForced) {
   makeToolFolders(cfg.homeDir, folderFailed)
   // Before the first command: a sandbox hides what is there when it is made
   mkdirSync(engineTempRoot(), { recursive: true, mode: 0o700 })
+  makeHiddenFolders({ dataDir: cfg.dataDir, homeDir: cfg.homeDir }, folderFailed)
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
@@ -1267,8 +1273,8 @@ if (sandboxForced) {
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
     ...(building || cfg.system ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
-  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11)
-  if (platformApi && session && !building && !cfg.system) {
+  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11). A build has those that are open for its repositories
+  if (platformApi && session && !cfg.system) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
     paths.systemsFolder = innerSystemsFolder(cfg)
     innerSystems = new InnerSystems({
@@ -1287,7 +1293,7 @@ if (sandboxForced) {
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
-  const dropped = new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
+  const dropped = droppedForCommands([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
   // Commands and MCP servers never get a runner variable or an AI connection's credentials from this process
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
@@ -1311,8 +1317,8 @@ if (sandboxForced) {
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
     ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
-    // What the runner keeps for the commands of one person or one chat (MCH-12, MCH-13, CTL-8): no agent reads it for another one
-    ...[paths.systemsFolder, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
+    // What the runner keeps for the commands of one person or one chat (MCH-12, PRQ-6, MCH-13, CTL-8): no agent reads it for another one
+    ...[paths.systemsFolder, paths.sessionGitDir, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
     { path: ownHistoryFolder(cfg.homeDir), pathClass: 'home', kind: 'tree' },
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
@@ -2128,6 +2134,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             isBusy: (withinMs = THREAD_USED_MS) => Date.now() - usedAt < Math.min(withinMs, THREAD_USED_MS) * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
+            screen,
             describeApp: args => previews.describe(args),
             used,
             orgId: session!.registration.workspace.orgId,
@@ -2224,7 +2231,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sessionManager.setEventSink((channel, target, ...args) => {
       if (channel === SESSION_EVENT_CHANNEL) {
         const event = args[0] as { type: string; sessionId?: string }
-        usage.meter.onSessionEvent(event)
+        try {
+          usage.meter.onSessionEvent(event)
+        } catch (error) {
+          // #2305: on a full disk the end of an answer was lost here, and the chat went on for ever
+          logEvent('usage.event', { result: 'failed', type: event?.type, reason: error instanceof Error ? error.message.slice(0, 200) : String(error), effect: 'the event still reaches the people' }, 'error')
+        }
         if (event?.type === 'session_deleted' && event.sessionId) {
           terminals.closeSession(event.sessionId)
           previews.chatDeleted(event.sessionId)
@@ -2591,6 +2603,8 @@ if (platformApi && session) {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
       people.onHeartbeat(answer)
+      // LST-6: a review, a comment or a check came in for the PR of a thread
+      if (answer.changedPullRequests) void threadsBackground.readChangedPullRequests(answer.changedPullRequests).catch(error => logEvent('runner.heartbeat', { result: 'pull_requests_not_read', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
       void rules?.onHeartbeat(answer.rulesVersion)
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)

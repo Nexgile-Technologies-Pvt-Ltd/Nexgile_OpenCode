@@ -1,7 +1,7 @@
 /** Which sentences of an answer have a source (SAF-5), in the story of a run: how many, what became of the answer, and beside it the sentences with their sources. */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { linesOf } from '@nexgile/agent-spec/claims'
-import type { TextKey } from '../i18n/index.ts'
+import { plainWord, type TextKey } from '../i18n/index.ts'
 import { sourcesOf } from './source-name.ts'
 import type { Fact, Words } from './words.ts'
 
@@ -21,6 +21,7 @@ export function sentencesText({ claims, held, became, person }: Event, agent: st
     case 'let_go': return words.sentence('runs.sentences.letGo', values)
     case 'taken_out': return words.sentence('runs.sentences.takenOut', values)
     case 'stopped': return words.sentence(person === null ? 'runs.sentences.stoppedByNobody' : 'runs.sentences.stopped', values)
+    default: return plainWord(became)
   }
 }
 

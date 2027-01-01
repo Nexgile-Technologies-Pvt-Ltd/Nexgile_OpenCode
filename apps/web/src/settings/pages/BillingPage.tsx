@@ -21,6 +21,7 @@ import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type { BillingPlanList } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -189,7 +190,7 @@ export default function BillingPage() {
               </div>
             )}
             <dl className="grid gap-3 text-label-sm sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]" data-billing-view="">
-              <Row label={t('web.settings.billing.plan')}><span data-billing-plan={view.plan.id}>{view.plan.name}</span></Row>
+              <Row label={t('web.settings.billing.plan')}><span data-billing-plan={view.plan.id}>{builtIn(view.plan.name)}</span></Row>
               <Row label={t('web.settings.billing.statusLabel')}><span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${view.status === 'past_due' ? 'bg-destructive-tint text-destructive' : view.status === 'active' ? 'bg-success-tint text-success' : 'bg-fill-selected text-secondary'}`} data-billing-status={view.status ?? 'none'}>{t(billingStatusKey(view.status))}</span></Row>
               {view.currentPeriodEnd && view.status !== 'past_due' && (
                 <Row label={t(periodEndKey(view, serverNow()))}>{formatDate(view.currentPeriodEnd, locale) ?? ''}</Row>
@@ -234,7 +235,7 @@ function PlanCard({ plan, locale, canBuy, busy, change, onChoose }: { plan: Plan
   return (
     <li className={`flex min-w-0 flex-col gap-4 rounded-lg border p-5 ${plan.current ? 'border-accent/50 bg-accent-tint' : 'border-border bg-background'}`} data-billing-plan-card={plan.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-label font-semibold">{plan.name}</h3>
+        <h3 className="text-label font-semibold">{builtIn(plan.name)}</h3>
         {plan.current && <span className="rounded-full bg-raised px-2.5 py-1 text-caption font-medium text-accent" data-billing-current="">{t('web.settings.billing.currentPlan')}</span>}
       </div>
       <p className={price ? 'text-label-lg font-semibold tabular-nums' : 'text-label-sm text-secondary'} data-billing-price="">
@@ -249,7 +250,7 @@ function PlanCard({ plan, locale, canBuy, busy, change, onChoose }: { plan: Plan
         ))}
       </dl>
       {canBuy && (
-        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="mt-auto min-h-9" aria-label={t(change ? 'web.settings.billing.changeOf' : 'web.settings.billing.chooseOf', { name: plan.name })} data-billing-choose={plan.id}>
+        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="mt-auto min-h-9" aria-label={t(change ? 'web.settings.billing.changeOf' : 'web.settings.billing.chooseOf', { name: builtIn(plan.name) })} data-billing-choose={plan.id}>
           {busy === plan.id ? t('web.settings.billing.opening') : t(change ? 'web.settings.billing.change' : 'web.settings.billing.choose')}
         </PrimaryButton>
       )}

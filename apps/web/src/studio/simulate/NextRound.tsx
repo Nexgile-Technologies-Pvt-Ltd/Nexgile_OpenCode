@@ -1,7 +1,7 @@
 /** What the next round has: who talks, about what, how long, where, and the most that it may cost. */
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_ROUND_LIMITS as L, type StudioRoundPlace } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -125,7 +125,7 @@ function Choose({ orgSlug, projectId, users, wishes, choice, onClose, onDone }: 
   const [chosen, setChosen] = useState<Pick<Choice, 'users' | 'wishes'>>({ users: choice.users, wishes: choice.wishes })
   const [words, setWords] = useState('')
   const plan = planOf({ ...chosen, usd: '1' }, null)
-  const has = ({ title }: { title: string }) => title.toLowerCase().includes(words.trim().toLowerCase())
+  const has = ({ title }: { title: string }) => lookedFor(title).includes(lookedFor(words.trim()))
   const [someUsers, someWishes] = [users.filter(has), wishes.filter(has)]
   const flip = (of: 'users' | 'wishes', name: string) => setChosen((now) => ({ ...now, [of]: now[of].includes(name) ? now[of].filter((one) => one !== name) : [...now[of], name] }))
   // in the order of the lists, so that the same choice is the same round

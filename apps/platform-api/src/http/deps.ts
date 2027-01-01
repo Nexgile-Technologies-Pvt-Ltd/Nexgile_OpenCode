@@ -41,6 +41,7 @@ import { OpenStreams } from '../modules/sso/open-streams.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
+import { mapScopesOpen } from '../mcp/company-map/scopes.ts'
 import { createMcpMetrics } from '../mcp/metrics.ts'
 import { scopesOf } from '../modules/oauth/metadata.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
@@ -62,7 +63,7 @@ import type { ObjectStore } from '../modules/storage/object-store.ts'
 import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
-import { developmentRules, FAKE_SERVICE_FILE_HOSTS } from '../knowledge/connections/development.ts'
+import { developmentRules, FAKE_SERVICE_FILE_HOSTS, WEAK_SHOP_HOSTS } from '../knowledge/connections/development.ts'
 import { madeUpWebhooks } from '../incidents/development.ts'
 import type { FetchRules } from '../knowledge/connections/session.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
@@ -324,6 +325,8 @@ export interface AppDeps {
   incidentWebhooks: FetchRules
   /** How attack tests resolve and reach a target's network (SCN-6), beside the rules of `safeFetch`. Left unset for the real network; tests have a network of their own. */
   attackTestReach?: Partial<TargetReach>
+  /** How an attack test calls its target (SCN-6), beside the rules of `safeFetch`: on a developer's machine the made-up shops answer. Left unset for the real network. */
+  attackTestRules?: Pick<FetchRules, 'resolve' | 'fetch'>
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -593,6 +596,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
       chooseDisk: diskChooser((orgId) => flags.isEnabled(ENVIRONMENTS_FLAG, { orgId })),
     })
+  ownMachines.hasCloud = () => runners.provider !== null || !!config.runners.sharedFly
   ownMachines.cloudFor = async (tx) => (runners.provider ? { card: (await runners.quota.classes(tx)).includes('gpu') ? runners.cardOfCloud(tx.orgId) : null } : null)
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
@@ -677,7 +681,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const runnerCalls = withBudgets(
     overrides.runnerCalls ??
-      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now, clock: keys.runnerClock }),
     { db: ownDb, budgets: usage.budgets },
   )
   const lifecycle = overrides.lifecycle ?? new Lifecycle()
@@ -709,7 +713,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         now,
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
-        scopesToAskFor: () => (flags.isOpenForAnybody('cloud.start_outside') ? scopesOf(true) : null),
+        scopesToAskFor: () => {
+          const [cowork, map] = [flags.isOpenForAnybody('cloud.start_outside'), mapScopesOpen(flags)]
+          return cowork || map.length > 0 ? scopesOf(cowork, map) : null
+        },
       }),
       apiTokens,
       {
@@ -719,6 +726,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         sessionCookie: apiTokenDeps.sessionCookie,
         metrics: createMcpMetrics(metrics.registry),
         startsOutside: (orgId, userId) => flags.isEnabled('cloud.start_outside', { orgId, userId }),
+        isMapThere: () => flags.isOpenForAnybody('cloud.company_map'),
+        hasMap: (orgId, userId) => flags.isEnabled('cloud.company_map', { orgId, ...(userId !== undefined && { userId }) }),
         apiTokenMetrics: apiTokenDeps.metrics,
       },
     ), config.trustProxyHops),
@@ -771,6 +780,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     ...(overrides.attackTestReach ? { attackTestReach: overrides.attackTestReach } : {}),
+    ...(config.knowledge.connectionsFakeUrl ? { attackTestRules: developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: WEAK_SHOP_HOSTS }]) } : {}),
+    ...(overrides.attackTestRules ? { attackTestRules: overrides.attackTestRules } : {}),
     relays,
     threadFollowers,
     sharedChatFollowers,

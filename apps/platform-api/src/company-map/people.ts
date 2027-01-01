@@ -7,6 +7,7 @@ import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { uuidList } from '../studio/lists.ts'
 import { person } from '../studio/projects/store.ts'
+import type { Viewer } from './access.ts'
 
 /**
  * A person in front of the page, with their session. Only `signedIn` makes one, out of the request itself: no token, no job and no agent ever is one, whoever they work for. What makes an
@@ -36,6 +37,8 @@ export async function countPeople(tx: OrgTx): Promise<People> {
   return row!
 }
 export const isAlone = ({ members }: People): boolean => members === 1
+/** This person wrote it, or a part of it, so somebody else has to approve it. */
+export const isYours = (writers: readonly string[] | null | undefined, { userId }: Pick<Viewer, 'userId'>, people: People): boolean => userId !== null && writers?.includes(userId) === true && !isAlone(people)
 
 const OF_PERSON = /^person:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
 /** The id in `person:<id>`, or null for an address, a role or anything else. */

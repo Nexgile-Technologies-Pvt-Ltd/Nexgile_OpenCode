@@ -31,6 +31,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { readApprovals } from '../approvals.ts'
 import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
+import { documentPath } from '../document-path.ts'
 import { readableAttachment, type AttachmentRow } from '../attachments.ts'
 import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
 import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
@@ -473,13 +474,10 @@ async function linksOf(tx: OrgTx, env: CollectEnv, project: Project, documentId:
   )
 }
 
-const PAGES: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
-
 /** The page of a document in the web app; null for a kind without one. */
 export function documentAddress(publicUrl: string, project: Pick<Project, 'orgSlug' | 'key'>, d: { id: string; kind: string; name: string | null; specSlug: string | null }): string | null {
-  const home = `${publicUrl}/o/${project.orgSlug}/specs/${project.key}`
-  if (d.specSlug) return `${home}/s/${d.specSlug}/${d.kind === 'contract' ? `contract/${d.id}` : d.kind}`
-  return PAGES[d.kind] && d.name ? `${home}/${PAGES[d.kind]}/${encodeURIComponent(d.name)}` : null
+  const path = documentPath(project.key, d)
+  return path && `${publicUrl}/o/${project.orgSlug}${path}`
 }
 
 // ── approvals and sources ───────────────────────────────────────────────────

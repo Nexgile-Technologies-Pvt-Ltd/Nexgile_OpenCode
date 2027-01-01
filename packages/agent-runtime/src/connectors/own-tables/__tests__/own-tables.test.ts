@@ -29,7 +29,7 @@ const TARGETS = fixture('targets')
 
 /** The call as the gateway makes it for a question of this person. */
 function callFor(pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, ids: string[], query: string, { roles = ['finance-lead'], today = TODAY, asker = MIA, limit = 1000 }: { roles?: readonly string[]; today?: string; asker?: typeof MIA; limit?: number } = {}): ToolCall | string {
-  const asks = asksOf({ call: { question: ids, limit } as never }, pkg, (kind, id) => ({ entry: `${kind}/${id}`, digest: null, isApproved: true, valid: { from: '2020-01-01', until: null } }))!
+  const asks = asksOf({ connection: 'our-files', call: { question: ids, limit } as never }, pkg, (kind, id) => ({ entry: `${kind}/${id}`, digest: null, isApproved: true, valid: { from: '2020-01-01', until: null } }))!
   const made = askedOperation(asks, askableFor(asks, new Set(), roles, today), { true: query, shown: query }, { ...asker, roles }, () => today)
   if (!made.ok) return made.message
   return { areaId: 'sales', connection: 'our-files', operation: made.operation as unknown as JsonObject, input: { query }, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 }
@@ -82,6 +82,18 @@ describe('the tables of a package', () => {
     const checked = checkQuestion('select city from office', askableOf(TARGETS, ['office'], () => true, ['finance-lead']), { today: TODAY, limit: 10 })
     await askTables({ asks: checked.ok ? checked.question : null!, asker: MIA, tables: [{ id: 'office', fields: office.fields, zone: 'UTC', seen: null, files: [TARGETS.tables.offices!] }] }, undefined, { run: async (bytes) => { given.push(new TextDecoder().decode((bytes as Uint8Array).subarray(0, (bytes as Uint8Array).indexOf(10)))); return { ok: true, said: '{"lines":[]}' } } })
     expect(JSON.parse(given[0]!)).toMatchObject({ tables: [{ id: 'office', names: ['city'], parts: [Buffer.byteLength(TARGETS.tables.offices!)] }] })
+  })
+
+  test('of a question over several sources only the rows of these keys: a row with a new number belongs to that one, also when nobody asks for the field with it', async () => {
+    const call = callFor(TARGETS, ['office'], 'select country from office order by 1') as ToolCall
+    const among = async (more: object): Promise<unknown> => {
+      const lines: unknown[] = []
+      const part = { among: { columns: ['t0.country'], rule: {}, keys: ['DE', 'Zürich'], ...more }, isFirstRows: false }
+      const outcome = await own.read({ ...call, operation: { ...call.operation, part } as unknown as JsonObject, rowsInto: { mostBytes: 1_000_000, take: async (piece) => { lines.push(...piece) } } })
+      return outcome.kind === 'done' ? lines : outcome
+    }
+    expect(await among({})).toEqual([['DE']])
+    expect(await among({ moved: 't0.city' })).toEqual([['CH']])
   })
 
   test('a question that is ended, one without time, and one that is too heavy say why', async () => {

@@ -30,7 +30,7 @@ const shown = (page: Page, name: string | RegExp): Locator => page.getByRole('re
 const form = (page: Page): Locator => page.getByRole('region', { name: 'The word that you look at' })
 const paper = (page: Page, name: string | RegExp = /^Page 1 of/): Locator => page.getByRole('img', { name })
 const drawn = (page: Page) => expect(paper(page)).toBeVisible()
-/** The person has looked at the word before they press: a second press on Enter does nothing (`WordForm.tsx`). */
+/** The person has looked at the word before they press: a second press on Enter does nothing (`src/ui/too-soon.ts`). */
 const lookedAt = (page: Page) => page.waitForTimeout(800)
 const correctedIn = async (bench: Bench, page: Page, area: string, run: string): Promise<any[]> => {
   const { events } = await (await page.request.get(`${bench.address}/api/v1/areas/${area}/runs/${run}/events?limit=200`)).json()
@@ -123,14 +123,12 @@ test('with the keyboard alone: from the tab to the word, Escape goes back to whe
   await expect(first).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(field).toBeFocused()
-  // Enter twice in one go is one word, and never the next one too
-  await lookedAt(page)
+  // Enter twice in one go is one word, and never the next one too. Whoever writes what stands there needs not wait before they press
   await page.keyboard.type('12')
   await page.keyboard.press('Enter')
   await expect(field).toHaveValue('3O')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: '1 word to check' })).toBeVisible()
-  await lookedAt(page)
   await page.keyboard.type('30')
   await page.keyboard.press('Enter')
   await expect(form(page)).toHaveCount(0)
@@ -249,7 +247,9 @@ test('the line is gone, the Runtime makes a mistake, and the sign-in ends: what 
   await expect(page.getByRole('dialog')).toBeHidden()
   // it is done with the first press after that, or by the page itself, and once
   await expect(async () => {
-    if (await form(page).getByRole('button', { name: 'Save' }).isEnabled({ timeout: 200 })) await form(page).getByRole('button', { name: 'Save' }).click({ timeout: 300 })
+    const save = form(page).getByRole('button', { name: 'Save' })
+    // the next word has no such button, as long as nobody has written anything else there
+    if ((await save.isVisible()) && (await save.isEnabled({ timeout: 200 }))) await save.click({ timeout: 300 })
     await expect(field).toHaveValue('3O', { timeout: 500 })
   }).toPass({ timeout: 15_000 })
   expect(await correctedIn(bench, page, 'mosaic', run)).toHaveLength(1)
@@ -357,7 +357,7 @@ test('pages that nobody could read, an empty one, and a PDF of which only the fi
   await expect(page.getByRole('main')).toContainText('This file is not here. It was deleted, it does not belong to this case')
 })
 
-test('a thousand files are there in a second and can be searched; a run without one says so; and without the part there is no tab', async ({ context, bench }) => {
+test('a thousand files are there in a second and can be searched; a run without one says so; and without the part there is no tab', { tag: '@speed' }, async ({ context, bench }) => {
   await bench.asWritten('north')
   test.slow()
   const { page, run } = await open(bench, context, { area: 'fresco', files: [{ name: 'note.png', pages: [['Pumps | l2?']] }, { name: 'receipt.png' }], many: 998 })

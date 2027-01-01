@@ -58,7 +58,7 @@ export function LanguageForm({ languages, currentOrgId, client = platform }: { l
         aria-describedby={`${id}-help`}
         aria-busy={busy}
         onChange={(event) => void save(isAppLanguage(event.target.value) ? event.target.value : null)}
-        className="h-9 w-full min-w-0 max-w-sm rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="h-9 w-full min-w-0 max-w-sm rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <option value="">{t('web.languages.person.automatic', { language: nativeName(pageIn(null)) })}</option>
         <LanguageOptions />

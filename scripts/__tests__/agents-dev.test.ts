@@ -926,7 +926,12 @@ describe('the settings that the Runtime gets', () => {
   })
 
   test('with --features=files the services that read pages are the made-up ones, under their real names, and no page can go to a cloud', () => {
-    const network = (...features: string[]) => read(runtimeSettings({ ...ports, pageReaders: 4276 }, 'a-client', null, features)).network
+    const readOnce = new Map<string, ReturnType<typeof read>['network']>()
+    const network = (...features: string[]) => {
+      const key = features.join()
+      if (!readOnce.has(key)) readOnce.set(key, read(runtimeSettings({ ...ports, pageReaders: 4276 }, 'a-client', null, features)).network)
+      return readOnce.get(key)!
+    }
     const wayOf = (host: string, ...features: string[]) => network(...features).otherProxies.find(({ hosts }) => hosts.some((one) => host === one || (one.startsWith('.') && host.endsWith(one))))?.proxy
     const [pages, others] = ['http://127.0.0.1:4276', { memory: 'http://127.0.0.1:4173', knowledge: 'http://127.0.0.1:4172', models: 'http://127.0.0.1:4175' }]
     expect(network('files').certificates).toEqual([expect.stringMatching(/agents-page-readers[/\\]authority\.pem$/)])
@@ -1197,11 +1202,12 @@ describe('the guide docs/agents/local-stack.md', () => {
       'belongs to the user with the number',
       'The PostgreSQL of agents:dev was not stopped in order last time',
       'was made by PostgreSQL',
-      'did not answer in 60 seconds',
+      'does not answer yet',
+      'did not answer in 3 minutes',
       'ended with code',
     ]
     for (const words of said) expect(code).toContain(words)
-    for (const words of ['PostgreSQL is not installed', 'PostgreSQL does not run as root, and this machine has no user', 'belongs to the user with the number', 'The PostgreSQL of agents:dev was not stopped in order last time', 'did not answer in 60 seconds']) expect(guide.replaceAll('`', '')).toContain(words.replaceAll('`', ''))
+    for (const words of ['PostgreSQL is not installed', 'PostgreSQL does not run as root, and this machine has no user', 'belongs to the user with the number', 'The PostgreSQL of agents:dev was not stopped in order last time', 'does not answer yet', 'did not answer in 3 minutes']) expect(guide.replaceAll('`', '')).toContain(words.replaceAll('`', ''))
   })
 
   test('what it says about Stockly is what the lists of Stockly say', () => {

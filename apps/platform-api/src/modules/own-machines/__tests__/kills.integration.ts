@@ -28,9 +28,12 @@ afterAll(async () => {
   await program?.stop()
   const removed = await program?.run('remove', '--yes')
   if (removed && removed.code !== 0) console.log(removed.text)
-  if (program) rmSync(program.folder, { recursive: true, force: true })
+  if (program) for (const one of [program.folder, program.settings]) rmSync(one, { recursive: true, force: true, maxRetries: 10 })
   await m?.close()
 })
+
+/** This runs on a Windows and a Mac too: there a workspace is for that system. */
+const SYSTEM = process.platform === 'win32' ? { system: 'windows' } : process.platform === 'darwin' ? { system: 'macos' } : {}
 
 /** Numbers between 0 and 1 that a seed gives again (mulberry32). */
 function chances(seed: number): () => number {
@@ -58,6 +61,8 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
   const { app, runners } = copies[0]!
   const path = (id = '', tail = '') => `/api/v1/orgs/${org}/workspaces${id && `/${id}`}${tail}`
   await until(async () => (await m!.shown(program!.machineId)).isReady, 60_000, 'the machine is ready', 250)
+  // without a container a machine is for the people whom an administrator named
+  if (SYSTEM.system) expect((await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${org}/machines/${program.machineId}/people/${editor.userId}`)).status).toBe(204)
 
   const at = new Date()
   const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
@@ -70,7 +75,7 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
 
   const workspaces: Array<{ id: string; wants: 'running' | 'stopped'; written: string[] }> = []
   for (const name of ['one', 'two', 'three']) {
-    const made = await app.call(editor, 'POST', path(), { name, repositoryIds: [repository], runsOn: 'own_machines' })
+    const made = await app.call(editor, 'POST', path(), { name, repositoryIds: [repository], runsOn: 'own_machines', ...SYSTEM })
     expect([made.status, made.text]).toEqual([201, expect.any(String)])
     workspaces.push({ id: made.body.workspace.id, wants: 'running', written: [] })
   }

@@ -55,7 +55,7 @@ function queriesOf(file: string, text: string): Query[] {
   return out
 }
 
-const queries = [...new Bun.Glob('**/*.ts').scanSync(SRC)]
+const queries = [...new Bun.Glob('**/*.ts').scanSync(SRC)].map((f) => f.replaceAll('\\', '/'))
   .filter((f) => !f.includes('__tests__') && !f.includes('/testing/fakes/'))
   .sort()
   .flatMap((f) => queriesOf(f, readFileSync(resolve(SRC, f), 'utf8')))

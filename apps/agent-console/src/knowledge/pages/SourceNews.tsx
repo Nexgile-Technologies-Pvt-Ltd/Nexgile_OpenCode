@@ -215,7 +215,7 @@ function CameInList({ area, base, source, limit, level: Heading }: OfNews & { li
       <KnownPart known={known} isSecond>
         {known.data && news.length === 0 && <p className="text-secondary">{t('bases.sources.news.came.none')}</p>}
         {news.length > 0 && (
-          <Table label={t('bases.sources.news.came')} look="short" isInCard columns={[{ id: 'when', name: t('bases.sources.news.when'), className: '@md:w-28' }, { id: 'what', name: t('bases.sources.news.what') }, { id: 'until', name: t('bases.sources.news.found'), className: '@md:w-36' }]}>
+          <Table label={t('bases.sources.news.came.of', { source: visible(source.title) })} look="short" isInCard columns={[{ id: 'when', name: t('bases.sources.news.when'), className: '@md:w-28' }, { id: 'what', name: t('bases.sources.news.what') }, { id: 'until', name: t('bases.sources.news.found'), className: '@md:w-36' }]}>
             {news.map((one) => {
               const [first, ...more] = whatCameIn(texts, one)
               return (

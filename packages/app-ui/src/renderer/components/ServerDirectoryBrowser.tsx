@@ -56,6 +56,8 @@ export function ServerDirectoryBrowser({
   const [selectedEntry, setSelectedEntry] = useState<string | null>(null)
   const [serverHomePath, setServerHomePath] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // The folder that was asked for last is the one that opens: a slow one answers after the next was pressed in the path
+  const asked = useRef(0)
 
   const wordsOf = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : ''
@@ -65,24 +67,27 @@ export function ServerDirectoryBrowser({
 
   // Navigate to a directory (for browse mode); what it holds, or null when it could not be listed
   const navigateTo = useCallback(async (dirPath: string): Promise<DirectoryListingResult | null> => {
+    const mine = ++asked.current
     setLoading(true)
     setError(null)
     setSelectedEntry(null)
     try {
       const result = await window.electronAPI.listServerDirectory(dirPath)
+      if (mine !== asked.current) return null
       setListing(result)
       setPathInput(result.currentPath)
       return result
     } catch (err) {
-      setError(wordsOf(err))
+      if (mine === asked.current) setError(wordsOf(err))
       return null
     } finally {
-      setLoading(false)
+      if (mine === asked.current) setLoading(false)
     }
   }, [wordsOf])
 
   // Load initial directory when opened
   useEffect(() => {
+    const mine = ++asked.current
     if (!open) {
       // Reset state when closed
       setListing(null)
@@ -99,17 +104,18 @@ export function ServerDirectoryBrowser({
 
         const tryNavigate = async (path: string) => {
           const result = await window.electronAPI.listServerDirectory(path)
+          setServerHomePath(result.currentPath)
+          if (mine !== asked.current) return
           setListing(result)
           setPathInput(result.currentPath)
-          setServerHomePath(result.currentPath)
         }
 
         try {
           await openStartFolder(initialPath, tryNavigate, () => window.electronAPI.getServerHomeDir())
         } catch (err) {
-          setError(wordsOf(err))
+          if (mine === asked.current) setError(wordsOf(err))
         } finally {
-          setLoading(false)
+          if (mine === asked.current) setLoading(false)
         }
       } else {
         // Manual mode — fetch home dir for platform detection

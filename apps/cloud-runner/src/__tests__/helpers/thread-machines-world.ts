@@ -123,7 +123,7 @@ export class ThreadMachinesWorld {
         PATH: `${dirname(unprivilegedBun())}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId, NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl,
         NEXGILE_RUNNER_CREDENTIAL_FILE: join(credentials, 'runner-credential'),
-        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock'),
+        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, ...(process.platform !== 'win32' && { NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock') }),
         NEXGILE_RUNNER_TEST_TIME_SCALE: String(this.options.timeScale ?? 0.05),
         NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1', TMPDIR: tmp, ...devEndpointEnv(this.llm.baseUrl),
         ...(workspaceId ? { NEXGILE_RUNNER_COPY_OF: workspaceId } : {}),
@@ -281,7 +281,9 @@ export class ThreadMachinesWorld {
     machine.problem = null
     machine.starting = (async () => {
       if (isRunning(machine.runner)) await machine.runner!.exited
-      const runner = await this.run(machine)
+      let runner = await this.run(machine)
+      // With many of them at once another program may have taken the free port that was found for it
+      for (let tries = 0; tries < 3 && !(await runner.waitReady(90_000).then(() => true, () => !/cannot listen/.test(runner.output()))); tries++) runner = await this.run(machine)
       // The platform calls a machine as soon as its connection stands
       await runner.waitReady(90_000).catch((error: unknown) => {
         if (machine.runner === runner && machine.state === 'starting') Object.assign(machine, { state: 'failed', problem: 'start_timeout' })
@@ -355,6 +357,13 @@ export class ThreadMachinesWorld {
     await machine.runner!.stop('SIGKILL')
     machine.state = 'stopped'
     if (startsAgain) this.wake(machine)
+  }
+
+  /** Its thread is over for so long that the platform deleted the machine, with its disk. Nobody tells the workspace. */
+  async delete(threadId: string): Promise<void> {
+    const machine = this.machines.get(threadId)!
+    await machine.starting
+    await this.remove(machine)
   }
 
   /** It starts for somebody else than the workspace, as for a visitor of its app. */

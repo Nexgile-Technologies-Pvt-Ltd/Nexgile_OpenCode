@@ -2,7 +2,7 @@
 import type { Asked } from '@nexgile/agent-ontology/from-sql'
 import type { WrittenPipeline } from '@nexgile/agent-ontology/questions'
 import type { Socket } from 'node:net'
-import type { ReadUse } from '../../contracts/index.ts'
+import type { ReadUse, RowsInto } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { Allowed } from './stated.ts'
 import type { ColumnKind } from './values.ts'
@@ -31,11 +31,13 @@ export type Question =
       values: ReadonlyMap<string, Scalar | Scalar[] | null>
       /** A program has read it with a parser of this SQL and has written it anew, so nobody looks at its words here once more (WIS-4). Such an answer can have two columns with one name. */
       isRead?: true
+      /** Each table of it stands in a list that the database works out first. Then no index helps to find the partner of a row, and looking through the whole list for each row can take hours. */
+      isInLists?: true
     }
 
 /** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */
 export type PipelineQuestion = Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names'>
-export interface PipelineRequest extends Pick<ReadRequest, 'limit' | 'label' | 'timeoutMs'> {
+export interface PipelineRequest extends Pick<ReadRequest, 'limit' | 'label' | 'timeoutMs' | 'into'> {
   question: PipelineQuestion
   /** So many bytes of documents may be looked at. */
   mostBytes: number
@@ -69,6 +71,8 @@ export interface Taken {
 
 export interface ReadRequest {
   question: Question
+  /** Only for a query: its rows go on as they come, and the answer holds none of them. Without it, all rows stand in the answer. */
+  into?: RowsInto
   /** What was taken for this question before, and what is added to it. Without it each read is a question of its own. */
   taken?: Taken | undefined
   /** The most rows of the answer. */
@@ -170,6 +174,8 @@ export interface Session {
   destroy(): void
   /** False when the connection cannot be used for another read. */
   readonly usable: boolean
+  /** After a read that was stopped: whether the server has ended it, once it said so. False: it did not, so the read goes on there until its time is over. Absent: the system does not say it. */
+  readonly isOver?: Promise<boolean> | null
 }
 
 export interface AccountReport {
@@ -189,5 +195,7 @@ export interface AccountReport {
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024
 /** The longest time that a database works on one read. */
 export const MAX_READ_MS = 5_000
+/** The same for a part of a question over several sources, which gives rows and not only lines for a person. Such a question has to get them from each source in one go. */
+export const MAX_PART_MS = 20_000
 /** 100,000 rows of the check are written in one statement. */
 export const MAX_CHANGE_MS = 120_000

@@ -20,6 +20,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { parseWorkflowState } from '@nexgile/spec-model'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { unzipSync } from 'fflate'
+import { whileHeld } from '../../../../test/helpers/at-once.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -327,6 +328,17 @@ describe('an export', () => {
     // a third run of a finished export does nothing
     await runExport(env(), A, exportId)
     expect(host.count('createCommit')).toBe(1)
+  })
+
+  test('an export while somebody changes two of its pages at once: it takes them by id, so that the two do not wait for each other in a circle', async () => {
+    const m = await newProject({ steering: true })
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    // made after "tech", and before it in the list of files
+    const apples = (await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'steering', name: 'apples', title: 'Apples' }), { userId: P.owner.userId })).id
+    const [tech] = (await w.t.admin`select id from spec_documents where project_id = ${m.projectId} and name = 'tech'`) as [{ id: string }]
+    const { exportId } = await start(m, { includeProjectDocuments: true })
+    await whileHeld(w, tech.id, () => runExport(env(), A, exportId), (tx) => tx`select 1 from spec_documents where id = ${apples} for no key update`)
+    expect(await exportRow(exportId)).toMatchObject({ status: 'opened' })
   })
 
   test("GitHub failing on the last attempt fails the export with GitHub's status", async () => {

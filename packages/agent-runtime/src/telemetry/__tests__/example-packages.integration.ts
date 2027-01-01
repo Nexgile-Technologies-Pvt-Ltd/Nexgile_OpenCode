@@ -3,7 +3,7 @@
  * of the business comes in. None of them is in the traces, the numbers or the log that go to the collector.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -22,7 +22,8 @@ import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, event
 import { startReceiver, type TestReceiver } from '../testing/index.ts'
 
 const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
-const EXAMPLES = readdirSync(FIXTURES).sort()
+/** Those of which something can run. The others have only entries: what a company calls its things and numbers, and where they stand. */
+const EXAMPLES = readdirSync(FIXTURES).filter((name) => ['workflows', 'agents'].some((part) => existsSync(join(FIXTURES, name, part)))).sort()
 
 const PLACES = [
   'case key', 'email of the starter', 'name of the approver', 'letter', 'second input', 'answer of the model', 'thought of the model', 'input of a tool', 'answer of a read', 'field of a read',
@@ -185,7 +186,7 @@ describe('the example packages', () => {
     // what the shell of `data-delivery`, `many-repositories` and `small-repair` does stands in the record only too: spans.ts makes nothing of the events of a workbench. `service-answers` searches its knowledge as `knowledge` does
     // what `salaries` locks, opens, signs and checks stands in the record only: spans.ts makes nothing of `protect.used`, and its steps are told with their kind
     // what `product-pages` writes is told as the files of `everything` are: with the kind of the step, and no word of the file
-    const others = ['bills', 'bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'countries', 'credit-check', 'customs-news', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lamp-help', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'open-invoices', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'region', 'salaries', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
+    const others = ['bills', 'bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'countries', 'credit-check', 'customs-news', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lamp-help', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'open-invoices', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'region', 'salaries', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

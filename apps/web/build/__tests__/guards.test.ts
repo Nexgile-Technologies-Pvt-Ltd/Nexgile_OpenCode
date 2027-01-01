@@ -102,7 +102,9 @@ describe('studioAtStart (STU-1)', () => {
   test('no text of Studio has the name of a route: the start knows all routes, so the build would take the route for the text', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     expect(texts.length).toBeGreaterThan(500)
-    expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+    // a text with `_` also gives the name before each of them: `studio.x.y_one` is a text of `studio.x.y`
+    const names = new Set(texts.flatMap(text => [text, ...[...text.matchAll(/_/g)].map(({ index }) => text.slice(0, index))]))
+    expect(Object.keys(ROUTES).filter(id => names.has(id))).toEqual([])
   })
   test('and none has the name of what a role may do: the start knows that of every role', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))

@@ -199,10 +199,10 @@ test('an Owner gives a key, an administrator says yes in the Runtime, the suppor
     await one.getByRole('link').click()
     await press(operator, 'announce').click()
     const announce = dialog(operator, 'announce')
-    const local = (hours: number) => operator.evaluate((ahead) => {
-      const date = new Date(Date.now() + ahead * 3_600_000)
+    const local = (hours: number) => operator.evaluate((at) => {
+      const date = new Date(at)
       return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-    }, hours)
+    }, Date.now() + hours * 3_600_000)
     await announce.locator('[data-connection-field="from"]').fill(await local(70))
     await announce.locator('[data-connection-field="until"]').fill(await local(76))
     await announce.locator('[data-connection-field="note"]').fill('A new version of the database')

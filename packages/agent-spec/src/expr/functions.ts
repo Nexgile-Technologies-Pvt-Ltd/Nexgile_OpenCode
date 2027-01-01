@@ -4,6 +4,7 @@
  */
 import { whyNeverEqual, whyNotComparable, wider } from './comparable.ts'
 import { DATE_FUNCTIONS } from './date-functions.ts'
+import { minuteOf } from './dates.ts'
 import { LIST_FUNCTIONS, itemOf } from './list-functions.ts'
 import { compare, isWhole, parseExact, round, wholeNumber } from './number.ts'
 import { MAX_MATCHED_LENGTH, Pattern, PatternError } from './pattern.ts'
@@ -314,6 +315,26 @@ const FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       return WHOLE
     },
     run: ([start, end], tools) => ({ kind: 'number', number: wholeNumber(tools.dayOf(end!) - tools.dayOf(start!)) }),
+  },
+  minutes_between: {
+    usage: 'minutes_between(start, end)',
+    help: 'How many minutes the end is after the start, each of them without its seconds: below zero when it is before. Hours are round(minutes_between(start, end) / 60, 2).',
+    min: 2,
+    max: 2,
+    check: (args, complain) => {
+      for (const arg of args) {
+        if (!arg.type || (arg.type.kind === 'date' && arg.type.ofTime)) continue
+        if (arg.type.kind === 'time' && !args.some(({ type }) => type?.kind === 'date' && type.ofTime)) continue
+        // beside a column a time that is written out means another moment in each database
+        if (arg.type.kind === 'time') { complain('wrong_type', 'Two columns with a time stand here, and not a time that is written out.', arg); continue }
+        complain('wrong_type', arg.type.kind === 'date' ? 'A day has no minutes, and a time is expected here. For days use days_between(start, end).' : `A time is expected here, and this is ${sayType(arg.type)}.`, arg)
+      }
+      return WHOLE
+    },
+    run: ([start, end], tools) => {
+      if (start?.kind !== 'time' || end?.kind !== 'time') return tools.fail('wrong_type', 'A time is expected here.')
+      return { kind: 'number', number: wholeNumber(Number(minuteOf(end.at) - minuteOf(start.at))) }
+    },
   },
   today: {
     usage: 'today()',

@@ -160,8 +160,16 @@ describe('what is in the way', () => {
     const one = await p.repository('acme/twice', { 'package-lock.json': npmLock('twice-pkg@1.0.0!') })
     await p.work({ kinds: ['security.packages_places'] })
     const [{ id }] = await p.f.w.t.admin`select id from security_package_places where repository_id = ${one.id}`
-    const both = await Promise.all([readPlace(p.env, p.f.org, id), readPlace(p.env, p.f.org, id)])
-    expect(both.map((read) => (typeof read === 'object' ? 'waits' : read)).sort()).toEqual(['read', 'waits'])
+    // the second one begins while the first one asks the Git host
+    const head = one.host.getBranchHead.bind(one.host)
+    let other: Awaited<ReturnType<typeof readPlace>> | undefined
+    one.host.getBranchHead = async (...of) => {
+      one.host.getBranchHead = head
+      other = await readPlace(p.env, p.f.org, id)
+      return head(...of)
+    }
+    expect(await readPlace(p.env, p.f.org, id)).toBe('read')
+    expect(other).toHaveProperty('heldUntil')
     expect(await brief(one.id)).toEqual(['package-lock.json twice-pkg@1.0.0'])
     await p.f.w.t.admin`update security_package_places set reading_until = ${new Date(p.f.w.clock.now + 60_000)} where id = ${id}`
     await p.push(one.id, { 'package-lock.json': npmLock('twice-pkg@1.1.0!') })

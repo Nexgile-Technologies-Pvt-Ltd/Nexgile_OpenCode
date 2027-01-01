@@ -20,6 +20,7 @@
  * SDK's own message never leaves this file.
  */
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
+import { sdkWay } from '../installation/way-out.ts'
 import { KMS_ATTEMPTS, KMS_CALL_TIMEOUT_MS, fetchCodeOf } from './kms-http.ts'
 import { AWS_KMS_KEY_ARN } from './kms-ids.ts'
 import { KeyUnavailableError, type KeyProvider, type WrappedKey } from './provider.ts'
@@ -137,7 +138,7 @@ export function awsKmsClient(
     ...(options.credentials && { credentials: options.credentials }),
     maxAttempts: KMS_ATTEMPTS,
     retryMode: 'standard',
-    requestHandler: { requestTimeout: timeout, connectionTimeout: Math.min(timeout, 3_000) },
+    ...sdkWay({ requestTimeout: timeout, connectionTimeout: Math.min(timeout, 3_000) }),
   })
 }
 

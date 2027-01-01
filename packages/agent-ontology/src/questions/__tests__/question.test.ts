@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { askableOf, checkQuestion, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, type CheckedQuestion, type CheckedTable, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { daysLeft } from '../days-left.ts'
@@ -31,11 +31,14 @@ const described = (id: string): TableDescription => {
 const write = (text: string, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit })
   if (!found.ok) throw new Error(found.problems[0]!.message)
-  const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+  return written(found.question, { engine, roles, clock })
+}
+const written = (question: CheckedQuestion, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], clock = null as string | null } = {}): WrittenQuestion => {
+  const tables = question.tables.map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone } = ASKABLE.tables.find((one) => one.id === id)!
     return [as, { alias: as, fields, table: described(id), clocks: { from: 'UTC', to: clock ?? zone ?? 'UTC' }, seen: rowsFor(FIGURES.objects[id]!, roles)!.where }]
   })
-  return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
+  return writeQuestion(QUESTION_SQL[engine], question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
 }
 const textOf = ({ parts }: WrittenQuestion): string => parts.map((part) => (typeof part === 'string' ? part : `{${part}}`)).join('')
 
@@ -58,6 +61,24 @@ describe('the query of a question', () => {
     // nobody can write another word where the zone stands
     expect(textOf(write(query, { clock: 'America/New_York' }))).toContain("at time zone 'America/New_York')")
     expect(() => write(query, { clock: "Europe/Berlin' or 1 = 1 --" })).toThrow()
+  })
+
+  test('minutes are counted by the clock of UTC, and a day without a time has none', () => {
+    const found = checkQuestion('select avg(minutes_between(opened, closed)) from complaint', ASKABLE, { today: TODAY, limit: 9 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const written = (from: string, kind: 'moment' | 'date', engine: SqlEngine = 'postgresql') => {
+      const table = described('complaint')
+      const own = new Set(['opened', 'closed'].map((name) => (FIGURES.objects.complaint!.fields[name] as { column?: string }).column ?? name))
+      const columns = table.columns.map((column) => (own.has(column.name) ? { ...column, kind, type: kind === 'date' ? 'date' : 'timestamp without time zone' } : column))
+      return textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'complaint')!.fields, table: { ...table, columns } as TableDescription, clocks: { from, to: 'Asia/Tokyo' }, seen: null }]]), { today: TODAY }))
+    }
+    // one clock without a summer is the same for both, and so is that of the company: nothing is moved
+    expect(written('UTC', 'moment')).not.toMatch(/interval|case when t0/)
+    expect(written('Asia/Tokyo', 'moment')).not.toMatch(/interval|case when t0/)
+    // the clock of the database that changes twice a year is looked at for each of the two times
+    expect(written('Europe/Berlin', 'moment').match(/else -?\d+ end/g)).toHaveLength(2)
+    for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
+    expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
   })
 
   test('the days that a condition lets through', () => {
@@ -84,6 +105,17 @@ describe('the query of a question', () => {
     const text = textOf(write('select c.name, count(o.order_no) from customer c left join order o on o.customer = c.customer_no group by c.name', { roles: ['sales-de'] }))
     expect(text).toContain('left join "trade"."orders" t1 on t1."cust_id" = t0."cust_id" and t1."ctry_cd" = {0}\n) r')
     expect(text).not.toContain('where')
+  })
+
+  test('puts together first what a line has both of, or neither', () => {
+    const asked = (isWith: boolean): string => {
+      const found = checkQuestion('select c.name, l.pieces from customer c left join order o on o.customer = c.customer_no left join order_line l on l.order_no = o.order_no', ASKABLE, { today: TODAY, limit: 10 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const [lead, order, line] = found.question.tables as [CheckedTable, CheckedTable, CheckedTable]
+      return textOf(written({ ...found.question, tables: [lead, order, { ...line, ...(isWith && { isWith }) }] }))
+    }
+    expect(asked(false)).toMatch(/left join "trade"\."orders" t1 on [^\n]+\n  left join \S+ t2 on /)
+    expect(asked(true)).toMatch(/left join \("trade"\."orders" t1 join \S+ t2 on t2\.\S+ = t1\.\S+\) on t1\."cust_id" = t0\."cust_id"\n\) r/)
   })
 })
 
@@ -143,6 +175,20 @@ describe('a part of a question over several sources', () => {
     expect(() => part('select order_no from order', { among: { columns: ['t0.region', 't0.state'], rule: null, keys: ['1'] } })).toThrow('only with a rule')
     // none: nobody would ask, and if somebody does, no row comes
     expect(where(part('select order_no from order', { among: { columns: ['t0.region'], rule: null, keys: [] } }))).toBe('1 = 0')
+  })
+  test('whoever reads the query sees the column and how many keys there were, and none of them', () => {
+    for (const engine of SQL_ENGINES) {
+      for (const [columns, rule] of [[['t0.region'], null], [['t0.region', 't0.state'], { strip: 'C-', join: '-' }]] as const) {
+        const { shown, values, parts } = part("select order_no from order where region <> 'AT'", { engine, among: { columns: [...columns], rule: rule as never, keys: ["A'T-1", 'Secret GmbH', '4711'] } })
+        const text = shown!.parts.map((one) => (typeof one === 'string' ? one : `{${one}}`)).join('')
+        expect([engine, text]).toEqual([engine, expect.stringMatching(/\/\* 3 keys \*\//)])
+        expect([engine, JSON.stringify(shown).match(/Secret|4711|A'T/)]).toEqual([engine, null])
+        // what the question itself says is still there, at its own places
+        expect([engine, shown!.parts.filter((one) => typeof one === 'number')]).toEqual([engine, shown!.values.map((_, at) => at)])
+        expect([engine, shown!.values.includes('AT'), values.length > shown!.values.length, parts.length >= shown!.parts.length]).toEqual([engine, true, true, true])
+      }
+    }
+    expect(part('select order_no from order').shown).toBeUndefined()
   })
   test('where two texts are one for a database, its index finds them and a second look keeps the right ones', () => {
     for (const engine of ['mysql', 'sqlserver'] as const) {

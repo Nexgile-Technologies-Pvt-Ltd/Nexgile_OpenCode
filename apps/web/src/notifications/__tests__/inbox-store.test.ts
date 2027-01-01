@@ -258,6 +258,19 @@ describe('following the stream and the other tabs', () => {
     expect(one.inbox.snapshot().unread).toBe(4)
   })
 
+  test('nothing unread anywhere: an organisation store takes it without asking, and an older answer that comes after it changes nothing', async () => {
+    let answer!: (count: number) => void
+    const { inbox, client, center } = store({ orgId: ORG_A }, { 'me.notifications.list': () => page([]), 'me.notifications.unreadCount': () => new Promise((done) => { answer = (count) => done({ count }) }) })
+    const loaded = inbox.ensureLoaded()
+    await settle()
+    center.send({ kind: 'unread', count: 0 })
+    answer(2)
+    await loaded
+    await settle()
+    expect(inbox.snapshot().unread).toBe(0)
+    expect(client.calls.filter(c => c.id === 'me.notifications.unreadCount')).toHaveLength(1)
+  })
+
   test('read on another device: fewer unread than the list shows, so the list is read again, once; as many, and it is not', async () => {
     let read = false
     const answers = {

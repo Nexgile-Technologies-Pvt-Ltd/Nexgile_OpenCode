@@ -4,12 +4,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { Installation as InstallationAnswer, type InstallationUpdate, OUTGOING_KINDS, type OutgoingKind } from '@nexgile/platform-client'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
-import { type Answer, orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
+import { type Answer, orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, uniqueEmail, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { PlatformConfig } from '../../../config.ts'
 import { safeFetch } from '../../../http/safe-fetch.ts'
 import { createLogger } from '../../../observability/logger.ts'
-import { fetchOut, isClosed, leave, setClosed } from '../gate.ts'
+import { createProject, DEFAULT_SPECS_LIMITS } from '../../../specs/store.ts'
+import { allowedInside, fetchOut, isClosed, leave, setAllowedInside, setClosed } from '../gate.ts'
 import { Installation } from '../installation.ts'
 import { NO_INSTALLATION } from '../settings.ts'
 import type { NamedVersion } from '../versions.ts'
@@ -118,6 +120,20 @@ describe('what may go out', () => {
     expect((await call()).text()).toBe('ok')
   })
 
+  test('the part of the company\'s network that the setting names is open from the start for the programs that people connect, and for nothing else', async () => {
+    expect(allowedInside('sources')).toEqual([])
+    const { config, db, auditSink, logger } = w.app().deps
+    const inside = new Installation({ config: { ...config, singleOrg: true, dataHosts: { allowPrivateAddresses: ['10.20.0.0/24'] } }, db, auditSink, logger, now: Date.now })
+    await inside.start()
+    try {
+      expect(OUTGOING_KINDS.filter((kind) => allowedInside(kind).length > 0)).toEqual(['sources'])
+      expect(allowedInside('sources')).toEqual(['10.20.0.0/24'])
+    } finally {
+      await inside.stop()
+      setAllowedInside({})
+    }
+  })
+
   test('before the database said anything, and while it cannot be asked, nothing opens', async () => {
     const config = { ...w.app().deps.config, singleOrg: true, installation: NO_INSTALLATION }
     const broken = { ...w.t.db, system: async () => { throw new Error('away') }, listen: async () => { throw new Error('away') } } as unknown as typeof w.t.db
@@ -153,13 +169,20 @@ describe('what may go out', () => {
 })
 
 describe('who may', () => {
-  test('Owners and Admins of the organisation, never a token, somebody of another organisation or a stranger', async () => {
+  test('Owners and Admins of the organisation, never a token, a guest, somebody of another organisation or a stranger', async () => {
     const app = await own()
     const { A, B } = ctx.members
+    const guest = await w.signIn(uniqueEmail('gus'))
+    const project = await w.t.db.withOrg(
+      ctx.orgA.id,
+      (tx) => createProject(tx, { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }, { userId: A.owner.userId, source: 'person' }, { name: 'Shop', key: 'SHOP', description: null as never, visibility: 'private' }),
+      { userId: A.owner.userId, name: 'test' },
+    )
+    await guestRows(w.t.admin, { orgId: ctx.orgA.id, projectId: project.id, by: A.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
     const token = await mintToken(w, ctx.orgA.id, A.owner, ['org:read'])
     for (const [method, rest, body] of ROUTES) {
       for (const who of [A.editor, A.viewer]) expect([rest, ...said(await app.call(who, method, pathOf(rest), body))]).toEqual([rest, 403, 'forbidden', undefined])
-      expect([rest, ...said(await app.call(B.owner, method, pathOf(rest), body))]).toEqual([rest, 404, 'not_found', undefined])
+      for (const who of [B.owner, guest]) expect([rest, ...said(await app.call(who, method, pathOf(rest), body))]).toEqual([rest, 404, 'not_found', undefined])
       expect([rest, (await app.call(null, method, pathOf(rest), body)).status]).toEqual([rest, 401])
       expect([rest, [401, 403].includes((await callWith(app, token, method, pathOf(rest), body)).status)]).toEqual([rest, true])
       expect([rest, (await app.call(A.admin, method, pathOf(rest), body)).status]).toEqual([rest, 200])
@@ -202,6 +225,8 @@ describe('versions', () => {
   }
 
   test('the update service is asked only when its switch is on, and hears nothing of this installation', async () => {
+    // a day on which 2026.8.0 still has support, whenever this runs
+    w.clock.now = Math.min(w.clock.now, Date.parse('2027-02-15T12:00:00Z'))
     const app = await own({}, { version: sha(2) })
     expect(said(await look(app))).toEqual([409, 'conflict', 'off'])
     expect(asked).toEqual([])

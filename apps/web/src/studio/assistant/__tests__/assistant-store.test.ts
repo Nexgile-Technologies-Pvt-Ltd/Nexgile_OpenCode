@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { StudioDraft } from '@nexgile/platform-client'
+import type { RestOptions } from '../../../notifications/out-of-sight'
+import { StreamWay, type WayTimes } from '../../../notifications/stream-way'
 import { AssistantStore, writtenNow, type AssistantClient } from '../assistant-store'
 import { assistant, CHAT, draft, idOf, message, summary, writing } from './made-up'
 
@@ -24,7 +26,7 @@ const stores: AssistantStore[] = []
 afterEach(() => { for (const store of stores.splice(0)) store.end() })
 
 /** Answers by the last word of the route. What the test changes in `answers` counts from the next call on. */
-function setUp(answers: Record<string, Answer> = {}) {
+function setUp(answers: Record<string, Answer> = {}, times: Partial<WayTimes> = {}, unseen: RestOptions = {}) {
   const calls: Call[] = []
   const streams: { chatId: string; from: string | undefined; send(event: string, data: unknown): void; end(): void; signal: AbortSignal }[] = []
   const world: Record<string, Answer> = { get: assistant(), chat: { chat: summary(), messages: [] }, draft: { draft: null }, events: null, ...answers }
@@ -46,7 +48,7 @@ function setUp(answers: Record<string, Answer> = {}) {
     },
   } as unknown as AssistantClient
   const missed: { chatId: string | null; why: string }[] = []
-  const store = new AssistantStore(client, ORG, PROJECT, (why, chatId) => missed.push({ chatId, why: (why as Error).message }))
+  const store = new AssistantStore(client, ORG, PROJECT, (why, chatId) => missed.push({ chatId, why: (why as Error).message }), new StreamWay(times), unseen)
   stores.push(store)
   return { store, world, calls, streams, missed, now: () => store.getSnapshot(), asked: () => calls.splice(0).map(({ route }) => route) }
 }
@@ -105,8 +107,8 @@ describe('opening a chat', () => {
 })
 
 describe('the answer while it is written', () => {
-  const open = async (more: Record<string, Answer> = {}) => {
-    const all = setUp({ chat: { chat: summary({ busy: true }), messages: [message(1, 'person', { text: 'Go' }), writing(2, { text: 'The', seq: 4 })] }, get: assistant({ chats: [summary({ busy: true })] }), ...more })
+  const open = async (more: Record<string, Answer> = {}, times: Partial<WayTimes> = {}, unseen: RestOptions = {}) => {
+    const all = setUp({ chat: { chat: summary({ busy: true }), messages: [message(1, 'person', { text: 'Go' }), writing(2, { text: 'The', seq: 4 })] }, get: assistant({ chats: [summary({ busy: true })] }), ...more }, times, unseen)
     void all.store.readAbout()
     all.store.open(CHAT)
     await settled()
@@ -177,13 +179,66 @@ describe('the answer while it is written', () => {
       streams[0]!.end()
       await until(() => now().chatError !== null)
       await settled()
-      // One second try, which found it gone, and no timer for a third
-      expect(timers.mock.calls.filter(([, wait]) => (wait ?? 0) > 100)).toHaveLength(1)
+      // One second try, which found it gone (and was watched for four seconds), and no timer for a third
+      expect(timers.mock.calls.map(([, wait]) => wait ?? 0).filter((wait) => wait > 100)).toEqual([500, 4_000])
     } finally {
       timers.mockRestore()
     }
     expect(streams).toHaveLength(1)
     expect((store.getSnapshot().chatError as Error).message).toBe('not_found')
+  })
+  test('where something on the way holds streams back, the chat is asked again and again, and its draft with each round', async () => {
+    const { world, streams, now, calls, text } = await open({}, { greetedMs: 30, askEveryMs: 5 })
+    world.chat = { chat: summary({ busy: true }), messages: [message(1, 'person'), writing(2, { text: 'The order', seq: 9, rounds: 1 })] }
+    world.draft = { draft: draft({ revision: 1 }) }
+    await until(() => text() === 'The order')
+    await until(() => now().draft?.revision === 1)
+    expect(streams[0]!.signal.aborted).toBe(true)
+    world.chat = { chat: summary(), messages: [message(1, 'person'), message(2, 'assistant', { text: 'The order is paid.', seq: 12, rounds: 1 })] }
+    await until(() => text() === 'The order is paid.')
+    await settled()
+    expect([now().chat?.chat.busy, streams.length]).toEqual([false, 1])
+    calls.length = 0
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(calls).toEqual([])
+  })
+  test('a stream that says nothing any more is dead, and another one is opened from where the page is', async () => {
+    const { streams } = await open({}, { silentMs: 30 })
+    streams[0]!.send('delta', { messageId: idOf(2), seq: 5, offset: 3, text: ' order' })
+    await until(() => streams.length === 2)
+    expect([streams[0]!.signal.aborted, streams[1]!.from]).toEqual([true, `${idOf(2)}:5`])
+  })
+  test('when the questions do not arrive either it is not about streams, and the next try is one', async () => {
+    const { world, streams } = await open({}, { greetedMs: 30, askEveryMs: 5 })
+    world.chat = error(0, 'network')
+    await until(() => streams.length === 2)
+  })
+  test('a tab that nobody sees gives the stream back, and goes on from where the page is when somebody looks', async () => {
+    const looks = new Set<() => void>()
+    let [seen, later] = [true, null as (() => void) | null]
+    const look = (to: boolean) => { seen = to; for (const then of looks) then() }
+    const { store, streams, text } = await open({}, {}, {
+      sight: { isSeen: () => seen, onChange: (then) => (looks.add(then), () => void looks.delete(then)) },
+      setTimer: (fn) => { later = fn; return 1 },
+      clearTimer: () => { later = null },
+    })
+    store.begin()
+    await settled()
+    look(false)
+    expect(streams[0]!.signal.aborted).toBe(false)
+    later!()
+    expect(streams[0]!.signal.aborted).toBe(true)
+    await store.readChat()
+    await settled()
+    expect(streams.length).toBe(1)
+    look(true)
+    await settled()
+    expect(streams.map(({ from }) => from)).toEqual([`${idOf(2)}:4`, `${idOf(2)}:4`])
+    streams[1]!.send('delta', { messageId: idOf(2), seq: 5, offset: 3, text: ' order' })
+    await settled()
+    expect(text()).toBe('The order')
+    store.end()
+    expect(looks.size).toBe(0)
   })
   test('leaving the page stops the stream, and what still comes changes nothing', async () => {
     const { store, streams, text } = await open()

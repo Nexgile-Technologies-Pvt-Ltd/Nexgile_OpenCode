@@ -255,9 +255,14 @@ describe('measuring', () => {
     for (let n = 1; n <= 6; n++) await q.add(`Question ${n}?`, number('200'))
     const { id } = await q.order()
     let asked = 0
+    let pressed: Promise<unknown> | undefined
+    const stops = async () => {
+      while ((await q.table('company_map_measured')).filter(({ verdict }) => verdict !== null).length < 2) await Bun.sleep(10)
+      await q.ok(q.send(P.admin, 'POST', `/measures/${id}/stop`, {}))
+    }
     q.w.model.reset(async () => {
-      // the third one is being asked when somebody presses Stop
-      if (++asked === 3) await q.ok(q.send(P.admin, 'POST', `/measures/${id}/stop`, {}))
+      // two are asked at a time: two are done and the next ones are being asked when somebody presses Stop
+      if (++asked > 2) await (pressed ??= stops())
       return { calls: [count()] }
     })
     await q.work({ seenMs: 50 })

@@ -1,5 +1,3 @@
-import { installFrameFocus } from '@nexgile/ui/frame-focus'
-import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
 import { loadTexts, textsOf } from './i18n/index.ts'
@@ -14,20 +12,26 @@ dark.addEventListener('change', follow)
 addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
 addEventListener('afterprint', follow)
 
-const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
-const console = createConsole({ base: document.baseURI, build })
-// The browser translates the page for whoever reads neither English nor German
-installTranslatedPage()
-installFrameFocus()
-// A Runtime of another version has other files: the next page of it brings them, and says so
-import('./ui/writing.ts').then(({ lookAfterWriting }) => lookAfterWriting((count, max) => textsOf(languageNow(console)).t('shell.pasteCut', { count, max })), () => {})
-loadTexts(languageNow(console)).then(
-  () =>
-    createRoot(document.getElementById('root')!).render(
-      <ConsoleProvider console={console}>
-        <ConsoleApp />
-      </ConsoleProvider>,
-    ),
-  // The Runtime went away, or got another version, since the first file. There is no text yet that could say it: the browser does
-  () => setTimeout(() => console.leaving.whenHere(() => location.reload()), 2000),
-)
+function start(): void {
+  const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
+  const console = createConsole({ base: document.baseURI, build })
+  // A Runtime of another version has other files: the next page of it brings them, and says so
+  import('./ui/habits.ts').then(({ lookAfterHabits }) => {
+    const t = (key: 'shell.pasteCut' | 'shell.pasteLeft' | 'shell.pasteLeft.blank', values?: Record<string, string | number>): string => textsOf(languageNow(console)).t(key, values)
+    lookAfterHabits(console.address, (count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }))
+  }, () => {})
+  loadTexts(languageNow(console)).then(
+    () =>
+      createRoot(document.getElementById('root')!).render(
+        <ConsoleProvider console={console}>
+          <ConsoleApp />
+        </ConsoleProvider>,
+      ),
+    // The Runtime went away, or got another version, since the first file. There is no text yet that could say it: the browser does
+    () => setTimeout(() => console.leaving.whenHere(() => location.reload()), 2000),
+  )
+}
+
+// Whoever has this function (Chrome 126, Firefox 126, Safari 18) has all that `older-browser.ts` looks at and fills in, and loads nothing for it
+if ('parse' in URL) start()
+else import('./older-browser.ts').then(({ beginInOlder }) => beginInOlder(start), () => setTimeout(() => location.reload(), 2000))

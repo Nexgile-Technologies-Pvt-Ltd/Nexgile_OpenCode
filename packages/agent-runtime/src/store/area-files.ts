@@ -3,14 +3,15 @@
  * (`question_files`). Here is also what deletes some of them after their case is over, and what a hold on a case keeps from every deletion.
  */
 import { type KindWord, KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { CONTENT_SHAPES, type ContentKind } from '../contracts/index.ts'
-import { holdConversationOfCase } from './conversations.ts'
+import { spelled } from '../ledger/key.ts'
 import type { FileGiver, FileState } from './files.ts'
+import { holdWorkOfCase } from './inbox.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { isElsewhere } from './linked-files.ts'
 import type { LegalHold } from './memory-seen.ts'
 import { OUTSIDE } from './outside.ts'
-import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 
 /** What somebody looks for. Everything that is not there counts for nothing. */
@@ -110,16 +111,16 @@ function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | nul
   const caseOf = isFile ? part`f.case_id` : part`r.case_id`
   const held = only === 'held' ? part`and ${caseOf} = any(array(select target from legal_holds where area_id = ${tx.area} and kind = 'case' and ended_at is null))` : part``
   if (search === undefined) return [part`from ${from} where ${fit} ${held}`]
-  const text = search.normalize('NFC')
-  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`
+  const text = spelled(search)
+  const looked = lookedForIn(search)
   const person = isFile ? part`f.given_as = 'person' and f.given_by` : part`f.person_id <> ${OUTSIDE} and f.person_id`
   return [
-    part`from ${from} where ${fit} ${held} and strpos(f.search_name, lower(${text})) > 0`,
+    part`from ${from} where ${fit} ${held} and f.search_name ~ ${looked}`,
     part`from ${from} join cases c on c.area_id = f.area_id and c.id = ${caseOf} where ${fit} ${held} and c.search_key ^@ lower(${text})`,
     isFile
       ? part`from files f join runs s on s.area_id = f.area_id and s.id = f.run_id where ${fit} ${held} and s.search_subject ^@ lower(${text})`
       : part`from ${from} where ${fit} ${held} and r.search_subject ^@ lower(${text})`,
-    part`from ${from} where ${fit} ${held} and ${person} = any(array(select id from people where lower(name) like lower(${like}) limit 1000))`,
+    part`from ${from} where ${fit} ${held} and ${person} = any(array(select id from people where name ~ ${looked} limit 1000))`,
   ]
 }
 
@@ -203,17 +204,18 @@ export async function noteFoundInFile(tx: AreaTx, id: string, kinds: readonly Co
  */
 export async function holdCaseToDelete(tx: AreaTx, caseId: string): Promise<{ state: 'free' | 'open' | 'held' | 'try' | 'forgotten'; endedAt: Date | null }> {
   const sql = sqlOf(tx)
-  // in the order in which everybody takes them who deletes something of a case: `forgetCase`
-  await holdConversationOfCase(tx, caseId)
-  await sql`select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
-  await sql`select id from runs where area_id = ${tx.area} and case_id = ${caseId} order by id for update`
-  await sql`select id from cases where area_id = ${tx.area} and id = ${caseId} for update`
+  // in the order in which everybody takes them who deletes something of a case: `forgetCase`. Nothing is held when a run is not over, and then it is open, also when that run ends in this moment
+  const isOver = await holdWorkOfCase(tx, caseId)
+  if (isOver) {
+    await sql`select id from runs where area_id = ${tx.area} and case_id = ${caseId} order by id for update`
+    await sql`select id from cases where area_id = ${tx.area} and id = ${caseId} for update`
+  }
   const row = one(await sql<{ isForgotten: boolean; isTry: boolean; isHeld: boolean; isOpen: boolean; endedAt: Date | null }>`
     select data_key_destroyed_at is not null as "isForgotten", is_try as "isTry", case_is_held(area_id, id) as "isHeld", (select max(ended_at) from runs r where r.area_id = c.area_id and r.case_id = c.id) as "endedAt",
       exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.id and r.ended_at is null)
         or exists (select 1 from runs r join action_attempts a on a.area_id = r.area_id and a.run_id = r.id where r.area_id = c.area_id and r.case_id = c.id and a.ended_at is null) as "isOpen"
     from cases c where area_id = ${tx.area} and id = ${caseId}`)
-  const state = !row || row.isForgotten ? 'forgotten' : row.isHeld ? 'held' : row.isTry ? 'try' : row.isOpen ? 'open' : 'free'
+  const state = !row || row.isForgotten ? 'forgotten' : row.isHeld ? 'held' : row.isTry ? 'try' : row.isOpen || !isOver ? 'open' : 'free'
   return { state, endedAt: row?.endedAt ?? null }
 }
 
@@ -247,8 +249,6 @@ export async function dropFilesOfCase(tx: AreaTx, caseId: string, ids: readonly 
     returning f.id, q.run_id as "runId", f.name, f.size::float8 as size, null::text as "with"`)
   const gone = [...files, ...answers].sort((a, b) => (a.runId === b.runId ? (a.id < b.id ? -1 : 1) : a.runId < b.runId ? -1 : 1))
   if (gone.length === 0) return []
-  await sql`delete from read_pages where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
-  await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   await sql`delete from file_links where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
   // what went to a worker and came back from it stays there for an hour
   await sql`delete from worker_calls where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId}))`

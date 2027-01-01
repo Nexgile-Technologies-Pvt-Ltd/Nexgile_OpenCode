@@ -5,7 +5,8 @@
  *
  * - Only fields that the person typed in count, and only while the words stand in them: a form that was sent is empty or gone.
  * - A field that keeps its words itself says so with `data-keeps-itself` (the agent's box; `page`: a comment or the box of a new change,
- *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`.
+ *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`. A page that saves all its
+ *   fields together says it once, around them.
  * - Only on the pages where people write to each other (`PAGES`), so not where keys are entered, as in the settings of Git and AI, and never a password, a
  *   code or a search (`isForKeeping`).
  * - Studio keeps most of its words itself, for another page and a reload too (`studio/unsent.ts`). What no form there has kept is kept here, also
@@ -24,6 +25,8 @@ export interface KeptField {
   /** What the field is called there; empty when it has no name. */
   label: string
   text: string
+  /** What of it is stored: the form was sent with these words, and the person typed on until the answer closed it (`closed-typing.ts`). */
+  saved?: string
 }
 export interface KeptTyping {
   /** The page: its path and query. */
@@ -40,8 +43,8 @@ export type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem'
 export const KEPT_FROM_CHARS = 20
 /** More fields than this were not typed by a person in one go. */
 const FIELDS_MAX = 30
-/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the company map (CMP-3, USE-10), the findings (SCN-1), the wikis (WIS-3), the kept answers (WIS-5), the pull requests (PRQ-5), the shared chats (SHW-4), the list of all work (CLI-8), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the groups (CTL-15), the budgets with the person's own page of them (CTL-1, CTL-2), the sets of rules (CTL-6), the plugins (CTL-14), the chat programs, whose keys are passwords (DOR-5), the sign-ins to a cloud, which hold no secret (MCH-13), and the scheduled tasks of a workspace (AUT-1). */
-export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|map|agents\/(?:security|wiki|data|pull-requests|shared|work)|settings\/(?:automatic-review|chat-programs|environments|machines|databases|cloud-sign-in|message-rules|plugins|rule-sets|sign-in-data|groups|roles|usage))(?:[/?]|$)|^\/account\/usage(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
+/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the company map (CMP-3, USE-10), the findings (SCN-1), the attack tests (SCN-6), the wikis (WIS-3), the kept answers (WIS-5), the pull requests (PRQ-5), the shared chats (SHW-4), the list of all work (CLI-8), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the groups (CTL-15), the budgets with the person's own page of them (CTL-1, CTL-2), the sets of rules (CTL-6), the plugins (CTL-14), the chat programs, whose keys are passwords (DOR-5), the sign-ins to a cloud, which hold no secret (MCH-13), and the scheduled tasks of a workspace (AUT-1). */
+export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|map|agents\/(?:security|attack-tests|wiki|data|pull-requests|shared|work)|settings\/(?:automatic-review|chat-programs|environments|machines|databases|cloud-sign-in|message-rules|plugins|rule-sets|sign-in-data|groups|roles|usage))(?:[/?]|$)|^\/account\/usage(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
 
 export const STUDIO = /^\/o\/[^/]+\/studio(?:[/?]|$)/
 
@@ -59,7 +62,7 @@ const isField = (one: unknown): one is Field => one instanceof HTMLTextAreaEleme
 
 /** Whether the words of this field may be kept, whoever typed them. `isGone`: see `typedNow`. */
 export function isForKeeping(field: Field, isGone = false): boolean {
-  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-stored], [data-is-confirming], [data-is-secret]') || field.closest('[role="search"]')) return false
+  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-confirming], [data-is-secret]') || field.closest('[role="search"], [data-is-stored]')) return false
   if (field.matches(isGone ? '[data-keeps-itself=""]' : '[data-keeps-itself]')) return false
   return !/one-time-code|password|cc-/.test(field.autocomplete)
 }
@@ -268,9 +271,9 @@ export function sameNamed({ dialog, label }: Pick<KeptField, 'dialog' | 'label'>
   return [...where.querySelectorAll<Field>('textarea, input')].filter((field) => isField(field) && field.checkVisibility() && labelOf(field) === label && dialogOf(field) === dialog)
 }
 
-/** The field that these words came from: it has the same name, in the same dialog or on the page itself, and is empty. */
-export const fieldFor = (named: Pick<KeptField, 'dialog' | 'label'>, where: ParentNode = document): Field | null =>
-  sameNamed(named, where).find((field) => isFillable(field) && field.value === '') ?? null
+/** The field that these words came from: it has the same name, in the same dialog or on the page itself, and is empty or holds only what was stored of them. */
+export const fieldFor = (named: Omit<KeptField, 'text'>, where: ParentNode = document): Field | null =>
+  sameNamed(named, where).find((field) => isFillable(field) && (field.value === '' || field.value.trim() === named.saved?.trim())) ?? null
 
 /** Puts the words into the field as if they were typed, so that the form knows of them. */
 export function putBack(field: Field, text: string): void {

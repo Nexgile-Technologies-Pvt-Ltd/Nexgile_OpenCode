@@ -22,19 +22,34 @@ import { keyText } from './place'
 /** So many are read at the same time. */
 const AT_ONCE = 6
 
-export interface TogetherPageProps {
-  items: readonly MapItem[]
+/** What is known of an entry before it is read: in a list more, and in a graph its name. */
+export type TogetherItem = MapKey & Pick<MapItem, 'title'>
+/** Where it lies in a database. In a short list it stands with the rest: what the sentence says and what was counted come from there. What a paper or a person says stands in sight. */
+const isPlace = ({ kind }: MapEntry['origins'][number]): boolean => kind === 'database'
+const isWhole = (item: TogetherItem): item is MapItem => 'risk' in item
+
+export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
+  items: readonly Item[]
   calls: Pick<MapCalls, 'get' | 'approve'>
   hrefOf(key: MapKey): string
+  /** How an entry is called here, when its own name says too little by itself. */
+  called?(key: MapKey): string | null
   /** What an entry says in plain words, above its fields. */
   said?(entry: MapEntry): ReactNode
   /** What is missing or wrong in an entry, in a sentence for each. */
   sayProblem?(entry: MapEntry, problem: MapEntry['problems'][number]): ReactNode
-  onTakeOut(items: readonly MapItem[]): void
+  /** `isBlocked`: they cannot go now, and nobody said that they should not. */
+  onTakeOut(items: readonly Item[], isBlocked: boolean): void
   onApproved(answer: MapApproved): void
+  /** In a dialog, whose title says what this is. */
+  isInDialog?: boolean
+  /** What an entry says field by field stands behind a press with these words. What `said` shows, and the sentence of a document, are there at once. */
+  allOfIt?: string
+  /** An approval is on its way. */
+  onBusy?(isBusy: boolean): void
 }
 
-export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut, onApproved }: TogetherPageProps) {
+export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls, hrefOf, called, said, sayProblem, onTakeOut, onApproved, isInDialog = false, allOfIt, onBusy }: TogetherPageProps<Item>) {
   const t = useMapText()
   const barRef = useKeptBar()
   const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
@@ -45,8 +60,12 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
   const once = useOnce()
   const press = usePress(mapProblem)
   const heading = useRef<HTMLHeadingElement>(null)
+  const title = t('studio.map.together.title', { count: items.length })
   useEffect(() => heading.current?.focus(), [])
-  useNameInTitle(t('studio.map.together.title', { count: items.length }))
+  useNameInTitle(isInDialog ? null : title)
+  const says = useRef(onBusy)
+  useEffect(() => { says.current = onBusy })
+  useEffect(() => says.current?.(busy), [busy])
 
   const isOpen = useRef(true)
   useEffect(() => {
@@ -82,15 +101,15 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
   const isRead = entries.every((entry) => entry !== undefined)
   const refused = useMemo(() => new Map((conflictOf(error)?.entries ?? []).map((one) => [keyText(one), one.reason])), [error])
   /** Why it was not or cannot be approved: the service said so for all of them, or for this entry when it was read. */
-  const whyNot = (item: MapItem) => {
+  const whyNot = (item: Item) => {
     const [said, now] = [refused.get(keyText(item)), read.get(keyText(item))?.blocks[0]]
     // it was read again: what keeps it back now says more than that it is not the same any more
     return now !== undefined && (said === 'changed' || said === 'decided') ? now : said ?? now
   }
   // One that changed was read again, so the person can approve what it says now
   const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(refused.get(keyText(item))))
-  const takeOut = (some: readonly MapItem[]) => {
-    onTakeOut(some)
+  const takeOut = (some: readonly Item[]) => {
+    onTakeOut(some, some.every((one) => blocked.includes(one)))
     // the button of the entry goes away with it
     heading.current?.focus()
   }
@@ -112,8 +131,8 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
     }
   }
   return (
-    <section aria-labelledby="studio-map-together" className="flex min-w-0 flex-col gap-4 p-4 text-label" data-map-together={items.length}>
-      <h2 id="studio-map-together" ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.map.together.title', { count: items.length })}</h2>
+    <section aria-labelledby="studio-map-together" className={`flex min-w-0 flex-col gap-4 text-label ${isInDialog ? '' : 'p-4'}`} data-map-together={items.length}>
+      <h2 id="studio-map-together" ref={heading} tabIndex={-1} className={isInDialog ? 'sr-only' : 'text-label-lg font-semibold outline-none'}>{title}</h2>
       {items.length > 0 && <p className="text-secondary">{t('studio.map.together.about')}</p>}
       {error !== null && <Problem error={error} />}
       {failed !== null && !isRead && <Problem error={failed} onRetry={loadMissing} />}
@@ -128,13 +147,13 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
         {items.map((item, index) => {
           const key = keyText(item)
           const entry = entries[index]
-          const name = entryName({ title: (entry ?? item).title, id: item.id })
+          const name = called?.(item) ?? entryName({ title: (entry ?? item).title, id: item.id })
           const why = whyNot(item)
           return (
             <li key={key} className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${why ? 'border-destructive' : 'border-border'}`} data-together-entry={key}>
               <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <Marks item={entry ?? item} />
+                  {(entry ?? (isWhole(item) ? item : null)) && <Marks item={entry ?? (item as unknown as MapItem)} withState={allOfIt === undefined} withGuess={allOfIt === undefined} />}
                   <h3 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={hrefOf(item)} className={LINK}>{name}</ShellLink></h3>
                 </div>
                 <SecondaryButton onClick={() => takeOut([item])} disabled={busy} aria-label={t('studio.map.together.takeOutNamed', { name })} className="shrink-0" data-together-out="">{t('studio.map.together.takeOut')}</SecondaryButton>
@@ -145,8 +164,15 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
                 <>
                   <CheckLines results={failedChecks(entry)} />
                   {said?.(entry)}
-                  <Says entry={entry} />
-                  <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
+                  {allOfIt === undefined && <Says entry={entry} />}
+                  <ul role="list" className="flex min-w-0 flex-col gap-2 empty:hidden">{entry.origins.filter((source) => allOfIt === undefined || !isPlace(source)).map((source, at) => <Origin key={at} source={source} />)}</ul>
+                  {allOfIt !== undefined && (
+                    <details className="min-w-0" data-together-all="">
+                      <summary className="inline-flex cursor-pointer items-center rounded-sm text-label-sm font-medium text-accent outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11">{allOfIt}</summary>
+                      <Says entry={entry} />
+                      <ul role="list" className="mt-3 flex min-w-0 flex-col gap-2 empty:hidden">{entry.origins.filter(isPlace).map((source, at) => <Origin key={at} source={source} />)}</ul>
+                    </details>
+                  )}
                 </>
               ) : <LoadingStatus>{t('studio.map.loading')}</LoadingStatus>}
             </li>
@@ -154,7 +180,7 @@ export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut
         })}
       </ul>
       {items.length > 0 && (
-        <div ref={barRef} data-kept-bar="" className="kept-bar sticky bottom-0 -mx-4 -mb-4 border-t border-border bg-background px-4 py-3">
+        <div ref={barRef} data-kept-bar="" className={`kept-bar sticky border-t border-border bg-background px-4 py-3 ${isInDialog ? '-bottom-5 -mx-5 -mb-5' : 'bottom-0 -mx-4 -mb-4'}`}>
           <PrimaryButton onClick={() => void approve()} disabled={!isRead || busy || blocked.length > 0} data-approve-together="">{t('studio.map.together.approve', { count: items.length })}</PrimaryButton>
         </div>
       )}

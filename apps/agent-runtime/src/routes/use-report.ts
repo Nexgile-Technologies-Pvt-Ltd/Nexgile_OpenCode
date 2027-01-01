@@ -211,7 +211,7 @@ export const useReportRoutes = [
       /** As in `usage.get`. */
       separator: z.enum(CSV_SEPARATORS).optional(),
     }),
-    errors: ['conflict'],
+    errors: ['conflict', 'unprocessable'],
     answer: {
       own: `The report. With \`format=csv\` or \`xlsx\` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: ${useColumnsForPrograms('cost_centre', 'agent').join(', ')}`,
       json: { 200: Report, 202: Making },

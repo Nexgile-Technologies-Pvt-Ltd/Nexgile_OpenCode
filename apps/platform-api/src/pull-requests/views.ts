@@ -10,9 +10,12 @@ const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 const time = (at: string | null): string | null => (at !== null && Number.isFinite(Date.parse(at)) ? new Date(at).toISOString() : null)
 export const knownView = ({ at, problem }: Known): PullRequestPageAnswer['known'] => ({ at: at.toISOString(), problem })
 
+/** For whom an agent opened it; where it did so in a person's name (PRQ-6), the Git host says who that is. */
+const agentView = (agent: { forName: string | null; threadId: string | null }, { isProgram, name }: Pick<PullRequestAuthor, 'isProgram' | 'name'>) => ({ forName: agent.forName ?? (isProgram ? null : name), threadId: agent.threadId })
+
 export const entryView = (row: EntryRow): PullRequestEntry => ({
   repository: { id: row.repositoryId, name: row.repositoryName, provider: row.provider }, number: row.number, title: row.title, url: row.url, state: row.state,
-  author: { name: row.authorName, isProgram: row.byProgram, isMe: row.isMe, agent: row.isAgents ? { forName: row.forName, threadId: row.threadId } : null },
+  author: { name: row.authorName, isProgram: row.byProgram, isMe: row.isMe, agent: row.isAgents ? agentView(row, { isProgram: row.byProgram, name: row.authorName }) : null },
   checks: row.checks, review: row.review, waitsForMe: row.waitsForMe, additions: row.additions, deletions: row.deletions, files: row.files, openedAt: iso(row.openedAt), changedAt: iso(row.changedAt),
 })
 
@@ -28,9 +31,8 @@ export function lookView(row: LookRow, open: readonly string[] | null): PullRequ
 export function pageView(repository: RepositoryRow, { request, known }: Shown, who: { accounts: readonly HostAccount[]; agent: { threadId: string | null; userId: string | null; forName: string | null } | null }): Omit<PullRequestPageAnswer, 'may'> {
   const isMe = (person: Parameters<typeof isOneOf>[2]) => isOneOf(who.accounts, repository, person)
   const body = kept(request.body, PULL_REQUEST_LIMITS.bodyChars)
-  const author: PullRequestAuthor = {
-    name: request.author && kept(request.author.name, 320), isProgram: request.isByProgram, isMe: isMe(request.author), agent: who.agent && { forName: who.agent.forName, threadId: who.agent.threadId },
-  }
+  const name = request.author && kept(request.author.name, 320)
+  const author: PullRequestAuthor = { name, isProgram: request.isByProgram, isMe: isMe(request.author), agent: who.agent && agentView(who.agent, { isProgram: request.isByProgram, name }) }
   return {
     repository: { id: repository.id, name: repository.fullName, provider: repository.provider, url: repository.htmlUrl }, number: request.number, title: kept(request.title, 1_000), url: kept(request.url, 2_048), state: request.state, author,
     head: request.headSha, headRef: kept(request.headRef, 1_000), baseRef: kept(request.baseRef, 1_000), body, isBodyCut: body.length < request.body.length,

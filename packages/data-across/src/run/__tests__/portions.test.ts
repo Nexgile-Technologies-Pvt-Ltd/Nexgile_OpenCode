@@ -39,7 +39,7 @@ describe('a part in portions', () => {
   const names = ["O'Brien", 'Öz', 'öz', '', ' ', '-- x', '%', 'Kern', 'kern', 'Zoë']
   const people = names.map((surname, at) => ({ id: `${at}`, client_no: `#${at % 3}`, surname }))
   test('gives the rows of one question, also those that are empty and those that are the same', async () => {
-    const all = [...people, ...people.slice(0, 4), { id: '91', client_no: '#1' }, { id: '92', surname: 'Kern' }, { id: '93' }, { id: '94' }]
+    const all: Array<Record<string, string>> = [...people, ...people.slice(0, 4), { id: '91', client_no: '#1' }, { id: '92', surname: 'Kern' }, { id: '93' }, { id: '94' }]
     const sources = await MadeUpSources.with([tickets(all)])
     const whole = await sources.ask(LISTED, null)
     // the text of a ticket without a name differs from one whose name is an empty text only in its source

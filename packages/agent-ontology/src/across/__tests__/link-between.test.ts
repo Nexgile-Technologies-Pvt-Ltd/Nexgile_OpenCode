@@ -60,6 +60,29 @@ describe('a link that somebody draws', () => {
     expect(drawn).toMatchObject({ ok: true, link: { holds: 'to', columns: ['order_ref'], many: 'to' } })
   })
 
+  test('of a thing whose rows are several with one key only the first counts, so each key finds one', async () => {
+    const desk = source('Desk', { letters: { claim_no: Array.from({ length: 300 }, (_, at) => `K${1000 + Math.floor(at / 3)}`), written_at: Array.from({ length: 300 }, (_, at) => String(at)) } })
+    const shop = source('Shop', { refunds: { id: Array.from({ length: 100 }, (_, at) => String(at + 1)), claim: Array.from({ length: 100 }, (_, at) => `K${1000 + at}`) } })
+    const sides = (isFirst: boolean) => ({ from: end('Refund', true, place(shop, 'refunds', ['id'])), to: end('Claim', true, { ...place(desk, 'letters', ['claim_no']), ...(isFirst && { isFirst }) }) })
+    expect(await linkBetween(sides(true))).toMatchObject({ ok: true, link: { columns: ['claim'], many: 'none', count: { one: 100, none: 0, several: 0 } } })
+    expect(await linkBetween(sides(false))).toMatchObject({ ok: true, link: { columns: ['claim'], many: 'to', count: { one: 0, none: 0, several: 100 } } })
+  })
+
+  test('an object that becomes a thing with the link gets a rule for its own key, which one that is a thing already does not', async () => {
+    const desk = source('Help desk', { clients: { client_no: ORDERS.map((one) => `C-${String(one).padStart(8, '0')}`), name: ORDERS.map((one) => `Somebody ${one}`) } })
+    const shop = source('Shop', { orders: { id: REFS.map((_, at) => String(at + 1)), client: REFS.map((_, at) => String(ORDERS[at % 260])) } })
+    const sides = (isNew: boolean) => ({ from: end('Order', true, place(shop, 'orders', ['id'])), to: { ...end('Client', true, place(desk, 'clients', ['client_no'])), ...(isNew && { isNew }) } })
+    const drawn = await linkBetween(sides(true))
+    if (!drawn.ok) throw new Error(drawn.why)
+    expect(drawn.link).toMatchObject({ holds: 'from', columns: ['client'], count: { one: 260, none: 0 } })
+    expect([keyBy(drawn.link.keyRule, ['C-00020007']), keyBy(drawn.link.rule, ['20007'])]).toEqual([keyBy(drawn.link.rule, ['20007']), keyBy(drawn.link.keyRule, ['C-00020007'])])
+    // both rules are kept, and give the same again
+    const { holds, place: at, columns, rule, keyRule } = drawn.link
+    const fixed = sides(true)
+    expect(await linkBetween({ ...fixed, to: { ...fixed.to, places: [{ ...fixed.to.places[0]!, rule: keyRule }] } }, { chosen: { holds, place: at, columns, rule } })).toMatchObject({ ok: true, link: { rule, keyRule, count: { one: 260, none: 0 } } })
+    expect(await linkBetween(sides(false))).toMatchObject({ ok: false })
+  })
+
   test('inside of one source what the database declares is taken, and two objects are compared as they are', async () => {
     const right = erp()
     const drawn = await linkBetween({ from: end('Order', false, place(right, 'orders', ['number'])), to: end('Customer', false, place(right, 'customers', ['no'])) })

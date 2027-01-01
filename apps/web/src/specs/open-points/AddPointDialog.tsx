@@ -21,6 +21,7 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { CodeTodayNote } from '../components/CodeTodayNote'
+import { PeopleNotRead, SpecsNotRead } from '../components/lists-not-read'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { AddField, AddValues } from '../sources/add-source'
@@ -266,6 +267,8 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
             )}
           </Field>}
         </div>
+        <PeopleNotRead client={client} orgId={at.orgId} projectId={projectId} />
+        {!aboutRule && <SpecsNotRead client={client} orgId={at.orgId} projectId={projectId} />}
         <PointProblemNotice {...(aboutRule ? { about: 'rule' as const } : assumption ? { about: 'assumption' as const } : {})} problem={problem} at={at} busy={busy} onAddAnyway={() => void submit(true)} />
       </div>
     </SettingsDialog>

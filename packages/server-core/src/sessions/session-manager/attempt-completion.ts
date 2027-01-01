@@ -44,6 +44,7 @@ import {
   type ReportProblem,
 } from '@nexgile/shared/modes/completion'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { onlyGivenText } from './data-words'
 import { specCompletionRefusal } from './spec-checkpoint'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -120,7 +121,7 @@ export async function checkAttemptCompletion(this: SessionManager, managed: Mana
 
 /** An accepted result in a chat nobody delegated: it is the chat's answer for this turn. */
 export async function completeTopLevelTask(this: SessionManager, managed: ManagedSession, result: string): Promise<{ message: string }> {
-  managed.turnCompletionResult = result
+  managed.turnCompletionResult = await onlyGivenText(managed, result)
   sessionLog.info(`[attempt_completion] ${managed.id}: task completed (${result.length} characters)`)
   return { message: TASK_COMPLETED_ACK }
 }

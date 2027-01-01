@@ -17,6 +17,7 @@ import { keyOfName, nameOf } from '../needs.ts'
 import type { Doer, MapEnv } from '../service.ts'
 import { asEntry, countEntries, countsNow, keyOfRow, lockMap, readEntries, type MapRow } from '../store.ts'
 import { dueSayings, keepRead, membersAmong, type DueRow, type NewRow, takenPlaces } from './store.ts'
+import { termsUse } from './term-uses.ts'
 
 /** What the map names as the program that put a draft in. */
 export const NOTES = 'notes'
@@ -87,12 +88,19 @@ async function look(tx: OrgTx, at: Date): Promise<Look> {
   const here = (await readEntries(tx, null)).filter(({ removed }) => !removed)
   // a draft that was made of one of these sentences is no other meaning of it: the new words take the place of the old ones
   const own = new Set(here.filter((row) => !countsNow(row) && due.some(({ entryId, kind }, index) => entryId === row.entry.content.id && kind === row.entry.kind && isMadeOf(row, places[index]!))))
-  const known = here.filter((row) => !own.has(row) && (row.entry.kind === 'word' || row.entry.kind === 'number' || (row.entry.kind === 'rule' && tableOfRule(row.entry.content) !== null)))
+  // somebody may have said that a term means a thing of the map (USE-5): then it is compared with that one again
+  const things = new Set(due.flatMap(({ kind, entryId }) => (kind === 'thing' ? [entryId] : [])))
+  const known = here.filter((row) => !own.has(row) && (row.entry.kind === 'word' || row.entry.kind === 'number' || (row.entry.kind === 'thing' && things.has(row.entry.content.id)) || (row.entry.kind === 'rule' && tableOfRule(row.entry.content) !== null)))
   return { due, sayings, places, known: known.map((row) => ({ kind: asEntry(row.entry).kind, content: row.entry.content, key: keyOfRow(row), digest: row.digest })), tables: here.filter(({ entry }) => entry.kind === 'object') }
 }
 
 /** What somebody decided that the note is right, and the entry was approved with its words: they are one now, and nobody has to compare them. */
 const isSettled = ({ became, nowDigest, entryDigest, saidVersion, readVersion }: DueRow): boolean => became === 'chosen' && nowDigest !== null && nowDigest === entryDigest && saidVersion === readVersion
+
+async function keep(tx: OrgTx, rows: readonly NewRow[], at: Date): Promise<void> {
+  await keepRead(tx, rows, at)
+  await termsUse(tx, rows.map(({ from, id, became, key }) => ({ from, id, entry: became === 'entry' ? key : null })), at)
+}
 
 async function write(env: NotesEnv, tx: OrgTx, { due, sayings, places, known }: Look, became: readonly Became[], model: string | null, at: Date): Promise<Omit<ReadNotes, 'run'>> {
   await lockMap(tx)
@@ -133,7 +141,7 @@ async function write(env: NotesEnv, tx: OrgTx, { due, sayings, places, known }: 
     if (!key || !digest || ('entry' in to && digest !== known[to.entry]!.digest)) continue
     rows.push({ ...base, became: one.says === 'same' ? 'entry' : 'differs', reason: null, key, by: one.says === 'differs' ? (one.by?.slice(0, COMPANY_NOTE_LIMITS.queryChars) ?? null) : null, entryDigest: digest, byModel: one.says === 'unsure' ? null : model })
   }
-  await keepRead(tx, rows, at)
+  await keep(tx, rows, at)
   return { read: rows.length, entries: rows.filter((row) => row.became === 'entry').length, differ: rows.filter((row) => row.became === 'differs').length, again: due.length - rows.length }
 }
 
@@ -145,7 +153,7 @@ export async function readNotes(env: NotesEnv, orgId: string, signal: AbortSigna
     await env.db.withOrg(orgId, async (tx) => {
       await lockMap(tx)
       const still = await dueSayings(tx, { at, limit: settled.length, among: settled.map(({ id }) => id) })
-      await keepRead(tx, still.filter(isSettled).map((row) => ({ from: row.from, id: row.id, saidVersion: row.saidVersion, rowId: row.rowId, became: 'entry', reason: null, key: { kind: row.kind!, id: row.entryId! }, place: row.place!, by: null, entryDigest: row.nowDigest, byModel: row.byModel, isNews: false })), at)
+      await keep(tx, still.filter(isSettled).map((row) => ({ from: row.from, id: row.id, saidVersion: row.saidVersion, rowId: row.rowId, became: 'entry', reason: null, key: { kind: row.kind!, id: row.entryId! }, place: row.place!, by: null, entryDigest: row.nowDigest, byModel: row.byModel, isNews: false })), at)
     }, { name: 'company_notes.settle' })
   }
   const left = found.due.flatMap((row, index) => (isSettled(row) ? [] : [index]))

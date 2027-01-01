@@ -441,7 +441,8 @@ export interface SsoConfig {
 export interface DataHostsConfig {
   /**
    * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4): CIDRs whose addresses a database of an organisation may have although they are private, loopback or link-local, for
-   * a company that runs the platform itself. Only there a connection may go without encryption. Empty by default.
+   * a company that runs the platform itself, and every other program that its people connect (CTL-10: documents, tickets, designs, findings). Only there a
+   * connection to a database may go without encryption. Empty by default.
    */
   allowPrivateAddresses: readonly string[]
 }
@@ -689,6 +690,11 @@ export interface RunnersConfig {
   layersUrl: string | null
   /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
   phonesOnTrial: string | null
+  /**
+   * RUNNERS_ON_ONE_HOST (development and test only): how many runners share this machine and one user id, so `NEXGILE_RUNNERS_ON_ONE_HOST` of
+   * each: the kernel counts the processes of all of them against the cap of each one's commands. Default 1.
+   */
+  onOneHost: number
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -1723,6 +1729,7 @@ const EnvSchema = z.object({
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
   RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
+  RUNNERS_ON_ONE_HOST: int(1, 64).default(1),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -1822,6 +1829,7 @@ const EnvSchema = z.object({
   PLATFORM_OUTGOING_OFF: z.string().max(1000).optional(),
   PLATFORM_UPDATES_URL: z.string().max(2048).optional(),
   PLATFORM_INSTALLED_VERSION: z.string().max(40).optional(),
+  PLATFORM_PROXY_RESOLVES: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -1964,6 +1972,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
   if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
+  if (e.RUNNERS_ON_ONE_HOST > 1 && strict) problems.push(`RUNNERS_ON_ONE_HOST: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -2028,6 +2037,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     otlpEndpoint,
     layersUrl,
     phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
+    onOneHost: e.RUNNERS_ON_ONE_HOST,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,
@@ -3415,7 +3425,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
-  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems)
+  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems, e.PLATFORM_SINGLE_ORG === '1')
   if (installation.closed.includes('mail') && identity.emailSignIn && !identity.clientId) problems.push('PLATFORM_OUTGOING_OFF: with mail nobody gets a code to sign in with, and there is no other sign-in: set PLATFORM_OIDC_CLIENT_ID, or leave mail open')
   const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)

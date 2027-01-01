@@ -10,7 +10,7 @@ import { Spinner } from '@nexgile/ui'
 import type { LoadedPlugin, OrganizationPlugins } from '@nexgile/shared/plugins/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { SettingsCard, SettingsSection } from '@/components/settings'
+import { SettingsCard, SettingsSection, useSettingOff } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { cn } from '@/lib/utils'
 
@@ -33,6 +33,7 @@ export function useOrganizationPlugins(workspaceId: string | null, plugins: read
 
 export function OrganizationPluginsSection({ workspaceId, listed, plugins }: { workspaceId: string; listed: OrganizationPlugins; plugins: readonly LoadedPlugin[] }) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const [words, setWords] = React.useState('')
   const [installing, setInstalling] = React.useState<string | null>(null)
   const { organization, which } = listed
@@ -95,7 +96,7 @@ export function OrganizationPluginsSection({ workspaceId, listed, plugins }: { w
                       <Check className="size-4" aria-hidden />
                       {standing === 'everybody' ? t('settings.plugins.organization.everybody') : t('settings.plugins.organization.installed')}
                     </span>
-                  ) : (
+                  ) : isOff ? null : (
                     <Button
                       size="sm"
                       variant="secondary"

@@ -1,4 +1,5 @@
 /** What the view does without a page: which step comes next by a key, what a search finds, how large the picture is shown. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Picture, PictureStep } from './picture.ts'
 
 export const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2] as const
@@ -71,9 +72,12 @@ function laneBeside(picture: Picture, step: PictureStep, by: 1 | -1): string | n
 
 /** The steps that a search finds, in their order. Each word has to be there. */
 export function findSteps(texts: ReadonlyMap<string, string>, query: string): string[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = lookedFor(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
-  return [...texts].filter(([, text]) => words.every((word) => text.includes(word))).map(([key]) => key)
+  return [...texts].filter(([, text]) => {
+    const all = lookedFor(text)
+    return words.every((word) => all.includes(word))
+  }).map(([key]) => key)
 }
 
 /** The keys of the steps around a step, from the outside to the inside. */

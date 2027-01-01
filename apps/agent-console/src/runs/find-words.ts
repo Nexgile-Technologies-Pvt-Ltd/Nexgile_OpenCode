@@ -157,7 +157,7 @@ export const shortId = (id: string): string => visible(id.length > 20 ? `${id.sl
 
 /** `Service (4711)`: finance knows the number, and others the name. */
 export const centreWords = ({ t }: Texts, { id, title }: Choices['costCentres'][number]): string =>
-  id === NO_CENTRE ? t('usage.noCentre') : title === null ? visible(id) : `${visible(title)} (${visible(id)})`
+  id === NO_CENTRE ? t('shell.noCentre') : title === null ? visible(id) : `${visible(title)} (${visible(id)})`
 
 /** What people look for: several states stand together. */
 export const STATE_CHOICES = [

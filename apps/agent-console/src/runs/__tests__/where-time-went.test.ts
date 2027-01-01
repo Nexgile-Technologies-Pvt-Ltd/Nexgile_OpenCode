@@ -57,6 +57,10 @@ describe('a line of the picture', () => {
       .toEqual(['Tool: a program in the sealed box', 'Tool: the computer of the agent', 'Tool: the workbench of the agent', 'In the queue', 'Waited for a free box: Assess the customer', 'Stopped by a person', 'Waited: Wait a day'])
   })
 
+  test('of a part that is newer than this page has the word of the Runtime', () => {
+    expect(said([row({ part: 'from_tomorrow' as never })])).toEqual(['from tomorrow'])
+  })
+
   test('is not there for a queue of some milliseconds', () => {
     expect(said([row({ part: 'queue', step: '', ms: 141 })])).toEqual([])
     expect(said([row({ part: 'queue', step: '', ms: 142 })])).toEqual(['In the queue'])

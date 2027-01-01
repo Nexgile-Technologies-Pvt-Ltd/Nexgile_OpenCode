@@ -76,14 +76,14 @@ export interface Proposals {
   /** What a model had to do with it. Absent: none was asked. */
   model?: ModelRun
   /** What was done for it. */
-  tried: { tables: number; looked: number; pairs: number; questions: number; milliseconds: number; inTime: boolean }
+  tried: { tables: number; looked: number; pairs: number; /** Columns that were tried as links to another source. */ links: number; questions: number; milliseconds: number; inTime: boolean }
 }
 
 export async function proposeThings(sources: readonly Source[], { today, now = () => performance.now(), ...given }: ProposeLimits & { /** Year-month-day */ today: string; now?: () => number }): Promise<Proposals> {
   const limits = { ...LIMITS, ...given }
   const began = now()
   const until = () => now() - began >= limits.time
-  const counted = { questions: 0 }
+  const counted = { questions: 0, links: 0 }
   const own = sources.map((source) => counting(source, counted))
   const all = own.map(tablesThatCount)
   const notLooked = all.flatMap(({ not }) => not)
@@ -120,11 +120,11 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
   const copies = givenUp(groups)
   const things: ThingProposal[] = []
   for (const group of groups) things.push(await thingOf(group, beside.filter(({ thing }) => thing === group).map(({ beside: one }) => one), newestOf))
-  const links = await linksAcross(all.flatMap(({ profiles }) => profiles), targetsFor(groups, things, looked.flatMap((some) => [...some]), new Set(beside.map(({ beside: one }) => one.table))), { atOnce: limits.atOnce, until })
+  const links = await linksAcross(all.flatMap(({ profiles }) => profiles), targetsFor(groups, things, looked.flatMap((some) => [...some]), new Set(beside.map(({ beside: one }) => one.table))), { atOnce: limits.atOnce, until, counted })
   const not = [...copies, ...results.filter(({ judged }) => judged.sure < LEAST_SURE)].map(({ evidence: { pair: { left, right } }, judged }) => ({ left: sideOf(left), right: sideOf(right), judged }))
   return {
     things: things.sort((a, b) => b.sure - a.sure), links, not, notLooked,
-    tried: { tables: all.reduce((sum, { profiles, not: none }) => sum + profiles.length + none.length, 0), looked: looked.reduce((sum, { size }) => sum + size, 0), pairs: results.length, questions: counted.questions, milliseconds: Math.round(now() - began), inTime: !until() },
+    tried: { tables: all.reduce((sum, { profiles, not: none }) => sum + profiles.length + none.length, 0), looked: looked.reduce((sum, { size }) => sum + size, 0), pairs: results.length, links: counted.links, questions: counted.questions, milliseconds: Math.round(now() - began), inTime: !until() },
   }
 }
 /** Where a column of another source can lead: to the leading part of a thing, and to a table that only one source has. */
@@ -137,9 +137,8 @@ function targetsFor(groups: readonly Group[], things: readonly ThingProposal[], 
   })
   const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && profile.about.things.length > 0 && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
     .sort((a, b) => b.namedBy - a.namedBy || (b.table.rows.count ?? 0) - (a.table.rows.count ?? 0)).map((profile): Target => ({ profile, key: profile.keys[0]!.place.columns, sources: new Set([profile.source.name]) }))
-  // a source that has such things itself needs no link to those of another one
   const has = Map.groupBy([...leading, ...alone], ({ profile }) => profile.about.things[0]!)
-  return [...leading, ...alone].map((target) => ({ ...target, sources: new Set(has.get(target.profile.about.things[0]!)!.flatMap(({ sources }) => [...sources])) }))
+  return [...leading, ...alone].map((target) => ({ ...target, named: new Set(has.get(target.profile.about.things[0]!)!.flatMap(({ sources }) => [...sources])) }))
 }
 const sideOf = ({ source, table }: Profile) => ({ source: source.name, table: placeOf(table) })
 /**

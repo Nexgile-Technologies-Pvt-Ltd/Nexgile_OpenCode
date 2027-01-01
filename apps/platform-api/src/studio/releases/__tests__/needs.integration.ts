@@ -201,6 +201,18 @@ describe('each condition', () => {
     expect(await r.refused(limit(3, A.editor))).toMatchObject({ status: 403 })
   })
 
+  test('two people say for how many days at the same time: the second one is told, and the first one holds', async () => {
+    const limit = (who: Person, reportDays: number | null, was: number | null) => r.signing(who, 'PATCH', '', { reportDays, was: { reportDays: was } })
+    expect((await limit(A.owner, 30, null)).body).toMatchObject({ reportDays: 30 })
+    expect(await r.refused(limit(A.admin, 60, null))).toMatchObject({ status: 409, details: { reason: 'changed_meanwhile', now: { reportDays: 30 } } })
+    // the same wish, or the same request twice, is no conflict
+    expect((await limit(A.admin, 30, null)).body).toMatchObject({ reportDays: 30 })
+    // whoever knows it replaces it, and takes it away
+    expect((await limit(A.admin, 60, 30)).body).toMatchObject({ reportDays: 60 })
+    expect(await r.refused(limit(A.owner, null, 30))).toMatchObject({ status: 409, details: { now: { reportDays: 60 } } })
+    expect((await limit(A.owner, null, 60)).body).toMatchObject({ reportDays: null })
+  })
+
   test('a number that stands for other files already, that has a word behind it, or that is not there', async () => {
     const draft = await r.ready(REFUND.map((file) => (file.path === HEAD ? { ...file, content: file.content.replace('"1.0.0"', '"3.0.0-draft.1"') } : file)))
     await expectMissing(draft, 'number', '"3.0.0-draft.1" is the number of a draft')

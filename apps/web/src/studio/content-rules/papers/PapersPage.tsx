@@ -11,7 +11,7 @@ import { browserTimeZone, formatBytes, formatNumber } from '../../../format'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
-import { fileNameOf } from '../../../specs/demands/model'
+import { fileNameOf } from '../../../specs/file-name'
 import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { Problem, SaidHere } from '../../changes/parts'
 import { useChoiceInAddress, useFindInAddress } from '../../find-in-address'
@@ -106,7 +106,7 @@ function Shown({ rules, sets, onSaid, ...of }: ShownProps) {
           options={[['points', words('points', points.length)], ['controls', words('controls', controls.length)], ['files', words('files', papers.files.length)]]}
         />
         <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1 basis-64"><TextField id="papers-find" type="search" label={t('studio.contentRules.papers.find')} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" /></div>
+          <div className="min-w-0 flex-1 basis-64"><TextField id="papers-find" type="search" label={t('studio.contentRules.papers.find')} value={typed} onLook={setTyped} autoComplete="off" /></div>
           {tab !== 'files' && (
             <Choice<Filter> name="papers-filter" label={t('studio.contentRules.papers.filter')} value={filter} options={FILTERS.map((one) => [one, t(`studio.contentRules.papers.filter.${one}`)] as const)} onChange={setFilter} className="w-52 max-sm:w-full" />
           )}

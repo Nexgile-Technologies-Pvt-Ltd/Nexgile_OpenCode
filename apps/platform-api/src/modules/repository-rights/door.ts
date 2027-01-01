@@ -23,7 +23,7 @@ const TAKES: ReadonlySet<string> = new Set([
 ])
 
 /** They change nothing, and are no GET because of what they are asked with. */
-const SHOWS: ReadonlySet<string> = new Set(['chatMoves.targets', 'codeIndex.search', 'pullRequests.look'])
+const SHOWS: ReadonlySet<string> = new Set(['chatMoves.targets', 'codeIndex.search', 'companyMapHome.look', 'pullRequests.look'])
 
 /** Whoever runs the organisation uses these with one repository, and sees what its code says: the steps and the output of a build. */
 const OF_ONE = /^environments\./

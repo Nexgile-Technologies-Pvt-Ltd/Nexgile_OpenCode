@@ -13,7 +13,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { fetchOut, OutgoingClosed, setClosed } from './gate.ts'
+import { fetchOut, OutgoingClosed, setAllowedInside, setClosed, setProxyResolves } from './gate.ts'
 import { OUTGOING, SWITCHED } from './outgoing.ts'
 import { databaseNow, INSTALLATION_CHANNEL, readAllSwitched, readLook, readSwitched, type Switched, writeLook, writeSwitched } from './store.ts'
 import { byName, firstOnTheWay, isSupported, KNOWN_VERSIONS, type NamedVersion, runningOf, shown, together, VersionList } from './versions.ts'
@@ -76,6 +76,8 @@ export class Installation {
   async start(): Promise<void> {
     const { config, db, logger } = this.o
     setClosed(closedKinds(config, null))
+    setProxyResolves(config.installation.network.proxyResolves)
+    setAllowedInside({ sources: config.dataHosts.allowPrivateAddresses })
     if (!this.isOwn) return
     await this.refresh()
     this.timer = setInterval(() => void this.refresh(), REFRESH_MS)

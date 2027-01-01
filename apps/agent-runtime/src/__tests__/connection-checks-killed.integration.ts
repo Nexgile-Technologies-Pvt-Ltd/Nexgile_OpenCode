@@ -77,17 +77,18 @@ test('two programs are killed 50 times in the middle of checks: each check ends,
   world.way.slow(25)
   let falls = 0
   let working = true
+  const ends: Record<string, number> = {}
   const programs = [0, 700].map(async (wait) => {
     await Bun.sleep(wait)
     for (let one = await start(); ; one = await start()) {
-      await Bun.sleep(300 + Math.random() * 900)
+      // on a full machine a check needs longer than that: until one has come to its end, each program lives a little longer than the one before
+      await Bun.sleep((300 + Math.random() * 900) * (ends.done ? 1 : 1 + falls / 10))
       if (!working && falls >= 50) return
       await end(one)
       falls++
       await itsTimeIsUp()
     }
   })
-  const ends: Record<string, number> = {}
   let count = 0
   /** How often somebody has pressed the button for each check. */
   const pressed = new Map<string, number>()

@@ -249,31 +249,279 @@ describe.skipIf(launchProblem !== null)('the app shell in a browser, on the test
     await expectClean(visit)
   }, PAGE_TIMEOUT_MS * 2)
 
-  /** A steering file is made, and the answer is held back while the person does `meanwhile`. The page that they are on afterwards. */
-  async function whileMade(meanwhile: (page: Page) => Promise<void>): Promise<string | null> {
-    const { page } = await open('?route=steering')
-    type Held = Window & { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; letGo(): void }
+  /** The answer of `channel` is held back until the function that this gives is called with it, or with `refused`. */
+  async function holdAnswer(page: Page, channel: string): Promise<(answer: { value: unknown } | { refused: string }) => Promise<void>> {
+    type Held = Window & { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; letGo(answer: { value?: unknown; refused?: string }): void }
     await page.evaluate((channel) => {
       const held = window as unknown as Held
-      held.__nexgileTestHost.rpc.answer(channel, () => new Promise(done => { held.letGo = () => done({ scope: 'workspace', name: 'api-style' }) }))
-    }, RPC_CHANNELS.steering.CREATE)
-    await page.getByRole('button', { name: 'New steering file' }).first().click()
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('api-style')
-    await page.getByRole('button', { name: 'Create', exact: true }).click()
-    await meanwhile(page)
-    await page.evaluate(() => (window as unknown as Held).letGo())
-    await page.getByText('Created api-style').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
-    await settle(page)
-    return new URL(page.url()).searchParams.get('route')
+      held.__nexgileTestHost.rpc.answer(channel, () => new Promise((done, fail) => {
+        held.letGo = answer => (answer.refused === undefined ? done(answer.value) : fail(new Error(answer.refused)))
+      }))
+    }, channel)
+    return answer => page.evaluate(answer => (window as unknown as Held).letGo(answer), answer)
   }
 
+  /** The dialog "New steering file", with a name; the answer to Create is held back. */
+  async function steeringFileInTheMaking() {
+    const { page } = await open('?route=steering')
+    const letGo = await holdAnswer(page, RPC_CHANNELS.steering.CREATE)
+    const openDialog = () => page.getByRole('button', { name: 'New steering file' }).first().click()
+    const name = page.getByRole('textbox', { name: 'Name', exact: true })
+    const content = page.getByRole('textbox', { name: 'Content', exact: true })
+    await openDialog()
+    await name.fill('api-style')
+    return { page, letGo, openDialog, name, content, create: page.getByRole('button', { name: 'Create', exact: true }) }
+  }
+  const MADE = { value: { scope: 'workspace', name: 'api-style' } }
+  const routeOf = (page: Page) => new URL(page.url()).searchParams.get('route')
+
   test('a new file is opened once it is made, unless the person went to another page meanwhile (#2490)', async () => {
-    expect(await whileMade(async () => {})).toContain('api-style')
-    expect(await whileMade(async (page) => {
-      await page.keyboard.press('Escape')
-      await page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: 'Creations' }).click()
-      await page.waitForURL(/route=artifacts/)
-    })).toBe('artifacts')
+    const stays = await steeringFileInTheMaking()
+    await stays.create.click()
+    await stays.letGo(MADE)
+    await stays.page.waitForURL(/api-style/, { timeout: PAGE_TIMEOUT_MS })
+
+    const leaves = await steeringFileInTheMaking()
+    await leaves.create.click()
+    await leaves.page.keyboard.press('Escape')
+    await leaves.page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: 'Creations' }).click()
+    await leaves.page.waitForURL(/route=artifacts/, { timeout: PAGE_TIMEOUT_MS })
+    await leaves.letGo(MADE)
+    await leaves.page.getByText('Created api-style').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(leaves.page)
+    expect(routeOf(leaves.page)).toBe('artifacts')
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('a dialog takes no words while its thing is made, and a late answer never closes the dialog that was opened after it (#2490)', async () => {
+    const { page, letGo, openDialog, name, content, create } = await steeringFileInTheMaking()
+    // The answer is a refusal: what stands there can be changed again, and the person goes on where they were
+    await content.fill('Small functions.')
+    await content.focus()
+    await create.evaluate((button: HTMLButtonElement) => button.click())
+    await page.keyboard.type(' And this was never saved.')
+    expect(await content.isDisabled()).toBe(true)
+    expect(await content.inputValue()).toBe('Small functions.')
+    await letGo({ refused: 'The disk is full' })
+    await page.getByText('The disk is full').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(page)
+    await page.keyboard.type(' Short names.')
+    expect(await content.inputValue()).toContain(' Short names.')
+
+    // The person does not wait, and begins with the next one
+    await create.click()
+    await page.keyboard.press('Escape')
+    await openDialog()
+    await name.fill('tests')
+    await letGo(MADE)
+    await page.getByText('Created api-style').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(page)
+    expect(await name.inputValue()).toBe('tests')
+    expect(await create.isEnabled()).toBe(true)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('a field is empty once its words are saved, but what was typed since stays (#2490)', async () => {
+    const { page } = await open()
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'settings/directory' } })))
+    const letGo = await holdAnswer(page, RPC_CHANNELS.catalog.ADD_REGISTRY)
+    const name = page.getByRole('textbox', { name: 'Registry name' })
+    const url = page.getByRole('textbox', { name: 'Registry URL' })
+    await name.fill('Tools')
+    await url.fill('https://registry.example.test/catalog.json')
+    await page.getByRole('button', { name: 'Add registry' }).click()
+    await name.fill('Designs')
+    await letGo({ value: { settings: {}, managed: null, includeBuiltin: true, allowCustomRegistries: true, includeLiveRegistries: false } })
+    await page.waitForFunction(() => (document.querySelector('input[aria-label="Registry URL"]') as HTMLInputElement | null)?.value === '', undefined, { timeout: PAGE_TIMEOUT_MS })
+    expect(await name.inputValue()).toBe('Designs')
+  }, PAGE_TIMEOUT_MS * 2)
+
+  /**
+   * `channel` answers each call with the value of the first word of `answers` that is among what it was called with. The answer of the first
+   * word, which was asked for first, comes only when the function that this gives is called: after the one to the next question.
+   */
+  async function firstAnswersLast(page: Page, channel: string, answers: Array<[word: string, value: unknown]>): Promise<() => Promise<void>> {
+    type Late = Window & { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; late?: Array<() => void> }
+    await page.evaluate(({ channel, answers }) => {
+      const at = window as unknown as Late
+      const late: Array<() => void> = at.late = []
+      at.__nexgileTestHost.rpc.answer(channel, (...args: unknown[]) => {
+        const asked = JSON.stringify(args)
+        const [word, value] = answers.find(([word]) => asked.includes(word))!
+        return word === answers[0]![0] ? new Promise(done => { late.push(() => done(value)) }) : value
+      })
+    }, { channel, answers })
+    return async () => {
+      const count = await page.evaluate(() => { const all = (window as unknown as Late).late!.splice(0); for (const one of all) one(); return all.length })
+      expect(count).toBeGreaterThan(0)
+      await settle(page)
+    }
+  }
+  const answerWith = (page: Page, channel: string, value: unknown) => page.evaluate(({ channel, value }) => {
+    (window as unknown as { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } } }).__nexgileTestHost.rpc.answer(channel, value)
+  }, { channel, value })
+  const goTo = (page: Page, route: string) => page.evaluate(route => window.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route } })), route)
+  const shown = (page: Page, text: string) => page.getByText(text, { exact: true }).first().waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+
+  test('a workstream or a work item that answers late is not shown in place of the one that was opened after it (#2490)', async () => {
+    const { page } = await open()
+    const project = (slug: string, goal: string) => ({
+      config: { id: slug, slug, name: slug, goal, createdAt: 0, updatedAt: 0 }, folderPath: `/w/${slug}`, assetsPath: `/w/${slug}/assets`, workspaceRootPath: '/w', workspaceId: 'test-workspace',
+    })
+    await answerWith(page, RPC_CHANNELS.projects.RUN_STATUS, [])
+    const projectAnswers = await firstAnswersLast(page, RPC_CHANNELS.projects.GET_ONE, [['slow-shop', project('slow-shop', 'Sell slowly')], ['quick-shop', project('quick-shop', 'Sell quickly')]])
+    await goTo(page, 'projects/project/slow-shop')
+    await settle(page)
+    await goTo(page, 'projects/project/quick-shop')
+    await shown(page, 'Sell quickly')
+    await projectAnswers()
+    expect(await page.getByText('Sell quickly', { exact: true }).first().isVisible()).toBe(true)
+    expect(await page.getByText('Sell slowly').count()).toBe(0)
+
+    const item = (key: string, title: string) => ({
+      ok: true, targets: [], item: {
+        id: key, organisation: 'acme', key, title, status: 'todo', priority: 'medium', type: 'task', assignee: null, url: 'https://app.example.test', project: { id: 'p', key: 'SHOP', name: 'Shop' },
+        blockedReason: null, labels: [], brief: '', acceptance: [], dependencies: [], links: [], spec: null, repositories: [], version: 1,
+      },
+    })
+    await answerWith(page, RPC_CHANNELS.workItems.LIST, { ok: true, items: [], projects: [], nextCursor: null })
+    const itemAnswers = await firstAnswersLast(page, RPC_CHANNELS.workItems.GET, [['SHOP-1', item('SHOP-1', 'The slow one')], ['SHOP-2', item('SHOP-2', 'The quick one')]])
+    await goTo(page, 'work-items/item/acme/SHOP-1')
+    await settle(page)
+    await goTo(page, 'work-items/item/acme/SHOP-2')
+    await shown(page, 'The quick one')
+    await itemAnswers()
+    expect(await page.getByText('The quick one', { exact: true }).first().isVisible()).toBe(true)
+    expect(await page.getByText('The slow one').count()).toBe(0)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('a list shows what fits what is chosen and typed now, also when the answer for what was there before comes last (#2490)', async () => {
+    const { page } = await open()
+    const flow = (slug: string, title: string) => ({ enabled: true, recipes: [], workflows: [{ slug, title, goal: '', valid: true, errors: [], params: [], runs: [] }] })
+    const flowAnswers = await firstAnswersLast(page, RPC_CHANNELS.tasks.LIST_WORKFLOWS, [['"re"', flow('re', 'Release notes')], ['"rev"', flow('rev', 'Review a change')], ['', flow('all', 'All of them')]])
+    await goTo(page, 'workflows')
+    await shown(page, 'All of them')
+    const words = page.getByRole('textbox', { name: 'Search runs' })
+    await words.fill('re')
+    await words.fill('rev')
+    await shown(page, 'Review a change')
+    await flowAnswers()
+    expect(await page.getByText('Review a change', { exact: true }).first().isVisible()).toBe(true)
+    expect(await page.getByText('Release notes').count()).toBe(0)
+
+    const row = (key: string, title: string) => ({ organisation: 'acme', key, title, status: 'todo', priority: 'medium', type: 'task', assignee: null, spec: null, url: 'https://app.example.test', updatedAt: '2027-01-01T10:00:00.000Z' })
+    const list = (items: unknown[], nextCursor: string | null) => ({ ok: true, items, projects: [], nextCursor })
+    const moreAnswers = await firstAnswersLast(page, RPC_CHANNELS.workItems.LIST, [
+      ['after-the-first', list([row('SHOP-2', 'The next of mine')], null)], ['"anyone"', list([row('SHOP-3', 'Of a colleague')], null)], ['', list([row('SHOP-1', 'The first of mine')], 'after-the-first')],
+    ])
+    await goTo(page, 'work-items')
+    await shown(page, 'The first of mine')
+    await page.getByRole('button', { name: 'Load more' }).click()
+    await page.getByRole('combobox', { name: 'Assignee' }).click()
+    await page.getByRole('option', { name: 'Everyone' }).click()
+    await shown(page, 'Of a colleague')
+    await moreAnswers()
+    expect(await page.getByText('Of a colleague', { exact: true }).first().isVisible()).toBe(true)
+    expect(await page.getByText('The next of mine').count()).toBe(0)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('of two folders that were pressed one after the other the later one opens, also when the first answers last (#2490)', async () => {
+    const { page } = await open()
+    await page.evaluate(() => {
+      (window as unknown as { electronAPI: { getTransportConnectionState(): unknown } }).electronAPI.getTransportConnectionState = async () => ({ mode: 'remote', status: 'connected', url: 'wss://server.test', attempt: 0, updatedAt: 0 })
+    })
+    await answerWith(page, RPC_CHANNELS.server.HOME_DIR, '/srv')
+    const folder = (path: string, inside: string) => ({
+      currentPath: path, parentPath: null, platform: 'linux', truncated: false, totalEntries: 1, breadcrumbs: [{ name: 'large', path: '/large' }, { name: 'small', path: '/small' }],
+      entries: [{ name: inside, path: `${path}/${inside}`, isSymlink: false }],
+    })
+    const largeAnswers = await firstAnswersLast(page, RPC_CHANNELS.fs.LIST_DIRECTORY, [['/large', folder('/large', 'of the large one')], ['/small', folder('/small', 'of the small one')], ['/srv', folder('/srv', 'of the start')]])
+    await goTo(page, 'settings/workspace')
+    await page.getByRole('button', { name: 'Change...', exact: true }).last().click()
+    await shown(page, 'of the start')
+    await page.getByRole('button', { name: 'large', exact: true }).click()
+    await page.getByRole('button', { name: 'small', exact: true }).click()
+    await shown(page, 'of the small one')
+    await largeAnswers()
+    expect(await page.getByText('of the small one', { exact: true }).isVisible()).toBe(true)
+    expect(await page.getByText('of the large one').count()).toBe(0)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('Source control reads again after a press, although a reading from before it is still on its way (#2493)', async () => {
+    const { page } = await open()
+    await answerWith(page, RPC_CHANNELS.sessions.CREATE, { id: 'in-a-folder', workspaceId: 'test-workspace', workspaceName: 'Test workspace', createdAt: Date.now(), lastMessageAt: Date.now(), messages: [], isProcessing: false, workingDirectory: '/w/shop' })
+    await page.evaluate(({ status, stage }) => {
+      type Stub = { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; letStatusGo?(): void; isSlow?: boolean }
+      const at = window as unknown as Stub
+      const change = [{ path: 'basket.ts', status: 'modified' }]
+      let isStaged = false
+      at.__nexgileTestHost.rpc.answer(status, () => {
+        const now = { kind: 'repo', status: { repoRoot: '/w/shop', branch: 'main', head: 'c0ffee1', upstream: null, ahead: 0, behind: 0, staged: isStaged ? change : [], unstaged: isStaged ? [] : change, conflicts: [], remotes: [] } }
+        if (!at.isSlow) return now
+        at.isSlow = false
+        return new Promise(done => { at.letStatusGo = () => done(now) })
+      })
+      at.__nexgileTestHost.rpc.answer(stage, () => { isStaged = true })
+    }, { status: RPC_CHANNELS.sourceControl.STATUS, stage: RPC_CHANNELS.sourceControl.STAGE })
+    await page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: /^New/ }).first().click()
+    await shown(page, 'shop')
+    await page.getByRole('button', { name: 'Source Control', exact: true }).first().click()
+    await shown(page, 'basket.ts')
+    // the next one, which the pane asks for by itself, takes longer than the press
+    await page.evaluate(() => { (window as unknown as { isSlow: boolean }).isSlow = true })
+    await page.waitForFunction(() => 'letStatusGo' in window, undefined, { timeout: PAGE_TIMEOUT_MS })
+    await page.getByRole('button', { name: 'Stage all changes' }).click()
+    await page.getByRole('button', { name: 'Unstage all changes' }).waitFor({ state: 'visible', timeout: 2_000 })
+    await page.evaluate(() => (window as unknown as { letStatusGo(): void }).letStatusGo())
+    await settle(page)
+    expect(await page.getByRole('button', { name: 'Unstage all changes' }).isVisible()).toBe(true)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('the Explorer shows a file that is made while its folder is being read, and its mark (#2493)', async () => {
+    const { page } = await open()
+    await answerWith(page, RPC_CHANNELS.sessions.CREATE, { id: 'in-a-folder', workspaceId: 'test-workspace', workspaceName: 'Test workspace', createdAt: Date.now(), lastMessageAt: Date.now(), messages: [], isProcessing: false, workingDirectory: '/w/shop' })
+    await page.evaluate(({ read, status }) => {
+      const at = window as unknown as { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; names: string[]; held: Record<string, () => void>; isHeld: Record<string, boolean> }
+      // the look of every four seconds rests, so that only what was told counts
+      document.hasFocus = () => false
+      Object.assign(at, { names: ['one.ts'], held: {}, isHeld: {} })
+      const answer = (channel: string, name: string, now: () => unknown) => at.__nexgileTestHost.rpc.answer(channel, () => {
+        const value = now()
+        if (!at.isHeld[name]) return value
+        at.isHeld[name] = false
+        return new Promise(done => { at.held[name] = () => done(value) })
+      })
+      answer(read, 'folder', () => ({ path: '/w/shop', entries: at.names.map(name => ({ name, path: `/w/shop/${name}`, kind: 'file' })) }))
+      answer(status, 'status', () => ({ repo: true, repoRoot: '/w/shop', gitDir: '/w/shop/.git', branch: 'main', files: Object.fromEntries(at.names.slice(1).map(name => [name, 'untracked'])) }))
+    }, { read: RPC_CHANNELS.workbench.READ_DIRECTORY, status: RPC_CHANNELS.workbench.EXPLORER_STATUS })
+    const make = (name: string) => page.evaluate(({ name, channel }) => {
+      const at = window as unknown as { __nexgileTestHost: { rpc: { emit(channel: string, ...args: unknown[]): void } }; names: string[] }
+      at.names.push(name)
+      at.__nexgileTestHost.rpc.emit(channel, ['/w/shop'])
+    }, { name, channel: RPC_CHANNELS.workbench.FOLDERS_CHANGED })
+    const hold = (name: string) => page.evaluate(name => { (window as unknown as { isHeld: Record<string, boolean> }).isHeld[name] = true }, name)
+    const letGo = async (name: string) => {
+      await page.waitForFunction(name => !!(window as unknown as { held: Record<string, () => void> }).held[name], name, { timeout: PAGE_TIMEOUT_MS })
+      await page.evaluate(name => (window as unknown as { held: Record<string, () => void> }).held[name]!(), name)
+      await settle(page)
+    }
+    await page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: /^New/ }).first().click()
+    await shown(page, 'shop')
+    await page.keyboard.press('ControlOrMeta+Shift+E')
+    const file = (name: string) => page.locator(`[role="treeitem"][data-path="/w/shop/${name}"]`)
+    await file('one.ts').waitFor({ timeout: PAGE_TIMEOUT_MS })
+
+    await hold('folder')
+    await hold('status')
+    await make('two.ts')
+    // git's status is asked for a moment after a change
+    await page.waitForFunction(() => !!(window as unknown as { held: Record<string, () => void> }).held.status, undefined, { timeout: PAGE_TIMEOUT_MS })
+    await make('three.ts')
+    await file('three.ts').waitFor({ timeout: PAGE_TIMEOUT_MS })
+    await letGo('folder')
+    expect(await file('three.ts').count()).toBe(1)
+
+    await page.waitForTimeout(300)
+    await letGo('status')
+    await page.locator('[data-path="/w/shop/three.ts"][data-git-status="untracked"]').waitFor({ timeout: PAGE_TIMEOUT_MS })
   }, PAGE_TIMEOUT_MS * 2)
 
   test('still renders when the crash reporter fails to start, and logs that once', async () => {

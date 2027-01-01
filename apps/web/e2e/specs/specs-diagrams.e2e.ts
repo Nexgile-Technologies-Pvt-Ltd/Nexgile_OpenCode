@@ -148,7 +148,7 @@ test('a flow is written with the keyboard alone, shown, opened large, copied and
   await action(page, 'save').dblclick()
   const file = await savedAt(await download)
   await expect(large(page).locator('.spec-diagram-large-said')).toHaveText(en('specs.designDocs.mermaid.saved'))
-  expect(downloads).toEqual(['diagram.png'])
+  expect(downloads).toEqual(['dw-1-pay-by-card-diagram.png'])
   expect([...readFileSync(file).subarray(1, 4)]).toEqual([...Buffer.from('PNG')])
   await expectNoSeriousViolations(page)
   await page.keyboard.press('Escape')

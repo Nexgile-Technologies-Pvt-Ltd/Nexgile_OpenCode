@@ -8,7 +8,7 @@ import type { PlatformProcess } from '../../../../test/helpers/process.ts'
 import { from } from '../../__tests__/company-world.ts'
 import { TELL_JOB } from '../tell.ts'
 import { reportUse } from '../uses.ts'
-import { versionsWorld, type VersionsWorld } from './versions-world.ts'
+import { LOOK, versionsWorld, type VersionsWorld } from './versions-world.ts'
 
 /** `KILLS=30` for the long run. Several beside each other: another `KILLS_FROM` for each. */
 const KILLS = Math.min(100, Math.max(1, Number(process.env.KILLS ?? 6)))
@@ -62,10 +62,13 @@ beforeAll(async () => {
   const sql = m.w.t.admin
   await sql`insert into users (id, primary_email, display_name, email_verified) select gen_random_uuid(), 'told-' || n || '@acme.test', 'Told ' || n, true from generate_series(1, ${PEOPLE}) n`
   await sql`insert into memberships (org_id, user_id, role) select ${m.c.orgA.id}, id, 'editor' from users where primary_email::text like 'told-%'`
-  const words = (await sql`
-    insert into spec_terms (id, org_id, term, term_key, language, meaning, state, source, created_by)
-    select gen_random_uuid(), ${m.c.orgA.id}, 'Word of ' || display_name, lower('word of ' || display_name), 'en', 'Made up.', 'agreed', 'person', id from users where primary_email::text like 'told-%' returning id`) as unknown as Array<{ id: string }>
-  await m.inA(async (tx) => { for (const { id } of words) await reportUse(tx, { part: 'term', id, entries: [{ kind: 'number', id: 'turnover' }], version: null, at: m.w.clock.now }) })
+  // an answer that each of them kept. (What the terms of Specs use is written by a job of the program itself, CMP-6.)
+  const pages = (await sql`
+    insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
+    select ${m.c.orgA.id}, gen_random_uuid(), c.id, 'Answer of ' || u.display_name, 'select 1', ${JSON.stringify(LOOK)}::text::jsonb, 'again', '{}'::jsonb, ${'0'.repeat(64)}, now(), u.id, now(), now()
+    from data_connections c, users u where c.org_id = ${m.c.orgA.id} and lower(c.name) = 'crm' and u.primary_email::text like 'told-%' returning id`) as unknown as Array<{ id: string }>
+  expect(pages).toHaveLength(PEOPLE)
+  await m.inA(async (tx) => { for (const { id } of pages) await reportUse(tx, { part: 'answer', id, entries: [{ kind: 'number', id: 'turnover' }], version: null, at: m.w.clock.now }) })
   await sql`update company_maps set told_version = version where org_id = ${m.c.orgA.id}`
   programs.push(start(), start())
   await Promise.all(programs)

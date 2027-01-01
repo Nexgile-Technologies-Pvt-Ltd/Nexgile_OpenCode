@@ -1,16 +1,16 @@
 /** The record as a table for the legal department (SCN-7), with the words of the page: one line for each passage, and one for a check without any. */
-import { type CsvSeparator, csvFile } from '@nexgile/shared/audit/csv'
+import { type CsvSeparator, csvFile, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import type { PublicCodeCheck, PublicCodeHit } from '@nexgile/platform-client'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
 
 const W = 'web.publicCode'
 
-type Column = [name: string, value: (check: PublicCodeCheck, hit: PublicCodeHit | null, words: Words) => unknown]
+type Column = [name: string, value: (check: PublicCodeCheck, hit: PublicCodeHit | null, words: Words, time: (at: string) => string) => unknown]
 
 const place = (from: number, to: number): string => (from > 0 ? `${from}-${to}` : '')
 
 const COLUMNS: readonly Column[] = [
-  ['when', (c) => c.createdAt],
+  ['when', (c, _h, _words, time) => time(c.createdAt)],
   ['repository', (c) => c.repository.fullName],
   ['branch', (c) => c.branch],
   ['pullRequest', (c) => c.pullRequest?.url],
@@ -30,5 +30,5 @@ const COLUMNS: readonly Column[] = [
   ['address', (_c, h) => h?.project.url],
 ]
 
-export const checksCsv = (checks: readonly PublicCodeCheck[], { separator, words = englishWords }: { separator?: CsvSeparator; words?: Words } = {}): string =>
-  csvFile([COLUMNS.map(([name]) => words(`${W}.file.${name}`)), ...checks.flatMap((check) => (check.hits.length ? check.hits : [null]).map((hit) => COLUMNS.map(([, value]) => value(check, hit, words) ?? null)))], separator)
+export const checksCsv = (checks: readonly PublicCodeCheck[], { separator, timeZone, words = englishWords }: { separator?: CsvSeparator; /** The clock of its times. */ timeZone?: string; words?: Words } = {}): string =>
+  csvFile([COLUMNS.map(([name]) => csvTimeHead(words(`${W}.file.${name}`), name === 'when' ? timeZone : undefined)), ...checks.flatMap((check) => (check.hits.length ? check.hits : [null]).map((hit) => COLUMNS.map(([, value]) => value(check, hit, words, csvTimes(timeZone)) ?? null)))], separator)

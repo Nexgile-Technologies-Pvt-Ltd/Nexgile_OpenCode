@@ -2115,6 +2115,9 @@ export function shouldAllowToolInMode(
         includeCodeHistory: true,
         includeRepositoryWiki: true,
         includeDatabases: true,
+        includeCompanyMap: true,
+        // A question to the company map from somebody's own computer only reads too (USE-2).
+        includeMapQuestions: true,
         // Looking at a folder of the person's computer changes nothing; computer_write and computer_run are not among the safe ones.
         includeComputers: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.

@@ -28,7 +28,7 @@ import { studioFindingsPath } from '../../paths'
 import { useOnce } from '../../once'
 import { useStep } from '../../release/parts'
 import { useSeen } from '../../seen'
-import { untilGone } from '../../studio-errors'
+import { isUnanswered, untilGone } from '../../studio-errors'
 import { useKeptFresh } from '../../tests/use-kept'
 import { useWhileOn } from '../../while-on'
 import { ChatDialog, HourSelect } from './ChatDialog'
@@ -90,6 +90,9 @@ interface PartProps {
   onTold(told: StudioFindingsTold | null): void
 }
 
+/** What a person chooses. The clock that the hour is meant by is set by the page. */
+const chosenIn = ({ digest, ...one }: StudioToldSet): string => JSON.stringify({ ...one, version: 0, digest: { ...digest, timeZone: '' } })
+
 function ForMe({ client, orgId, told, onTold }: PartProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -97,10 +100,10 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
   const [typed, setTyped] = useState<StudioToldSet | null>(null)
   const [isSaved, setSaved] = useState(false)
   const once = useOnce()
-  const { busy, error, run } = useStep(() => onTold(null), findingsProblem)
+  const { busy, error, run, isDone } = useStep(() => onTold(null), findingsProblem)
   const now = typed ?? mine
   const [{ version }, orTold] = useSeen(mine, (one) => one.version, typed !== null)
-  const isChanged = JSON.stringify({ ...now, version: 0 }) !== JSON.stringify({ ...mine, version: 0 })
+  const isChanged = chosenIn(now) !== chosenIn(mine)
   const change = (next: StudioToldSet) => {
     setSaved(false)
     setTyped(next)
@@ -114,6 +117,12 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
     setSaved(true)
     onTold(next)
   })
+  // no answer came, and what was read after that says that it is done
+  if (typed !== null && !isChanged && isUnanswered(error)) {
+    isDone()
+    setTyped(null)
+    setSaved(true)
+  }
   const digestOn = now.digest.email || now.digest.inApp || fixed.digest.email || fixed.digest.inApp
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-messages="mine">
@@ -148,15 +157,23 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
 function Fixed({ client, orgId, told, onTold }: PartProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState<StudioToldFixed | null>(null)
+  /** Only what was changed here. All else is as it holds now, also when somebody else sets it meanwhile. */
+  const [typed, setTyped] = useState<ReadonlyMap<string, boolean>>(new Map())
   const [isSaved, setSaved] = useState(false)
   const once = useOnce()
-  const { busy, error, run } = useStep(() => onTold(null), findingsProblem)
-  const now = typed ?? told.fixed
-  const isChanged = JSON.stringify(now) !== JSON.stringify(told.fixed)
+  const { busy, error, run, isDone } = useStep(() => onTold(null), findingsProblem)
+  const wayNow = (news: StudioFindingNews, way: 'inApp' | 'email') => typed.get(`${news} ${way}`) ?? told.fixed[news][way]
+  const now = Object.fromEntries(STUDIO_FINDING_NEWS.map((news) => [news, { inApp: wayNow(news, 'inApp'), email: wayNow(news, 'email') }])) as StudioToldFixed
+  const isChanged = STUDIO_FINDING_NEWS.some((news) => now[news].inApp !== told.fixed[news].inApp || now[news].email !== told.fixed[news].email)
+  // no answer came, and what was read after that says that it is done
+  if (typed.size > 0 && !isChanged && isUnanswered(error)) {
+    isDone()
+    setTyped(new Map())
+    setSaved(true)
+  }
   const save = () => void run('fixed', async () => {
-    const next = await once(now, (idempotencyKey) => client.call('studio.findings.fixTold', { params: { orgId }, body: now }, { idempotencyKey }))
-    setTyped(null)
+    const next = await once([...typed], (idempotencyKey, body) => client.call('studio.findings.fixTold', { params: { orgId }, body }, { idempotencyKey }), { ...now, was: told.fixed })
+    setTyped(new Map())
     setSaved(true)
     onTold(next)
   })
@@ -165,8 +182,8 @@ function Fixed({ client, orgId, told, onTold }: PartProps) {
       <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.findings.told.everybody')}</h2>
       <p className="text-label-sm text-secondary">{t('studio.findings.told.everybodyAbout')}</p>
       <form noValidate className="flex min-w-0 flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (isChanged && !busy) save() }}>
-        <Grid name="fixed" label={t('studio.findings.told.everybody')} isOn={(news, way) => now[news][way]} disabled={busy !== null} onChange={(news, way, isOn) => { setSaved(false); setTyped({ ...now, [news]: { ...now[news], [way]: isOn } }) }} />
-        <SaveRow name="fixed" isChanged={isChanged} busy={busy !== null} onCancel={() => setTyped(null)} />
+        <Grid name="fixed" label={t('studio.findings.told.everybody')} isOn={(news, way) => now[news][way]} disabled={busy !== null} onChange={(news, way, isOn) => { setSaved(false); setTyped((before) => { const next = new Map(before); if (isOn === told.fixed[news][way]) next.delete(`${news} ${way}`); else next.set(`${news} ${way}`, isOn); return next }) }} />
+        <SaveRow name="fixed" isChanged={isChanged} busy={busy !== null} onCancel={() => setTyped(new Map())} />
         <Refused error={error} />
         <SaidHere>{isSaved && <p className="text-label-sm" data-saved="fixed">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
       </form>

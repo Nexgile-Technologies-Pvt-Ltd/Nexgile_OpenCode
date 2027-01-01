@@ -9,6 +9,7 @@ import { Bot, FileUp, Plus, Scale } from 'lucide-react'
 import { PARITY_RUN_LIMITS, type DecidedRunGroups, type ImportedRun, type ParityPlan, type ParityRuns, type RunGroup, type RunRule, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
 import { ProjectEmpty } from '../../components/ProjectEmpty'
@@ -38,7 +39,7 @@ export function RunsView({ org, project, client, plan, seq }: { org: CurrentOrg;
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   const [done, setDone] = useState<string | null>(null)
-  const [now] = useState(() => new Date())
+  const [now] = useState(() => new Date(serverNow()))
   const round = useRef(0)
   const chat = useFlag(RUNS_AGENT_FLAGS[0], org.orgId)
   const writes = useFlag(RUNS_AGENT_FLAGS[1], org.orgId)

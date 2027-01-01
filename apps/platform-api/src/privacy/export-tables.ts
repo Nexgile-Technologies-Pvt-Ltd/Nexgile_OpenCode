@@ -29,12 +29,16 @@ import { REVIEW_TABLE_FILES } from './export-review-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
+import { MAP_WORDS_PERSONAL_COLUMNS } from '../company-map/across/words-export-columns.ts'
 import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { MODELS_ORG_COLUMNS, MODELS_PERSONAL_COLUMNS } from '../company-map/models/export-columns.ts'
 import { NOTES_ORG_COLUMNS, NOTES_PERSONAL_COLUMNS } from '../company-map/notes/export-columns.ts'
 import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/sources/export-columns.ts'
+import { WATCHED_ORG_COLUMNS, WATCHED_PERSONAL_COLUMNS } from '../company-map/watched-numbers/export-columns.ts'
+import { DRAFT_ORG_COLUMNS, DRAFT_PERSONAL_COLUMNS } from '../company-map/drafting/export-columns.ts'
 import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
 import { QUALITY_ORG_COLUMNS, QUALITY_PERSONAL_COLUMNS } from '../company-map/quality/export-columns.ts'
+import { WRONG_ORG_COLUMNS, WRONG_PERSONAL_COLUMNS } from '../company-map/wrong/export-columns.ts'
 import { COMPANY_MAP_ORG_COLUMNS, COMPANY_MAP_PERSONAL_COLUMNS } from '../company-map/export-columns.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
@@ -395,9 +399,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   relay_system_openings: {
-    columns: ['id', 'org_id', 'system_id', 'workspace_id', 'repository_id'],
+    columns: ['id', 'org_id', 'system_id', 'workspace_id', 'repository_id', 'rule_set_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_relay_system_openings')<Row>`
-      select id, org_id, system_id, workspace_id, repository_id
+      select id, org_id, system_id, workspace_id, repository_id, rule_set_id
       from relay_system_openings where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -417,12 +421,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
-  // and written is in the workspace's own export of its chats
+  // and written is in the workspace's own export of its chats. What a thread found out about an incident is in `incidents`, which has only those that whoever asked may open
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'measured', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'measured', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
       select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, landed_commit, sources,
-        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, measured, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, measured, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -890,8 +894,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...MAP_ASK_ORG_COLUMNS,
     // CMP-3's part (company-map/sources/privacy.ts): without the secret of the marks, and without what is in the sources
     ...SOURCES_ORG_COLUMNS,
+    ...DRAFT_ORG_COLUMNS,
+    ...WATCHED_ORG_COLUMNS,
     ...MATCH_ORG_COLUMNS,
     ...QUALITY_ORG_COLUMNS,
+    ...WRONG_ORG_COLUMNS,
     ...COMPANY_MAP_ORG_COLUMNS,
     ...MODELS_ORG_COLUMNS,
     ...NOTES_ORG_COLUMNS,
@@ -1005,15 +1012,21 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...ENVIRONMENT_PERSONAL_COLUMNS,
     // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
     ...WIKI_PERSONAL_COLUMNS,
-    // data-questions.json (WIS-4, data-connections/privacy.ts): what the person asked the databases of the organisation
+    // data-questions.json and data-questions-across.json (WIS-4, ACR-3, data-connections/privacy.ts): what the person asked the databases of the organisation, one alone and several with one question
     ...DATA_PERSONAL_COLUMNS,
     // map-questions.json (USE-10): what the person asked the company map
     ...MAP_ASK_PERSONAL_COLUMNS,
+    // map-words.json (USE-1): what words with several meanings mean for the person
+    ...MAP_WORDS_PERSONAL_COLUMNS,
     // company-sources.json (CMP-3, company-map/sources/privacy.ts): those that the person is responsible for, or brought into the list
     ...SOURCES_PERSONAL_COLUMNS,
+    // map-drafts.json (DRF-1): which drafts of the company map the person let an agent make, and which of its questions they answered
+    ...DRAFT_PERSONAL_COLUMNS,
+    ...WATCHED_PERSONAL_COLUMNS,
     // map-matches.json (ONE-3): which matches the person started, and whose pairs are kept with their rights
     ...MATCH_PERSONAL_COLUMNS,
     ...QUALITY_PERSONAL_COLUMNS,
+    ...WRONG_PERSONAL_COLUMNS,
     ...COMPANY_MAP_PERSONAL_COLUMNS,
     // map-models.json (DRF-4): which models of other programs the person took in
     ...MODELS_PERSONAL_COLUMNS,

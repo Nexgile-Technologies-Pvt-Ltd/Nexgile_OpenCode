@@ -268,7 +268,7 @@ function SearchWords({ words, onWords }: { words: string; onWords(words: string)
     written.current = words
   }, [words])
   return (
-    <div className="w-full sm:w-64 [&_input]:h-8 [&_input]:rounded-md [&_input]:border-border pointer-coarse:[&_input]:h-11">
+    <div className="w-full sm:w-64 [&_input]:h-8 [&_input]:rounded-md pointer-coarse:[&_input]:h-11">
       <ListSearch
         value={typed}
         maxLength={200}

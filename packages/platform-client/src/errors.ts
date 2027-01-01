@@ -515,9 +515,12 @@ export interface PlatformApiErrorInit {
   retryAfterSeconds?: number
   /** The route id of the call. */
   routeId?: string
-  /** The method of a `call()` that was refused or got no answer: a `GET` changed nothing and may be asked again. A download has none. */
+  /** The method of a `call()` that was refused, got no answer, or got one that the client cannot read: a `GET` changed nothing and may be asked again. A download has none. */
   method?: string
 }
+
+/** `details.reason` of `network`, when a page came in the place of an answer: it did not reach the service, and something on the way says why in its own words. */
+export const ANSWERED_ON_THE_WAY = 'answered_on_the_way'
 
 /**
  * Every failure of a client call. Branch on `code`, never on `message` (English text for developers; people see the

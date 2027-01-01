@@ -144,7 +144,7 @@ export function AskInChat({ orgId, end, onGiven }: { orgId: string; end: { scope
               setAsked(sent.id)
             }
             read()
-            void ownBudgets.read(orgId)
+            void ownBudgets.readAfter(orgId)
           }}
           onClose={() => setOpen(false)}
         />

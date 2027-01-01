@@ -8,6 +8,7 @@ import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } fr
 import { PublicSchema } from './public-agents.ts'
 import { SHEET_KINDS } from './sheet-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 import { WorkbenchSchema } from './workbench.ts'
 import { type AmountsAs, AmountsAsSchema, type JsonLayout, JsonLayoutSchema, KINDS_OF_AGENT, kindOfTemplate, KINDS_OF_WAY, type PageRules, PageRulesSchema, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
@@ -193,7 +194,7 @@ const DataOfAgentSchema: z.ZodType<DataOfAgent> = z
   .superRefine(({ shape, with: given, as, layout }, ctx) => {
     if (as === 'jsonl' && shape.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A file of the kind "jsonl" has one line for each entry of a list, so its shape is a list: "type: array".', path: ['shape', 'type'] })
     if (as === 'jsonl' && layout !== undefined) ctx.addIssue({ code: 'custom', message: 'Each entry stands in one line of a file of the kind "jsonl". Take "layout" out.', path: ['layout'] })
-    for (const name of Object.keys(given ?? {})) if (shape.type !== 'object' || !Object.hasOwn(shape.properties, name)) ctx.addIssue({ code: 'custom', message: shape.type === 'object' ? `The shape has no field "${name}".` : 'Only a shape with fields, "type: object", has some that a program can fill.', path: ['with', name] })
+    for (const name of Object.keys(given ?? {})) if (shape.type !== 'object' || !Object.hasOwn(shape.properties, name)) ctx.addIssue({ code: 'custom', message: shape.type === 'object' ? `The shape has no field "${name}".${didYouMean(name, Object.keys(shape.properties))}` : 'Only a shape with fields, "type: object", has some that a program can fill.', path: ['with', name] })
   })
 
 /** The agent writes files into the case (docs/agents/written-files.md#files-that-an-agent-writes). A program makes them, and they change nothing outside. */

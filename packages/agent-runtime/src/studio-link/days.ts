@@ -35,8 +35,9 @@ export function dayCounter(): Receiver {
         }
       }
       await had(events, async (tx) => {
-        await addStudioCounts(tx, counts)
+        // the agents first, then the packages: as whoever pays for a question to an agent takes them
         await addAgentCounts(tx, { calls, ends })
+        await addStudioCounts(tx, counts)
         // the reports of the use have what people try out too, because it costs money
         const runs = byRun(events).filter(({ run }) => run.package !== CALL_PACKAGE)
         await noteUseDays(tx, { runs: runs.map(({ run }) => run.runId), times: runs.flatMap(({ events: ofRun }) => ofRun.map(({ at }) => at)) })

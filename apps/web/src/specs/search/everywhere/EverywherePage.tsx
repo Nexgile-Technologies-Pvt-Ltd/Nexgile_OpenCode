@@ -41,7 +41,7 @@ import { Tabs } from './Tabs'
 import { useCodeSearch, useEverywhere, type CodeState, type EverywhereState } from './useEverywhere'
 
 /** From this width on the passage stands beside the list. */
-const WITH_PANEL = '(min-width: 1024px)'
+const WITH_PANEL = '(min-width: 64rem)'
 
 /** What was chosen last, for whoever comes back to the search from what they opened. */
 let lastChosen: { address: string; key: string } | null = null

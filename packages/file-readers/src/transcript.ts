@@ -14,7 +14,8 @@
 import { transcriptMarkdown, type SpokenLine } from './transcript-text.ts'
 
 const TIME = String.raw`((?:\d{1,6}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)`
-const TIMING = new RegExp(String.raw`^\s*${TIME}\s*-->\s*${TIME}(?:\s.*)?$`)
+/** Programs for letters make one sign of the arrow, or of its two dashes. */
+const TIMING = new RegExp(String.raw`^\s*${TIME}\s*(?:(?:--|[–—])>|→)\s*${TIME}(?:\s.*)?$`)
 
 /** `01:02:03.450`, `02:03,450` or `62:03` as seconds. */
 function secondsOf(time: string): number {
@@ -32,18 +33,35 @@ interface Cue {
   lines: string[]
 }
 
+/** What stands above a time and is surely nothing that somebody says: a number, or the long one of Teams. */
+const LINE_ID = /^\s*(?:\d+|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:\/[\d-]+)?)\s*$/i
+
+/** The lines of the file. Where each second one is empty, a program doubled the line ends on the way. */
+function linesOf(text: string): string[] {
+  // what closes a file of DOS, or fills it up, is nothing that somebody said
+  let end = text.length
+  while (end > 0 && /[\0\x1a\s]/.test(text[end - 1]!)) end -= 1
+  const lines = text.slice(0, end).split(/\r\n|\r|\n/)
+  const first = lines.findIndex((line) => line.trim() !== '')
+  const own = lines.slice(Math.max(0, first))
+  return own.length > 2 && own.every((line, i) => i % 2 === 0 || line.trim() === '') ? own.filter((_, i) => i % 2 === 0) : own
+}
+
 /** The lines of the file with their times, in their order. `isVtt`: an empty line ends one; `.srt` files are found with empty lines anywhere. */
 function cuesOf(text: string, isVtt: boolean): Cue[] {
   const cues: Cue[] = []
   /** The line right above, which names the next one when a time follows. */
   let above = ''
   let open: Cue | null = null
-  for (const line of text.split(/\r\n|\r|\n/)) {
+  const lines = linesOf(text)
+  // without any empty line, which some programs take away, a number tells as in a `.srt` file where the next one begins
+  const endsEmpty = isVtt && lines.some((line) => line.trim() === '')
+  for (const line of lines) {
     const timing = TIMING.exec(line)
     if (timing) {
-      const isId: boolean = isVtt ? open === null : /^\s*\d+\s*$/.test(above)
-      // in a `.srt` file the number stands where the text before it could go on
-      if (!isVtt && isId) cues.at(-1)?.lines.pop()
+      const isId: boolean = endsEmpty ? open === null : LINE_ID.test(above)
+      // there it stands where the text before it could go on
+      if (!endsEmpty && isId) cues.at(-1)?.lines.pop()
       const start = secondsOf(timing[1]!)
       open = { start, end: Math.max(start, secondsOf(timing[2]!)), id: isId ? above.trim() : '', lines: [] }
       cues.push(open)
@@ -51,7 +69,7 @@ function cuesOf(text: string, isVtt: boolean): Cue[] {
       continue
     }
     if (line.trim() === '') {
-      if (isVtt) {
+      if (endsEmpty) {
         open = null
         above = ''
       }

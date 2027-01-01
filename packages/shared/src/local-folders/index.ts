@@ -69,6 +69,8 @@ export interface FolderQuestion {
   /** Of a change: the file is new. */
   isNew: boolean
   bytes?: number
+  /** Of a change: what stands there starts programs or says what agents may do, so it is asked each time. */
+  isProtected?: true
 }
 
 export interface LocalFoldersState {

@@ -214,8 +214,8 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
   // ── presses ─────────────────────────────────────────────────────────────────
   const place = (event: MouseEvent, at: Element) => {
     const box = at.getBoundingClientRect()
-    // Enter on something that has the focus is a press without a place
-    const isByKey = event.detail === 0 && event.clientX === 0 && event.clientY === 0
+    // Enter on something that has the focus is a press without a place. Firefox counts it on a link like one of a mouse, and says that it came from the keys
+    const isByKey = (event.detail === 0 || (event as { mozInputSource?: number }).mozInputSource === 6) && event.clientX === 0 && event.clientY === 0
     const x = (isByKey ? box.left + box.width / 2 : event.clientX) + win.scrollX
     const y = (isByKey ? box.top + box.height / 2 : event.clientY) + win.scrollY
     const share = (value: number, size: number) => Math.min(Math.max(value / Math.max(size, 1), 0), 1)

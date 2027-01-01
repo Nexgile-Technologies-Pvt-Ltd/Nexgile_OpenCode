@@ -20,6 +20,13 @@ export function botLoginOf(slug: string): string {
   return `${slug}[bot]`
 }
 
+/** Whether `login` is the bot's: REST calls it `<slug>[bot]`, GraphQL `<slug>`, which a person can be called too, so that one counts of a program alone. */
+export function isBotLogin(login: string | null | undefined, botLogin: string | null, isProgram: boolean): boolean {
+  if (!login || !botLogin) return false
+  const [given, bot] = [login.toLowerCase(), botLogin.toLowerCase()]
+  return given === bot || (isProgram && `${given}[bot]` === bot)
+}
+
 export function botIdentityOf(login: string, userId: number): BotIdentity {
   return { login, userId, commitName: login, commitEmail: `${userId}+${login}@users.noreply.github.com` }
 }

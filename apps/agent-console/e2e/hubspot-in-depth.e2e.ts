@@ -183,7 +183,7 @@ test('a person is forgotten for good only after a yes, and nothing of them is le
   expect(JSON.stringify(await hub(bench))).not.toContain(email)
 })
 
-test('1,000 contacts: they are there on the page, and the page of HubSpot opens in less than a second', async ({ page, context, bench }) => {
+test('1,000 contacts: they are there on the page, and the page of HubSpot opens in less than a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   await inHub(bench, 'people', { count: 1_000 })
   await bench.tell('minutesGoBy', { minutes: 2 })

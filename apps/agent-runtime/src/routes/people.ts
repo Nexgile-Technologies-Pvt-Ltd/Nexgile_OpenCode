@@ -5,7 +5,7 @@
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
 import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { type AreaTx, changedAt, countRoles, type EndedRole, findPeople, forgetUsagePerson, getArea, getPerson, getPersonInArea, giveRole, listAreaPeople, listRoleTimes, ROLE_ENDS, ROLES, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
+import { type AreaTx, changedAt, countRoles, type EndedRole, endSignInsOfLeaver, findPeople, forgetUsagePerson, getArea, getPerson, getPersonInArea, giveRole, hasOtherEverywhere, holdLeaver, listAreaPeople, listLeavers, listRoleTimes, pageOf, ROLE_ENDS, ROLES, rolesOf, rolesOfOthers, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
 import { forgetRunsOfLeavers } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import type { Caller, PersonCaller } from '../http/caller.ts'
@@ -26,6 +26,11 @@ export function assertPerson(caller: Caller): asserts caller is PersonCaller {
 export function personOf(caller: Caller): { kind: 'person'; id: string } {
   assertPerson(caller)
   return { kind: 'person', id: caller.id }
+}
+
+/** The rules hold in every area, so a role in one of them is not enough. */
+export function administersAll({ settings }: Runtime, caller: Caller): boolean {
+  return caller.kind === 'person' && settings.areas.every(({ id }) => caller.areas.get(id)?.has('administrator') ?? false)
 }
 
 export const ChangedBy = z.object({ id: z.string(), /** Null: it was no person. */ name: z.string().nullable() })
@@ -106,6 +111,25 @@ export const peopleRoutes = [
       const [page, more] = [found.slice(0, query.limit), found.length > query.limit]
       const people = page.map((person) => ({ ...person, roles: person.roles.map(({ givenBy, givenByName, ...role }) => ({ ...role, givenBy: whoIs(givenBy, givenByName) })) }))
       return { people, more, next: more ? people.at(-1)!.id : null }
+    },
+  }),
+  route({
+    id: 'people.who_else',
+    method: 'GET',
+    path: '/api/v1/areas/:area/who-else',
+    who: { kind: 'any_role', people: true },
+    summary: 'The roles that somebody else than the caller has here. Where a second person has to agree to what the caller asked for, nobody can as long as the role is not among them.',
+    answer: z.object({
+      roles: z.array(z.string()),
+      /** Somebody else is an administrator in every area of this Runtime. Null: the caller is not, and agrees to nothing that holds in all of them. */
+      everywhere: z.boolean().nullable(),
+    }),
+    async handle({ runtime, area, caller }) {
+      const { id } = personOf(caller)
+      return {
+        roles: await runtime.store.inArea(area, (tx) => rolesOfOthers(tx, id), 'people.who_else'),
+        everywhere: administersAll(runtime, caller) ? await runtime.store.asAdministrator((tx) => hasOtherEverywhere(tx, { personId: id, role: 'administrator', areas: runtime.settings.areas.map((one) => one.id) })) : null,
+      }
     },
   }),
   route({
@@ -247,24 +271,69 @@ export const peopleRoutes = [
     method: 'DELETE',
     path: '/api/v1/areas/:area/people/:person',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves.',
+    summary: 'Somebody has left: takes every role in the area away from them, also those of the settings, and signs them out when they have none in another area. Nothing gives them a role here before an administrator gives them one by hand or says that they are here again, also not a group in which they still are. Nobody can say it about themselves.',
     params: z.object({ area: z.string(), person: Id }),
     errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, caller, params }) => {
       const actor = personOf(caller)
-      if (params.person === actor.id) throw new HttpError('conflict', 'You cannot say this about yourself. Ask another administrator of the area.')
+      if (params.person === actor.id) throw new HttpError('conflict', 'You cannot say this about yourself. Ask another administrator of the area.', { reason: 'yourself' })
+      const at = runtime.clock.now()
       await runtime.store.inArea(area, async (tx) => {
         const roles = await takeEveryRole(tx, params.person)
-        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.')
+        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.', { reason: 'last_administrator' })
         if (roles.length === 0) throw new HttpError('not_found', 'This person has no role in the area.')
         for (const role of roles) await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, ...endOf(role), hasLeft: true } })
         // the reports of the use name them no more from this moment on
-        await forgetUsagePerson(tx, params.person, runtime.clock.now())
+        await forgetUsagePerson(tx, params.person, at)
       })
+      await runtime.store.asAdministrator((tx) => endSignInsOfLeaver(tx, params.person, at), 'people.sign_out_leaver')
       await forgetRunsOfLeavers(runtime.store, area)
       // the operators hear now for which agents nobody answers any more
       await runtime.identities.round(area)
+    },
+  }),
+  route({
+    id: 'people.leavers',
+    method: 'GET',
+    path: '/api/v1/areas/:area/people-who-left',
+    who: { kind: 'roles', roles: ['administrator', 'auditor'] },
+    summary: 'Of whom an administrator has said that they have left, the last one first, as long as nobody has given them a role here since or said that they are back.',
+    query: z.object({
+      /** A part of the name or of the address, in any letters. */
+      search: Search.optional(),
+      /** `next` of the page before. */
+      before: z.coerce.number().int().min(1).optional(),
+      limit: z.coerce.number().int().min(1).max(PAGE).default(50),
+    }),
+    answer: z.object({
+      people: z.array(z.object({
+        id: Id, name: z.string(), email: z.string().nullable(), leftAt: Time, saidBy: ChangedBy.nullable(),
+        /** When they were here for the last time, if that was later: their account at the sign-in service is still open. */
+        seenSince: Time.nullable(),
+      })),
+      next: z.int().nullable(),
+    }),
+    handle: async ({ runtime, area, query: { search, before, limit } }) => {
+      const found = await runtime.store.inArea(area, (tx) => listLeavers(tx, { ...(search !== undefined && { search }), ...(before !== undefined && { before }), limit: limit + 1 }), 'people.leavers')
+      const { page, last } = pageOf(found, limit)
+      return { people: page.map(({ personId, name, email, leftAt, saidBy, saidByName, seenSince }) => ({ id: personId, name, email, leftAt, saidBy: whoIs(saidBy, saidByName), seenSince })), next: last?.number ?? null }
+    },
+  }),
+  route({
+    id: 'people.is_back',
+    method: 'POST',
+    path: '/api/v1/areas/:area/people/:person/back',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'Somebody who had left is here again, or never left: from their next sign-in on they have the roles that the settings give to their groups and their address. Roles that were given by hand are given anew.',
+    params: z.object({ area: z.string(), person: Id }),
+    answer: null,
+    handle: async ({ runtime, area, caller, params: { person } }) => {
+      const actor = personOf(caller)
+      await runtime.store.inArea(area, async (tx) => {
+        if (!(await holdLeaver(tx, person))) throw new HttpError('not_found', 'Nobody has said of this person that they have left, or they are here again already.')
+        await addAreaEvent(tx, runtime.clock, { type: 'person.back', v: 1, actor, details: { person } })
+      }, 'people.is_back')
     },
   }),
 ]

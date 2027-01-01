@@ -43,13 +43,23 @@ async function exported(orgId: string | null, userId: string): Promise<Record<st
 test('the organisation gets the whole map, and each person what they decided', async () => {
   const files = await exported(m.c.orgA.id, m.owner.userId)
   const rows = (table: string) => files[`tables/${table}.jsonl`]!.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
-  expect(rows('company_maps')).toEqual([{ org_id: m.c.orgA.id, version: 2, version_at: expect.any(String), people_for_final: 2 }])
+  expect(rows('company_maps')).toEqual([{ org_id: m.c.orgA.id, version: 2, version_at: expect.any(String), people_for_final: 2, other_tools: true }])
   expect(rows('company_map_entries').map(({ entry_id, state, title }) => [entry_id, state, title])).toEqual([['customer', 'approved', 'Customers'], ['draft', 'draft', 'Object draft']])
   expect(rows('company_map_texts').map(({ title, from_version, to_version }) => [title, from_version, to_version])).toEqual([['Object customer', 1, 2], ['Customers', 2, null]])
   expect(rows('company_map_versions').map(({ version, made_by }) => [version, made_by])).toEqual([[1, m.admin.userId], [2, m.admin.userId]])
   expect(rows('company_map_decisions').map(({ decision, person_id, note }) => [decision, person_id, note])).toEqual([['write', m.editor.userId, ''], ['approve', m.admin.userId, ''], ['change', m.editor.userId, 'More of them'], ['approve', m.admin.userId, 'Yes'], ['write', m.editor.userId, '']])
   const mine = JSON.parse((await exported(null, m.editor.userId))['company-map-decisions.json']!) as Array<Record<string, unknown>>
   expect(mine.map(({ entry, decision, note }) => [entry, decision, note])).toEqual([['customer', 'write', ''], ['customer', 'change', 'More of them'], ['draft', 'write', '']])
+})
+
+test('a source that is taken away: its entries stay, and only whoever looks after the databases still sees them', async () => {
+  await m.source('Gone')
+  await m.addApproved('object/gone', { source: from('gone', 'customer') })
+  const seen = () => Promise.all([m.editor, m.viewer, m.admin].map(async (who) => (await m.w.call(who, 'GET', m.url('/entries/object/gone'))).status))
+  expect(await seen()).toEqual([200, 200, 200])
+  await m.w.t.admin`delete from data_connections where org_id = ${m.c.orgA.id} and name = 'Gone'`
+  expect(await seen()).toEqual([404, 404, 200])
+  await m.w.t.admin`delete from company_map_entries where org_id = ${m.c.orgA.id} and entry_id = 'gone'`
 })
 
 test('a person who goes is nobody in the history, and what they wrote and approved still counts', async () => {

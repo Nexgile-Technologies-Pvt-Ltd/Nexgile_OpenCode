@@ -3,6 +3,7 @@
  * that it cannot be taken back, so that whoever listens to the page has heard both before a button. A yes can say when it goes out: until then the
  * same place says so, with the ways to stop it and to name another time.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
@@ -15,18 +16,18 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf } from '../own-question.ts'
+import { deedOf } from '../own-title.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
 import { refusedText, roleName, type Approval } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
-import { Undo } from './Reasons.tsx'
+import { Undo } from './Undo.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.done', 'inbox.problem', 'inbox.together')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.done', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'
@@ -107,7 +108,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
 
   /** `isMove`: they have said yes for a later time, and name another one. */
   const yes = (isMove: boolean): void => {
-    const read = readWhen(when, view, Date.now(), times.timeZone)
+    const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
     void tell(

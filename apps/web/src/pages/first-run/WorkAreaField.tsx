@@ -27,7 +27,7 @@ export function WorkAreaField({ value, onChange, disabled = false }: { value: Wo
           return (
             <label
               key={area}
-              className="work-area flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border border-control p-3 transition-colors hover:bg-fill-hover has-[:checked]:border-accent-solid has-[:checked]:bg-accent-tint has-[:checked]:outline has-[:checked]:-outline-offset-2 has-[:checked]:outline-accent-solid has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus"
+              className="work-area flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border border-control p-3 transition-colors hover:bg-fill-hover has-[:checked]:border-accent has-[:checked]:bg-accent-tint has-[:checked]:outline has-[:checked]:-outline-offset-2 has-[:checked]:outline-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus"
             >
               <input type="radio" name={`${id}-area`} value={area} checked={value === area} onChange={() => onChange(area)} className="work-area-radio mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none" />
               <Icon aria-hidden="true" className="work-area-icon hidden shrink-0" size={18} />

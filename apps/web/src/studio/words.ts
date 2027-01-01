@@ -60,7 +60,7 @@ const isSum = (expr: Expr): boolean => expr.kind === 'math' && (expr.op === '+' 
 const isCondition = (expr: Expr): boolean => ['logic', 'not', 'compare'].includes(expr.kind) || (expr.kind === 'call' && ['contains', 'starts_with', 'ends_with', 'is_missing', 'one_of'].includes(expr.name))
 const CALLS: Readonly<Record<string, string>> = {
   contains: 'studio.words.call.contains', starts_with: 'studio.words.call.startsWith', ends_with: 'studio.words.call.endsWith',
-  len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
+  len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', minutes_between: 'studio.words.call.minutesBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
 }
 
 /** Functions that make a list. In another call their words stand in brackets: the first 2 of (…) is not (the first 2 of …) in order. */

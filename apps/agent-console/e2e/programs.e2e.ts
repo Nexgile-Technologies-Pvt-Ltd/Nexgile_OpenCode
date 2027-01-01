@@ -259,7 +259,7 @@ test('while answers take long each page says that it loads, after an error it ca
   const address = `${host('slow')}/hook`
   const { id } = await bench.tell('hook', { area: 'beacon', address: `https://${address}` })
   await bench.tell('hookCalls', { area: 'beacon', webhook: id })
-  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\//, { times: 1 }] as const
+  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\//, { times: 1 }] as const
   for (const [rest, shows] of [['', row(page, address)], [`/${id}`, page.getByRole('heading', { level: 1, name: address })], ['/calls', row(page, address).first()]] as const) {
     await page.route(asked, async (route) => {
       await new Promise((done) => setTimeout(done, 1500))
@@ -311,7 +311,7 @@ for (const { locale, colorScheme } of [{ locale: 'en-GB', colorScheme: 'dark' },
     })
   })
 
-test('a hundred addresses and a thousand calls: each page is there in less than a second, and one of them is found', async ({ page, context, bench }) => {
+test('a hundred addresses and a thousand calls: each page is there in less than a second, and one of them is found', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { lantern: ['administrator'] })
   const ids: string[] = []
   for (let n = 0; n < 100; n++) ids.push((await bench.tell('hook', { area: 'lantern', address: `https://p${n}.acme.test/hook`, events: n === 42 ? ['run.waits'] : ['run.failed'] })).id)

@@ -38,14 +38,20 @@ export default function EntryMore({ entry, calls, hrefOf }: EntryMoreProps) {
   if (now === null) return <LoadingStatus>{t('companyMap.loading')}</LoadingStatus>
   // the page of the entry may still be read, and says what went wrong when it is not
   if (now === 'failed') return <div className="flex flex-col gap-2 text-label-sm" data-entry-more="failed"><p className="text-secondary">{t('companyMap.graph.beside.notRead')}</p>{hrefOf && <WholeEntry entry={entry} mayDecide={false} hrefOf={hrefOf} />}</div>
-  const { content, kind } = now
+  return <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-entry-more={key}><WhatItSays entry={now} calls={calls} />{hrefOf && <WholeEntry entry={entry} mayDecide={now.may.approve} hrefOf={hrefOf} />}</div>
+}
+
+/** What it means, in the words of whoever wrote it and in those of its formula. `isShort`: for somebody who decides about many. The sentence says what the formula does, which stands on the page of the entry. */
+export function WhatItSays({ entry, calls, isShort = false }: { entry: CompanyMapEntry; calls: Pick<CompanyMapCalls, 'get'>; isShort?: boolean }) {
+  const { content, kind } = entry
   const [description, formula] = [textOf(content.description), textOf(content.formula) ?? (kind === 'example' ? textOf(content.query) : null)]
+  const asWritten = formula !== null && <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-2.5 py-2 font-mono text-caption whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
+  const isSaid = isShort && kind === 'number'
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-label-sm [&_[data-entry-plain]]:text-label-sm" data-entry-more={key}>
+    <div className="flex min-w-0 flex-col gap-2 text-label-sm empty:hidden [&_[data-entry-plain]]:text-label-sm">
       {description !== null && <p dir="auto" className="whitespace-pre-line wrap-anywhere" data-entry-description="">{written(description)}</p>}
-      <PlainWords entry={now} calls={calls} />
-      {formula !== null && <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-2.5 py-2 font-mono text-caption whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>}
-      {hrefOf && <WholeEntry entry={entry} mayDecide={now.may.approve} hrefOf={hrefOf} />}
+      {!(kind === 'word' && description !== null && content.stands_for === undefined) && <PlainWords entry={entry} calls={calls} isShort={isShort} otherwise={isSaid && asWritten} />}
+      {!isSaid && asWritten}
     </div>
   )
 }

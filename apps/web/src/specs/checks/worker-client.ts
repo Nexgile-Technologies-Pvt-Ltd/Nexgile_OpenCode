@@ -15,7 +15,7 @@ export const CHECKS_RESTART_EVERY_MS = 60_000
 export interface ChecksRequest {
   id: number
   files: SpecCheckFile[]
-  options: Omit<SpecChecksOptions, 'secrets'>
+  options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>
   /** Development and test builds: make the run throw (AC15). */
   fault?: 'throw'
 }
@@ -56,7 +56,7 @@ export interface ChecksClientOptions {
 
 interface Ask {
   files: SpecCheckFile[]
-  options: Omit<SpecChecksOptions, 'secrets'>
+  options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>
   resolve: (result: SpecChecksResult | null) => void
   reject: (error: Error) => void
 }
@@ -68,7 +68,7 @@ export function browserChecksWorker(): ChecksWorkerLike | null {
 }
 
 export interface ChecksClient {
-  run(files: SpecCheckFile[], options?: Omit<SpecChecksOptions, 'secrets'>): Promise<SpecChecksResult | null>
+  run(files: SpecCheckFile[], options?: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>): Promise<SpecChecksResult | null>
   /** Retry: a new worker, now. */
   restart(): void
   readonly broken: ChecksFailureReason | null

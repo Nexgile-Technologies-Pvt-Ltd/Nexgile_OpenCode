@@ -3,18 +3,20 @@
  * for a service over HTTP, the one for an agent of another platform (`../../other-agents`) and the one for a database (`../../databases`) work with it.
  * What nobody has saved yet stays while the person looks at another page, except a secret.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer, CallInput } from '../../api/client.ts'
 import { useTyped } from '../../connections/typed.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { SHARED_CHOICE, SHARED_SECRET } from '../../secrets/shared.ts'
+import { Refused } from '../../settings/pages/Refused.tsx'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Proposal, Setting } from '../../settings/words.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button, type Look } from '../../ui/Button.tsx'
-import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
@@ -22,6 +24,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { endOfDay, momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isOtherClient, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
 import { type FormWords, labelIn, NO_WORDS, OF_SERVICE, type Words } from '../words.ts'
 import { type FieldsProps, WHOLE_ROW } from './Fields.tsx'
@@ -185,7 +188,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     const problems = new Map<string, ReactNode>()
     for (const [at, problem] of problemsOf(form, draft)) problems.set(at, problemWords(t, problem))
     if (asksSecret && chosen === null) for (const part of parts) if (part.isRequired && (given[part.name] ?? '').trim() === '') problems.set(`secret.${part.name}`, t('connect.problem.missing'))
-    if (hasSecret && endsOn !== '' && (endOfDay(endsOn, timeZone) ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
+    if (hasSecret && endsOn !== '' && (endOfDay(endsOn, timeZone) ?? 0) <= serverNow()) problems.set('endsAt', t('connect.problem.isOver'))
     return problems
   }
   const isReady = (): boolean => {
@@ -215,10 +218,13 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     <Notice title={t('connect.behind', { who: visible(setting.change.by.name ?? setting.change.by.id), at: momentIn(language, Date.parse(setting.change.at), held?.timeZone) })}>
       <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(setting.change.reason) })}</p>
       <p>{t('connect.behind.next')}</p>
+      <AreaClock timeZone={held?.timeZone} of="here" />
     </Notice>
   )
   const done = useRef<Saved | null>(null)
   const sent = useRef<number | null>(null)
+  /** Behind the dialog nobody reads that somebody was faster: then the Runtime refuses, the dialog says it, and the next press saves over it. */
+  const saw = useSaw(number)
   const own = Object.fromEntries(parts.map((part) => [part.name, given[part.name] ?? '']).filter(([, value]) => value!.trim() !== '')) as Record<string, string>
   const toSave = { settings: now, secret: hasSecret ? own : null, ...(chosen !== null && { named: { '': chosen } }), test: draft.test, replaces: number }
   const toTry: ToTry = { ...toSave, name }
@@ -226,14 +232,14 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const endsAt = end === null ? null : new Date(end).toISOString()
   const send = async (reason: string): Promise<void> => {
     done.current = null
-    sent.current = number
+    sent.current = saw.saw
     const params = { area: area.id, connection: name }
     try {
       if (isOnlySecret) {
-        const oldUntil = goesOnFor > 0 ? new Date(Date.now() + goesOnFor * 86_400_000).toISOString() : null
+        const oldUntil = goesOnFor > 0 ? new Date(serverNow() + goesOnFor * 86_400_000).toISOString() : null
         await client('connections.put_secret', { params, body: { parts: own, ...(knowsTimes && { endsAt, oldUntil }) } })
         done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
-      } else done.current = await save(params, { ...toSave, ...(knowsTimes && hasSecret && { secretEndsAt: endsAt }), reason })
+      } else done.current = await saw.send((replaces) => save(params, { ...toSave, replaces, ...(knowsTimes && hasSecret && { secretEndsAt: endsAt }), reason }))
     } catch (error) {
       if (error instanceof Error && 'fields' in error) sayAt(error as NonNullable<Failure['error']>)
       throw error
@@ -386,7 +392,10 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
             confirm={t(isOnlySecret ? 'connect.secret.save.now' : 'connect.save.now')}
             reasonLabel={isOnlySecret ? null : t('changes.reason')}
             mayOpen={isReady}
-            onOpen={() => (done.current = null)}
+            onOpen={() => {
+              saw.open()
+              done.current = null
+            }}
             send={send}
             failed={(failure) => (
               <div className="space-y-3">
@@ -403,6 +412,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
               undo()
               onSaved(name, answer)
             }}
+            stays={held !== null}
             goesAway={held !== null || asks !== undefined}
           >
             <ul className="list-disc space-y-1 ps-5 text-label">
@@ -436,7 +446,7 @@ export function WhyNot({ form, words: ofForm, way, failure: { error, isHeard }, 
   const { t } = useTexts()
   if (error === null) return <Notice kind="bad">{t(isOnlySecret && isHeard ? 'connect.secret.unsure' : isHeard ? 'shell.notDone' : 'changes.unsure')}</Notice>
   const words = REASONS[(error.reason ?? '') as keyof typeof REASONS]
-  if (!words && error.fields.length === 0) return <ErrorWords error={error} />
+  if (!words && error.fields.length === 0) return <Refused failure={{ error, isHeard }} />
   return (
     <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
       {error.fields.length > 0 && (

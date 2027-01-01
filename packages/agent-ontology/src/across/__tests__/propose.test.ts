@@ -114,6 +114,19 @@ describe('things in several sources', () => {
     expect(pairsIn(own)).toEqual(['CRM.accounts = HELP.customers'])
   })
 
+  test('a table of its own with the same name does not keep the numbers of another system, when nothing inside leads to it', async () => {
+    const numbers = Array.from({ length: 500 }, (_, at) => 40_000 + at * 3)
+    const erpOrders = memorySource('ERP', [table('orders', numbers.map((number) => ({ order_no: String(number).padStart(10, '0'), total: String(number % 97) })))])
+    const calls = table('calls', Array.from({ length: 300 }, (_, at) => ({ id: `T${at}`, order_ref: `#${numbers[(at * 7) % 500]}` })))
+    const own = table('orders', Array.from({ length: 200 }, (_, at) => ({ id: `W-${at}`, wish: `wish ${at}` })))
+    const linksWith = async (links?: Source['links']) => (await propose([erpOrders, { ...memorySource('CRM', [calls, own]), ...(links && { links }) }])).links.map(({ from, to }) => [from.table.name, from.columns, to.source, to.table.name])
+    // nobody looked inside the CRM: its column may lead to its own table
+    expect(await linksWith()).toEqual([])
+    expect(await linksWith([])).toEqual([['calls', ['order_ref'], 'ERP', 'orders']])
+    const [from, to] = [{ schema: calls.table.schema, name: 'calls', columns: ['order_ref'] }, { schema: own.table.schema, name: 'orders', columns: ['id'] }]
+    expect(await linksWith([{ from, to, many: 'from', how: 'match', reason: 'same' }])).toEqual([])
+  })
+
   test('each link to a thing goes by the one rule of its key, also where another one would be shorter', async () => {
     const parcels = table('parcels', crm.slice(0, 400).map(({ number }, at) => ({ parcel_no: `P${7_000 + at}`, customer_no: `C-${String(number).padStart(6, '0')}` })))
     const [orders, asked] = [Array.from({ length: 500 }, (_, at) => 40_000 + at * 3), (every: number) => Array.from({ length: 300 }, (_, at) => 40_000 + ((at * every) % 500) * 3)]

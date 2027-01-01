@@ -5,21 +5,21 @@
  * `ChatFake` is what a chat program is for a test: what people do there, and what they see. The tests of `chat-program-suite.ts` need nothing else, so the
  * same ones run with the made-up program here and with each real one.
  */
-import { ChannelProblem, type ChannelEvent, type RawEvent } from '@nexgile/agent-runtime/chat'
+import { ChannelProblem, type ChannelEvent, type Fetch, type RawEvent } from '@nexgile/agent-runtime/chat'
 import { MadeUpChannel } from '@nexgile/agent-runtime/chat/testing'
 import type { FlagKey, PreparedChatProgram } from '@nexgile/platform-client'
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import { registerCoworkChatJobs, chatEnvOf } from '../../src/cowork/chat/jobs.ts'
 import type { ChatEnv } from '../../src/cowork/chat/env.ts'
 import type { ChatProgramKind } from '../../src/cowork/chat/kinds.ts'
-import { CHECK_JOB, HEAR_JOB, LIVES_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
+import { CHECK_JOB, DATA_JOB, HEAR_JOB, LIVES_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
 import { linkAccount, seeAccount } from '../../src/cowork/chat/store.ts'
 import { chatThreadListener } from '../../src/cowork/chat/threads.ts'
 import { registerCoworkThreadJobs } from '../../src/cowork/threads/dispatcher.ts'
 import { chatFetch } from '../../src/cowork/chat/network.ts'
 import { onThreadChange, STOP_JOB, WORK_JOB } from '../../src/cowork/threads/service.ts'
 import { changeFlag } from '../../src/flags/store.ts'
-import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
+import { JobRegistry, type JobContext, RetryJobAt } from '../../src/jobs/registry.ts'
 import { createJobQueue } from '@nexgile/db'
 import { threadsWorld, type RunnerThread, type ThreadSays, type ThreadsWorld } from './threads-world.ts'
 import type { Answer, Person } from './two-orgs.ts'
@@ -82,7 +82,10 @@ export interface ChatFake {
   leadsTo?(post: (raw: RawEvent) => Promise<{ status: number; body: string }>): void
   /** Somebody of the company, and a channel, where the chat program gives them their numbers. */
   person?(name: string): Promise<Account>
-  room?(name: string, isClosed: boolean): Promise<Room>
+  /** `people`: who is in it, where the chat program would put everybody into a new one. */
+  room?(name: string, isClosed: boolean, people?: readonly Account[]): Promise<Room>
+  /** A channel that another company may read too. */
+  shared?(name: string, people: readonly Account[]): Promise<Room>
   thread(room: Room, name: string): Spot
   own(account: Account): Spot
   /** Each gives what the chat program sends for it. */
@@ -96,7 +99,7 @@ export interface ChatFake {
   /** Another program writes into a channel. */
   program?(name: string, room: Room, said: { text?: string; attachments?: unknown[]; key?: string }): Sends
   /** Somebody comes into a channel, or leaves it: nobody tells the bot. */
-  moves?(who: Account, room: Room, isIn: boolean): Promise<void>
+  moves?(who: Account, room: Room, isIn: boolean, stranger?: ChannelEvent['stranger']): Promise<void>
   /** Somebody types the command of the bot, in a channel or where they write to it alone. The made-up Teams has none. */
   types?(by: Account, room: Room | null, text: string): Promise<Sent>
   /** A closed channel is open to everybody from now on, or closed again; without it the chat program has no such thing. Nobody tells the bot. */
@@ -132,6 +135,16 @@ const plainText = (markdown: string): string => markdown.replace(/^```[^\n]*$\n?
 class MadeUpRooms extends MadeUpChannel {
   readonly history: Array<{ event: ChannelEvent; at: number }> = []
   readonly inRooms = new Map<string, Room>()
+  /** Who is in which channel, by its number. */
+  readonly members = new Map<string, Map<string, { id: string; stranger?: ChannelEvent['stranger'] }>>()
+  membersOf(room: string) {
+    if (!this.members.has(room)) this.members.set(room, new Map())
+    return this.members.get(room)!
+  }
+  peopleIn(room: string, most: number) {
+    const people = [...this.membersOf(room).values()]
+    return Promise.resolve(this.inRooms.has(room) ? { people, isMore: people.length > most } : null)
+  }
   async before(place: string, key: string) {
     const at = this.history.findIndex(({ event }) => event.key === key)
     return this.history.slice(0, Math.max(0, at)).filter(({ event }) => event.place.id === place).map(({ event, at: when }) => ({ by: event.person!.name, at: new Date(when).toISOString(), text: event.text, key: event.key }))
@@ -194,7 +207,12 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
         language: 'en' as const,
       }
       if (!channel.history.some(({ event: one }) => one.key === key)) channel.history.push({ event, at: (when ?? new Date(now())).getTime() })
+      if (at.room && !channel.membersOf(at.room.id).has(by.id)) channel.membersOf(at.room.id).set(by.id, { id: by.id, ...(stranger && { stranger }) })
       return raw(event)
+    },
+    async moves({ id }, room, isIn, stranger) {
+      if (isIn) channel.membersOf(room.id).set(id, { id, ...(stranger && { stranger }) })
+      else channel.membersOf(room.id).delete(id)
     },
     press(by, at, shown, label, fields) {
       const button = shown.buttons.find((one) => one.label === label)
@@ -248,7 +266,7 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   hear(sent: Sends): Promise<void>
   /** Fills in the form as an administrator, and goes through the page of the chat program where it has one. */
   connect(o?: { programId?: string; fields?: Record<string, string>; who?: Person }): Promise<Answer>
-  newRoom(name: string, isClosed: boolean): Promise<Room>
+  newRoom(name: string, isClosed: boolean, people?: readonly Account[]): Promise<Room>
   /** Runs the jobs until nothing is due within `forMs`. `workers`: so many at the same time, each with a memory of its own. */
   settle(forMs?: number, o?: { workers?: number }): Promise<void>
   /** Time goes by, and what is due happens. */
@@ -269,8 +287,15 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   close(): Promise<void>
 }
 
-const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, LIVES_JOB, WORK_JOB, STOP_JOB]
+const OURS = [HEAR_JOB, SEND_JOB, DATA_JOB, CHECK_JOB, LIVES_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
+
+/** The platform's own way out (`safeFetch`), as with the real programs. Only its last step leads somewhere else: what would go to them over HTTPS ends at the made-up ones on this machine. */
+function wayOut(at: string): Fetch {
+  const there = 'https://chats.test'
+  const out = chatFetch({ resolve: async () => ['93.184.216.34'], fetch: (address, init) => fetch(at + address.slice(there.length), init) })
+  return (address, init) => out(String(address).replace(at, there), init)
+}
 
 /** `on`: another world whose people and clock it shares. */
 export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>, on?: Parameters<typeof threadsWorld>[1]): Promise<ChatWorld<F>> {
@@ -278,9 +303,10 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   const { w, P, A } = T
   const fake = await make(() => w.clock.now)
   const env = chatEnvOf(w.deps)
+  env.sleep = () => Promise.resolve()
   ;(env.kinds as Map<string, ChatProgramKind>).set(fake.kind.kind, fake.kind)
   env.runnerCalls = T.runner.deps
-  if (fake.at !== undefined) Object.assign(env.kindDeps, { at: fake.at, fetch: chatFetch(undefined, fake.at) })
+  if (fake.at !== undefined) Object.assign(env.kindDeps, { at: fake.at, fetch: wayOut(fake.at) })
   const flag: ChatWorld['flag'] = async (key, on) => {
     await changeFlag(w.t.db, key, () => ({ enabled: on, ...(on ? { allowOrgs: [A, T.c.orgB.id] } : {}) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DOR-4 test' })
     // the first may be a reading that began before the change: whoever asks meanwhile is given that one
@@ -342,14 +368,18 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   })
   async function run(job: Job, registry: JobRegistry): Promise<void> {
     const ctx: JobContext = {
-      jobId: job.id, kind: job.kind, orgId: job.org_id, attempt: job.attempts + 1, maxAttempts: 25, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now),
+      jobId: job.id, kind: job.kind, orgId: job.org_id, attempt: job.attempts + 1, maxAttempts: (job.kind === DATA_JOB && registry.get(job.kind)!.maxAttempts) || 25, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now),
     }
     try {
       await registry.get(job.kind)!.handler(job.payload, ctx)
       await w.t.admin`update jobs set status = 'done', attempts = attempts + 1 where id = ${job.id}`
     } catch (error) {
       errors.push(`${job.kind}: ${error instanceof Error ? `${error.message} ${(error.stack ?? '').split('\n').slice(1, 5).join(' ')}` : String(error)}`)
-      await w.t.admin`update jobs set status = 'queued', attempts = attempts + 1, run_at = ${new Date(w.clock.now + 1_000)} where id = ${job.id}`
+      // an answer has only so many tries, unless it waits for its turn
+      const again = job.kind === DATA_JOB && error instanceof RetryJobAt ? error : null
+      const isOver = job.kind === DATA_JOB && job.attempts + 1 >= ctx.maxAttempts && !again?.isNotCounted
+      await w.t.admin`
+        update jobs set status = ${isOver ? 'dead' : 'queued'}, attempts = attempts + ${again?.isNotCounted ? 0 : 1}, run_at = ${again?.retryAt ?? new Date(w.clock.now + 1_000)} where id = ${job.id}`
     }
   }
 
@@ -358,7 +388,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
     T, fake, env, programId, approvals, answersApproval, errors, flag, api,
     who: { owner: await somebody('Olivia O.'), admin: await somebody('Adam A.'), dana: await somebody('Dana D.'), ravi: await somebody('Ravi R.'), viewer: await somebody('Victor V.'), mia: await somebody('Mia M.') },
     post, connect,
-    newRoom: async (name, isClosed) => (fake.room ? fake.room(name, isClosed) : { id: `C-${name}`, name, ...(isClosed ? { isClosed } : {}) }),
+    newRoom: async (name, isClosed, people) => (fake.room ? fake.room(name, isClosed, people) : { id: `C-${name}`, name, ...(isClosed ? { isClosed } : {}) }),
     async hear(sent) {
       const { status, body } = await post(sent)
       if (status !== 200) throw new Error(`the event was answered ${status} ${body}`)

@@ -33,7 +33,8 @@ export function VersionList({ list: { versions, next }, open, hrefOf, isMore, mo
               >
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-label font-semibold">
                   <span className="tabular-nums">{versionName(t, one.version)}</span>
-                  {one.isNow && <span className={`${CHIP} bg-success-tint text-success`} data-is-now="">{t('companyMap.versions.now')}</span>}
+                  {one.waits && <span className={`${CHIP} bg-info-tint text-info`} data-waits="">{t('companyMap.versions.waits')}</span>}
+                  {one.counts && <span className={`${CHIP} bg-success-tint text-success`} data-is-now="">{t('companyMap.versions.now')}</span>}
                 </span>
                 <span dir="auto" className="line-clamp-3 min-w-0 text-label wrap-anywhere">{versionSays(t, one)}</span>
                 <span className="min-w-0 text-label-sm text-secondary wrap-anywhere">{one.version.number === null ? madeBy(t, one) : t('companyMap.versions.by', { name: madeBy(t, one), time: formatDateTime(one.version.at) })}</span>

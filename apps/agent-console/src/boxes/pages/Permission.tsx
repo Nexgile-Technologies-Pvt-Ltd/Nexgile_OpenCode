@@ -16,7 +16,7 @@ export function Permission({ area, box, known, timeZone }: { area: AreaOfMe; box
     <section aria-labelledby="box-may" className="min-w-0 rounded-lg border bg-paper p-4">
       <div className="flex min-w-0 items-start gap-3">
         <span aria-hidden className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 ${isOn ? 'justify-end border-transparent bg-accent-solid' : 'border-subtle bg-fill-selected'}`}>
-          <span className={`size-3.5 rounded-full ${isOn ? 'bg-on-accent' : 'bg-secondary'}`} />
+          <span className={`size-3.5 rounded-full ${isOn ? 'bg-on-accent' : 'bg-[color:var(--border-control)]'}`} />
         </span>
         <div className="min-w-0">
           <h2 id="box-may" className="font-semibold">

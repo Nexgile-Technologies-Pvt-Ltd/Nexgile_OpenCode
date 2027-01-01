@@ -194,7 +194,7 @@ export interface PackedChat {
   folder: string
   messages: number
   lastMessageId: string | null
-  files: Array<{ path: string; entry: string; /** Words that may name paths. */ isText?: true }>
+  files: Array<{ path: string; entry: string; /** Words that may name paths. */ isText?: true; /** A card of an answer about data, or a question that one is made of, and the app there wrote it itself. */ isOwnAnswer?: true }>
   /** Files of the chat that stayed, because they hold a key. */
   left: string[]
   /** `chat/engine` is there: what the agent's engine wrote down. */

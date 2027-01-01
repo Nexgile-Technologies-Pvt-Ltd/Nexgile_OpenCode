@@ -68,6 +68,7 @@ export const rowProblemWords = (object: BusinessObject, problem: MadeUpProblem):
 function said({ id, title, fields }: BusinessObject, at: string[], problem: MadeUpProblem): { path: (string | number)[]; message: string; fix: string } {
   const path = [...at, problem.row]
   switch (problem.why) {
+    case 'no_row': return { path, message: 'This is no row: a row is a group of fields, each with its value.', fix: `Write the fields of "${id}" ${HERE}, such as "{ ${Object.keys(fields)[0]}: … }", or take the row out.` }
     case 'no_field':
       return Object.hasOwn(fields, problem.field)
         ? { path: [...path, problem.field], message: `The field "${problem.field}" of "${title}" is a list or an object, and nobody can ask about it.`, fix: `Take it out ${HERE}.` }

@@ -2,7 +2,7 @@
  * The form of an object (CMP-4): somebody chooses a table of a source, and its key, its columns and what the database says about them stand in the
  * form, to be corrected. What was written before stays, also when another table is chosen.
  */
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { ObjectOfTable } from '@nexgile/agent-ontology/from-table'
 import { Notice } from '../../pages/page-parts'
@@ -122,6 +122,12 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
     onChange(next)
   })
   const key = known?.key
+  // a form that begins with a table, and has nothing of it yet, reads it by itself
+  const begun = tableIn(textOf(content.table))
+  const isToRead = onSource !== null && calls !== null && key !== undefined && begun !== null && look === null && Object.keys(fields).length === 0
+  const begin = useRef(() => {})
+  begin.current = () => { if (begun) choose(begun) }
+  useEffect(() => { if (isToRead) begin.current() }, [isToRead])
   const find = useCallback((words: string, signal: AbortSignal) => (calls && key !== undefined ? calls.tables(key, words, signal) : Promise.resolve([])), [calls, key])
 
   const place = textOf(content.table)
@@ -192,12 +198,12 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
               <button type="button" disabled={disabled} onClick={() => onChange({ ...withClock(asked(content, source), browserTimeZone()) })} className={TEXT_BUTTON} data-let-ask="">{t('companyMap.write.object.letAsk')}</button>
             </Notice>
           ) : !saysRoles && (
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2" data-write="questions">
               <WordsField name="questions-also" label={t('studio.form.label.questions_also')} hint={t('companyMap.write.object.alsoHint')} value={itemsOf(questions.also)} disabled={disabled} onChange={(words) => onChange({ ...content, questions: withField(questions, 'also', words.length > 0 ? words : undefined) })} />
               {(hasTimes(content) || clock !== '') && (
                 <Labelled label={t('studio.map.drafts.standing.clock')} hint={t('companyMap.write.object.clockHint')}>
                   {(ids) => (
-                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="">
+                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="" data-field="questions.time_zone">
                       <option value="">{t('studio.map.questions.form.choose')}</option>
                       {timeZones(clock || 'UTC').map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
                     </select>

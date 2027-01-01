@@ -272,14 +272,3 @@ export async function listAskers(tx: AreaTx, since: Date): Promise<Array<{ addre
     group by t.address, t.access_key, k.name order by max(t.begun_at) desc`)
 }
 
-/** What a caller named their messages and contexts can be about a person, so it goes with the data of the case. */
-export async function forgetAskedTasks(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  const gone = await sql<{ conversationId: string | null }>`
-    delete from a2a_tasks where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) returning conversation_id as "conversationId"`
-  const talks = [...new Set(gone.flatMap(({ conversationId }) => conversationId ?? []))]
-  // a conversation goes on without its oldest messages
-  if (talks.length > 0) await sql`
-    delete from a2a_contexts c where c.area_id = ${tx.area} and c.conversation_id = any(array(select jsonb_array_elements_text(${JSON.stringify(talks)}::text::jsonb)))
-      and not exists (select 1 from a2a_tasks t where t.area_id = c.area_id and t.conversation_id = c.conversation_id)`
-}

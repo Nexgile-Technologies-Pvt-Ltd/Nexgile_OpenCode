@@ -21,6 +21,7 @@ import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { failOpenOrders, tellRuntime } from '../runtimes/orders.ts'
 import { giveCode } from '../runtimes/service.ts'
+import { holdWorkOf } from '../runtimes/store.ts'
 import { askMachine, type Calls, sendToMachine } from './call.ts'
 import { type KeyEnv, newTrialKeys, openKeys, sealKeys } from './keys.ts'
 import { type HostedMachine, type HostedMachines, problemOfPlace } from './machines.ts'
@@ -306,8 +307,10 @@ class Work {
     if ((await this.removeMachines(trial)) > 0) await machines.removeSpace(trial.id)
     await this.inOrg('ended', async (tx) => {
       const now = this.now()
+      // the trial first, and then its Runtime, its passes and its calls
+      const held = await setMachineGone(tx, this.me, trial, now)
       if (trial.runtimeId) await dropRuntime(tx, trial.runtimeId, now)
-      const ended = await setEnded(tx, this.me, await setMachineGone(tx, this.me, trial, now), { ...trial.proof, keys: at(), connection: at() }, now)
+      const ended = await setEnded(tx, this.me, held, { ...trial.proof, keys: at(), connection: at() }, now)
       await this.env.audit.record({ orgId: this.orgId, actor: TRIAL_ACTOR, action: 'studio.trial.ended', target: { type: 'studio_trial', id: trial.id }, outcome: 'success', details: { why: ended.endedWhy!, deleted: Object.keys(ended.proof!).length } }, tx)
     })
     this.env.logger.info('A trial ended, and nothing of it is left', { event: 'studio_trial_ended', trial_id: trial.id, org_id: this.orgId, reason: trial.endedWhy })
@@ -326,6 +329,7 @@ class Work {
 
 /** Its Runtime is none of the organisation any more: whoever waits for something in it hears so. */
 export async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void> {
+  await holdWorkOf(tx, id)
   await failOpenOrders(tx, id, 'key_taken_back', at)
   await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`
   await tx.named('studio.trials.drop_runtime')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`

@@ -38,6 +38,10 @@ export function parseMoment(text: string): bigint | null {
   return BigInt(seconds) * 1_000_000_000n + BigInt((match[5] ?? '').padEnd(9, '0'))
 }
 
+const MINUTE = 60_000_000_000n
+/** The minute in which a moment lies, counted from 1970. Rounded down before it too. */
+export const minuteOf = (moment: bigint): bigint => (moment - (((moment % MINUTE) + MINUTE) % MINUTE)) / MINUTE
+
 const formats = new Map<string, Intl.DateTimeFormat>()
 
 /** The day it is at this moment in this place. Null when the zone is not known here, and outside the years 1 to 9999. */

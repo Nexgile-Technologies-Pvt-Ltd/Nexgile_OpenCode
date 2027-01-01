@@ -64,4 +64,25 @@ describe.skipIf(fixture.isMissing)('the heading of a page', () => {
     })
     expect(has).toEqual(['first, on its way: nothing', 'first: opened', 'again, on its way: nothing', 'again: opened', 'who types meanwhile: field', 'came with the page: button'])
   }, 60_000)
+
+  test('whoever wrote in a page and goes on leaves the caret there; a new address keeps it for who is typing, and another query for everybody', async () => {
+    const has: string[] = []
+    await fixture.open(async (page) => {
+      const caret = () => page.evaluate(() => document.getSelection()!.anchorNode?.parentElement?.id ?? 'nowhere')
+      const go = (path: string) => page.evaluate((to) => (window as unknown as { go(to: string): void }).go(to), path)
+      await page.locator('#document').click()
+      await go('/one')
+      has.push(`typing: ${await caret()}`)
+      await page.locator('#button').focus()
+      await go('/one?view=list')
+      has.push(`another query: ${await caret()}`)
+      await go('/two')
+      has.push(`another page: ${await caret()}`)
+      await page.locator('#document').click()
+      await page.locator('#button').focus()
+      await page.goBack()
+      has.push(`back: ${await caret()}`)
+    })
+    expect(has).toEqual(['typing: document', 'another query: document', 'another page: nowhere', 'back: nowhere'])
+  }, 60_000)
 })

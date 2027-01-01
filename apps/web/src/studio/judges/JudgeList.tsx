@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { StudioJudgeInfo, StudioJudgeProposal, StudioProjectJudge } from '@nexgile/platform-client'
 import { groupOf, isReadyCheck, JUDGE_GROUPS, looksAt, READY, type JudgeGroup } from '@nexgile/agent-spec/judges'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -67,13 +67,11 @@ interface Line {
   toggle: { name: string; isOn: boolean } | null
 }
 
-const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
 export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch, hasPrograms }: JudgeListProps) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useFindInAddress('find')
-  const wanted = useDeferredValue(plain(search.trim()))
+  const wanted = useDeferredValue(lookedFor(search.trim()))
   const lines = useMemo((): Line[] => {
     const notesOf = (has: StudioProjectJudge): string[] => [
       ...(has.of && has.of.version < has.of.newest ? [t('studio.judges.has.old', { version: has.of.version, newest: has.of.newest })] : []),
@@ -120,7 +118,7 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
     const words = wanted.split(/\s+/)
     const some = group === 'all' ? lines : lines.filter((one) => one.group === group)
     return wanted === '' ? some : some.filter(({ title, about, looks, key }) => {
-      const text = plain(`${title} ${about} ${looks} ${key}`)
+      const text = lookedFor(`${title} ${about} ${looks} ${key}`)
       return words.every((word) => text.includes(word))
     })
   }, [lines, wanted, group])

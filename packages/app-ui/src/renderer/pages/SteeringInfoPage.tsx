@@ -28,6 +28,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { navigateFromHere, routes } from '@/lib/navigate'
 import { STEERING_INCLUSIONS, useInclusionLabel } from '@/components/app-shell/SteeringListPanel'
 import type { SteeringFile, SteeringInclusion, SteeringScope } from '../../shared/types'
+import { useRoleAllows } from '@/host'
 
 interface SteeringInfoPageProps {
   workspaceId: string
@@ -145,8 +146,11 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
     }
   }
 
+  const mayWrite = useRoleAllows('steering:save')
+  const mayDelete = useRoleAllows('steering:delete')
   // Team steering (managed settings, #79) is set by the organization: read-only here.
-  const readOnly = file?.scope === 'team'
+  const isTeams = file?.scope === 'team'
+  const readOnly = isTeams || !mayWrite
 
   return (
     <Info_Page
@@ -155,7 +159,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
       empty={!file && !loading && !error ? t('steering.notFound') : undefined}
     >
       <Info_Page.Header
-        actions={file && !readOnly ? (
+        actions={file && !isTeams && mayDelete ? (
           <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)} aria-label={t('steering.deleteFile')}>
             <Trash2 className="size-3.5" />
             {t('common.delete')}
@@ -175,7 +179,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
             tagline={file.description ?? inclusionLabel(file.inclusion)}
           />
 
-          {readOnly && (
+          {isTeams && (
             <Info_Alert variant="info" data-testid="steering-team-readonly">
               <Info_Alert.Title>{t('steering.teamReadOnlyTitle')}</Info_Alert.Title>
               <Info_Alert.Description>{t('steering.teamReadOnlyDescription')}</Info_Alert.Description>

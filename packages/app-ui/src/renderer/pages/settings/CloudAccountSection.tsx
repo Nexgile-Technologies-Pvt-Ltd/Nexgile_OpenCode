@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { LocalFoldersCard } from '@/components/local-folders/LocalFoldersCard'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@nexgile/ui'
-import { useHostCapabilities } from '@/host'
+import { peekAppHost, useHostCapabilities } from '@/host'
 import { parseCloudAddress, type CloudAddressProblem } from '@nexgile/shared/cloud/config'
 import type { CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import { SettingsSection, SettingsCard, SettingsCardFooter, SettingsRow, SettingsInput } from '@/components/settings'
@@ -81,6 +81,7 @@ export function CloudAccountSection({ workspaceId }: { workspaceId: string | nul
   const host = useHostCapabilities()
   const available = host.isMethodAvailable('getCloudSpecsStatus')
   const listsCloudWorkspaces = host.isMethodAvailable('listCloudWorkspaces')
+  const CompanyMapRow = peekAppHost()?.companyMap?.SettingsRow
   const [status, setStatus] = useState<CloudSpecsStatus | null>(null)
   const [address, setAddress] = useState('')
   const [touched, setTouched] = useState(false)
@@ -284,6 +285,8 @@ export function CloudAccountSection({ workspaceId }: { workspaceId: string | nul
             {accountSignedIn && listsCloudWorkspaces && status.address && (
               <CloudWorkspacesRow address={status.address} profileKey={status.me?.email ?? ''} />
             )}
+
+            {accountSignedIn && CompanyMapRow && <CompanyMapRow />}
 
             {others.length > 0 && (
               <SettingsRow label={t('settings.account.cloud.otherWorkspaces')}>

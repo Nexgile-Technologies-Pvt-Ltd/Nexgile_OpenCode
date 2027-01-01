@@ -11,6 +11,7 @@ import { STUDIO_ALL_FINDINGS_LIMITS as L, type StudioAgentInPlace, type StudioAg
 import { browserTimeZone, formatDollars, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { apart } from '../../../shell/display'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { holdsWords } from '../../../shell/find-words'
 import { LINK, Problem } from '../../changes/parts'
@@ -121,7 +122,7 @@ function Many({ client, orgId, choices, isCut, limits, onClose, onDone }: Omit<M
   if (set) {
     const nameOf = (left: StudioLooksSet['left'][number]) => {
       const one = choices.find(({ agent, place }) => agent.project.id === left.projectId && agent.agent === left.agent && place.runtime.id === left.runtimeId && place.area === left.area)
-      return one ? `${nameOfAgent(t, one.agent)} · ${written(one.agent.project.title)}` : left.agent
+      return one ? `${apart(nameOfAgent(t, one.agent))} · ${apart(written(one.agent.project.title))}` : left.agent
     }
     const close = () => onDone(saidOfSet(set))
     return (

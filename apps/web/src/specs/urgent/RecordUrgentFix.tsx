@@ -13,7 +13,7 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -116,6 +116,7 @@ export function RecordUrgentFixDialog({ org, project, client, item, onClose }: {
 
   const ready = values.text.trim() !== '' && !list?.blocked
   async function record() {
+    const leadOn = wayFromHere()
     if (submitter.busy || !ready) return
     setBusy(true)
     setProblem(null)
@@ -123,7 +124,7 @@ export function RecordUrgentFixDialog({ org, project, client, item, onClose }: {
     const outcome = await submitter.submit({ text: values.text.trim(), ...(url ? { pullRequestUrl: url } : {}), ...(values.ownerId !== me ? { ownerId: values.ownerId } : {}), ...(item ? { workItemId: item.id } : {}) })
     if (outcome.kind === 'done') {
       onClose()
-      navigateShell(urgentFixPath(org.slug, project.key, outcome.value.id))
+      leadOn(urgentFixPath(org.slug, project.key, outcome.value.id))
     } else if (outcome.kind === 'failed') {
       setProblem(urgentFixProblem(outcome.error))
       setBusy(false)

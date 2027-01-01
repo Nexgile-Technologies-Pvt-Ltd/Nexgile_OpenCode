@@ -67,6 +67,7 @@ const ABOUT_THEMSELVES: Record<string, string> = {
   'me.notificationPreferences.reset': 'the same, back to the usual',
   'oauth.device.open': 'that signing in from a terminal is not turned on for them: said before the code is looked at, so it is the same for every code (CLI-1; the test below)',
   'threads.places': 'that there is no place where they could start a thread (CLI-2; the test below)',
+  'companyMap.places': 'that there is no organisation whose company map they could ask (USE-2; the test below)',
 }
 
 /**
@@ -79,6 +80,10 @@ const LOOKED_AT: Record<string, string> = {
   'chatPrograms.lookAtLink': 'what the link from a chat program is for: asks for org.read like the page of the chat programs and lets no guest in, whatever the link is',
   'chatPrograms.claimLink': 'the same link, taken for an account: the same',
   'specs.cloudRuns.publicPicture': 'public: the first picture of a run in a pull request, for whoever has its address of 32 random bytes; the routes that would tell a guest the address answer them 404',
+  'installation.get': 'what an installation for one organisation lets out: asks for org.installation.manage and lets no guest in (installation.integration.ts)',
+  'installation.switch': 'the same',
+  'installation.look': 'the same',
+  'installation.update': 'the same',
   'specs.feedback.publicForm': 'public: a feedback form for whoever has its link',
   'specs.feedback.publicSubmit': 'public: the same form sent in',
 }
@@ -192,6 +197,11 @@ describe('every route of the API as a guest', () => {
     const [repository] = await w.t.admin<Array<{ full_name: string }>>`select full_name from repositories where org_id = ${ctx.orgA.id} and provider <> 'import' limit 1`
     const { status, body } = await w.call(guest, 'GET', `/api/v1/threads/places?remote=${encodeURIComponent(repository?.full_name ?? 'secret/repository')}`)
     expect([status, body]).toEqual([200, { items: [] }])
+  })
+
+  test('a guest hears of no company map that could be asked', async () => {
+    const { status, body } = await w.call(guest, 'GET', '/api/v1/company-map/places')
+    expect([status, body]).toEqual([200, { as: { kind: 'person', name: expect.any(String) }, onlyNumbers: false, items: [] }])
   })
 
   test('a guest who was given every document of the organisation gets 404 from every other route', async () => {

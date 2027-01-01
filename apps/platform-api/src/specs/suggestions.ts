@@ -933,7 +933,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
-            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' }
+            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' || actor.word !== undefined }
             // nobody could decide on it: what it says to write stands there. With sources it adds these.
             if (input.kind === 'replace' && !sources?.items.length && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
             proposeSuggestion(tr, proposed)
@@ -1530,6 +1530,7 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
   if (env.flagEnabled && !env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })) return []
   const comments = { events: env.events, now: env.now, ...(env.notifier ? { notifier: env.notifier } : {}) }
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, answering)
   for (const r of answering) {
     const documentId = await documentOfThread(tx, r.answersThreadId!)
     if (!documentId) hidden.push(r)
@@ -1543,6 +1544,12 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
     }
   }
   return hidden
+}
+
+/** All comments that these suggestions answer or settle too, held in one order: two people can decide two answers that settle each other's findings. */
+async function holdAnswered(tx: OrgTx, rows: readonly SuggestionRow[]): Promise<void> {
+  const ids = [...new Set(rows.flatMap((r) => (r.answersThreadId ? [r.answersThreadId, ...(r.settlesThreadIds ?? [])] : [])))]
+  if (ids.length > 1) await tx.named('specs.suggestions.hold_answered')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
 }
 
 /** What a finding says that the answer of another one settled. */
@@ -2108,6 +2115,7 @@ async function standOnPassages(tx: OrgTx, passages: readonly CommentPassage[]): 
 /** The comments that these suggestions settled are open again; those that the caller cannot see are answered. */
 async function openAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, rows: readonly SuggestionRow[]): Promise<SuggestionRow[]> {
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, rows)
   for (const r of rows) {
     if (!r.answersThreadId) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)
@@ -2238,6 +2246,7 @@ async function tellWaitsAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionA
   const comments = { events: env.events, now: env.now }
   const isSaid = !env.flagEnabled || env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, rows)
   for (const r of rows) {
     if (!r.answersThreadId || (r.status !== 'accepted' && !(r.status === 'rejected' && isSaid))) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)

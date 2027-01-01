@@ -153,6 +153,9 @@ const bound = (value: number | undefined) => (value === undefined || !Number.isF
 type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle' | 'usual'>> & { shape?: unknown }
 
 const has = (value: Readonly<Record<string, unknown>>, name: string) => value[name] !== undefined && value[name] !== ''
+/** A match finds the partner of each row, so nothing else says it. */
+const BESIDE_NO_MATCH: readonly string[] = [...KEY_RULE_FIELDS, 'join', 'by_field', 'moved_to', 'first_by']
+
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
@@ -194,7 +197,7 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   // a side of a link and a number name an object or a thing
   if ((part === 'links' && path.length === 1 && (path[0] === 'from' || path[0] === 'to')) || (part === 'numbers' && path.length === 0)) return has(value, 'thing') ? ['object'] : has(value, 'object') ? ['thing'] : []
   // only a key of several fields is put together
-  if (part === 'things' && path.length === 2 && path[0] === 'in') return has(value, 'match') ? [...KEY_RULE_FIELDS, 'join', 'by_field'] : [...(Array.isArray(value.key) ? [] : ['join', 'by_field']), ...([...KEY_RULE_FIELDS, 'join', 'by_field'].some((name) => has(value, name)) ? ['match'] : [])]
+  if (part === 'things' && path.length === 2 && path[0] === 'in') return has(value, 'match') ? [...BESIDE_NO_MATCH] : [...(Array.isArray(value.key) ? ['moved_to'] : ['join', 'by_field']), ...(BESIDE_NO_MATCH.some((name) => has(value, name)) ? ['match'] : [])]
   if (value.kind === 'protect') return idleInProtect(value)
   if (value.kind === 'write-file') {
     const step = value as unknown as WriteFileStep

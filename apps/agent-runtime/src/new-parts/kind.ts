@@ -32,6 +32,7 @@ const NEEDS_WORDS: Readonly<Record<NeedNow['kind'], string>> = {
   studio: 'the connection of this Runtime with Studio ("studio" in the settings file)',
   mail: 'a server for emails ("mail" in the settings file)',
   office: 'the service that opens old Office files ("office" in the settings file)',
+  closed_process: 'the closed process that comes with the Runtime',
 }
 const sayNeed = ({ kind, roles, why }: NeedNow): SettingProblem => ({
   path: [],

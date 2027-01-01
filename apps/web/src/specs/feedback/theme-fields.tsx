@@ -33,7 +33,7 @@ import { ListChecks } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { documentsApart } from '../by-name'
 import { CommentMarkdown } from '../comments/markdown'
-import { NotRead, notRead } from '../components/choices'
+import { isNotTheirs, NotRead, notRead } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-choices'
@@ -90,7 +90,12 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       let problem: SpecsProblem | null = null
       // a guest of the project does not see who is in the organisation: the project's own members then
       const known: Parameters<typeof namesToldApart>[0][number][] = []
-      const orgPeople = readOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
+      const orgPeople = readOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), (error: unknown) => {
+        // without them the organisation's Owners and Admins are missing among the choices
+        const why = notRead('people', error)
+        if (!isNotTheirs(why)) problem = why
+        return []
+      })
       let cursor: string | undefined
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {

@@ -133,6 +133,15 @@ jobs:
       - name: Install each one into an empty project and run its first example
         run: bun run libraries:publish --dry-run --from "$RUNNER_TEMP/the files"
 
+      # Only on this branch: how long the Runtime takes to read its files, and its settings
+      - name: How long the Runtime takes
+        if: always()
+        run: |
+          RUN="bun --no-env-file --config=infra/dev/agents-program.toml apps/agent-runtime/src/main.ts"
+          time $RUN version || true
+          time $RUN version || true
+          time timeout 120 $RUN check --settings infra/.data/clients/agents-runtime.yaml || true
+
       # agents:dev holds made-up data only. Why it did not start stands in these files, and nobody can look at the machine afterwards
       - name: Keep the logs of agents:dev when something went wrong
         if: always()

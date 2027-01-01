@@ -196,9 +196,10 @@ function checkSources(known: Known, { id, call, connection }: Read, sources: rea
 export function checkExamples({ pkg }: Known, add: Add): void {
   const examples = Object.values(pkg.examples)
   if (examples.length === 0) return
-  const asked = Object.values(pkg.reads).flatMap(({ call }) => ('question' in call ? [call.question] : []))
   // the state of an entry is no mistake of the package
-  const maps = (asked.length > 0 ? asked : [Object.keys(pkg.objects)]).map((ids): Askable => askableOf(pkg, ids, () => true))
+  const askable = (ids: readonly string[], across?: { things: readonly string[]; connections: readonly string[] }): Askable => askableOf(pkg, ids, () => true, undefined, across)
+  const reads = Object.values(pkg.reads).flatMap((read) => ('question' in read.call ? [askable(read.call.question, read.call.across && { things: read.call.things ?? [], connections: connectionsOfRead(read) })] : []))
+  const maps = reads.length > 0 ? reads : [askable(Object.keys(pkg.objects), { things: Object.keys(pkg.things), connections: [...new Set(Object.values(pkg.objects).flatMap(({ questions }) => (questions ? [questions.connection] : [])))] })]
   const seen = new Map<string, string>()
   for (const { id, question, query } of examples) {
     const file = filePath('examples', id)

@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { leaveLine } from '../modules/runners/line/store.ts'
 import { reviewSubject } from '../modules/runners/line/subjects.ts'
+import { noteChanged } from '../modules/runners/watches.ts'
 import { enqueueApproval } from './approvals/store.ts'
 import type { ReviewEnv } from './env.ts'
 import { enqueueRun, enqueueShow, readReview, type FindingCounts, type ReviewRow } from './store.ts'
@@ -28,6 +29,8 @@ export async function finishReview(env: Pick<ReviewEnv, 'now' | 'audit' | 'logge
   if (end.status === 'canceled') await tx.named('review.not_shown')`delete from pull_request_review_findings where org_id = ${tx.orgId} and review_id = ${id} and written is null and status = 'open'`
   await leaveLine(tx, reviewSubject(id), at)
   await enqueueShow(tx, id, `end:${at.getTime()}`)
+  // LST-6: the thread whose pull request it is reads what was found at once, also where no webhook comes from the host
+  if (end.status === 'completed') await noteChanged(tx, { repositoryId: row.repositoryId, numbers: [row.prNumber], at })
   // PRQ-9: a rule may have waited for it
   await enqueueApproval(tx, row.repositoryId, row.prNumber, env.now())
   // the next one of the organisation that waits for its turn does not have to wait for its next look

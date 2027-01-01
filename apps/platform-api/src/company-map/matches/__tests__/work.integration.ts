@@ -120,7 +120,7 @@ describe('pairs that are kept', () => {
     const done = await lastRun()
     expect(all.length).toBe(done.numbers!.same + done.numbers!.look)
     expect(await keep()).toMatchObject({ numbers: done.numbers, paused: null, before: { from: { rows: 120 }, to: { rows: 130 } } })
-    expect(await forPerson()).toEqual({ pairs: all, at: (await keep())!.matchedAt })
+    expect(await forPerson()).toEqual({ pairs: all.map(({ answer: _answer, later: _later, ...pair }) => pair), at: (await keep())!.matchedAt })
 
     // every value of both lists, and every key of the CRM, looked for in each table of the platform
     const { lists, x } = w
@@ -150,7 +150,7 @@ describe('pairs that are kept', () => {
 
   test('are bound to their match and their row: a piece that somebody copied does not open', async () => {
     await keepIt()
-    const some = [{ left: '1', right: 'a', sure: 0.99, result: 'same' as const, pattern: 7, others: 0 }]
+    const some = [{ left: '1', right: 'a', sure: 0.99, result: 'same' as const, pattern: 7, others: 0, answer: null, later: false }]
     await inOrg((tx) => putPairs(env, tx, ENTRY, some))
     expect(await pairs()).toEqual(some)
     const { admin } = w.x.w.t
@@ -166,7 +166,7 @@ describe('pairs that are kept', () => {
     const { x, support } = w
     const all = async (personId?: string, match = w.match) => {
       await keepIt(personId, match)
-      await inOrg((tx) => putPairs(env, tx, ENTRY, [{ left: '1', right: 'a', sure: 0.99, result: 'same', pattern: 7, others: 0 }]))
+      await inOrg((tx) => putPairs(env, tx, ENTRY, [{ left: '1', right: 'a', sure: 0.99, result: 'same', pattern: 7, others: 0, answer: null, later: false }]))
       await order('person', personId, match)
       expect(await counts()).toEqual({ runs: 1, keeps: 1, pieces: 1 })
     }

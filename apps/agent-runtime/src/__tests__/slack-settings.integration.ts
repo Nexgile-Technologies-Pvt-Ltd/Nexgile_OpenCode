@@ -169,7 +169,7 @@ describe('on the page', () => {
   test('the app file and the way to Slack have the name, the command and the address, and no secret', async () => {
     await save({ ...SLACK, name: 'Finanz-Agenten', command: '/Finanzen', colour: '#123ABC' }, SLACK_SECRETS)
     const response = await fetch(`${program.url}${PAGE}/slack/app-file`, { headers: ada.headers })
-    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/json', 'attachment; filename="slack-app.json"'])
+    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/json', 'attachment; filename="slack-app-finance.json"'])
     const file = await response.json() as Record<string, any>
     const url = 'https://tools.example.com/agents/api/v1/channels/slack/finance'
     expect(file).toMatchObject({ display_information: { name: 'Finanz-Agenten', background_color: '#123abc' }, features: { slash_commands: [{ command: '/finanzen', url }] }, settings: { event_subscriptions: { request_url: url }, socket_mode_enabled: false } })

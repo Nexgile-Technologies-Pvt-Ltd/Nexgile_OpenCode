@@ -1,5 +1,5 @@
 /** The program that reads a file beside the page (FLW-8): the page answers while it does. */
-import { factsFor } from '@nexgile/agent-connectors/catalogue'
+import { factsFor } from '@nexgile/agent-connectors/late'
 import { appsNamed } from '@nexgile/agent-spec/apps'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { cedarFor } from '../code/cedar'

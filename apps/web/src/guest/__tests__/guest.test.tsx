@@ -38,7 +38,7 @@ const detail = (signing: Partial<Signing> | null = {}): GuestDocumentDetail =>
     links: [],
     signing: signing && { phase: 'requirements', state: 'turn', revision: 4, contracts: [], steps: [], waitingFor: [], maySendBack: false, mayWithdraw: false, approvals: [], count: 0, required: 1, blockedBy: { comments: 0, suggestions: 0, openPoints: 0 }, ...signing },
   })
-const panel = (signing: Partial<Signing> | null = {}) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={detail(signing)} onChanged={() => undefined} onReload={() => undefined} />)
+const panel = (signing: Partial<Signing> | null = {}) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={detail(signing)} onChanged={() => undefined} onReload={async () => undefined} />)
 
 describe('addresses', () => {
   test('outside /o/…, and each is a route of the shell', () => {
@@ -98,12 +98,26 @@ describe('GuestOrgsStore', () => {
     const { calls, client: c } = client([[ACME], [ACME, GLOBEX]])
     const store = new GuestOrgsStore(c, session('ann'))
     expect(store.snapshot().status).toBe('unknown')
-    await Promise.all([store.load(), store.load(), store.refresh()])
+    await Promise.all([store.load(), store.load(), store.load()])
     await store.load()
     expect({ calls, items: store.snapshot().items }).toEqual({ calls: ['guest.orgs'], items: [ACME] })
     expect(store.bySlug('globex')).toBeUndefined()
     await store.refresh()
     expect([store.bySlug('globex'), store.byId(ACME.orgId)]).toEqual([GLOBEX, ACME])
+  })
+
+  test('an invitation that was accepted while the list was on its way is in it: the answer from before is not the last one (#2493)', async () => {
+    let answer: (value: { items: GuestOrg[] }) => void = () => {}
+    const { calls, client: c } = client([new Promise(resolve => (answer = resolve)), [ACME, GLOBEX]])
+    const store = new GuestOrgsStore(c, session('ann'))
+    const opened = store.load()
+    const accepted = [store.refresh(), store.refresh()]
+    expect(calls).toHaveLength(1)
+    answer({ items: [ACME] })
+    await opened
+    await Promise.all(accepted)
+    expect(calls).toHaveLength(2)
+    expect(store.bySlug('globex')).toEqual(GLOBEX)
   })
 
   test('a failed read keeps what the tab knew and is tried again by the next one who asks', async () => {
@@ -180,7 +194,7 @@ describe('the approval panel', () => {
   const actions = (html: string) => ['data-guest-approve', 'data-guest-send-back', 'data-guest-withdraw'].filter(name => html.includes(`${name}=`))
 
   test('nothing for a document that has no approval of theirs; an Approver whom nobody asks about a phase is told so', () => {
-    const shown = (extra: Partial<GuestDocument>) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={{ ...detail(null), ...extra }} onChanged={() => undefined} onReload={() => undefined} />)
+    const shown = (extra: Partial<GuestDocument>) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={{ ...detail(null), ...extra }} onChanged={() => undefined} onReload={async () => undefined} />)
     expect([shown({ role: 'commenter' }), shown({ role: 'viewer' }), shown({ kind: 'steering' })]).toEqual(['', '', ''])
     expect(textOf(panel(null))).toContain(en('web.guest.signing.notAsked'))
     expect(actions(panel(null))).toEqual([])

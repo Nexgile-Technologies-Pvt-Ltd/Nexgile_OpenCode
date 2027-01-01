@@ -16,7 +16,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -33,6 +33,7 @@ import { WRITER_ROLES } from './TestCasesPage'
 
 function BugsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [filters, setFilters] = useInAddress(bugFiltersOf, (one) => bugFiltersSearch(one))
   const [creating, setCreating] = useState(false)
   const members = useProjectMembers(client, org.orgId, project.id)
@@ -78,7 +79,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
           onClose={() => setCreating(false)}
           onCreated={(answer) => {
             setCreating(false)
-            navigateShell(testBugPath(org.slug, project.key, answer.bug.number))
+            leadOn(testBugPath(org.slug, project.key, answer.bug.number))
           }}
         />
       )}

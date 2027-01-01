@@ -114,7 +114,7 @@ function WhatFollows({ change, at, busy, onFollow, onShow }: { change: WordChang
   return (
     <section className={BOX} aria-labelledby="words-follow-title" data-words-follows="">
       <h2 id="words-follow-title" className="text-label-lg font-semibold">{t('specs.wordChanges.follow.title')}</h2>
-      <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">{items}</ul>
+      <ul className="grid min-w-0 gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))' }}>{items}</ul>
     </section>
   )
 }

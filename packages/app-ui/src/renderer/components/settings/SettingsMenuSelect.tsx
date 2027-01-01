@@ -14,6 +14,7 @@ import { Check, ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { settingsUI } from './SettingsUIConstants'
+import { useSettingOff } from './OwnerOnlySettings'
 
 export interface SettingsMenuSelectOption {
   /** Value for this option */
@@ -35,6 +36,8 @@ export interface SettingsMenuSelectProps {
   placeholder?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Additional className for trigger */
   className?: string
   /** Width of the dropdown menu */
@@ -84,7 +87,8 @@ export function SettingsMenuSelect({
   onValueChange,
   options,
   placeholder = 'Select...',
-  disabled,
+  disabled: isOff,
+  changes,
   className,
   menuWidth = 280,
   onHover,
@@ -93,6 +97,7 @@ export function SettingsMenuSelect({
   'aria-label': ariaLabel,
   'aria-describedby': describedBy,
 }: SettingsMenuSelectProps) {
+  const disabled = useSettingOff(changes) || isOff
   const { t } = useTranslation()
   const effectiveSearchPlaceholder = searchPlaceholder ?? t("common.search")
   const [isOpen, setIsOpen] = React.useState(false)
@@ -247,6 +252,8 @@ export interface SettingsMenuSelectRowProps {
   placeholder?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Additional className */
   className?: string
   /** Whether inside a card */
@@ -268,7 +275,8 @@ export function SettingsMenuSelectRow({
   onValueChange,
   options,
   placeholder = 'Select...',
-  disabled,
+  disabled: isOff,
+  changes,
   className,
   inCard = true,
   menuWidth = 280,
@@ -276,6 +284,7 @@ export function SettingsMenuSelectRow({
   searchable,
   searchPlaceholder,
 }: SettingsMenuSelectRowProps) {
+  const disabled = useSettingOff(changes) || isOff
   const labelId = React.useId()
   return (
     <div

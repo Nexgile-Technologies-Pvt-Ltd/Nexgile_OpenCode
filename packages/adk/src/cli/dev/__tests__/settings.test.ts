@@ -143,7 +143,7 @@ hashKeys: { partner: { file: partner.txt } }
 `)
   expect(settings.models.connections.a.key).toEqual({ file: join(cwd, 'pkg/key.txt') })
   expect(settings.models.exchangeRates).toMatchObject({ EUR: '1.1', XAF: '0.001', GBP: '1.2' })
-  expect(settings.network.certificates).toEqual([join(cwd, 'pkg/ca.pem'), resolve('/etc/own.pem')])
+  expect(settings.network.certificates).toEqual([join(cwd, 'pkg/ca.pem'), resolve(cwd, '/etc/own.pem')])
   const { development } = settings.areas
   expect(development.connections.ledger.secret).toEqual({ file: join(cwd, 'secret') })
   expect(development.hashKeys).toEqual({ partner: { file: join(cwd, 'pkg/partner.txt') } })

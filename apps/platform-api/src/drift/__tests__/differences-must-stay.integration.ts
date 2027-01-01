@@ -86,11 +86,12 @@ beforeEach(nextTest)
 describe('the answer', () => {
   test('makes one "do not touch" at the lines of the difference, kept for the reason of the answer', async () => {
     const s = await withBasket()
-    const res = await decide(s, P.editor, stays({ reliedOnBy: 'The letters team', until: '2027-06-30' }))
+    const until = new Date(w.clock.now + 180 * 86_400_000).toISOString().slice(0, 10)
+    const res = await decide(s, P.editor, stays({ reliedOnBy: 'The letters team', until }))
     expect([res.status, res.body?.error ?? null]).toEqual([200, null])
     const [point, ...others] = await points(s)
     expect(others).toEqual([])
-    expect(point).toMatchObject({ kind: 'oddity', title: TITLE, state: 'decided', reliedOnBy: 'The letters team', dueOn: '2027-06-30' })
+    expect(point).toMatchObject({ kind: 'oddity', title: TITLE, state: 'decided', reliedOnBy: 'The letters team', dueOn: until })
     expect((await pointOf(s, point!.number)).point).toMatchObject({ verdict: 'keep', decision: { reason: REASON, by: P.editor.userId } })
     expect(await one(s)).toMatchObject({ state: 'not_a_difference', waits: false, mustStay: { number: point!.number, title: TITLE }, decision: { reason: REASON } })
     // at the lines that the difference has in the code, with their words

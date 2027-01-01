@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioMapDrafts, StudioMapKey } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { usePress } from '../../meanwhile'
@@ -65,7 +66,7 @@ export function NumberPage({ client, params, asked, roles, onDone, onOpen }: Num
   const calls = useMemo(() => projectMap(client, params), [client, params])
   const fields = useTableFields(calls, textOf(content.object) || null)
   /** When it was written. The same words sent twice are the same number, and two numbers never share a source. */
-  const [writtenAt] = useState(() => new Date().toISOString().replace(/\.\d+Z$/, 'Z'))
+  const [writtenAt] = useState(() => new Date(serverNow()).toISOString().replace(/\.\d+Z$/, 'Z'))
   useNameInTitle(t('studio.map.questions.newNumber.title'))
   useEffect(() => { form.current?.querySelector<HTMLElement>('[data-number-title]')?.focus() }, [])
 

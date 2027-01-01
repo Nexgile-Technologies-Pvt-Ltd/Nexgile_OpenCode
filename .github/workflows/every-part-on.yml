@@ -47,7 +47,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s
@@ -92,7 +94,7 @@ jobs:
         run: bun run test:platform apps/agent-runtime/ --shard=${{ matrix.shard }}/10
 
   console:
-    name: Every part on, Console (${{ matrix.shard }}/12)
+    name: Every part on, Console (${{ matrix.shard }})
     runs-on: ubuntu-latest
     # About 20 minutes, as in agents-e2e.yml
     timeout-minutes: 70
@@ -100,7 +102,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, speed-1, speed-2, speed-3]
     services:
       postgres:
         # The image infra/compose.yaml pins
@@ -111,7 +113,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s
@@ -153,7 +157,13 @@ jobs:
       - name: The Console on the real Runtime
         env:
           TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
-        run: bun run --cwd apps/agent-console test:e2e --project=chromium --shard=${{ matrix.shard }}/12
+          PART: ${{ matrix.shard }}
+        # As in agents-e2e.yml: what measures a page runs with nothing beside it
+        run: |
+          case "$PART" in
+            speed-*) bun run --cwd apps/agent-console test:e2e --project=chromium --grep=@speed --workers=1 --shard="${PART#speed-}/3" ;;
+            *) bun run --cwd apps/agent-console test:e2e --project=chromium --grep-invert=@speed --shard="$PART/12" ;;
+          esac
 
       # Everything in it is made up: the database, the people and their sessions live as long as the job
       - name: Upload the report and traces

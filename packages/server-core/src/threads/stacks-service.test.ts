@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from '
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
-import { forgetThreadSessions, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { forgetThreadSessions, getThreadReportCallbacks, getThreadReviewRequest } from '@nexgile/shared/agent'
+import { setPersonRights } from '@nexgile/shared/agent/person-rights'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import { createProject, loadProject, updateProject, type ProjectConfig } from '@nexgile/shared/projects'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { COORDINATOR_NO_REPLY, projectThreadsPaths, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import type { PlanCard } from '@nexgile/shared/threads/cards'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -85,6 +87,7 @@ function codeHost(world: StackWorld): ThreadGitHost {
     },
     prInlineComments: async () => [],
     viewerLogin: async () => 'ann',
+    mayWrite: async () => { if (mayNotWrite) throw new Error(mayNotWrite) },
     mergeMethod: async () => method,
     prMerge: async (_cwd: string, { number }: { number: number }, { head }: { head: string }) => {
       const one = request(number)
@@ -102,6 +105,8 @@ let settings: ThreadsSettings
 let service: ThreadsService
 let project: ProjectConfig
 let isOn: boolean
+/** Why a person may not write to the repository, as its host says it. */
+let mayNotWrite: string | undefined
 /** The commits whose checks ran; undefined: those of every commit did at once. */
 let checked: Set<string> | undefined
 /** How the repository merges. */
@@ -139,6 +144,9 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await service.runner.settled()
+  mayNotWrite = undefined
+  setRulesOfSessions(null)
+  setPersonRights(null)
   forgetThreadSessions()
   removeTrustedFolder(world.repo)
   world.dispose()
@@ -391,6 +399,10 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
     await looks()
     expect(world.of(thread('Table').id).body.match(/Part 1 of 2/g)).toHaveLength(2)
     expect([thread('Route'), thread('Page')].map(th => th.stack?.on)).toEqual([ids[0], ids[0]])
+    // said at once, before there is a card that could not start
+    const held = cards().length
+    expect((await ask({ operation: 'post', on: ids[0]!, repositories: ['api', 'web'], parts: [three[2]!] }))[0]).toContain(ONE_REPOSITORY)
+    expect(cards()).toHaveLength(held)
     updateProject(root, project.slug, { threadSettings: { startPolicy: 'propose' } as never })
     expect((await ask({ operation: 'add', on: ids[0]!, title: 'More', task: 'More.' }))[0]).toContain('post the part with stack_threads')
   })
@@ -428,11 +440,77 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
     expect(await start(cards()[0]!)).toHaveLength(3)
   })
 
+  it("auto mode's reviewer hears that a person started it: on the card, in words, and not when the yes came from outside the app", async () => {
+    const heard = async () => {
+      await until(() => !!thread('Table')?.sessionId && !!getThreadReviewRequest(thread('Table').sessionId!), 'Table to start')
+      return getThreadReviewRequest(thread('Table').sessionId!)!.started
+    }
+    const next = (name: string) => { project = newProject('start', name) }
+    await ask({ operation: 'post', parts: three.slice(0, 2) })
+    await start(cards()[0]!)
+    expect(await heard()).toBe(true)
+    await service.runner.settled()
+
+    next('By word')
+    await ask({ operation: 'post', parts: three.slice(0, 2) })
+    sessions.script = async tools => {
+      await tools.stackThreads!({ operation: 'start', card_id: cards()[0]!.id, message_id: chat().findLast(entry => entry.kind === 'user_message')!.id })
+      return COORDINATOR_NO_REPLY
+    }
+    service.coordinator.postMessage('ws', project.id, 'Yes, start it')
+    await service.coordinator.idle('ws', project.id)
+    expect(await heard()).toBe('Yes, start it')
+    await service.runner.settled()
+
+    next('From outside')
+    await ask({ operation: 'post', parts: three.slice(0, 2) })
+    await service.coordinator.press('ws', project.id, cards()[0]!.id, { action: 'start_plan' }, ['person:ann', 'door:chat'])
+    expect(await heard()).toBeUndefined()
+  })
+
   it('two people press Start at the same moment: it starts once', async () => {
     await ask({ operation: 'post', parts: three })
     const done = await Promise.allSettled([start(cards()[0]!), start(cards()[0]!)])
     expect(done.map(one => one.status).sort()).toEqual(['fulfilled', 'rejected'])
     expect(threads()).toHaveLength(3)
+  })
+
+  const held = (rules: Record<string, unknown>) => setRulesOfSessions(() => null, () => ({ rules, saidBy: {} }) as never)
+  const ASKED = 'Bring your branch up to date'
+  for (const [who, limit, said] of [
+    ['a workstream that asks about pushes', () => { updateProject(root, project.slug, { threadSettings: { startPolicy: 'start', autoResolve: false, approvals: { autoMode: false, pushOwnBranch: false } } as never }) }, ASKED],
+    ['a rule that asks about pushes', () => { held({ approvals: ['push'] }) }, ASKED],
+    ['a person who may start no threads any more', () => { setPersonRights({ behind: () => [], refusal: (_people: unknown, act: string) => (act === 'threads' ? 'Ann may not start threads.' : undefined), known: () => true } as never) }, 'Ann may not start threads.'],
+    ['a person who may not write to the repository', () => { mayNotWrite = 'Ann may not write to acme/shop.' }, 'Ann may not write to acme/shop.'],
+  ] as const) {
+    it(`the app pushes nothing past ${who}`, async () => {
+      await ask({ operation: 'post', parts: three.slice(0, 2) })
+      await start(cards()[0]!)
+      await works('Table', { 'table.sql': 't\n' })
+      await works('Route', { 'route.ts': 'r\n' })
+      const before = world.onServer(thread('Route').branch!)
+      limit()
+      world.byHand(thread('Table').branch!, { 'table.sql': 'new\n' })
+      await looks(2)
+      expect(world.onServer(thread('Route').branch!)).toBe(before)
+      const told = sessions.sent.filter(one => one.sessionId === thread('Route').sessionId).map(one => one.text).join('\n')
+      if (said === ASKED) expect(told).toContain(said)
+      else expect(thread('Route').stack!.problem).toBe(said)
+    })
+  }
+
+  it('a rule that lets nothing merge by itself: the whole press is refused, and no part is left waiting for its merge', async () => {
+    await ask({ operation: 'post', parts: three.slice(0, 2) })
+    await start(cards()[0]!)
+    await works('Table', { 'table.sql': 't\n' })
+    await works('Route', { 'route.ts': 'r\n' })
+    // only the upper part's work is held, so that the lower one could be switched on before the refusal
+    setRulesOfSessions(() => null, from => (from.includes('task:held') ? { rules: { mergeWhenReady: false }, saidBy: {} } as never : null))
+    updateThreads(root, project.slug, all => { all.find(one => one.title === 'Route')!.from = ['task:held'] })
+    await expect(service.stackAction('ws', project.id, thread('Route').id, 'merge', 'ann')).rejects.toThrow('do not let this pull request merge by itself')
+    await service.runner.settled()
+    expect(threads().map(th => th.pr!.mergeWhenReady ?? false)).toEqual([false, false])
+    expect(world.calls.filter(call => call.startsWith('merge'))).toEqual([])
   })
 
   it('switched off: no tool, no start of a card that is still there, and the parts that are there are ordinary threads that wait for the one below', async () => {

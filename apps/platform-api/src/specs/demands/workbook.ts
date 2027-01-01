@@ -14,6 +14,7 @@ import { columnsOf, readBlocks, textAt } from '@nexgile/file-readers/table-text'
 import { readWorkbook, type Sheet, type Workbook } from '@nexgile/file-readers/xlsx-sheets'
 import { areaOf } from '@nexgile/file-readers/xlsx-workbook'
 import { fillSheet, type CellText } from './fill-sheet.ts'
+import { withoutOldResults } from './old-results.ts'
 import { DemandsRefused } from './source.ts'
 
 /** The XML of one sheet that is filled in. */
@@ -241,6 +242,7 @@ export function fillWorkbook(bytes: Uint8Array, demands: readonly FilledDemand[]
   const workbook = open(bytes)
   const { rows, withoutRow } = bySheet(workbook, demands)
   const replaced = new Map<string, string>()
+  const written = new Map<string, CellText[]>()
   let [filled, kept] = [0, 0]
   for (const { name, columns } of chosen) {
     const sheet = workbook.sheets.find((s) => s.name === name)
@@ -266,8 +268,14 @@ export function fillWorkbook(bytes: Uint8Array, demands: readonly FilledDemand[]
     const result = fillSheet(inUtf8(partText(bytes, sheet.path)), cells)
     kept += result.kept.length
     replaced.set(sheet.path, result.xml)
+    const left = new Set(result.kept)
+    written.set(sheet.path, cells.filter((cell) => !left.has(cell)))
   }
-  if (replaced.size > 0 && workbook.sheets.some((s) => s.formulas.all.length > 0)) {
+  const withFormulas = workbook.sheets.filter((s) => s.formulas.all.length > 0 || s.formulas.leftOut)
+  if (replaced.size > 0 && withFormulas.length > 0) {
+    const sheets = workbook.sheets.flatMap((s) => (written.has(s.path) || withFormulas.includes(s) ? [{ name: s.name, path: s.path, read: () => replaced.get(s.path) ?? inUtf8(partText(bytes, s.path)), written: written.get(s.path) ?? [] }] : []))
+    const now = withoutOldResults(sheets, workbook.names)
+    for (const { name, path } of sheets) if (now.has(name)) replaced.set(path, now.get(name)!)
     replaced.set(workbook.path, calculated(inUtf8(partText(bytes, workbook.path))))
   }
   return { bytes: replaced.size === 0 ? bytes : replaceParts(bytes, replaced), filled, kept, withoutRow }

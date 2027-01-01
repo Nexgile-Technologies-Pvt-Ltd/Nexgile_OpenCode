@@ -122,7 +122,7 @@ test('the whole way: noted, proven, looked for by the program, copied, deleted, 
   const { body: { finds } } = await call(program, lea, 'GET', `${PATH}/${number}/finds?place=cases`)
   expect(finds).toMatchObject([{ state: 'found', what: { kind: 'case', name: key } }])
   const copy = await fetch(`${program.url}${PATH}/${number}/copy`, { headers: max.headers })
-  expect([copy.status, copy.headers.get('content-disposition')]).toEqual([200, `attachment; filename="request-${number}.jsonl"`])
+  expect([copy.status, copy.headers.get('content-disposition')]).toEqual([200, `attachment; filename="request-finance-${number}.jsonl"`])
   const lines = (await copy.text()).trim().split('\n').map((line) => JSON.parse(line))
   expect([lines[0].kind, lines.at(-1)]).toEqual(['request', { kind: 'end', things: 1, notYours: 0 }])
   // "done" is not true yet

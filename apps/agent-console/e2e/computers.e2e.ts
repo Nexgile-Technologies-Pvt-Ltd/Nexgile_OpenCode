@@ -300,7 +300,7 @@ test('whoever is asked and may open no run signs in at the question itself, and 
   }
 })
 
-test('a thousand acts: the page is there in a second, in German too, and another area hears of nothing', async ({ bench, context }) => {
+test('a thousand acts: the page is there in a second, in German too, and another area hears of nothing', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const { address, area, run, get } = await prices(bench, context, { area: 'suppliers-many', waitsFrom: 2 })
   const page = await context.newPage()

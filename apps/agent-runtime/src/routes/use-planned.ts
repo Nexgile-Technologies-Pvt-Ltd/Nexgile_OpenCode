@@ -149,7 +149,7 @@ export const usePlannedRoutes = [
       const by = await store.inArea(area, (tx) => getPersonInArea(tx, personOf(caller).id), 'usage.person')
       if (!by) throw new HttpError('forbidden', 'There is no such person here any more.')
       const { ok, status, code } = await reportSender.test(area, planned, { report, by })
-      if (code === 'counting') throw new HttpError('unavailable', 'The record from before the area had these reports is still being counted, and half a report would look like a whole one. Ask again in some minutes.', { headers: { 'retry-after': '60' } })
+      if (code === 'counting') throw new HttpError('unavailable', 'The record from before the area had these reports is still being counted, and half a report would look like a whole one. Ask again in some minutes.', { headers: { 'retry-after': '60' }, reason: 'still_counting' })
       log.info('report_tested', { area, report, by: by.id, ok })
       return { ok, status, code, problem: code === null ? null : reasonOfReport({ status, code }) }
     },

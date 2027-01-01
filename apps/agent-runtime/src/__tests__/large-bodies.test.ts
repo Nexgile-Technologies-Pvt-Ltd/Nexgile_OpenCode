@@ -90,3 +90,14 @@ test('one that is too large is sent away without a wait', async () => {
     expect(places).toEqual([])
   }
 })
+
+test('a line that breaks in the middle is an error of the line, and none of the Runtime', async () => {
+  const body = new ReadableStream({
+    pull(stream) {
+      stream.enqueue(new TextEncoder().encode('{"reason":'))
+      stream.error(new DOMException('The connection was closed.', 'AbortError'))
+    },
+  }, { highWaterMark: 0 })
+  const reading = readJson(new Request('http://localhost/', { method: 'POST', headers: { ...json, 'content-length': '1000' }, body }), MAX_BODY, [])
+  await expect(reading).rejects.toMatchObject({ code: 'bad_request', more: { reason: 'line_broken' } })
+})

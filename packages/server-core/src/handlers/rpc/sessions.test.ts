@@ -43,8 +43,9 @@ function harness() {
     async previewCheckpointRestore(_sessionId: string, messageId: string) { return { messageId, changes: [], removedMessageCount: 1 } },
     async lastPromptId(sessionId: string) { return sessionId === 'talked-in' ? 'm9' : undefined },
     async revertLatestTurn(...args: unknown[]) { record('revertLatestTurn')(...args) },
+    getSessionPath: (sessionId: string) => (sessionId === 'gone' ? null : `/sessions/${sessionId}`),
     async getSession(sessionId: string) {
-      const messages = sessionId === 'written-in' ? [{ id: 'm1' }] : []
+      const messages = sessionId === 'written-in' ? [{ id: 'm1', role: 'user', content: 'Which tables are there?', timestamp: 1 }] : []
       return sessionId === 'gone' ? null : { id: sessionId, workspaceId: 'ws', messages, isProcessing: sessionId === 'at-work' }
     },
     async sendMessage(sessionId: string, text: string, _files: unknown, _stored: unknown, options: unknown, _id: unknown, _retry: unknown, onAck: (messageId: string) => void) {
@@ -66,6 +67,9 @@ function harness() {
   }
   return { call, calls }
 }
+
+/** A document says when it was written. */
+const withoutDays = (copy: unknown) => JSON.stringify(copy).replaceAll(/\d{1,4}[-:.T/ ,]+/g, '')
 
 describe('sessions:create', () => {
   it('announces the session to every client of the workspace but the one that created it', async () => {
@@ -169,6 +173,26 @@ describe('sessions:command', () => {
       { method: 'setSessionPermissionMode', args: ['known', 'guarded'] },
       { method: 'setSessionPermissionMode', args: ['known', 'allow-all'] },
     ])
+  })
+})
+
+describe('sessions:getCopy', () => {
+  it('hands out a chat as Markdown, as HTML and as the path of its folder, the same as the commands of an older page, and changes nothing', async () => {
+    const { call, calls } = harness()
+    for (const [as, command] of [['markdown', { type: 'exportMarkdown' }], ['html', { type: 'exportHtml' }], ['path', { type: 'copyPath' }]] as const) {
+      const copy = await call(RPC_CHANNELS.sessions.GET_COPY, {}, 'written-in', as)
+      expect(copy).toMatchObject({ success: true })
+      expect(withoutDays(copy)).toEqual(withoutDays(await call(RPC_CHANNELS.sessions.COMMAND, {}, 'written-in', command)))
+    }
+    expect(await call(RPC_CHANNELS.sessions.GET_COPY, {}, 'written-in', 'path')).toEqual({ success: true, path: '/sessions/written-in' })
+    expect(calls).toEqual([])
+  })
+
+  it('says so for a chat that is gone, and knows no other form', async () => {
+    const { call } = harness()
+    for (const as of ['markdown', 'html']) expect(await call(RPC_CHANNELS.sessions.GET_COPY, {}, 'gone', as)).toEqual({ success: false, error: 'Session gone not found' })
+    expect(await call(RPC_CHANNELS.sessions.GET_COPY, {}, 'gone', 'path')).toEqual({ success: false })
+    for (const as of [undefined, 'delete', { type: 'rename', name: 'Mine' }]) await expect((async () => call(RPC_CHANNELS.sessions.GET_COPY, {}, 'known', as))()).rejects.toThrow('markdown, html or path')
   })
 })
 

@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   AGENT_EXTRA_PIDS,
+  AGENT_OOM_SCORE_ADJ,
   COMMAND_NICE,
   COMMAND_OOM_SCORE_ADJ,
   LIMIT_RUN,
@@ -179,6 +180,12 @@ describe('commandLimits', () => {
     expect(commandLimits(2048, 'unlimited', 5_000)).toEqual({ nproc: 1792, agentNproc: 1920, nice: 10, oomScoreAdj: 1000 })
     expect(commandLimits(100, 'unlimited', 5_000).nproc).toBe(50)
   })
+
+  it('gives the runners that the kernel counts together a cap that holds for all of them', () => {
+    expect(commandLimits(1024, 'unlimited', 0, 12)).toEqual({ nproc: 9_216, agentNproc: 10_752, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(1024, 'unlimited', 0, 1)).toEqual(commandLimits(1024))
+    expect(commandLimits(1024, 5_000, 0, 12)).toMatchObject({ nproc: 5_000, agentNproc: 5_000 })
+  })
 })
 
 describe('commandLimits: the agent subprocess cap (RUN-16)', () => {
@@ -317,6 +324,12 @@ describe('commandWrapper', () => {
 
   it('uses limit-run when the image has it', () => {
     expect(commandWrapper(limits, { platform: 'linux', isExecutable: path => path === LIMIT_RUN, which: () => null })).toEqual({ argv: [LIMIT_RUN, '--nproc=100'], via: 'limit-run' })
+  })
+
+  it("gives the agent's own process a lower score than its commands, in both ways", () => {
+    expect(AGENT_OOM_SCORE_ADJ).toBeLessThan(COMMAND_OOM_SCORE_ADJ)
+    expect(commandWrapper(limits, { platform: 'linux', oom: AGENT_OOM_SCORE_ADJ, isExecutable: path => path === LIMIT_RUN, which: () => null }).argv).toEqual([LIMIT_RUN, '--nproc=100', '--oom=500'])
+    expect(commandWrapper(limits, { platform: 'linux', oom: AGENT_OOM_SCORE_ADJ, isExecutable: () => false, which: name => `/usr/bin/${name}` }).argv).toContain('echo 500 > /proc/self/oom_score_adj || exit 125; exec "$@"')
   })
 
   it('falls back to the inline chain, with the tools by their path, when limit-run is missing', () => {
@@ -572,6 +585,16 @@ describe('bin/limit-run', () => {
     const both = run([`--nproc=${cap(66)}`, 'sh', '-c', SELF_REPORT, 'self'], { [NPROC_ENV]: String(cap(99)) })
     expect(both.stderr).toBe('')
     expect(both.stdout.trim()).toBe(`10 1000 ${cap(66)} ${cap(66)}|`)
+  })
+
+  it('takes another OOM score after --nproc, and refuses one that is none', () => {
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
+      return
+    }
+    const score = (oom: string) => run([`--nproc=${cap(60)}`, `--oom=${oom}`, 'sh', '-c', SELF_REPORT, 'self'], {})
+    expect(score('500').stdout.trim()).toBe(`10 500 ${cap(60)} ${cap(60)}|`)
+    for (const bad of ['', '0', '99', '1001', '-500', '5x0', '500;id']) expect({ bad, status: score(bad).status, out: score(bad).stdout }).toEqual({ bad, status: 125, out: '' })
   })
 
   for (const value of ['', '0', '01', 'x', '-1', '5 6']) {

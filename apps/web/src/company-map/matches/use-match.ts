@@ -1,6 +1,11 @@
-/** One match, as its page shows it (ONE-3): what came out, read again while one is on its way, and the three things that somebody can press. */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { MAP_MATCH_ROUTES, MapMatch, MapMatchPairs, PlatformClient } from '@nexgile/platform-client'
+/**
+ * One match, as its page shows it (ONE-3): what came out, read again while one is on its way, and the three things that somebody can press. With them the calls of whoever looks at doubtful
+ * pairs (ONE-4): the numbers change with each answer.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MAP_MATCH_ROUTES, MapMatch, MapMatchAnswered, MapMatchAnswers, MapMatchPairs, PlatformClient } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
+import type { LookCalls } from './looking'
 
 export type MatchClient = Pick<PlatformClient<typeof MAP_MATCH_ROUTES>, 'call'>
 
@@ -28,6 +33,19 @@ export interface MatchState {
   stop(run: string): Promise<void>
   keep(keep: boolean): Promise<void>
   pairs(result: 'same' | 'look', after: number, signal: AbortSignal): Promise<MapMatchPairs>
+  /** The pairs are kept no more, and nothing of what people said. It fails with what the service said, for the question that stands before it. */
+  forget(): Promise<void>
+  /** The same as long as the page is open. */
+  looks: LookCalls
+  said(after: number, signal: AbortSignal): Promise<MapMatchAnswers>
+  /** The numbers after an answer. */
+  answered(now: MapMatchAnswered): void
+}
+
+/** The match after somebody has answered: what the service counted then, without reading everything again. */
+export function withAnswer(match: MapMatch, { same, look, none, answers }: MapMatchAnswered): MapMatch {
+  const { kept } = match
+  return { ...match, answers, kept: kept && { ...kept, numbers: kept.numbers && { ...kept.numbers, same, look, none } } }
 }
 
 /** `revision`: the entry says something else now, so what stands here is read again. */
@@ -63,7 +81,7 @@ export function useMatch(client: MatchClient, orgId: string, entryId: string, re
   useEffect(() => void read(), [read, orgId, entryId, revision])
 
   useEffect(() => {
-    const again = readAgainIn(match, Date.now())
+    const again = readAgainIn(match, serverNow())
     if (again === null) return
     const timer = setTimeout(() => { if (document.visibilityState === 'visible') void read() }, again)
     const onVisible = () => { if (document.visibilityState === 'visible') void read() }
@@ -78,11 +96,22 @@ export function useMatch(client: MatchClient, orgId: string, entryId: string, re
     await ask(send(), setRefused)
     if (isHere.current) setDoing(null)
   }, [ask])
+  const looks = useMemo((): LookCalls => ({
+    look: (body) => client.call('companyMap.match.look', { params: { orgId, entryId }, body }),
+    answer: (body) => client.call('companyMap.match.answer', { params: { orgId, entryId }, body }),
+    back: (answerId) => client.call('companyMap.match.back', { params: { orgId, entryId, answerId }, body: {} }),
+  }), [client, orgId, entryId])
+  const answered = useCallback((now: MapMatchAnswered) => setMatch((was) => was && withAnswer(was, now)), [])
   return {
-    match, error, isReading, doing, refused, read,
+    match, error, isReading, doing, refused, read, looks, answered,
     run: () => press('run', () => client.call('companyMap.match.run', { params: { orgId, entryId }, body: {} })),
     stop: (run) => press('stop', () => client.call('companyMap.match.stop', { params: { orgId, entryId }, body: { run } })),
     keep: (keep) => press('keep', () => client.call('companyMap.match.keep', { params: { orgId, entryId }, body: { keep } })),
+    forget: async () => {
+      const now = await client.call('companyMap.match.keep', { params: { orgId, entryId }, body: { keep: false } })
+      await ask(Promise.resolve(now), setRefused)
+    },
+    said: (after, signal) => client.call('companyMap.match.answers', { params: { orgId, entryId }, query: { after } }, { signal }),
     pairs: (result, after, signal) => client.call('companyMap.match.pairs', { params: { orgId, entryId }, query: { result, after } }, { signal }),
   }
 }

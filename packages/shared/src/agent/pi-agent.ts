@@ -50,11 +50,13 @@ import * as miniAndErrors from './pi-agent/mini-and-errors.ts'
 import { getProxyEnvVars } from '../config/proxy-env.ts'
 import { withStartupManagedAuthEnv } from '../config/llm-connections.ts'
 import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.ts'
+import { OWN_SECRETS_ROOT_ENV } from '../sandbox/session-secrets.ts'
 import { isSandboxForced } from '../sandbox/settings.ts'
 import { getExtraCommandEnv, getSecretCommandEnv } from './extra-env.ts'
 import { type ProcessRules, rulesOfSession, saidBySets } from '../rule-sets/in-force.ts'
 import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
+import { afterCallInEditor } from './editor/index.ts'
 
 export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
 
@@ -78,8 +80,9 @@ export function buildPiSubprocessEnv(input: {
   const providerEnv = input.providerEnv ?? {};
   const secretNames = [...Object.keys(getSecretCommandEnv()), input.envOverrides?.[SECRET_ENV_NAMES_ENV]].filter(Boolean).join(',');
   return {
-    // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
-    ...withoutDeniedEnv(withStartupManagedAuthEnv(process.env)),
+    // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop. Where people's own
+    // secrets are (CTL-8) stays: the subprocess gives them to its commands' sandboxes and keeps them out of what its tools answer
+    ...withoutDeniedEnv(withStartupManagedAuthEnv(process.env), name => name === OWN_SECRETS_ROOT_ENV),
     ...getProxyEnvVars(),
     // The cloud runner's workspace secrets (RUN-04) and the variables of its environment (MCH-3); empty on the desktop
     ...getExtraCommandEnv(),
@@ -88,8 +91,8 @@ export function buildPiSubprocessEnv(input: {
     ...(secretNames ? { [SECRET_ENV_NAMES_ENV]: secretNames } : {}),
     ...input.awsEnv,
     ...providerEnv,
-    // RUN-16: the subprocess needs the connection's provider variables, its Bash commands must not get them
-    ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(input.awsEnv), ...Object.keys(providerEnv)].join(',') } : {}),
+    // RUN-16: the subprocess needs these and the connection's provider variables, its Bash commands must not get them
+    ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(input.awsEnv), ...Object.keys(providerEnv), OWN_SECRETS_ROOT_ENV].join(',') } : {}),
     // Pass session dir for cross-process toolMetadataStore
     ...(input.sessionDir ? { NEXGILE_SESSION_DIR: input.sessionDir } : {}),
     // Propagate debug mode
@@ -709,6 +712,8 @@ export class PiAgent extends BaseAgent {
     isError: boolean;
   }): Promise<void> {
     const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal, req.toolCallId);
+    // After the hooks, which may have put the file into its form: the editor shows what stands there now (CLI-3)
+    await afterCallInEditor({ sessionId: this.config.session?.id, toolName: req.toolName, callId: req.toolCallId, input: req.input, cwd: this.resolvedCwd() });
     this.send({ type: 'post_tool_use_response', requestId: req.requestId, ...(context ? { context } : {}) });
   }
 

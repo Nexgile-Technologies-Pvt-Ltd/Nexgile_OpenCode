@@ -18,7 +18,7 @@ import { viewerOf } from '../viewer.ts'
 import { goBack } from './back.ts'
 import { mapUses } from './uses.ts'
 import { valuesOf } from './values.ts'
-import { keyIn, mapChanges, mapEntryThen, mapVersions } from './versions.ts'
+import { keyIn, mapChanges, mapEntriesThen, mapEntryThen, mapVersions } from './versions.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Each one can change the whole map. */
@@ -33,6 +33,7 @@ export function companyMapVersionHandlers(deps: AppDeps): Handlers<typeof COMPAN
     'companyMapVersions.list': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { query: { entry, ...query } }) => mapVersions(orgScope(ctx).tx, viewerOf(ctx), { ...query, entry: keyIn(entry) }) },
     'companyMapVersions.changes': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { query: { entry, ...query } }) => mapChanges(orgScope(ctx).tx, viewerOf(ctx), { ...query, entry: keyIn(entry) }) },
     'companyMapVersions.entry': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { query: { entry, at } }) => mapEntryThen(env, orgScope(ctx).tx, viewerOf(ctx), keyIn(entry)!, at) },
+    'companyMapVersions.entries': { authz: READ, rateLimit: READS, audit: null, handle: async (ctx, { query: { entries, at } }) => ({ entries: await mapEntriesThen(env, orgScope(ctx).tx, viewerOf(ctx), entries, at) }) },
     'companyMapVersions.back': {
       authz: APPROVE, rateLimit: BACK, audit: { none: 'writes its own company_map.went_back row in the transaction of the decision (none when everything was as it was then)' },
       handle: (ctx, { body }) => goBack(env, orgScope(ctx).tx, deciderOf(ctx), body),

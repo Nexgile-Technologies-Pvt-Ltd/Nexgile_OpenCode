@@ -14,7 +14,7 @@ import { openSources, type OpenSources, type Viewer } from '../access.ts'
 import { keyOfName, nameOf } from '../needs.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { lookingFor, type MapEnv } from '../service.ts'
-import { markOf, readHead, readTexts, type TextRow } from '../store.ts'
+import { headThatCounts, markOf, readHead, readTexts, type TextRow } from '../store.ts'
 import { entryThen, notThere } from '../view.ts'
 import { changedIn, differences, versionAt, versionRows, type ChangedIn, type DifferencePlace, type VersionAt, type VersionRow } from './store.ts'
 
@@ -77,9 +77,11 @@ export async function mapVersions(tx: OrgTx, viewer: Viewer, { before, entry, li
   const open = await openSources(tx, viewer)
   const { shown, next } = await shownIn(tx, open, { before: before ?? null, entry: entry ?? null, limit })
   const now = (await versionFor(tx, open))?.version
+  const held = await headThatCounts(tx)
+  const counts = !held.waits ? now : held.versionAt === null ? undefined : (await versionFor(tx, open, held.versionAt))?.version
   return {
     versions: shown.map(({ row, entries, total, hides }) => ({
-      version: markOf(open, row), isNow: row.version === now, made: madeBy(row.made), by: person(row.byId, row.byName),
+      version: markOf(open, row), isNow: row.version === now, counts: row.version === counts, waits: held.waits && row.version > held.version, made: madeBy(row.made), by: person(row.byId, row.byName),
       // what somebody wrote can be about all of it
       note: hides || row.note === '' ? null : row.note, entries: entries.map(({ kind, id, title, became }) => ({ kind, id, title, became })), total,
     })),
@@ -108,7 +110,7 @@ async function bothOf(tx: OrgTx, open: OpenSources, { from, to, entry }: { from?
   if (from !== undefined) return [(await versionAt(tx, from)) ?? NOTHING, second]
   // the last version that is one for them, and what counted before it
   const last = second === NOTHING ? null : await versionFor(tx, open, second.at, entry)
-  return [last && last.version > 1 ? { version: last.version - 1, at: new Date(last.at.getTime() - 1) } : NOTHING, second]
+  return [last ? { version: last.version - 1, at: new Date(last.at.getTime() - 1) } : NOTHING, second]
 }
 
 export async function mapChanges(
@@ -145,6 +147,16 @@ export async function mapEntryThen(env: MapEnv, tx: OrgTx, viewer: Viewer, key: 
   const entry = then && (await entryThen(tx, await lookingFor(env, tx, viewer), key, then))
   if (!entry) throw notThere()
   return entry
+}
+
+/** The same of several, such as of those on which an answer rests (USE-1). What was not there, or is not for this person, is left out, and nothing says so. */
+export async function mapEntriesThen(env: MapEnv, tx: OrgTx, viewer: Viewer, keys: readonly CompanyMapKey[], at: string): Promise<CompanyMapEntry[]> {
+  const then = await versionAt(tx, at)
+  if (!then) return []
+  const look = await lookingFor(env, tx, viewer)
+  const entries: CompanyMapEntry[] = []
+  for (const key of new Map(keys.map((one) => [nameOf(one), one])).values()) { const entry = await entryThen(tx, look, key, then); if (entry) entries.push(entry) }
+  return entries
 }
 
 export const keyIn = (name: string | undefined): CompanyMapKey | undefined => (name === undefined ? undefined : keyOfName(name))

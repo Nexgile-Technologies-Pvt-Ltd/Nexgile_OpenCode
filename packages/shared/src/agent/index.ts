@@ -203,6 +203,7 @@ export {
   type PermissionRuleDecision,
   permissionRuleBlockReason,
 } from './core/permission-rules.ts';
+export { protectedPathReason } from './core/always-ask.ts';
 
 // Export BaseAgent - shared abstract class for all agent backends
 export {

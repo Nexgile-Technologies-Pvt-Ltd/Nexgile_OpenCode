@@ -29,7 +29,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, skillDeeds, skillRow } from './support/skills-page.ts'
-import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
+import { caretAtEndOf, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -372,4 +373,56 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   await editor.page.reload()
   await expect(row).toBeVisible()
   await expect(row.locator('[data-skill-newer]')).toHaveCount(0)
+})
+
+test('what somebody else writes while the question stands open is not published by the first press; the second one publishes the text of now', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const editor = team.people[EDITOR]!
+  // the first press is answered 409, which the browser logs
+  editor.consoleGuard.allow(/\/skills\/[0-9a-f-]{36}\/publish$/)
+  const project = await createProject(team, { name: 'Read first', key: 'RDF' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const skill = await clientOf(team, editor).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'skill', name: 'read-first', title: 'Read first', category: 'requirements', description: 'Use when reviewing requirements.' } })
+  await seedDocument(team, skill.id, skillText('read-first', V1))
+  const inLibrary = async () => (await clientOf(team).call('skills.library.list', { params: { orgId: team.orgId }, query: { target: 'specs_agent' } })).skills.map((s) => s.name)
+
+  // the Editor has the skill open and is asked; meanwhile the Owner changes its text
+  for (const one of [page, editor.page]) {
+    await one.goto(`${skillsPage(team, 'RDF')}/read-first`)
+    await expect(one.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  }
+  const write = async (one: Page, after: string, words: string) => {
+    await caretAtEndOf(one, after)
+    await one.keyboard.type(words)
+    await untilStored(team, skill.id, (markdown) => markdown.includes(words.trim()), `"${words.trim()}"`)
+  }
+  const publish = await inDocumentMenu(editor.page, '[data-skill-publish]')
+  // which text stands there is asked as the dialog opens
+  const read = editor.page.waitForResponse((response) => response.url().endsWith(`/documents/${skill.id}`) && response.ok())
+  await publish.click()
+  const dialog = editor.page.locator('[data-settings-dialog="publish-skill"]')
+  await expect(dialog).toBeVisible()
+  await read
+  await write(page, V1[3]!, ' Written by somebody else.')
+
+  // a double click, as of somebody in a hurry: its other half comes after the refusal and is no second answer
+  await dialog.locator('[data-publish-skill-confirm]').dblclick({ delay: 150 })
+  await expect(dialog).toContainText(en('specs.skills.errors.publishChanged'))
+  await expect(dialog.locator('[data-publish-skill-done]')).toHaveCount(0)
+  expect(await inLibrary()).toEqual([])
+  await expectNoSeriousViolations(editor.page)
+  await attachScreenshot(editor.page, 'changed-meanwhile')
+
+  // whoever read it presses once more
+  await dialog.locator('[data-publish-skill-confirm]').click()
+  await expect(dialog.locator('[data-publish-skill-done="pending"]')).toBeVisible()
+  await dialog.locator('[data-publish-skill-close]').click()
+
+  // what the Editor typed a moment before is no such change: one press
+  await caretAtEndOf(editor.page, 'Written by somebody else.')
+  await editor.page.keyboard.type(' And this by me.')
+  await (await inDocumentMenu(editor.page, '[data-skill-publish]')).click()
+  await dialog.locator('[data-publish-skill-confirm]').click()
+  await expect(dialog.locator('[data-publish-skill-done="pending"]')).toContainText(en('specs.skills.page.publishedPending', { version: 2, name: 'read-first' }))
 })

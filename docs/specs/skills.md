@@ -20,6 +20,11 @@ to fix in its front matter. Everyone in the project sees the list; people who ma
 at most 200 skills: at 200 the page says so and the three buttons are off until a skill is deleted. The list follows changes made by others
 (another tab, another person) without a reload.
 
+**Upload skills** takes `.md` and `.txt` files, each of which becomes a skill with the name of its file; a `SKILL.md` has its name inside. What programs
+do to a file on the way does no harm: a second download (`SKILL (1).md`, `price-check - Copy.md`) has the name of the first one when the file says the
+same name inside, the `.txt` that Notepad puts behind `price-check.md` is no part of the name, and the front matter is found below empty lines and
+between long dashes too. Each file says which skill it becomes before anything is uploaded.
+
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
 Suggesting, comments, the tab History with named versions, and the section **Checks**. The panel beside it has a section **Skill** too, under Connections.
 
@@ -2265,7 +2270,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#project-skills).
 
 - **Publish** (on a skill's row; Editors and above of the project, who are Editors or above of the organisation) asks
-  first, then packs the skill's text as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
+  first, then packs the skill's text, with everything typed up to that moment, as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
   skill's) and publishes it as a new version. The first publish makes the library skill under the skill's name; a copy
   of a library skill, and a skill published before, version that same library skill. The page answers with the version
   and whether it waits for an Admin or Owner to approve it (the library's **Admins approve new skills and versions**),
@@ -2277,6 +2282,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
   | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
   | `bundle_invalid` with rule `secret` | The text holds what looks like a credential: a key or a token of a known shape, a private key, or a password in a connection string or an address. Remove it from the line the page names. The check knows shapes, not every secret: a value that only stands next to its name (`password = …`) is for the reviewer to see. |
   | `scan_blocked` | The scan found a high finding and the organisation refuses them: change the lines the page names. |
+  | `stale_revision` | Somebody else changed the text after the question was opened. Nothing was published: read the text, then press **Publish** again. What the person typed themself a moment before does not count as such a change. |
   | `rate_limited` | 20 publishes a person an hour. |
 
   The skill's row then carries a **Library** badge and the line "In the Skills Library as `<name>`". The skill a team

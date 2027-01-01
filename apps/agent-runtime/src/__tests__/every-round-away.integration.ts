@@ -1,5 +1,5 @@
 /**
- * What the Runtime does by itself, again and again, goes on after its database was away (END-5). A round that ends in silence is seen by nobody: no page
+ * What the Runtime does by itself, again and again, goes on after its database was away, or took no changes (END-5). A round that ends in silence is seen by nobody: no page
  * is red, and a week later somebody finds that no secret was renewed. So nobody names the rounds here. With every part on, and a clock that goes three
  * hundred times as fast, each question that the program asks its database again and again before is asked again afterwards. Some rounds wait by the
  * machine and not by the clock of the program: these come twelve times as often.
@@ -96,8 +96,21 @@ afterAll(async () => {
   way.close()
 })
 
-test('each question that comes again and again before the database was away comes again afterwards', async () => {
-  // what only belongs to the start is over then
+/** The database is away for some seconds, or it answers and refuses each change, as a copy does and as some providers let it when its disk is nearly full. */
+const TROUBLES: Record<string, { begin(): Promise<unknown>; end(): Promise<unknown> }> = {
+  'the database was away': { begin: async () => way.cut(), end: async () => way.mend() },
+  'the database took no changes': { begin: () => takesChanges(false), end: () => takesChanges(true) },
+}
+async function takesChanges(takes: boolean): Promise<void> {
+  const [{ name }] = (await t.owner`select current_database() as name`) as [{ name: string }]
+  await t.owner.unsafe(`alter database "${name}" ${takes ? 'reset default_transaction_read_only' : 'set default_transaction_read_only = on'}`)
+  // the connections that are there keep what they began with
+  way.cut()
+  way.mend()
+}
+
+test.each(Object.keys(TROUBLES))('each question that comes again and again before %s comes again afterwards', async (trouble) => {
+  // what only belongs to the start, or to the trouble before, is over then
   await Bun.sleep(15_000)
   const first = questions.since()
   await Bun.sleep(13_000)
@@ -106,9 +119,9 @@ test('each question that comes again and again before the database was away come
   const rounds = [...first.keys()].filter((text) => second.has(text))
   expect(rounds.length).toBeGreaterThan(100)
 
-  way.cut()
+  await TROUBLES[trouble]!.begin()
   await Bun.sleep(6_000)
-  way.mend()
+  await TROUBLES[trouble]!.end()
   const after = questions.since()
   const left = (): string[] => rounds.filter((text) => !after.has(text)).map((text) => text.replace(/\s+/g, ' ').trim().slice(0, 200))
   for (const until = Date.now() + 75_000; left().length > 0 && Date.now() < until; ) await Bun.sleep(250)

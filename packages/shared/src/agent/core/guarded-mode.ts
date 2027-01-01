@@ -47,6 +47,7 @@ import { ownBranchPushCommands, pushOntoCommand, pushOntoCommands, type ThreadOw
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
+import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
 
 /** Why Auto left a call with the person. `unchecked`: the reviewer gave no usable answer. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -215,6 +216,12 @@ export function getGuardedModeCall(
     if (!command?.trim()) return null;
     const call = getGuardedModeCall('Bash', { command }, ctx);
     return call ? { ...call, toolName, description: `Start a dev server: ${command}` } : null;
+  }
+
+  // Saving what the person typed in their editor is an edit of that file (CLI-3)
+  if (isSaveInEditor(toolName)) {
+    const call = getGuardedModeCall('Edit', asEditOfFile(input), ctx);
+    return call ? { ...call, toolName, description: `Save in the editor: ${call.command}` } : null;
   }
 
   if (toolName.startsWith('mcp__') && !BOOKKEEPING_SESSION_TOOLS.has(toolName)) {

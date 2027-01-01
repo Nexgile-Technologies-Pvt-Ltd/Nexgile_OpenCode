@@ -11,9 +11,10 @@
  * Nothing here holds a secret. Node only.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
+import { appendLinesSync } from '../utils/append-lines.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import { getProjectPath } from '../projects/storage.ts'
 import {
@@ -176,7 +177,7 @@ export function appendProjectChatEntry(
   const valid = projectChatEntrySchema.parse(entry)
   const paths = projectThreadsPaths(workspaceRootPath, projectSlug)
   mkdirSync(paths.dir, { recursive: true })
-  appendFileSync(paths.chat, `${JSON.stringify(valid)}\n`)
+  appendLinesSync(paths.chat, `${JSON.stringify(valid)}\n`)
   return valid
 }
 

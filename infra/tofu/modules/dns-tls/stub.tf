@@ -4,8 +4,9 @@
 
 locals {
   outputs = {
-    zone_id         = "stub-zone-${var.zone_name}"
-    name_servers    = ["ns1.stub.invalid", "ns2.stub.invalid"]
-    certificate_ids = { for n in var.certificate_names : n => "stub-certificate-${n}" }
+    cdn_own_certificate_ids = { for host, c in var.cdn_own_certificates : host => "stub-own-certificate-${host}" }
+    zone_id                 = "stub-zone-${var.zone_name}"
+    name_servers            = ["ns1.stub.invalid", "ns2.stub.invalid"]
+    certificate_ids         = { for n in var.certificate_names : n => "stub-certificate-${n}" }
   }
 }

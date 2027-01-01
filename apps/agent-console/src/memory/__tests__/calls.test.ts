@@ -12,7 +12,7 @@ test('a look that has found nothing is not one that has read no entries', () => 
 })
 
 test('it says why, and says nothing where a newer Runtime uses a word that the Console does not know', () => {
-  expect(reasonText(en, call({ did: 'refused', why: 'full' }))).toBe('This memory is full.')
+  expect(reasonText(en, call({ did: 'refused', why: 'full' }))).toBe('This memory had 200 entries, and no more fit.')
   expect(reasonText(de, call({ did: 'deleted', why: 'over' }))).toBe('Seine Zeit war um.')
   expect(reasonText(en, call({ did: 'kept', why: 'said_yes' }))).toBe('Somebody has said yes to it.')
   // the same word is another reason for something refused and for something deleted

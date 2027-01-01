@@ -9,6 +9,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { savedAt } from '../support/downloads.ts'
 import { platformClient } from '../support/platform.ts'
 import { alone } from '../support/alone.ts'
@@ -18,7 +19,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { allPath, box, cell, daysOf, filesOf, filterBy, found, inDatabase, isThere, line, lines, type Placed, type Team, tells, working } from './support/all-findings.ts'
 import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, state, watchBody } from './support/findings.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway } from './support/lost-answers.ts'
 import type { TextFile } from './support/projects.ts'
 import { ADMIN, as } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -49,7 +50,8 @@ async function inBothThemes(page: Page): Promise<void> {
     await expectNoSeriousViolations(page)
   }
 }
-const dayFrom = (after: number) => new Date(Date.now() + after * DAY_MS).toISOString().slice(0, 10)
+/** A day where the person is, as the page counts it: yesterday in UTC can still be today in America. */
+const dayFrom = (after: number) => new Intl.DateTimeFormat('sv-SE').format(Date.now() + after * DAY_MS)
 
 const REFUNDS: Team = { name: 'refunds', title: 'Finance', agents: [{ id: 'refunds', title: 'Refunds' }] }
 const HELP: Team = { name: 'helpdesk', title: 'IT', agents: [{ id: 'help-desk', title: 'Help desk' }] }
@@ -319,6 +321,28 @@ test('an area that does not let its work be used is named with the reason, and t
   await expect(cell(line(page, 'Refunds'), 'next')).not.toContainText('Not by itself')
 })
 
+test('answers get lost: who is told says by itself that it is saved, for one person and for everybody, and the next change is taken', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  await page.goto(allPath(org, {}, '/messages'))
+  const answers = await loseAnswers(page, /\/findings\/told(\/fixed)?$/)
+  const save = async (part: 'mine' | 'fixed', way: string) => {
+    const card = page.locator(`[data-messages="${part}"]`)
+    await card.locator(`[data-way="${way}"]`).click()
+    await expect(card.getByRole('alert'), 'the line of before is not said again').toHaveCount(0)
+    await card.locator(`[data-save="${part}"]`).click()
+    await expect(card.locator('[data-saved]')).toHaveText('Saved.')
+    await expect(card.getByRole('alert')).toHaveCount(0)
+  }
+  await save('mine', 'back:email')
+  await save('fixed', 'given:inApp')
+  expect(answers.lost()).toBeGreaterThanOrEqual(2)
+  await answers.arrive()
+  await save('mine', 'digest:inApp')
+  await save('fixed', 'given:email')
+  const { mine, fixed } = await platformClient(page.request).call('studio.findings.told', { params: { orgId: org.id } })
+  expect([mine.back.email, mine.digest.inApp, mine.version, fixed.given]).toEqual([false, true, 2, { inApp: true, email: true }])
+})
+
 test('who is told, and how: what a person chooses, what is set for everybody, and a chat with its address, a test and its key', async ({ page, org, addMember, consoleGuard }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   await page.goto(allPath(org, {}, '/messages'))
@@ -426,6 +450,7 @@ test('the report and its file say the same as the page, and a repair of weeks ag
   await expect(page.locator('[data-report-bars]')).toHaveAttribute('data-report-bars', '6')
   await inBothThemes(page)
   await shot(page, 'report')
+  expect(await lostOnPaper(page)).toEqual([])
   const about = Number((await sum('avoided').locator('[data-sum-value]').innerText()).replace('about ', ''))
 
   const saving = page.waitForEvent('download')
@@ -481,6 +506,8 @@ test('what each role sees: a viewer changes nothing, an auditor reads every find
     await expect(page.locator(`[data-audited="${finding.id}"]`)).toContainText('help-desk')
     await inBothThemes(page)
     await shot(page, 'auditors')
+    // whoever checks the work of agents often wants it on paper
+    expect(await lostOnPaper(page)).toEqual([])
     const saving = page.waitForEvent('download')
     await press(page, 'audit-file').click()
     const text = await readFile(await savedAt(await saving), 'utf8')

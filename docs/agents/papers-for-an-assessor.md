@@ -79,6 +79,8 @@ Add a file at the point that it shows. One file can show many points: *Choose po
 | `files/0001 Security plan.pdf`, … | the files as they came. The numbers go by when they were added |
 | `SHA256SUMS` | the digest of everything else |
 
+In the tables, a time is by the clock of the computer on which somebody saves the archive, and the heading says which: `Added at (Europe/Berlin)`.
+
 On Linux and macOS this checks all of it:
 
 ```sh

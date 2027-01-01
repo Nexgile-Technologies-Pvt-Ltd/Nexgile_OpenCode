@@ -5,6 +5,6 @@ import { appsWhyOf } from '../from-sql/apps.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 import { commonKeyQuestions } from './common-keys.ts'
 import { documentRows } from './documents.ts'
-import { numberFrom, type RowQuestions } from './rows.ts'
+import { linesFrom, numberFrom, type RowQuestions } from './rows.ts'
 
-export const appRows = (engine: AppEngine) => (connection: SqlConnection): RowQuestions => ({ ...documentRows(connection, appsWhyOf), number: numberFrom(connection, QUESTION_SQL[engine], appsWhyOf), keys: commonKeyQuestions(connection, engine) })
+export const appRows = (engine: AppEngine) => (connection: SqlConnection): RowQuestions => ({ ...documentRows(connection, appsWhyOf), number: numberFrom(connection, QUESTION_SQL[engine], appsWhyOf), lines: linesFrom(connection, QUESTION_SQL[engine], appsWhyOf), keys: commonKeyQuestions(connection, engine) })

@@ -6,7 +6,8 @@ import { readPackage } from '../../files/index.ts'
 import type { AgentPackage } from '../index.ts'
 
 export const fixtureRoot = resolve(import.meta.dir, '../../../fixtures/v1')
-export const fixtureNames = readdirSync(fixtureRoot)
+/** By their names: a folder lists its files in an order of its own on each system. */
+export const fixtureNames = readdirSync(fixtureRoot).sort()
 
 export function fixture(name: string): AgentPackage {
   const result = readPackage(filesOf(join(fixtureRoot, name)))

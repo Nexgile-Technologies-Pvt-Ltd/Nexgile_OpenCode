@@ -6,10 +6,10 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircleQuestion } from 'lucide-react'
-import type { SpecProjectDetail, WaitingSourceQuestion } from '@nexgile/platform-client'
+import type { SpecProjectDetail, WaitingSourceQuestion, WaitingSourceQuestions } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -100,12 +100,10 @@ function Waiting({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const mine = new URLSearchParams(useShellSearch()).get('mine') === '1'
-  const [counts, setCounts] = useState<{ all: number; mine: number } | null>(null)
-  const [list, questions] = usePagedList<WaitingSourceQuestion>(`source-questions:${project.id}:${mine}`, async (cursor) => {
-    const page = await client.call('specs.sourceQuestions.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(mine ? { mine: 'true' as const } : {}), ...(cursor ? { cursor } : {}) } })
-    setCounts(page.counts)
-    return page
-  })
+  const [list, questions] = usePagedList<WaitingSourceQuestion, WaitingSourceQuestions>(`source-questions:${project.id}:${mine}`, (cursor) =>
+    client.call('specs.sourceQuestions.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(mine ? { mine: 'true' as const } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const counts = useSaidBeside(list)?.counts ?? null
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'comment.changed', () => void questions.refresh())
   // the ages, and what was answered while no event came through
   useEffect(() => {

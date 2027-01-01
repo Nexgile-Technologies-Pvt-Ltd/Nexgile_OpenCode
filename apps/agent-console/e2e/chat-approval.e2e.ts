@@ -265,6 +265,8 @@ test('an answer that failed and is tried again while this window has no network 
   const again = (page: Page): Locator => main(page).getByRole('button', { name: 'Try again' })
   const answers = async (): Promise<string[]> => (await heardOn(talk.page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Refunds:')).map(({ text }) => text)
   await expect(again(talk.page)).toBeVisible()
+  // the page shows it first, and says it a moment later
+  await expect.poll(answers).toHaveLength(1)
   const heard = await answers()
   await talk.page.route('**/api/**', (route) => route.abort())
   await cutStreams(talk.page)
@@ -360,7 +362,7 @@ test('a conversation is there for its person alone, and in no area that has the 
   await others.close()
 })
 
-test('a thousand messages are drawn within a second, and the page stays at its end', async ({ bench, context }) => {
+test('a thousand messages are drawn within a second, and the page stays at its end', { tag: '@speed' }, async ({ bench, context }) => {
   const { page, conversation } = await talking(bench, context, 'Hello')
   await expect(main(page).getByText('We are open until six.')).toBeVisible()
   await page.route(/\/messages\?/, async (route) => {

@@ -56,6 +56,14 @@ describe('another id', () => {
     expect(formula(after(customers, rename('objects', 'order-line', 'line')), COST)).toBe('sum(parcel.cost) + 0 * sum(order_line.cost)')
     for (const files of [invoices, parcels]) expect(findings(files)).toEqual(findings(customers))
   })
+  test('an amount whose currency stands in another table names the same table afterwards (#2462)', () => {
+    const LINE = 'ontology/objects/order-line.yaml'
+    const holder = (files: PackageFiles) => (valueIn(files, LINE).fields as Record<string, { currency_field?: string }>).cost!.currency_field
+    const say = (table: string) => after(good('one-customer'), { do: 'setField', file: LINE, path: ['fields', 'cost'], value: { type: 'string', format: 'decimal', currency_field: `${table}.state`, agents_may: ['show', 'add_up'] } })
+    expect(usesOfThing(say('invoice'), 'objects', 'invoice').some(({ file, path }) => file === LINE && path.join('.') === 'fields.cost.currency_field')).toBe(true)
+    expect(holder(after(say('invoice'), rename('objects', 'invoice', 'bill-of-erp')))).toBe('bill_of_erp.state')
+    expect(holder(after(say('invoice'), rename('objects', 'parcel', 'sent-parcel')))).toBe('invoice.state')
+  })
   const NAMES: [PartName, string][] = [
     ['agents', 'letter-reader'], ['actions', 'book-refund'], ['reads', 'get-invoice'], ['reads', 'get-refund'], ['rules', 'refund-allowed'], ['objects', 'invoice'],
     ['skills', 'refund-letters'], ['workflows', 'refund'], ['connections', 'ledgerly'], ['models', 'main'], ['models', 'reserve'], ['tests', 'small-refund'], ['policies', 'refund'],

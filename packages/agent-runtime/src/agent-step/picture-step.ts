@@ -321,7 +321,7 @@ async function once(call: PictureCall, name: string, held: Held, { isAgain, hasW
     const of = { areaId: scope.areaId, caseId: scope.caseId, ...forChecks }
     const { value: words, ...note } = await content.check({ ...of, place: 'to_model', value: wanted.words, refuses: ['name'], allowed }, signal)
     if (saysSomething(note)) {
-      await record.append({ scope, actor, eventKey: `content.checked:${key}:to_model`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', ...keptNote(note) } })
+      await record.append({ scope, actor, eventKey: `content.checked:${key}:to_model`, event: { type: 'content.checked', v: 2, step: key, requestKey: null, place: 'to_model', ...keptNote(note) } })
     }
     const signs = signsIn(words)
     // what stands for a name that the area hides is a name

@@ -1,6 +1,6 @@
 /** The checks of a map of several sources (#2434). What each code finds is tried in codes.test.ts; here stands what it must leave alone. */
 import { describe, expect, test } from 'bun:test'
-import { MAP_EXAMPLES, filesWith, swap, type Change } from '../examples/index.ts'
+import { MAP_EXAMPLES, filesWith, swap, write, type Change } from '../examples/index.ts'
 import { checkPackage, CODES, type CheckCode } from '../index.ts'
 import { good } from './helpers.ts'
 import { readPackage } from '../../files/index.ts'
@@ -89,6 +89,17 @@ test('a field has to say "join" only where somebody asks its table', () => {
   expect(codes(noJoin, swap('ontology/objects/kna1.yaml', questions, ''))).not.toContain('KEY_NOT_JOINED')
 })
 
+test('a number over a column that may not join has a finding where nobody else says it', () => {
+  const noJoin = (file: string, name: string): Change => { const before = new RegExp(`  ${name}: .*`).exec(new TextDecoder().decode(good('one-customer').get(`ontology/objects/${file}.yaml`)))![0]; return swap(`ontology/objects/${file}.yaml`, before, before.replace(', join]', ']')) }
+  // the key of a part: one finding, and not one more in each number of customers
+  expect(codes(noJoin('account', 'account_no'))).toEqual(['KEY_NOT_JOINED'])
+  // a link to a thing: only the number that goes over it knows that somebody needs it
+  const ofKeyAccounts = swap('ontology/numbers/credit-given.yaml', 'sum(credit_limit)', 'turnover * 1')
+  expect(codes(ofKeyAccounts)).toEqual([])
+  expect(codes(noJoin('invoice', 'customer_no'))).toEqual([])
+  expect(found(noJoin('invoice', 'customer_no'), ofKeyAccounts).map(({ message, path }) => [path, message])).toEqual([[['where'], '"where" of "credit-given" holds for each number in its formula, and "turnover" cannot be asked for it. "Customer number" of "Invoices" may not bring tables together: "agents_may" does not say "join" for it.']])
+})
+
 describe('words', () => {
   const TURNOVER = 'ontology/words/turnover.yaml'
   test('two languages have a word that looks alike', () => {
@@ -98,7 +109,7 @@ describe('words', () => {
     expect(codes(de, swap('ontology/words/key-account.yaml', 'title: Key account', 'title: gift'))).toEqual(['SAME_WORD'])
   })
   test('capitals and blanks make no other word', () => {
-    expect(codes(swap(TURNOVER, 'also: [revenue, sales]', 'also: [revenue, "  key   ACCOUNT "]'))).toEqual(['SAME_WORD'])
+    expect(codes(swap(TURNOVER, 'also: [revenue, sales]', 'also: [revenue, "  key   ACCOUNT "]'))).toEqual(['BLANK_AT_AN_END', 'SAME_WORD'])
   })
 })
 
@@ -177,6 +188,16 @@ describe('a question over several sources', () => {
     expect(says('crm', { things: ['customer'], across: ['erp', 'erp'] })).toEqual(['error wrong_value call.across.1'])
     expect(says('crm', { things: ['customer'], across: ['erp', 'crm'] })).toEqual(['error wrong_value call.across.1'])
     expect(says('crm', { things: ['customer'] })).toEqual(['error wrong_value call.things'])
+  })
+  test('has examples about its things and its numbers over several sources, as far as its sources are asked', () => {
+    const example = (query: string) => write('ontology/examples/by-region.yaml', `id: by-region\ntitle: By region\nquestion: Which region sells the most?\nquery: ${query}\nstate: approved\nsource: { kind: person, ref: The head of sales }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n`)
+    const notUsed = (query: string, ...more: Change[]) => found(example(query), ...more).filter(({ code }) => code === 'EXAMPLE_NOT_USED').map(({ message }) => message)
+    for (const query of ['SELECT c.country, turnover FROM customer c GROUP BY c.country', "SELECT date_trunc('month'), turnover WHERE during('this year') GROUP BY 1", 'SELECT c.country, sum(i.net_amount) AS net FROM invoice i JOIN customer c GROUP BY c.country']) expect([query, notUsed(query)]).toEqual([query, []])
+    // the freight company is not asked by any read, and then nobody is told about it
+    expect(notUsed('SELECT freight_share')).toEqual([expect.stringContaining('The query of the example "by-region" cannot be asked')])
+    expect(notUsed('SELECT c.colour, turnover FROM customer c GROUP BY c.colour')).toEqual([expect.stringContaining('colour')])
+    // over one source alone the thing is not there
+    expect(notUsed('SELECT c.country, turnover FROM customer c GROUP BY c.country', ...asks('erp', {}))).toHaveLength(1)
   })
   test('works with the rights of the person where one of the sources does', () => {
     const rules = swap(ASK, '  limit: 200', '  person: row_rules\n  limit: 200')

@@ -2,20 +2,16 @@
  * DOR-3 (#2308) on PostgreSQL: how another AI tool gets the rights for threads of Cowork: with the MCP SDK's own client, the consent of a person,
  * and what a tool that is connected for Specs has to do to get them too. Nothing that it had goes away.
  */
-import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
+import { auth } from '@modelcontextprotocol/sdk/client/auth.js'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { OAuthScope } from '@nexgile/platform-client'
 import { COWORK_MCP_TOOL_NAMES } from '@nexgile/platform-client/cowork-mcp-tools'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { approveConsentForTest } from '../../../../test/helpers/oauth.ts'
+import { askedOnPage, MCP_URL, otherTool } from '../../../../test/helpers/other-tool.ts'
 import { addMember, BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { call, mcpWorld, type McpWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
-const MCP_URL = `${BASE}/mcp`
-const CALLBACK = 'http://localhost:7777/callback'
 const SPECS: OAuthScope[] = ['specs:read', 'specs:write']
 const ALL: OAuthScope[] = [...SPECS, 'cowork:read', 'cowork:write']
 
@@ -35,55 +31,10 @@ async function newcomer(orgId: string | null = T.A): Promise<Person> {
 }
 const appFetch = (url: string | URL, init?: RequestInit) => T.app.fetch(String(url), init)
 
-/** The other tool, as its maker builds it with the SDK: it keeps its tokens, and sends the person to a page. */
-function otherTool() {
-  const kept: { info?: OAuthClientInformationMixed; tokens?: OAuthTokens; verifier: string; page?: URL } = { verifier: '' }
-  const provider: OAuthClientProvider = {
-    redirectUrl: CALLBACK,
-    clientMetadata: { client_name: 'Desk assistant', redirect_uris: [CALLBACK], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
-    clientInformation: () => kept.info,
-    saveClientInformation: (info) => void (kept.info = info),
-    tokens: () => kept.tokens,
-    saveTokens: (tokens) => void (kept.tokens = tokens),
-    redirectToAuthorization: (url) => void (kept.page = url),
-    saveCodeVerifier: (verifier) => void (kept.verifier = verifier),
-    codeVerifier: () => kept.verifier,
-  }
-  const allow = async (person: Person, page: URL, scopes?: OAuthScope[]) => {
-    const { redirectTo } = await approveConsentForTest({ baseUrl: BASE, authorizeUrl: page.href, email: person.email, person, fetch: appFetch, ...(scopes ? { decision: { allow: true, scopes } } : {}) })
-    expect(await auth(provider, { serverUrl: MCP_URL, authorizationCode: new URL(redirectTo).searchParams.get('code')!, fetchFn: appFetch })).toBe('AUTHORIZED')
-  }
-  return {
-    kept,
-    provider,
-    scopes: () => kept.tokens?.scope?.split(' '),
-    /** `scope`: what a tool asks for that wants no more than that. */
-    signIn: async (person: Person, scope?: string, allowed?: OAuthScope[]) => {
-      expect(await auth(provider, { serverUrl: MCP_URL, fetchFn: appFetch, ...(scope ? { scope } : {}) })).toBe('REDIRECT')
-      await allow(person, kept.page!, allowed)
-    },
-    allow,
-    open: async () => {
-      const client = new Client({ name: 'desk-assistant', version: '1.0.0' })
-      await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { fetch: appFetch, authProvider: provider }))
-      return client
-    },
-  }
-}
 const namesOf = async (client: Client) => (await client.listTools()).tools.map(({ name }) => name)
 const coworkOf = (names: string[]) => names.filter((name) => (COWORK_MCP_TOOL_NAMES as string[]).includes(name))
 
-/** The consent page's request for these scopes, as the web app reads it. */
-async function asked(person: Person, clientId: string, scope: string) {
-  const query = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: CALLBACK, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', scope, state: 'st' })
-  const res = await T.app.call(null, 'GET', `/api/v1/oauth/authorize?${query}`)
-  const location = res.headers.get('location')!
-  const id = /^\/oauth\/consent\?request=(.+)$/.exec(location)?.[1]
-  if (!id) return { error: new URL(location).searchParams.get('error') }
-  const view = await T.app.call(person, 'GET', `/api/v1/oauth/requests/${id}`)
-  const decide = (body: object) => T.app.call(person, 'POST', `/api/v1/oauth/requests/${id}/decision`, body)
-  return { id, view: view.body as { scopes: Array<{ scope: OAuthScope; granted: boolean }>; coworkIn?: string[] }, decide }
-}
+const asked = (person: Person, clientId: string, scope: string) => askedOnPage(T.app, person, clientId, scope)
 
 describe('another AI tool gets the rights', () => {
   test('a new one hears of them from the documents, asks for all, and starts a thread at once', async () => {
@@ -96,7 +47,7 @@ describe('another AI tool gets the rights', () => {
     expect(ended.headers.get('www-authenticate')).toBe(`Bearer error="invalid_token", scope="${ALL.join(' ')}", resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`)
     const ida = await newcomer()
     await T.workspace(ida, [T.repos.app.id])
-    const tool = otherTool()
+    const tool = otherTool(appFetch)
     await tool.signIn(ida)
     expect(tool.scopes()).toEqual(ALL)
     const client = await tool.open()
@@ -110,7 +61,7 @@ describe('another AI tool gets the rights', () => {
   test('one that is connected for Specs signs in again once, is asked for the rest beside what it has, and loses nothing: its old token goes on', async () => {
     const jo = await newcomer()
     await T.workspace(jo, [T.repos.app.id])
-    const tool = otherTool()
+    const tool = otherTool(appFetch)
     await tool.signIn(jo, SPECS.join(' '))
     expect(tool.scopes()).toEqual(SPECS)
     const before = tool.kept.tokens!
@@ -148,7 +99,7 @@ describe('another AI tool gets the rights', () => {
 
   test('"Allow read only": it sees threads and starts none, and the refusal names the right that is missing beside those it has', async () => {
     const kim = await newcomer()
-    const tool = otherTool()
+    const tool = otherTool(appFetch)
     await tool.signIn(kim, undefined, ['specs:read', 'cowork:read'])
     expect(tool.scopes()).toEqual(['specs:read', 'cowork:read'])
     const client = await tool.open()
@@ -194,7 +145,7 @@ test('with the switch off for everybody the documents, the sign-in and the answe
     const { view } = await asked(noa, T.clientId, ALL.join(' '))
     expect([view!.scopes.map(({ scope }) => scope), 'coworkIn' in view!]).toEqual([SPECS, false])
     expect(await asked(noa, T.clientId, 'cowork:read')).toEqual({ error: 'invalid_scope' })
-    const tool = otherTool()
+    const tool = otherTool(appFetch)
     await tool.signIn(noa)
     expect(tool.scopes()).toEqual(SPECS)
     const client = await tool.open()

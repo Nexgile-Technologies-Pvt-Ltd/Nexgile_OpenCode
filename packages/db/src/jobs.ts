@@ -5,8 +5,8 @@
  *
  * Organisations take turns: the next job is of the organisation with the fewest jobs running, and of its kinds the one
  * with the fewest running; only then the one due first. So the ten thousand jobs that an import of one organisation queues
- * hold up neither another organisation's jobs nor its own of another kind (an email, an agent that starts). The jobs
- * without an organisation (the platform's own) take their turn like one.
+ * hold up neither another organisation's jobs nor its own of another kind (an email, an agent that starts). Of the
+ * jobs without an organisation, which serve all of them, each kind takes its turn like one.
  * A job of some milliseconds is over before the next claim could see it running: a worker says which jobs it has just run
  * (`ran`), and among those with equally many running the one with the fewest of them is next.
  */
@@ -149,6 +149,13 @@ export interface JobQueue {
    * and again before its time says with it that they are still there.
    */
   putOff(dedupeKey: string, runAt: Date, tx: Tx & { orgId: string }): Promise<boolean>
+  /**
+   * Whether one of these jobs is due and has not begun. It begins only after this transaction then, so it sees what the transaction writes: an event
+   * of the same thing needs no job of its own.
+   */
+  isDue(dedupeKeys: readonly string[], tx: Tx & { orgId: string }): Promise<boolean>
+  /** What these jobs were for is done: those that have not begun are over. Returns how many. */
+  settle(dedupeKeys: readonly string[], tx: Tx & { orgId: string }): Promise<number>
   /** Register a recurring job; `enqueueDue` adds it once per period across all instances. */
   schedule(schedule: Schedule): void
   readonly schedules: readonly Schedule[]
@@ -156,6 +163,8 @@ export interface JobQueue {
   enqueueDue(now?: Date): Promise<void>
   /** The time by the clock of the database, which decides when a job is due. */
   now(): Promise<Date>
+  /** Of which kinds a job is due, or one whose worker died: a worker with many lines asks once, and claims only where something waits. */
+  dueKinds(): Promise<ReadonlySet<string>>
   /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
   claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[], evenLocked?: readonly string[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
@@ -200,6 +209,22 @@ export function createJobQueue(db: Db): JobQueue {
       const rows = await tx.named('jobs.put_off')`update jobs set run_at = ${dueAt(tx, runAt)} where dedupe_key = ${dedupeKey} and org_id = ${tx.orgId} and status in ('queued', 'failed') returning id`
       return rows.length > 0
     },
+    async isDue(dedupeKeys, tx) {
+      if (dedupeKeys.length === 0) return false
+      // one that a worker takes at this moment may have looked already
+      const rows = await tx.named('jobs.is_due')`
+        select id from jobs where dedupe_key = any(${[...dedupeKeys]}::text[]) and org_id = ${tx.orgId} and status = 'queued' and run_at <= now()
+        limit 1 for update skip locked`
+      return rows.length > 0
+    },
+    async settle(dedupeKeys, tx) {
+      if (dedupeKeys.length === 0) return 0
+      const rows = await tx.named('jobs.settle')`
+        update jobs set status = 'done', finished_at = now() where id in (
+          select id from jobs where dedupe_key = any(${[...dedupeKeys]}::text[]) and org_id = ${tx.orgId} and status = 'queued' for update skip locked)
+        returning id`
+      return rows.length
+    },
     schedule(s) {
       if (!JOB_KIND.test(s.kind)) throw new TypeError(`job kind must look like "area.action": ${s.kind}`)
       if (!Number.isInteger(s.everySeconds) || s.everySeconds < 1) throw new RangeError('everySeconds must be a whole number of at least 1')
@@ -213,6 +238,15 @@ export function createJobQueue(db: Db): JobQueue {
     async now() {
       const [row] = await db.system('jobs.claim', (tx) => tx.sql<{ at: Date }>`select clock_timestamp() as at`, { name: 'jobs.now' })
       return new Date(row!.at)
+    },
+    async dueKinds() {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql<{ kind: string }>`
+          select kind from jobs where (status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()) group by kind`,
+        { name: 'jobs.due_kinds', isOneQuestion: true },
+      )
+      return new Set(rows.map((r) => r.kind))
     },
     async claim(workerId, kinds, limit, lockSeconds, ran = [], evenLocked = []) {
       if (kinds.length === 0 || limit < 1) return []
@@ -235,8 +269,9 @@ export function createJobQueue(db: Db): JobQueue {
             ran_by_org as (select org, sum(jobs) as jobs from ran group by org),
             -- no lock yet: a sort of what is due that keeps only the first few is cheap, however many jobs wait
             due as (
-              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind,
-                coalesce(ro.jobs, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
+              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at,
+                coalesce(case when j.org = ${PLATFORM}::uuid then k.jobs else o.jobs end, 0) as of_org, coalesce(k.jobs, 0) as of_kind,
+                coalesce(case when j.org = ${PLATFORM}::uuid then rk.jobs else ro.jobs end, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
               from (select id, run_at, turn, kind, coalesce(org_id, ${PLATFORM}::uuid) as org from jobs
                     where kind in ${tx.sql([...kinds])}
                       -- CTL-9: whose own key was taken away, its work waits as it is until the key is back

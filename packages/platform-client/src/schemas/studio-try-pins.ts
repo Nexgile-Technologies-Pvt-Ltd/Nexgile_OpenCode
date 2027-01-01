@@ -66,6 +66,6 @@ const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/try-pins'
 export const STUDIO_TRY_PIN_ROUTES = {
   'studio.tryPins.list': defineRoute({ id: 'studio.tryPins.list', method: 'GET', path: PATH, params: ProjectParams, response: z.strictObject({ pins: z.array(StudioTryPin).max(2 * L.each) }), ...studioRead }),
   /** The one that was there for the same step or read, with the same holder, goes. */
-  'studio.tryPins.add': defineRoute({ id: 'studio.tryPins.add', method: 'POST', path: PATH, params: ProjectParams, body: StudioNewTryPin, response: StudioTryPin, status: 201, idempotency: { refuse: 'the same answer pinned twice is one pin' }, ...studioWrite }),
-  'studio.tryPins.delete': defineRoute({ id: 'studio.tryPins.delete', method: 'DELETE', path: `${PATH}/:pinId`, params: ProjectParams.extend({ pinId: Id }), response: z.strictObject({}), ...studioWrite }),
+  'studio.tryPins.add': defineRoute({ id: 'studio.tryPins.add', method: 'POST', repeatable: true, path: PATH, params: ProjectParams, body: StudioNewTryPin, response: StudioTryPin, status: 201, idempotency: { refuse: 'the same answer pinned twice is one pin' }, ...studioWrite }),
+  'studio.tryPins.delete': defineRoute({ id: 'studio.tryPins.delete', method: 'DELETE', repeatable: true, path: `${PATH}/:pinId`, params: ProjectParams.extend({ pinId: Id }), response: z.strictObject({}), ...studioWrite }),
 } as const

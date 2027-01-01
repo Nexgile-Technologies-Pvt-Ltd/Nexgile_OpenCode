@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Plugin, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
-import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, LISTS_OF_AREAS, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -163,7 +163,7 @@ describe('shellModules', () => {
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
     expect(SPECS_BOUNDARIES).toContain('/apps/web/src/specs/routes.tsx')
-    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/parts/PartsPage.tsx', '/apps/web/src/studio/mail-designs/DesignsPage.tsx'])
+    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/project/ProjectPage.tsx', '/apps/web/src/studio/parts/PartsPage.tsx', '/apps/web/src/studio/mail-designs/DesignsPage.tsx'])
     const withStudio = new Map<string, GraphModule>([
       ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
       ['/repo/apps/web/src/studio/routes.tsx', { importedIds: ['/repo/apps/web/src/studio/home.tsx'], dynamicallyImportedIds: [] }],
@@ -194,9 +194,11 @@ describe('shellModules', () => {
     expect(without).toEqual([])
   })
 
-  test('the pages of Studio among the settings are boundaries and are loaded with the strings of Studio', () => {
-    const [routes, ...pages] = STUDIO_BOUNDARIES
+  test('the page of a project and the pages of Studio among the settings are boundaries and are loaded with the strings of Studio', () => {
+    const [routes, project, ...pages] = STUDIO_BOUNDARIES
     expect(routes).toBe('/apps/web/src/studio/routes.tsx')
+    expect(project).toBe('/apps/web/src/studio/project/ProjectPage.tsx')
+    expect(readFileSync(resolve(import.meta.dir, '../../src/shell/routes.tsx'), 'utf8')).toContain("withStudioStrings(i18n, () => import('../studio/project/ProjectPage'))")
     const settings = readFileSync(resolve(import.meta.dir, '../../src/settings/pages/index.ts'), 'utf8')
     const loads = [...settings.matchAll(/withStudioStrings\(i18n, \(\) => import\('\.\.\/\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual(pages)
@@ -232,11 +234,15 @@ describe('shellModules', () => {
     const computers = readFileSync(resolve(src, 'cloud/computers/host-computers.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/computers/")
     // … and how the editor of the person's own computer gets there (CLI-4)
     const ownEditor = readFileSync(resolve(src, 'cloud/tunnels/OnYourComputerQuestion.tsx'), 'utf8').replace("import('./", "import('../cloud/tunnels/")
+    // … and its tour with the line that tells of it, by the page of Cowork (LST-6)
+    const tours = readFileSync(resolve(src, 'cloud/tours/index.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/tours/")
+    // … and what starts a task besides the clock, by the page of the task (AUT-1): a tenth of what every page loaded first
+    const starts = readFileSync(resolve(src, 'cloud/tasks/host-task-starts.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/tasks/")
     // The databases that a chat can ask are a page among the settings (WIS-4)
     const settings = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8').replaceAll("import('../../", "import('../")
     // … and their panel, the buttons of an answer and a kept page in a text are loaded by the workspace that opens them (WIS-5)
     const databases = readFileSync(resolve(src, 'cloud/data/host-databases.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/data/")
-    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}${tours}${starts}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
     // The company map shows answers too (USE-10): its set holds every text that its own modules reach, so these as well, down to a page of Cowork from the list
     const ofMap = [...new Glob('company-map/**/*.{ts,tsx}').scanSync({ cwd: src })].filter((name) => !name.includes('__tests__')).flatMap((name) => [...readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'(\.[^']*)'/gm)].map(([, path]) => `/apps/web/src${resolve('/', dirname(name), path!)}.tsx`))
@@ -254,14 +260,32 @@ describe('shellModules', () => {
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
     // the quick chat shows an answer of it (USE-10)
     const chat = readFileSync(resolve(src, 'cloud/agents/DirectChat.tsx'), 'utf8').replaceAll("import('../../", "import('../")
+    // … and a chat of Cowork shows what of it a number rests on (USE-1)
+    const fromTheMap = readFileSync(resolve(src, 'cloud/data/from-the-map.ts'), 'utf8').replaceAll("import('../../", "import('../")
     // … and an answer that somebody kept says with which version of it it was worked out (CMP-7)
     const kept = readFileSync(resolve(src, 'cloud/data/KeptPage.tsx'), 'utf8').replaceAll("import('../../", "import('../")
-    expect([...`${routes}${chat}${kept}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    // … and each answer about data can be called wrong (DRF-5)
+    const isWrong = readFileSync(resolve(src, 'cloud/data/this-is-wrong.tsx'), 'utf8').replaceAll("import('../../", "import('../")
+    // … and the pages of a note and of a term, whose text can stand in it (CMP-6)
+    const beside = readFileSync(resolve(src, 'shell/on-company-map.tsx'), 'utf8')
+    expect([...`${routes}${chat}${fromTheMap}${kept}${beside}${isWrong}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
-      const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
-      return /['"`]companyMap\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*company-map\//m.test(code)
+      // the name of a route is no text: a page of the settings may ask one
+      const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').replace(/platform\.call\('companyMap\.\w+'/g, '')
+      // … which is not the folder of Studio for what a project takes from it (CMP-5): that one has its texts from Studio
+      const modules = [...code.matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'([^']*)'/gm)].map(([, path]) => path!.startsWith('.') ? resolve('/', dirname(name), path!) : `/${path}`)
+      return /['"`]companyMap\./.test(code) || modules.some(path => /(?:^|\/)company-map\//.test(path) && !path.startsWith('/studio/company-map/'))
     })
     expect(wrong).toEqual([])
+  })
+
+  test('what a token may do is said by the areas alone, so that its texts need not be there at the start', async () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const readers: string[] = []
+    for await (const file of new Glob('**/*.{ts,tsx}').scan(src)) if (!/__(?:tests|fixtures)__/.test(file) && /\bAPI_TOKEN_SCOPES\b/.test(readFileSync(join(src, file), 'utf8'))) readers.push(file)
+    expect(LISTS_OF_AREAS).toEqual(['/packages/platform-client/src/schemas/api-tokens.ts'])
+    expect(readers.length).toBeGreaterThan(0)
+    expect(readers.filter((file) => !/^(?:account|settings|specs|studio)\//.test(file))).toEqual([])
   })
 
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
@@ -275,7 +299,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [change(webLocaleSplit({ localeFile, boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] }))],
+      plugins: [change(webLocaleSplit({ localeFile, boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'], listsOfAreas: ['/locale-split/list.js'] }))],
       build: {
         write: false,
         minify: false,
@@ -308,7 +332,7 @@ describe('webLocaleSplit in a real build', () => {
     expect(Object.keys(messagesOf(studio!))).toEqual(['studio.area'])
     expect(Object.keys(messagesOf(security!))).toEqual(['web.security.area'])
     expect(Object.keys(messagesOf(map!))).toEqual(['companyMap.area'])
-    expect(Object.keys(messagesOf(settings!))).toEqual(['web.settings.area'])
+    expect(Object.keys(messagesOf(settings!))).toEqual(['web.list.a', 'web.settings.area'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
     for (const later of [specs!, studio!, security!, map!, settings!, app!]) {

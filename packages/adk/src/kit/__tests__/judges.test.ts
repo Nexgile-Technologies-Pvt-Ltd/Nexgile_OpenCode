@@ -32,7 +32,7 @@ test('a judge comes with the test that names it', () => {
   const built = build(judges)
   if (!built.ok) throw new Error('It does not build.')
   expect([...built.files.keys()]).toContain('judges/refund-letter-complete.yaml')
-  expect(built.sourceOf('judges/refund-letter-complete.yaml')?.file).toEndWith('packages/judges.ts')
+  expect(built.sourceOf('judges/refund-letter-complete.yaml')?.file.replaceAll('\\', '/')).toEndWith('packages/judges.ts')
 })
 
 test('the kit knows every check of the format', () => {

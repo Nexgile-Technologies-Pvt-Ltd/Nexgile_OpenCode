@@ -97,7 +97,9 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
     return { ms: Date.now() - started, summary: await summary }
   })
   expect(opened.ms, 'the first data within a second or so of opening').toBeLessThan(5_000)
-  await expect(page.locator('[data-usage-limit]')).toHaveCount(Object.keys(plan.limits).length)
+  // All of them but that of a part that is off here ('cloud.platform_code_index')
+  const shown = Object.keys(plan.limits).filter((key) => key !== 'code_index.repositories.max')
+  await expect(page.locator('[data-usage-limit]')).toHaveCount(shown.length)
   if ('members.max' in plan.limits) {
     await expect(page.locator('[data-usage-limit="members.max"]')).toContainText(plan.limits['members.max'] === null ? en('web.settings.usage.noLimit') : String(plan.limits['members.max']))
   }

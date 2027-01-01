@@ -8,9 +8,19 @@
  * hundreds of times a second. So the first "it is back" is passed on at once, and each one that follows soon waits longer.
  */
 
+import { serverNow } from '@nexgile/ui/server-clock'
+import type { Answered } from '../api/client.ts'
+
 export interface ConnectionState {
   /** Since when the Runtime does not answer, in the time of the browser. Null: it answers. */
   awaySince: number | null
+  /**
+   * The same for the eye, two seconds later. By then it is over when one request got lost, or when the Runtime starts anew behind its proxy, and words about
+   * it would only move the whole page down and up again, under the hand of whoever is about to press something.
+   */
+  saidSince: number | null
+  /** While it is away: something in between answers in its place, such as the sign-in of a company's network, so the person can do something. */
+  isBetween: boolean
   signedOut: boolean
   /** Another build answers than the one of this page. It stays true: only a new page changes it. */
   isOldPage: boolean
@@ -24,25 +34,23 @@ export interface ConnectionOptions {
   now?(): number
   /** The person is on the way to another page (`@nexgile/ui/leaving`). */
   isLeaving?(): boolean
+  /** How long it has to be away until the page says so. */
+  saidAfterMs?: number
   /** The first wait between two questions; it doubles up to `longestMs`. */
   firstMs?: number
   longestMs?: number
 }
 
-export interface Answered {
-  reached: boolean
-  signedOut: boolean
-  build: string | null
-}
-
 const FIRST_MS = 1000
 const LONGEST_MS = 15_000
+const SAID_AFTER_MS = 2_000
 
 export class Connection {
-  private state: ConnectionState = { awaySince: null, signedOut: false, isOldPage: false }
+  private state: ConnectionState = { awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false }
   private readonly listeners = new Set<() => void>()
   private readonly backListeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  private saidTimer: ReturnType<typeof setTimeout> | undefined
   private wait: number
   private isAsking = false
   /** Something got no answer while the person was leaving: nothing is said about it, and it is asked for again if they stay. */
@@ -69,7 +77,7 @@ export class Connection {
     return () => this.backListeners.delete(listener)
   }
 
-  heard({ reached, signedOut, build }: Answered): void {
+  heard({ reached, signedOut, build, isBetween = false }: Answered): void {
     const before = this.state
     if (!reached && before.awaySince === null && this.options.isLeaving?.()) {
       this.hasMissed = true
@@ -77,14 +85,14 @@ export class Connection {
     }
     // Without an answer nobody knows whether the session goes on, so what was known stays
     const next: ConnectionState = reached
-      ? { awaySince: null, signedOut, isOldPage: before.isOldPage || (build !== null && this.options.build !== '' && build !== this.options.build) }
-      : { ...before, awaySince: before.awaySince ?? this.now() }
+      ? { awaySince: null, saidSince: null, isBetween: false, signedOut, isOldPage: before.isOldPage || (build !== null && this.options.build !== '' && build !== this.options.build) }
+      : { ...before, awaySince: before.awaySince ?? this.now(), isBetween }
     const wasBad = before.awaySince !== null || before.signedOut || this.hasMissed
     if (reached) this.hasMissed = false
     const isBad = next.awaySince !== null || next.signedOut
-    if (next.awaySince !== before.awaySince || next.signedOut !== before.signedOut || next.isOldPage !== before.isOldPage) {
-      this.state = next
-      for (const listener of this.listeners) listener()
+    if (next.awaySince !== before.awaySince || next.isBetween !== before.isBetween || next.signedOut !== before.signedOut || next.isOldPage !== before.isOldPage) {
+      this.show(next)
+      this.sayLater()
     }
     if (isBad) this.askLater()
     else {
@@ -106,11 +114,30 @@ export class Connection {
   close(): void {
     clearTimeout(this.timer)
     clearTimeout(this.backTimer)
+    clearTimeout(this.saidTimer)
     this.listeners.clear()
     this.backListeners.clear()
   }
 
-  private readonly now = (): number => (this.options.now ?? Date.now)()
+  private readonly now = (): number => (this.options.now ?? serverNow)()
+
+  private show(next: ConnectionState): void {
+    this.state = next
+    for (const listener of this.listeners) listener()
+  }
+
+  /** It is said once it has been away for a while, and taken back at once. */
+  private sayLater(): void {
+    const { awaySince, saidSince } = this.state
+    if (awaySince === null) {
+      clearTimeout(this.saidTimer)
+      this.saidTimer = undefined
+    } else if (saidSince === null)
+      this.saidTimer ??= setTimeout(() => {
+        this.saidTimer = undefined
+        this.show({ ...this.state, saidSince: this.state.awaySince })
+      }, this.options.saidAfterMs ?? SAID_AFTER_MS)
+  }
 
   private isBack(): void {
     const now = this.now()

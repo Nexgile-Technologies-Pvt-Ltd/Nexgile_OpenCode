@@ -40,8 +40,16 @@ export async function commitOn(
     const { commitSha } = await host.createCommit(ref, { parentSha, baseTreeSha: parent.treeSha, files, deleted: gone.map((path) => inFolder(folder, path)), message, branch, ...(folder !== '' && { roots: [folder] }) })
     // the other hosts put the commit on the branch themselves
     if (provider !== 'github') return commitSha
-    if (!isThere) await host.createBranch(ref, branch, commitSha)
-    else if ((await host.updateBranch(ref, branch, commitSha)) === 'not_fast_forward') {
+    if (!isThere) {
+      try {
+        await host.createBranch(ref, branch, commitSha)
+      } catch (err) {
+        // GitHub only says that there is one: somebody was faster, or its answer to us was lost
+        const head = await host.getBranchHead(ref, branch).catch(() => null)
+        if (!head) throw err
+        if (head.commitSha !== commitSha) throw new GitHostBranchMovedError(branch)
+      }
+    } else if ((await host.updateBranch(ref, branch, commitSha)) === 'not_fast_forward') {
       if ((await host.getBranchHead(ref, branch))?.commitSha !== parentSha) throw new GitHostBranchMovedError(branch)
       throw new OutOfStep({ code: 'branch_protected' })
     }

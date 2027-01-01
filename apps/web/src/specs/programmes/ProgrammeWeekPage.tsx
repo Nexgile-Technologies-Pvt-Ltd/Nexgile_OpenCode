@@ -15,7 +15,7 @@ import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -234,8 +234,9 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
         <WriteAgainDialog
           onClose={close}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             const next = await client.call('specs.programmeWeeks.write', { params: { orgId: org.orgId, programmeId: project.id } })
-            if (next.id !== week.id) navigateShell(programmeWeeksPath(org.slug, project.key, next.id))
+            if (next.id !== week.id) leadOn(programmeWeeksPath(org.slug, project.key, next.id))
             else await done(t('specs.programmes.weeks.saidAgain'))
           }}
         />
@@ -245,8 +246,9 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
           date={date}
           onClose={close}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.programmeWeeks.delete', { params }))
-            navigateShell(all, { isGone: true })
+            leadOn(all, { isGone: true })
           }}
         />
       )}

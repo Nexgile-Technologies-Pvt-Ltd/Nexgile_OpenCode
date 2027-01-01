@@ -28,6 +28,8 @@ import { ApiError } from '../../http/errors.ts'
 import { approvedHere, knownAnswersHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { ownBranch } from '../branches/store.ts'
+import type { Viewer } from '../../company-map/access.ts'
+import { madeWith, mapOfRelease } from '../company-map/releases.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { judgeFiles, releaseSeverities } from '../judges/severity.ts'
@@ -311,7 +313,7 @@ export async function reportOfRun(env: ReleaseEnv, tx: OrgTx, projectId: string,
   return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
 }
 
-export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string): Promise<StudioReleaseDetails> {
+export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, viewer: Viewer, projectId: string, id: string): Promise<StudioReleaseDetails> {
   const project = await openProject(tx, projectId)
   const row = await knownRelease(tx, projectId, id)
   const digest = await digestOf(tx, project)
@@ -320,6 +322,7 @@ export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor,
   const editors = at?.editors ?? (await editorsOf(tx, projectId, row.projectVersion, row.againOf))
   return {
     release: releaseJson(row, digest),
+    companyMap: await madeWith(tx, viewer, row),
     needs: at ? needsFor(at.facts, row.forTests) : [],
     before: await beforeJson(tx, projectId, await comparedWith(tx, row, editors)),
     editors: isLive ? editors.json : { people: [], unknown: [] },
@@ -558,7 +561,8 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
   if (!packed.ok) throw cannot(packed.message)
   if (row.againOf !== null && !(await setReplaced(tx, row.againOf))) throw refuseStep('not_open', sayState(await knownRelease(tx, projectId, row.againOf)))
   await setPublished(tx, id, { userId: actor.userId, at: new Date(env.now()), keyId: key.id, statement: signed.envelope, archive: packed.archive, digest: packed.digest, offers: packed.offers })
-  await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests, ...(row.againOf !== null && { againOf: row.againOf }) })
+  const map = await mapOfRelease(tx, row)
+  await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests, ...(row.againOf !== null && { againOf: row.againOf }), ...(map && { companyMap: map.at }) })
   await tellDecided(env, tx, actor, project, row, 'signed')
   await releasesChanged(tx)
   return json(tx, projectId, id, digest)

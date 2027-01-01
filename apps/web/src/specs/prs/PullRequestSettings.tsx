@@ -16,8 +16,10 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, retryAfterOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
+import { SettingSwitch } from '../components/SettingSwitch'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
@@ -53,31 +55,6 @@ export interface PullRequestSettingsViewProps {
   onRescan(repositoryId: string): void
 }
 
-function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-labelledby={`${id}-label`}
-          aria-describedby={`${id}-hint`}
-          disabled={disabled}
-          onClick={() => onChange(!on)}
-          data-pr-setting={name}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
-        >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
-        </button>
-        <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
-      </div>
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
-      {note && <p className="text-label-sm text-foreground/70" data-pr-privacy-note="">{note}</p>}
-    </div>
-  )
-}
-
 export function PullRequestSettingsView({ settings, canManage, canRescan, now, busy = false, rescanned = null, problem = null, videos = null, onToggle, onRescan }: PullRequestSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
@@ -98,16 +75,16 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
       <SpecsProblemNotice problem={problem} />
       <section aria-label={t('specs.prs.settings.switches')} className="grid min-w-0 gap-3 @3xl:grid-cols-3">
         {SWITCHES.map(s => (
-          <Switch
+          <SettingSwitch
             key={s.key}
             id={`${uid}-${s.key}`}
-            name={s.key}
+            mark={{ 'data-pr-setting': s.key }}
             on={prSync[s.key]}
             label={t(s.label)}
             hint={t(s.hint)}
             disabled={!canManage || busy}
             onChange={on => onToggle(s.key, on)}
-            note={s.key === 'commentOnPr' ? t('specs.prs.settings.commentPrivacy') : null}
+            note={s.key === 'commentOnPr' ? <span data-pr-privacy-note="">{t('specs.prs.settings.commentPrivacy')}</span> : null}
           />
         ))}
         {prSync.commentOnPr && noAppPermission.length > 0 && (
@@ -181,6 +158,7 @@ type State = { status: 'loading' } | { status: 'ready'; settings: ProjectSetting
 export function PullRequestSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
+  const order = useAnswerOrder()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [rescanned, setRescanned] = useState<string | null>(null)
@@ -188,13 +166,15 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
   const params = { orgId: org.orgId, projectId: project.id }
 
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
-      setState({ status: 'ready', settings: await client.call('specs.projects.settings', { params: { orgId: org.orgId, projectId: project.id } }) })
+      const settings = await client.call('specs.projects.settings', { params: { orgId: org.orgId, projectId: project.id } })
+      if (counts()) setState({ status: 'ready', settings })
     } catch (error) {
       // what is on the screen stays when only a later read fails
       setState((s) => (s.status === 'ready' ? s : { status: 'error', error }))
     }
-  }, [client, org.orgId, project.id])
+  }, [client, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -233,6 +213,7 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
           canManage={projectAllows(project, 'project.manage')}
           onSave={async (runVideos) => {
             const saved = await client.call('specs.projects.updateSettings', { params, body: { runVideos } })
+            order.changed()
             setState({ status: 'ready', settings: saved })
             return saved.runVideos ?? { ...settings.runVideos!, ...runVideos }
           }}
@@ -242,9 +223,11 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
         // shown at once; the answer (or a reload after a failure) sets what the server holds
         setState({ status: 'ready', settings: { ...settings, prSync: { ...settings.prSync, [key]: on } } })
         try {
-          setState({ status: 'ready', settings: await client.call('specs.projects.updateSettings', { params, body: { prSync: { [key]: on } } }) })
+          const saved = await client.call('specs.projects.updateSettings', { params, body: { prSync: { [key]: on } } })
+          order.changed()
+          setState({ status: 'ready', settings: saved })
         } catch (error) {
-          setState({ status: 'ready', settings })
+          setState((s) => (s.status === 'ready' ? { status: 'ready', settings: { ...s.settings, prSync: { ...s.settings.prSync, [key]: settings.prSync[key] } } } : s))
           throw error
         }
       })}
@@ -252,10 +235,11 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
         setRescanned(null)
         const out = await client.call('specs.repositories.rescan', { params: { ...params, repositoryId } })
         setRescanned(out.repositoryId)
-        setState({
+        order.changed()
+        setState((s) => (s.status !== 'ready' ? s : {
           status: 'ready',
-          settings: { ...settings, pullRequests: { ...settings.pullRequests, repositories: settings.pullRequests.repositories.map(r => (r.id === repositoryId ? { ...r, rescannedAt: out.rescannedAt, rescanAvailableAt: out.rescanAvailableAt } : r)) } },
-        })
+          settings: { ...s.settings, pullRequests: { ...s.settings.pullRequests, repositories: s.settings.pullRequests.repositories.map(r => (r.id === repositoryId ? { ...r, rescannedAt: out.rescannedAt, rescanAvailableAt: out.rescanAvailableAt } : r)) } },
+        }))
       })}
     />
   )

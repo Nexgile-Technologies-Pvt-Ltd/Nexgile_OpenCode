@@ -2,6 +2,7 @@
  * What a person writes for a policy of "Guardrails as a service", and the setting `guards.<name>` that becomes of it (GRD-6, docs/agents/checks-for-programs.md). The
  * fields say what most policies need. What only a text can say, such as a rule for one place alone, is written as text, and the Runtime reads both the same way.
  */
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { CONTENT_HARMS, CONTENT_SHAPES, type ContentHarm, type ContentShape, HARM_LEVELS, type HarmLevel, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import type { TextKey } from '../i18n/index.ts'
 import { type SetId, SETS } from '../rules/sets.ts'
@@ -153,7 +154,8 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
   if (draft.kept !== 'nowhere' && (minutes < 1 || minutes > MOST_MINUTES)) problems.time = 'guard.form.time.wrong'
   if (draft.perMinute.trim() !== '' && !WHOLE.test(draft.perMinute.trim())) problems.perMinute = 'guard.form.perMinute.wrong'
   const usdPerDay = draft.usdPerDay.trim().replace(',', '.')
-  if (usdPerDay !== '' && !MONEY.test(usdPerDay)) problems.usdPerDay = 'guard.form.usdPerDay.wrong'
+  if (isUnclear(usdPerDay)) problems.usdPerDay = 'inbox.field.unclear'
+  else if (usdPerDay !== '' && !MONEY.test(usdPerDay)) problems.usdPerDay = 'guard.form.usdPerDay.wrong'
   const rules = {
     ...(data.length > 0 && { data }), ...(Object.keys(as).length > 0 && { hidden_as: as }), ...(own.length > 0 && { own }), ...(draft.topics.length > 0 && { topics: draft.topics.map(({ name, about: said, then }) => ({ name: name.trim(), about: said.trim(), then })) }),
     ...(harm.length > 0 && { harm }), ...(draft.orders && { orders_wait: true }), ...(draft.only.length > 0 && { only_topics: { topics: draft.only.map(({ name, about: said }) => ({ name: name.trim(), about: said.trim() })) } }),
@@ -267,7 +269,7 @@ export function draftOf(value: unknown): PolicyDraft | null {
   const unit = (['days', 'hours'] as const).find((one) => minutes % UNITS[one] === 0) ?? 'minutes'
   return {
     ...NOTHING, title: words(value.title), data, as: as as HiddenAs, harm, orders: rules.orders_wait === true, sense: rules.sense !== undefined, own, topics, only, sets, worded, tools, kept, time: String(minutes / UNITS[unit]), unit, says: words(value.says),
-    perMinute: typeof value.perMinute === 'number' ? String(value.perMinute) : '', usdPerDay: words(value.usdPerDay),
+    perMinute: typeof value.perMinute === 'number' ? String(value.perMinute) : '', usdPerDay: clearOf(words(value.usdPerDay)),
   }
 }
 export const textOf = (value: unknown): string => JSON.stringify(value, null, 2)

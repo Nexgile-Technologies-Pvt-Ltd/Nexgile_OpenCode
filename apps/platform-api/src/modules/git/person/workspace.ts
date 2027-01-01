@@ -75,7 +75,7 @@ export async function personGitOf({ config, people, now, reachable }: Deps, tx: 
   const choice = await people.choiceOf(tx, userId ?? undefined)
   // CTL-5: our bot pushes only what the people whose work it is may push themselves
   const checksPushes = await isByPerson(tx)
-  const answer: RunnerPersonGit = { ...choice, isHere: false, pushBase: reachable(personPushBase(config)), accountsPage: `${config.publicUrl.replace(/\/+$/, '')}${GIT_ACCOUNTS_PATH}`, servers: [] }
+  const answer: RunnerPersonGit = { ...choice, isHere: false, pushBase: reachable(personPushBase(config)), accountsPage: `${config.publicUrl.replace(/\/+$/, '')}${GIT_ACCOUNTS_PATH}`, servers: [], takesByChat: true }
   if (choice.identity === 'bot' && !checksPushes) return answer
   answer.isHere = userId !== null && (await worksHere(tx, workspaceId, userId, new Date(now)))
   const who = answer.isHere ? userId : null

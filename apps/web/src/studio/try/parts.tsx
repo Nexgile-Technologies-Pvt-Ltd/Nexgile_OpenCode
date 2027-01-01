@@ -2,6 +2,7 @@
 import { useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CARD, SECTION_TITLE } from '../layout'
+import { written } from '@nexgile/agent-spec/signs'
 import type { TryValue } from '@nexgile/agent-spec/studio-link'
 import { formatBytes } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -38,7 +39,7 @@ const isGroup = (value: unknown): value is Fields => typeof value === 'object' &
 /** Long text scrolls inside, with the keyboard too. */
 function Json({ text, label }: { text: string; label: string }) {
   return (
-    <pre dir="ltr" tabIndex={0} role="group" aria-label={label} className="max-h-80 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent">{text}</pre>
+    <pre dir="ltr" tabIndex={0} role="group" aria-label={label} className="max-h-80 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent">{written(text)}</pre>
   )
 }
 

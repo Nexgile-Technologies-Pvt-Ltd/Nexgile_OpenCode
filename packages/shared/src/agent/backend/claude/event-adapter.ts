@@ -113,7 +113,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
    * work is not the session's to report. Bounded; oldest entries drop first.
    */
   private topLevelToolUseIds = new Set<string>();
-  private mainAgentTasks = new Map<string, { toolUseId: string; taskType?: string; description?: string; announced?: boolean }>();
+  private mainAgentTasks = new Map<string, { toolUseId: string; taskType?: string; description?: string; announced?: boolean; inForeground?: boolean }>();
   private lastAssistantUsage: AssistantUsage | null = null;
   /** The turn's requests until now: what it costs has to be known before its result says it (#2352). */
   private readonly soFar = new RequestsSoFar();
@@ -163,6 +163,15 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   wasLaunchedByMainAgent(taskId: string, toolUseId?: string): boolean {
     if (toolUseId) return this.topLevelToolUseIds.has(toolUseId);
     return this.mainAgentTasks.has(taskId);
+  }
+
+  /**
+   * Whether the tool call that started this task waited for it until the end. The CLI reports the end
+   * of every command that runs for some seconds, also of one that a Stop ended: that is no news of a
+   * background task.
+   */
+  ranInForeground(taskId: string): boolean {
+    return this.mainAgentTasks.get(taskId)?.inForeground === true;
   }
 
   /** Called only for our explicit /compact command, after startTurn(). */
@@ -748,6 +757,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
           turnId: this.currentTurnId || undefined,
           ...(toolUseId ? { toolUseId } : {}),
           launchedHere: this.wasLaunchedByMainAgent(taskId, toolUseId),
+          ...(this.ranInForeground(taskId) ? { inForeground: true as const } : {}),
         });
       }
     } else if (msg.subtype === 'task_progress') {
@@ -764,6 +774,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
           toolUseId: msg.tool_use_id,
           ...(typeof msg.task_type === 'string' ? { taskType: msg.task_type } : {}),
           ...(typeof msg.description === 'string' && msg.description ? { description: msg.description } : {}),
+          ...(msg.is_backgrounded === false ? { inForeground: true } : {}),
         });
         trimOldest(this.mainAgentTasks, 500);
         if (msg.is_backgrounded === true) this.pushBackgroundedTask(msg.task_id, events);
@@ -848,6 +859,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private pushBackgroundedTask(taskId: string, events: AgentEvent[]): void {
     const task = this.mainAgentTasks.get(taskId);
     if (!task || task.announced) return;
+    task.inForeground = false;
     task.announced = true;
     if (task.taskType === 'local_agent' || task.taskType === 'local_workflow') return;
     const input = this.toolIndex.getInput(task.toolUseId);

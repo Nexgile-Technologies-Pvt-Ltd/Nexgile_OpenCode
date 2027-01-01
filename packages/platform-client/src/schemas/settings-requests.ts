@@ -58,6 +58,8 @@ export const SETTING_REQUESTS = {
   'outside-actions': ['specs.outsideActionKinds.set'],
   'publish-targets': ['specs.publishTargets.setCredential', 'specs.publishTargets.delete'],
   'data-connections': ['data.update', 'data.delete'],
+  /** A page writes another way: what a person writes there is theirs, and the code sees it as soon as somebody approved it. */
+  'company-map-entries': ['companyMapFiles.keep', 'companyMapFiles.leave'],
   'chat-programs': ['chatPrograms.update', 'chatPrograms.remove'],
   'chat-rooms': ['chatPrograms.updateRoom'],
   'ticket-answers': ['ticketStarts.updateWriting'],

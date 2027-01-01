@@ -91,12 +91,13 @@ describe('what the programs find in one source', () => {
     await Bun.sleep(5)
     expect(source.asked.length).toBe(asked)
   })
-  test('without a table that does not count, nothing leads to it or from it', async () => {
+  test('without a table that does not count nothing leads from it, and a column that led to it is known to lead somewhere', async () => {
     const source = sourceOf(erp())
     const inside = await look(source)
     const rest = without(source, inside, new Set(['dbo.KNA1']))
     expect(rest.tables.map(({ name }) => name).sort()).toEqual(['CUST_ALL', 'VBAK'])
-    expect(rest.links).toEqual([])
+    expect(rest.links!.map(({ from, to }) => [from.name, to.name])).toEqual([['VBAK', 'KNA1']])
+    expect(without(source, inside, new Set(['dbo.VBAK'])).links).toEqual([])
   })
 })
 
@@ -123,6 +124,8 @@ describe('what of it is written as drafts', () => {
     const finds = findsInside(inside.drafts, { ...options, map: EMPTY_MAP, only: new Set(['dbo.KNA1', 'dbo.VBAK']) })
     expect(finds.objects.map(({ table: place }) => place).sort()).toEqual(['dbo.KNA1', 'dbo.VBAK'])
     for (const { find } of finds.objects) expect(find.content).toMatchObject({ source: { kind: 'database', ref: 'erp' }, questions: { connection: 'erp' } })
+    // who sees which rows is said at the source, so nobody is asked for it here
+    expect(finds.objects.flatMap(({ find }) => find.open ?? []).filter(({ code }) => code === 'rows_of_roles')).toEqual([])
     expect(finds.links).toHaveLength(1)
     const ids = new Map(finds.objects.map(({ table: place, find }) => [place, find.content.id]))
     expect(finds.links[0]!.find.content).toMatchObject({ from: { object: ids.get('dbo.VBAK') }, to: { object: ids.get('dbo.KNA1') } })

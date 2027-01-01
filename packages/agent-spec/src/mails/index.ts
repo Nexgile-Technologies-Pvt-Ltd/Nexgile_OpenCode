@@ -14,6 +14,7 @@ import { LOCALE } from './around.ts'
 export { type Enough, MAIL_KINDS, MAIL_LANGUAGES, type MailKind, type MailLanguage } from '../schema/asks.ts'
 export { AROUND, untilWords, type Around } from './around.ts'
 export { fewestYes, howItStands, isStillNeeded, isYes, type HowItStands, type OneAsked } from './enough.ts'
+export { inMailWidth, MAIL_FONT, mailButton } from './form.ts'
 export { sampleMail, type SampleMail, type WhereWords } from './sample.ts'
 
 /** The languages in which an email is written, the first one first: the others fall back to it. */
@@ -98,8 +99,8 @@ export function deadlineFor(at: Date, { language, timeZone }: Reader): { day: st
   return { day: say({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), time: say({ dateStyle: 'long', timeStyle: 'short' }) }
 }
 
-/** The words with every value as its reader says it. */
-export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader: Reader): { ok: true; text: string } | { ok: false; problem: ExprProblem } {
+/** The words with every value as its reader says it. `onValue` gets each of these values, because they come from a case and not from the package. */
+export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader: Reader, onValue?: (text: string) => void): { ok: true; text: string } | { ok: false; problem: ExprProblem } {
   let text = ''
   for (const part of parts) {
     if (typeof part === 'string') {
@@ -108,7 +109,34 @@ export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader
     }
     const result = evaluate(part, values)
     if (!result.ok) return result
-    text += sayValue(result, reader)
+    const said = sayValue(result, reader)
+    onValue?.(said)
+    text += said
   }
   return { ok: true, text }
 }
+
+// --- Addresses in the values ------------------------------------------------------------------------------------------------------------
+
+/** It has no width and no picture, and no address may have it: where a program makes a link all the same, the link opens nothing. */
+const APART = '\u200c'
+/** `shop.example`, with its last part. One letter is none: `z.B.` and `B.V.` are no addresses. */
+const HOST = /(?<![\p{L}\p{N}_-]\.?)(?:[\p{L}\p{N}_-]+\.)+(\p{L}[\p{L}\p{N}-]+)/gu
+/** No mail program makes a link of `offer.pdf`. It does so of `readme.md` and `data.zip`, because those are addresses of countries and companies too. */
+const FILES: ReadonlySet<string> = new Set('bpmn csv dmn doc docx eml gif gz heic htm html jpeg jpg js json log odt pdf png ppt pptx rtf sql svg tif tiff ts tsx txt webp xls xlsx xml yaml yml'.split(' '))
+/** `jonas@weber.test`, and no address with an `@` behind its first stroke. */
+const MAIL = /^[^/?#@]*@[^/?#@]+$/
+
+/**
+ * The same words, in which no mail program finds an address of the web. It makes a link of `https://…`, of `www.…` and of `shop.example` too, whoever
+ * wrote it, and below the name of our sender a stranger would trust it. An address for emails stays one.
+ */
+export const withoutLinks = (text: string): string =>
+  text.replace(/\S+/g, (word) => {
+    if (MAIL.test(word)) return word
+    return word.replaceAll('://', `:${APART}//`).replace(HOST, (host: string, last: string) => (FILES.has(last.toLowerCase()) && !/^www\./i.test(host) ? host : host.replaceAll('.', `${APART}.`)))
+  })
+
+/** The words of a value that look like such an address. A value that is a whole one and nothing else is a link that the package wants, such as the page of a parcel. */
+export const addressesIn = (value: string): string[] =>
+  /^\s*https?:\/\/\S+\s*$/i.test(value) ? [] : (value.match(/\S+/g) ?? []).filter((word) => withoutLinks(word) !== word)

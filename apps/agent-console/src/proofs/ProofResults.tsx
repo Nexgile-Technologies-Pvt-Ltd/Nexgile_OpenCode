@@ -134,7 +134,7 @@ function SaveReport({ of: { area, kind, name }, check }: { of: OfProof; check: s
         </Button>
         <p className="text-secondary">{t('proofs.file.what')}</p>
       </div>
-      <Said when={state} className="empty:hidden">
+      <Said isResult when={state} className="empty:hidden">
         {state === 'saved' ? t('connections.check.saved') : null}
       </Said>
       {state instanceof Lost ? (

@@ -5,7 +5,7 @@ import { freeName, useTaken } from '../../connections/names.ts'
 import { formOf } from '../../http-services/form.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useSettings } from '../../settings/pages/state.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { cameFrom } from '../../connections/address.ts'
 import { databasePath } from '../address.ts'
@@ -22,6 +22,7 @@ export function formFor(forms: Answer<'connections.forms'>, system: string): Dat
 export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' | 'me'> & { above: ReactNode }) {
   const { t } = useTexts()
   const { address } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
   const titles = useMemo(() => databasesOf(forms.data?.forms ?? []), [forms.data])
@@ -56,7 +57,7 @@ export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' |
             proposals={proposals}
             at={known.at}
             refresh={() => void known.refresh()}
-            onSaved={(name) => address.go(databasePath(area.id, name, null, { back }))}
+            onSaved={(name) => leadOn(databasePath(area.id, name, null, { back }))}
           />
         )}
       </div>

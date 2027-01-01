@@ -8,8 +8,8 @@
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
-import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
+import { addAreaEvent, readCaseKey } from '@nexgile/agent-runtime/record'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal, addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeEveryRole, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -611,6 +611,21 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'gone', { finance: ['operator'] })).id}` }),
   },
+  'people.who_else': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/who-else') },
+  'people.leavers': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/people-who-left') },
+  'people.is_back': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => {
+      const { id } = await addPerson(program, 'back', { finance: ['operator'] })
+      await program.runtime.store.inArea('finance', async (tx) => {
+        await takeEveryRole(tx, id)
+        await addAreaEvent(tx, program.runtime.clock, { type: 'role.taken', v: 1, actor: { kind: 'system' }, details: { person: id, role: 'operator', hasLeft: true } })
+      })
+      return { path: `/api/v1/areas/finance/people/${id}/back` }
+    },
+  },
   'access_keys.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/access-keys') },
   'access_keys.choices': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/access-keys/choices') },
   'access_keys.create': {
@@ -650,6 +665,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     request: async (program) => (await activeRefund(program), { path: '/api/v1/areas/finance/agents/refund/letter-reader' }),
   },
   'costs.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs?from=2026-12-01&to=2026-12-31') },
+  'costs.beside_runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs/beside-runs?from=2026-12-01&to=2026-12-31') },
   'quality.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality') },
   'quality.days': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/days?package=refunds&agent=reader') },
   'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
@@ -866,6 +882,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}` }) },
   'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes` }) },
+  'releases.stands_still': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/stands-still?by=activate` }) },
   'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/report` }) },
   'releases.install': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/releases', body: await newRelease() }) },
   // the area has no connection and no model for it

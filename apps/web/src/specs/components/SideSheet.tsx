@@ -468,7 +468,7 @@ function WidthEdge({ width, controls, page, onChoose }: { width: SheetWidth; con
       data-sheet-edge=""
       data-print-hide=""
     >
-      <span aria-hidden="true" className="h-10 w-1 rounded-full bg-border group-hover:bg-accent" />
+      <span aria-hidden="true" className="h-10 w-1 rounded-full bg-[color:var(--border-control)] group-hover:bg-accent" />
     </div>
   )
 }

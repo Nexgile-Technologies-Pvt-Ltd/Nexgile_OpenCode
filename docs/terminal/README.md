@@ -10,7 +10,8 @@ begin a chat in the terminal, go on in the app, and come back. You do not need t
 - [The other commands](#the-other-commands) · [Keys and the sign-in](#keys-and-the-sign-in) · [What the agent may do](#what-the-agent-may-do)
 - [Update, the way back, and removing it](#update-the-way-back-and-removing-it) · [In a container](#in-a-container) · [When something is wrong](#when-something-is-wrong)
 - [Threads in the cloud: `nexgile cloud`](cloud.md), also from a build server
-- [The agent in other editors: `nexgile acp`](acp.md), through the open Agent Client Protocol (Zed, JetBrains, Neovim …)
+- [A number out of the company map: `nexgile data`](data.md), also as JSON and for a spreadsheet
+- [The agent in other editors: `nexgile acp`](acp.md), through the open Agent Client Protocol (Zed, JetBrains, Xcode, Neovim …)
 - For people who work on it: [How it works](#how-it-works) · [The files of a release](#the-files-of-a-release) · [How it is tested](#how-it-is-tested)
 
 > **Until the first release that has it, the addresses below answer nothing.** Whoever has this repository builds the program with
@@ -156,7 +157,8 @@ you know what is in the folder. What is new or changed later waits for your yes 
 | `nexgile login`, `logout` | the key of a provider, or [Nexgile Cloud](#keys-and-the-sign-in) |
 | `nexgile setup [what…]` | takes over instructions, commands, agents, skills, hooks, sources, keys and rules of other tools, from this folder and your home folder: a look first, then what you tick ([the guide](../../packages/agent-resources/resources/docs/bring-your-setup.md)). `--out <file>` writes them for a cloud workspace, without your keys; `setup keys` asks for the keys of a source |
 | `nexgile cloud` | [threads in Nexgile Cloud](cloud.md): start one with the work of this folder, watch it, answer it, and bring its change here |
-| `nexgile acp` | the agent [inside another editor](acp.md) (Zed, JetBrains, Neovim …), through the open Agent Client Protocol over standard input and output |
+| `nexgile data` | [a number out of the company map](data.md) of your organisation: `nexgile data "turnover of December by country"` |
+| `nexgile acp` | the agent [inside another editor](acp.md) (Zed, JetBrains, Xcode, Neovim …), through the open Agent Client Protocol over standard input and output |
 | `nexgile doctor` | looks at the files, the engine, the keys, the model, the cloud, Git, the folder, the sandbox and the terminal, and says what to do about each fault |
 | `nexgile update [version]` | the newest version, or [the way back](#update-the-way-back-and-removing-it) |
 
@@ -250,6 +252,7 @@ read the file). `nexgile` is a client of it.
 | `src/screen/`, `src/plain/`, `src/print/` | its three faces: the full screen, plain lines, `-p` |
 | `src/commands/` | the other commands |
 | `src/cloud/` | [`nexgile cloud`](cloud.md#how-it-works) |
+| `src/data/` | [`nexgile data`](data.md#how-it-works) |
 | `src/update/`, `src/npm/` | versions on this computer |
 | `scripts/` | the build, the signing, the files for package managers |
 

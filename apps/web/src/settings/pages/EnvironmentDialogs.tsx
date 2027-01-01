@@ -24,7 +24,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { environmentName, environmentProblem, EXAMPLE_DESCRIPTION, folderFault, type EnvironmentProblemWords } from './environments-model'
 
-const FIELD = 'rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The size of its machine and whose night it is built in. */
 export function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: PlainResourceClassName; timeZone: string; busy: boolean; onSize(size: PlainResourceClassName): void; onTimeZone(zone: string): void }) {

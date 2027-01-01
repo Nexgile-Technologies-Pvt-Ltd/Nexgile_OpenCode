@@ -9,9 +9,11 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, EXTERNAL_URL_MAX, ExternalUrl, externalUrlHost, type FeedbackLink, type FeedbackLinkFromKind, type Spec } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
+import { NotRead } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_LIST } from '../components/specs-styles'
-import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useListNotRead } from '../hooks/use-list-not-read'
+import { specsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsentFields } from '../../studio/unsent'
 import { ITEM_KEY_PATTERN, specPath, workItemPath } from '../paths'
 import { feedbackProblem, linkProblem, type FeedbackProblem } from './model'
@@ -85,7 +87,7 @@ export function FeedbackLinksView({ orgSlug, projectKey, links, canTriage, busy,
 const NOTHING_LINKED = { kind: 'work_item', specId: '', itemKey: '', url: '', title: '' }
 
 /** Add a link: a spec of the project, or a work item by its key. */
-export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { client: SpecsClient; orgId: string; from: { kind: FeedbackLinkFromKind; id: string }; specs: readonly Spec[]; onAdded(link: FeedbackLink): void }) {
+export function AddFeedbackLink({ client, orgId, projectId, from, specs, onAdded }: { client: SpecsClient; orgId: string; projectId: string; from: { kind: FeedbackLinkFromKind; id: string }; specs: readonly Spec[]; onAdded(link: FeedbackLink): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   // what was begun is there again when the person comes back (EAS-3), or signs in again
@@ -93,6 +95,7 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
   const kind: 'spec' | 'work_item' | 'external' = typed === 'spec' || typed === 'external' ? typed : 'work_item'
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
+  const unread = useListNotRead(specsStore(orgId, projectId, client), 'specs')
 
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -150,7 +153,7 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
           </>
         ) : kind === 'spec' ? (
           <LabelledSelect inPanel id={`${id}-spec`} label={t('specs.feedback.links.whichSpec')} value={specId} onChange={(event) => type('specId', event.target.value)} disabled={busy || specs.length === 0}>
-            <option value="">{specs.length === 0 ? t('specs.feedback.links.noSpecs') : t('specs.feedback.links.pickSpec')}</option>
+            <option value="">{specs.length === 0 && !unread.problem ? t('specs.feedback.links.noSpecs') : t('specs.feedback.links.pickSpec')}</option>
             {specs.map((spec) => <option key={spec.id} value={spec.id}>{spec.title}</option>)}
           </LabelledSelect>
         ) : (
@@ -161,6 +164,7 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
         )}
         <PrimaryButton type="submit" className={`${SPECS_CONTROL} shrink-0 text-label-sm`} disabled={busy || (kind === 'spec' ? !specId : kind === 'external' ? url.trim() === '' : itemKey.trim() === '')}>{busy ? t('specs.feedback.links.adding') : t('specs.feedback.links.add')}</PrimaryButton>
       </div>
+      {kind === 'spec' && <NotRead choices={unread} />}
       <div aria-live="polite" className="empty:sr-only"><FeedbackProblemNotice problem={problem} /></div>
     </form>
   )

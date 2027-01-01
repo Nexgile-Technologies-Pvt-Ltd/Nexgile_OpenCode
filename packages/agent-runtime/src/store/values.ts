@@ -12,6 +12,8 @@ import { assertKey, sha256, type ObjectStore } from './objects.ts'
 
 /** The largest value in a row, in bytes of its JSON. */
 export const INLINE_BYTES = 64 * 1024
+/** As long as the program runs, this is `INLINE_BYTES`. A test makes it smaller, so that what stands in a row otherwise lies in the object store. */
+export const inRow = { mostBytes: INLINE_BYTES }
 /** PostgreSQL reads nested lists with its stack. */
 const INLINE_DEPTH = 500
 
@@ -53,7 +55,7 @@ export async function keepValue(objects: ObjectStore, area: string, owner: Owner
   if (problem) throw new TypeError(`this value cannot be kept, it is not JSON: ${problem}`)
   const text = JSON.stringify(value)
   // no text needs less than a byte for a character
-  if (text.length <= INLINE_BYTES && Buffer.byteLength(text) <= INLINE_BYTES && fitsJsonb(text)) return { inline: value }
+  if (text.length <= inRow.mostBytes && Buffer.byteLength(text) <= inRow.mostBytes && fitsJsonb(text)) return { inline: value }
   const bytes = new TextEncoder().encode(text)
   const digest = sha256(bytes)
   await objects.put(keyOf(area, owner, digest), bytes)

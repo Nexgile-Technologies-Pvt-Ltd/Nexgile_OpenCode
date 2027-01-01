@@ -13,6 +13,7 @@ import { Check, Circle, FlaskConical, MinusCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Info_Section } from '@/components/info'
 import type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/shared/specs/types'
+import { useRoleAllows } from '@/host'
 
 export interface SpecPropertyTestsPanelProps {
   /** The properties in properties.md (undefined when it does not exist yet) */
@@ -43,6 +44,7 @@ function StatusIcon({ status }: { status: PropertyTestStatus }) {
 
 export function SpecPropertyTestsPanel({ properties, busy, onGenerate }: SpecPropertyTestsPanelProps) {
   const { t } = useTranslation()
+  const mayPrepare = useRoleAllows('specs:preparePropertyTests')
   const counts = React.useMemo(() => {
     const c: Record<PropertyTestStatus, number> = { passed: 0, failed: 0, not_testable: 0, not_run: 0 }
     for (const p of properties ?? []) c[p.status]++
@@ -57,7 +59,7 @@ export function SpecPropertyTestsPanel({ properties, busy, onGenerate }: SpecPro
         description={has
           ? t('specs.properties.summary', { passed: counts.passed, failed: counts.failed, notTestable: counts.not_testable, notRun: counts.not_run })
           : t('specs.properties.description')}
-        actions={(
+        actions={mayPrepare && (
           <Button
             type="button"
             variant="secondary"

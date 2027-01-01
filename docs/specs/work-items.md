@@ -270,8 +270,8 @@ address stands alone, because it is in many lists.
 
 **Diagrams in an item.** A ```` ```mermaid ```` block in Purpose, Out of scope or
 a comment is drawn, as in a [design document](design-documents.md) and with the same limits. A press opens it large, to
-make it larger, copy its text or save it as a picture; its text stands folded under it. A block that cannot be drawn shows its
-text and the reason. While you write, `/` on an empty line offers three examples: a flow, a sequence and states. This block
+make it larger, copy its text or save it as a picture, named after the page and the heading over it; its text stands
+folded under it. A block that cannot be drawn shows its text and the reason. While you write, `/` on an empty line offers three examples: a flow, a sequence and states. This block
 is the flow:
 
 ````markdown

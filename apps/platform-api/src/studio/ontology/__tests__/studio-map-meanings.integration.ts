@@ -133,7 +133,10 @@ describe('an example of a right answer', () => {
     expect(await problemsOf(id, EXAMPLE)).toEqual([])
     await m.save(id, [query('SELECT o.order_no, c.name FROM order o JOIN customer c ON o.product = c.customer_no')])
     expect(await problemsOf(id, EXAMPLE)).toHaveLength(1)
+    // a number brings its own table along, and only a formula beside it needs the two together
     await m.save(id, [query('SELECT turnover FROM customer')])
+    expect(await problemsOf(id, EXAMPLE)).toEqual([])
+    await m.save(id, [query('SELECT turnover, count(*) FROM customer')])
     expect(await problemsOf(id, EXAMPLE)).toEqual(['query: "turnover" is worked out from order, which is not in this query. Take it into FROM or JOIN.'])
     await m.save(id, [query('DROP TABLE order')])
     expect(await problemsOf(id, EXAMPLE)).toHaveLength(1)

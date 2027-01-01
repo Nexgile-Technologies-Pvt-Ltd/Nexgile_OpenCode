@@ -10,12 +10,12 @@ import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import { useKnownSession } from '../../shell/session'
 import { draftKeeper, type DraftKeeper, type KeptDraft } from '../code/kept-drafts'
-import { today } from '../edit/new-things'
+import { startsOn } from '../edit/new-things'
 import { NewThingDialog } from '../edit/NewThingDialog'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
@@ -34,6 +34,7 @@ const ChooseDialog = lazyPart(() => import('../table-library/ChooseDialog').then
 
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const org = useCurrentOrg()
   const query = new URLSearchParams(useShellSearch())
   const { rules } = read.package.model
@@ -100,7 +101,7 @@ export default function TablesView({ project, version, files, read, findings, ma
             const state = stateOf(rule)
             const wrong = findings.filter((one) => one.file === pathOfRule(id)).length
             return (
-              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent sm:p-5" data-table={id}>
+              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-focus sm:p-5" data-table={id}>
                 <h3 className="font-semibold"><ShellLink href={hrefOf(id)} className="text-label-lg text-accent after:absolute after:inset-0 after:rounded-xl"><span dir="auto" className="wrap-anywhere">{title}</span></ShellLink></h3>
                 {description && <p dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{description}</p>}
                 <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-secondary">
@@ -124,7 +125,7 @@ export default function TablesView({ project, version, files, read, findings, ma
       {isReading && (
         <Suspense fallback={null}>
           <DmnDialog
-            files={files} version={version} day={today()} onClose={() => setReading(false)}
+            files={files} version={version} day={startsOn(files)} onClose={() => setReading(false)}
             onOpen={(next) => {
               setReading(false)
               openNew(next)
@@ -139,7 +140,7 @@ export default function TablesView({ project, version, files, read, findings, ma
             onTaken={({ name }) => {
               setChoosing(false)
               library?.again()
-              void onReload().then(() => navigateShell(hrefOf(name)))
+              void onReload().then(() => leadOn(hrefOf(name)))
             }}
           />
         </Suspense>
@@ -149,7 +150,7 @@ export default function TablesView({ project, version, files, read, findings, ma
           part="rules" files={files} problem={null} heading={t('studio.tables.new.title')} onClose={() => setMaking(false)}
           onMake={(id, title) => {
             setMaking(false)
-            openNew({ file: newTable(id, { title, saidBy: saidBy.trim(), files, day: today() }) })
+            openNew({ file: newTable(id, { title, saidBy: saidBy.trim(), files, day: startsOn(files) }) })
           }}
           more={{
             isMissing: saidBy.trim() === '',

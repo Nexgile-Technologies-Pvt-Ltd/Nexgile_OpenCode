@@ -1,7 +1,8 @@
 /**
  * The runner configuration (RUN-01 step 3), read from environment variables before any engine module
  * is imported. `packages/shared/src/config/paths.ts` computes `CONFIG_DIR` once when it loads, so this
- * file must not import `@nexgile/shared` or `@nexgile/server-core` (checked by config.test.ts).
+ * file must not import `@nexgile/shared` or `@nexgile/server-core`, except `sandbox/own-system`, which
+ * imports nothing (checked by config.test.ts).
  *
  * Every problem names the variable, never its value, and the runner exits with code 78 (EX_CONFIG).
  * The variables, their defaults and their meaning are in README.md, "Runner contract".
@@ -69,6 +70,8 @@ export interface RunnerConfig {
   layersUrl?: string
   /** `NEXGILE_RUNNER_PHONES_ON_TRIAL` (MCH-8): phones where the machine has no virtualisation. Never where the runner is deployed. */
   phonesOnTrial?: PhoneTrial
+  /** `NEXGILE_RUNNERS_ON_ONE_HOST`: how many runners of this user id the machine has at once (`process-limits.ts`). Never where the runner is deployed. */
+  onOneHost?: number
   /** SHW-6: another store for the extensions of the editor in the browser than Open VSX, in the same form. */
   extensionStoreUrl?: string
   configDir: string
@@ -381,6 +384,10 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const phonesOnTrial = trialRaw === 'made-up' || trialRaw === 'without-kvm' ? trialRaw : undefined
   if (trialRaw && !phonesOnTrial) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL must be made-up or without-kvm')
   if (trialRaw && deployed) problems.push(`NEXGILE_RUNNER_PHONES_ON_TRIAL is refused when NEXGILE_ENV is ${environment}`)
+  const onOneHostRaw = get('NEXGILE_RUNNERS_ON_ONE_HOST') ?? '1'
+  const onOneHost = /^[1-9]\d?$/.test(onOneHostRaw) ? Number(onOneHostRaw) : 1
+  if (String(onOneHost) !== onOneHostRaw) problems.push('NEXGILE_RUNNERS_ON_ONE_HOST must be a whole number from 1 to 99')
+  if (onOneHost > 1 && deployed) problems.push(`NEXGILE_RUNNERS_ON_ONE_HOST is refused when NEXGILE_ENV is ${environment}`)
   if (phonesOnTrial === 'made-up' && !layersUrl) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL=made-up needs NEXGILE_RUNNER_LAYERS_URL')
   // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
@@ -468,6 +475,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     timeScale,
     ...(layersUrl ? { layersUrl } : {}),
     ...(phonesOnTrial ? { phonesOnTrial } : {}),
+    ...(onOneHost > 1 ? { onOneHost } : {}),
     ...(extensionStoreUrl ? { extensionStoreUrl } : {}),
     configDir: configDir!,
     homeDir: homeDir!,

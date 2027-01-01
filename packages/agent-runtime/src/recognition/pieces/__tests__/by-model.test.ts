@@ -2,11 +2,14 @@
 import { pngOfDots } from '@nexgile/text-recognition/show'
 import type { Dots } from '@nexgile/text-recognition/picture'
 import { dotsOfPicture } from '@nexgile/text-recognition'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ModelAnswer, ModelFailure, ModelRequest } from '../../../contracts/index.ts'
 import { createPageShower, type KeptPage, mostOfPage, pictureToSend, readerByModel, RulesAway, type RulesForPages, type Sends } from '../../index.ts'
 import type { PageToRead } from '../reader.ts'
 import { piecesSaid } from '../by-model.ts'
+
+// each page is read by a program that starts for it, which takes longer beside other tests
+setDefaultTimeout(30_000)
 
 const OWNER = { areaId: 'finance', caseId: 'case', runId: 'run' }
 const shower = createPageShower()

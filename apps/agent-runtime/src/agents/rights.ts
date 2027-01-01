@@ -1,5 +1,5 @@
 /** What an agent may do, as facts of its package. The pages make sentences of them, in the language of the reader. */
-import { type Action, type Approval, needsApproval, promptReadsOf, toolOf } from '@nexgile/agent-spec/schema'
+import { type Action, type Approval, connectionsOfRead, needsApproval, promptReadsOf, toolOf } from '@nexgile/agent-spec/schema'
 import { canEverAllow, policyHeads } from '@nexgile/agent-spec/policy'
 import type { AgentInUse, Named } from './in-use.ts'
 import type { ShownLimit, UsedLimits } from './limits.ts'
@@ -10,6 +10,8 @@ export interface ToolRight extends Named {
   /** The connection by the name of the package, and the one of the area behind it. Null for a rule, and `account` for a connection that nobody gave it. */
   connection: string | null
   account: string | null
+  /** The further sources of a read that asks several in one question, each with the same two names. */
+  also: Array<{ connection: string; account: string | null }>
   /** Only for its helpers: it cannot use it itself. */
   isForHelpers: boolean
   /** No policy of the package allows it, so the gateway refuses it always. */
@@ -42,13 +44,14 @@ export function rightsOf(one: AgentInUse, limits: UsedLimits, accounts: Readonly
     const isForHelpers = !own.has(ref)
     if (kind === 'rule') {
       const rule = pkg.rules[id]
-      return rule ? [{ kind, id, title: rule.title, description: rule.description ?? null, connection: null, account: null, isForHelpers, isRefused: false, change: null }] : []
+      return rule ? [{ kind, id, title: rule.title, description: rule.description ?? null, connection: null, account: null, also: [], isForHelpers, isRefused: false, change: null }] : []
     }
     const tool = kind === 'read' ? pkg.reads[id] : pkg.actions[id]
     if (!tool) return []
+    const at = (connection: string) => ({ connection, account: accounts && Object.hasOwn(accounts, connection) ? accounts[connection]! : null })
     const base = {
-      id, title: tool.title, description: tool.description ?? null, isForHelpers, connection: tool.connection,
-      account: accounts && Object.hasOwn(accounts, tool.connection) ? accounts[tool.connection]! : null,
+      id, title: tool.title, description: tool.description ?? null, isForHelpers, ...at(tool.connection),
+      also: kind === 'read' ? connectionsOfRead(pkg.reads[id]!).filter((connection) => connection !== tool.connection).map(at) : [],
       isRefused: canEverAllow(heads, { type: 'Agent', id: agent.id }, id).isRefused,
     }
     if (kind === 'read') return [{ kind, ...base, change: null }]

@@ -370,7 +370,7 @@ test('a program that looks at emails opens the link, follows it and runs the pag
   await context.close()
 })
 
-test('among a thousand people outside: the page of one of them, the inbox and the domains come in less than a second, and a domain is found', async ({ browser, page: inside, context, bench }) => {
+test('among a thousand people outside: the page of one of them, the inbox and the domains come in less than a second, and a domain is found', { tag: '@speed' }, async ({ browser, page: inside, context, bench }) => {
   const email = address()
   const asked = await ask(bench, email, { area: 'legation' })
   await bench.tell('outsideCrowd', { area: 'legation', id: asked.id, count: 1000 })

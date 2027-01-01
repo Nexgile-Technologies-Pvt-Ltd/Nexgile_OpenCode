@@ -12,12 +12,15 @@
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import { z } from 'zod'
 import { PREVIEW_COMMENT_CHARS, PREVIEW_PICTURE_BYTES, PreviewCommentArgs, PreviewCommentResult } from '@nexgile/platform-client/internal'
-import { PREVIEW_NAME } from '@nexgile/platform-client'
+import { type AppLanguageCode, PREVIEW_NAME } from '@nexgile/platform-client'
 import { isCommentRecorded } from '../../audit/recorded.ts'
+import { knownLanguage } from '../../languages/index.ts'
+import { wordsIn } from '../../languages/texts.ts'
 import { readBodyCapped } from '../../http/middleware/body-limit.ts'
 import { ApiError } from '../../http/errors.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
+import { wordsFor } from './bar.ts'
 import commentScript from './browser/comment.js' with { type: 'text' }
 import type { DoorMeta, PreviewsDoor, Visitor } from './door.ts'
 import { escapeHtml } from './page-html.ts'
@@ -35,15 +38,24 @@ const SCRIPT = `${PREVIEW_PATHS}/comment.js`
 const Claims = z.object({ sub: z.string().regex(PREVIEW_NAME), pass: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
 const Body = z.strictObject({ id: z.uuid(), text: z.string().trim().min(1).max(PREVIEW_COMMENT_CHARS), place: PreviewCommentArgs.shape.place, picture: PreviewCommentArgs.shape.picture })
 
+/** The texts that `comment.js` puts into the card. */
+const SCRIPT_WORDS = {
+  sendChat: 'web.preview.comment.sendChat', sendThread: 'web.preview.comment.sendThread', sending: 'web.preview.comment.sending', again: 'web.preview.comment.again',
+  about: 'web.preview.comment.about', aboutElement: 'web.preview.comment.aboutElement', aboutWhole: 'web.preview.comment.aboutWhole',
+  withPlace: 'web.preview.comment.withPlace', withPicture: 'web.preview.comment.withPicture', empty: 'web.preview.comment.empty',
+  noLine: 'web.preview.comment.noLine', failed: 'web.preview.comment.failed', signedOut: 'web.preview.comment.signedOut', signIn: 'web.preview.comment.signIn', starts: 'web.preview.comment.startsSoon',
+  waitsChat: 'web.preview.comment.waitsChat', waitsThread: 'web.preview.comment.waitsThread', inChat: 'web.preview.comment.inChat', inThread: 'web.preview.comment.inThread',
+} as const
+
 const STYLE = `
 :root{color-scheme:light dark}*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;padding:14px 16px;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:light-dark(#17211f,#e6efed);background:light-dark(#fff,#17201f)}
 #who{margin:0 0 2px;font-weight:600;overflow-wrap:anywhere}#about{margin:0 0 8px;color:light-dark(#4d5b59,#a9b8b5);overflow-wrap:anywhere}
-textarea{display:block;width:100%;min-height:74px;resize:vertical;font:inherit;color:inherit;background:light-dark(#fff,#0f1716);border:1px solid light-dark(#8b9a97,#5f706d);border-radius:8px;padding:8px 10px}
+textarea{display:block;width:100%;min-height:74px;resize:vertical;font:inherit;color:inherit;background:light-dark(#fff,#0f1716);border:1px solid light-dark(#7b8987,#5f706d);border-radius:8px;padding:8px 10px}
 #shot{display:block;width:100%;max-height:120px;object-fit:cover;object-position:top;border:1px solid light-dark(#cfd8da,#3a4a4b);border-radius:8px;margin:8px 0 0}
 #pictured{display:flex;gap:8px;align-items:center;margin:8px 0 0;min-height:24px}input{width:18px;height:18px;margin:0}
 .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:10px}#hint{color:light-dark(#4d5b59,#a9b8b5);font-size:12px;flex:1 1 6rem}
-button{font:inherit;min-height:32px;padding:4px 14px;border-radius:8px;border:1px solid light-dark(#8b9a97,#5f706d);background:light-dark(#fff,#0f1716);color:inherit;cursor:pointer}
+button{font:inherit;min-height:32px;padding:4px 14px;border-radius:8px;border:1px solid light-dark(#7b8987,#5f706d);background:light-dark(#fff,#0f1716);color:inherit;cursor:pointer}
 #send{background:light-dark(#00796b,#7fdcd0);border-color:transparent;color:light-dark(#fff,#06211e);font-weight:600}#send[aria-disabled]{opacity:.75;cursor:default}
 :is(button,textarea,input,a):focus-visible{outline:2px solid light-dark(#00695f,#7fdcd0);outline-offset:2px}a{color:light-dark(#00695f,#7fdcd0)}
 #said{margin:10px 0 0;overflow-wrap:anywhere}.sent #writing{display:none}form:not(.sent) #close{display:none}.sent #close{margin-top:10px}
@@ -62,12 +74,12 @@ export class PreviewComments {
   }
 
   /** From the preview's own address to the frame's, with a token for this visitor. */
-  async enter(url: URL, name: string, pass: Uint8Array, visitor: Visitor): Promise<Response> {
+  async enter(request: Request, url: URL, name: string, pass: Uint8Array, visitor: Visitor): Promise<Response> {
     const { deps } = this.door.o
     if (!visitor.person || visitor.preview.sessionId === null) return refuse(403, 'no_comments', 'Only people who signed in write comments here.')
     const claims = { iss: deps.config.publicOrigin, aud: this.origin, sub: name, pass: Buffer.from(pass).toString('base64url'), name: visitor.person.name, to: visitor.preview.appOwner === visitor.preview.sessionId ? 'chat' : 'thread' }
     const token = await deps.keys.signing.sign(claims, { typ: COMMENT_TOKEN_TYP, maxLifetimeSeconds: COMMENT_TOKEN_SECONDS })
-    return new Response(null, { status: 303, headers: { location: `${this.origin}/${name}#${token}${url.searchParams.has('renew') ? '&renew=1' : ''}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } })
+    return new Response(null, { status: 303, headers: { location: `${this.origin}/${name}?lang=${this.door.languageOf(request, visitor)}#${token}${url.searchParams.has('renew') ? '&renew=1' : ''}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } })
   }
 
   /** Everything at the frame's own address. It says nothing about whether there is such a preview. */
@@ -77,23 +89,25 @@ export class PreviewComments {
     if (request.method === 'GET' && url.pathname === SCRIPT) return new Response(commentScript, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin', 'x-content-type-options': 'nosniff' } })
     const name = url.pathname.slice(1)
     if (!PREVIEW_NAME.test(name)) return refuse(404, 'not_found', 'There is nothing here.')
-    if (request.method === 'GET') return this.page(name)
+    if (request.method === 'GET') return this.page(name, knownLanguage(url.searchParams.get('lang')) ?? 'en')
     if (request.method === 'POST') return this.take(request, name, meta)
     return refuse(405, 'method_not_allowed', 'This cannot be asked here.')
   }
 
-  private page(name: string): Response {
+  private page(name: string, language: AppLanguageCode): Response {
     const { previews, deps } = this.door.o
     const origin = previewOrigin(previews, name)
-    const about = { preview: { origin, signIn: `${deps.config.publicOrigin}/previews/${name}` }, most: PREVIEW_COMMENT_CHARS, bytes: PREVIEW_PICTURE_BYTES }
+    const about = { preview: { origin, signIn: `${deps.config.publicOrigin}/previews/${name}` }, most: PREVIEW_COMMENT_CHARS, bytes: PREVIEW_PICTURE_BYTES, words: wordsFor(language, SCRIPT_WORDS) }
+    const t = wordsIn(language)
+    const word = (key: string) => escapeHtml(t(key))
     const html = `<!doctype html>
-<html lang="en" data-nexgile="${escapeHtml(JSON.stringify(about))}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Your comment</title><style>${STYLE}</style></head>
+<html lang="${language}" data-nexgile="${escapeHtml(JSON.stringify(about))}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${word('web.preview.comment.title')}</title><style>${STYLE}</style></head>
 <body><form id="form" novalidate><p id="who"></p><div id="writing"><p id="about"></p>
-<textarea id="text" aria-label="Your comment" aria-describedby="about said" placeholder="What should be different here?"></textarea>
-<label id="pictured" hidden><input type="checkbox" id="with-picture"> Send this picture along</label><img id="shot" alt="What you see on the page now" hidden>
-<div class="row"><button id="send">Send to the thread</button><button type="button" id="cancel">Cancel</button><span id="hint">with the place</span></div></div>
-<p id="said" role="status" hidden></p><button type="button" id="close">Close</button></form><script src="${SCRIPT}"></script></body>
+<textarea id="text" aria-label="${word('web.preview.comment.title')}" aria-describedby="about said" placeholder="${word('web.preview.comment.placeholder')}"></textarea>
+<label id="pictured" hidden><input type="checkbox" id="with-picture"> ${word('web.preview.comment.picture')}</label><img id="shot" alt="${word('web.preview.comment.pictureAlt')}" hidden>
+<div class="row"><button id="send">${word('web.preview.comment.sendThread')}</button><button type="button" id="cancel">${word('common.cancel')}</button><span id="hint">${word('web.preview.comment.withPlace')}</span></div></div>
+<p id="said" role="status" hidden></p><button type="button" id="close">${word('common.close')}</button></form><script src="${SCRIPT}"></script></body>
 </html>
 `
     return new Response(html, { headers: {
@@ -123,16 +137,17 @@ export class PreviewComments {
       return refuse(400, 'bad_request', 'The body is not JSON.')
     }
     const { preview, person, orgId } = visitor
-    if (preview.sessionId === null) return refuse(409, 'no_chat', 'This app has no chat that takes comments.')
+    const t = wordsIn(this.door.languageOf(request, visitor))
+    if (preview.sessionId === null) return refuse(409, 'no_chat', t('web.preview.comment.refused.noChat'))
     const { allowed, resetAt } = await deps.rateLimitStore.hit(`previews:comments:${preview.id}:${person.id}`, COMMENTS.limit, COMMENTS.windowSeconds)
-    if (!allowed) return refuse(429, 'too_many_comments', `You wrote ${COMMENTS.limit} comments in the last hour. The next one can go in ${Math.max(1, Math.ceil((resetAt - deps.now()) / 60_000))} minutes.`)
+    if (!allowed) return refuse(429, 'too_many_comments', t('web.preview.comment.refused.tooMany', { most: String(COMMENTS.limit), count: Math.max(1, Math.ceil((resetAt - deps.now()) / 60_000)) }))
     let said: PreviewCommentResult
     try {
       const args: PreviewCommentArgs = { port: preview.port, owner: preview.appOwner, chat: preview.sessionId, id: body.id, by: person, text: body.text, place: body.place, picture: body.picture }
       said = PreviewCommentResult.parse(await deps.runnerCalls.callRunner({ orgId, workspaceId: preview.workspaceId }, 'previews:comment', [args], { service: 'previews', actingFor: { userId: person.id }, timeoutMs: SEND_MS, wake: false }))
     } catch (err) {
       if (!(err instanceof RunnerCallError)) throw err
-      return this.later(visitor, err, meta)
+      return this.later(visitor, err, meta, t)
     }
     if (said.state === 'sent' || said.state === 'queued') {
       // Also when the chat had it before: the copy of the platform that brought it there may have ended before it wrote this
@@ -147,25 +162,25 @@ export class PreviewComments {
     }
     switch (said.state) {
       case 'sent': case 'queued': return json(200, { state: said.state })
-      case 'closed': return refuse(409, 'thread_closed', 'This thread is finished and takes no more comments.')
-      case 'gone': return refuse(409, 'chat_gone', 'The chat of this app is not there any more.')
-      case 'busy': return refuse(503, 'busy', 'Many messages wait there already. Try again in a few minutes.')
-      case 'not_now': return refuse(503, 'not_now', 'The thread takes no messages right now, because its workstream is paused or its disk is full. Try again later.')
+      case 'closed': return refuse(409, 'thread_closed', t('web.preview.comment.refused.closed'))
+      case 'gone': return refuse(409, 'chat_gone', t('web.preview.comment.refused.gone'))
+      case 'busy': return refuse(503, 'busy', t('web.preview.comment.refused.busy'))
+      case 'not_now': return refuse(503, 'not_now', t('web.preview.comment.refused.notNow'))
     }
   }
 
   /** The workspace does not answer. When it sleeps it wakes up, and the frame sends the same comment again. */
-  private async later({ orgId, preview, person, ownerName }: Visitor, err: RunnerCallError, meta: DoorMeta): Promise<Response> {
+  private async later({ orgId, preview, person, ownerName }: Visitor, err: RunnerCallError, meta: DoorMeta, t: ReturnType<typeof wordsIn>): Promise<Response> {
     const { deps } = this.door.o
     deps.logger.info('A comment on a preview did not reach its workspace', { event: 'preview_comment_later', preview_id: preview.id, org_id: orgId, workspace_id: preview.workspaceId, request_id: meta.requestId, reason: err.reason, detail: err.detail })
-    if ((await deps.runners.runningEndpoint(orgId, preview.workspaceId)) !== null) return refuse(502, 'no_answer', 'The workspace gave no answer. Try again.')
+    if ((await deps.runners.runningEndpoint(orgId, preview.workspaceId)) !== null) return refuse(502, 'no_answer', t('web.preview.comment.refused.noAnswer'))
     try {
       await deps.runners.wake(orgId, preview.workspaceId, 'connect', { actor: { type: 'user', id: person!.id } })
     } catch (failed) {
       if (!(failed instanceof WorkspaceUnavailableError)) throw failed
-      return refuse(503, 'cannot_wake', `The workspace sleeps and cannot be started now. Ask ${ownerName} to look at it.`)
+      return refuse(503, 'cannot_wake', t('web.preview.comment.refused.cannotWake', { name: ownerName ?? t('web.preview.door.owner') }))
     }
-    return refuse(503, 'workspace_starting', 'The workspace starts.')
+    return refuse(503, 'workspace_starting', t('web.preview.comment.starts'))
   }
 
   /** The pass behind the token is asked again: whoever may not open the preview any more writes nothing. */

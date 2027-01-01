@@ -13,7 +13,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { dataFieldKey, type DataReason, type DataRowRules, type DataRowsTable, type DataTableName } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
-import { type OnlyRows } from './statement/rows.ts'
+import { type OnlyRows, sameAddress } from './statement/rows.ts'
 
 /** What we know of a person that can stand in a column. */
 export interface PersonFacts {
@@ -47,8 +47,10 @@ export interface RowsFor {
   facts: PersonFacts | null
   /** They look after the connections. */
   manages: boolean
+  /** USE-4: everybody who will read the answer, such as a whole channel. Then they alone count, and only what each of them may see is given. */
+  readers?: readonly RowsFor[]
 }
-export type WhyClosed = Extract<DataReason, 'rows_not_set' | 'rows_no_value' | 'rows_nobody'>
+export type WhyClosed = Extract<DataReason, 'rows_not_set' | 'rows_no_value' | 'rows_nobody' | 'rows_others_read'>
 export type Access =
   /** Every row that is there. */
   | { sees: 'all' }
@@ -69,8 +71,9 @@ export function valuesOf({ is, field }: Pick<DataRowsTable, 'is' | 'field'>, { a
 
 const WHAT = { address: () => 'a confirmed address', groups: () => 'a group', field: (field: string) => `a value for "${field}"` } as const
 
-export function accessTo(rules: DataRowRules, table: DataTableName & { columns: ReadonlyArray<{ name: string; type: string }> }, { facts, manages }: RowsFor): Access {
+export function accessTo(rules: DataRowRules, table: DataTableName & { columns: ReadonlyArray<{ name: string; type: string }> }, { facts, manages, readers }: RowsFor): Access {
   if (rules.by === 'everyone') return { sees: 'all' }
+  if (readers) return whatAllSee(table, readers.map((reader) => accessTo(rules, table, { facts: reader.facts, manages: reader.manages })))
   const rule = ruleFor(rules, table)
   if (!rule) {
     return manages ? { sees: 'all' } : { sees: 'none', why: 'rows_not_set', message: `Nobody has said yet who sees which rows of ${named(table)}, so it is closed. Whoever looks after the connection can say it under Settings, Databases.` }
@@ -86,6 +89,25 @@ export function accessTo(rules: DataRowRules, table: DataTableName & { columns: 
   const values = valuesOf(rule, facts)
   if (values.length === 0) return { sees: 'none', why: 'rows_no_value', message: noValue(table, WHAT[rule.is](rule.field ?? '')) }
   return { sees: 'own', rows: { column: { name: column.name, type: column.type, values, anyCase: rule.is === 'address' } } }
+}
+/**
+ * USE-4: the rows that each of several people may see. A value of the column counts when everybody has it. Who sees what is known to the database alone, or to the account of each: then nobody
+ * can say what they have in common, and it is closed.
+ */
+function whatAllSee(table: DataTableName, each: readonly Access[]): Access {
+  const closed: Access = { sees: 'none', why: 'rows_others_read', message: `Each person sees only their own rows of ${named(table)}, and there is no row that everybody who reads this answer may see.` }
+  const only: Array<NonNullable<OnlyRows['column']>> = []
+  if (each.length === 0) return closed
+  for (const access of each) {
+    if (access.sees === 'none' || (access.sees === 'own' && !access.rows?.column)) return closed
+    if (access.sees === 'own') only.push(access.rows!.column!)
+  }
+  const [first, ...more] = only
+  if (!first) return { sees: 'all' }
+  const keyOf = (value: string): string => (first.anyCase ? sameAddress(value) : value)
+  const others = more.map(({ values }) => new Set(values.map(keyOf)))
+  const values = first.values.filter((value) => others.every((other) => other.has(keyOf(value))))
+  return values.length === 0 ? closed : { sees: 'own', rows: { column: { ...first, values } } }
 }
 const noValue = (table: DataTableName, what: string): string => `Each person sees only their own rows of ${named(table)}, by ${what}, and you have none. So there is no answer, and not a 0. Ask whoever looks after the connection.`
 

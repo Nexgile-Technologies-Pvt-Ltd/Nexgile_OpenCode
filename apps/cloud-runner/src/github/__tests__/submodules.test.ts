@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { RunnerRepository } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
+import { lineIn } from '../../__tests__/helpers/line-in.ts'
 import { setLogWriters } from '../../log.ts'
 import { Checkouts } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
@@ -63,7 +64,7 @@ beforeAll(async () => {
   const repositories = NAMES.map(n => `acme-dev/${n}`)
   const access = { token: t.token, expiresAt: t.expiresAt, repositories, installations: [{ token: t.token, repositories }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
   broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()), refused: () => false }
-  const sock = join(mkdtempSync('/tmp/sm-'), 'git.sock')
+  const sock = lineIn(mkdtempSync('/tmp/sm-'), 'git.sock')
   socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1' }
@@ -101,7 +102,7 @@ function make(name: string, repositories: readonly Name[], over: Partial<Constru
 
 const SAME = (name: Name) => `../${name}.git`
 
-describe.skipIf(process.platform === 'win32')('submodules of a checkout', () => {
+describe('submodules of a checkout', () => {
   test('a connected one is read at its pinned commit; one that is not connected is named, and its folder stays empty', async () => {
     const pinned = push('libs-core', { 'src/pay.ts': 'export function pay() {}\n' })
     push('libs-core', { 'src/pay.ts': 'export function payLater() {}\n' })

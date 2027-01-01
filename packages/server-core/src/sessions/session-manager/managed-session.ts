@@ -38,6 +38,8 @@ import type { HookChat } from './hook-chats'
 import type { FarChatState } from './far-sessions'
 import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
+import type { EditorFiles, EditorTerminals } from '@nexgile/shared/agent/editor'
+import type { ChatEditor } from './editor'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -436,12 +438,16 @@ export interface ManagedSession {
   ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
   signInFor?: Map<string, string>
   signInNotice?: SignInNotice
+  /** The turn that ended is followed by one that begins by itself at once, since somebody is signed in. */
+  signInFollows?: boolean
   /** The source for which the turn that runs went on. */
   signInWentOn?: string
   /** CLI-1: the environment of the shell that the chat is used from (`shell-env.ts`). Never persisted or logged. */
   shellEnv?: Record<string, string>
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
+  /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
+  editor?: { given: ChatEditor; files: EditorFiles | null; terminals: EditorTerminals | null; tried: Set<string> }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

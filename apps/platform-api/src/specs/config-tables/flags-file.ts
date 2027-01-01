@@ -13,6 +13,7 @@
  * same holds for a day that can be read in two ways (`04/03/2026`): it is left out, and counted. Pure: bytes in, cells out.
  */
 import { CONFIG_TABLE_LIMITS, type CheckedFlags, type ConfigFlagsFormat } from '@nexgile/platform-client'
+import { dayOrderOf, type DayOrder } from '@nexgile/spec-model/written-days'
 import { FLAG_COLUMNS, flagCell, isCustomersEnvironment, shareOf, type FlagState } from '@nexgile/spec-model/feature-flags'
 import { decodeText } from '@nexgile/file-readers/encoding'
 import { oneLine } from '@nexgile/file-readers/xlsx-workbook'
@@ -42,8 +43,8 @@ export interface FlagFile {
 
 // ── words ────────────────────────────────────────────────────────────────────
 
-const ON = /^(?:on|true|yes|y|1|enabled?|active|activated|live|an|ein|ja|wahr|aktiv|aktiviert|x|✓|✔)$/i
-const OFF = /^(?:off|false|no|n|0|disabled?|inactive|deactivated|aus|nein|falsch|inaktiv|deaktiviert|✗|✘)$/i
+const ON = /^(?:on|true|yes|y|1|enabled?|active|activated|live|an|ein|ja|wahr|vrai|verdadero|vero|verdadeiro|aktiv|aktiviert|x|✓|✔)$/i
+const OFF = /^(?:off|false|no|n|0|disabled?|inactive|deactivated|aus|nein|falsch|faux|falso|inaktiv|deaktiviert|✗|✘)$/i
 const RULE = /^(?:(?:by )?(?:a )?rules?|targeted|targeting|conditional|conditions?|regeln?|bedingt)\b\s*[:=–-]?\s*(.*)$/i
 const PART = /^(?:share|partial|partly|partially|rollout|percentage|anteil|teilweise)$/i
 const SHARE = /^(?:(?:on|enabled|active|an|aktiv)\s*(?:(?:for|at|bei|für|:)\s*)?)?(\d{1,3}(?:[.,]\d+)?)\s*(?:%|percent|pct|prozent)(?:\s+(?:of|der|von)\b.*)?$/i
@@ -77,8 +78,11 @@ const dayOf = (year: number, month: number, day: number): string | null => {
   return year >= 1990 && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : null
 }
 
-/** A day as `2026-03-03`; null for a text that is none, or that can be read in two ways. */
-export function dayOfWord(word: string): string | null {
+/** Which number of `03/04/2026` is the month, as the other days of its column show it. */
+export const orderOfDays = (words: Iterable<string>): DayOrder => dayOrderOf([...words].map((word) => word.trim().replaceAll('-', '/')))
+
+/** A day as `2026-03-03`; null for a text that is none, or that can be read in two ways. `order`: of its column. */
+export function dayOfWord(word: string, order: DayOrder = null): string | null {
   const text = word.trim()
   const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]\d.*)?$/.exec(text)
   if (iso) return dayOf(Number(iso[1]), Number(iso[2]), Number(iso[3]))
@@ -88,8 +92,8 @@ export function dayOfWord(word: string): string | null {
   const slashes = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:,?\s+\d.*)?$/.exec(text)
   if (slashes) {
     const [a, b, year] = [Number(slashes[1]), Number(slashes[2]), Number(slashes[3])]
-    if (a === b || b > 12) return dayOf(year, a, b)
-    return a > 12 ? dayOf(year, b, a) : null
+    if (a === b || b > 12 || (a <= 12 && order === 'month_first')) return dayOf(year, a, b)
+    return a > 12 || order === 'day_first' ? dayOf(year, b, a) : null
   }
   const named = /^(\d{1,2})\.?\s+(\p{L}{3})\p{L}*\.?,?\s+(\d{4})$/u.exec(text) ?? /^(\p{L}{3})\p{L}*\.?\s+(\d{1,2}),?\s+(\d{4})$/u.exec(text)
   if (!named) return null
@@ -146,9 +150,10 @@ function fromTable(table: ReadTable): { said: Said[]; format: ConfigFlagsFormat;
   const at = (is: (name: string) => boolean) => columns.findIndex((name, column) => column !== flag && is(name))
   const [environment, state, share, since, rule] = [at(isEnvironment), at(isState), at(isShare), at(isSince), at(isRule)]
   let unread = 0
+  const order = orderOfDays(since < 0 ? [] : rows.map(({ cells }) => cells[since]!))
   const day = (cells: readonly string[]) => {
     const text = since < 0 ? '' : cells[since]!
-    const read = text === '' ? '' : dayOfWord(text)
+    const read = text === '' ? '' : dayOfWord(text, order)
     if (read === null) unread++
     return read ?? ''
   }

@@ -9,6 +9,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { type Rules, withAnswer, withLawyer, withSet } from '../rules'
+import { today } from '../RuleParts'
 import { SetPage } from '../SetPage'
 import { setIn, Sets, SetsAdd } from '../Sets'
 import { openQuestions, type SetsSeen } from '../use-sets'
@@ -205,4 +206,20 @@ describe('a change of a person', () => {
     expect(looked.sets!.gdpr!.lawyer).toMatchObject({ name: 'Nora Notary', on: '2026-12-01' })
     expect(withLawyer('gdpr', null)(looked)).toEqual(is)
   })
+})
+
+test('the last day on which something can have been done is today where the person is, not in Greenwich', () => {
+  const was = process.env.TZ
+  try {
+    for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC']) {
+      process.env.TZ = zone
+      const here = () => new Date().toLocaleDateString('en-CA', { timeZone: zone })
+      const before = here()
+      const said = today()
+      expect([before, here()], zone).toContain(said)
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ
+    else process.env.TZ = was
+  }
 })

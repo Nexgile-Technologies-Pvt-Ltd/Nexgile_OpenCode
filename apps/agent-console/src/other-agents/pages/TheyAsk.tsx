@@ -1,8 +1,10 @@
 /** Which of our workflows and agents others may ask over A2A: a switch for the area, one for each of them, who may ask, the card that they read, and what came of it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useDeferredValue, useId, useMemo, useState } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -90,8 +92,8 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   const { t } = useTexts()
   const { address } = useConsole()
   const query = address.query()
-  const [search, setSearch] = useState('')
-  const words = useDeferredValue(search.trim().toLowerCase())
+  const [search, setSearch] = useOpened('find an agent', '')
+  const words = useDeferredValue(lookedFor(search.trim()))
   const { offers } = asked
   const shown = useMemo(() => (words === '' ? offers : offers.filter((one) => matches(one, words))), [offers, words])
   const isLong = useIsLong(offers.length > FEW)
@@ -223,9 +225,9 @@ function Callers({ area, offer, chosen, choose }: { area: AreaOfMe; offer: Offer
   const { t } = useTexts()
   const known = useAnswer('asked.callers', { params: { area: area.id } })
   const [search, setSearch] = useState('')
-  const words = search.trim().toLowerCase()
+  const words = lookedFor(search.trim())
   const all = useMemo(() => callersFor(offer, known.data?.callers ?? []), [offer, known.data])
-  const shown = words === '' ? all : all.filter(({ key, name, clientId }) => chosen.includes(key) || [name, clientId ?? ''].some((text) => text.toLowerCase().includes(words)))
+  const shown = words === '' ? all : all.filter(({ key, name, clientId }) => chosen.includes(key) || [name, clientId ?? ''].some((text) => lookedFor(text).includes(words)))
   const toKeys = (
     <Link to={areaPath(area.id, 'access')} className="text-label underline underline-offset-2">
       {t('a2a.they.callers.add')}

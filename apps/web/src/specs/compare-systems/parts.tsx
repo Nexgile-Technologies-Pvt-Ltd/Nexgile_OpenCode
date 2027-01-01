@@ -48,7 +48,7 @@ export function usePress(onStale: () => void, describe: (error: unknown) => Prob
       await send()
     } catch (error) {
       const found = describe(error)
-      failed(found)
+      failed(found, error)
       if (!open.current) return
       setProblem(found)
       if (found.stale || found.notAllowed) onStale()

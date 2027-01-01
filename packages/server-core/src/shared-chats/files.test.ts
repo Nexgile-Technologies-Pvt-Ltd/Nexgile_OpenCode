@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileIn, filesOfChat, filesShownIn, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files'
 
 const step = (toolName: string, toolInput: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ role: 'tool' as const, toolName, toolInput, toolStatus: 'completed' as const, ...more })
@@ -13,9 +13,10 @@ describe('the files that a chat changed', () => {
       step('Edit', { changes: [{ path: '/w/c.ts' }, { path: 7 }, null] }), step('Read', { file_path: '/w/.env' }), step('Bash', { command: 'echo > /w/x' }),
       step('Write', { file_path: '/w/failed.ts' }, { isError: true }), step('Write', { file_path: '/w/going.ts' }, { toolStatus: 'executing' }), step('Write', {}), { role: 'assistant' as const },
     ]
-    expect([...filesOfChat(steps, '/w')]).toEqual(['/w/a.ts', '/w/b.ts', '/w/n.ipynb', '/w/c.ts'])
+    const whole = (...paths: string[]) => paths.map(path => resolve(path))
+    expect([...filesOfChat(steps, '/w')]).toEqual(whole('/w/a.ts', '/w/b.ts', '/w/n.ipynb', '/w/c.ts'))
     // Nobody knows where it works: only what was named whole
-    expect([...filesOfChat(steps)]).toEqual(['/w/a.ts', '/w/n.ipynb', '/w/c.ts'])
+    expect([...filesOfChat(steps)]).toEqual(whole('/w/a.ts', '/w/n.ipynb', '/w/c.ts'))
     expect(pathsToWrite(steps[7]!)).toEqual(['/w/failed.ts'])
     expect(writtenBy(steps[7]!)).toEqual([])
   })
@@ -42,7 +43,7 @@ describe('where a file lies', () => {
   let root: string
   let [own, work, secret] = ['', '', '']
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'shared-files-')))
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), 'shared-files-')))
     ;[own, work, secret] = [join(root, 'sessions', 'one'), join(root, 'work'), join(root, 'sessions', 'two', 'shot.png')]
     for (const folder of [own, work, join(root, 'sessions', 'two')]) mkdirSync(folder, { recursive: true })
     for (const file of [join(own, 'a.png'), join(work, 'b.png'), secret]) writeFileSync(file, 'x')

@@ -129,6 +129,8 @@ export interface GotoReadyOptions {
   reloads?: number
   /** How long Safari's engine has for the answer to the page itself (default 30 s). */
   unansweredMs?: number
+  /** Comes before each load after the first: what the page is still asking would meet what the next load changes. */
+  beforeAgain?: () => Promise<unknown>
   /** Where a new load is announced (default `console.log`). */
   log?: (line: string) => void
 }
@@ -160,6 +162,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
       moduleCut = false
       let documentCut = false
       try {
+        if (load > 0) await options.beforeAgain?.()
         await gotoAnswered(page, url, options.unansweredMs ?? UNANSWERED_MS)
         await ready()
         // Without one of its modules the page may show the shell's "This page could not be loaded", which has a heading too
@@ -229,6 +232,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const onFailed = (request: Request) => {
     if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
+  let lookedAt = ''
   const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
     if (!loadCut(error) && !(isAgain && endedByAnother(error))) throw error
     cut.push({ url: page.url(), module: true, at: Date.now() })
@@ -240,14 +244,18 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
     for (let loads = 1; ; loads++) {
       const until = Date.now() + timeout
       for (;;) {
-        if (await ready.isVisible().catch(() => false)) return
+        if (await ready.isVisible().catch((error: unknown) => {
+          // the place is there twice, for one: without these words it seems that nothing came
+          lookedAt = /strict mode violation[^\n]*/.exec(String(error))?.[0] ?? ''
+          return false
+        })) return
         const module = cut.findLast(c => c.module)
         if ((module && Date.now() - module.at >= settleMs) || Date.now() >= until) break
         await sleep(pollMs)
       }
       if (cut.length === 0 || loads > reloads) {
         const why = cut.length === 0 ? `within ${timeout} ms` : `after ${loads} loads, the last with ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url})`
-        throw new Error(`${page.url()}: ${String(ready)} did not show ${why}`)
+        throw new Error(`${page.url()}: ${String(ready)} did not show ${why}${lookedAt && `: ${lookedAt}`}`)
       }
       log(`[web-e2e] ${page.url()}: ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url}), so it loads again`)
       ;(options.guard ?? guards.get(page))?.allow(CUT_IMPORT)
@@ -321,6 +329,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     timer = undefined
     const first = cut[0]
     const count = cut.length
+    const asked = cut
     const threw = importThrewAt > 0 && Date.now() - importThrewAt <= settleMs + 5_000
     cut = []
     importThrewAt = 0
@@ -328,12 +337,14 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     const url = page.url()
     const shows = (what: string) => page.evaluate(what).then(Boolean, () => false)
     const unread = [...reads].find(([, n]) => n !== null && n >= TRIES)?.[0]
-    const isOffline = !threw && unread !== undefined && await shows(SAYS_OFFLINE)
+    // the same of a file of the app that says how to ask (`moreRoutes` of @nexgile/platform-client): then nothing was asked at all
+    const lost = unread ?? asked.find((url, at) => asked.slice(at).filter(other => other === url).length >= TRIES)
+    const isOffline = !threw && lost !== undefined && await shows(SAYS_OFFLINE)
     const stalled = threw || isOffline || await shows(NOT_STARTED)
     if (!stalled || stopped || held.has(page) || page.url() !== url) return
     left--
     options.guard?.allow(CUT_IMPORT)
-    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${unread} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
+    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${lost} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
       : `[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
     reloading = true
     rescues.set(page, (rescues.get(page) ?? 0) + 1)

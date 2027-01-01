@@ -1,4 +1,5 @@
 /** An administrator makes an access key for a program: what it is called, what it may do, until when. The page shows the key once. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSend } from '../../inbox/use-send.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -81,13 +82,13 @@ function KeyForm({ area, list, close, made, added }: { area: AreaOfMe; list: Key
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
   const known = useAnswer('access_keys.choices', { params: { area: area.id } })
-  const [draft, setDraft] = useState<KeyDraft>(() => emptyDraft(new Date()))
+  const [draft, setDraft] = useState<KeyDraft>(() => emptyDraft(new Date(serverNow())))
   const [missing, setMissing] = useState<readonly KeyField[]>([])
   const { state, send } = useSend(list.refresh)
   /** What was sent last, and the keys that were there. By this the page finds it again when the answer gets lost. */
   const [sent, setSent] = useState<{ name: string; isClient: boolean; before: readonly string[] } | null>(null)
   const focusOn = useFocusAfterDrawing()
-  const days = daysFor(new Date())
+  const days = daysFor(new Date(serverNow()))
   const change = (more: Partial<KeyDraft>): void => setDraft((all) => ({ ...all, ...more }))
   useEffect(() => form.current?.querySelector('input')?.focus(), [])
 
@@ -102,7 +103,7 @@ function KeyForm({ area, list, close, made, added }: { area: AreaOfMe; list: Key
   const isClient = draft.role === 'caller' && draft.comesWith === 'token' && known.data?.clients === true
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [], memory: null, clients: false }, new Date())
+    const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [], memory: null, clients: false }, new Date(serverNow()))
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
     if (state.kind !== 'sends') setSent({ name: wanted.body.name, isClient, before: list.data?.keys.map((key) => key.id) ?? [] })

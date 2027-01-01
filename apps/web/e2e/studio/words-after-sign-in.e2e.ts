@@ -18,6 +18,8 @@ import { agentFile, dialog, openRegistry } from './support/registry.ts'
 import { ADMIN } from './support/releases.ts'
 import { leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
 import { active, approvers, checked, ROWS, tablesPath } from './support/tables.ts'
+import { keep, makeSet, refunds, testsPath } from './support/tests.ts'
+import { platformClient } from '../support/platform.ts'
 
 const GROUPS = ['qua', 'lib'] as const
 test.beforeEach(async ({ page, org, consoleGuard }) => {
@@ -39,10 +41,14 @@ const kept = (page: Page) => card(page).locator('[data-kept-field]').evaluateAll
 /** Everything that this tab has kept. */
 const inTab = (page: Page): Promise<string> => page.evaluate(() => JSON.stringify(Object.entries(window.sessionStorage)))
 
-/** The sign-in is over, and the page notices it by itself, without a press: somebody comes back to the window. Then the same person signs in again. */
-async function signsInAgain(page: Page, email: string, path: string): Promise<void> {
+/**
+ * The sign-in is over, and the page notices it by itself, without a press: somebody comes back to the window. Then the same person signs in again.
+ * `press`: a page that asks for nothing then notices it when they press this.
+ */
+async function signsInAgain(page: Page, email: string, path: string, press?: Locator): Promise<void> {
   await page.context().clearCookies()
   await page.evaluate(() => void window.dispatchEvent(new Event('focus')))
+  await press?.click()
   await page.waitForURL((url) => url.pathname === '/sign-in')
   await signInAs(page, email, path, { fresh: true })
 }
@@ -154,5 +160,45 @@ test('what a form has kept itself is not on the card, a secret address is nowher
     await expect(card(tab)).toHaveCount(0)
     await expect(tab.locator('body')).not.toContainText('Words of Olivia')
     await context.close()
+  })
+})
+
+test('words that are saved already and still stand in their field are on no card, and what is typed after that is', async ({ page, org }) => {
+  test.setTimeout(120_000)
+
+  await test.step('a shared text', async () => {
+    // with the library it is a skill, and has another page
+    await setGaps(page.request, org, 'lib', false)
+    const { text } = await platformClient(page.request).call('studio.texts.create', { params: { orgId: org.id }, body: { title: 'Polite letters', description: 'How we write to customers.', body: 'Say thank you first.' } })
+    const path = `${studioPaths.home(org.slug)}/texts/${text.id}`
+    await page.goto(path)
+    const form = page.locator('[data-text-form]')
+    const body = form.locator('[data-text-body]')
+    await body.fill('Say thank you first, and say what happens next.')
+    await form.locator('[data-text-save]').click()
+    await expect(form.locator('[data-text-said]')).toContainText('2')
+    await expect(body).toHaveValue('Say thank you first, and say what happens next.')
+    await signsInAgain(page, org.owner.email, path, page.locator('[data-text-versions] button').last())
+    await expect(body).toHaveValue('Say thank you first, and say what happens next.')
+    await expect(card(page)).toHaveCount(0)
+  })
+
+  await test.step('a share of the cases that is locked', async () => {
+    const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+    const set = await makeSet(page.request, org, project)
+    await keep(page.request, org, project, set, refunds(4))
+    const path = testsPath(org, project, { set: set.id })
+    await page.goto(path)
+    const share = page.locator('[data-lock-share]')
+    await share.fill('50')
+    await share.press('Enter')
+    await expect(page.getByText('2 more cases are locked. 2 in all.')).toBeVisible()
+    await expect(share).toHaveValue('50')
+    await signsInAgain(page, org.owner.email, path)
+    await expect(share).toHaveValue('20')
+    await expect(card(page)).toHaveCount(0)
+    await share.fill('70')
+    await signsInAgain(page, org.owner.email, path)
+    await expect(card(page)).toContainText('70')
   })
 })

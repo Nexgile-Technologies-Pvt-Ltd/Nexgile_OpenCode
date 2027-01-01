@@ -94,7 +94,7 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
             setTyped(event.target.value)
             if (problem) setProblem(null)
           }}
-          className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
       {problem && <Notice>{t(problem.key, problem.values)}</Notice>}

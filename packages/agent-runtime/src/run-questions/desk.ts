@@ -171,7 +171,9 @@ export class RunQuestionDesk {
     const kept: Kept = { text, filter, passed: null, steps: [], facts: [], answer: null, model: null }
     const done = await store.inArea(areaId, async (tx) => {
       const day = dayOf(askedAt, (await getArea(tx))!.timeZone)
-      if ((await listRunQuestions(tx, { personId, day })).length >= MOST_QUESTIONS) return 'too_many'
+      const asked = await listRunQuestions(tx, { personId, day })
+      // the last one of the day, asked once more because its answer did not come through, is there already
+      if (asked.length >= MOST_QUESTIONS && !asked.some((one) => one.id === id)) return 'too_many'
       return addRunQuestion(tx, { id, personId, day, askedAt, seesAll, ...this.seal(areaId, id, kept) }, { program, until: this.until() })
     }, 'run_questions.ask')
     if (done === 'added') this.begin(areaId, id, () => this.answer(areaId, { id, personId, askedAt, seesAll, use: NO_USE }, kept))

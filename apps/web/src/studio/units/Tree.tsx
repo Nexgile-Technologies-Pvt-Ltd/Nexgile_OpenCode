@@ -16,6 +16,7 @@ import { studioUnitsPath } from '../paths'
 import { FIELD } from '../release/parts'
 import { treeOf, wayTo, wayWords, type Branch, type UnitId } from './unit-words'
 import { useFindInAddress } from '../find-in-address'
+import { useKeptMost, useKeptTurned } from '../kept-place'
 
 /** So many units are all open at first. */
 const OPEN = 50
@@ -38,9 +39,9 @@ export function Tree({ units, chosen, orgName, orgSlug }: TreeProps) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useFindInAddress('find')
-  const [most, setMost] = useState(STEP)
+  const [most, setMost] = useKeptMost('units', STEP)
   /** What the person opened and closed. */
-  const [byHand, setByHand] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [byHand, setByHand] = useKeptTurned('units.open')
   const way = new Set(wayTo(units, chosen).slice(0, -1).map((unit) => unit.id))
   // Whoever goes to a unit sees where it stands, also below one that they closed
   const [was, setWas] = useState(chosen)

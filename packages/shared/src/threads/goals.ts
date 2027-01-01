@@ -38,7 +38,7 @@ export const GOAL_LIMITS = {
 export const STILL_ROUNDS_MAX = 3
 /** A round asks for so many pieces of work at most. */
 export const WORK_A_ROUND = 2
-/** A change below this share of the value is noise: a clock is never the same twice. */
+/** A change below this share of the value is noise, also where it was measured once: a clock is never the same twice. */
 export const NOISE = 0.02
 /** Several measurements of one commit, of which the middle one counts. */
 export const GOAL_RUNS = [1, 3, 5] as const
@@ -57,6 +57,8 @@ export interface GoalView {
   past: Array<Pick<Goal, 'id' | 'title' | 'over' | 'setAt' | 'unit'> & { best?: number }>
   /** What this week cost so far, in USD. */
   spentUsd: number
+  /** A model whose price is not known worked on it this week: what it cost is missing in `spentUsd`, and the money of the week does not hold it. */
+  withoutPrice?: true
   weekEndsAt?: string
   nextAt?: string
   /** A round measures now. */
@@ -308,13 +310,20 @@ export const isReached = ({ way, target }: Pick<Goal, 'way' | 'target'>, value: 
 /** How much better `after` is than `before`, in the goal's unit; below zero it is worse. */
 export const betterBy = ({ way }: Pick<Goal, 'way'>, before: number, after: number): number => (way === 'under' ? before - after : after - before)
 
-/** `nothing` for what is within the noise of a measurement. */
-export function changeOf(goal: Pick<Goal, 'way'>, before: number, after: number): 'better' | 'nothing' | 'worse' {
+/** How far the single measurements of a value lie from it: the middle of these distances, so that one that went astray decides nothing. */
+export const jitterOf = ({ value, all = [] }: Pick<GoalValue, 'value' | 'all'>): number => (all.length > 0 ? middleOf(all.map(one => Math.abs(one - value))) : 0)
+
+/** `nothing` for what is within the noise of a measurement: the usual one, or what the measurements of these two values showed, where that is more. */
+export function changeOf(goal: Pick<Goal, 'way'>, before: number, after: number, jitter = 0): 'better' | 'nothing' | 'worse' {
   const by = betterBy(goal, before, after)
   // A hair's breadth is added, so that the computer's way to write 0.3 decides nothing
-  if (Math.abs(by) <= Math.abs(before) * NOISE + Number.EPSILON * Math.max(1, Math.abs(before)) * 4) return 'nothing'
+  if (Math.abs(by) <= Math.max(Math.abs(before) * NOISE, jitter) + Number.EPSILON * Math.max(1, Math.abs(before)) * 4) return 'nothing'
   return by > 0 ? 'better' : 'worse'
 }
+
+/** The same for two measured values. */
+export const changeBetween = (goal: Pick<Goal, 'way'>, before: GoalValue, after: GoalValue): 'better' | 'nothing' | 'worse' =>
+  changeOf(goal, before.value, after.value, jitterOf(before) + jitterOf(after))
 
 /** How a goal is measured, in words for people and for the coordinator. */
 export function measureWords(measure: GoalMeasure, runs = 1): string {
@@ -473,7 +482,7 @@ export function verdictOf(goal: Pick<Goal, 'way'>, before: GoalValue, after: Goa
   if (after.not?.why === 'changed_measure' && (before.not?.why !== 'changed_measure' || files.length > 0)) return { ...values, verdict: 'changed_measure', ...(files.length > 0 ? { files } : {}) }
   const broken = brokenGuards(after).find(name => !brokenGuards(before).includes(name))
   if (broken !== undefined) return { ...values, verdict: 'guard', ...(broken ? { guard: broken } : {}) }
-  return { ...values, verdict: changeOf(goal, before.value, after.value) }
+  return { ...values, verdict: changeBetween(goal, before, after) }
 }
 
 /** Those of a thread's work that nothing is known of yet. */
@@ -502,6 +511,8 @@ export interface GoalRoundFacts {
   file: GoalFile
   round: GoalRound
   spentUsd: number
+  /** The cost of a model whose price is not known is missing in `spentUsd`. */
+  withoutPrice?: boolean
   now: number
   /** Start threads (the workstream's setting): propose them first, or start them. */
   startPolicy: 'start' | 'propose'
@@ -515,7 +526,7 @@ const END_WORDS: Record<GoalEnd, string> = {
 }
 
 /** Where the goal stands, line by line. Everything in it was measured or counted by the program. */
-function standLines({ file, round, spentUsd, now }: GoalRoundFacts): string[] {
+function standLines({ file, round, spentUsd, withoutPrice, now }: GoalRoundFacts): string[] {
   const { goal, tries, values } = file
   const value = values.find(({ id }) => id === round.value)
   const best = bestValue(goal, values)
@@ -527,7 +538,7 @@ function standLines({ file, round, spentUsd, now }: GoalRoundFacts): string[] {
       ? `Now: ${withUnit(value.value, goal.unit)} at commit ${value.commit.slice(0, 8)}.${why ? ` This value does not count: ${why}.` : ''}${best && best.id !== value.id ? ` The best that counts: ${withUnit(best.value, goal.unit)}.` : ''}`
       : `It could not be measured now: ${round.problem ?? 'no reason is known'}`,
     ...goal.guards.map(guard => `Must stay: ${guard.name}, not ${guard.way === 'not_below' ? 'below' : 'above'} ${guard.from === undefined ? 'what it is now' : shownNumber(guard.from)}.`),
-    `Money for this week: ${spentUsd.toFixed(2)} of ${goal.weeklyUsd.toFixed(2)} US dollars are spent.`,
+    `Money for this week: ${spentUsd.toFixed(2)} of ${goal.weeklyUsd.toFixed(2)} US dollars are spent.${withoutPrice ? ' A model that works on it has no known price: what it costs is not in this number.' : ''}`,
     `Rounds in a row without a better value: ${stillRounds(file)}; ${STILL_ROUNDS_MAX} end the work.${goal.until ? ` Today is ${dayIn(goal.timeZone, now)}.` : ''}`,
     'What was tried, the newest first:',
     ...(tries.length ? tries.slice(-TOLD_TRIES).reverse().map(one => tryLine(goal, { ...one, title: one.title.slice(0, 100) })) : ['- nothing yet']),

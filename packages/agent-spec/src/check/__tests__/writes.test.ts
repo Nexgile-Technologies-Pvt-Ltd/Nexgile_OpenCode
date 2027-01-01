@@ -37,7 +37,7 @@ describe('FINAL_NOT_LAST', () => {
     expect(codes('complaints', before(mark))).toEqual([FINAL])
     expect(codes('complaints', before(unmark('later') + mark), always)).toEqual([])
     // sometimes is not always
-    const sometimes = swap(UNMARK, NEVER, 'approval: { when: "${input.invoiceId} == \'x\'", by: role:service-lead, deadline: 48h, stand_in: role:service-head }')
+    const sometimes = swap(UNMARK, NEVER, 'approval: { when: "${input.invoiceId} != \'x\'", by: role:service-lead, deadline: 48h, stand_in: role:service-head }')
     expect(codes('complaints', before(unmark('later')), sometimes)).toEqual([FINAL])
   })
 

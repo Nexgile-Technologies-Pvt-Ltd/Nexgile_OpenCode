@@ -47,7 +47,8 @@ function settingsOf(cloud: 'aws' | 'azure', change: Record<string, string | unde
   }
   for (const [name, value] of Object.entries({ ...given, ...change })) {
     if (value === undefined) continue
-    env[name] = value
+    // what the image brings along stands in the repository
+    env[name] = value.startsWith('/app/') ? join(ENVS, '../../..', value.slice('/app/'.length)) : value
     if (!value.startsWith(MOUNTED)) continue
     const secret = value.slice(MOUNTED.length)
     env[name] = join(folder, secret)

@@ -30,7 +30,7 @@ export function StyleSwatches({ value, onChange, autoLabel }: { value: StyleChoi
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" data-testid="artifacts-style-swatches">
       <legend className="mb-1.5 p-0 text-label font-medium">{t('artifacts.makeNew.style')}</legend>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1.5">
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))' }}>
         {options.map(option => {
           const style = option === 'auto' ? undefined : getDesignStyle(option)
           const c = style ? (isDark ? style.dark : style.light) : undefined

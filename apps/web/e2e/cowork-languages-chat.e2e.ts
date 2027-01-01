@@ -9,7 +9,7 @@ import { builtInKey } from '@nexgile/shared/i18n/built-in'
 import type { FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
-import { hasLoaded, layoutProblems } from './support/layout.ts'
+import { hasLoaded, layoutProblems, standsStill } from './support/layout.ts'
 import { freshOwner } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -27,6 +27,7 @@ const languageOf = (page: Page, language: 'de' | 'ja' | null) => platformClient(
 const at = async (page: Page, org: TestOrg, workspaceId: string, route: string) => {
   await page.goto(`/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`)
   await hasLoaded(page)
+  await standsStill(page)
 }
 
 test('a German and a Japanese person in one chat: steps, an error and its buttons in the language of each, and every list and setting of the workspace', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel, consoleGuard }) => {
@@ -75,8 +76,8 @@ test('a German and a Japanese person in one chat: steps, an error and its button
   for (const name of ['allSessions', 'artifacts', 'skills', 'workflows', 'automations', ...SETTINGS.map((setting) => `settings/${setting}`)]) {
     for (const [who, code] of [[page, 'de'], [colleague, 'ja']] as const) {
       await at(who, org, workspace.id, name)
-      expect(await englishLeft(who, code, WRITTEN), `${name}, ${code}`).toEqual([])
-      expect((await layoutProblems(who)).map(({ kind, text, where }) => `${kind}: ${text} (${where})`), `${name}, ${code}`).toEqual([])
+      expect.soft(await englishLeft(who, code, WRITTEN), `${name}, ${code}`).toEqual([])
+      expect.soft((await layoutProblems(who)).map(({ kind, text, where }) => `${kind}: ${text} (${where})`), `${name}, ${code}`).toEqual([])
     }
   }
   // the person's own choice only

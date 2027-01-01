@@ -203,7 +203,8 @@ test('what somebody makes over there comes in, or says why not; what somebody de
   await gone.locator('[data-git-decide]').click()
   await inStep(page)
   expect(await fakeGithub.readFile(repo, `${FOLDER}/${AGENT}`, 'old-letters')).toContain('Reads old letters')
-  await expect(row(page, 'old-letters').locator('[data-in-git-state]')).toHaveCount(0, A_WHILE)
+  // the list says it with the card, and not when it asks again by itself
+  await expect(row(page, 'old-letters').locator('[data-in-git-state]')).toHaveCount(0, { timeout: 4_000 })
 
   // once more, and this time it goes here too
   await fakeGithub.pointRef(repo, 'refs/heads/old-letters', null)
@@ -342,7 +343,8 @@ test('what is missing is said before, what the host refuses after; slow answers,
   answer = 'lost'
   await makeIt(page).click()
   await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
-  expect(sent).toHaveLength(3)
+  // where the service is away or nobody answers, the page asks twice more by itself, and for the same
+  expect(sent).toHaveLength(1 + 3 + 3)
   for (const body of sent) expect(body).toMatchObject({ connectionId: id, owner: owners.owners[2]!.owner, name: 'refund-2', private: false, folder: '' })
   await page.reload()
   await page.locator('[data-open-make-repository]').click()

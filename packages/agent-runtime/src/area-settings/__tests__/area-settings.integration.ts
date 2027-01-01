@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { SQL } from 'bun'
 import type { Json } from '../../contracts/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
-import { addSetting, type AreaTx, getNewestSetting, holdSettings, listAreaEvents, listSettingChanges, putPerson } from '../../store/index.ts'
+import { addSetting, type AreaTx, getNewestSetting, holdSettings, listAreaEvents, listSettingChanges, lockReleases, putPerson } from '../../store/index.ts'
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { sealSetting, type SettingAnswer, settingDigest } from '../index.ts'
 import { type Files, keysOf, programOn } from './rig.ts'
@@ -317,6 +317,32 @@ describe('the desk', () => {
     expect(answers.map(codeOf).toSorted()).toEqual(['behind', 'changed'])
     expect(answers.find(({ kind }) => kind === 'refused')).toMatchObject({ now: 1 })
     expect(await t.store.inArea('finance', (tx) => listSettingChanges(tx, {}))).toHaveLength(1)
+  })
+
+  test('two changes at the same moment that are right alone and not together: one of them, on one copy of the program and on two', async () => {
+    for (let round = 0; round < 5; round++) {
+      await sql`truncate area_setting_proposals, area_settings`
+      await sql`update areas set settings_number = 0`
+      const program = await start({ finance: { doors: { side: 'garden' } } })
+      const other = round % 2 === 0 ? program : await start({ finance: { doors: { side: 'garden' } } })
+      // the wall and the door may not be the same
+      const same = await Promise.all([change(program, 'colours.wall', 'red'), change(other, 'colours.door', 'red', null, 'bo')])
+      expect(same.map(codeOf).toSorted()).toEqual(['changed', 'not_usable'])
+      expect(same.find(({ kind }) => kind === 'refused')).toMatchObject({ problems: [{ message: expect.stringContaining('makes the wall and the door the same') }] })
+      const [{ name }] = (await sql`select name from area_settings`) as [{ name: string }]
+      // one takes away what the other begins to name, and what was asked for together is looked at together
+      await write(program, 'doors.back', 'yard')
+      await Promise.all([program.live.look(), other.live.look()])
+      const gone = await Promise.all([
+        program.desk.goBack('finance', { name: 'doors.back', to: 0, replaces: 2, by: 'ada', reason: 'no door' }),
+        other.desk.changeTogether('finance', [{ name: 'colours.roof', value: 'blue', replaces: null }, { name: 'colours.window', value: 'as back', replaces: null }], { by: 'bo', reason: 'why not' }),
+      ])
+      await Promise.all([program.live.look(), other.live.look()])
+      // whoever was first has it. A door that goes leaves what names it without a value, as always, and nobody names one that is gone already
+      const isFirst = codeOf(gone[0]) === 'changed' && gone[1][0]!.answer.kind === 'refused'
+      expect(gone[1].map(({ name: what, answer }) => [what, codeOf(answer)])).toEqual(isFirst ? [['colours.window', 'not_usable']] : [['colours.roof', 'changed'], ['colours.window', 'changed']])
+      expect(Object.keys(other.live.of('finance', 'colours')).toSorted()).toEqual([name.split('.')[1]!, ...(isFirst ? [] : ['roof'])].toSorted())
+    }
   })
 
   test('the same request ten times at the same moment is one change with one line in the record', async () => {
@@ -657,6 +683,23 @@ describe('several changes that stand on each other', () => {
     expect([first!.name, codeOf(first!.answer), more]).toEqual(['colours.wall', 'behind', []])
     expect([(await rows()).map(({ name }) => name), (await events()).length - before, program.live.of('finance', 'colours')]).toEqual([['colours.wall'], 1, { wall: 'blue' }])
   })
+
+  test('somebody installs a release at the same moment: nobody waits for the other one, although only the second change looks at the releases', async () => {
+    const program = await start({ finance: { holds: lockReleases } })
+    const [reached, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    // as the desk of the releases does it: the releases first, and at its end the record of the area
+    const installed = t.store.inArea('finance', async (tx) => {
+      await lockReleases(tx)
+      reached.resolve()
+      await goOn.promise
+      return addAreaEvent(tx, program.clock, { type: 'release.installed', v: 1, actor: { kind: 'system' }, details: {} })
+    })
+    await reached.promise
+    const changed = together(program, [['colours.wall', 'green'], ['doors.garden', 'left']])
+    while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+    goOn.resolve()
+    expect([(await installed).number > 0, (await changed).map(({ answer }) => codeOf(answer))]).toEqual([true, ['changed', 'changed']])
+  }, 20_000)
 
   test('what holds already holds up no other one, and the same again is one change', async () => {
     const program = await start()

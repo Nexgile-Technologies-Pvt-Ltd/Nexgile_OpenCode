@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -31,7 +31,7 @@ interface Setup {
 function setup(withProjectFile: unknown | null = null): Setup {
   const configDir = mkdtempSync(join(tmpdir(), 'nexgile-browser-settings-rpc-'))
   const workspaceRoot = join(configDir, 'workspaces', 'w1')
-  const project = mkdtempSync(join(tmpdir(), 'nexgile-browser-settings-project-'))
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-browser-settings-project-')))
   mkdirSync(workspaceRoot, { recursive: true })
   writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify({ id: 'w1', name: 'W', slug: 'w', defaults: { workingDirectory: project }, createdAt: 1, updatedAt: 1 }))
   writeFileSync(join(configDir, 'config.json'), JSON.stringify({

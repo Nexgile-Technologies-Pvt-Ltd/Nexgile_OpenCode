@@ -1,5 +1,6 @@
 /** The full screen with a made-up engine: what a person sees and what their keys do. */
 import { describe, expect, it } from 'bun:test'
+import { join } from 'node:path'
 import { EngineGoneError } from '../src/engine/connection'
 import { SETTLES_MS } from '../src/screen/app'
 import { lineWidth } from '../src/screen/text'
@@ -91,7 +92,7 @@ describe('the full screen', () => {
     engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.18 } })
     const text = shown.text()
     expect(text).toMatch(/▸ .*1 failed/)
-    expect(text).toContain('src/tax.ts +1 −1')
+    expect(text).toContain(`${join('src', 'tax.ts')} +1 −1`)
     expect(text).toContain('- net * RATE')
     expect(text).toContain('+ (net - off) * RATE')
     expect(text).toContain('The basket takes the voucher off now.')
@@ -200,6 +201,27 @@ describe('the full screen', () => {
     expect(shown.quits).toBe(0)
     shown.key('text', { text: 'c', ctrl: true })
     expect(shown.quits).toBe(1)
+  })
+
+  it('hears a Stop also while the message is on its way, and does not let it overtake the message', async () => {
+    const shown = await chat()
+    const arrives = Promise.withResolvers<void>()
+    shown.engine.answers.sendMessage = () => arrives.promise
+    shown.engine.say({ type: 'complete' })
+    shown.type('Delete the old reports')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.engine.called('sendMessage')).toHaveLength(2)
+    shown.key('escape')
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toEqual([])
+    arrives.resolve()
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toEqual([['chat-1']])
+    // A second Escape finds nothing on its way any more
+    shown.key('escape')
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toHaveLength(1)
   })
 
   it('never leaves an agent at work with a Ctrl+C that was meant to stop it', async () => {

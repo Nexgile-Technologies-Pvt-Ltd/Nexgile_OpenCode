@@ -4,6 +4,8 @@ import { goesOnFor, isUnderWay, looked, money } from '../old-kinds.ts'
 test('an amount is read with a point or a comma, and nothing else is one', () => {
   expect(['0', '2.50', ' 2,5 ', '1000', '0.0001', '99999'].map(money)).toEqual([0, 2.5, 2.5, 1000, 0.0001, 99_999])
   expect(['', ' ', '-1', '1e3', 'five', '1.', '.5', '1.00001', '1,000.00', '123456', '٣'].map(money)).toEqual(Array(11).fill(null))
+  // fifteen hundred to one person, and one and a half to another
+  expect(['1.500', ' 1,500 ', '20.000', '1.5000', '0,125', '1500'].map(money)).toEqual([null, null, null, 1.5, 0.125, 1500])
 })
 
 test('the work is under way until it is done or somebody ends it, and what no kind fits to is looked at as well', () => {

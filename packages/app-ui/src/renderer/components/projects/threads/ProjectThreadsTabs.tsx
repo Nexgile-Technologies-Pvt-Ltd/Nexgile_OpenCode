@@ -21,6 +21,7 @@ import { slideThere } from '@nexgile/ui/reduced-motion'
 import { CHAT_LAYOUT } from '@/config/layout'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { appCheckWords } from './app-words'
 import { clickOpensThread } from './card-click'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { ThreadSetupLine, threadAction, type ThreadAction } from './ThreadSetup'
@@ -32,6 +33,7 @@ import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
 import { FolderTrustBanner, folderName } from '@/components/app-shell/input/FolderTrustBanner'
 import { useTrustFolder } from '@/hooks/useTrustFolder'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
@@ -40,7 +42,7 @@ import { PrCard, PrWatchLine, ThreadPrButtons } from './ThreadPrControls'
 import { partsOfStarted, stackByPart, stackHold, stacksIn } from '@nexgile/shared/threads/stacks'
 import { StackNewsLine, StackStartedCard } from './StackCard'
 import { insertInto } from './composer-inserts'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { ThreadStartedLine } from './ThreadStarted'
@@ -70,7 +72,9 @@ import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
 import { ChannelReportLine } from '@/components/projects/goal/GoalChannels'
 import { GoalNewsLine } from '@/components/projects/goal/GoalLines'
+import { useInOrder } from '@/hooks/useInOrder'
 import { builtInLine } from '@nexgile/shared/i18n/built-in'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -94,14 +98,18 @@ export function useProjectThreads(workspaceId: string, projectSlug: string, proj
   const [state, setState] = useState<ProjectThreadsState | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const load = useCallback(async () => {
+    const isToShow = begin()
     try {
-      setState(await window.electronAPI.threads.getProject(workspaceId, projectSlug))
+      const next = await window.electronAPI.threads.getProject(workspaceId, projectSlug)
+      if (!isToShow()) return
+      setState(next)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     }
-  }, [workspaceId, projectSlug])
+  }, [workspaceId, projectSlug, begin])
 
   useEffect(() => {
     void load()
@@ -219,10 +227,10 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const workingMs = useRef(state.coordinatorWorkingMs)
   workingMs.current = state.coordinatorWorkingMs
   useEffect(() => {
-    setWorkingSince(state.coordinatorWorking ? Date.now() - (workingMs.current ?? 0) : undefined)
+    setWorkingSince(state.coordinatorWorking ? hostNow() - (workingMs.current ?? 0) : undefined)
   }, [state.coordinatorWorking])
 
-  const mayWrite = useRightsAllow('threads:sendMessage')
+  const mayWrite = useRoleAllows('threads:sendMessage')
   // PRQ-10: the coordinator changes a stack that stands: the person says what, in the box below
   const changeStack = (first: ThreadRecord) => {
     if (project) insertInto(window, projectBrowserDockId(workspaceId, project.config.id), t('threads.stack.changeWords', { title: first.title }))
@@ -261,7 +269,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   }), [replyKey, setReplyDrafts, state.chat, t])
 
   return (
-    <ChatReplyContext.Provider value={chatReply}>
+    <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-chat">
       {instead}
       <div
@@ -278,7 +286,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
               <div className="text-label-lg font-medium text-foreground">{projectName}</div>
               {goal && <div className="max-w-md text-label text-secondary">{goal}</div>}
-              <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>
+              {mayWrite && <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>}
             </div>
           ) : (
             <ol
@@ -739,7 +747,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: builtInLine(entry.detail ?? '') })}</span>
+          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: builtInLine(entry.detail ?? '', t) })}</span>
           {/* THR-09: Retry sends what the failed turn carried again. */}
           {retryable && (
             <Button size="sm" variant="secondary" onClick={onRetry} data-testid="coordinator-retry">
@@ -831,7 +839,7 @@ function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
           className={cn('whitespace-pre-wrap break-words', !open && 'line-clamp-3')}
           data-testid="thread-report-summary"
         >
-          <TextWithCode text={reportCardText(report.summary, open).text} />
+          <TextWithCode text={reportCardText(builtIn(report.summary), open).text} />
         </div>
         {/* #343-#345: what the app itself found of the report, never folded away. */}
         {report.appChecks?.map(check => (
@@ -842,7 +850,7 @@ function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
               {report.reportedOutcome && check.kind === 'not_verified' && (
                 <span className="text-secondary"> · {t('threads.report.reportedOutcome', { outcome: t(THREAD_STATE_LABEL_KEYS[report.reportedOutcome]) })}</span>
               )}
-              <div className="text-secondary">{check.note}</div>
+              <div className="text-secondary">{appCheckWords(t, check)}</div>
             </div>
           </div>
         ))}

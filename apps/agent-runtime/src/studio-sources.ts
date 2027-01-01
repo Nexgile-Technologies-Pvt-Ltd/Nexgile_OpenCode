@@ -5,7 +5,7 @@
  */
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { isOnlyHere, marksOf, SqlFailure, SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { DEFAULT_AT_ONCE, isOnlyHere, marksOf, SqlFailure, SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql/alone'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import { type ConnectionRow, listConnections, listConnectionTests, type Store } from '@nexgile/agent-runtime/store'
 import { type SourcesOfAreas, tablesToTell } from '@nexgile/agent-runtime/studio-link'
@@ -95,6 +95,7 @@ export function createStudioSources({ settings, areaSettings, store, connectors,
         const hosts = 'host' in read.data && read.data.host !== undefined ? [read.data.host] : []
         told.push({
           name, system: read.data.system,
+          atOnce: read.data.at_once ?? DEFAULT_AT_ONCE,
           state: isPaused ? 'paused' : known.last === null ? 'checking' : known.last.isGood ? 'ready' : 'failing',
           marks: { ...(secret ? marksOf(read.data, secret) : { exact: [], short: [] }), isOnlyHere: isOnlyHere(hosts) },
         })

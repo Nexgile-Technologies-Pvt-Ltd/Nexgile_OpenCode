@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { QUESTION_SET_LIMITS, type AnswerQuestionBody, type Member, type MyQuestion, type MyQuestionSet } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { shortName } from '../../shell/display'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { useShellTitle } from '../../shell/titles'
@@ -93,7 +94,7 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
   const set = state.status === 'ready' ? state.set : null
   useShellTitle(set ? 'specs.questionSets.mine.pageTitle' : null, set ? { title: shortName(set.title, 80) } : undefined)
   const until = set ? dayWords(set.dueOn, i18n.language || 'en') : ''
-  const untilKey = set ? lastDayKey(set, new Date()) : null
+  const untilKey = set ? lastDayKey(set, new Date(serverNow())) : null
   const answered = set?.items.filter((q) => q.state !== 'waiting').length ?? 0
   const question = set && at !== null ? set.items[at] : undefined
   /** The answer as the server stored it, and the question after it. */

@@ -94,7 +94,8 @@ const codeIn = (address: string): string => /(\d{3}) (\d{3})/.exec(mails.findLas
 async function enter(address = 'jonas@weber.test') {
   const link = linkTo(address)
   expect((await desk.sendCode(link)).kind).toBe('sent')
-  const opened = await desk.open({ ...link, code: codeIn(address) })
+  // as it comes out of an email, with a hyphen of a printer or a sign that nobody sees
+  const opened = await desk.open({ ...link, code: `\u{FEFF}${codeIn(address).replace(/^(\d{3})/, '$1\u{2011}')}\u{200B}` })
   if (opened.kind !== 'opened') throw new Error(opened.kind)
   return { areaId: 'finance', id: link.id, session: opened.session }
 }
@@ -134,6 +135,20 @@ describe('the way of an answer', () => {
     expect(await desk.page(session)).toMatchObject({ standing: 'answered', text: '', form: null, answered: { answer: null } })
     expect(await desk.answer(session, { form: { reason: 'other' } })).toEqual({ kind: 'late' })
     expect((await w.questions.get('finance', a.id))!.answer).toEqual({ reason: 'broken' })
+  })
+
+  test('a name and a value with an address of the web: no mail program makes a link of them, and the page and the record say what was written', async () => {
+    const pay = 'https://evil.test/pay'
+    const a = await askQuestion(outsideFor({ ...jonas, name: `Jonas, claim at ${pay}`, text: `We hope that it fits, "${pay}".\nOur words: www.partner.test`, facts: [{ label: 'For', value: `Weber ${pay}` }], foreign: [pay] }))
+    await round()
+    const apart = 'https:\u200c//evil\u200c.test/pay'
+    expect(mails[0]!.text).toStartWith(`Dear Jonas, claim at ${apart},\n\nWe hope that it fits, "${apart}".\nOur words: www.partner.test\n\nFor: Weber ${apart}\n\nOpen this page and answer:\nhttps://agents.example.com/answer/`)
+    expect(mails[0]!.html!.split(apart)).toHaveLength(4)
+    for (const words of [mails[0]!.text, mails[0]!.html!]) expect(words).not.toContain('evil.test')
+    expect(await desk.page(await enter())).toMatchObject({ name: `Jonas, claim at ${pay}`, facts: [{ label: 'For', value: `Weber ${pay}` }] })
+    const sent = (await outsideEvents(a.runId)).find(([type]) => type === 'outside.sent')![1] as { text: string }
+    expect(sent.text).toStartWith(`Dear Jonas, claim at ${pay},\n\nWe hope that it fits, "${pay}".`)
+    expect(JSON.stringify(sent)).not.toContain('\u200c')
   })
 
   test('an approval: yes with a sentence, and the case goes on', async () => {

@@ -19,13 +19,13 @@ import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown as Asked, useAnswer, useTexts, useWayOn } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { CARD } from '../../ui/card.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { LOSING } from '../losing.ts'
 import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
 
@@ -53,7 +53,7 @@ export interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'm
 /** For whoever may change it. */
 export function SavedPage({ area, me, name, known, above, about, hasOwnTest, list, children }: SavedPageProps) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const { known: all, settings, proposals, shared, mayChange } = useSettings(area, me, () => void known.refresh())
   const setting = settings.find((one) => one.name === `connections.${name}`)
   const waits = proposals.find((one) => one.name === `connections.${name}`)
@@ -90,13 +90,13 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
               // what the settings file says of it holds again, so nobody loses it
               data?.isInFile
                 ? { label: t('connect.giveBack'), title: t('connect.giveBack.title', { name: visible(name) }), confirm: t('connect.giveBack.now'), more: <p className="text-label">{t('connect.giveBack.more')}</p>, said: t('connect.gaveBack', { name: visible(name) }) }
-                : { label: t('connect.remove'), title: t('connect.remove.title', { name: visible(name) }), confirm: t('connect.remove.now'), more: <Losing area={area.id} name={name} kind={data?.kind} />, said: t('connect.removed', { name: visible(name) }) }
+                : { label: t('connect.remove'), title: t('connect.remove.title', { name: visible(name) }), confirm: t('connect.remove.now'), more: <OpenPage page={LOSING} area={area.id} name={name} kind={data?.kind} />, said: t('connect.removed', { name: visible(name) }) }
             }
             onDone={() => {
               void all.refresh()
               // the list beside it hears it too
               void known.refresh()
-              if (!data?.isInFile) address.go(list)
+              if (!data?.isInFile) leadOn(list)
             }}
           />
         )
@@ -221,25 +221,5 @@ function InPlainLanguage({ area, name }: { area: string; name: string }) {
       </div>
       <LinkButton to={questionsPath(area, name)}>{t('connect.asking.open')}</LinkButton>
     </section>
-  )
-}
-
-/** Which agents and workflows can no longer work, before somebody removes it. */
-function Losing({ area, name, kind }: { area: string; name: string; kind: string | undefined }) {
-  const { t, language } = useTexts()
-  const known = useAnswer('connections.uses', { params: { area, connection: name } })
-  const titles = (known.data?.packages ?? []).filter(({ isActive }) => isActive).map(({ title }) => visible(title))
-  const bases = (known.data?.bases ?? []).map(({ title }) => visible(title))
-  const schedules = (known.data?.schedules ?? []).map(({ title }) => visible(title))
-  const index = known.data?.index
-  return (
-    <KnownPart known={known} isSecond>
-      {index && <p className="mb-2 text-label font-medium wrap-anywhere">{t('connect.remove.index', { base: visible(index.title) })}</p>}
-      <p className="text-label wrap-anywhere">
-        {titles.length === 0 ? !index && t('connect.remove.unused') : t('connect.remove.used', { packages: new Intl.ListFormat(language).format(titles), count: titles.length })} {t('connect.remove.secret')}
-      </p>
-      {bases.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t(kind === 'document_system' ? 'connect.remove.documents' : 'connect.remove.bases', { bases: new Intl.ListFormat(language).format(bases), count: bases.length })}</p>}
-      {schedules.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t('connect.remove.schedules', { schedules: new Intl.ListFormat(language).format(schedules), count: schedules.length })}</p>}
-    </KnownPart>
   )
 }

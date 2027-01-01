@@ -7,10 +7,8 @@
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/meanings'
-import type { AcrossNumber, DAY_SPLITS, FieldAt, NumberPart, Split, Step } from '@nexgile/agent-spec/meanings'
+import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
-
-export type DaySplit = (typeof DAY_SPLITS)[number]
 
 /** By what the rows of a table are put into groups. */
 export type PartKey =
@@ -25,11 +23,15 @@ export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 
 export interface PartQuestion {
   /** The object through whose rows it goes. In its expressions a column is `[object, field]`. */
   object: string
+  /** Only those of its rows that stand for this thing, of which the object is a part: each thing once, in the row that the map names (`moved_to` and `first_by`). What is asked about a row is asked about that one. */
+  once?: string
   /** The ways to the other objects that it needs. Each row leads to one row there, or to none, and stays in both cases. */
   ways: ReadonlyMap<string, readonly Step[]>
   where: Expr | null
-  /** Only rows of these days. */
-  days: { of: FieldAt; from: string; to: string } | null
+  /** Only rows of these days: of one of the spans. */
+  days: { of: FieldAt; spans: readonly DaySpan[] } | null
+  /** Only rows that lead to a row of an object to which rows of other tables belong, or none. Each of them has to hold. */
+  chosen?: readonly Pick<ChosenRows, 'at' | 'choice'>[]
   keys: readonly PartKey[]
   calls: readonly PartCall[]
 }
@@ -47,22 +49,13 @@ export interface Ask {
   firstDay(at: FieldAt): Promise<string | null>
 }
 
-/** What somebody wants to know of a number. */
-export interface WantedOf {
-  splits: readonly Split[]
-  day: DaySplit | null
-  /** By the day of each sum: claims by the day of the letter, and orders by the day of the order. */
-  days: { from: string; to: string } | null
-  /** What holds for every sum, with the ways of each of them. In the expression a column is `[object, field]`. */
-  where: { expr: Expr; ways: ReadonlyMap<string, ReadonlyMap<string, readonly Step[]>> } | null
-  /** Only the rows of the known answer. */
-  known: boolean
-}
-export const WHOLE: WantedOf = { splits: [], day: null, days: null, where: null, known: false }
-
 /** Why there is no number, in words for whoever asked. It is never a number that is nearly right. */
 export class NoNumber extends Error {
   override readonly name = 'NoNumber'
+  /** `too_much`: with less in one question there would be one. `isOfRows`: the words hold a value of a row, such as a currency, so they are only for whoever may see the rows. */
+  constructor(message: string, readonly why: 'not_possible' | 'too_much' = 'not_possible', readonly isOfRows = false) {
+    super(message)
+  }
 }
 
 const and = (all: readonly (Expr | null | undefined)[]): Expr | null =>
@@ -74,14 +67,27 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   const lead = (more: ReadonlyMap<string, readonly Step[]> | undefined): void => { for (const [object, way] of more ?? []) if (object !== part.object) ways.set(object, way) }
   for (const split of wanted.splits) lead(new Map([[split.object, split.ways.get(part.name)!]]))
   lead(wanted.where?.ways.get(part.name))
+  for (const { at, ways: own } of wanted.chosen ?? []) lead(new Map([[at.object, own.get(part.name)!]]))
   const needsDay = wanted.day !== null || wanted.days !== null
   if (needsDay && number.noDays !== null) throw new NoNumber(number.noDays)
   return {
-    object: part.object, ways,
+    object: part.object, ...(part.once !== undefined && { once: part.once }), ways,
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
-    days: wanted.days === null ? null : { of: part.day!, ...wanted.days },
-    keys: [...wanted.splits.map(({ object, field, over }): PartKey => ({ by: 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
+    days: wanted.days === null ? null : { of: part.day!, spans: wanted.days },
+    ...(wanted.chosen && { chosen: wanted.chosen.map(({ at, choice }) => ({ at, choice })) }),
+    keys: [...wanted.splits.map(({ object, field, over, by }): PartKey => ({ by: by ?? 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
   }
+}
+
+/**
+ * The same question with these keys, and with no other condition than those on its own columns and its days. So at least the same rows count, and its source can answer alone: what other tables say
+ * about its rows often lies in another source, and then each row of a large table would have to come. Only for what does no harm with a row too many.
+ */
+export function ofOwnRows({ object, ways, where, days }: Omit<PartQuestion, 'calls'>, keys: readonly PartKey[], calls: readonly PartCall[]): PartQuestion {
+  const everyOf = (expr: Expr | null): Expr[] => (expr === null ? [] : expr.kind === 'logic' && expr.op === 'and' ? [...everyOf(expr.left), ...everyOf(expr.right)] : [expr])
+  const isOwn = (expr: Expr): boolean => [...partsOf(expr)].every((one) => one.kind !== 'reference' || (one.reference as { path: string[] }).path[0] === object)
+  const needed = new Set([...keys.map(({ field }) => field.object), ...(days === null ? [] : [days.of.object])])
+  return { object, ways: new Map([...ways].filter(([to]) => needed.has(to))), where: and(everyOf(where).filter(isOwn)), days, keys, calls }
 }
 
 const AT = { from: 0, to: 0 } as const

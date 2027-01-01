@@ -67,7 +67,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       await Promise.all(workers.map((worker) => worker.exited))
       await played.close()
     }
-    return { played, worker: another(), another, noted: () => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean), ask: (call: NewCall) => played.when(played.add(call).id), end }
+    return { played, worker: another(), another, noted: () => readFileSync(file, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean), ask: (call: NewCall) => played.when(played.add(call).id), end }
   }
   type One = Awaited<ReturnType<typeof begin>>
   /** A test with a worker of its own, beside the others. */

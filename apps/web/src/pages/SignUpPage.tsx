@@ -14,6 +14,7 @@ import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
+import { NoCookies, useKeepsCookies } from './NoCookies'
 import { PrimaryButton, SecondaryButton } from './page-parts'
 import { goTo, signInStartUrl, useSignInMethods } from './SignInPage'
 
@@ -36,6 +37,7 @@ export default function SignUpPage() {
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
   const isLater = emailStep.at !== 'email'
+  const keepsCookies = useKeepsCookies()
   const frame = useAuthFrame(emailStep, t('web.signUp.title'), methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description'))
   const AccountButton = methods?.email ? SecondaryButton : PrimaryButton
 
@@ -48,6 +50,7 @@ export default function SignUpPage() {
 
   return (
     <AuthCard {...frame}>
+      {!keepsCookies && <NoCookies />}
       {methods?.email && <EmailSignIn returnTo={returnTo} primary hint={t('web.signUp.email.hint')} onStep={setEmailStep} />}
       {methods?.account && !isLater && (
         <AccountButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo, 'login'))}>

@@ -1,6 +1,7 @@
 /** Draws with the elements of the browser, and never from a text with HTML in it. */
 import { type Block, blocksOf, type Inline, type Item } from '@nexgile/agent-spec/answer-text'
 import { written } from '@nexgile/agent-spec/signs'
+import { put } from './put.ts'
 
 /** Without the signs that nobody sees: they could turn a word around, and a visitor cannot know what `[U+202E]` means. */
 const seen = (text: string): string => written(text, () => '')
@@ -9,7 +10,7 @@ type Sets<Name extends keyof HTMLElementTagNameMap> = Partial<Omit<HTMLElementTa
 export type Inside = Node | string | null | false
 
 export function make<Name extends keyof HTMLElementTagNameMap>(tag: Name, set: Sets<Name> = {}, ...inside: Inside[]): HTMLElementTagNameMap[Name] {
-  const made = Object.assign(document.createElement(tag), set)
+  const made = put(document.createElement(tag), set)
   made.append(...inside.filter((one) => one !== null && one !== false))
   return made
 }

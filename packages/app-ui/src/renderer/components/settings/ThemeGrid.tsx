@@ -53,7 +53,7 @@ export function ThemeGrid({ options, value, onValueChange, mode, overrides, load
       role="group"
       aria-label={t('settings.appearance.colorTheme')}
       aria-busy={loading}
-      className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-1.5 rounded-xl border border-border bg-raised p-1.5"
+      className="grid min-w-0 gap-1.5 rounded-xl border border-border bg-raised p-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))' }}
     >
       {choices.map(({ value: id, label, darkOnly, colors }) => {
         const selected = id === value
@@ -65,8 +65,8 @@ export function ThemeGrid({ options, value, onValueChange, mode, overrides, load
             onClick={() => onValueChange(id)}
             className={cn(
               'flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-label-sm font-medium text-foreground',
-              'transition-colors duration-micro focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-solid',
-              selected ? 'border-accent-solid bg-fill-selected' : 'border-border hover:bg-fill-hover'
+              'transition-colors duration-micro focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+              selected ? 'border-accent bg-fill-selected' : 'border-border hover:bg-fill-hover'
             )}
           >
             <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>

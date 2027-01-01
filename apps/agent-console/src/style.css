@@ -5,6 +5,7 @@
 @import "tailwindcss" source(none);
 @import "@nexgile/ui/styles/tokens.css";
 @import "@nexgile/ui/styles/forced-colors.css";
+@import "@nexgile/ui/styles/copied.css";
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/sheets/*.tsx";
@@ -186,6 +187,12 @@
   }
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
+[data-comes-below] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 @keyframes appear {
   from {
     visibility: hidden;
@@ -200,8 +207,8 @@
     background: none;
   }
 
-  /* What says something with its colour alone, such as the bar of a chart: a browser leaves backgrounds out on paper */
-  main :empty {
+  /* What says something with its colour alone, such as the bar of a chart, or with light letters on it: a browser leaves backgrounds out on paper */
+  main :is(:empty, span.bg-accent-solid) {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -266,5 +273,27 @@
 
   main :is(h1, h2, h3, h4) {
     break-after: avoid;
+  }
+}
+
+/* What stands in the document until the page begins. Only what every browser knows, also one that is too old for all else here */
+.not-begun {
+  max-width: 40em;
+  margin: 0 auto;
+  padding: 1.5em;
+  background: Canvas;
+  color: CanvasText;
+  font: 1em/1.5 system-ui, sans-serif;
+  visibility: hidden;
+  animation: not-begun 0s 15s forwards;
+}
+
+.not-begun p {
+  margin: 0 0 1em;
+}
+
+@keyframes not-begun {
+  to {
+    visibility: visible;
   }
 }

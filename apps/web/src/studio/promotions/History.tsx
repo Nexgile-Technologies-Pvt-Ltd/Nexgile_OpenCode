@@ -46,7 +46,7 @@ function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: 
         {p.message && <span dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{written(p.message)}</span>}
       </span>
       <span className="@max-2xl:col-start-2 @max-2xl:row-start-1"><span className={`${BADGE} ${look}`}>{t(label)}</span></span>
-      <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)}>
+      <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)} data-more-inside="">
         {t('studio.promotions.history.asked', { name: whoWords(t, p.asked.by, nobody), when: formatRelative(p.asked.at) })}
         {end && ` ${t(ENDS[how], { host, name: whoWords(t, end.by, nobody), when: formatRelative(end.at) })}`}
       </span>

@@ -610,6 +610,27 @@ describe('programs end, and several work at once', () => {
     expect(await counts()).toEqual({ waits: 1, goes: 1 })
   })
 
+  test('a correction that is not finished yet when the answer of the service is written down is not lost', async () => {
+    await fill(['Has a dog.'])
+    await one.connect()
+    const { id } = (await one.state()).row!
+    const now = one.clock.now()
+    const [held] = await inFinance(async (tx) => (await fillMemoryOutside(tx, id, { now, most: 5 }), takeMemoryToCarry(tx, id, { holder: 'me', now, until: new Date(now.getTime() + MINUTE), most: 1 })))
+    let noted: Promise<boolean> | undefined
+    await w.sql.begin(async (tx) => {
+      await tx`update agent_memory_state set version = 2 where memory_id = ${held!.memory} and number = 1`
+      noted = inFinance((own) => noteCarried(own, id, held!, 'me', { state: 'there', of: 1, there: 'an-id', version: 1 }))
+      for (let look = 0; ; look++) {
+        const [row] = (await tx`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (row.n > 0) break
+        if (look > 500) throw new Error('Nobody waits for the correction')
+        await Bun.sleep(10)
+      }
+      return {}
+    })
+    expect([await noted, await counts()]).toEqual([true, { waits: 1 }])
+  })
+
   test('an entry that changes ten times while it is sent ends with its newest text there', async () => {
     await used(['Version 1.'])
     const [{ id }] = (await one.desk.list('finance', { text: null, package: null, agent: null, after: null, limit: 1 })).memories as unknown as [{ id: string }]

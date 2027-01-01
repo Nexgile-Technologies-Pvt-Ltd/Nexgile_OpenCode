@@ -25,7 +25,7 @@
     "Strings": [[1,"items","string","lr"]],
     "Run.RepeatedBy": [[1,"id","string","r"],[2,"state","string","r"],[3,"createdAt","string","r"],[4,"by","string","onr"]],
     "Run.ThroughKey": [[1,"id","string","r"],[2,"name","string","onr"]],
-    "Names": [[1,"workflows","string","mr"],[2,"steps",".Names.Step","mr"],[3,"tools","string","mr"],[4,"undo","string","lr"],[5,"rules",".Names.Rule","mr"],[6,"agents","string","mr"],[7,"others",".Names.Other","m"]],
+    "Names": [[1,"workflows","string","mr"],[2,"steps",".Names.Step","mr"],[3,"tools","string","mr"],[4,"undo","string","lr"],[5,"rules",".Names.Rule","mr"],[6,"agents","string","mr"],[7,"others",".Names.Other","m"],[8,"connections","string","m"]],
     "Names.Step": [[1,"title","string","r"],[2,"kind","string","r"],[3,"parent","string","onr"],[4,"branch","string","o"],[5,"classes","string","m"],[6,"plan",".Names.Step.Plan",""]],
     "Names.Step.Plan": [[1,"goal","string","r"],[2,"max","int64","r"],[3,"atOnce","int64","r"],[4,"rounds","int64","r"],[5,"money",".Names.Step.Plan.Money","r"],[6,"tokens","int64","o"],[7,"timeoutMs","int64","o"]],
     "Names.Step.Plan.Money": [[1,"amount","string","r"],[2,"currency","string","r"]],

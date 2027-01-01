@@ -4,6 +4,7 @@ description: The invoice has the number of the customer as a whole number, which
 from: { object: invoice, fields: [customer_no] }
 to: { thing: customer }
 many: from
+company_map: 2027-01-04T09:00:00Z
 state: approved
 source: { kind: database, ref: erp, place: dbo.INVOICES.CUSTNO }
 owner: role:sales-head

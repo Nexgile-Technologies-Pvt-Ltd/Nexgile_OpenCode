@@ -281,6 +281,8 @@ export class Rows {
     const kind = this.columns.kindOf(name)
     switch (right.is) {
       case 'number': {
+        // SQL Server has 1 and 0 for yes and no
+        if (kind === 'boolean' && (op === '==' || op === '!=') && right.expr.kind === 'literal' && (right.expr.value === '1' || right.expr.value === '0')) return this.truthOf({ is: 'column', column: name }, (op === '==') === (right.expr.value === '1'))
         // a text with digits is another thing than a number, and only the database knows what it makes of it
         return this.guarded(op, this.as(name, right.expr.kind === 'literal' && !right.expr.value.toString().includes('.') ? 'integer' : 'decimal'), right.expr, [name, ...right.of])
       }
@@ -295,7 +297,9 @@ export class Rows {
       case 'today': {
         if (kind === 'moment' && !byDay && (op === '>' || op === '<=' || op === '==' || op === '!=')) this.notes.add('from_midnight', name.field)
         const of = this.as(name, 'date')
-        return right.plus === 0 ? this.guarded(op, of, call('today'), [name]) : this.guarded(op, call('days_between', call('today'), of), number(String(right.plus))!, [name])
+        if (right.plus === 0) return this.guarded(op, of, call('today'), [name])
+        // "in the last 90 days" reads better with the day first
+        return right.plus < 0 ? this.guarded(FLIPPED[op], call('days_between', of, call('today')), number(String(-right.plus))!, [name]) : this.guarded(op, call('days_between', call('today'), of), number(String(right.plus))!, [name])
       }
       case 'column': {
         const other = this.columns.kindOf(right.column)
@@ -454,6 +458,8 @@ export class Rows {
       case 'number': { const value = number(sql.text); if (!value) throw new Untold('not_readable', sql.text); return value }
       case 'minus': return minus(this.number(sql.of, of))
       case 'math': {
+        // one day less another one is the number of days between them in PostgreSQL and others
+        if (sql.op === '-' && this.isDay(sql.left) && this.isDay(sql.right)) return this.calledNumber({ is: 'call', name: 'datediff', args: [{ is: 'text', text: 'day' }, sql.right, sql.left] }, of)
         const left = this.number(sql.left, of)
         // the map divides by nothing where SQL would stop
         const right = this.number(sql.op === '/' ? this.divisor(sql.right) : sql.right, of)
@@ -493,8 +499,18 @@ export class Rows {
     }
   }
 
+  /** A column with days, and not with times: their difference would be hours and minutes too. */
+  private isDay(sql: Sql): boolean {
+    if (sql.is === 'cast') return sql.type === 'date'
+    if (sql.is === 'call') return TODAY.has(sql.name)
+    if (sql.is !== 'name') return false
+    const found = this.found(sql)
+    return found.is === 'column' && this.columns.kindOf(found.column) === 'date'
+  }
+
   /** `nullif(b, 0)` under a fraction says what the map does by itself. */
   divisor(sql: Sql): Sql {
+    if (sql.is === 'cast' && sql.of.is === 'call') return { ...sql, of: this.divisor(sql.of) }
     if (sql.is === 'call' && sql.name === 'nullif' && sql.args.length === 2 && sql.args[1]!.is === 'number' && Number(sql.args[1].text) === 0) return sql.args[0]!
     return sql.is === 'call' && sql.name === 'nullifzero' && sql.args.length === 1 ? sql.args[0]! : sql
   }

@@ -1,5 +1,6 @@
 /** The schedules of an area in the Console with the real Runtime (FLW-1, #2062): changed and made without a release, started by hand, paused, looked at, and what is said when something does not fit. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits as hasRoom } from './support/fits.ts'
@@ -9,7 +10,7 @@ const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
 const row = (page: Page, id: string) => page.locator(`[data-schedule="${id}"]`)
 const form = (page: Page, name: string | RegExp) => main(page).getByRole('region', { name })
-const past = (page: Page, title: string) => main(page).getByRole('region', { name: `History of “${title}”` })
+const past = (page: Page, title: string) => main(page).getByRole('region', { name: `History of “${inItsPlace(title)}”` })
 /** What comes next, one beside the other. */
 const next = (page: Page) => main(page).getByRole('list', { name: 'The next five' }).getByRole('listitem')
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
@@ -163,7 +164,7 @@ test('a new schedule: the form says what is missing, the clock starts it, and it
   await expect(page).toHaveURL(/open=orders\.returns\._[a-z0-9]{8}$/)
   const id = new URL(page.url()).searchParams.get('open')!
   // a title is only text
-  await expect(row(page, id).getByRole('link').first()).toHaveText('<b>Letters</b> of a day 🗓️ مراجعة')
+  await expect(row(page, id).getByRole('link').first()).toContainText('<b>Letters</b> of a day 🗓️ مراجعة')
   await expect(row(page, id)).toContainText('Every Monday at 07:00, New York')
   // whoever sits in Berlin sees when that is there
   await expect(row(page, id)).toContainText(/in Tokyo: /)
@@ -461,7 +462,7 @@ test('an area in which the clock starts nothing says what to do first', async ({
   await expectAccessible(page)
 })
 
-test('a thousand schedules: each page is there within a second, and one is found by its title and by its state', async ({ context, bench }) => {
+test('a thousand schedules: each page is there within a second, and one is found by its title and by its state', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await release(bench, 'almucantar')
   const { page, api } = await open(bench, context, 'almucantar')
@@ -506,14 +507,14 @@ for (const { width, scheme } of [{ width: 390, scheme: 'light' }, { width: 320, 
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: 'Auslöser' })).toBeVisible()
     await expect(row(page, NIGHTLY)).toContainText('Jeden Tag um 02:30, Berlin')
-    const its = main(page).getByRole('region', { name: /^Wann „Donau/ })
+    const its = main(page).getByRole('region', { name: /^Wann „\u2068?Donau/ })
     await its.getByRole('switch', { name: 'Nicht an Feiertagen von' }).click()
     await its.getByRole('combobox', { name: 'Land und Region' }).selectOption('Deutschland, Berlin')
     await its.getByRole('switch', { name: /^Nicht an eigenen Tagen/ }).click()
     await its.getByRole('combobox', { name: 'Wie oft', exact: true }).selectOption('jede Woche')
     await fits(page)
     await expectAccessible(page)
-    const history = main(page).getByRole('region', { name: /^Verlauf von „Donau/ })
+    const history = main(page).getByRole('region', { name: /^Verlauf von „\u2068?Donau/ })
     await expect(history).toContainText('3 Starts')
     await history.getByRole('button', { name: 'Ältere' }).click()
     await expect(history.getByRole('button', { name: 'Zurück zu den neuesten' })).toBeVisible()

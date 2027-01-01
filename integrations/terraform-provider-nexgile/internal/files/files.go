@@ -40,6 +40,8 @@ type Options struct {
 	Managed bool
 	URL     string
 	Org     string
+	// For is another organisation that the files are for: they make everything there, and take nothing over.
+	For     string
 	Version string
 }
 
@@ -136,7 +138,11 @@ func Make(ctx context.Context, p Platform, o Options) ([]Written, []NotRead, err
 	texts := map[string][]string{}
 	order := []string{}
 	for _, e := range entries {
-		text, err := e.text(entries, refs)
+		if o.For != "" && e.kind.Kind == "git-connections" && e.item.Value["provider"] == "github" {
+			notRead = append(notRead, NotRead{e.kind.Kind, "A person installs the GitHub app in the other organisation. Until then it sees no repository of " + e.is() + "."})
+			continue
+		}
+		text, err := e.text(entries, refs, o.For != "")
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s %s: %w", e.kind.Kind, e.item.ID, err)
 		}
@@ -166,8 +172,12 @@ func head(o Options) string {
 		}
 		version = "      version = " + Text(of+o.Version) + "\n"
 	}
+	org := o.Org
+	if o.For != "" {
+		org = o.For
+	}
 	return "terraform {\n  required_providers {\n    nexgile = {\n      source = " + Text("nexgile-technologies-pvt-ltd/nexgile") + "\n" + version + "    }\n  }\n}\n\n" +
-		Block(`provider "nexgile"`, []Attribute{{"url", Text(o.URL)}, {"organization", Text(o.Org)}}, "The token comes from NEXGILE_TOKEN in the environment.")
+		Block(`provider "nexgile"`, []Attribute{{"url", Text(o.URL)}, {"organization", Text(org)}}, "The token comes from NEXGILE_TOKEN in the environment.")
 }
 
 func emailOf(k *kinds.Kind, item *api.Item) string {
@@ -306,7 +316,7 @@ func values(of map[string]string) []string {
 	return out
 }
 
-func (e *entry) text(all []*entry, refs Refs) (string, error) {
+func (e *entry) text(all []*entry, refs Refs, isForAnother bool) (string, error) {
 	id := e.item.ID
 	var attributes []Attribute
 	comments := []string{}
@@ -315,6 +325,9 @@ func (e *entry) text(all []*entry, refs Refs) (string, error) {
 		attributes = []Attribute{{"email", Text(e.email)}}
 		role, _ := e.item.Value["role"].(string)
 		attributes = append(attributes, Attribute{"role", Text(role)})
+		if isForAnother && role == "owner" {
+			comments = append(comments, "Owners are made on the page Members. Who is none yet in the other organisation: make them one there first, or write admin here.")
+		}
 		if day, _ := e.item.Value["endsOn"].(string); day != "" {
 			attributes = append(attributes, Attribute{"ends_on", Text(day)})
 		}
@@ -331,6 +344,10 @@ func (e *entry) text(all []*entry, refs Refs) (string, error) {
 		if !e.kind.CanMake() && !e.kind.One {
 			attributes = append(which(e, all), slices.DeleteFunc(attributes, func(a Attribute) bool { return a.As == e.kind.Key.As })...)
 		}
+		if isForAnother && e.kind.Kind == "organization" {
+			attributes = slices.DeleteFunc(attributes, func(a Attribute) bool { return a.As == "slug" })
+			comments = append(comments, "slug: every organisation has its own.")
+		}
 		unset := []string{}
 		for _, f := range e.kind.Fields {
 			if is, found := e.item.Value[f.Name]; !e.kind.CanMake() && f.Nullable && found && is == nil {
@@ -345,7 +362,11 @@ func (e *entry) text(all []*entry, refs Refs) (string, error) {
 		}
 	}
 	resource := "nexgile_" + nameOf(e.kind)
-	return Block("import", []Attribute{{"to", resource + "." + e.label}, {"id", Text(id)}}) + "\n" + Block(fmt.Sprintf("resource %q %q", resource, e.label), attributes, comments...), nil
+	block := Block(fmt.Sprintf("resource %q %q", resource, e.label), attributes, comments...)
+	if isForAnother {
+		return block, nil
+	}
+	return Block("import", []Attribute{{"to", resource + "." + e.label}, {"id", Text(id)}}) + "\n" + block, nil
 }
 
 // which says of a setting that is there from the start which one it is: by its name, or by its id when several have that name.

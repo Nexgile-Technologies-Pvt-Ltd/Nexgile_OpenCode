@@ -11,7 +11,7 @@ import type { Connection, ConnectionOptions, FieldPacket } from 'mysql2'
 import { MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
-import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
+import { connectionLost, guarded, openedInTime, Rows, tooSlow, untilRoom } from './guard.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn } from './plain.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SettingsOf } from './settings.ts'
@@ -157,6 +157,7 @@ export async function openMysql(settings: Settings, secret: DatabaseSecret, sign
 
 class MysqlSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   private readonly isMariaDb: boolean
 
   constructor(
@@ -184,7 +185,7 @@ class MysqlSession implements Session {
       const { made, columns: described } = question.kind === 'table' ? await this.tableRead(question, limit) : { made: queryText(mysqlDialect, question), columns: null }
       const stated = request.allowed ? await this.statedBytes(made, request.allowed) : null
       const began = performance.now()
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, request.into)
       let columns = described
       await this.stream(made, (fields) => {
         if (columns === null) {
@@ -194,7 +195,11 @@ class MysqlSession implements Session {
         // the catalogue of MariaDB calls JSON a text, and the answer says what it is
         else columns = columns.map((column, index) => (columnFrom(fields[index]!).kind === 'json' ? { name: column.name, kind: 'json' } : column))
         const read = fields.map((field, index) => cellOf(field, columns![index]!.kind as SimpleKind))
-        return (row) => rows.add(row.map((cell, index) => read[index]!(cell)))
+        return (row) => {
+          const isMore = rows.add(row.map((cell, index) => read[index]!(cell)))
+          untilRoom(rows, this.connection)
+          return isMore
+        }
       })
       const ms = Math.round(performance.now() - began)
       if (question.kind === 'query' && made.values.length > 0) await this.checkCasts()
@@ -317,7 +322,7 @@ class MysqlSession implements Session {
   private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     const stop = () => {
       this.usable = false
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     // a new session on the same connection: a query can set a variable of the session, or take a lock of a name
     const undo = () => new Promise<void>((resolve, reject) => (this.connection as unknown as { reset(done: (error: Error | null) => void): void }).reset((error) => (error ? reject(error) : resolve())))
@@ -368,7 +373,7 @@ class MysqlSession implements Session {
       /** There can be millions of rows behind those that were asked for. */
       const leave = (error?: unknown) => {
         this.usable = false
-        void this.cancel()
+        this.isOver ??= this.cancel()
         end(error)
       }
       const asked = this.connection.execute(text, values.map((value) => value.text)) as unknown as { on(event: string, listener: (given: never) => void): void }
@@ -397,17 +402,19 @@ class MysqlSession implements Session {
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
-  private async cancel(): Promise<void> {
+  private async cancel(): Promise<boolean> {
     const id = (this.connection as unknown as { threadId: number | null }).threadId
-    if (id === null) return
+    if (id === null) return true
     try {
       const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
       const timer = setTimeout(() => close(helper), CANCEL_MS)
-      await new Promise<void>((resolve) => helper.query(`kill ${Number(id)}`, () => resolve()))
+      const isTold = await new Promise<boolean>((resolve) => helper.query(`kill ${Number(id)}`, (error) => resolve(!error)))
       clearTimeout(timer)
       close(helper)
+      return isTold
     } catch {
       // the time limit of the statement is still there
+      return false
     } finally {
       close(this.connection)
     }

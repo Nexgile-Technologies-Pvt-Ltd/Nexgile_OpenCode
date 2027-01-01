@@ -63,6 +63,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Give a project of the app store to other organisations, take it back, or report one of another organisation | It leaves the organisation, and somebody answers for it |
+| Take entries of the [company map](from-company-map.md) into a project, or give some to it | The map shows each person what they may see of it, and a right for Studio says nothing about that |
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
 | Connect a Runtime or a repository, bring one branch of a project into another one or bring that back, and choose a side when both were changed. Choose the [way](ways.md) of a project from development to live, and write the values of its steps. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md), bring it back to a moment, say when it gets another version, take everything of it along, say where a break of it is told, and let our support look inside | It opens a way to another system |
 | Talk with the assistant, and take what it proposes. Have a model propose [names and descriptions of tools](drafts-from-openapi.md), and take them | It proposes, and a person decides |

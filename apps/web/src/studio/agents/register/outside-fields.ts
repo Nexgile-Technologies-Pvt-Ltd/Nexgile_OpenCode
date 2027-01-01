@@ -1,5 +1,6 @@
 /** What a person types about an agent of another platform (LIB-1), and what of it can be sent. Without React. */
 import type { StudioAgentCard, StudioAgentDoes, StudioOutsideAgent, StudioOutsideInput } from '@nexgile/platform-client'
+import { dayHere } from '../../../format'
 import { isTyped, unsentOf } from '../../unsent'
 
 export const FIELDS = ['name', 'platform', 'purpose', 'does', 'sees', 'address', 'contractUntil', 'cardAddress'] as const
@@ -37,6 +38,9 @@ export const inputOf = (fields: Fields): Omit<StudioOutsideInput, 'owner' | 'fol
   name: fields.name.replace(/\s+/g, ' ').trim(), platform: fields.platform.replace(/\s+/g, ' ').trim(), purpose: fields.purpose.trim(), does: fields.does as StudioAgentDoes, sees: fields.sees.trim(),
   address: fields.address.trim(), contractUntil: fields.contractUntil || null, cardAddress: fields.cardAddress.trim() || null,
 })
+
+/** A contract holds to the end of its last day, where the reader is: in the evening in America that day is over in UTC only. */
+export const hasEnded = (lastDay: string, now: number): boolean => lastDay < dayHere(now)
 
 type FromCard = Pick<Fields, 'name' | 'platform' | 'purpose' | 'address'>
 export const fromCard = (card: StudioAgentCard): FromCard => ({ name: card.name, platform: card.provider ?? '', purpose: card.description, address: card.address ?? '' })

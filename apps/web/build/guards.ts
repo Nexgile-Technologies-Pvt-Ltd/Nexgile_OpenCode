@@ -170,9 +170,19 @@ const STUDIO_NAME = /["'`](studio\.[\w.]+)/g
 /** The keys of Studio's own texts. A right (`studio.project.view`) or the switch (`studio.enabled`) is not one: the shell knows both. */
 export const studioTexts = (): string[] => Object.keys(JSON.parse(readFileSync(LOCALE_FILE, 'utf8')) as Record<string, string>).filter(key => key.startsWith('studio.'))
 
+/** Each name that stands for one of the texts: the whole key, its beginning up to a dot, and what stands before a `_`, such as that of a plural. */
+const namesOf = (texts: readonly string[]): ReadonlySet<string> => {
+  const known = named.get(texts) ?? new Set(texts.flatMap(text => [text, ...[...text.matchAll(/[._]/g)].map(({ 0: sign, index }) => text.slice(0, sign === '.' ? index + 1 : index))]))
+  named.set(texts, known)
+  return known
+}
+const named = new WeakMap<readonly string[], ReadonlySet<string>>()
+
 /** The first text of Studio that `code` names, whole or by the beginning of its key. */
-export const studioTextIn = (code: string, texts: readonly string[] = studioTexts()): string | undefined =>
-  [...code.matchAll(STUDIO_NAME)].map(match => match[1]!).find(name => texts.some(text => text === name || text.startsWith(name.endsWith('.') ? name : `${name}_`)))
+export const studioTextIn = (code: string, texts: readonly string[] = studioTexts()): string | undefined => {
+  const names = namesOf(texts)
+  return [...code.matchAll(STUDIO_NAME)].map(match => match[1]!).find(name => names.has(name))
+}
 
 /**
  * What of the Studio area (STU-1) the page loads before anybody opens it: its modules in the start's chunks, and a chunk of

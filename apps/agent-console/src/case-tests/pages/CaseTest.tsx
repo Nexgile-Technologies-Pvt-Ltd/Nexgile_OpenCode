@@ -5,6 +5,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import { hiddenText } from '../../quality/words.ts'
 import { nameOfRun } from '../../runs/name.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
@@ -114,11 +115,13 @@ export function Test(props: TestProps) {
   useEffect(() => {
     const was = before.current
     before.current = state
-    if (was !== 'draft' || state === 'draft') return
+    if (was === state) return
+    // the list beside it says the same, also when somebody else or Studio took the step
+    onChanged()
+    if (was !== 'draft') return
     if (!isMine) return setBehind(true)
     // it was sent, whether the answer came or got lost
     written.delete(test.id)
-    onChanged()
   }, [state])
   if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test) ?? t('caseTests.deleted')}</p>
   return (
@@ -181,6 +184,7 @@ function WhoElse({ area, test }: { area: AreaOfMe; test: string }) {
     <div className="space-y-1">
       <p className="text-label">{t('caseTests.link')}</p>
       <CopyText text={new URL(address.base + testPath(area.id, test), globalThis.location.origin).href} name={t('caseTests.link.name')} label={t('caseTests.link.copy')} copied="caseTests.link.copied" notCopied="caseTests.link.copied.not" />
+      <NobodyElse area={area.id} role="operator" />
     </div>
   )
 }

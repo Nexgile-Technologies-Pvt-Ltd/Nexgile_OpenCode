@@ -54,7 +54,7 @@ function decodeCursor(cursor: string | undefined, isRight: (second: string) => b
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 const runtimeView = (runtime: Pick<RuntimeOf, 'id' | 'name' | 'lastSeenAt'> | null, area: string | null): CompanySourceWay['runtime'] => (runtime && area !== null ? { id: runtime.id, name: runtime.name.slice(0, 200), area, lastSeenAt: iso(runtime.lastSeenAt) } : null)
 const wayView = (way: SourceWay, manages: boolean): CompanySourceWay => ({
-  id: way.id, kind: way.kind, name: way.name, state: way.state, readAt: iso(way.readAt), tables: way.tables, part: way.part, connectionId: way.kind === 'cowork' ? way.connectionId : null, overRelay: manages && way.kind === 'cowork' && way.overRelay,
+  id: way.id, kind: way.kind, name: way.name, state: way.state, readAt: iso(way.readAt), tables: way.tables, share: way.share, part: way.part, connectionId: way.kind === 'cowork' ? way.connectionId : null, overRelay: manages && way.kind === 'cowork' && way.overRelay,
   runtime: way.kind === 'runtime' ? { id: way.runtimeId, name: way.runtimeName?.slice(0, 200) ?? null, area: way.area, lastSeenAt: iso(way.lastSeenAt) } : null,
 })
 const foundView = ({ side, name, system, state, runtime, area, fits }: Found): CompanySourceFound => ({

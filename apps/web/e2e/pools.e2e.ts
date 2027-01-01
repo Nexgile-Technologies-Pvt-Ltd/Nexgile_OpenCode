@@ -200,7 +200,7 @@ test.describe('with the answers put in', () => {
     const name = dialog.getByRole('textbox', { name: p('name') })
     await expect(name).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(dialog.getByText(p('missing.name'))).toBeVisible()
+    await expect(dialog.getByText(p('missing.name')).first()).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.locator('[data-pool-new]')).toBeFocused()

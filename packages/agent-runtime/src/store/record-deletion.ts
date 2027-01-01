@@ -6,32 +6,14 @@
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
-import { forgetTalks } from './a2a-talks.ts'
-import { forgetAskedTasks } from './a2a-tasks.ts'
-import { forgetAsked } from './asked-back.ts'
-import { forgetEventMessages } from './event-addresses.ts'
-import { forgetConnectionWaits } from './connection-tests.ts'
-import { forgetPageWaits } from './page-waits.ts'
-import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { holdWorkOfCase } from './inbox.ts'
 import { isCaseHeld } from './area-files.ts'
-import { deleteSetRuns, forgetSetRuns } from './case-sets.ts'
-import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
-import { deleteClassWords, forgetClassWords } from './classes.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 import { eraseDocumentsOfCase } from './knowledge-bases.ts'
 import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
-import { forgetScores } from './quality.ts'
 import { forgetLeaving } from './leaving.ts'
-import { forgetPagePieces } from './page-pieces.ts'
-import { forgetReadPages } from './read-pages.ts'
-import { forgetComputers } from './computers.ts'
-import { forgetWorkbenches } from './workbenches.ts'
-import { forgetFileLinks } from './file-links.ts'
-import { forgetScheduleCalls } from './schedule-calls.ts'
 import { forgetRunFiles } from './run-files.ts'
-import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
-import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
 
 /** Holds the row of the area until the transaction ends, so that nobody adds an event to its record meanwhile. */
@@ -51,52 +33,43 @@ export async function getRecordTime(tx: AreaTx, at: Date): Promise<{ days: numbe
   )
 }
 
-/** Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them; those that another one holds are left out. */
+/**
+ * Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them with their
+ * cases and the conversations of those. It waits for nobody: what another one holds at this moment is left out, and the next look finds it.
+ */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
   if (await keepsAllAfterRestore(tx)) return []
-  return all(
-    await sqlOf(tx)<RecordListRun>`
+  const sql = sqlOf(tx)
+  const runs = all(
+    await sql<RecordListRun>`
       select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r
       where r.area_id = ${tx.area} and r.ended_at < ${before} and r.record_deleted_by is null and r.listed_count >= r.event_count
         and not exists (select 1 from action_attempts a where a.area_id = r.area_id and a.run_id = r.id and a.ended_at is null)
         and record_may_go(r.area_id, r.id, ${before})
       order by r.ended_at, r.id limit ${pageSize(limit, 1000, 1000)} for update of r skip locked`,
   )
+  if (runs.length === 0) return runs
+  // others have the conversation before its runs, and can have a case when they come to name one of its runs
+  const free = all(
+    await sql<{ id: string }>`
+      with mine as materialized (select id, case_id from runs where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(runs.map(({ runId }) => runId))}::text::jsonb))),
+        held as materialized (select id from cases where area_id = ${tx.area} and id in (select case_id from mine) for update skip locked),
+        talks as materialized (select case_id from conversations where area_id = ${tx.area} and case_id in (select case_id from mine) for update skip locked)
+      select m.id from mine m where m.case_id in (select id from held)
+        and (m.case_id in (select case_id from talks) or not exists (select 1 from conversations c where c.area_id = ${tx.area} and c.case_id = m.case_id))`,
+  )
+  const ids = new Set(free.map(({ id }) => id))
+  return runs.filter(({ runId }) => ids.has(runId))
 }
 
 /** Deletes the records of these runs. The database refuses it before the time that the area says. */
 export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
   await endTeams(tx, runIds)
-  await forgetHeaders(tx, runIds)
-  await forgetEventMessages(tx, runIds)
-  await forgetAsked(tx, runIds)
-  await forgetTalks(tx, runIds)
-  await forgetAskedTasks(tx, runIds)
-  await forgetConnectionWaits(tx, runIds)
-  await forgetPageWaits(tx, runIds)
-  await forgetNotes(tx, runIds)
   await forgetLeaving(tx, runIds)
-  await forgetReadPages(tx, runIds)
-  await forgetPagePieces(tx, runIds)
-  await forgetFileLinks(tx, runIds)
-  await forgetScheduleCalls(tx, runIds)
   await forgetRunFiles(tx, runIds)
-  await forgetComputers(tx, runIds)
-  await forgetWorkbenches(tx, runIds)
-  await forgetTurns(tx, runIds)
-  await forgetScores(tx, runIds)
-  await deleteCaseTests(tx, runIds)
-  await deleteSetRuns(tx, runIds)
-  await deleteClassWords(tx, runIds)
   await deleteWrongCases(tx, runIds)
-  await forgetKeptChanges(tx, runIds)
   await forgetStepsInBases(tx, runIds)
-}
-
-/** What the start of these runs brought for the systems that they call: such a header can name a customer. */
-async function forgetHeaders(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`update runs set passed_on = null where area_id = ${tx.area} and passed_on is not null and id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
 }
 
 /** Notes in the runs which event of the area says that their records were deleted. */
@@ -121,39 +94,13 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
-  await holdConversationOfCase(tx, caseId)
-  // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
-  await sql`
-    select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  if (!(await holdWorkOfCase(tx, caseId))) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
-  // what went to a worker and came back from it stays there for an hour
-  if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
   if (row!.runs === null) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   const runs = JSON.parse(row!.runs) as string[]
-  await forgetHeaders(tx, runs)
-  await forgetEventMessages(tx, runs)
-  await forgetAsked(tx, runs)
-  await forgetTalks(tx, runs)
-  await forgetAskedTasks(tx, runs)
-  await forgetConnectionWaits(tx, runs)
-  await forgetPageWaits(tx, runs)
-  await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
-  await forgetReadPages(tx, runs)
-  await forgetPagePieces(tx, runs)
-  await forgetFileLinks(tx, runs)
-  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
-  await forgetComputers(tx, runs)
-  await forgetWorkbenches(tx, runs)
-  await forgetTurns(tx, runs)
-  await forgetScores(tx, runs)
-  await forgetCaseTests(tx, runs)
-  await forgetSetRuns(tx, runs)
-  await forgetClassWords(tx, runs)
   await forgetMemoryOf(tx, caseId, runs, { caseKey: before.key, at })
-  await forgetKeptChanges(tx, runs)
-  await forgetKeptOfTry(tx, caseId)
   const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)
   await forgetStepsInBases(tx, runs)
   return { runs, wasForgotten: before.was, erased }
@@ -170,28 +117,8 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   const [row] = await sql<{ runs: string | null }>`select to_jsonb(forget_runs(${caseId}, array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))))::text as runs`
   const runs = row!.runs === null ? null : (JSON.parse(row!.runs) as string[])
   if (!runs) return null
-  await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`
-  await forgetHeaders(tx, runs)
-  await forgetEventMessages(tx, runs)
-  await forgetAsked(tx, runs)
-  await forgetTalks(tx, runs)
-  await forgetAskedTasks(tx, runs)
-  await forgetConnectionWaits(tx, runs)
-  await forgetPageWaits(tx, runs)
-  await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
-  await forgetReadPages(tx, runs)
-  await forgetPagePieces(tx, runs)
-  await forgetFileLinks(tx, runs)
-  await forgetScheduleCalls(tx, runs)
   await forgetRunFiles(tx, runs)
-  await forgetComputers(tx, runs)
-  await forgetWorkbenches(tx, runs)
-  await forgetTurns(tx, runs)
-  await forgetScores(tx, runs)
-  await forgetCaseTests(tx, runs)
-  await forgetSetRuns(tx, runs)
-  await forgetClassWords(tx, runs)
   await forgetMemoryOf(tx, caseId, runs, { at })
   await forgetStepsInBases(tx, runs)
   return runs

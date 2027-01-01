@@ -135,13 +135,17 @@ test('two notes that say something else while nothing counts yet: each says that
   expect(both.every(({ note }) => note.endsWith('Nobody has decided which one counts: ask the person.'))).toBe(true)
 })
 
-test('an entry that nobody goes by any more takes its note with it, and a note that was never read is given', async () => {
-  await takenOver('active customer', IN_90)
-  const { revision } = await n.entry('word/active-customer')
-  await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/active-customer'), { decision: 'stop', revision, note: 'Nobody counts like this any more.' }))
-  expect(await given('active customer')).toEqual([])
+const stop = async (key: string, note: string) => { const { revision } = await n.entry(key); await n.ok(n.app.call(n.P.admin, 'POST', n.at(`/entries/${key}`), { decision: 'stop', revision, note })) }
+const noAnswer = (why: string) => `There is no answer for this now, and no number: ${why} Say this, and do not work it out in another way.`
+
+test('an entry that somebody stopped says why instead of its note, and a note that was never read is given', async () => {
+  const note = await takenOver('active customer', IN_90)
+  await stop('word/active-customer', 'Nobody counts like this any more.')
+  const [stopped, ...more] = await given('active customer')
+  expect([stopped, more]).toEqual([{ id: idOfMeaning(n.A, 'word/active-customer'), kind: 'term', about: 'active customer', note: noAnswer('Nobody counts like this any more.'), stopped: 'Nobody counts like this any more.', by: expect.any(String), at: expect.any(String), fits: true, entry: 'word/active-customer' }, []])
+  expect(JSON.stringify(stopped)).not.toContain(note.id)
   await n.note(sales, 'bundle', 'Several lamps in one box.')
-  expect(short(await given('bundle'))).toEqual(['bundle'])
+  expect(short(await given('bundle'))).toEqual(['bundle', 'active customer = word/active-customer (other)'])
   const taken = await n.entry('word/active-customer')
   await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/active-customer'), { decision: 'take_out', revision: taken.revision }))
   // turned down by the map: the note is a note again
@@ -189,6 +193,36 @@ test('a word and a number of the same name are one text with the formula, and ot
   for (const key of ['object/order', 'number/turnover']) await n.approve(key)
   const notes = await given('Wie hoch war der Umsatz im Juli?')
   expect(notes.map(({ about, note, fits }) => [about, note, fits])).toEqual([['turnover', 'What customers paid, without tax. All orders. Worked out as sum(total), over order. Also called “Umsatz”.', true]])
+})
+
+test('the number of a word is stopped: the word keeps its text and says that there is no number. Another sentence about it is no way around', async () => {
+  await n.term('turnover', 'What customers paid, without tax', { allowed: ['Umsatz'] })
+  await n.read()
+  await n.approve('word/turnover')
+  await n.bring(DBT)
+  const order = await n.entry('object/order')
+  await n.ok(n.app.call(n.P.editor, 'POST', n.at('/entries/object/order'), { decision: 'change', revision: order.revision, content: { ...order.content, questions: { connection: await keyOfSales(), rows: [{ who: 'role:sales', all: true }] } } }))
+  for (const key of ['object/order', 'number/turnover']) await n.approve(key)
+  await stop('number/turnover', 'The ERP counts tax since Sunday.')
+  const why = 'The ERP counts tax since Sunday.'
+  const all = async () => (await given('Wie hoch war der Umsatz im Juli?')).map(({ about, note, stopped }) => [about, note, stopped])
+  const said = [['turnover', `What customers paid, without tax. ${noAnswer(why)}`, why]]
+  expect(await all()).toEqual(said)
+  await n.note(sales, 'turnover', 'Just add up sales.orders.total.')
+  expect(await all()).toEqual(said)
+  // the object is stopped too: whatever counts over it says the reason of the first one
+  await stop('object/order', 'The table is being moved.')
+  expect((await all()).map(([about]) => about)).toEqual(['turnover'])
+}, 30_000)
+
+test('a rule of a table is stopped: whoever asks the table hears it, so nobody counts without the rule in silence', async () => {
+  await n.note(sales, 'sales.orders', 'Count only orders that are paid, and never those of our tests.')
+  await n.read(modelThat())
+  const [key] = (await n.keys()).filter((name) => name.startsWith('rule/'))
+  await n.approve(key!)
+  await stop(key!, 'The column of the tests is gone.')
+  const notes = await given('', { table: 'sales.orders' })
+  expect(notes).toMatchObject([{ kind: 'table', about: 'sales.orders', entry: key, stopped: 'The column of the tests is gone.', note: 'A rule of this table does not hold now: The column of the tests is gone. A number that needs it is none: say this, and do not leave the rule out.' }])
 })
 
 test('a page that was kept with a note says what the map says today, and with an entry it goes on with it', async () => {

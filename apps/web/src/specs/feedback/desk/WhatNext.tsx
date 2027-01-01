@@ -251,7 +251,7 @@ export function WhatNext(props: WhatNextProps) {
       )}
 
       {asks && (
-        <div role="group" aria-labelledby={`${id}-question`} aria-busy={giving !== null || undefined} className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2" data-desk-answers="">
+        <div role="group" aria-labelledby={`${id}-question`} aria-busy={giving !== null || undefined} className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr))' }} data-desk-answers="">
           {answersOf(theme).map((answer) => {
             const words = answerWords(answer, theme.next)
             const isSuggested = suggested === answer

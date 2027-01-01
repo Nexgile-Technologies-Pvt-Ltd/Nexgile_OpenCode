@@ -68,11 +68,40 @@ export class EmailTransientError extends Error {
   }
 }
 
+/**
+ * The mail server has the whole message, and has said neither yes nor no to it within our time. Most of them deliver it all the same: some look for viruses
+ * first, and Exchange can keep its yes back for 30 seconds. Who holds a page for it takes it for sent; the outbox asks once more, with the same key.
+ */
+export class EmailUnansweredError extends EmailTransientError {
+  constructor(message: string) {
+    super(message)
+    this.name = 'EmailUnansweredError'
+  }
+}
+
+/** How long a job waits for the yes of a mail server, with everything before it. Whoever goes away sooner gets the message delivered, and sends it again. */
+export const EMAIL_SEND_TIMEOUT_MS = 240_000
+
+/** No mail program answers our emails with "I am on holiday". A report that an address does not exist still comes. */
+export const BY_A_PROGRAM: Readonly<Record<string, string>> = { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'OOF, AutoReply' }
+
 export interface EmailProvider {
   readonly name: string
   send(msg: EmailMessage, signal: AbortSignal): Promise<{ providerMessageId: string }>
   /** Closes connections (shutdown). */
   close?(): Promise<void>
+}
+
+/**
+ * Sends while somebody waits for the page. A message that the server has, and to which it has not said yes in that time, counts as sent: it arrives, and whoever
+ * was told "could not be sent" would hold an email that no longer works.
+ */
+export async function sendForPage(provider: EmailProvider, msg: EmailMessage, signal: AbortSignal): Promise<void> {
+  try {
+    await provider.send(msg, signal)
+  } catch (error) {
+    if (!(error instanceof EmailUnansweredError)) throw error
+  }
 }
 
 /** The provider of the configuration; `memory` gives a fresh `MemoryEmailProvider`. */

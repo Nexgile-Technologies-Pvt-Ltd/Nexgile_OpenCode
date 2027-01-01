@@ -9,7 +9,7 @@ import { ListSearch } from '../../components/SettingsList'
 import { isFiltered, ruleOf, sortBy, withFilter, type Asked, type PeopleSort } from './asked'
 import { COLUMN_NAMES, rulesOf, ruleWords } from './words'
 
-const SELECT = 'h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11'
+const SELECT = 'h-9 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11'
 
 export interface ToolbarProps {
   asked: Asked

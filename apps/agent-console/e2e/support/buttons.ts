@@ -54,6 +54,8 @@ export interface PressedButton {
    * comes, which is read from its top.
    */
   hears: RegExp | null
+  /** What came of it can look the same as before, to the letter. Every other press leaves something else in the window. */
+  looksAsBefore?: true
   open(bench: Bench, context: BrowserContext): Promise<Opened>
 }
 
@@ -2727,7 +2729,9 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, one } = await httpService(bench, context, { isThere: true, hasOld: true })
       const goesOn = main(page).getByText('The one of before goes on until')
       await expect(goesOn).toBeVisible()
-      return { page, button: () => main(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
+      await settled(page)
+      await main(page).getByRole('button', { name: 'End it now' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
     },
   },
   'a connection of the settings file that is taken over': {
@@ -3568,6 +3572,17 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'somebody is here again': {
+    route: 'people.is_back',
+    hears: / has the roles of their groups again from the next sign-in on\./,
+    async open(bench, context) {
+      const back = unique('Luzi')
+      const { id } = await bench.tell('person', { name: back, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('DELETE', `people/${id}`) })
+      await page.getByRole('button', { name: `${back} is here again` }).click()
+      return { page, button: () => page.getByRole('button', { name: 'Give the roles of the groups back' }), shows: says(page, `${back} has the roles of their groups again from the next sign-in on.`), count: async () => ((await get(`people-who-left?search=${back}`)).people.length === 0 ? 1 : 0) }
+    },
+  },
   'a role that is given': {
     route: 'people.change_role',
     hears: / has the role “Auditor” now\./,
@@ -3859,6 +3874,8 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a look at the memory before the night': {
     route: 'memory.look',
+    // it says when somebody last looked, in minutes: twice in one minute is the same sentence
+    looksAsBefore: true,
     hears: /^The Runtime has looked at everything\.$/,
     async open(bench, context) {
       await bench.tell('forgotten')
@@ -5776,7 +5793,8 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, card, did } = await secretOf(bench, context, { isRenewed: true })
       await settled(page)
-      return { page, button: () => card('Renew').getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
+      await card('Renew').getByRole('button', { name: 'End the old one now' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
     },
   },
   'the first key for steps that encrypt': {

@@ -15,7 +15,7 @@ import { answersOf, type Question, readQuestions } from './questions.ts'
 import { accountId } from './salesforce.ts'
 import { type Company, makeCompany } from './truth.ts'
 
-export const RIGHT_MAP = join(import.meta.dir, 'right-map')
+export const RIGHT_MAP = join(import.meta.dirname, 'right-map')
 const PACKAGE = join(RIGHT_MAP, 'package')
 export const KINDS = ['things', 'objects', 'links', 'numbers', 'words'] as const
 export type Kind = (typeof KINDS)[number]
@@ -33,7 +33,7 @@ export interface LeftOut { table: string; why: string; /** The table that says t
 export const readLeftOut = (): LeftOut[] => readList('right-map/left-out.yaml', { table: A_TEXT, why: A_TEXT, 'instead?': A_TEXT })
 
 /** What the formula of a number alone does not say yet. Said in `right-map/known.yaml`. */
-export const NEEDS = ['once', 'hours', 'bought', 'numbers'] as const
+export const NEEDS = ['bought', 'numbers'] as const
 export interface Known { number: string; question?: string; group?: string; needs?: Array<(typeof NEEDS)[number]> }
 export const readKnown = (): Known[] => readList('right-map/known.yaml', { number: A_TEXT, 'question?': A_TEXT, 'group?': A_TEXT, 'needs?': someOf(...NEEDS) })
 

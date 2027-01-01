@@ -45,6 +45,16 @@ async function settled(page: Page, ready?: string): Promise<void> {
   if (ready) await expect(page.locator(ready).first()).toBeVisible({ timeout: 30_000 })
 }
 
+/**
+ * The pages of a walk in two tests. Firefox opens about eight of them in a minute on GitHub's machine, and after twenty or
+ * thirty in a row it stood still for 40 seconds; each half begins in a window of its own.
+ */
+const HALVES = ['the first half', 'the second half'] as const
+const halfOf = (pages: ShellPage[], half: typeof HALVES[number]): ShellPage[] => {
+  const middle = Math.ceil(pages.length / 2)
+  return half === HALVES[0] ? pages.slice(0, middle) : pages.slice(middle)
+}
+
 async function checkFits(page: Page, shellPage: ShellPage, width: number): Promise<void> {
   await page.setViewportSize(viewportOf(width))
   await letGoOfLoadedPages(page)
@@ -152,9 +162,9 @@ test.describe('shell pages at each width', () => {
     }
   })
 
-  // A test for each width: all five in one are 145 pages, more than Firefox opens on GitHub's machine in ten minutes
-  for (const width of WIDTHS) {
-    test(`signed in, ${width} px: every page of the shell fits, with its primary button in the window`, async ({ page, org, consoleGuard }) => {
+  // Two tests for each width: all five in one are 145 pages, more than Firefox opens on GitHub's machine in ten minutes
+  for (const [width, half] of WIDTHS.flatMap((width) => HALVES.map((half) => [width, half] as const))) {
+    test(`signed in, ${width} px: every page of the shell fits, with its primary button in the window, ${half}`, async ({ page, org, consoleGuard }) => {
       test.setTimeout(300_000)
       // The pages that name no organisation show the one that the shared session used last. It may be another worker's, deleted meanwhile
       consoleGuard.allow(new RegExp(`/api/v1/orgs/(?!${org.id})[0-9a-f-]{36}/flags$`))
@@ -172,7 +182,7 @@ test.describe('shell pages at each width', () => {
         { path: '/legal/terms' },
         { path: '/no-such-page' },
       ]
-      for (const shellPage of pages) await checkFits(page, shellPage, width)
+      for (const shellPage of halfOf(pages, half)) await checkFits(page, shellPage, width)
     })
   }
 
@@ -196,30 +206,30 @@ test.describe('shell pages at each width', () => {
     await expect(page.locator('#settings-page-picker')).toBeHidden()
   })
 
-  test('at 200% root font size every heading shows whole, and every control of the header is in the window', async ({ page, org, consoleGuard }) => {
-    test.setTimeout(300_000)
-    const pages: ShellPage[] = [
-      { path: '/orgs/new' },
-      { path: '/account/profile' },
-      { path: '/inbox' },
-      { path: `/o/${org.slug}/agents` },
-      { path: `/o/${org.slug}/agents/new` },
-      { path: `/o/${org.slug}/home` },
-      { path: `/o/${org.slug}/specs/start` },
-      ...await settingsPages(page, org.slug, consoleGuard),
-      { path: `/o/${org.slug}/settings/members#invite` },
-      { path: '/no-such-page' },
-    ]
-    for (const width of [390, 1280]) {
+  for (const [width, half] of [390, 1280].flatMap((width) => HALVES.map((half) => [width, half] as const))) {
+    test(`at 200% root font size, ${width} px: every heading shows whole, and every control of the header is in the window, ${half}`, async ({ page, org, consoleGuard }) => {
+      test.setTimeout(300_000)
+      const pages: ShellPage[] = [
+        { path: '/orgs/new' },
+        { path: '/account/profile' },
+        { path: '/inbox' },
+        { path: `/o/${org.slug}/agents` },
+        { path: `/o/${org.slug}/agents/new` },
+        { path: `/o/${org.slug}/home` },
+        { path: `/o/${org.slug}/specs/start` },
+        ...await settingsPages(page, org.slug, consoleGuard),
+        { path: `/o/${org.slug}/settings/members#invite` },
+        { path: '/no-such-page' },
+      ]
       await page.setViewportSize(viewportOf(width))
-      for (const { path, ready } of pages) {
+      for (const { path, ready } of halfOf(pages, half)) {
         await page.goto(path)
         await settled(page, ready)
         expect.soft(await clippedHeadings(page), `${path} at ${width} px`).toEqual([])
         expect.soft(await headerControlsOutside(page), `the header of ${path} at ${width} px`).toEqual([])
       }
-    }
-  })
+    })
+  }
 
   test('at 200% root font size a second column leaves the first one its room: the steps of Setup, the form to invite people', async ({ page, org }) => {
     for (const [path, first] of [['setup', '[data-setup-step]'], ['members#invite', '[data-invite-people] form']] as const) {

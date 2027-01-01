@@ -17,7 +17,11 @@ export interface StyledCell {
   text: string
   as: 'title' | 'line' | 'free'
 }
-export type Cell = string | number | Date | boolean | StyledCell | null
+/** A whole day, as `2026-12-31`, in no time zone. */
+export interface DayCell {
+  day: string
+}
+export type Cell = string | number | Date | boolean | StyledCell | DayCell | null
 export interface Column {
   title: string | null
   /** In signs. */
@@ -66,17 +70,29 @@ export function columnName(index: number): string {
   return name
 }
 
-const STYLE = { text: 1, head: 2, time: 3, label: 4, free: 5, title: 6, line: 7 } as const
+const STYLE = { text: 1, head: 2, time: 3, label: 4, free: 5, title: 6, line: 7, day: 8 } as const
 /** Days since the last one of 1899, as Excel counts them. */
 const serial = (at: Date): number => Math.round((at.getTime() / 86_400_000 + 25_569) * 1e9) / 1e9
 
 function cell(at: string, value: Cell, style: number, goesOn: string): string {
   if (value === null || value === '') return style === STYLE.free ? `<c r="${at}" s="${style}"/>` : ''
+  if (typeof value === 'object' && 'day' in value) return `<c r="${at}" s="${STYLE.day}"><v>${serial(new Date(value.day))}</v></c>`
   if (typeof value === 'object' && 'as' in value) return cell(at, value.text, STYLE[value.as], goesOn)
   if (typeof value === 'number') return `<c r="${at}" s="${style}"><v>${value}</v></c>`
   if (typeof value === 'boolean') return `<c r="${at}" s="${style}" t="b"><v>${value ? 1 : 0}</v></c>`
   if (value instanceof Date) return `<c r="${at}" s="${STYLE.time}"><v>${serial(value)}</v></c>`
   return `<c r="${at}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${cellText(value, goesOn)}</t></is></c>`
+}
+
+/** In signs: a sheet of up to this width is made small enough for one page across (landscape), at half its size at most. */
+const ACROSS = 300
+const fitsAcross = (columns: readonly Column[]): boolean => columns.reduce((all, c) => all + (c.isHidden ? 0 : c.width), 0) <= ACROSS
+
+/** What stands on each printed page of a table: its head row, and beside a part of a wider one the first column, which says what a row is. */
+function printTitles({ name, columns }: Sheet, index: number): string {
+  if (columns.every((c) => c.title === null)) return ''
+  const sheet = `'${xml(name.replaceAll("'", "''"))}'!`
+  return `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">${fitsAcross(columns) ? '' : `${sheet}$A:$A,`}${sheet}$1:$1</definedName>`
 }
 
 function sheetXml({ columns, rows }: Pick<Sheet, 'columns' | 'rows'>, goesOn: string, isFirst: boolean): string {
@@ -88,6 +104,7 @@ function sheetXml({ columns, rows }: Pick<Sheet, 'columns' | 'rows'>, goesOn: st
   const last = `${names.at(-1)}${rows.length + (hasHead ? 1 : 0)}`
   return [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    fitsAcross(columns) ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '',
     `<dimension ref="A1:${last}"/>`,
     `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0">${hasHead ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>`,
     `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width}" customWidth="1"${c.isHidden ? ' hidden="1"' : ''}/>`).join('')}</cols>`,
@@ -117,12 +134,12 @@ const PACKAGE = 'http://schemas.openxmlformats.org/package/2006'
 
 const STYLES = [
   `${HEAD}<styleSheet xmlns="${MAIN}">`,
-  '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm"/></numFmts>',
+  '<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm"/><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd"/></numFmts>',
   '<fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font></fonts>',
   '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F2F0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF6D6"/><bgColor indexed="64"/></patternFill></fill></fills>',
   '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9CFA8"/></left><right style="thin"><color rgb="FFD9CFA8"/></right><top style="thin"><color rgb="FFD9CFA8"/></top><bottom style="thin"><color rgb="FFD9CFA8"/></bottom><diagonal/></border></borders>',
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
-  '<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
+  '<cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf>',
@@ -130,7 +147,8 @@ const STYLES = [
   // what is typed stays text, also "1/2" and "=…"
   '<xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
   '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>',
-  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>',
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
+  '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf></cellXfs>',
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
 ].join('')
 
@@ -152,9 +170,10 @@ export function writeExcel({ title, at, sheets, goesOn }: Workbook): Uint8Array<
     'docProps/core.xml',
     `${HEAD}<cp:coreProperties xmlns:cp="${PACKAGE}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(title)}</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${time}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${time}</dcterms:modified></cp:coreProperties>`,
   )
+  const titles = all.map(printTitles).join('')
   add(
     'xl/workbook.xml',
-    `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><sheets>${all.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><sheets>${all.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${titles && `<definedNames>${titles}</definedNames>`}</workbook>`,
   )
   add(
     'xl/_rels/workbook.xml.rels',

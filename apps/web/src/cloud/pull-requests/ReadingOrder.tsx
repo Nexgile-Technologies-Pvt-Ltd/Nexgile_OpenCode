@@ -1,5 +1,5 @@
 /** Beside the changes: in what order to read them, how far somebody is, what to look at, and the search in all of them. */
-import { Fragment, useDeferredValue, useState, type ReactNode } from 'react'
+import { Fragment, useDeferredValue, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Search } from 'lucide-react'
 import type { PullRequestExplanation, PullRequestFile, PullRequestSearchAnswer } from '@nexgile/platform-client'
@@ -7,7 +7,6 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
-import { standKey } from '../review/review-words'
 import { CARD, FIELD, LINK } from '../looks'
 import type { Read } from '../use-answer'
 import type { Spot } from './address'
@@ -15,6 +14,7 @@ import { Sentence, type Places } from './Explanation'
 import type { Found } from './findings'
 import { NotRead } from './parts'
 import { isStepRead, progressOf, type Step } from './reading'
+import { hasReview, ReviewStand } from './ReviewStand'
 import { filesWord, nameOf, placeWord, stepWord } from './words'
 
 export const ENTRY = 'flex min-w-0 items-start gap-2.5 !rounded-lg px-2.5 py-2 hover:bg-fill-hover'
@@ -92,22 +92,22 @@ function Hits({ answer, files, places }: { answer: PullRequestSearchAnswer; file
 function LookAt({ explanation, found, places }: { explanation: PullRequestExplanation | null; found: Found; places: Places }) {
   const { t } = useTranslation()
   const said = [...(explanation?.risks ?? []), ...(explanation?.untested ?? [])]
-  const stand = found.answer?.review ? standKey(found.answer.review) : null
-  if (said.length === 0 && found.open.length === 0 && stand === null) return null
+  const isReviewed = hasReview(found)
+  if (said.length === 0 && !isReviewed) return null
   return (
     <section aria-label={t('web.pullRequests.look.title')} className="flex min-w-0 flex-col gap-1.5" data-look-at="">
       <h2 className="text-label-lg font-semibold">{t('web.pullRequests.look.title')}</h2>
       {said.length > 0 && <ul role="list" className="flex flex-col gap-1.5 text-label">{said.map((one, n) => <li key={n} className="wrap-anywhere"><Sentence said={one} places={places} /></li>)}</ul>}
-      {(found.open.length > 0 || stand !== null) && (
+      {isReviewed && (
         <>
           <h3 className="pt-1 text-label-sm font-medium text-secondary">{t('web.pullRequests.look.review')}</h3>
-          {stand !== null && <p className="text-label-sm text-secondary" data-review-stands="">{t(stand, { host: '' })}</p>}
-          <ul role="list" className="flex flex-col gap-1.5 text-label">
+          {found.open.length > 0 && <ul role="list" className="flex flex-col gap-1.5 text-label">
             {found.open.map((finding) => {
               const name = places.nameOf(finding.path)
               return <li key={finding.id} className="wrap-anywhere"><span dir="auto">{written(finding.title)}</span>{name && <> <ShellLink href={places.hrefOf({ path: finding.path, lines: finding.side ? { side: finding.side, from: finding.startLine ?? finding.line, to: finding.line } : null })} className={`${LINK} !text-[1em] hover:underline`} data-place=""><span dir="ltr">{placeWord(name, { from: finding.startLine ?? finding.line, to: finding.line })}</span></ShellLink></>}</li>
             })}
-          </ul>
+          </ul>}
+          <ReviewStand found={found} />
         </>
       )}
     </section>
@@ -137,6 +137,12 @@ export function ReadingOrder({ steps, files, step, file, words, onWords, asked, 
   const shown = useDeferredValue(hits.value)
   const { read, all } = progressOf(files)
   const isSearch = asked.length > 1
+  /** Most browsers empty a search field with Escape, but not all of them. */
+  const emptied = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Escape' || words === '' || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    onWords('')
+  }
   const choice = (isOn: boolean, says: string, name: string, onPress: () => void) => (
     <button type="button" aria-pressed={isOn} onClick={onPress} className={`min-h-7 flex-1 rounded-md px-2 text-label-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 ${isOn ? 'bg-accent-tint text-accent' : 'text-secondary hover:bg-fill-hover'}`} data-show={name}>{says}</button>
   )
@@ -144,7 +150,7 @@ export function ReadingOrder({ steps, files, step, file, words, onWords, asked, 
     <div className={`${CARD} flex min-h-24 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin]`} data-order="">
       <search className="relative flex shrink-0">
         <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-        <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.pullRequests.search.label')} placeholder={t('web.pullRequests.search.label')} onChange={({ target }) => onWords(target.value)} className={`${FIELD} h-9 w-full ps-8 max-sm:h-11`} data-search="" />
+        <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.pullRequests.search.label')} placeholder={t('web.pullRequests.search.label')} onChange={({ target }) => onWords(target.value)} onKeyDown={emptied} className={`${FIELD} h-9 w-full ps-8 max-sm:h-11`} data-search="" />
       </search>
       {isSearch ? (
         <div aria-busy={hits.isOther || undefined} className={hits.isOther && hits.value ? 'opacity-60' : ''}>

@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { BROWSER_LIVE_VIEW_MESSAGES, type BrowserPanelFrame, type BrowserPanelWatchOptions } from '@nexgile/shared/protocol'
 import { setWorkspaceBreadcrumbSink, type WorkspaceBreadcrumb } from '../../../../shared/workspace-breadcrumbs'
-import { LIVE_STREAM_STALL_MS, createLiveStream, type LiveStreamState } from '../live-stream'
+import { LIVE_STREAM_STALL_MS, createLiveStream, shownState, type LiveStreamState } from '../live-stream'
 
 const frame = (seq: number): BrowserPanelFrame => ({ seq, data: 'AAAA', width: 1280, height: 800, at: seq })
 
@@ -216,6 +216,32 @@ describe('a stream that stalls', () => {
     expect(t.calls).toEqual(['unwatch b1', 'watch b1 1280x800'])
     expect(crumbs).toEqual([{ message: 'browser_stream_restart', data: { reason: 'reconnect' } }])
     expect(t.states.at(-1)).toBe('restarting')
+  })
+
+  test('what fails because the connection is away says that it connects again, without Retry, and the picture comes back with it', async () => {
+    let isAway = false
+    const s = setup({ watch: async () => { if (isAway) throw new Error('The connection was lost') } })
+    s.stream.show({ maxWidth: 800, maxHeight: 600 })
+    await s.settle()
+    s.push(frame(1))
+    isAway = true
+    // the offline banner takes some of the height
+    s.stream.resize({ maxWidth: 800, maxHeight: 547 })
+    await s.settle()
+    expect(s.states.at(-1)).toBe('failed')
+    const failed: LiveStreamState = { kind: 'failed', message: 'The connection was lost' }
+    expect([shownState(failed, true), shownState(failed, false)]).toEqual(['restarting', 'failed'])
+    isAway = false
+    s.reconnect()
+    await s.settle()
+    s.push(frame(2))
+    expect(s.states.slice(-2)).toEqual(['restarting', 'live'])
+  })
+
+  test('only what the connection explains is told by it', () => {
+    const kinds = ['live', 'stalled', 'starting', 'withheld', 'closed', 'too-many', 'hidden', 'restarting'] as const
+    expect(kinds.map(kind => shownState({ kind }, true))).toEqual(['restarting', 'restarting', 'starting', 'withheld', 'closed', 'too-many', 'hidden', 'restarting'])
+    expect(kinds.map(kind => shownState({ kind }, false))).toEqual([...kinds])
   })
 })
 

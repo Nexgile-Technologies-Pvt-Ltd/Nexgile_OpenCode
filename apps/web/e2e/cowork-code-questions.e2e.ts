@@ -48,6 +48,9 @@ async function ask(page: Page, text: string): Promise<void> {
   await input(page).press('Enter')
 }
 
+/** A question about code is sent alone: not with what the company map adds to it. */
+test.use({ partsOff: ['cloud.company_map'] })
+
 test.beforeEach(async ({ org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag(FLAG, '--allow-org', org.slug)

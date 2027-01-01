@@ -708,6 +708,14 @@ const BUN = process.execPath
 export const RUNTIME = [BUN, '--no-env-file', `--config=${resolve(import.meta.dir, '../infra/dev/agents-program.toml')}`, 'apps/agent-runtime/src/main.ts']
 const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
 
+/**
+ * So long a part may take until it answers. The Runtime reads more than 4,000 files when it starts: on a computer that has just got them, and where a program looks into
+ * every file before it is opened (Windows brings one), that is more than a minute.
+ */
+const STARTS_MS = 180_000
+/** After this time somebody who waits hears why. */
+const TELLS_MS = 20_000
+
 export function portFree(port: number): Promise<boolean> {
   return new Promise((done) => {
     const server = createServer()
@@ -1266,11 +1274,18 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     state.children.push({ name: part.name, pid: child.pid, mark: processMark(child.pid), ...(part.stopMs === undefined ? {} : { stopMs: part.stopMs }) })
     save()
     let up = false
-    const until = Date.now() + 60_000
-    while (!up && child.exitCode === null && Date.now() < until) {
+    let isTold = false
+    const began = Date.now()
+    while (!up && child.exitCode === null && Date.now() < began + STARTS_MS) {
       up = await answers(part.health, part.isOurs)
-      if (!up) await Bun.sleep(150)
+      if (up) break
+      if (!isTold && Date.now() > began + TELLS_MS) {
+        io.out(`${part.label} does not answer yet. The first start on a computer can take more than a minute, because every file is read for the first time.`)
+        isTold = true
+      }
+      await Bun.sleep(150)
     }
+    if (up && isTold) io.out(`${part.label} answered after ${Math.round((Date.now() - began) / 1000)} seconds`)
     if (up) {
       lines.push(`${part.label.padEnd(18)}${part.where}`)
       continue
@@ -1281,7 +1296,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       console.error(`DOES NOT START: ${part.name} (${child.exitCode}): ${log.trim().split('\n').slice(-12).join('\n').slice(0, 2000)}`)
       continue
     }
-    return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 60 seconds' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
+    return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 3 minutes' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
   }
 
   if (args.features?.includes('channels')) {

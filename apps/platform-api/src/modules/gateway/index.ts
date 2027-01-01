@@ -59,6 +59,7 @@ import { createGatewayMetrics, type ConnectionKind, type GatewayMetrics, type To
 import { closeConnection, closeInstanceRows, reserveConnection, TOUCH_INTERVAL_MS, touchConnections } from './registry.ts'
 import { DESKTOP_WORKSPACES_FLAG, hasTokenInQuery, msUntilExpiry, readTokenHandshake, TOKEN_FLAG_CHECK_MS, tokenFailure, wantsTokenConnection } from './token.ts'
 import { tlsCaReader } from './upstream.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export { GATEWAY_CLOSE_CODES } from '@nexgile/platform-client'
 export { CLOSE } from './close-codes.ts'
@@ -203,6 +204,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     upstreamQueueMaxBytes: options.upstreamQueueMaxBytes ?? UPSTREAM_QUEUE_MAX_BYTES,
     shuttingDown: () => shuttingDown,
     signRunnerToken: (subject) => deps.keys.signRunnerToken(subject),
+    runnerRefused: () => void deps.keys.runnerClock.look(),
     tlsCa,
     dialProxy: config.runners.dialProxy,
     async ensureRunner(conn): Promise<RunningRunner | null> {
@@ -408,6 +410,14 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     req: { requestId: string; clientIp: string; userAgent: string | null; log: Logger },
   ): Promise<Authorized> => {
     const g = config.gateway
+    const who = { orgId, userId: principal.userId }
+    // CTL-5: a line is a door of its own, also for a program that never asked for the workspace before. A Git host that does not answer keeps nobody out who was in an hour ago
+    await deps.rights.beforeWorkspace(who, workspaceId)
+    const noPlace = async (): Promise<Authorized> => {
+      const closed = await deps.rights.lineClosed(who, workspaceId)
+      if (!closed?.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status: 403, reason: closed ? 'repository_rights' : 'resource' })
+      return closed ? { kind: 'denied', status: 403, error: closed.error } : { kind: 'no_access' }
+    }
     const result = await deps.authorizer.inOrg(
       principal,
       'workspace.connect',
@@ -449,13 +459,11 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'gateway.workspace_denied' })
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
       }
-      if (!result.decision.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
+      if (status === 403 && result.decision.reason === 'resource') return noPlace()
+      if (!result.decision.isRepeat?.()) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
       return { kind: 'denied', status, error: status === 404 ? new ApiError('not_found') : deniedError(result.decision, 'You were not added to this workspace.') }
     }
-    if (result.value.kind === 'no_access') {
-      await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status: 403, reason: 'resource' })
-    }
-    return result.value
+    return result.value.kind === 'no_access' ? noPlace() : result.value
   }
 
   /** A reserved row waits PENDING_OPEN_MS for its socket's `open` (a token connection's socket is open already). */
@@ -514,7 +522,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       metrics.tokenHandshakeFailures.inc({ reason: 'disabled' })
       return refuseToken(new ApiError('feature_disabled', undefined, { details: { flag: DESKTOP_WORKSPACES_FLAG } }), 'feature_disabled')
     }
-    const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`]])
+    const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${networkOf(clientIp)}`]])
     if (limited) return refuseToken(limited, 'rate_limited')
     metrics.upgrades.inc({ kind: 'token', outcome: 'accepted' })
     return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url)), fromRequest(req, clientIp, config.trustProxyHops)) }
@@ -565,7 +573,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
       const limited = await upgradeRateRefusal([
         ['user', UPGRADES_PER_MINUTE_PER_USER, `user:${user.userId}`],
-        ['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`],
+        ['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${networkOf(clientIp)}`],
       ])
       if (limited) return refuse(requestLog, requestId, { error: limited, outcome: 'rate_limited' }, user.userId)
 

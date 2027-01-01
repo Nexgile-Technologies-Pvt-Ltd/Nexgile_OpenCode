@@ -33,6 +33,8 @@ function useDropped(onDrop: (choice: Choice) => void): boolean {
     const over = (event: globalThis.DragEvent): void => {
       if (!hasFiles(event)) return
       event.preventDefault()
+      // for whoever drags it, `ui/writing.ts` says elsewhere that nothing takes it
+      event.dataTransfer!.dropEffect = 'copy'
       setOver(true)
     }
     const left = (event: globalThis.DragEvent): void => {

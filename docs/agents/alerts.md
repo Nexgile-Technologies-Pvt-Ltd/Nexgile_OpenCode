@@ -128,7 +128,7 @@ areas:
 
 A [budget](budgets.md#what-a-budget-says) can say itself who gets an email when it is used up (`tell`). That is an alert too, with the name `limit:<name of the budget>`: it stands in the list of what was told, somebody can take it, and its page leads to the limit. It is changed at the budget and not among the alerts, and does not count among the 100.
 
-An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
+An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. The page [Problems](releases.md#when-an-agent-is-gone) says it too.
 
 ## A chat in Teams or Slack
 

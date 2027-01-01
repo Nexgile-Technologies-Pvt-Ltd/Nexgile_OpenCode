@@ -31,7 +31,7 @@ import { extractLabelId, toggleLabelInList } from '@nexgile/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
 import { showFileLabel } from '@/lib/file-place'
 import { hostShowsSavedFiles } from '@/host'
-import { exportChatMarkdown } from './export-chat'
+import { chatCopy, exportChatMarkdown } from './export-chat'
 
 export interface UseSessionMenuActionsOptions {
   item: SessionMeta
@@ -134,7 +134,7 @@ export function useSessionMenuActions({
   }, [sessionId])
 
   const copyPath = React.useCallback(async () => {
-    const result = await window.electronAPI.sessionCommand(sessionId, { type: 'copyPath' }) as { success: boolean; path?: string } | undefined
+    const result = await chatCopy(sessionId, 'path')
     if (result?.success && result.path) {
       await navigator.clipboard.writeText(result.path)
       toast.success(t('toast.pathCopied'))
@@ -155,8 +155,7 @@ export function useSessionMenuActions({
 
   /** The chat as an offline HTML document (shared by the HTML and PDF exports). */
   const chatHtml = React.useCallback(async (): Promise<{ html: string; baseName: string } | null> => {
-    const result = await window.electronAPI.sessionCommand(sessionId, { type: 'exportHtml' }) as
-      { success: true; html: string; baseName: string } | { success: false; error?: string } | undefined
+    const result = await chatCopy(sessionId, 'html')
     if (!result?.success) {
       toast.error(t('toast.exportFailed'), { description: (result && 'error' in result && result.error) || t('toast.unknownError') })
       return null

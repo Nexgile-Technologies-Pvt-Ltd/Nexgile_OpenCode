@@ -26,7 +26,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere, useWayFromHere } from '../../shell/router'
 import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -132,6 +132,7 @@ async function startOf(client: ChangesClient, { orgId, projectId }: Ids, about: 
 }
 
 function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const on = useFlag('specs.change_requests', org.orgId)
   const mayWrite = project.allowed.includes('document.edit')
@@ -163,7 +164,7 @@ function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecPr
       ) : start === null ? (
         <SkeletonRows rows={4} label={t('specs.changes.loading')} />
       ) : (
-        <NewForm ids={ids} client={client} start={start} onMade={(number) => navigateShell(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
+        <NewForm ids={ids} client={client} start={start} onMade={(number) => leadOn(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
       )}
     </Frame>
   )
@@ -511,11 +512,13 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   // a deputy reads for whom the request waits (SGN-8)
   const away = detail.standsInFor && { name: nameOf(detail.standsInFor.displayName, t('specs.approvals.someone')), until: detail.standsInFor.until }
   const may = (action: ChangeRequestDetail['allowed'][number]) => detail.allowed.includes(action)
+  const asked = { ...r, release: r.release?.name ?? null, named: r.documents }
   const copyIt = () => {
     const idempotencyKey = createIdempotencyKey()
     void copy.run(async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.changeRequests.copy', { params }, { idempotencyKey })
-      navigateShell(changePath(org.slug, project.key, made.request.number))
+      leadOn(changePath(org.slug, project.key, made.request.number))
     })
   }
   const decide = away ? t('specs.deputies.decide.open', { name: away.name }) : t('specs.changes.decide.open')
@@ -551,20 +554,21 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
       {dialog === 'send' && (
         <SendDialog
           detail={detail}
+          request={asked}
           onClose={closeSend}
-          onSend={async (outsideUserId) => {
-            await change(() => client.call('specs.changeRequests.send', { params, body: { version: r.version, outsideUserId } }), t('specs.changes.said.sent'))
+          onSend={async (outsideUserId, version) => {
+            await change(() => client.call('specs.changeRequests.send', { params, body: { version, outsideUserId } }), t('specs.changes.said.sent'))
             done()
           }}
         />
       )}
       {dialog === 'decide' && (
         <DecideDialog
-          requestKey={r.key}
+          request={asked}
           standsInFor={detail.standsInFor}
           onClose={close}
-          onDecide={async (decision, reason) => {
-            await change(() => client.call('specs.changeRequests.decide', { params, body: { decision, reason, version: r.version } }), t('specs.changes.said.decided'))
+          onDecide={async (decision, reason, version) => {
+            await change(() => client.call('specs.changeRequests.decide', { params, body: { decision, reason, version } }), t('specs.changes.said.decided'))
             done()
           }}
         />
@@ -610,8 +614,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           describe={describe}
           onClose={close}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.changeRequests.delete', { params }))
-            navigateShell(changesPath(org.slug, project.key), { isGone: true })
+            leadOn(changesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

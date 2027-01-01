@@ -13,7 +13,7 @@
  *   senders get `read-only` (`locked`), every connection closes with 4409 and the room unloads, so the next load is
  *   the stored state. While the database cannot be written the room keeps its updates for at most 60 s (and the
  *   instance at most SPECS_COLLAB_MAX_BUFFERED_BYTES); past that its connections close with 4503 and the clients
- *   send their edits again after reconnecting.
+ *   send their edits again after reconnecting. After 2 s of it the connections are told (`MESSAGE.stored`), so that no page says "Saved".
  * - Compaction after 500 updates or 1 MB since the snapshot.
  * - The Markdown copy (`materialize.ts`) 2 s after the last stored update and at most every 10 s, from the stored
  *   updates only (`stored`, kept encoded: stored-state.ts), so it never holds text that is not stored; an `auto` version after 2 minutes
@@ -57,6 +57,7 @@ import {
   decodeAwareness,
   decodeClientMessage,
   encodeAccess,
+  encodeStored,
   encodeAwareness,
   encodeAwarenessEntries,
   encodeSyncStep1,
@@ -71,6 +72,9 @@ import {
 import { writeDocumentVersion, type DocumentVersionInput, type DocumentVersionKind, type WrittenVersion } from './versions.ts'
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
+
+/** What was written waits this long to be stored before the connections are told. */
+export const STORED_LATE_MS = 2_000
 
 /** The person behind a connection, as other people's cursors show them. */
 export interface CollabUser {
@@ -294,6 +298,10 @@ export class Room {
   private pendingBytes = 0
   /** How many commits did not work. */
   private failedFlushes = 0
+  /** When the oldest update of the group commit under way arrived; null while none is. */
+  private storingFrom: number | null = null
+  /** The room was told that what they write is not stored yet. */
+  private isLate = false
   private newClients: Array<{ clientId: number; userId: string }> = []
   private readonly clientOwners: Map<number, string>
   private readonly awarenessOwners = new Map<number, CollabConnection>()
@@ -406,6 +414,7 @@ export class Room {
     conn.send(conn.access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', conn.readReason))
     conn.send(encodeSyncStep1(this.doc))
     if (this.awareness.states.size > 0) conn.send(this.awarenessFor(conn))
+    if (this.isLate) conn.send(encodeStored(false))
   }
 
   leave(conn: CollabConnection): void {
@@ -611,16 +620,23 @@ export class Room {
 
   /** The group commit: stores what is queued (one transaction); resolves when it is done. */
   flush(): Promise<void> {
-    if (this.flushing) return this.flushing
+    if (this.flushing) {
+      // a database that is away lets a commit wait before it fails; what was written waits behind a server change too
+      const oldest = this.storingFrom ?? this.pending[0]?.at ?? this.host.now()
+      if (this.host.now() - oldest > STORED_LATE_MS) this.tellLate(true)
+      return this.flushing
+    }
     if (this.pending.length === 0) return Promise.resolve()
     this.flushing = this.flushOnce().finally(() => {
       this.flushing = null
+      this.storingFrom = null
     })
     return this.flushing
   }
 
   private async flushOnce(): Promise<void> {
     const batch = this.pending.splice(0)
+    this.storingFrom = batch[0]?.at ?? this.host.now()
     const bytes = this.pendingBytes
     this.pendingBytes = 0
     const clients = this.newClients.splice(0)
@@ -642,6 +658,7 @@ export class Room {
         if (u.source === 'person') this.wroteLast(u)
       }
       this.changed()
+      this.tellLate(false)
       this.sinceSnapshot.count += res.count
       this.sinceSnapshot.bytes += res.bytes
       this.host.metrics.persisted(performance.now() - started, res.count, res.bytes)
@@ -656,8 +673,16 @@ export class Room {
       this.host.metrics.persistFailed()
       this.log.warn('Updates not stored yet', { event: 'specs.collab.persist_failed', updates: batch.length, err })
       const oldest = this.pending[0]?.at ?? this.host.now()
+      if (this.host.now() - oldest > STORED_LATE_MS) this.tellLate(true)
       if (this.host.now() - oldest > this.host.config.bufferMaxMs || this.host.buffered(0) > this.host.config.maxBufferedBytes) this.unavailable()
     }
+  }
+
+  /** Says it to everybody in the room, once: what they write is held here, or it is stored again. */
+  private tellLate(isLate: boolean): void {
+    if (this.isLate === isLate) return
+    this.isLate = isLate
+    for (const c of this.conns) c.send(encodeStored(!isLate))
   }
 
   /** SPC-07 approved the document since these updates arrived: none is stored, every client reloads. */

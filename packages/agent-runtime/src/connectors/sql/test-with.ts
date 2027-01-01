@@ -9,6 +9,7 @@ import { type ConnectionTest, type OldOne, type Said, saidNo, type TestQuestion,
 import { networkFailure } from '../failure.ts'
 import type { Around, Session } from './driver.ts'
 import { askingWith } from './asking.ts'
+import { CHECK_SAYS } from './check-says.ts'
 import { NoProof, SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { isApp, isOfDocuments, type SqlSettings } from './settings.ts'
@@ -55,11 +56,11 @@ export async function testWith(system: DatabaseSystem, settings: SqlSettings, se
     return { ...result(), ...(before && { old: before }) }
   }
   function certificateIsRight(): void {
-    if (settings.tls === 'off') set('certificate', 'not_tested', 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.')
-    else set('certificate', 'yes', 'The certificate is right.')
+    if (settings.tls === 'off') set('certificate', 'not_tested', CHECK_SAYS.notEncrypted)
+    else set('certificate', 'yes', CHECK_SAYS.certificate)
   }
   certificateIsRight()
-  set('sign_in', 'yes', 'The server takes the account.')
+  set('sign_in', 'yes', CHECK_SAYS.signIn)
   try {
     const report = await session.inspect(signal, true)
     version = report.version
@@ -69,7 +70,7 @@ export async function testWith(system: DatabaseSystem, settings: SqlSettings, se
       return result()
     }
     const count = await tablesIn(session, system, settings, signal)
-    set('can_read', 'yes', `It can read ${count === 1 ? 'one table' : `${count.toLocaleString('en-US')} tables and views`}.`, undefined, { count })
+    set('can_read', 'yes', count === 1 ? CHECK_SAYS.oneTable : `It can read ${count.toLocaleString('en-US')} tables and views.`, undefined, { count })
     if (!mayWrite) return result()
     // the name says whose table it is, should the connection break before it is taken away again
     const table = `nexgile_write_test_${randomBytes(4).toString('hex')}`
@@ -78,7 +79,7 @@ export async function testWith(system: DatabaseSystem, settings: SqlSettings, se
     const change = canWrite ? `it could make the table ${table}, which was taken away again` : report.canChange
     // nothing is ever tried there: the system itself says what the account may do
     if (change === null && report.isUnproven) set('no_write', 'not_tested', `${system.title} does not say whether the account may change something. Nothing of this connection can send a change.`)
-    else if (change === null) set('no_write', 'yes', isApp(settings.system) ? `${system.title} says that the account has no right to change anything.` : 'It can only read. The server refused to make a table.')
+    else if (change === null) set('no_write', 'yes', isApp(settings.system) ? `${system.title} says that the account has no right to change anything.` : CHECK_SAYS.onlyReads)
     else if (canWrite && report.canChange === null && system.whenNothingIsChecked) set('no_write', 'no', `The account has only rights to read, and still ${change}. ${system.whenNothingIsChecked}`, 'too_many_rights')
     else set('no_write', 'no', refusalWith(system, settings, { ...report, canChange: change }) ?? `The account can change something (${change}). ${howToReadWith(system, settings)}`, 'too_many_rights')
   } catch (error) {
@@ -94,7 +95,7 @@ export async function testWith(system: DatabaseSystem, settings: SqlSettings, se
 async function tablesIn(session: Session, system: DatabaseSystem, settings: SqlSettings, signal: AbortSignal): Promise<number> {
   const tables = await system.reader(askingWith(session, system.title, signal), 'test').list()
   const count = tables.filter(({ readable }) => readable).length
-  if (count === 0) throw new SqlFailure('refused', 'no_access', system.inCloud || isOfDocuments(settings) ? `The account finds no table that it can read. ${howToReadWith(system, settings)}` : 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
+  if (count === 0) throw new SqlFailure('refused', 'no_access', system.inCloud || isOfDocuments(settings) ? `The account finds no table that it can read. ${howToReadWith(system, settings)}` : CHECK_SAYS.noTable)
   return count
 }
 

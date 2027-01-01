@@ -37,16 +37,16 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
  */
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   // the sides of a link that goes across sources
-  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map' },
+  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', company_map: 'map' },
   // the kind is new itself, and this field came later
-  numbers: { rates: 'map', thing: 'map' },
+  numbers: { rates: 'map', thing: 'map', company_map: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
     always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
   workflows: { 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
-  objects: { rates: 'map', questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
+  objects: { rates: 'map', company_map: 'map', questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
   reads: { needs_all: 'dat', 'call[question].across': 'map', 'call[question].things': 'map', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].age': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
   actions: { 'approval.mail': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
   documents: { class: 'saf', fields: 'kbs' },
@@ -88,8 +88,8 @@ export const FUNCTIONS_FOR_DATA = [
   'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number',
 ] as const
 /** The same for a function of an expression. */
-export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : undefined)
-const ONE_FOR_DATA = new RegExp(`\\b(${FUNCTIONS_FOR_DATA.join('|')})\\s*\\(`)
+export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : name === 'minutes_between' ? ['map'] : undefined)
+const ONE_NEW = new RegExp(`\\b(${[...FUNCTIONS_FOR_DATA, 'minutes_between'].join('|')})\\s*\\(`)
 
 /** The kinds of a connection, and the fields that only one of them has. */
 const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly string[] }>> = {
@@ -188,7 +188,7 @@ export function newPartsIn(files: PackageFiles): NewPart[] {
       if (say(path, `${String(name)}: ${String(value)}`, input.kind === 'choice' ? groupsOfWord(part, path, value) : undefined)) return
       if (typeof value === 'string') {
         if (WHO_ASKS.test(value)) say(path, 'run.person', groupsOfReference('run.person.'))
-        const name = ONE_FOR_DATA.exec(value)?.[1]
+        const name = ONE_NEW.exec(value)?.[1]
         if (name !== undefined && parseExpression(value).ok) say(path, `${name}()`, groupsOfFunction(name))
       }
       if (input.kind === 'group' || input.kind === 'named') for (const one of input.fields) walk(one, way)

@@ -3,6 +3,7 @@
  * Jira Cloud, Azure DevOps and Linear, or by an administrator with the address and the secret that stand here once), and taking
  * it away. Linear thinks of the secret itself: it is entered here instead. Without one nothing is lost. `SyncPage.tsx` sends the requests.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useRef, useState } from 'react'
 import { TRACKER_SYNC_LIMITS, type TrackerSync } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -103,11 +104,7 @@ function SigningSecret({ kind, busy, onSave }: { kind: TrackerSync['tracker']['k
           setWrong(false)
         }}
         // of the webhook, not of the person: no browser and no password manager keeps or fills it
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        data-1p-ignore=""
-        data-lpignore="true"
+        {...KEY_FIELD}
         aria-invalid={wrong || undefined}
         aria-describedby={`${id}-hint${wrong ? ` ${id}-wrong` : ''}`}
       />

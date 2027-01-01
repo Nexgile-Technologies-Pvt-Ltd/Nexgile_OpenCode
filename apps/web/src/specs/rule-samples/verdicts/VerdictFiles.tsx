@@ -8,7 +8,7 @@ import { SecondaryButton } from '../../../pages/page-parts'
 import { useLoaded } from '../../../settings/components/use-loaded'
 import { nameProps } from '../../../shell/display'
 import { platform } from '../../../shell/platform'
-import { navigateShell } from '../../../shell/router'
+import { useWayFromHere } from '../../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_LINK_WRAP, SPECS_PANEL } from '../../components/specs-styles'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -72,6 +72,7 @@ function Files({ client, params, sample, at, seq }: Pick<VerdictFilesProps, 'cli
 }
 
 export function VerdictFiles({ client, downloads = platform, params, sample, at, seq, mayBring }: VerdictFilesProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const [dialog, setDialog] = useState<'send' | 'bring' | null>(null)
   const [isSent, setSent] = useState(false)
@@ -94,7 +95,7 @@ export function VerdictFiles({ client, downloads = platform, params, sample, at,
         setDialog(null)
         setSent(true)
       }} />}
-      {dialog === 'bring' && <BringDialog client={client} params={own} orgSlug={at.orgSlug} projectKey={at.projectKey} onClose={() => setDialog(null)} onBrought={(file) => navigateShell(verdictFilePath(at.orgSlug, at.projectKey, file.sampleId, file.id))} />}
+      {dialog === 'bring' && <BringDialog client={client} params={own} orgSlug={at.orgSlug} projectKey={at.projectKey} onClose={() => setDialog(null)} onBrought={(file) => leadOn(verdictFilePath(at.orgSlug, at.projectKey, file.sampleId, file.id))} />}
     </section>
   )
 }

@@ -90,13 +90,25 @@ const line = (max: number) => z.string().trim().max(max).refine(isOneLine, { mes
 export const CompanyMapKey = z.strictObject({ kind: Kind, id: EntryId })
 export type CompanyMapKey = z.infer<typeof CompanyMapKey>
 
+const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.string() }).nullable() })
+
 /** One entry as the list shows it. */
+/**
+ * Why an entry is decided by itself and never together with others. `action`, `money`: what it does. `risk`: a mistake in it can do much harm. `against`: something speaks against it, a check
+ * failed, or it is not right any more. `asks`: only a person knows something that it needs. `unsure`: a machine guessed, and is not sure enough. `more`: a part of it is not for this person.
+ * `yours`: this person wrote it, or a part of it, so somebody else approves it.
+ */
+export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more', 'yours'] as const
+export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
+
 export const CompanyMapItem = CompanyMapKey.extend({
   title: z.string(),
   /** Of somebody who may neither write nor approve it is always `approved` or `outdated`. */
   state: z.enum(COMPANY_MAP_STATES),
   risk: z.enum(STUDIO_MAP_RISKS),
   alone: z.enum(STUDIO_MAP_ALONE).nullable(),
+  /** Why it is decided by itself and never together with others, while it waits. Null: it may go with others, or nothing waits. */
+  keeps: z.enum(COMPANY_MAP_KEEPS).nullable(),
   /** `role:finance-lead` or `person:<id of the person>`. Null: nobody is responsible yet. */
   owner: z.string().nullable(),
   /** The person that `owner` names, when it names one who is there. */
@@ -109,6 +121,8 @@ export const CompanyMapItem = CompanyMapKey.extend({
   counts: z.boolean(),
   /** Somebody wants it out of the map, and nobody has decided yet: it waits like a draft, and counts as before. Only people who write or approve are told. */
   leaving: z.boolean(),
+  /** It counts, and a change waits beside it: what somebody or a program proposed. Only people who write or approve are told. */
+  proposed: z.boolean(),
   revision: Revision,
   digest: Digest,
   updatedAt: Timestamp,
@@ -127,6 +141,9 @@ export const CompanyMapQuery = z.strictObject({
   source: z.string().min(1).max(1_100).optional(),
   /** `none`: entries without an area. */
   area: z.string().min(1).max(L.areaChars).optional(),
+  /** Only what the agent wrote in this piece of work (DRF-1), and of that only the entries of one of its groups. Of one that the caller may not see it is nothing, as of one that is not there. */
+  draft: Id.optional(),
+  group: z.string().min(1).max(200).optional(),
   /** Words of the name, the id, the description, or of what people also say for it. */
   search: z.string().trim().max(L.searchChars).default(''),
   /** `next` of the page before. */
@@ -157,6 +174,8 @@ export const CompanyMapList = z.strictObject({
   states: z.record(z.enum(COMPANY_MAP_STATES), Count),
   /** How many of the approved ones somebody wants out. They wait for a decision, beside the drafts, the tested and the outdated ones. */
   leaving: Count,
+  /** Beside how many of the other approved ones a change waits. */
+  proposed: Count,
   /** How many there are of each in the chosen state, for the other filters. The 50 most frequent owners, sources and areas. */
   facets: z.strictObject({
     kinds: facet(Kind),
@@ -172,6 +191,8 @@ export const CompanyMapList = z.strictObject({
     approvers: Count,
     /** The caller is the only person of the organisation, and so approves what they wrote themselves. */
     alone: z.boolean(),
+    /** Whether other AI tools may read the map and ask with it, each with the rights that its person gave it (USE-8). */
+    otherTools: z.boolean(),
   }),
   may: CompanyMapMay,
   /** Open entries that the caller has approved as they are, and that wait for somebody else now. The riskiest first, in the order of the list. */
@@ -239,12 +260,16 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   checks: z.strictObject({ at: Timestamp, results: z.array(CheckResult) }).nullable(),
   /** `reason` is empty where it can be about a part that the caller may not see. */
   outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
+  /** When the code of the organisation said last what this entry is (company-map-files.ts). Null: it is not kept in code, or the caller neither writes nor approves. */
+  inCode: Timestamp.nullable(),
   /** Who wants it out, and why. Null: nobody, or the caller neither writes nor approves. */
-  leave: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, note: z.string() }).nullable(),
+  leave: z.strictObject({ by: StudioPerson.nullable(), /** Nobody asked: its file is not in the code any more. */ byCode: z.boolean(), at: Timestamp, note: z.string() }).nullable(),
   /** The approval that counts: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
   approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
-  /** What a program found since a person wrote or approved the entry. */
-  proposals: z.array(z.strictObject({ digest: Digest, at: Timestamp, changes: z.array(StudioMapChange).max(L.changes), open: z.array(StudioMapPoint) })),
+  /** Somebody gave this text from a project of Studio (CMP-5). `project` null: the caller cannot open it. */
+  from: FromProject.nullable(),
+  /** What a program found since a person wrote or approved the entry, or what somebody gave from another project. */
+  proposals: z.array(z.strictObject({ digest: Digest, at: Timestamp, from: FromProject.nullable(), changes: z.array(StudioMapChange).max(L.changes), open: z.array(StudioMapPoint) })),
   /** Who has approved this content so far, and how many have to. */
   approvals: z.strictObject({ needed: z.number().int().min(1).max(3), given: z.array(z.strictObject({ person: StudioPerson.nullable(), at: Timestamp })) }),
   /** Why the caller cannot approve it; empty when they can. */
@@ -325,7 +350,8 @@ const several = <T extends z.ZodRawShape>(shape: T) =>
 
 /** Up to 50 entries that the person has seen, decided with one click: all of them or none. */
 export const CompanyMapDecideMany = z.discriminatedUnion('decision', [
-  z.strictObject({ decision: z.literal('approve'), entries: several(seen), note: note.default('') }),
+  /** `lead`: the one of them that the person has open, with everything that was counted for it. The others belong to it. A question or a guess in it is answered by that look, and no risk is. */
+  z.strictObject({ decision: z.literal('approve'), entries: several(seen), lead: CompanyMapKey.optional(), note: note.default('') }),
   z.strictObject({ decision: z.literal('give'), entries: several({ revision: Revision }), owner: CompanyMapOwner, note: note.default('') }),
   z.strictObject({ decision: z.literal('area'), entries: several({ revision: Revision }), area: Area }),
   z.strictObject({ decision: z.literal('reject'), entries: several({ revision: Revision, means: z.enum(['back', 'out']) }), note: note.min(1) }),
@@ -354,8 +380,11 @@ export const CompanyMapConflict = z.strictObject({
 })
 export type CompanyMapConflict = z.infer<typeof CompanyMapConflict>
 
-export const CompanyMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3) })
+export const CompanyMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3), otherTools: z.boolean() })
 export type CompanyMapSettings = z.infer<typeof CompanyMapSettings>
+/** What is left out stays as it is. */
+export const CompanyMapSettingsChange = CompanyMapSettings.partial().refine((change) => Object.keys(change).length > 0, { message: 'Nothing is named that changes.' })
+export type CompanyMapSettingsChange = z.input<typeof CompanyMapSettingsChange>
 
 /** A content that is not saved. `id`: of the entry that it would change, so that the names it has in the map count. */
 export const CompanyMapTry = z.strictObject({ kind: Kind, id: EntryId.optional(), content: Content })
@@ -429,9 +458,16 @@ export const CompanyMapCompared = z.strictObject({
 })
 export type CompanyMapCompared = z.infer<typeof CompanyMapCompared>
 
+/** How many of those who look at the graph at the same time are named, and how many entries of each. */
+export const COMPANY_MAP_LOOKERS = { people: 50, open: 5 } as const
+/** Somebody else who looks at the graph right now (GRF-5). `open`: the entries that they have open and this person may see too, the newest first. */
+export const CompanyMapLooker = z.strictObject({ id: Id, name: z.string().max(300).nullable(), open: z.array(z.string().max(300)).max(COMPANY_MAP_LOOKERS.open) })
+export type CompanyMapLooker = z.infer<typeof CompanyMapLooker>
+
 /**
  * One event of `companyMap.events`. It names an entry only to somebody who may see it, and says nothing of what it says: whoever is interested reads it.
  * `map`: more changed than can be named one by one, or who sees what. Read everything again.
+ * `people`: who else looks at the graph, all of them each time. Only for a page that said that it looks too (`companyMapGraph.here`).
  */
 export const CompanyMapEvent = z.discriminatedUnion('type', [
   z.strictObject({
@@ -443,6 +479,8 @@ export const CompanyMapEvent = z.discriminatedUnion('type', [
     by: Id.nullable(),
   }),
   z.strictObject({ type: z.literal('map') }),
+  /** `more`: so many more people than are named. */
+  z.strictObject({ type: z.literal('people'), people: z.array(CompanyMapLooker).max(COMPANY_MAP_LOOKERS.people), more: z.int().min(0) }),
 ])
 export type CompanyMapEvent = z.infer<typeof CompanyMapEvent>
 
@@ -457,9 +495,9 @@ const people = { auth: 'session', scope: 'org' } as const
 
 export const COMPANY_MAP_ROUTES = {
   'companyMap.list': defineRoute({ ...reads, id: 'companyMap.list', method: 'GET', path: MAP, params: ofOrg, query: CompanyMapQuery, response: CompanyMapList }),
-  'companyMap.settings': defineRoute({ ...people, id: 'companyMap.settings', method: 'PATCH', path: MAP, params: ofOrg, body: CompanyMapSettings, response: CompanyMapSettings }),
-  /** `lastEventId`: where to go on when the `Last-Event-ID` header cannot be sent, which is a new stream after an error. */
-  'companyMap.events': defineRoute({ ...people, id: 'companyMap.events', method: 'GET', path: `${MAP}/events`, params: ofOrg, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional() }), response: { kind: 'sse' } }),
+  'companyMap.settings': defineRoute({ ...people, id: 'companyMap.settings', method: 'PATCH', path: MAP, params: ofOrg, body: CompanyMapSettingsChange, response: CompanyMapSettings }),
+  /** `lastEventId`: where to go on when the `Last-Event-ID` header cannot be sent, which is a new stream after an error. `window`: what the page calls this stream, to say with it that it looks at the graph. */
+  'companyMap.events': defineRoute({ ...people, id: 'companyMap.events', method: 'GET', path: `${MAP}/events`, params: ofOrg, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), window: Id.optional() }), response: { kind: 'sse' } }),
   'companyMap.create': defineRoute({ ...people, id: 'companyMap.create', method: 'POST', path: `${MAP}/entries`, params: ofOrg, body: CompanyMapCreate, response: CompanyMapDecided, status: 201, idempotency: 'supported', maxBodyBytes: L.entryBytes }),
   'companyMap.get': defineRoute({ ...reads, id: 'companyMap.get', method: 'GET', path: ENTRY, params: ofEntry, response: CompanyMapEntry }),
   'companyMap.change': defineRoute({ ...people, id: 'companyMap.change', method: 'PUT', path: ENTRY, params: ofEntry, body: CompanyMapChange, response: CompanyMapDecided, maxBodyBytes: L.entryBytes }),

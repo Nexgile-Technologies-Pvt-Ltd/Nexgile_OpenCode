@@ -26,7 +26,7 @@ type OfTool = 'tools.changedAgain' | 'tools.confirm' | 'tools.confirm.more' | 't
 type About = Pick<Change, 'thing'>
 type Same = 'tools.fromOutside' | 'tools.notThere'
 const sentence = <Key extends OfTool>(key: Key, { thing }: About): Key | `${Key}.skill` | (Key extends Same ? never : `${Key}.prompt`) =>
-  thing === 'tool' || (thing === 'prompt' && (key === 'tools.fromOutside' || key === 'tools.notThere')) ? key : (`${key}.${thing}` as `${Key}.skill`)
+  (thing !== 'prompt' && thing !== 'skill') || (thing === 'prompt' && (key === 'tools.fromOutside' || key === 'tools.notThere')) ? key : (`${key}.${thing}` as `${Key}.skill`)
 const fieldName = (field: (typeof FIELDS)[number], about: About) => (field === 'input' || field === 'output' ? sentence(`tools.field.${field}`, about) : (`tools.field.${field}` as const))
 
 /** `“South” and “Old south”`: the choices behind which the other tool stands. */
@@ -115,7 +115,8 @@ function OneTool({ area, name, kind, entry }: { area: string; name: string; kind
 
 function Texts({ change: { connection, before, thing }, after }: { change: Change; after: ToolText }) {
   const { t } = useTexts()
-  const fields = FIELDS_OF[thing]
+  // of a kind that only a newer Runtime knows, every text stands there: somebody confirms what they read here
+  const fields = Object.hasOwn(FIELDS_OF, thing) ? FIELDS_OF[thing] : FIELDS
   const other = fields.filter((field) => before === null || before[field] !== after[field])
   const same = fields.filter((field) => !other.includes(field))
   return (

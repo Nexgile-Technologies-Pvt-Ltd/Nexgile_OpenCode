@@ -3,7 +3,7 @@
  * about it. `../agent-memory/health.ts` does the look. A finding is about versions: with a newer one of an entry it is over (migration `memory_health`).
  */
 import type { Decimal } from '../contracts/index.ts'
-import type { MemoryOrigin } from './agent-memory.ts'
+import { holdMemories, type MemoryOrigin } from './agent-memory.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { ofKind } from './memory-search.ts'
 import type { MemoryEntryKey } from './memory-seen.ts'
@@ -109,6 +109,8 @@ export async function settleLookMoney(tx: AreaTx, { number }: Pick<MemoryLook, '
 
 /** There is another model, or other settings: every entry is compared again. */
 export async function compareAllMemory(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`
+    select id from agent_memories m where area_id = ${tx.area} and exists (select 1 from agent_memory_state s where s.area_id = m.area_id and s.memory_id = m.id and s.compared_at is not null) order by id for no key update`
   await sqlOf(tx)`update agent_memory_state set compared_at = null where area_id = ${tx.area} and compared_at is not null`
 }
 
@@ -157,6 +159,7 @@ export async function readEntriesToCompare(tx: AreaTx, memories: readonly string
 /** These were compared with all others about the same subject. One that has another version by now is not. */
 export async function noteMemoryCompared(tx: AreaTx, entries: ReadonlyArray<MemoryEntryKey & { version: number }>, at: Date): Promise<void> {
   if (entries.length === 0) return
+  await holdMemories(tx, entries.map(({ memory }) => memory))
   await sqlOf(tx)`
     update agent_memory_state s set compared_at = ${at} from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as r (memory text, number int, version int)
     where s.area_id = ${tx.area} and s.memory_id = r.memory and s.number = r.number and s.version = r.version`
@@ -289,6 +292,7 @@ export async function listPeopleWhoLeft(tx: AreaTx, { after, most }: { after: st
     with said as (
       select e.details ->> 'person' as id from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'hasLeft' = 'true'
         and not exists (select from area_events g where g.area_id = e.area_id and g.type = 'role.given' and g.type in ('role.given', 'role.taken') and g.details ->> 'person' = e.details ->> 'person' and g.number > e.number)
+        and not exists (select from area_events b where b.area_id = e.area_id and b.type = 'person.back' and b.details ->> 'person' = e.details ->> 'person' and b.number > e.number)
     )
     select p.id, p.email, coalesce((select array_to_json(i.groups) from sign_ins i where i.person_id = p.id order by i.checked_at desc limit 1), '[]'::json) as groups from people p
     where (p.deactivated_at is not null or (p.id in (select id from said) and not exists (select from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id))) and (${after}::text is null or p.id > ${after}) and not exists (select from people o where o.id <> p.id and o.deactivated_at is null and lower(o.email) = lower(p.email))

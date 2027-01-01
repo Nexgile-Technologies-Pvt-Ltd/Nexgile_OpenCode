@@ -44,7 +44,7 @@ type Pairs = ReadonlyArray<readonly [string, string]>
 const waysFrom = (table: string): Array<{ to: string; on: Pairs }> => LINKS.flatMap(([from, to, on]) => (from === table ? [{ to, on }] : to === table ? [{ to: from, on: on.map(([a, b]) => [b, a] as const) }] : []))
 
 /** `exists (select 1 from ticket x0 join contact y0 on … where x0.client_no = a.kunnr and …)` */
-function choice(roll: Dice, tables: ReadonlyArray<readonly [string, string]>, at: number): string | null {
+export function choice(roll: Dice, tables: ReadonlyArray<readonly [string, string]>, at: number): string | null {
   const { one, chance } = roll
   const [table, as] = one(tables)
   const ways = waysFrom(table)

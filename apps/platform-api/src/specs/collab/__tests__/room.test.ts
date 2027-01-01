@@ -11,6 +11,7 @@ import * as encoding from 'lib0/encoding'
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { clientIdsOf, decodeAwareness, decodeClientMessage, encodeAccess, isEmptyUpdate, MAX_AWARENESS_STATE_BYTES } from '../protocol.ts'
+import { STORED_LATE_MS } from '../room.ts'
 import { appendLine, awarenessMsg, conn, md, msg, SEED, seedState, syncMsg, tick, unloadRooms, updateOf, world } from './room-helpers.ts'
 
 afterEach(unloadRooms)
@@ -239,6 +240,67 @@ describe('a room', () => {
     expect(buffered()).toBe(0)
     expect(md(storage.stored())).toBe(md(a.doc))
     expect(a.closedWith).toBeNull()
+  })
+
+  test('what was written waits more than 2 s to be stored: everybody in the room is told once, who comes meanwhile too, and again when it is stored', async () => {
+    const { room, storage, join, clock } = world({ groupCommitMs: 60_000 })
+    const a = join(conn('a'))
+    const b = join(conn('b', 'read'))
+    storage.mode = 'fail'
+    // nobody wrote: nothing waits
+    clock.now += 10_000
+    await room.flush()
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'One.')))
+    await room.flush()
+    clock.now += STORED_LATE_MS
+    await room.flush()
+    expect([a.storedFrames, b.storedFrames]).toEqual([[], []])
+    clock.now += 1
+    await room.flush()
+    await room.flush()
+    expect([a.storedFrames, b.storedFrames]).toEqual([[false], [false]])
+    const c = join(conn('c'))
+    expect(c.storedFrames).toEqual([false])
+    storage.mode = 'ok'
+    await room.flush()
+    for (const one of [a, b, c]) expect(one.storedFrames).toEqual([false, true])
+    expect(join(conn('d')).storedFrames).toEqual([])
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Two.')))
+    await room.flush()
+    expect(a.storedFrames).toEqual([false, true])
+  })
+
+  test('a database that does not answer: it is told while the commit still waits, and a server change alone tells nobody', async () => {
+    const { room, storage, join, clock } = world({ groupCommitMs: 60_000 })
+    const a = join(conn('a'))
+    let answers = () => {}
+    const silent = () => void (storage.waits = new Promise((resolve) => (answers = resolve)))
+    silent()
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'One.')))
+    const commit = room.flush()
+    clock.now += STORED_LATE_MS + 1
+    void room.flush()
+    expect(a.storedFrames).toEqual([false])
+    answers()
+    await commit
+    expect(a.storedFrames).toEqual([false, true])
+
+    silent()
+    const change = room.applyServer({ kind: 'suggestions' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nBy the server.\n`, kind, 'server'))
+    await tick(5)
+    clock.now += STORED_LATE_MS + 1
+    void room.flush()
+    expect(a.storedFrames).toEqual([false, true])
+    // a person's words wait behind it
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Two.')))
+    clock.now += STORED_LATE_MS + 1
+    void room.flush()
+    expect(a.storedFrames).toEqual([false, true, false])
+    answers()
+    await change
+    await room.flush()
+    expect(a.storedFrames).toEqual([false, true, false, true])
+    expect(md(storage.stored())).toBe(md(a.doc))
   })
 
   test('the database fails for more than 60 s: the room closes its connections with 4503', async () => {

@@ -135,6 +135,16 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } }
     case 'company_map.note_decided':
       return { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } }
+    case 'company_map.worse':
+      return { what: 'version', worse: 2 }
+    case 'company_map.wrong_found':
+      return { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'found' }
+    case 'company_map.wrong_answered':
+      return { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'better' }
+    case 'company_map.number_told':
+      return { watchId: '01934f5e-7a1b-7c3d-8e9f-0000000000d4', numberId: 'deliveries-on-time', title: 'Deliveries on time', by: null, is: 'under', isStill: false, value: '93.1', unit: '%', limit: '95', before: '95.6', change: null, from: '2026-12-24', to: '2026-12-30', sources: ['ERP'], lookedAt: at(0), timeZone: 'Europe/Berlin' }
+    case 'company_map.watch_stopped':
+      return { watchId: '01934f5e-7a1b-7c3d-8e9f-0000000000d4', numberId: 'deliveries-on-time', title: 'Deliveries on time', why: 'meaning', message: null }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

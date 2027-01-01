@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import type { TableDescription } from '../../from-sql/index.ts'
-import { Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
+import { type Among, Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
 
 const TODAY = '2027-06-01'
 const field = (type: string, column: string, more: object = {}) => ({ type, column, nullable: true, agents_may: ['show', 'group', 'join'], ...more })
@@ -41,13 +41,13 @@ const described = (id: keyof typeof OBJECTS, more: Partial<TableDescription> = {
     rows: { count: 5_000, how: 'statistics' }, readable: true, indexes: [['_id'], ['no']], ...(path && { list: { of, path, keys: [['_id'], ['no']], documents: 5_000 } }), ...more,
   }
 }
-const write = (text: string, { roles = ['all'], tables = {} as Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>> } = {}): WrittenPipeline => {
+const write = (text: string, { roles = ['all'], tables = {}, among = null, isPart = among !== null }: { roles?: string[]; tables?: Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>>; among?: Omit<Among, 'engine'> | null; isPart?: boolean } = {}): WrittenPipeline => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
   if (!found.ok) throw new Error(found.problems[0]!.message)
-  return writePipeline(found.question, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+  return writePipeline({ ...found.question, ...(isPart && { isPart, order: [] }) }, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
     const own = id as keyof typeof OBJECTS
     return [as, { alias: as, fields: OBJECTS[own].fields as unknown as Columns, table: described(own, tables[own]), clocks: { from: 'UTC', to: ASKABLE.tables.find((one) => one.id === id)!.zone ?? 'UTC' }, seen: rowsFor((MAP as { objects: Record<string, never> }).objects[id]!, roles)!.where }]
-  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000 })
+  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000, ...(among && { among: { ...among, engine: 'postgresql' } }) })
 }
 const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
 
@@ -137,6 +137,34 @@ describe('the pipeline of a question', () => {
     const found = checkQuestion("select count(*) from order where country = 'AT'", ASKABLE, { today: TODAY, limit: 10 })
     if (!found.ok) throw new Error('This question is right.')
     expect(() => writePipeline(found.question, new Map([['t0', { alias: 't0', fields: strange, table: described('order'), clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'x', email: null } })).toThrow(NotWritten)
+  })
+})
+
+describe('a part of a question over several sources', () => {
+  const keysOf = (text: string, column: string, keys: string[]) => write(text, { among: { columns: [column], rule: null, keys } })
+
+  test('looks for the keys of another source in the filter in front, where an index can help', () => {
+    const { stages, values } = keysOf("select o.no, o.total from order o where o.country = 'AT'", 't0.customer', ['C-1', '$where', "C'2"])
+    expect(Object.keys(stages[0]!)).toEqual(['$match'])
+    // a key is a value like every other, and never an operator
+    expect((stages[0] as { $match: { $and: object[] } }).$match.$and[0]).toEqual({ 'customer.no': { $in: ['C-1', '$where', "C'2"].map((text, at) => ({ kind: 'text', text, at: at + 1 })) } })
+    expect(values).toEqual(['AT', 'C-1', '$where', "C'2"])
+  })
+
+  test('reads all documents when nothing could be found by an index: the step that puts the rows together leaves out what belongs to nobody', () => {
+    const all = write('select o.no, o.total from order o', { isPart: true })
+    const many = Array.from({ length: 1_001 }, (_, at) => `C-${at}`)
+    for (const among of [{ columns: ['t0.customer'], rule: null, keys: many }, { columns: ['t0.customer'], rule: { strip: 'C-' }, keys: ['1'] }, { columns: ['t0.customer', 't0.no'], rule: null, keys: ['1'] }]) {
+      const written = write('select o.no, o.total from order o', { among: among as never })
+      expect([written.stages, written.values]).toEqual([all.stages, all.values])
+    }
+  })
+
+  test('has no order that nobody asked for, and its numbers keep all of their digits', () => {
+    const text = 'select o.country, sum(o.total) from order o group by o.country'
+    expect([write(text).brief, write(text, { isPart: true }).brief].map((brief) => brief.includes('$sort'))).toEqual([true, false])
+    const long = '1234567890.123456789012'
+    expect([write(text), write(text, { isPart: true })].map(({ read }) => read(['AT', long])![1])).toEqual([expect.not.stringContaining('123456789012'), long])
   })
 })
 

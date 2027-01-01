@@ -184,7 +184,7 @@ export default function OutputSettingsPage() {
           />
           <select
             aria-label={t('settings.output.source')}
-            className="h-control-sm rounded-sm bg-raised px-2 text-label-sm text-foreground shadow-elev-1"
+            className="h-control-sm rounded-sm border border-[color:var(--border-control)] bg-raised px-2 text-label-sm text-foreground"
             value={source}
             onChange={e => setSource(e.target.value)}
           >
@@ -195,7 +195,7 @@ export default function OutputSettingsPage() {
             type="search"
             aria-label={t('settings.output.filter')}
             placeholder={t('settings.output.filter')}
-            className="h-control-sm min-w-32 flex-1 rounded-sm bg-raised px-2 text-label-sm text-foreground shadow-elev-1 placeholder:text-tertiary"
+            className="h-control-sm min-w-32 flex-1 rounded-sm border border-[color:var(--border-control)] bg-raised px-2 text-label-sm text-foreground placeholder:text-tertiary"
             value={query}
             onChange={e => setQuery(e.target.value)}
           />

@@ -6,6 +6,7 @@
  * that person as soon as they have signed in.
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { asTyped } from '@nexgile/agent-spec/signs'
 
 /** So long a link and its number hold. */
 export const OFFER_MS = 10 * 60_000
@@ -13,11 +14,11 @@ export const OFFER_MS = 10 * 60_000
 export const MOST_CODE_TRIES = 5
 /** So long whoever has guessed gets no other link. */
 export const GUESSED_MS = 60 * 60_000
-const CODE = /^\s*(\d{3})[\s-]?(\d{3})\s*$/
+const CODE = /^\s*(\d{3})[\s\p{Pd}]?(\d{3})\s*$/u
 
 /** The number in a message that holds nothing else. */
 export const codeIn = (text: string): string | null => {
-  const found = CODE.exec(text)
+  const found = CODE.exec(asTyped(text).replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, ''))
   return found && `${found[1]}${found[2]}`
 }
 

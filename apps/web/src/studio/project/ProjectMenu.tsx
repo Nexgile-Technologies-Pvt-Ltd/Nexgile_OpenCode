@@ -14,7 +14,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { focusMenuButton, menuRow, SpecMenu } from '../../specs/components/SpecMenu'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
@@ -139,10 +139,11 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
           name="studio-copy-project" heading={t('studio.project.copy.heading')} text={`${t('studio.project.copy.text', { version })}${project.access === 'people' ? ` ${t('studio.access.copy')}` : ''}`} button={t('studio.projects.make')}
           title={t('studio.project.copy.name', { name: title }).slice(0, L.title)} description={description} onClose={onClose}
           send={async (about) => {
+            const go = wayFromHere()
             const body = { ...about, message: t('studio.project.copy.message', { name: title, version }), from: { projectId: project.id, version }, ...(unitId !== undefined && { unitId }) }
             const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
             onClose()
-            navigateShell(studioProjectPath(orgSlug, id))
+            go(studioProjectPath(orgSlug, id))
           }}
         >
           {(busy) => <UnitField client={client} from={project.unit?.id} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}

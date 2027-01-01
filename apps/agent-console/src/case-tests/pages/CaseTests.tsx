@@ -2,6 +2,7 @@
  * `areas/<area>/quality/tests`: every test that was made out of a case of this area, the newest first, who gave it out, and whether Studio has it. `…/tests/<test>` is
  * one of them, for whoever is asked to look through it (docs/agents/case-tests.md).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useRef } from 'react'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { nameOfRun } from '../../runs/name.ts'
@@ -90,7 +91,7 @@ function List({ area }: ConsolePageProps) {
     const kept = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== ''))
     address.go(`${testPath(area.id)}${kept.size > 0 ? `?${kept.toString()}` : ''}`)
   }
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const tests = data?.tests ?? []
   const nothing = t(all === 0 ? 'caseTests.none' : before !== '' ? 'caseTests.none.older' : 'caseTests.none.found')
   return (

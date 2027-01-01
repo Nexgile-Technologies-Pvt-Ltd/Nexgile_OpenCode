@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
+import { Id, isOneLine, noUnseenSigns, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
 import { COMPANY_MAP_LIMITS, COMPANY_MAP_STATES, CompanyMapCompared, CompanyMapDrafted, CompanyMapDraftEntries, CompanyMapOwner, CompanyMapValid } from './company-map.ts'
 import { CompanySourceKey, CompanySourceTable } from './company-map-sources.ts'
 
@@ -44,7 +44,7 @@ export type CompanyModelFormat = (typeof COMPANY_MODEL_FORMATS)[number]
 
 const Count = z.number().int().min(0)
 /** What the map calls the model. Each entry names it as its source, so a newer file under the same name finds them again. */
-export const CompanyModelName = z.string().trim().refine(isOneLine, { message: ONE_LINE_MESSAGE }).refine((text) => noBidiControls(text) && !/\p{Cf}/u.test(text), { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
+export const CompanyModelName = z.string().trim().refine(isOneLine, { message: ONE_LINE_MESSAGE }).refine(noUnseenSigns, { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
 /** A path in a repository, without a step back and without a `/` at its ends. Empty: the whole repository. */
 const Path = z.string().max(L.pathChars).refine((path) => path === '' || path.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !/[\0\n\r\\]/.test(part)), { message: 'is no path of a folder, such as "analytics/models"' })
 const Commit = z.string().regex(/^[0-9a-f]{40,64}$/)

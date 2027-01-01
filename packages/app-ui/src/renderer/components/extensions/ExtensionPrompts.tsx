@@ -4,6 +4,7 @@
  * status bar text. Editor requests (run an editor command, apply edits) go to the code editor.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -37,7 +38,6 @@ function showMessageToast(id: number, prompt: Extract<ExtensionPrompt, { kind: '
   const [first, second] = prompt.items
   show(prompt.message, {
     description: extensionName(prompt.extensionId),
-    duration: prompt.items.length ? 15_000 : 6_000,
     ...(first ? { action: { label: first, onClick: () => answer(first) } } : {}),
     ...(second ? { cancel: { label: second, onClick: () => answer(second) } } : {}),
     onDismiss: () => answer(undefined),
@@ -156,7 +156,7 @@ function PromptDialog({ prompt, onAnswer }: { prompt: ExtensionPrompt; onAnswer:
           </DialogHeader>
           <Input
             autoFocus
-            type={prompt.password ? 'password' : 'text'}
+            type={prompt.password ? 'password' : 'text'} {...(prompt.password && KEY_FIELD)}
             value={value}
             placeholder={prompt.placeHolder}
             onChange={event => setValue(event.target.value)}

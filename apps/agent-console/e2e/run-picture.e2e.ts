@@ -90,9 +90,10 @@ test('two runs say where they part, which steps only one release has, and the li
   await expect(step(page, 'thanks')).toContainText('only here')
   // the branch that nobody took is left out until somebody wants to see it
   await expect(step(page, 'refused')).toHaveCount(0)
-  await button(page, 'Every step').click()
+  const whole = button(page, 'Every step (2 steps to which neither run came)')
+  await whole.click()
   await expect(step(page, 'refused')).toHaveCount(2)
-  await button(page, 'Every step').click()
+  await whole.click()
   await expect(step(page, 'refused')).toHaveCount(0)
   await button(page, 'Read the letter').click()
   await expect(sides(page, 'read-letter')).toContainText('Other values: amount, invoiceId, and reason')
@@ -160,7 +161,7 @@ test('a run is gone through from its start, forward and back, with the values as
   await expect(step(page, 'booked')).toHaveAttribute('data-state', 'done')
 })
 
-test('200 steps and 500 rounds stand there within a second: one card for the loop, and a choice of the round', async ({ bench, context }) => {
+test('200 steps and 500 rounds stand there within a second: one card for the loop, and a choice of the round', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const { runId } = await bench.tell('runWithRounds', { area: 'rotunda', rounds: 500, steps: 197, fails: 333 })
   const page = await open(bench, context, `/${runId}/picture`, ['operator'], 'rotunda')

@@ -138,7 +138,7 @@ export const readyCodeRoutes = [
     errorsAs: 'json-rpc',
     reads: 'One message of the Model Context Protocol, an object of JSON-RPC 2.0',
     answer: TOOL_ANSWER,
-    errors: ['unavailable'],
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, request, area, caller, params } = ctx
       assertOpen(ctx)

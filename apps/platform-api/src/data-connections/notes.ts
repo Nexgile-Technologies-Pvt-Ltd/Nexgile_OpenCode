@@ -4,7 +4,7 @@
  */
 import { isSameWord, wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { DataNoteAbout, DataNoteState, DataTableName } from '@nexgile/platform-client'
+import type { DataNoteAbout, DataNoteState, DataTableName, OnCompanyMap } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
 
 export interface NoteRow {
@@ -23,6 +23,8 @@ export interface NoteRow {
   version: number
   createdAt: Date
   updatedAt: Date
+  /** CMP-6: what became of it in the company map, for whoever asks. */
+  map?: OnCompanyMap | undefined
 }
 
 export const aboutOf = ({ schema, table, term }: Pick<NoteRow, 'schema' | 'table' | 'term'>): DataNoteAbout => (term === null ? { schema: schema!, table: table! } : { term })
@@ -124,6 +126,10 @@ export interface KeptNote extends DataNoteParts {
   entry?: string
   /** The notes that it is given for, by their ids. */
   of?: string[]
+  /** Somebody wrote something else about the same, and its text says so. */
+  isDisputed?: true
+  /** CMP-8: it was approved and gives no answer now. This is why, and its text says it too. */
+  stopped?: string
 }
 interface DataNoteParts {
   schema: string | null

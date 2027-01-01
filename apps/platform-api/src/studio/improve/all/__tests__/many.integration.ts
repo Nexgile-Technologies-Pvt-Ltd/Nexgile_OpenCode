@@ -1,6 +1,7 @@
 /** The look at many agents with one limit of money (EVA-8, all/many.ts, limits-store.ts, watches.ts, looking.ts). Needs TEST_DATABASE_URL. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { type StudioLookAtMany, StudioFindingsAgents, StudioLooksSet, StudioWatch } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../../../test/helpers/at-once.ts'
 import type { Person } from '../../../../../test/helpers/two-orgs.ts'
 import { REAL_AREA } from '../../../runtimes/__tests__/made-up-runtime.ts'
 import { DAY_MS, findingsWorld, type FindingsWorld, type Groups, type Improve } from '../../__tests__/findings-world.ts'
@@ -144,6 +145,20 @@ test('somebody sets one of them alone: it leaves the limit, or stays with it, an
   await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/versions`, { base: version, message: '', files: [], deleted: ['agents/letters.yaml'] })
   expect(await many(other, both(), { isOn: false, monthUsd: '99', version: 1 })).toMatchObject({ set: 2, left: [] })
   expect((await db()`select is_on from studio_agent_watches where org_id = ${w.org}`).map((row: { is_on: boolean }) => row.is_on)).toEqual([false, false])
+})
+
+test('the last agent leaves a limit in the moment in which somebody gives the limit to another agent', async () => {
+  const [id, other] = [crypto.randomUUID(), crypto.randomUUID()]
+  await many(id, [place('refunds')])
+  await many(other, [place('letters')])
+  const leaves = await oneAfterTheOther(
+    w.j.m.w,
+    (tx) => tx`select from studio_watch_limits where id = ${id} for no key update`,
+    () => w.set({ monthUsd: '7' }),
+    (tx) => tx`update studio_agent_watches set limit_id = ${id} where org_id = ${w.org} and agent = 'letters'`,
+  )
+  expect(leaves).toMatchObject({ monthUsd: '7', shared: null })
+  expect((await w.watch('letters')).shared).toMatchObject({ id, agents: 1 })
 })
 
 test('two hundred at once are set in a moment', async () => {

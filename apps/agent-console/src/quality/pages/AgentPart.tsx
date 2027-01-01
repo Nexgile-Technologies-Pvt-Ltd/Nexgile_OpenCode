@@ -2,11 +2,12 @@
  * One agent below the cards: what is judged of it, its score by day with the releases, what has a low score and why, and what each judge and people say. Of its calls each tool stands
  * for itself first, and a press on one shows the days and the calls of this tool alone (EVA-3).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { CaseTestPart } from '../../case-tests/pages/CaseTest.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -41,6 +42,7 @@ export interface AgentPartProps {
 
 export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathOf, isPressed }: AgentPartProps) {
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const texts = useTexts()
   const { t } = texts
   const part = useRef<HTMLDivElement>(null)
@@ -86,7 +88,7 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
           {data &&
             agent.warnings.map((warning) => (
               <li key={`${warning.why} ${warning.tool ?? ''}`} className="rounded-full bg-info-tint px-2.5 py-0.5 text-label font-medium text-info">
-                {warningText(texts, warning, data.days, dayOf(Date.now(), data.timeZone))}
+                {warningText(texts, warning, data.days, dayOf(serverNow(), data.timeZone))}
               </li>
             ))}
         </ul>
@@ -144,7 +146,7 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
             key={test} area={area} me={me} test={test} isNew={isNew} onChanged={() => setChanges((count) => count + 1)}
             onGone={() => {
               setChanges((count) => count + 1)
-              address.go(testAt(null))
+              leadOn(testAt(null))
               document.getElementById(RUNS_HEADING)?.focus()
             }}
           />

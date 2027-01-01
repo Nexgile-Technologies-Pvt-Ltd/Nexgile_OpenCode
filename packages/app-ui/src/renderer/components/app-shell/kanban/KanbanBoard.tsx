@@ -343,6 +343,7 @@ export function KanbanBoard({
             // Guard against removing the last column — the board must always keep one.
             onRemove={onRemoveColumn && columns.length > 1 ? () => onRemoveColumn(column.id) : undefined}
             dropIndicatorIndex={dropIndexByColumn?.get(column.id)}
+            isMovable={onMoveTask !== undefined}
           />
         ))}
         {onAddColumn && (

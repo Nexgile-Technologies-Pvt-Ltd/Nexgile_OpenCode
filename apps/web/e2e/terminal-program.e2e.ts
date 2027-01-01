@@ -10,29 +10,35 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
 import { ISSUER } from './support/oauth-client.ts'
+import { partsOn } from './support/parts.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { TerminalComputer } from './support/terminal-program.ts'
 
 const SWITCH = 'cloud.terminal_program'
 const THREADS = 'cloud.start_outside'
+const TUNNELS = 'cloud.tunnels'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.oauth.device.${key}`, values)
 const code = (page: Page) => page.getByLabel(words('label'), { exact: true })
 const goOn = (page: Page) => page.locator('[data-oauth-device-continue]')
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 
 test.use({ orgOwner: freshOwner('terminal') })
-test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS]) await setFlag(key, '--remove-allow-org', org.slug) })
+test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS, TUNNELS]) await setFlag(key, '--remove-allow-org', org.slug) })
 
 test('switched off: no tab, no page, and no sign-in with a code', async ({ page, signInAs, org, consoleGuard }) => {
-  const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
-  expect(server).not.toHaveProperty('device_authorization_endpoint')
-  expect(server.grant_types_supported).toEqual(['authorization_code', 'refresh_token'])
+  // The sign-in with a code belongs to no organisation: with every part on it is there for everybody, and only this person's page is not
+  const isOnElsewhere = partsOn().length > 0
+  if (!isOnElsewhere) {
+    const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
+    expect(server).not.toHaveProperty('device_authorization_endpoint')
+    expect(server.grant_types_supported).toEqual(['authorization_code', 'refresh_token'])
+  }
   await signInAs(page, org.owner.email, '/account')
   await expect(page.locator('[data-account-tab="connected-apps"]')).toBeVisible()
   await expect(page.locator('[data-account-tab="terminal"]')).toHaveCount(0)
   consoleGuard.allow(/status of 404/)
-  for (const path of ['/account/terminal', '/oauth/device?code=WDJB-MJHT']) {
+  for (const path of ['/account/terminal', ...(isOnElsewhere ? [] : ['/oauth/device?code=WDJB-MJHT'])]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
   }
@@ -59,6 +65,13 @@ test('the page says how to get the program and how to sign it in', async ({ page
   await page.reload()
   await page.locator('[data-terminal-system="linux"]').click()
   await expect(command('cloud')).toHaveText(/^nexgile cloud run --here /)
+  // The steps are counted, whichever switch is on
+  const steps = () => page.getByRole('heading', { level: 3 }).filter({ hasText: /^\d+\. / }).allInnerTexts().then(all => all.map(one => Number.parseInt(one)))
+  expect(await steps()).toEqual([1, 2, 3, 4])
+  await setFlag(TUNNELS, '--allow-org', org.slug)
+  await page.reload()
+  await expect(command('ssh-config')).toBeVisible()
+  expect(await steps()).toEqual([1, 2, 3, 4, 5])
   await expectNoSeriousViolations(page)
   await shot(page, 'terminal-page')
   // A phone: the commands scroll inside their boxes, never the page

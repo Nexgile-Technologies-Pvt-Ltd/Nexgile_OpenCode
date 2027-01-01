@@ -2,14 +2,15 @@
  * The part of the page about Git that is about the branches: the head of the page with its buttons, the list and the dialogs (BLD-8), and what goes from one branch to
  * another one: the panel beside the list, the way of the organisation and what came before (BLD-9).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import type { SpecsRepositoryProvider, StudioGit, StudioGitMake, StudioProject } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { hostNameKey } from '../../shell/git-host-name'
 import { LoadingRows } from '../../shell/LoadingState'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { stepTitles } from '../changes/comparison'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -50,12 +51,14 @@ export interface BranchesPartProps {
 }
 
 export default function BranchesPart({ client, orgId, orgSlug, project, git, model, files, mayManage, onMake, onReload, children }: BranchesPartProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { id: projectId, version } = project
   const connection = git?.connection ?? null
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
-  // `version`: with a newer one the list says something else about this branch
-  const read = useCallback((signal: AbortSignal) => client.call('studio.branches.list', { params }, { signal }), [client, params, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  // `version` and what is wrong over there: with another one the list says something else about this branch
+  const wrong = connection?.problem?.code
+  const read = useCallback((signal: AbortSignal) => client.call('studio.branches.list', { params }, { signal }), [client, params, version, wrong]) // eslint-disable-line react-hooks/exhaustive-deps
   const { value: list, error, again, reading } = useKept(read)
   useEffect(() => {
     if (reading) return
@@ -92,7 +95,7 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
   const brought = (words: string, promotion: string | null) => {
     done(words)
     setPresses((count) => count + 1)
-    navigateShell(bringPath(orgSlug, projectId, { bring: promotion }), { replace: true })
+    leadOn(bringPath(orgSlug, projectId, { bring: promotion }), { replace: true })
   }
   const { repository } = connection ?? {}
   const host = t(hostNameKey(repository?.provider as SpecsRepositoryProvider | undefined))
@@ -100,6 +103,8 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
   const mayMake = mayManage && git !== null && connection === null && project.branch?.isMain !== false
   const [isMaking, setMaking] = useState(false)
   const makeButton = useRef<HTMLButtonElement>(null)
+  const fullId = useId()
+  const isFull = list !== null && list !== undefined && list.branches.length >= list.limit
   const title = useRef<HTMLSpanElement>(null)
   const make = async (body: StudioGitMake) => {
     const focus = focusLater()
@@ -117,9 +122,10 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
         </p>
         <div className="flex flex-wrap gap-2">
           {mayMake && <SecondaryButton ref={makeButton} onClick={() => setMaking(!isMaking)} aria-expanded={isMaking} data-open-make-repository="">{t('studio.repository.title')}</SecondaryButton>}
-          {list?.may.change && <NewBranchButton onAction={setAction} isFull={list.branches.length >= list.limit} limit={list.limit} />}
+          {list?.may.change && <NewBranchButton onAction={setAction} why={isFull ? fullId : undefined} />}
         </div>
       </div>
+      {isFull && list.may.change && <p id={fullId} className="text-label-sm text-secondary" data-branches-full="">{t('studio.branches.errors.limit', { max: formatNumber(list.limit) })}</p>}
       <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-branches-said="">{said}</p>}</SaidHere>
       <div className="grid min-w-0 items-start gap-4 min-[70rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">

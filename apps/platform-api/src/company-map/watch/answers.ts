@@ -10,15 +10,18 @@ import { nameOf } from '../needs.ts'
 import { countAgain, type Decider, MapRefused, record } from '../service.ts'
 import type { WatchEnv } from './env.ts'
 import { type Judged, reasonOf, withAnswers } from './judge.ts'
-import { engineOf, judgeSource, keepJudged, readSource } from './look.ts'
-import { dropPrints, forgetWatched, lockWatch, putWatched, readLook, type StillRight, type Watched, watchedOf } from './store.ts'
+import { engineOf, judgeSource, keepJudged, keysOfSource, readSource } from './look.ts'
+import { dropPrints, forgetWatched, lockWatch, putWatched, readLook, type StillRight, wantCountsOf, type Watched, watchedOf } from './store.ts'
 import { tellOfRepair } from './tell.ts'
 import { type SeenSource, seenChanges } from './view.ts'
 
-const rowName = ({ key, source }: Pick<Watched, 'key' | 'source'>): string => `${nameOf(key)} ${source}`
+export const rowName = ({ key, source }: Pick<Watched, 'key' | 'source'>): string => `${nameOf(key)} ${source}`
 const isOver = ({ finding }: Pick<Judged, 'finding'>): boolean => finding === null || finding.state === 'back'
 
 interface Said { same: Renamed[]; right: StillRight[] }
+const MOST_NAMES = 50
+/** The names of before with those that are confirmed now, each old name once. */
+const namesOf = ({ names, same }: Pick<Watched, 'names' | 'same'>): Renamed[] => [...new Map([...names, ...same].toReversed().map((one) => [JSON.stringify(one.from), one])).values()].toReversed().slice(-MOST_NAMES)
 
 /** What was said, for each row that it is about. An answer that does not fit the change is refused: the page was of another moment. */
 function saidFor({ groups, view }: SeenSource, answers: CompanyMapAnswerChanges['answers'], isFor: (row: Watched) => boolean): Map<string, Said> {
@@ -38,6 +41,14 @@ function saidFor({ groups, view }: SeenSource, answers: CompanyMapAnswerChanges[
     }
   }
   return all
+}
+
+/** What another source, or a document, has found for an entry that counts again: what is over there begins anew with the next look, and what is still asked there stays a question, although somebody has approved the entry. */
+export async function goOnElsewhere(tx: OrgTx, others: readonly Watched[], digests: ReadonlyMap<string, string>, version: CompanyMapChangesAnswered['version']): Promise<void> {
+  const there = others.filter(({ key }) => digests.has(nameOf(key)))
+  const isAsked = ({ finding }: Watched): boolean => finding!.state === 'asked' || finding!.state === 'waiting'
+  await forgetWatched(tx, there.filter((row) => !isAsked(row)))
+  await putWatched(tx, there.filter(isAsked).map((row) => ({ ...row, digest: digests.get(nameOf(row.key))!, finding: { ...row.finding!, foundAt: new Date(version!.at) } })))
 }
 
 export async function answerChanges(env: WatchEnv, tx: OrgTx, act: Decider, key: string, { mark, answers }: CompanyMapAnswerChanges): Promise<CompanyMapChangesAnswered> {
@@ -79,16 +90,14 @@ export async function answerChanges(env: WatchEnv, tx: OrgTx, act: Decider, key:
   const earlier = new Map(seen.groups.flatMap(({ rows }) => rows.map((row) => [rowName(row), row])))
   await keepJudged(tx, situation, own.map((one): Judged => {
     const name = nameOf(one.key)
-    if (isRight.has(name)) return { ...one, digest: digests.get(name) ?? one.digest, rightAt: read.readAt, finding: null, same: [], right: [], told: null, isNews: false }
+    if (isRight.has(name)) return { ...one, digest: digests.get(name) ?? one.digest, rightAt: read.readAt, finding: null, names: namesOf(one), same: [], right: [], found: [], told: null, isNews: false }
     // the draft has the new names, and other people approve it as any other one
-    return waits.has(name) ? { ...one, finding: earlier.get(rowName(one))!.finding, same: [], right: [], isNews: false } : { ...one, isNews: false }
+    return waits.has(name) ? { ...one, finding: earlier.get(rowName(one))!.finding, names: namesOf(one), same: [], right: [], found: [], isNews: false } : { ...one, isNews: false }
   }))
-  // another source of an entry that counts again: what is over there begins anew with the next look, and what is still asked there stays a question, although somebody has approved the entry
-  const there = [...others].flatMap(([name, rows]) => (digests.has(name) ? rows : []))
-  const isAsked = ({ finding }: Watched): boolean => finding!.state === 'asked' || finding!.state === 'waiting'
-  await forgetWatched(tx, there.filter((row) => !isAsked(row)))
-  await putWatched(tx, there.filter(isAsked).map((row) => ({ ...row, digest: digests.get(nameOf(row.key))!, finding: { ...row.finding!, foundAt: new Date(version!.at) } })))
+  await goOnElsewhere(tx, [...others.values()].flat(), digests, version)
   await dropPrints(tx)
+  // while an object was outdated nobody could count over it. What gives answers again through it is not left alone until the night
+  if (isRight.size > 0) await wantCountsOf(tx, keysOfSource(seen.source), new Date(env.now()))
   const count = (is: string) => answers.filter((answer) => answer.is === is).length
   await record(env, tx, act, 'company_map.changes_answered', { source: seen.source.key, same: count('same'), right: count('right'), again: count('again'), entries: isRight.size, version: version?.number ?? null })
   // whoever heard that an entry gives no answer hears that it does again

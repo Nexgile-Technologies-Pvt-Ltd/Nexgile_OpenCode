@@ -138,7 +138,9 @@ The page of the agent has one line. Put it into every page that should have the 
 - **Only the websites that you name show it.** On any other, nothing appears, and the console of the browser says why. The page of the agent lists who wanted it today.
 - **Browsers keep the script for a minute.** After you have closed an agent, a visitor who was there just before can still see the button. The window behind it says that the agent is closed, and nobody gets an answer.
 
-The page with a link needs none of this: `https://agents.example.com/talk/shop/help` works in an email, in a letter or as a QR code, and also where a browser forbids frames.
+- **Older browsers** ([from which version on](console.md#browsers)) show no button, and your page stays as it is. On the page with a link they read that the browser is too old.
+
+The page with a link needs none of this: `https://agents.example.com/talk/shop/help` works in an email, in a letter or as a QR code, and also where a browser forbids frames. People can find this page with a search engine, once a page that the engine knows leads to it. Every other address of the Runtime asks search engines to keep nothing (`X-Robots-Tag: noindex`): the Console, its sign-in, and the window without the website around it.
 
 ## For programs, over A2A
 

@@ -2,6 +2,7 @@
  * The account that whoever looks at this has in the database of their own (ACR-5), where each person asks with theirs. What is entered goes to the platform, is tried there, and never comes back. At
  * Salesforce, ServiceNow and Dynamics nothing is entered: each person signs in on a page of the system, in a window of its own (ACR-8).
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound } from 'lucide-react'
@@ -124,8 +125,8 @@ function AccountDialog({ connection, onClose, onSaved }: { connection: DataConne
     return (
       <Labelled key={field} id={`${id}-${field}`} label={isRequired ? label : t('web.data.form.optional', { field: label })} problem={problem}>
         {type === 'long'
-          ? <textarea {...shared} rows={4} autoComplete="off" maxLength={DATA_LIMITS.secretChars} className={`${FIELD} w-full py-1.5 font-mono`} />
-          : <input {...shared} type={field === 'user' ? 'text' : 'password'} autoComplete={field === 'user' ? 'off' : 'new-password'} maxLength={2_000} className={`${FIELD} h-9 max-sm:h-11 w-full`} />}
+          ? <textarea {...shared} rows={4} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={DATA_LIMITS.secretChars} className={`${FIELD} w-full py-1.5 font-mono`} />
+          : <input {...shared} type={field === 'user' ? 'text' : 'password'} autoComplete="off" spellCheck={false} {...(field !== 'user' && KEY_FIELD)} maxLength={2_000} className={`${FIELD} h-9 max-sm:h-11 w-full`} />}
       </Labelled>
     )
   }

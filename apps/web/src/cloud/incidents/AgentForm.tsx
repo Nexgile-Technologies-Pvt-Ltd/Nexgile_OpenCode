@@ -17,7 +17,7 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { feedbackPath } from '../../specs/paths'
 import { useUnsentForm } from '../../studio/unsent'
@@ -90,6 +90,7 @@ function Sources({ client, orgId, workspaceId, chosen, disabled, problem, onChan
 }
 
 function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; choices: IncidentAgentChoices; agent: IncidentAgent | null; onSaid(words: string): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const { orgId, slug } = useCurrentOrg()
@@ -113,7 +114,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
   }), [])
   useEffect(() => { if (said?.field) showWrong() }, [said?.field, showWrong])
 
-  const back = () => navigateShell(incidentsPath(slug))
+  const back = () => leadOn(incidentsPath(slug))
   const save = () => {
     setPressed(true)
     if (wrongIn(form, address, agent).length > 0) return void showWrong()

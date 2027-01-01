@@ -1,7 +1,7 @@
 /** "Check everything" of a database, an index, a model and a service that looks at texts (RDY-4, docs/agents/check-a-connection.md), against made-up ones and a real PostgreSQL. */
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { endProof, lastProof, PROVED, type Proved } from './support/checks.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { looksRight } from './support/looks-right.ts'
@@ -350,7 +350,9 @@ test('nobody but an administrator of the area has it, whatever their address say
   for (const [person, role] of [['Eddie Editor', 'builder'], ['Olaf Operator', 'operator'], ['Aki Auditor', 'auditor'], ['Pia Approver', 'approver'], ['Clara Clerk', 'clerk']] as const) {
     await bench.signInAs(context, person, { [PROVED]: [role] })
     await page.goto(`${bench.address}${pathOf(SHOP)}`)
-    await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()
+    // with every part on, the clerk works on the pages for employees, which know nothing of this page
+    const isAtWork = ALL_ON && role === 'clerk'
+    await expect(page.getByRole('heading', { name: isAtWork ? 'There is no such page' : 'Your role does not show this page' })).toBeVisible()
     expect(await asked(SHOP)).toBe(403)
   }
   await looksRight(page)
@@ -404,7 +406,7 @@ test('the first page of an area asks the Runtime each thing once, however many o
   expect(asked.toSorted()).toEqual([...new Set(asked)].toSorted())
 })
 
-test('with a thousand databases the list is there at once, and finds one by a word', async ({ page, context, bench }) => {
+test('with a thousand databases the list is there at once, and finds one by a word', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada Admin', { brickworks: ['administrator'] })
   const took: number[] = []
   for (let n = 0; n < 20; n++) {

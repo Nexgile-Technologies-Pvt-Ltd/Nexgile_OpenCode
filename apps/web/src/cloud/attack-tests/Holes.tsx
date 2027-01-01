@@ -8,15 +8,17 @@ import { checkWords } from './words'
 
 const WORST = ['critical', 'high', 'medium', 'low'] as const
 
-export function Holes({ holes, hrefOf }: { holes: readonly AttackTestHole[]; hrefOf(findingId: string): string }) {
+export const worstFirst = (holes: readonly AttackTestHole[]): AttackTestHole[] =>
+  [...holes].sort((a, b) => WORST.indexOf(a.severity) - WORST.indexOf(b.severity) || a.foundAt.localeCompare(b.foundAt))
+
+export function Holes({ holes, hrefOf, busy = false, onRecheck }: { holes: readonly AttackTestHole[]; hrefOf(findingId: string): string; busy?: boolean; onRecheck?: (holeId: string) => void }) {
   const { t } = useTranslation()
   if (holes.length === 0) return null
-  const rows = [...holes].sort((a, b) => WORST.indexOf(a.severity) - WORST.indexOf(b.severity) || a.foundAt.localeCompare(b.foundAt))
   return (
     <div className="flex min-w-0 flex-col gap-2" data-holes="">
       <h3 className="text-label font-medium">{t('web.attackTests.holes.title')}</h3>
       <ul className="flex min-w-0 flex-col">
-        {rows.map(({ id, check, severity, title, detail, request, findingId }) => (
+        {worstFirst(holes).map(({ id, check, severity, title, detail, request, findingId }) => (
           <li key={id} className="flex min-w-0 flex-col gap-1 border-t border-border py-2.5" data-hole={id}>
             <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <SeverityMark severity={severity} />
@@ -30,7 +32,12 @@ export function Holes({ holes, hrefOf }: { holes: readonly AttackTestHole[]; hre
                 {request.status !== null && <span className="text-secondary"> {t('web.attackTests.holes.answered', { status: request.status })}</span>}
               </p>
             )}
-            {findingId && <ShellLink href={hrefOf(findingId)} className={`${LINK} self-start text-label-sm`} aria-label={t('web.attackTests.holes.openOf', { title })} data-finding={findingId}>{t('web.attackTests.holes.open')}</ShellLink>}
+            {findingId && (
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+                <ShellLink href={hrefOf(findingId)} className={LINK} aria-label={t('web.attackTests.holes.openOf', { title })} data-finding={findingId}>{t('web.attackTests.holes.open')}</ShellLink>
+                {onRecheck && <button type="button" onClick={() => onRecheck(id)} disabled={busy} className={LINK} aria-label={t('web.attackTests.holes.recheckOf', { title })} data-recheck-one={id}>{t('web.attackTests.holes.recheck')}</button>}
+              </p>
+            )}
           </li>
         ))}
       </ul>

@@ -4,14 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { studioMailDesignFilePath, type StudioMailDesign, type StudioMailDesignVersion } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { Problem, Reading } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { Card } from '../content-rules/parts'
 import { FIELD, Labelled } from '../judges/parts'
-import { COMMAND } from '../release/Sign'
+import { ToSign } from '../release/ToSign'
 import { nameOr } from '../release/words'
-import { saveAs } from '../save-as'
 import { useKept } from '../tests/use-kept'
 
 const SMALL = 'h-8 shrink-0 text-label-sm max-md:h-11'
@@ -35,7 +33,6 @@ export function Waiting({ client, orgId, page, busy, onSign, onWithdraw }: StepP
   const { value, error, again } = useKept(page.mayWrite ? read : null)
   const isElsewhere = page.key?.heldBy !== 'studio'
   const given = signature.replace(/\s/g, '')
-  const load = () => saveAs(new Blob([Uint8Array.from(atob(value!.toSign), (letter) => letter.charCodeAt(0))], { type: 'application/octet-stream' }), 'to-sign.bin')
   return (
     <Card title={t('studio.mailDesigns.waiting.title', { number: formatNumber(page.info.waiting!) })} name="waiting">
       <p dir="auto" className="text-label-sm wrap-anywhere">{t(page.mayWrite ? 'studio.mailDesigns.waiting.about' : 'studio.mailDesigns.waiting.others')}</p>
@@ -46,8 +43,7 @@ export function Waiting({ client, orgId, page, busy, onSign, onWithdraw }: StepP
           {isElsewhere && (
             <>
               <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.releases.sign.elsewhere', { key: value.key })}</p>
-              <button type="button" onClick={load} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-load-to-sign="">{t('studio.releases.sign.load')}</button>
-              <ToldValues><ToldValue name="command" label={t('studio.releases.sign.command')} value={COMMAND} copy /></ToldValues>
+              <ToSign about={`${page.info.name}-${page.info.waiting!}`} toSign={value.toSign} />
               <Labelled id={id} label={t('studio.releases.sign.signature')}>
                 <input id={id} dir="ltr" autoComplete="off" spellCheck={false} value={signature} onChange={(event) => setSignature(event.target.value)} disabled={busy} className={`${FIELD} h-9 w-full font-mono max-md:h-11`} data-signature="" />
               </Labelled>

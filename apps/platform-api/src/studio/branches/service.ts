@@ -33,6 +33,7 @@ import { Branches, countAgain } from '../promotions/branches.ts'
 import { takeBackAt } from '../promotions/request.ts'
 import { writersSinceRelease } from '../releases/service.ts'
 import { noProjectRight } from '../rights.ts'
+import { stopOrdersOf } from '../runtimes/orders.ts'
 import { findOrigin, setOrigin } from '../store/store.ts'
 import { copySets } from '../tests/store.ts'
 import { copyUses } from '../texts/store.ts'
@@ -271,6 +272,7 @@ export async function deleteBranch(env: BranchEnv, tx: OrgTx, actor: BranchActor
   await refuseGone(env, tx, actor, branch.id)
   await markDeleted(tx, branch.id, { userId: actor.userId, at: new Date(env.now()) })
   await takeBackAt(env, tx, actor, branch.id)
+  await stopOrdersOf(env, tx, actor, branch.id)
   if (branch.git) await leaveRepository(env, tx, main.id, branch.id, inGit)
   await record(env, tx, actor, 'studio.branch.deleted', main.id, { branchId: branch.id, version: branch.version, ahead: branch.ahead })
 }

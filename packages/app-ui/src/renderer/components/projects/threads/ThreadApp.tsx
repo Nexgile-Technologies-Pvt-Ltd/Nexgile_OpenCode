@@ -16,16 +16,17 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { previewsOfHost } from '@/host'
+import { previewsOfHost, useLooksOnly } from '@/host'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
+import { useInOrder } from '@/hooks/useInOrder'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import { isPreviewUrl } from '@nexgile/shared/threads/previews'
 import { threadState } from '@nexgile/shared/threads/state'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
-import { useLooksOnly } from './use-looks-only'
 
 /** How often the apps are read again while one runs (its output, and whether it stopped). */
 const POLL_MS = 3_000
@@ -58,12 +59,14 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, openUr
   children: React.ReactNode
 }) {
   const [apps, setApps] = useState<ReadonlyMap<string, ThreadAppStatus>>(new Map())
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const reload = useCallback(() => {
     if (!available) return
+    const isToShow = begin()
     void window.electronAPI.threads.getApps(workspaceId, projectSlug)
-      .then(list => setApps(new Map(list.map(app => [app.threadId, app]))))
+      .then(list => { if (isToShow()) setApps(new Map(list.map(app => [app.threadId, app]))) })
       .catch(() => { /* read again at the next change */ })
-  }, [available, workspaceId, projectSlug])
+  }, [available, workspaceId, projectSlug, begin])
 
   useEffect(() => {
     reload()
@@ -92,7 +95,7 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
   const Share = previewsOfHost()?.Share
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   if (!context?.available || thread.resolvedAt) return null
   const { apps, reload, workspaceId, projectSlug } = context
   const app = apps.get(thread.id)
@@ -229,7 +232,7 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
 export function ReportPreviewLine({ thread }: { thread: ThreadRecord | undefined }) {
   const { t, i18n } = useTranslation()
   const preview = thread?.preview
-  if (!preview || !isPreviewUrl(preview.url) || !(new Date(preview.until).getTime() > Date.now())) return null
+  if (!preview || !isPreviewUrl(preview.url) || !(new Date(preview.until).getTime() > hostNow())) return null
   const until = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(preview.until))
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 text-label-sm" data-testid="thread-report-preview">

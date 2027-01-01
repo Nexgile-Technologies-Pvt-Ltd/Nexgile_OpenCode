@@ -14,6 +14,7 @@ import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import { normalFolder } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { setNewWorkGuard } from '@nexgile/shared/utils/new-work-guard'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ProjectCoordinator, START_THREAD_REPLY_NOTE, type CoordinatorSessions } from './coordinator'
@@ -382,6 +383,35 @@ describe('ProjectCoordinator', () => {
     coordinator.postMessage('ws', project.slug, 'Hello')
     await coordinator.idle('ws', project.id)
     expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ event: 'coordinator_failed', detail: 'Billing Error: Insufficient Balance' })
+  })
+
+  it('on a full disk a turn ends, and the chat says what to do about it, as soon as it can', async () => {
+    const project = newProject()
+    setNewWorkGuard(kind => (kind === 'thread' ? new Error('This cloud workspace is out of disk space.') : null))
+    try {
+      sessions.script = async () => ({ reason: 'error', errorText: 'ENOSPC: no space left on device, write' })
+      const append = coordinator.room.append
+      let isFull = true
+      Object.assign(coordinator.room, { againMs: 5, append: ((...args) => {
+        if (isFull) throw new Error('ENOSPC: no space left on device, write')
+        return append(...args)
+      }) as typeof append })
+      coordinator.postMessage('ws', project.slug, 'Hello')
+      await coordinator.idle('ws', project.id)
+      expect(coordinator.isWorking(project.id)).toBe(false)
+      const chat = () => readProjectChat(root, project.slug)
+      expect(chat().at(-1)).toMatchObject({ kind: 'user_message', text: 'Hello' })
+      const said = changes
+      isFull = false
+      for (let i = 0; i < 200 && chat().length < 2; i++) await Bun.sleep(5)
+      expect(chat()).toHaveLength(2)
+      expect(chat().at(-1)).toMatchObject({ event: 'coordinator_failed', detail: 'This cloud workspace is out of disk space.', replyTo: chat()[0]!.id })
+      expect(changes).toBeGreaterThan(said)
+      await Bun.sleep(30)
+      expect(chat()).toHaveLength(2)
+    } finally {
+      setNewWorkGuard(null)
+    }
   })
 
   it('says why a turn was refused before it began: a project at its cost limit', async () => {

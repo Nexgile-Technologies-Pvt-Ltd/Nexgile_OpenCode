@@ -15,9 +15,9 @@ import { forgetMarksOf } from './known-questions.ts'
 import { dropThings, thingsOfDocuments } from './knowledge-facts.ts'
 import { type BroughtBy, listDocumentsOfCase, settleSteps, stepIsRead, stepsAreGone } from './knowledge-from-runs.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
+import { byLetters } from './order.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
-import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { isSeenBy } from './source-readers.ts'
 import { cutName, deleteDocuments, partsAreOfNow, READING, takeShelf } from './search.ts'
 
@@ -138,6 +138,11 @@ export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors'
 /** No package writes into a new one, and it is in no group, unless somebody says so. */
 export type NewBaseSettings = Omit<BaseSettings, 'writers' | 'labels' | 'examples' | 'reading'> & Partial<Pick<BaseSettings, 'writers' | 'labels' | 'examples' | 'reading'>>
 
+/** One after the other adds, so that nobody passes the most that an area may have. */
+export async function lockBases(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`knowledge_bases ${tx.area}`}, 0))`
+}
+
 /** False: there is one with this name. */
 export async function addBase(tx: AreaTx, base: NewBaseSettings & { id: string; madeBy: MadeBy; /** Null: it is searched as a base was before there were any. */ settings: SearchSettings | null }, at: Date): Promise<boolean> {
   const sql = sqlOf(tx)
@@ -207,7 +212,7 @@ export async function listBases(tx: AreaTx, ids: readonly string[] | null = null
     from knowledge_bases b left join lateral (select jsonb_agg(distinct s.kind) as kinds, jsonb_agg(s.id::text) as ids from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id) s on true
       cross join lateral (select exists (select 1 from knowledge_changes c where c.area_id = b.area_id and c.base_id = b.id and c.put > 0 and c.made_as = 'system' and c.made_by like 'workflow:%') as has) w
       left join knowledge_versions v on v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use
-    where b.area_id = ${tx.area} and (${ids === null} or b.id in (select jsonb_array_elements_text(${JSON.stringify(ids ?? [])}::text::jsonb))) order by lower(b.title), b.id`
+    where b.area_id = ${tx.area} and (${ids === null} or b.id in (select jsonb_array_elements_text(${JSON.stringify(ids ?? [])}::text::jsonb))) order by ${byLetters(tx, partOf(tx)`b.title`)}, b.id`
   return all(rows).map(({ documents, parts, openChanges, waiting, unreadable, kinds, hasUploads, hasWorkflows, ...row }) => ({
     ...toBase(row), documents, parts, openChanges, waiting, unreadable, from: [...(JSON.parse(kinds) as string[]).filter((kind) => kind !== 'website'), ...(kinds.includes('"website"') ? ['website'] : []), ...(hasWorkflows ? ['workflows'] : []), ...(hasUploads ? ['uploads'] : [])],
   }))
@@ -250,8 +255,6 @@ export async function deleteBase(tx: AreaTx, { id, shelf }: Pick<BaseRow, 'id' |
 const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<number> => {
   const gone = all(await sqlOf(tx)<{ id: string }>`
     update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and state <> 'gone' and ${which} returning id`)
-  if (gone.length > 0) await sqlOf(tx)`delete from read_pages where area_id = ${tx.area} and file_id = any(${words(tx, gone.map(({ id }) => id))})`
-  if (gone.length > 0) await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   return gone.length
 }
 

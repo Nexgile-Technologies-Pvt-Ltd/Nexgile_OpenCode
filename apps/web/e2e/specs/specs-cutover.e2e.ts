@@ -28,7 +28,10 @@ const CAL = 'admin@acme.test'
 const VIC = 'viewer@acme.test'
 const KEY = 'UMZUG'
 
-/** A project with its three people, and a plan made of these steps through the API; a step names what it waits for by its place. */
+/** A day so many days from today, as a plan writes it. */
+const dayIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
+/** A project with its three people, and a plan for a night that is still four months away, made of these steps through the API; a step names what it waits for by its place. */
 async function aNight(team: SpecsTeam) {
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Umzug', key: KEY, visibility: 'private' })
@@ -36,7 +39,7 @@ async function aNight(team: SpecsTeam) {
   for (const [who, role] of [[ANA, 'editor'], [CAL, 'editor'], [VIC, 'viewer']] as const) if (team.people[who]) ids[who] = (await addProjectMember(team, project.id, who, role)).userId
   const params = { orgId: team.orgId, projectId: project.id }
   const make = async (steps: ReadonlyArray<Omit<AddCutoverStepBody, 'waitsFor'> & { after?: undefined; waits?: number[] }>, over: { startsAt?: string; endsAt?: string } = {}): Promise<CutoverPlan> => {
-    let plan = await client.call('specs.cutover.create', { params, body: { name: 'Die Nacht', timeZone: 'Europe/Berlin', startsAt: '2027-05-01T22:00', endsAt: '2027-05-02T06:00', ...over } })
+    let plan = await client.call('specs.cutover.create', { params, body: { name: 'Die Nacht', timeZone: 'Europe/Berlin', startsAt: `${dayIn(120)}T22:00`, endsAt: `${dayIn(121)}T06:00`, ...over } })
     for (const { waits = [], ...step } of steps) plan = await client.call('specs.cutover.addStep', { params: { ...params, planId: plan.id }, body: { ...step, waitsFor: waits.map((n) => plan.steps[n]!.id) } })
     return plan
   }
@@ -84,7 +87,7 @@ test('RPL-5: a plan by keyboard, what does not fit, two people at once, 40 steps
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-cutover-name]')).toBeFocused()
   await ana.keyboard.press('Enter')
-  await expect(ana.getByText(en('specs.cutover.plan.nameMissing'))).toBeVisible()
+  await expect(ana.getByText(en('specs.cutover.plan.nameMissing')).first()).toBeVisible()
   await ana.keyboard.type('Nacht im März 🌙')
   await ana.locator('[data-cutover-zone]').selectOption('Europe/Berlin')
   await ana.locator('[data-cutover-window="startsAt"]').fill('2027-03-28T05:00')

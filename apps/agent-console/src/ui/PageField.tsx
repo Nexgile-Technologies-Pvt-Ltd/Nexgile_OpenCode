@@ -21,7 +21,7 @@ export function Field({ field, label, hint, error, children }: FieldProps & { ch
   const id = useId()
   return (
     <div data-field={field}>
-      <label htmlFor={id} className="mb-1 block text-label font-medium wrap-anywhere">
+      <label id={nameOfField(id)} htmlFor={id} className="mb-1 block text-label font-medium wrap-anywhere">
         {label}
       </label>
       <Hint id={id} text={hint} />
@@ -43,6 +43,9 @@ export function Choices({ field, label, hint, error, children }: FieldProps & { 
     </fieldset>
   )
 }
+
+/** What a button or an input beside the field is about, for its `aria-describedby`: the name of the field. */
+export const nameOfField = (id: string): string => `${id}-label`
 
 const saidOf = (id: string, hint: string | undefined, error: ReactNode): string | undefined => [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
 const Hint = ({ id, text }: { id: string; text: string | undefined }) =>

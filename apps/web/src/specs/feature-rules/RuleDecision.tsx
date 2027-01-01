@@ -59,7 +59,7 @@ export function RuleDecisionState({ decision: d, text, place, date }: RuleDecisi
   const pointLink = place ? <ShellLink href={openPointPath(place.orgSlug, place.projectKey, d.point)} className={`${LINK} font-mono`} data-rule-point={point}>{point}</ShellLink> : <span className="font-mono">{point}</span>
   const by = d.at && <p className="min-w-0 break-words text-foreground/70">{d.byName ? t('specs.rules.confirm.byOn', { name: d.byName, date: date(d.at) }) : t('specs.rules.confirm.on', { date: date(d.at) })}</p>
   return (
-    <div className="flex min-w-0 flex-col gap-1 border-l-2 border-accent-solid pl-2" data-rule-decision={d.verdict ?? 'open'} data-rule-fix={d.stage ?? undefined}>
+    <div className="flex min-w-0 flex-col gap-1 border-l-2 border-accent pl-2" data-rule-decision={d.verdict ?? 'open'} data-rule-fix={d.stage ?? undefined}>
       {d.verdict === 'keep' ? (
         <>
           <p className="font-medium">{t('specs.rules.decision.keep')} {pointLink}</p>

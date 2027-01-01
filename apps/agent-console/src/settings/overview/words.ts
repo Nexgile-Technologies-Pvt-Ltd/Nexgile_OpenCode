@@ -1,5 +1,5 @@
 /** Words and small sums of what stands above the list of the changes (SEE-6). */
-import type { TextKey, Texts } from '../../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../../i18n/index.ts'
 import { roleName } from '../../people/roles.ts'
 import { tagOf } from '../../runs/lengths.ts'
 import { spanIn, type Times } from '../../runs/times.ts'
@@ -82,6 +82,8 @@ export function lookWords(texts: Texts, look: Look, times: Times): LookWords {
       const what = look.of === 'receiver' ? t(`changes.over.look.receiver.${RECEIVERS.find((one) => one === look.name) ?? 'record'}${isOver ? '.was' : ''}`) : t(look.of === 'report' ? 'changes.over.look.report' : isOver ? 'changes.over.look.webhook.was' : 'changes.over.look.webhook', { name })
       return { what, why: isOver ? t('changes.over.look.fromUntil', { from: times.moment(look.at), until: times.moment(look.until!) }) : t('changes.over.look.since', { time: times.moment(look.at) }), tone: isOver ? 'none' : 'bad' }
     }
+    // of a newer Runtime
+    default: return { what: plainWord((look as Look).kind), why: '', tone: 'none' }
   }
 }
 
@@ -95,6 +97,7 @@ function rightWords(texts: Texts, { right, what, to, count }: Extract<Look, { ki
     case 'key': return count > 1 ? t('changes.over.look.newKeys', { ...many, role }) : to?.name ? t('changes.over.look.newKey', { name, role }) : t('changes.over.look.newKey.gone', { role })
     case 'setting': return count > 1 ? t('changes.over.look.settings', many) : t('changes.over.look.setting', { name: what === null ? '' : nameInQuotes(texts, what) })
     case 'help': return t('changes.over.look.help', { name: visible(what ?? '') })
+    default: return plainWord(right)
   }
 }
 

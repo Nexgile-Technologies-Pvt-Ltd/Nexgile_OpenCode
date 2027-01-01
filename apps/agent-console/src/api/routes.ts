@@ -34,7 +34,7 @@ export interface ApiRoutes {
           studio?: boolean
           help?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         classes?: Array<{
           id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
           name: string
@@ -590,7 +590,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "places" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -1171,6 +1171,15 @@ export interface ApiRoutes {
         id: string
         title: string
       } | null
+      people: number
+      map: Array<{
+        id: string
+        title: string
+        kind: "thing" | "number" | "link" | "object"
+        package: string
+        others: Array<string>
+        goesOn: boolean
+      }>
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -1824,7 +1833,9 @@ export interface ApiRoutes {
       area: string
       secret: string
     }
-    query: undefined
+    query: {
+      id?: string
+    }
     body: undefined
     answer: Record<string, never>
   }
@@ -3570,6 +3581,18 @@ export interface ApiRoutes {
       next: string | null
     }
   }
+  /** The roles that somebody else than the caller has here. Where a second person has to agree to what the caller asked for, nobody can as long as the role is not among them. */
+  'people.who_else': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<string>
+      everywhere: boolean | null
+    }
+  }
   /** Those who have signed in here with an email address, to give them a role. */
   'people.find': {
     params: {
@@ -3690,8 +3713,44 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves. */
+  /** Somebody has left: takes every role in the area away from them, also those of the settings, and signs them out when they have none in another area. Nothing gives them a role here before an administrator gives them one by hand or says that they are here again, also not a group in which they still are. Nobody can say it about themselves. */
   'people.has_left': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Of whom an administrator has said that they have left, the last one first, as long as nobody has given them a role here since or said that they are back. */
+  'people.leavers': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      people: Array<{
+        id: string
+        name: string
+        email: string | null
+        leftAt: string
+        saidBy: {
+          id: string
+          name: string | null
+        } | null
+        seenSince: string | null
+      }>
+      next: number | null
+    }
+  }
+  /** Somebody who had left is here again, or never left: from their next sign-in on they have the roles that the settings give to their groups and their address. Roles that were given by hand are given anew. */
+  'people.is_back': {
     params: {
       area: string
       person: string
@@ -4098,6 +4157,10 @@ export interface ApiRoutes {
           description: string | null
           connection: string | null
           account: string | null
+          also: Array<{
+            connection: string
+            account: string | null
+          }>
           isForHelpers: boolean
           isRefused: boolean
           change: {
@@ -4208,6 +4271,33 @@ export interface ApiRoutes {
         tokensOut: number
         connection: string | null
         model: string | null
+      }>
+    }
+  }
+  /** What models cost that no run of an agent has asked, such as judges, questions about a run, checks of texts and pages that are read, by what they were asked for. None of it is in the route `costs.list`, in the reports of the use or in a budget. Of today, when no days are given; 3660 days at most. */
+  'costs.beside_runs': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      from: string
+      to: string
+      countedFrom: string | null
+      costUsd: string
+      lines: Array<{
+        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests"
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensOut: number
+        costUsd: string
       }>
     }
   }
@@ -8570,6 +8660,29 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** What the area has set up for agents and workflows of the package, works now, and would stand still if somebody activated this release (`by=activate`) or retired it (`by=retire`), because the agent or the workflow is not there any more then: schedules, addresses for events, budgets, alerts, the judging of its work, chat programs, pages for visitors, and what agents of other platforms ask. It changes nothing. */
+  'releases.stands_still': {
+    params: {
+      area: string
+      release: string
+    }
+    query: {
+      by: "activate" | "retire"
+    }
+    body: undefined
+    answer: {
+      things: Array<{
+        kind: "schedule" | "event_address" | "budget" | "alert" | "quality" | "channel" | "public_agent" | "offer"
+        id: string
+        title: string | null
+        package: string
+        agent?: string
+        workflow?: string
+        program?: string
+      }>
+      total: number
+    }
+  }
   /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. So is one whose agent has tools and gets a model that calls none, as its maker says, with `missing_tools`. One that does not give other active packages what they expect is refused with `breaks_others`. */
   'releases.activate': {
     params: {
@@ -10199,7 +10312,7 @@ export interface ApiRoutes {
       changes: Array<{
         number: number
         at: string
-        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
+        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
         by: {
           kind: "person" | "access_key" | "studio" | "server" | "program"
           name: string | null
@@ -10388,7 +10501,7 @@ export interface ApiRoutes {
       notedAt: string
       places: {
         looked: Array<{
-          place: "cases" | "memory" | "kept" | "bases" | "channels"
+          place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
           state: "waits" | "looks" | "looked" | "failed"
           at: string | null
           seen: number | null
@@ -10425,21 +10538,22 @@ export interface ApiRoutes {
       request: number
     }
     query: {
-      place?: "cases" | "memory" | "kept" | "bases" | "channels"
+      place?: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
       state?: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
       after?: string
     }
     body: undefined
     answer: {
       finds: Array<{
-        place: "cases" | "memory" | "kept" | "bases" | "channels"
+        place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
         id: string
         what: {
-          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel"
+          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel" | "message"
           name: string | null
           package: string | null
           of: string | null
           id: string | null
+          arrival: string | null
           at: string | null
           isOpen: boolean
           isAbout: boolean
@@ -10493,7 +10607,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       version: number
-      place: "cases" | "memory" | "kept" | "bases" | "channels"
+      place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
       ids: Array<string> | null
       as: "delete" | "right" | "stays" | "not_them" | "found"
     }
@@ -12518,6 +12632,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       note: string
+      version?: number
     }
     answer: {
       number: number
@@ -20980,13 +21095,13 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        name: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "start" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        lacks: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         needs: Array<{
-          kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office"
+          kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office" | "closed_process"
           must: boolean
           roles: Array<string>
           isThere: boolean
@@ -21008,7 +21123,7 @@ export interface ApiRoutes {
           reason: string
         } | null
       }>
-      began: Array<"a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      began: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
       isForTests: boolean
       waiting: Array<{
         id: string
@@ -21032,7 +21147,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -21054,7 +21169,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part?: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -21082,7 +21197,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -26028,6 +26143,30 @@ export interface ApiRoutes {
           count: number
         }>
         documents?: number
+        sources?: Array<{
+          part: string
+          connection: {
+            id: string
+            title: string
+          }
+          title: string
+          system: string | null
+          sql: string | null
+          values: Array<string> | null
+          rows: number | null
+          bytes: number | null
+          readBytes: number | null
+          times: number | null
+          keys: {
+            count: number
+            from: string
+          } | null
+          ms: number | null
+        }>
+        together?: {
+          ms: number
+          memoryBytes: number
+        } | null
         most: {
           rows: number
           bytes: number | null
@@ -28043,6 +28182,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -28129,7 +28269,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large" | "lost"
         bytes?: number
       }>
       people: Record<string, string>
@@ -29348,6 +29488,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -29481,6 +29622,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -30018,6 +30160,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -30592,6 +30735,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31074,6 +31218,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31554,6 +31699,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31586,7 +31732,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large" | "lost"
         bytes?: number
       }>
       people: Record<string, string>
@@ -32224,6 +32370,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -32352,6 +32499,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -32477,6 +32625,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -35548,6 +35697,7 @@ channels.get 1channels/{channel} au
 .put_secret =3secrets/{secret} a
 .app_file 3* a
 people.list 1people au
+.who_else 1*
 .find 1find-person a
 .give_role =1people/{person}/roles/{role} a
 .take_role !5 a
@@ -35555,6 +35705,8 @@ people.list 1people au
 .roles 1* au
 .role_times 1* au
 .has_left !1people/{person} a
+.leavers 1people-who-left au
+.is_back +1people/{person}/back a
 access_keys.list 1access-keys au
 .create +2 a
 .choices 2* a
@@ -35565,6 +35717,7 @@ identities.list 1identities boua
 agents.list 1agents boua
 .get 2{package}/{agent} boua
 costs.list 1costs boua
+.beside_runs 2* boua
 budgets.list 1budgets boua
 .give +2{budget}/more a
 alerts.list 1alerts
@@ -35633,6 +35786,7 @@ releases.list 1releases bpoua
 .get 2{release} bpoua
 .report 3* bpoua
 .changes 3* boua
+.stands_still 3* boua
 .activate +3* o
 .retire +3* o
 .delete +3* o

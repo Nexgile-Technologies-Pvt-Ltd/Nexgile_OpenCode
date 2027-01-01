@@ -11,6 +11,7 @@ import { literal, systemSql } from './specs/support/agents.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
+import { freshOwner } from './support/notifications.ts'
 import { budgetCounts } from './support/perf.ts'
 import { runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
@@ -69,6 +70,8 @@ async function choose(org: TestOrg, workspaceId: string, places: readonly Place[
   })
 }
 
+// the list has the sources of every organisation of a person: with the shared owner, also those of the tests beside this one
+test.use({ orgOwner: freshOwner('own-source') })
 test.beforeEach(({ requestGuard }) => requestGuard.allow(DESK_PAGE))
 test.afterEach(async ({ org }) => {
   await turnOwnSignInsOn(org, false)

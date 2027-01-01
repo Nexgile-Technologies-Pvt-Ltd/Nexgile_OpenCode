@@ -12,6 +12,7 @@
  *   they are kept in the workspace for every member, not in the person's keychain, and the section says so.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BROWSER_PROJECT_WORKSPACE_PLACE } from '@nexgile/shared/config/browser-project-file'
@@ -19,13 +20,14 @@ import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/brow
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { useHostCapabilities, useRoleAllows, useRightsAllow } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { openSettingsFile } from '@/lib/settings-file'
 import { cn } from '@/lib/utils'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
 import { SettingsCard, SettingsCardFooter, SettingsMenuSelectRow, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { environmentReviewLines } from './browser-file-review'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 function useProjectFile() {
   const { activeWorkspaceId } = useAppShellContext()
@@ -231,17 +233,21 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
 
 function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; saved: boolean; onChanged: () => void }) {
   const { t } = useTranslation()
-  const mayChange = useRightsAllow(RPC_CHANNELS.browserSettings.SET_SECRET)
+  const mayChange = useRoleAllows(RPC_CHANNELS.browserSettings.SET_SECRET)
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  const valueSince = useUnchangedSince(value)
   const save = async () => {
     setError(null)
+    const isValueOfThen = valueSince()
     try {
       await window.electronAPI.browserSettings.setSecret(secretKey, value)
-      setEditing(false)
-      setValue('')
+      if (isValueOfThen()) {
+        setEditing(false)
+        setValue('')
+      }
       onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -265,10 +271,10 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
       <span className="flex flex-col items-end gap-1">
         <span className="flex items-center gap-2">
           <input
-            type="password"
+            type="password" {...KEY_FIELD}
             autoFocus
             aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
-            className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
+            className="h-7 w-40 rounded border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
             value={value}
             onChange={e => setValue(e.target.value)}
             enterKeyHint="done"
@@ -383,7 +389,7 @@ export function BrowserSavedSignInsSection({ project }: { project: ProjectFile }
     return () => { live = false }
   }, [workspaceId, place])
 
-  const mayForget = useRightsAllow(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN)
+  const mayForget = useRoleAllows(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN)
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
 
   return (

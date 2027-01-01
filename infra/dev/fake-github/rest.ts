@@ -135,7 +135,8 @@ function patchesOf(cwd: string, from: string, head: string): Map<string, string>
 export function changedFilesJson(s: FakeState, fullName: string, from: string, head: string, b: Bases, opts: { patches?: boolean } = {}) {
   const cwd = s.gitDir(fullName)
   const patches = opts.patches ? patchesOf(cwd, from, head) : null
-  const statuses = git(['diff', '--name-status', '-z', '-M', from, head], { cwd }).stdout.split('\0')
+  // --raw -z: ":<mode> <mode> <sha> <sha> <status>", then the path, or the old and the new one. It has the sha of each file too: one process, and not one for each file
+  const changes = git(['diff', '--raw', '--no-abbrev', '-z', '-M', from, head], { cwd }).stdout.split('\0')
   const counts = git(['diff', '--numstat', '-z', '-M', from, head], { cwd }).stdout.split('\0')
   // --numstat -z: "<added>\t<deleted>\t<path>" or, for a rename, "<added>\t<deleted>\t" then the old and new paths
   const lines = new Map<string, { additions: number; deletions: number }>()
@@ -146,16 +147,15 @@ export function changedFilesJson(s: FakeState, fullName: string, from: string, h
     if (name) lines.set(name, { additions: Number(added) || 0, deletions: Number(deleted) || 0 })
   }
   const files: Array<Record<string, unknown>> = []
-  for (let i = 0; i < statuses.length; i++) {
-    const code = statuses[i]!
+  for (let i = 0; i < changes.length; i++) {
+    const [, , before, after, code] = changes[i]!.split(' ')
     if (!code) continue
     const renamed = code[0] === 'R' || code[0] === 'C'
-    const previous = renamed ? statuses[++i] : undefined
-    const filename = statuses[++i]
+    const previous = renamed ? changes[++i] : undefined
+    const filename = changes[++i]
     if (!filename) continue
     const status = FILE_STATUS[code[0]!] ?? 'modified'
-    const ref = status === 'removed' ? from : head
-    const sha = git(['rev-parse', `${ref}:${filename}`], { cwd }).stdout.trim()
+    const [ref, sha] = status === 'removed' ? [from, before] : [head, after]
     const counted = lines.get(filename) ?? { additions: 0, deletions: 0 }
     const encoded = filename.split('/').map(encodeURIComponent).join('/')
     const patch = patches?.get(filename)

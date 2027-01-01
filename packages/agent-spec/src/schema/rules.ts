@@ -9,6 +9,7 @@ import { FITS, givesOf, hasOrder, rowOf } from './fits.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { RowSchema, scalar } from './rows.ts'
 import { FieldNameSchema, RoleSchema } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 import { ExpressionSchema, JsonSchema } from './values.ts'
 import { VariantsSchema } from './variants.ts'
 
@@ -50,7 +51,7 @@ export const RuleSchema = z
     if (ways.length !== 1) ctx.addIssue({ code: 'custom', message: `A rule is decided in exactly one way: "expressions", "table" or "decided_by". ${ways.length === 0 ? 'None is there.' : `Here are ${ways.map((way) => `"${way}"`).join(' and ')}.`}` })
     if (value.version !== undefined && !value.table) ctx.addIssue({ code: 'custom', message: 'Only a decision table comes from the library. Take "version" out.', path: ['version'] })
     const known = (names: string[], side: 'input' | 'output', path: (string | number)[]) => {
-      for (const name of names) if (!Object.hasOwn(value[side].properties, name)) ctx.addIssue({ code: 'custom', message: `There is no field "${name}" in the ${side} of this rule.`, path: [...path, name] })
+      for (const name of names) if (!Object.hasOwn(value[side].properties, name)) ctx.addIssue({ code: 'custom', message: `There is no field "${name}" in the ${side} of this rule.${didYouMean(name, Object.keys(value[side].properties))}`, path: [...path, name] })
     }
     if (value.expressions) {
       if (Object.keys(value.expressions).length === 0) ctx.addIssue({ code: 'custom', message: 'Write an expression for at least one field of the output.', path: ['expressions'] })
@@ -62,7 +63,7 @@ export const RuleSchema = z
       if ('problem' in gives) ctx.addIssue({ code: 'custom', message: gives.problem, path: ['output'] })
       const { properties } = rowOf(value)
       const given = (names: string[], path: (string | number)[]) => {
-        for (const name of names) if (!Object.hasOwn(properties, name)) ctx.addIssue({ code: 'custom', message: fits === 'count' ? 'With "fits: count" the rows are counted, and give nothing. Write "then: {}".' : `There is no field "${name}" in the output of this rule.`, path: [...path, name] })
+        for (const name of names) if (!Object.hasOwn(properties, name)) ctx.addIssue({ code: 'custom', message: fits === 'count' ? 'With "fits: count" the rows are counted, and give nothing. Write "then: {}".' : `There is no field "${name}" in the output of this rule.${didYouMean(name, Object.keys(properties))}`, path: [...path, name] })
       }
       if (hasOrder(fits) && Object.keys(order ?? {}).length === 0) ctx.addIssue({ code: 'custom', message: `With "fits: ${fits}" the table has to say what is more important. Write "order" with the values of a result, the most important first: { level: [high, low] }.`, path: ['table', order ? 'order' : 'fits'] })
       if (!hasOrder(fits) && order) ctx.addIssue({ code: 'custom', message: 'Only "fits: priority" and "fits: list_by_priority" look at "order". Take it out, or say one of them.', path: ['table', 'order'] })

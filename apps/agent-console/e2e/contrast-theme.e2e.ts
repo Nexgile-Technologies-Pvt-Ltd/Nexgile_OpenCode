@@ -1,6 +1,8 @@
 /** The Console with a contrast theme of the system (#1351; the high-contrast mode of Windows), where the browser leaves out backgrounds and shadows. */
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expect, test } from './support/bench.ts'
+import { BUTTONS } from './support/buttons.ts'
+import { settled } from './support/settled.ts'
 
 for (const colorScheme of ['dark', 'light'] as const) {
   test(`with a ${colorScheme} contrast theme it is seen which page is open, where the focus is and what a button is`, async ({ page, context, bench, browserName }) => {
@@ -70,4 +72,30 @@ test('with a contrast theme no page of the navigation loses a mark, what is chos
     }
   }
   expect(lost).toEqual([])
+})
+
+// they stand only on pages with data, where the walk over the navigation does not come by
+for (const [what, place] of [['the cursor of a terminal', 'a workbench that is given back'], ['the two colours of a design for emails', 'the design of the emails of an area']] as const)
+  test(`with a contrast theme ${what} can still be seen`, async ({ context, bench, browserName }) => {
+    test.skip(browserName === 'webkit', 'Safari has no such mode')
+    const { page } = await BUTTONS[place]!.open(bench, context)
+    await settled(page)
+    expect(await lostInHighContrast(page, { stops: 0 })).toEqual([])
+  })
+
+test('with a contrast theme both parts of the bar of a budget can still be seen', async ({ context, bench, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari has no such mode')
+  const { page } = await BUTTONS['a limit that gets another amount']!.open(bench, context)
+  // what a run at work has set aside it soon gives back, so here the answer says that a third of each limit is
+  await page.route(/\/budgets$/, async (route) => {
+    const answer = await route.fetch()
+    const json = await answer.json()
+    for (const { all } of json.budgets) if (all) Object.assign(all, { used: String(Number(all.limit) / 3), held: String(Number(all.limit) / 3) })
+    await route.fulfill({ response: answer, json })
+  })
+  await page.reload()
+  await settled(page)
+  const [used, aside] = await page.locator('main [aria-hidden].h-2').first().locator('div').evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().width))
+  expect(Math.min(used!, aside!)).toBeGreaterThan(3)
+  expect(await lostInHighContrast(page, { stops: 0 })).toEqual([])
 })

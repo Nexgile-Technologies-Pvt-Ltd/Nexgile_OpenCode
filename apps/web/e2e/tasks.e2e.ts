@@ -29,7 +29,8 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, gate, hasTools, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, sentByHand } from './support/workspace.ts'
+import { toastsHere } from './support/toasts.ts'
 
 /** The file's workspace, ready on its project. */
 interface TaskWorkspace {
@@ -122,7 +123,7 @@ async function send(page: Page, text: string): Promise<void> {
 
 /** Waits for every toast to go (one lies over the chat box's buttons while it shows). */
 async function toastsGone(page: Page): Promise<void> {
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 30_000 })
+  await expect(toastsHere(page)).toHaveCount(0, { timeout: 30_000 })
 }
 
 /** A message in the open chat's transcript. */
@@ -582,11 +583,10 @@ test.describe('the Tasks board', () => {
     await expect(subtasks).toHaveAttribute('aria-expanded', 'true')
     await expect(done.getByRole('button', { name: /List the changes/ }).last()).toBeVisible()
     // Known issues of the shared app's board and lists, not of the cloud page (reported in #473's closing comment):
-    // a task tile is one control holding its edit, subtasks and status buttons; a session list row (an option) holds
-    // its sub-session toggle and label chips; a Recents row holds its sub-session toggle (axe nested-interactive).
+    // a session list row (an option) holds its sub-session toggle and label chips; a Recents row holds its sub-session
+    // toggle (axe nested-interactive).
     await expectNoSeriousViolations(page, {
       allow: [
-        { rule: 'nested-interactive', selector: '[data-slot="context-menu-trigger"][role="button"]' },
         { rule: 'nested-interactive', selector: 'button[role="option"].entity-row-btn' },
         { rule: 'nested-interactive', selector: 'button[data-history-mode]' },
       ],
@@ -672,7 +672,7 @@ test.describe('coming back and several people', () => {
     await expectNoSeriousViolations(page)
   })
 
-  test('a viewer sees "View only", and a send is refused with one toast and keeps its words', async ({ page, taskWorkspace, addMember, signInAs: signIn }) => {
+  test('a viewer sees "View only" and no message box, and a send by hand is refused with one toast', async ({ page, taskWorkspace, addMember, signInAs: signIn }) => {
     const { org, workspace } = taskWorkspace
     // Once per worker: the organisation keeps the member for the file's other runs (`--repeat-each`)
     viewerId ??= await addMember(org, 'viewer@acme.test', 'editor')
@@ -683,11 +683,10 @@ test.describe('coming back and several people', () => {
     const banner = page.getByRole('status').filter({ hasText: en('cloud.workspace.viewOnly') })
     await expect(banner).toBeVisible()
     const words = `A viewer's words ${randomBytes(3).toString('hex')}`
-    const input = page.getByTestId('project-chat-input')
-    await input.fill(words)
-    await input.press('Enter')
+    await expect(page.getByTestId('looks-only')).toHaveText(en('cloud.workspace.viewOnlyDescription'))
+    await expect(page.getByTestId('project-chat-input')).toHaveCount(0)
+    expect(await sentByHand(page, words)).toBe('refused')
     await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
-    await expect(input).toHaveValue(words)
     await expect(page.locator('[data-chat-kind="user"]').filter({ hasText: words })).toHaveCount(0)
     await expectNoSeriousViolations(page)
   })

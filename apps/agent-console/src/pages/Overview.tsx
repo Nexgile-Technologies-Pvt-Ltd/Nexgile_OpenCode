@@ -8,7 +8,7 @@ import { ContentRules } from './ContentRules.tsx'
 import type { ConsolePageProps, Feature } from './index.ts'
 
 /** With what an administrator writes in it, for an area whose agents talk with employees. */
-const LOOK = { path: 'overview/look', load: async () => (await withLateTexts(import('./WorkLook.tsx'), 'content.change', 'look')).WorkLook }
+const LOOK = { path: 'overview/look', load: async () => (await withLateTexts(import('./WorkLook.tsx'), 'content.change', 'look', 'shell.nobodyElse')).WorkLook }
 
 const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
   builder: { name: 'role.builder', does: 'role.builder.does' },
@@ -48,7 +48,7 @@ export function Overview({ area, me }: ConsolePageProps) {
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
       {known.data?.features && <OpenPage page={NEW_PARTS} area={area} features={known.data.features} />}
-      {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} refresh={() => void known.refresh()} />}
+      {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} timeZone={known.data.timeZone} refresh={() => void known.refresh()} />}
       {known.data?.features?.includes('chat') && <OpenPage page={LOOK} area={area} me={me} />}
       {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
     </Page>

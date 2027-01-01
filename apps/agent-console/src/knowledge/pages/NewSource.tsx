@@ -1,12 +1,13 @@
 /** Another source for a knowledge base (`/sources/new`): a website, or for an administrator a place in a document system whose account is connected (KBS-6, KBS-8). */
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { Choices } from '../../ui/PageField.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath } from '../address.ts'
@@ -26,7 +27,8 @@ interface NewSourceProps extends OfBase {
 }
 
 export function NewSource(of: NewSourceProps) {
-  const { area, base, sources: { data } } = of
+  const { area, base, sources } = of
+  const { data } = sources
   const { t } = useTexts()
   const { address } = useConsole()
   const id = useId()
@@ -48,7 +50,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} />
+          {data ? <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} /> : <MayCome known={sources} />}
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />
@@ -131,7 +133,8 @@ const FIELDS = ['start', 'taken', 'depth', 'most', 'repeats', 'title', 'waitsFor
 function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { isShown: boolean }) {
   const texts = useTexts()
   const { t } = texts
-  const { client, address } = useConsole()
+  const { client } = useConsole()
+  const leadOn = useWayOn()
   const [written, setWritten] = useState<WrittenSource>(() => newSource(texts))
   const [wrong, setWrong] = useState<WrongSource>({})
   const form = useRef<HTMLFormElement>(null)
@@ -162,7 +165,7 @@ function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { 
     void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { ...given, ...(title !== '' && { title }) } }), {
       isDone: ({ sources }) => sources.some((one) => isNew(one) && one.website?.start.join() === starts),
       said: t('bases.sources.added'),
-      onDone: () => address.go(basePath(area.id, base.id, 'sources')),
+      onDone: () => leadOn(basePath(area.id, base.id, 'sources')),
     })
   }
   const fields = { written, wrong, onChange: (more: Partial<WrittenSource>) => setWritten({ ...written, ...more }) }
@@ -209,7 +212,8 @@ function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { 
 
 function NewPlace({ area, base, sources: known, connection }: NewSourceProps & { connection: SystemConnection }) {
   const { t } = useTexts()
-  const { client, address, voice } = useConsole()
+  const { client, voice } = useConsole()
+  const leadOn = useWayOn()
   const [written, setWritten] = useState<WrittenPlace>(() => newPlace(connection))
   const [wrong, setWrong] = useState<WrongPlace>({})
   const form = useRef<HTMLFormElement>(null)
@@ -233,7 +237,7 @@ function NewPlace({ area, base, sources: known, connection }: NewSourceProps & {
     void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { system: { connection: connection.connection, place: place.id, rights }, repeats, atOnce, ...(title !== '' && { title }) } }, { timeoutMs: 45_000 }), {
       isDone: ({ sources }) => sources.some((one) => isNew(one) && one.system?.place === place.id),
       said: t('bases.sources.added.there', { system: systemCalled(system).title }),
-      onDone: () => address.go(basePath(area.id, base.id, 'sources')),
+      onDone: () => leadOn(basePath(area.id, base.id, 'sources')),
     })
   }
   const fields = { area, base, system, written, wrong, onChange: (more: Partial<WrittenPlace>) => setWritten({ ...written, ...more }) }

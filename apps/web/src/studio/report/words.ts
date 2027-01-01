@@ -1,4 +1,5 @@
 /** The words that the reports for any days share: days, weeks, changes and what somebody looks for. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { activeLanguage, dateTimeFormat, formatDay, formatMonth, formatNumber, numberFormat } from '../../format'
 import type { Named, ReportLine } from './ReportTable'
@@ -25,14 +26,13 @@ export const changeOf = (t: TFunction, now: number, then: number): string =>
 export const groupedWords = <By extends string>(t: TFunction, { by, then }: { by: By; then: By | null }, byWords: (t: TFunction, by: By) => string): string =>
   then === null ? byWords(t, by) : t('studio.use.grouped', { by: byWords(t, by), then: byWords(t, then) })
 
-const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 /** What somebody looks for can be the line, or something in it. */
 export function linesWith<Key, Sums>(lines: ReadonlyArray<ReportLine<Key, Sums>>, search: string, nameOf: (about: Key) => Named): ReadonlyArray<ReportLine<Key, Sums>> {
-  const wanted = folded(search.trim())
+  const wanted = lookedFor(search.trim())
   if (wanted === '') return lines
   const has = ({ key }: { key: Key }): boolean => {
     const { name, of } = nameOf(key)
-    return folded(`${name} ${of}`).includes(wanted)
+    return lookedFor(`${name} ${of}`).includes(wanted)
   }
   return lines.flatMap((line) => {
     if (has(line)) return [line]

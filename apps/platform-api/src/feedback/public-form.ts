@@ -31,6 +31,7 @@ import { feedbackActionsOn } from './authz.ts'
 import { FORM_ITEMS_PER_DAY, FORM_POST_FLOOD, FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, FORM_READS, secondsToNextUtcDay, startOfUtcDay } from './limits.ts'
 import { checkItemFields, createFeedbackItem, formIntake, type FeedbackEnv } from './service.ts'
 import { formByToken, webFormItemsSince, type PublicFormRow } from './store.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 export const PUBLIC_FORM = "public form, found by an unguessable token; the token must belong to :orgId or the route answers 404"
 export const FEEDBACK_OWN_AUDIT = 'the feedback module writes its own audit rows (feedback.*) in the transaction of each change, with ids and numbers only'
@@ -155,7 +156,7 @@ export function publicFormHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_FE
                 member = person.userId
               }
               try {
-                await hitLimit(deps, 'form_ip', FORM_POSTS_PER_IP, `ip:${ctx.clientIp}`)
+                await hitLimit(deps, 'form_ip', FORM_POSTS_PER_IP, `ip:${networkOf(ctx.clientIp)}`)
                 await hitLimit(deps, 'form_org', FORM_POSTS_PER_ORG, `org:${params.orgId}`)
               } catch (err) {
                 throw refused(ctx, 'rate_limited', err as ApiError)

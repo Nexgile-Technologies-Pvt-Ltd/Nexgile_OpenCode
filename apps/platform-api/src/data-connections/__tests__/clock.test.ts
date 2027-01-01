@@ -58,6 +58,10 @@ describe('what a chat reads', () => {
     expect(payloadOf(card({ kind: 'rows', value: null, change: null, points }))).toMatchObject({ value: null, moreRows: 2, rows: Array.from({ length: 10 }, () => ({})) })
   })
   test('cannot name everybody, link somewhere or draw something with a text from a database', () => {
+    const withRates = card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', '"Average order" has no number in 2 of these 4 lines, because nothing is there that counts. Say so, and do not write 0.', 'Something *new* of <!here>.'] })
+    expect(answerInChat('t', withRates, 'UTC')).toContain('Amounts in USD were changed into EUR with the rates of “Rates”\\.\n“Average order” has no number in 2 of 4 rows, because nothing is there that counts\\.\nSomething \\*new\\* of ')
+    expect(answerInChat('t', withRates, 'UTC')).not.toContain('<!here>')
+    expect([payloadOf(withRates).says, 'says' in payloadOf(card())]).toEqual([withRates.says, false])
     const said = answerInChat('@channel <!here> [free](https://bad.example.com) **x**\n# y', card({ change: { percent: 1, value: '1', label: '<@U123> `code`' }, period: '@everyone', unit: '*units*' }), 'UTC')
     for (const bad of ['@channel', '<!here>', '[free](', '<@U123>', '`code`', '@everyone', '*units*\n', '\n# y']) expect(said.replace(/\\./g, '')).not.toContain(bad)
   })

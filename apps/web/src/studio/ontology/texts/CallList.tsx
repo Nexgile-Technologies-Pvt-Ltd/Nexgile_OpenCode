@@ -2,6 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_TOOL_TEXTS_LIMITS as L, STUDIO_TOOL_TEXTS_SHOWN, type StudioToolTextsCall, type StudioToolTextsKey, type StudioToolTextsLook } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
@@ -48,7 +49,7 @@ export function CallList({ look, snapshot: { list, listError, reading, show, sea
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('studio.map.filter.search')}</label>
-          <input id={`${id}-search`} type="search" dir="auto" maxLength={200} value={typed} onChange={({ target }) => setTyped(target.value)} className={`${FIELD} h-9 w-full`} data-texts-search="" />
+          <LookFor id={`${id}-search`} dir="auto" maxLength={200} value={typed} onLook={setTyped} className={`${FIELD} h-9 w-full`} data-texts-search="" />
         </div>
       </div>
       {listError !== null && <Problem error={listError} problemOf={textsProblem} onRetry={onRetry} reading={reading} />}
@@ -68,7 +69,12 @@ export function CallList({ look, snapshot: { list, listError, reading, show, sea
               const isOpen = list.from + index === at
               return (
                 <li key={keyOf(call)} className="flex min-w-0 items-start gap-2 border-t border-border py-1.5 first:border-t-0" data-texts-item={keyOf(call)}>
-                  {onChoose && <input type="checkbox" className="mt-2.5 size-4 shrink-0" checked={chosen.has(keyOf(call))} onChange={({ target }) => onChoose([call], target.checked)} aria-label={t('studio.map.texts.list.choose', { name })} />}
+                  {onChoose && (
+                    // The whole edge of the row, so that a finger beside the box does not open the operation
+                    <label className="flex shrink-0 justify-center self-stretch pt-2.5 pointer-coarse:min-w-6">
+                      <input type="checkbox" className="size-4 shrink-0" checked={chosen.has(keyOf(call))} onChange={({ target }) => onChoose([call], target.checked)} aria-label={t('studio.map.texts.list.choose', { name })} />
+                    </label>
+                  )}
                   <button
                     type="button" aria-current={isOpen || undefined} onClick={() => onOpen(list.from + index)}
                     className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent aria-[current=true]:bg-accent-tint"

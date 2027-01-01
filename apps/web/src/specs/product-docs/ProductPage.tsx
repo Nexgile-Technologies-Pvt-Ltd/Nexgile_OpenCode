@@ -23,7 +23,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -194,6 +194,7 @@ export function productInBar(t: TFunction, { mayCreate, count, onNew }: { mayCre
 
 function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [settingUp, setSettingUp] = useState(false)
   const [setUpProblem, setSetUpProblem] = useState<SpecsProblem | null>(null)
@@ -278,7 +279,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
           onClose={() => setCreating(false)}
           onCreated={(doc) => {
             setCreating(false)
-            navigateShell(projectDocPath(org.slug, project.key, doc.name))
+            leadOn(projectDocPath(org.slug, project.key, doc.name))
           }}
         />
       )}

@@ -182,6 +182,14 @@ export function inventedIn(sentence: string, data: string): string | null {
   return null
 }
 
+/** A sentence of a model for a page, or why nobody may read it: a name or a number in it stands nowhere in `data`, or it is an address, an order or no text at all. */
+export function sentenceOf(value: unknown, { max, lines = 'one', data }: { max: number; lines?: 'one' | 'many'; data: string }): { text: string } | { thrown: 'invented' | 'unusable'; of: string } {
+  const text = usableText(value, max, lines)
+  if (text === null || MORE_THAN_TEXT.test(text) || isOrder(text)) return { thrown: 'unusable', of: (typeof value === 'string' ? value : JSON.stringify(value) ?? 'nothing').slice(0, 200) }
+  const invented = inventedIn(text, data)
+  return invented === null ? { text } : { thrown: 'invented', of: invented.slice(0, 200) }
+}
+
 interface Said { title?: string; parts: Map<string, ModelSays>; link?: ModelSays }
 
 /** Looks up everything that the model said about these proposals. */
@@ -193,10 +201,10 @@ function checked(answer: Record<string, unknown>, asked: readonly Asked[], throw
   const byId = new Map(asked.map((one) => [one.id, one]))
   const wordsFor = (value: unknown, max: number, lines: 'one' | 'many', data: string): string | undefined => {
     if (value === undefined || value === null || value === '') return undefined
-    const text = usableText(value, max, lines)
-    if (text === null || MORE_THAN_TEXT.test(text) || isOrder(text)) { throwAway('unusable', value); return undefined }
-    if (inventedIn(text, data) !== null) { throwAway('invented', text); return undefined }
-    return text
+    const said = sentenceOf(value, { max, lines, data })
+    if ('text' in said) return said.text
+    throwAway(said.thrown, value)
+    return undefined
   }
   const says = (one: Record<string, unknown>, data: string): ModelSays | null => {
     const same = VERDICTS.find((verdict) => verdict === one.same)

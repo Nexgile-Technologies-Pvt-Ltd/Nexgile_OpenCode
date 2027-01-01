@@ -60,6 +60,7 @@ import {
   type ObjectStore,
   type PutResult,
 } from './object-store.ts'
+import { sdkWay } from '../installation/way-out.ts'
 import { GET_RANGE_BYTES, fetchReasonOf, guardedBody, emptyStream, partBytes, readWhole, readWithin } from './store-http.ts'
 
 export { GET_RANGE_BYTES } from './store-http.ts'
@@ -135,6 +136,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
       ...(credentials ? { credentials } : {}),
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
+      ...sdkWay(),
     })
   const aws = awsFor(config.endpoint)
   const signer = awsFor(config.publicEndpoint ?? config.endpoint)

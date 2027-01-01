@@ -47,6 +47,7 @@ import { isPersonalDataKind } from '@nexgile/shared/personal-data'
 import { packFiles } from './attached-files.ts'
 import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
 import { isMessageType } from '@nexgile/file-readers/file-types'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { PAGE_KEY, PICTURE_KEY } from '@nexgile/file-readers/pictures'
 import { processEmbedder, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
@@ -276,6 +277,7 @@ async function main(): Promise<void> {
     extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
   const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(maxBytes + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES, e.KNOWLEDGE_RECORDING_MAX_BYTES + REQUEST_MAX_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
+  takeAwayLeft()
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()

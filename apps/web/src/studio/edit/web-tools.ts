@@ -7,7 +7,8 @@
 import { rightOf, type Command } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, toolOf, WEB_FOUND, WEB_FOUND_INPUT, WEB_READS, type Json } from '@nexgile/agent-spec/schema'
-import { idOf, idsOf, ownerOf } from './new-things'
+import { idOf, idsOf } from './new-things'
+import { ownerOf } from './owner'
 
 export const WEB_TOOLS = ['search', 'ask', 'media', 'browse'] as const
 export type WebTool = (typeof WEB_TOOLS)[number]

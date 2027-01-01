@@ -310,6 +310,12 @@ describe('values in the format of the person', () => {
     expect(said(change('test.memory', 'added', { after: memory }))).toBe('At the start of the test, an agent now remembers: “She likes letters.” (reader, about cus-1); “Round to cents.” (clerk).')
   })
 
+  test('a known answer without days is one over all rows', () => {
+    const now = (after: object) => said(change('number.known', 'changed', { before: { from: '2025-01-01', to: '2025-12-31', is: 7 }, after: after as Json }))
+    expect(now({ is: 1_200 })).toContain('1,200 over all rows')
+    expect(now({ is: 1_200, where: "region = 'north'" })).toMatch(/1,200 over all rows where .*north/)
+    for (const one of [{ is: 1 }, { is: 1, from: '2026-01-01', to: '2026-12-31' }, { is: 1, where: 'x = 1' }]) expect(now(one)).not.toMatch(RAW)
+  })
   test('two values that look the same in words are shown as they stand in the file', () => {
     expect(said(change('approval.when', 'changed', { before: 'decimal(${input.amount}) > 500', after: '${input.amount} > 500' }))).toBe('An approval is now needed ${input.amount} > 500. It was needed decimal(${input.amount}) > 500.')
     expect(said(change('row.then', 'changed', { before: 5, after: '5' }))).toMatch(/now "?5"?\. It was 5\./)

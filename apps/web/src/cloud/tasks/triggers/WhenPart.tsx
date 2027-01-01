@@ -16,6 +16,7 @@ import { formatNumber, formatRelative } from '../../../format'
 import { codeOf } from '../../../shell/errors'
 import { sessionStore } from '../../../shell/session'
 import { addressPartId, NotYet, type TaskPartProps } from '../AddressPart'
+import { StartsGuide } from '../../StartsGuide'
 import { FormDialog, Problem, StateChip, useChange } from '../parts'
 import { useOnce, useTaskPage } from '../task-page'
 import { taskProblem } from '../task-words'
@@ -92,6 +93,7 @@ export function WhenPart({ client, place, store, orgSlug, own, onOwn, hasGitHub 
         ) : nothing ? (
           <p className="px-3.5 py-3 text-label text-secondary" data-start-empty="">{t(overview.address ? 'cloud.taskStarts.triggers.onlyAddress' : mayManage ? 'cloud.taskStarts.triggers.none' : 'cloud.taskStarts.triggers.noneToRead')}</p>
         ) : null}
+        {overview && <StartsGuide part="starts" className="px-3.5 py-2 text-label-sm" />}
         {overview && page.error !== null && <div className="px-3.5 py-2"><Problem problem={taskProblem(page.error)} /></div>}
       </div>
       {open && 'form' in open && (
@@ -138,7 +140,7 @@ function StartRow({ type, name, details, chip, note, actions, ...rest }: { type:
         {note}
       </div>
       {/* below the words where the card is narrow */}
-      {actions && <div className="flex shrink-0 items-center gap-1 max-@md:w-full max-@md:pl-7">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-1 @max-md:w-full @max-md:pl-7">{actions}</div>}
     </li>
   )
 }

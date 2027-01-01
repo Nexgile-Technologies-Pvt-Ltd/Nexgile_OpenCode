@@ -19,6 +19,7 @@ import { SetCodeFindingSettingsBody } from './code-findings.ts'
 import { CODE_SEARCHES, SetCodeSearchSettingsBody } from './code-searches.ts'
 import { Id, Timestamp } from './common.ts'
 import { SetDomainJoinBody } from './company.ts'
+import { COMPANY_MAP_KINDS } from './company-map.ts'
 import { SetOrgContainersBody } from './containers.ts'
 import { DataConnectionBody, DataConnectionPatch } from './data-connections.ts'
 import { PutOrgDictationBody } from './dictation.ts'
@@ -153,7 +154,7 @@ export const SETTINGS_KINDS = {
   'repository-names': { area: 'git', page: 'git', one: true, may: change },
   secrets: { area: 'secrets', page: 'secrets', may: all, key: 'name', fixed: ['name', 'kind'], writeOnly: ['value'] },
   network: { area: 'network', page: 'network', one: true, may: change, sets: ['allowedHosts'] },
-  'network-systems': { area: 'network', page: 'network', may: change, key: 'about.name', refs: { repositoryIds: 'repositories' }, sets: ['workspaceIds', 'repositoryIds'] },
+  'network-systems': { area: 'network', page: 'network', may: change, key: 'about.name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['workspaceIds', 'repositoryIds', 'ruleSetIds'] },
   containers: { area: 'network', page: 'network', one: true, may: change },
   'file-limit': { area: 'network', page: 'workspaces', one: true, may: change },
   previews: { area: 'network', page: 'previews', one: true, may: change },
@@ -180,6 +181,7 @@ export const SETTINGS_KINDS = {
   'outside-actions': { area: 'tools', page: 'connections', one: true, may: change, sets: ['kinds'] },
   'publish-targets': { area: 'tools', page: 'connections', may: all, key: 'name', fixed: ['kind', 'name', 'tenant', 'address', 'place', 'through'], writeOnly: ['credential'] },
   'data-connections': { area: 'tools', page: 'databases', may: all, key: 'name', fixed: ['system'], writeOnly: ['secret'], refs: { people: 'members', relaySystemId: 'network-systems' }, sets: ['people'] },
+  'company-map-entries': { area: 'company_map', page: 'company-map', named: true, may: all, fixed: ['kind'] },
   'chat-programs': { area: 'tools', page: 'chat-programs', may: ['change', 'delete'], key: 'about.name' },
   'chat-rooms': { area: 'tools', page: 'chat-programs', may: change, key: 'about.name', refs: { repositoryId: 'repositories', people: 'members' }, sets: ['people'] },
   'ticket-answers': { area: 'tools', page: 'connections', one: true, may: change },
@@ -309,7 +311,7 @@ export const SETTINGS_VALUES = {
     expiresAt: Timestamp.nullable().default(null),
   }),
   network: z.strictObject({ allowedHosts: EgressSettingsChange.shape.allowedHosts }),
-  'network-systems': z.strictObject({ openFor: SetSystemAccessBody.shape.openFor, workspaceIds: SetSystemAccessBody.shape.workspaceIds, repositoryIds: SetSystemAccessBody.shape.repositoryIds }),
+  'network-systems': z.strictObject({ openFor: SetSystemAccessBody.shape.openFor, workspaceIds: SetSystemAccessBody.shape.workspaceIds, repositoryIds: SetSystemAccessBody.shape.repositoryIds, ruleSetIds: SetSystemAccessBody.shape.ruleSetIds }),
   containers: z.strictObject(containers),
   'file-limit': SetOrgFileLimitBody.pick({ mb: true }),
   previews: PreviewRules,
@@ -402,8 +404,13 @@ export const SETTINGS_VALUES = {
     people: has(data.audience).shape.people.default([]),
     isPaused: has(data.isPaused).default(false),
   }),
+  'company-map-entries': z.strictObject({
+    kind: z.enum(COMPANY_MAP_KINDS),
+    /** Everything that stands in the file of the entry, as the map gives it out (`company-map-files.ts`), with its `id`. */
+    content: z.record(z.string().max(100), z.unknown()),
+  }),
   'chat-programs': z.strictObject({ isPaused: z.boolean() }),
-  'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean() }) }),
+  'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean(), data: z.boolean().optional() }) }),
   'ticket-answers': z.strictObject({ status: has(answers.status), questions: has(answers.questions), report: has(answers.report) }),
   'ticket-starts': z.strictObject({ assigned: has(starts.assigned), mentioned: has(starts.mentioned), roles: has(starts.startedBy).shape.roles, people: has(starts.startedBy).shape.people, repositoryId: has(starts.repositoryId) }),
   budgets: z.strictObject({ ...CreateBudgetBody.shape, userId: Id.nullable().default(null) }),

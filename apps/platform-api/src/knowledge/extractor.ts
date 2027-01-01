@@ -258,7 +258,7 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       if (!files) throw new ExtractError('convert_error')
       return files
     },
-    reads: (contentType) => Promise.resolve(!isOldOfficeType(contentType) || Bun.which(OFFICE_COMMAND) !== null),
+    reads: (contentType) => Promise.resolve(!isOldOfficeType(contentType) || Bun.which(OFFICE_COMMAND, { PATH: process.env.PATH ?? '' }) !== null),
     async examples(bytes, contentType, opts = {}) {
       const { out, failure, code } = await run([contentType, 'examples', String(maxChars)], bytes, 100_000, opts.signal)
       if (failure) throw new ExtractError(failure)
@@ -389,7 +389,7 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
   async function* recognisePages(bytes: Uint8Array, contentType: string, pages: readonly number[], signal: AbortSignal | undefined): AsyncGenerator<PageResult> {
     const left = [...pages]
     // No page may take longer than the service's limit for one, as often as it tries, and the first waits for the transfer and the start too
-    const waitMs = TRIES_IN_TIME * (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs
+    const waitMs = TRIES_IN_TIME.reduce<number>((all, one) => all + one, 0) * (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs
     for await (const line of patientLines('/v1/recognise', bytes, contentType, signal, { [PAGES_HEADER]: pages.join(',') }, waitMs)) {
       const result = parsePageResult(line)
       if (!result || result.page !== left[0]) break

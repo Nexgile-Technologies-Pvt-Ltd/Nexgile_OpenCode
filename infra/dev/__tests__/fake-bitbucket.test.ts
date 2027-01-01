@@ -29,7 +29,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each token sees what it is for', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ workspace: 'https://bitbucket.org/fabrikam', tokens })
-    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'comment', 'pipeline', 'news', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_build', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'sign_in', 'commit', 'pull_request', 'comment', 'pipeline', 'news', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_sign_in', 'server_commit', 'server_pull_request', 'server_build', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toEqual(['fabrikam/empty', 'fabrikam/infrastructure', 'fabrikam/order-service', 'fabrikam/web'])
     expect(await names('fabrikam', tokens.workspace)).toEqual(all)
@@ -55,6 +55,26 @@ describe('commands', () => {
     expect((await api('/repositories/e2e-one/web-shop', 'one')).status).toBe(404)
     await own('/_dev/token', { token: 'one', revoke: true })
     expect((await api('/repositories/e2e-one', 'one')).status).toBe(401)
+  })
+
+  it('PRQ-6: people sign in, in Bitbucket and at its server, with an application of their own', async () => {
+    const redirect = 'http://localhost:5180/api/v1/git/people/callback'
+    for (const { command, place, page, token, me } of [
+      { command: 'sign_in', place: { workspace: 'e2e-people' }, page: 'https://bitbucket.org/site/oauth2/authorize', token: 'https://bitbucket.org/site/oauth2/access_token', me: 'https://api.bitbucket.org/2.0/user' },
+      { command: 'server_sign_in', place: { project: 'PEOPLE' }, page: 'https://bitbucket.contoso.test/git/rest/oauth2/latest/authorize', token: 'https://bitbucket.contoso.test/git/rest/oauth2/latest/token', me: null },
+    ]) {
+      const app = { clientId: `app-of-${command}`, secret: 'made-up-secret' }
+      expect((await own(`/_dev/${command}`, { ...app, redirect, ...place, user: 'olga', name: 'Olga Owner' })).status).toBe(200)
+      const asked = (login: string) => made.server.ask(`${page}?${new URLSearchParams({ client_id: app.clientId, redirect_uri: redirect, response_type: 'code', state: 's', login })}`, { redirect: 'manual' })
+      const back = new URL((await asked('olga')).headers.get('location')!)
+      expect([back.origin + back.pathname, back.searchParams.get('state')]).toEqual([redirect, 's'])
+      expect((await asked('nobody')).headers.get('location')).toBeNull()
+      const form = new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, redirect_uri: redirect, client_id: app.clientId, client_secret: app.secret })
+      const given = await made.server.ask(token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(me ? { authorization: `Basic ${btoa(`${app.clientId}:${app.secret}`)}` } : {}) }, body: form.toString() })
+      const { access_token: access } = (await given.json()) as { access_token: string }
+      expect([given.status, typeof access]).toEqual([200, 'string'])
+      if (me) expect(((await (await made.server.ask(me, { headers: { authorization: `Bearer ${access}` } })).json()) as { nickname: string }).nickname).toBe('olga')
+    }
   })
 
   it('AUT-3: a deployment, as its list shows it, and the message of a build that ended', async () => {

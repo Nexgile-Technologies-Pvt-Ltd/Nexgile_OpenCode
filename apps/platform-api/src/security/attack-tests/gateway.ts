@@ -14,6 +14,8 @@ export type RefusedReason = 'stopped' | 'not_in_agreement' | 'cloud_metadata' | 
 export interface Admission {
   allowed: boolean
   refused: RefusedReason | null
+  /** Where the request goes: to one of these, which were looked at, and nowhere else. */
+  addresses?: readonly string[]
 }
 
 const LEAST_GAP_MS = 500
@@ -27,10 +29,15 @@ export class AttackGateway {
   /** How long the next request waits after the one before it, beyond the agreed pace: the target was slow. */
   private gapMs = 0
   private notBefore = 0
+  /** The machines behind each name that had the proof of its owner in this run. */
+  private readonly proven = new Map<string, Set<string>>()
+  private readonly prove: (host: string) => Promise<boolean>
 
-  constructor(allowedAddresses: readonly string[], ratePerSecond: number) {
+  /** `prove`: looks at the proof of a name once more. It is asked whenever the name leads to a machine that this run has not seen behind it, since that one may be somebody else's. */
+  constructor(allowedAddresses: readonly string[], ratePerSecond: number, prove: (host: string) => Promise<boolean> = async () => true) {
     this.allowed = new Set(allowedAddresses.map((a) => a.trim().toLowerCase()))
     this.ratePerSecond = Math.max(1, ratePerSecond)
+    this.prove = prove
   }
 
   /** **Stop now**: nothing more passes from the next request on. */
@@ -70,8 +77,8 @@ export class AttackGateway {
   }
 
   /**
-   * Whether a request to `host` may go out now. The host must be one the agreement named and must not resolve to a cloud's metadata service or an inner address;
-   * the pace must have room. A request that is allowed counts against the pace.
+   * Whether a request to `host` may go out now. The host must be one the agreement named, must not resolve to a cloud's metadata service or an inner address, and
+   * must still be its owner's when it leads to another machine than before; the pace must have room. A request that is allowed counts against the pace.
    */
   async admit(host: string, reach: Pick<TargetReach, 'resolve'>, now: number): Promise<Admission> {
     if (this.closed) return { allowed: false, refused: 'stopped' }
@@ -86,9 +93,14 @@ export class AttackGateway {
     if (resolved.length === 0) return { allowed: false, refused: 'resolve_failed' }
     const bad = classifyResolved(resolved)
     if (bad) return { allowed: false, refused: bad }
+    const known = this.proven.get(name) ?? new Set<string>()
+    if (!resolved.every((address) => known.has(address))) {
+      if (!(await this.prove(name)) || this.closed) return { allowed: false, refused: 'stopped' }
+      this.proven.set(name, new Set([...known, ...resolved]))
+    }
     this.trim(now)
     if (this.recent.length >= this.ratePerSecond) return { allowed: false, refused: 'rate_limited' }
     this.recent.push(now)
-    return { allowed: true, refused: null }
+    return { allowed: true, refused: null, addresses: resolved }
   }
 }

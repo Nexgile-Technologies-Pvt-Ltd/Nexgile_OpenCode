@@ -45,6 +45,9 @@ while the workspace slept is made up for once. A workspace that sleeps is woken 
 
 A workstream that [lives in a channel](workstreams-in-chat.md) says there each day or week how its goal stands.
 
+**A model without a known price** costs 0 for Nexgile, so the money of the week does not hold it. The page says **Cost not known**, and the coordinator is told. What
+still holds is the rhythm of the rounds and that each of them starts at most two pieces of work. Enter the price under **Settings**, **AI**.
+
 ## What does not count
 
 The agents that work for the goal can change the files that measure it. So a value counts only while
@@ -55,7 +58,7 @@ The agents that work for the goal can change the files that measure it. So a val
 - **nothing that must stay got worse.**
 
 A value that does not count stands beside the line with the reason, reaches no goal, and the coordinator is told. When a change of the measurement is right, a person
-presses **Count from now on**. Work that changed nothing (less than 2 %) or made the number worse can be taken back with a pull request of its own.
+presses **Count from now on**. Work that changed nothing (less than 2 %, or less than what its own 3 or 5 measurements lie apart) or made the number worse can be taken back with a pull request of its own.
 
 Only a person changes a goal, and only on this page. No message, issue, file or web page does. An agent can read the file it is kept in, but neither its commands nor its file tools can change it, in every permission mode and whoever asks.
 

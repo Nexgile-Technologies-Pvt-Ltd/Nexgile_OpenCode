@@ -29,6 +29,7 @@ import { closeSettings } from '@/atoms/workbench'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { MarketplaceLoadFailed } from './MarketplaceLoadFailed'
@@ -61,6 +62,8 @@ import type {
   SkillsMarketplacePage as MarketplacePage,
   SkillsMarketplaceTab,
 } from '@nexgile/shared/skills/marketplace/types'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { useRoleAllows } from '@/host'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -285,7 +288,7 @@ function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => v
     try {
       const result = await window.electronAPI.resolveSkillGithubUrl(url.trim())
       if (result.ok) {
-        setUrl('')
+        setUrl(unlessTypedOn(url, ''))
         onResolved(result.skill)
       } else {
         setError(result.error)
@@ -413,7 +416,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
     setBusy(true)
     try {
       const result = await window.electronAPI.setSkillsMarketplaceGithubToken(token)
-      setValue('')
+      if (token !== null) setValue(unlessTypedOn(token, ''))
       onChanged(result.githubToken)
       toast.success(result.githubToken ? t('skillsMarketplace.github.saved') : t('skillsMarketplace.github.removed'))
     } catch (error) {
@@ -436,7 +439,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="w-64"
-            autoComplete="off"
+            {...KEY_FIELD}
           />
           <Button size="sm" variant="secondary" disabled={busy || !value.trim()} onClick={() => void save(value)}>
             {t('skillsMarketplace.github.save')}
@@ -488,6 +491,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
   // The preview request in flight: its downloads' and scan's progress line and Cancel (SKL-04)
   const [detailScanId, setDetailScanId] = React.useState<string | undefined>()
   const policy = useSkillsPolicy(activeWorkspaceId, workingDirectory)
+  const mayInstall = useRoleAllows('skills:marketplaceInstall')
 
   const loadDetail = React.useCallback(async (skill: MarketplaceSkill) => {
     const request = ++detailRequestRef.current
@@ -675,7 +679,9 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
     return searchItems(list, q, s => [s.displayName || s.name, s.name])
   }, [installs, query])
 
-  const installActions = (loaded?: SkillDetail) => openSkill && (
+  const installActions = (loaded?: SkillDetail) => openSkill && (!mayInstall ? (
+    <p className="text-label-sm text-secondary" data-testid="skills-marketplace-owner-only">{t('cloud.sources.ownerOnly')}</p>
+  ) : (
     <SkillInstallActions
       key={loaded?.installKey ?? 'not-loaded'}
       detail={loaded}
@@ -691,7 +697,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
         return rest
       })}
     />
-  )
+  ))
 
   const refreshButton = tab === 'installed' ? undefined : (
     <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
@@ -752,7 +758,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
             {t('skillsMarketplace.community.notReviewed')}
           </div>
         )}
-        {tab === 'community' && !(policy?.failedClosed !== undefined || policy?.installFromUrl === false) && <AddFromUrl onResolved={openDetail} />}
+        {tab === 'community' && mayInstall && !(policy?.failedClosed !== undefined || policy?.installFromUrl === false) && <AddFromUrl onResolved={openDetail} />}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
@@ -852,7 +858,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
         )}
       </SettingsSection>
 
-      {tab !== 'installed' && <GithubTokenSection hasToken={hasToken} onChanged={(next) => { setHasToken(next); void load({ refresh: true }) }} />}
+      {tab !== 'installed' && mayInstall && <GithubTokenSection hasToken={hasToken} onChanged={(next) => { setHasToken(next); void load({ refresh: true }) }} />}
       </>)}
     </SettingsPage>
   )

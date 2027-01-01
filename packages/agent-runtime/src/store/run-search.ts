@@ -1,4 +1,5 @@
 /** Runs as people look for them (CNS-3): by the key of the case or a receipt, with whom they wait for, and the names that ids stand for. */
+import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
 import { runsThatFit } from './run-filter.ts'
@@ -15,13 +16,14 @@ export interface RunSearch extends Omit<RunFilter, 'ids'> {
  */
 export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[]> {
   const fit = runsThatFit(tx, search)
+  const key = spelled(search.text)
   const newest = partOf(tx)`order by r.created_at desc, r.id desc limit ${pageSize(search.limit)}`
   const rows = await sqlOf(tx)<{ id: string }>`
     with found as (
       (select r.id, r.created_at from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
-        where r.area_id = ${tx.area} and c.search_key ^@ lower(${search.text}) ${fit} ${newest})
+        where r.area_id = ${tx.area} and c.search_key ^@ lower(${key}) ${fit} ${newest})
       union
-      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${search.text}) ${fit} ${newest})
+      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${key}) ${fit} ${newest})
       union
       (select r.id, r.created_at from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
         where a.area_id = ${tx.area} and a.receipt = ${search.text} ${fit} ${newest})

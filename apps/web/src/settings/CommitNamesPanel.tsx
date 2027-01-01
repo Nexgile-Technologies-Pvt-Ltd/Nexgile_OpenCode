@@ -14,6 +14,7 @@ import type { CommitIdentity, OrgGitSettings } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { hasRoute } from '../account/AccountLayout'
+import { PullRequestGuide } from '../cloud/PullRequestGuide'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ChoiceCards } from './components/ChoiceCards'
@@ -235,6 +236,7 @@ export function CommitNamesView({ commits, accountsStay = false, canEdit, busy, 
           )}
         </div>
         {problem && <ProblemNotice problem={problem} />}
+        <PullRequestGuide part="names" />
       </SettingsCard>
     </div>
   )

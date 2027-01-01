@@ -57,5 +57,7 @@ describe('the end of a budget in words', () => {
   it('writes amounts without needless cents, in the reader\'s way', () => {
     expect([25, 25.5, 1400, 0.25].map(usd => budgetAmount(usd, 'en'))).toEqual(['25', '25.50', '1,400', '0.25'])
     expect(budgetAmount(1400.5, 'de')).toBe('1.400,50')
+    // "1 US dollars" is no English, and "1,00 US-Dollar" reads well too
+    expect([budgetAmount(1, 'en'), budgetAmount(1, 'de')]).toEqual(['1.00', '1,00'])
   })
 })

@@ -18,6 +18,7 @@ import { askFrom, goTo } from './support/elsewhere.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { mailMessage, mailTo } from './support/notifications.ts'
+import { partsOn } from './support/parts.ts'
 import { signInAs, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -59,7 +60,12 @@ test('an Owner enters the ranges, lets the list watch, adds whom it would have r
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }])
   // off: nothing of it is there
   await gotoReady(page, `/o/${team.orgSlug}/settings/general`, () => expect(page.locator('main h1').first()).toBeVisible())
-  await expect(page.getByRole('link', { name: en('web.settings.signInData.title'), exact: true })).toHaveCount(0)
+  const link = page.getByRole('link', { name: en('web.settings.signInData.title'), exact: true })
+  if (partsOn().length > 0) {
+    await link.click()
+    await expect(page.locator('main h1').first()).toHaveText(en('web.settings.signInData.title'))
+    await expect(card(page)).toHaveCount(0)
+  } else await expect(link).toHaveCount(0)
 
   await turnOn(team)
   await showPage(page, team)
@@ -207,7 +213,7 @@ test('whoever is refused reads from where they came and whom to ask, and is back
   await expect(work.locator('main h1').first()).toBeVisible()
 
   // the Owner is somewhere else too: one link to their own mailbox, good once
-  const before = (await mailTo(team.owner.email)).length
+  const before = new Set((await mailTo(team.owner.email)).map(({ ID }) => ID))
   await goTo(page, AWAY)
   await page.goto(settings(team))
   await expect(refused(page)).toBeVisible()
@@ -215,11 +221,13 @@ test('whoever is refused reads from where they came and whom to ask, and is back
   await refused(page).locator('[data-way-back-send]').click()
   await expect(refused(page).locator('[data-way-back-sent]')).toBeVisible()
   await expect(refused(page).locator('[data-way-back-sent]')).not.toContainText(team.owner.email)
-  await expect.poll(async () => (await mailTo(team.owner.email)).length, { timeout: 30_000 }).toBe(before + 1)
-  const [mail] = await mailTo(team.owner.email)
-  const link = /https?:\/\/\S+\/way-back#token=[A-Za-z0-9_-]{43}/.exec((await mailMessage(mail!.ID)).Text)?.[0]
-  expect(link).toBeTruthy()
-  const at = new URL(link!)
+  // somebody who has had more than a page of messages gets others meanwhile too
+  const links = async () => {
+    const fresh = (await mailTo(team.owner.email)).filter(({ ID }) => !before.has(ID))
+    return (await Promise.all(fresh.map(async ({ ID }) => /https?:\/\/\S+\/way-back#token=[A-Za-z0-9_-]{43}/.exec((await mailMessage(ID)).Text)?.[0]))).filter((link) => link !== undefined)
+  }
+  await expect.poll(async () => (await links()).length, { timeout: 30_000 }).toBe(1)
+  const at = new URL((await links())[0]!)
   // nobody else can use it
   await work.goto(`${at.pathname}${at.hash}`)
   await work.locator('[data-way-back-use]').click()

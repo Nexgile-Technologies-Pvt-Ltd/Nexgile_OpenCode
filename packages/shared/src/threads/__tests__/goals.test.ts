@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  bestValue, changeOf, dayIn, filesNamedBy, goalInputSchema, goalRoundText, goalSchema, goalWakeLine, honestReport, isNamedBy, isReached, middleOf, moneyPart, moreFor, nextRoundAt,
+  bestValue, changeBetween, changeOf, dayIn, filesNamedBy, goalInputSchema, goalRoundText, goalSchema, goalWakeLine, honestReport, isNamedBy, isReached, jitterOf, middleOf, moneyPart, moreFor, nextRoundAt,
   numberAt, outcomeNow, printedNumber, scriptsNamedBy, shownNumber, spentInWeek, stillRounds, verdictOf, weekAt, withUnit,
   type Goal, type GoalFile, type GoalInput, type GoalRound, type GoalTry, type GoalValue,
 } from '../goals.ts'
@@ -71,6 +71,19 @@ describe('numbers', () => {
     expect(changeOf({ way: 'over' }, 0, 1)).toBe('better')
     expect(changeOf({ way: 'over' }, 0, 0)).toBe('nothing')
     expect(changeOf({ way: 'under' }, -10, -12)).toBe('better')
+  })
+
+  test('on a busy machine the measurements themselves say what is noise, and one that went astray says nothing', () => {
+    const under = { way: 'under' as const }
+    const of = (...all: [number, number, number]) => value([...all].sort((a, b) => a - b)[1]!, { all })
+    // 67, 68, 72 and 68, 70, 73: the same work, a little later
+    expect(changeBetween(under, of(67, 72, 66), of(70, 68, 73))).toBe('nothing')
+    expect(changeBetween(under, of(70, 68, 73), of(67, 72, 66))).toBe('nothing')
+    expect(changeBetween(under, of(67, 67, 67), of(70, 70, 70))).toBe('worse')
+    expect(changeBetween(under, of(98, 98, 140), of(67, 60, 99))).toBe('better')
+    expect(changeBetween(under, value(67), value(70))).toBe('worse')
+    expect(verdictOf(goal(), of(67, 72, 66), of(70, 68, 73)).verdict).toBe('nothing')
+    expect([jitterOf(value(5)), jitterOf(of(1, 5, 20)), jitterOf(value(5, { all: [5, 4, 9, 6, 5] }))]).toEqual([0, 4, 1])
   })
 })
 

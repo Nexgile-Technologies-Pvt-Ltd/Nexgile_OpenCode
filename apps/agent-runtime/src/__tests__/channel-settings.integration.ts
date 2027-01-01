@@ -211,6 +211,21 @@ describe('on the page', () => {
     expect((await channel()).isReady).toBe(false)
   })
 
+  test('its secret is given, or taken away, at the moment in which the channel is taken away: nobody waits for the other one', async () => {
+    await save(TEAMS, { secret: SECRET })
+    for (const [method, body] of [['PUT', { value: SECRET }], ['DELETE', undefined]] as const) {
+      const given = await t.owner.begin(async (tx) => {
+        // the area first, and then what it changes, as a change of the settings does it
+        await tx`select 1 from areas where id = 'finance' for no key update`
+        const answer = ask(method, '/teams/secrets/secret', body)
+        await until('the request waits for the area', async () => (await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length > 0)
+        await tx`select 1 from channel_secrets where area_id = 'finance' for update`
+        return { answer }
+      })
+      expect((await given.answer).status).toBe(204)
+    }
+  })
+
   test('a certificate signs in too, and the page says until when it holds', async () => {
     await save()
     const pem = await certificate()
@@ -233,7 +248,9 @@ describe('on the page', () => {
       [{ ...TEAMS, inChannels: 'yes' }, 'settings.inChannels', /true or false/],
       // a bot without an agent is for what people are asked there, and `alsoForGood` alone lets nobody answer anything
       [{ ...TEAMS, agents: [], approvals: 'none', alsoForGood: true }, 'settings.agents', /answer no approval and no question/],
-      ...['some', true, null, {}, { upTo: '500.00' }, { upTo: { value: '500.00' } }, { upTo: { value: 500, currency: 'EUR' } }].map((approvals): [object, string, RegExp] => [{ ...TEAMS, approvals }, 'settings.approvals', /"none", "all" or the most/]),
+      ...['some', true, null, {}].map((approvals): [object, string, RegExp] => [{ ...TEAMS, approvals }, 'settings.approvals', /"none", "all" or the most/]),
+      [{ ...TEAMS, approvals: { upTo: '500.00' } }, 'settings.approvals.upTo', /a group of settings/], [{ ...TEAMS, approvals: { upTo: { value: '500.00' } } }, 'settings.approvals.upTo.currency', /is missing/],
+      [{ ...TEAMS, approvals: { upTo: { value: 500, currency: 'EUR' } } }, 'settings.approvals.upTo.value', /a text/],
       ...['0', '0.00', '-1', '1,5', '', '1e3'].map((value): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value, currency: 'EUR' } } }, 'settings.approvals.upTo.value', /more than zero|"5000\.00"/]),
       [{ ...TEAMS, approvals: { upTo: { value: '5', currency: 'EUR', more: 1 } } }, 'settings.approvals.upTo.more', /not a setting/],
       ...['euro', 'eur', ''].map((currency): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value: '5', currency } } }, 'settings.approvals.upTo.currency', /EUR/]),
@@ -302,7 +319,7 @@ describe('on the page', () => {
   test('the app file has the name and the address of this company, and no secret', async () => {
     await save({ ...TEAMS, name: 'Finanz-Agenten', company: 'Acme Dev', colour: '#123ABC', knowsPeople: true, inChannels: true }, { secret: SECRET })
     const response = await fetch(`${program.url}${PAGE}/teams/app-file`, { headers: ada.headers })
-    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/zip', 'attachment; filename="teams-app.zip"'])
+    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/zip', 'attachment; filename="teams-app-finance.zip"'])
     const files = unzipSync(new Uint8Array(await response.arrayBuffer()))
     expect(Object.keys(files).toSorted()).toEqual(['color.png', 'de.json', 'manifest.json', 'outline.png'])
     const text = new TextDecoder().decode(files['manifest.json'])

@@ -15,6 +15,7 @@ import { ChoiceCards } from './components/ChoiceCards'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { reportSettingsProblem } from './settings-crash'
 
@@ -110,7 +111,7 @@ export function TalkChoiceView({ stored, choice, busy, isSaved, problem, onChang
             value={place.connection}
             disabled={busy}
             onChange={(event) => onChange({ ...choice, place: { kind: 'connection', connection: event.target.value } })}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-talk-connection=""
           >
             {!isListed && <option value={place.connection}>{t('web.settings.ai.dictation.goneOption', { name: place.connection })}</option>}
@@ -182,7 +183,7 @@ function TalkCard({ orgId, reads }: { orgId: string; reads: number }) {
 
   return (
     <SettingsCard icon={AudioLines} id="settings-ai-talk" title={t('web.settings.ai.talk.title')}>
-      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.talk.about')} {t('web.settings.ai.talk.heard')}</p>
+      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.talk.about')} {t('web.settings.ai.talk.heard')} <SettingsGuide guide="phone-voice-languages" section="talking-with-the-agent" /></p>
       {failed !== null && <LoadFailed error={failed} onRetry={() => setRound((n) => n + 1)} />}
       {failed === null && !now && <SettingsLoading />}
       {failed === null && now && (

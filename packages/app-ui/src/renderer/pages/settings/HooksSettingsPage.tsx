@@ -36,6 +36,7 @@ import {
   SettingsCard,
   SettingsToggle,
   SettingsMenuSelectRow,
+  useSettingOff,
 } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { HookLoadIssue, HooksJsonListEntry, LoadedHook } from '@nexgile/shared/hooks/types'
@@ -85,6 +86,7 @@ function errorText(err: unknown): string | undefined {
 
 export default function HooksSettingsPage() {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const { activeWorkspaceId, activeSessionWorkingDirectory, llmConnections } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
@@ -271,7 +273,7 @@ export default function HooksSettingsPage() {
                 onClick={() => { void refresh() }}
               />
             )}
-            {(list.length > 0 || issues.length > 0) && hookFileOpens(scope, sharedWorkspace) && (
+            {!isOff && (list.length > 0 || issues.length > 0) && hookFileOpens(scope, sharedWorkspace) && (
               <IconButton
                 aria-label={t(`settings.hooks.edit.${scope}`)}
                 title={t(`settings.hooks.edit.${scope}`)}
@@ -291,10 +293,12 @@ export default function HooksSettingsPage() {
           <ul className="flex flex-col gap-2">{list.map(renderHook)}{issues.map(renderIssue)}</ul>
         ) : (
           <div className="flex flex-col items-start gap-2">
-            <Button variant="secondary" size="md" onClick={() => { void openFile(scope) }}>
-              {exists ? <FileText className="size-4" /> : <FilePlus2 className="size-4" />}
-              {t(exists ? `settings.hooks.open.${scope}` : `settings.hooks.create.${scope}`)}
-            </Button>
+            {!isOff && (
+              <Button variant="secondary" size="md" onClick={() => { void openFile(scope) }}>
+                {exists ? <FileText className="size-4" /> : <FilePlus2 className="size-4" />}
+                {t(exists ? `settings.hooks.open.${scope}` : `settings.hooks.create.${scope}`)}
+              </Button>
+            )}
             <div className="text-label-sm text-tertiary">
               {t(exists ? `settings.hooks.scopes.${scope}EmptyFile` : `settings.hooks.scopes.${scope}Empty`)}
             </div>
@@ -361,7 +365,7 @@ export default function HooksSettingsPage() {
                   <TrustIcon className={cn('mt-0.5 size-4 shrink-0', trust.className)} />
                   <span className={cn('text-label-sm', trust.className)}>{t(trust.labelKey)}</span>
                 </div>
-                {(trust.canReview || trust.canRevoke) && (
+                {!isOff && (trust.canReview || trust.canRevoke) && (
                   <div className="flex items-center gap-2 pl-6">
                     {trust.canReview && (
                       <Button variant="secondary" size="sm" onClick={() => setReviewOpen(true)}>{t('settings.hooks.review')}</Button>

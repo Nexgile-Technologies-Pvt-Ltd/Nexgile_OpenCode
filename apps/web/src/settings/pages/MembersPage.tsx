@@ -570,6 +570,10 @@ export default function MembersPage() {
         <PeopleList
           orgId={org.orgId} orgName={org.name} path={path} changed={changed} viewer={org} roleLabel={roleLabel} lastDays={lastDays}
           roleOf={({ member, invitation }) => (member ? roleCell(member, true) : invitation && roleBadge(invitation.role))} aboutOf={aboutLine} actionsOf={actionsOf} onShown={onShown}
+          onChanged={() => {
+            left.refresh()
+            requests.refresh()
+          }}
         />
       )}
       {wide === 'off' && (
@@ -584,7 +588,7 @@ export default function MembersPage() {
                 aria-label={t('web.settings.members.filterRole')}
                 value={roleFilter}
                 onChange={event => setRoleFilter(event.target.value as OrgRole | '')}
-                className="h-9 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full"
+                className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm max-sm:w-full"
               >
                 <option value="">{t('web.settings.members.allRoles')}</option>
                 {ORG_ROLES.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
@@ -783,7 +787,7 @@ function InvitationLink({ acceptUrl }: { acceptUrl: string }) {
         value={acceptUrl}
         data-invitation-link=""
         onFocus={event => event.currentTarget.select()}
-        className="h-9 rounded-md border border-border bg-foreground/[0.03] px-3 font-mono text-label-sm"
+        className="h-9 rounded-md border border-[color:var(--border-control)] bg-foreground/[0.03] px-3 font-mono text-label-sm"
       />
       <CopyLinkButton url={() => acceptUrl} failedKey="web.settings.members.copyFailed" />
     </div>

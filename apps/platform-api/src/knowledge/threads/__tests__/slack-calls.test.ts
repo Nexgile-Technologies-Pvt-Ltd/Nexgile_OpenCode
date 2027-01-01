@@ -88,6 +88,15 @@ describe('a thread', () => {
     const { markdown } = writeThread(asThread({ url: null, channel: 'payments' }, read, people))!
     expect(markdown.split('\n\n').slice(2)).toEqual(['**MM** (3 December 2026, 14:05): Ask @AB, **please**', '_Attached, not copied: rates.xlsx_', '**Deploy bot** (3 December 2026, 14:05): Deployed.', '**Deploy bot** (3 December 2026, 14:05): Build 7 failed', 'Only this\n'])
   })
+  test('an answer of our bot with a number of a source is not copied; whatever else it or anybody says is', () => {
+    const open = { type: 'actions', elements: [{ type: 'button', url: 'https://app.test/o/acme/map/ask?question=01a2cff0-0e42-7729-948c-402626926955' }] }
+    const message = (n: number, more: object) => ({ type: 'message', ts: `148296013${n}.003543`, text: `said ${n}`, ...more })
+    const messages = [message(1, { user: 'U1' }), message(2, { user: 'U2', bot_id: 'B1', text: 'EUR 41,870.20', blocks: [open] }), message(3, { user: 'U2', bot_id: 'B1' }), message(4, { user: 'U1', text: `see ${open.elements[0]!.url}` })]
+    const { markdown } = writeThread(asThread({ url: null, channel: 'sales' }, { messages, cut: false }, new Map()))!
+    expect([markdown.includes('41,870'), markdown.includes('said 1'), markdown.includes('said 3'), markdown.includes('see ')]).toEqual([false, true, true, true])
+    expect(writeThread(asThread({ url: null, channel: 'sales' }, { messages: [messages[1]!], cut: false }, new Map()))).toBeNull()
+  })
+
   test('a program that posts under a name of its own, and somebody whom Slack does not know any more', () => {
     const m = (more: object) => ({ type: 'message', ts: '1482960137.003543', text: 'x', ...more })
     const by = (more: object) => asThread({ url: null, channel: null }, { messages: [m(more)], cut: false }, new Map()).messages[0]!.by

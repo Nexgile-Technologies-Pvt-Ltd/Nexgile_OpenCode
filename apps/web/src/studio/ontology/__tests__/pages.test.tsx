@@ -61,8 +61,8 @@ describe('an entry', () => {
     for (const { from, kind, content } of EXAMPLES) {
       const markup = view(entry({ kind, id: String(content.id), title: String(content.title), content }))
       expect(textOf(markup), from).not.toMatch(RAW)
-      // a variant says all of its table in one field, "own" (variants.test.tsx)
-      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (field !== 'id' && field !== 'title') expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
+      // a variant says all of its table in one field, "own" (variants.test.tsx); that it is a copy of the company map has a part of its own (`company-map/FromMap.tsx`)
+      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (!['id', 'title', 'company_map'].includes(field)) expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
     }
     const action = EXAMPLES.find(({ from }) => from === 'refund/book-refund.yaml')!
     const markup = view(entry({ kind: 'action', content: action.content }))
@@ -111,7 +111,7 @@ describe('an entry', () => {
     expect(names.length).toBeGreaterThan(14)
     // one check can have a row for each thing that it asks
     // and those of the company map (apps/platform-api/src/company-map/checks.ts)
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days'].toSorted())
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days', 'one name', 'joins'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {

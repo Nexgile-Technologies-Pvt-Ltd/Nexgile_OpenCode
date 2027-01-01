@@ -145,6 +145,7 @@ describe('refusals', () => {
     expect(said({ reason: 'personal_data', column: 'mail' })).toStartWith('The column “mail” looks like names or email addresses.')
     expect(said({ reason: 'personal_data', field: 'Contact' })).toStartWith('The values of the field “Contact” look like names')
     expect(said({ reason: 'case_key', column: 'case', row: 1_204 })).toStartWith('The case in line 1,204 is not a number or code.')
+    expect(said({ reason: 'rounded', column: 'case', row: 1_204 })).toStartWith('Line 1,204 has a number of more than 15 digits in “case”, and a spreadsheet has rounded it.')
   })
   test('what the API finds wrong with a day, a bug, an end or an item, and what is out of date', () => {
     const at = (path: string) => runsProblem(error('validation_failed', [{ path, message: 'x' }])).key

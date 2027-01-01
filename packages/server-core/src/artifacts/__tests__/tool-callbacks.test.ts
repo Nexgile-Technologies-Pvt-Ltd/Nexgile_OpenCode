@@ -188,6 +188,16 @@ describe('create_artifact', () => {
     expect(missing.text).toMatch(/src "habit-tracker\.tsx" is not a file\. A relative src starts in \S+: give the file's whole path/)
   })
 
+  it('says the same in a folder that is reached through a link, as the temporary folder of a Mac is', async () => {
+    const work = join(workspace.rootPath, 'by-link')
+    mkdirSync(join(workspace.rootPath, 'repo'))
+    symlinkSync(join(workspace.rootPath, 'repo'), work)
+    symlinkSync(join(workspace.rootPath, 'gone'), join(work, 'dangling.tsx'))
+    const create = (src: string) => call(ctxFor(chat, { workingDirectory: () => work }), 'create_artifact', { type: 'app', name: 'Habits', description: 'A tracker.', icon: 'check', src })
+    for (const src of ['habit-tracker.tsx', 'deep/er/habit-tracker.tsx', 'dangling.tsx']) expect((await create(src)).text).toContain(`src "${src}" is not a file.`)
+    for (const src of ['../../habit-tracker.tsx', '/etc/habit-tracker.tsx']) expect((await create(src)).text).toContain("outside this session's folders")
+  })
+
   it('with type app returns the app guide, and with a template a starter app\'s TSX, and writes nothing (ART-72)', async () => {
     const guide = await call(ctxFor(chat), 'create_artifact', { type: 'app' })
     expect(guide.isError).toBe(false)

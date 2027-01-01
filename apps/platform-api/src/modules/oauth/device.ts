@@ -13,7 +13,7 @@
  * person who has an organisation in which it is on.
  */
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { DEVICE_USER_CODE_LENGTH, DEVICE_USER_CODE_SIGNS, isCoworkOAuthScope, OAUTH_WEB_PATHS, readAddress, shownDeviceUserCode, TERMINAL_PROGRAM_FLAG, withoutBidiControls, writeAddress, type Address, type OAuthClientKind, type OAuthConsentRequest, type OAuthDeviceAuthorization, type OAuthResourcePath } from '@nexgile/platform-client'
+import { DEVICE_USER_CODE_LENGTH, DEVICE_USER_CODE_SIGNS, OAUTH_WEB_PATHS, readAddress, shownDeviceUserCode, TERMINAL_PROGRAM_FLAG, withoutBidiControls, writeAddress, type Address, type OAuthClientKind, type OAuthConsentRequest, type OAuthDeviceAuthorization, type OAuthResourcePath } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import type { Db } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
@@ -24,6 +24,7 @@ import { issuerOf } from './metadata.ts'
 import { resolveResources, resolveScopes } from './resources.ts'
 import { DEVICE_REDIRECT, holderRefusal, insertRequest, issuePair, orderedResources, orderedScopes, recordClientInfo, type Holder, type IssuedPair } from './store.ts'
 import type { FormRead } from './token.ts'
+import { isTurnedOn, type ToolScopes, turnedOffWords } from './tool-scopes.ts'
 import { CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REQUEST_TTL_SECONDS, type TokenLifetimes } from './tokens.ts'
 
 /** How often a program may ask for its answer, and by how much that grows when it asks earlier (RFC 8628 §3.5). */
@@ -54,7 +55,7 @@ export interface BeginDeps {
   db: Db
   publicUrl: string
   isOpen: boolean
-  coworkOpen: boolean
+  turnedOn: ToolScopes
   log: Logger
   now: Date
   askedFrom: Address | null
@@ -82,8 +83,9 @@ export async function beginDevice(deps: BeginDeps, form: Extract<FormRead, { ok:
       if (!resources.ok) return refuse(resources.error, resources.description)
       const wanted = resolveScopes(form.get('scope'), client.kind)
       if (!wanted.ok) return refuse(wanted.error, wanted.description)
-      const scopes = deps.coworkOpen ? wanted.scopes : wanted.scopes.filter((scope) => !isCoworkOAuthScope(scope))
-      if (scopes.length === 0) return refuse('invalid_scope', 'Starting work in Cowork from other tools is turned off for now.')
+      // our own programs ask the company map (USE-2), and none of them reads it or writes into it
+      const scopes = wanted.scopes.filter((scope) => isTurnedOn(scope, { ...deps.turnedOn, map: deps.turnedOn.map.filter((one) => one === 'data:read') }))
+      if (scopes.length === 0) return refuse('invalid_scope', turnedOffWords(wanted.scopes))
 
       const deviceCode = newCredential('device')
       // nobody has the verifier of this challenge: the request is answered to whoever holds the device code, and never with a code in an address

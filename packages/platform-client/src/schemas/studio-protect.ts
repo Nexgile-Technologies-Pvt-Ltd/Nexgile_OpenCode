@@ -75,7 +75,7 @@ export type StudioProtectTried = z.infer<typeof StudioProtectTried>
 
 export const STUDIO_PROTECT_ROUTES = {
   'studio.protect.try': defineRoute({
-    id: 'studio.protect.try', ...studioWrite, method: 'POST', path: '/api/v1/orgs/:orgId/studio/projects/:projectId/protect/try',
+    id: 'studio.protect.try', ...studioWrite, method: 'POST', repeatable: true, path: '/api/v1/orgs/:orgId/studio/projects/:projectId/protect/try',
     params: z.strictObject({ orgId: Id, projectId: Id }), body: StudioProtectTry, response: StudioProtectTried,
     idempotency: { refuse: 'nothing is kept: the same try can be made again' }, maxBodyBytes: 1024 * 1024,
   }),

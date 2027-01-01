@@ -32,6 +32,8 @@ export class KeptFiles {
   private readonly onWay = new Map<string, AbortController>()
   private reading: Promise<void> | null = null
   private count = 0
+  /** Files that arrived or were deleted. */
+  private changes = 0
 
   constructor(private readonly client: StudioClient, private readonly params: { orgId: string; projectId: string }) {}
 
@@ -51,10 +53,20 @@ export class KeptFiles {
     if (this.snapshot.files === null) void this.read()
   }
   readonly read = (): Promise<void> => {
-    this.reading ??= this.client.call('studio.tryFiles.list', { params: this.params }).then(
-      ({ files }) => this.set({ files, error: null }), (error: unknown) => this.set({ error }),
-    ).finally(() => { this.reading = null })
+    this.reading ??= this.list().finally(() => { this.reading = null })
     return this.reading
+  }
+  private async list(): Promise<void> {
+    try {
+      for (;;) {
+        const at = this.changes
+        const { files } = await this.client.call('studio.tryFiles.list', { params: this.params })
+        // a file that arrived or was deleted meanwhile may not be in this answer
+        if (at === this.changes) return this.set({ files, error: null })
+      }
+    } catch (error) {
+      this.set({ error })
+    }
   }
 
   /** `onKept`: Studio has it. Nothing is called for one that was taken out before. */
@@ -65,6 +77,7 @@ export class KeptFiles {
     this.set({ sent: [...this.snapshot.sent, { key, owner, name: file.name, error: null }] })
     void this.carry(file, stop.signal).then((kept) => {
       if (stop.signal.aborted) return void this.client.call('studio.tryFiles.delete', { params: { ...this.params, fileId: kept.id } }).catch(() => {})
+      this.changes++
       this.set({ files: [kept, ...(this.snapshot.files ?? []).filter(({ id }) => id !== kept.id)], sent: this.snapshot.sent.filter((one) => one.key !== key) })
       onKept(kept)
     }).catch((error: unknown) => {
@@ -90,6 +103,7 @@ export class KeptFiles {
 
   async delete(id: string): Promise<void> {
     await untilGone(this.client.call('studio.tryFiles.delete', { params: { ...this.params, fileId: id } }))
+    this.changes++
     this.set({ files: this.snapshot.files?.filter((one) => one.id !== id) ?? null })
   }
 }

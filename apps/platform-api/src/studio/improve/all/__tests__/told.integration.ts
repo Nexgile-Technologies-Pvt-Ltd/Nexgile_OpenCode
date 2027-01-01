@@ -229,6 +229,24 @@ describe('each person chooses, and the organisation fixes', () => {
     expect((await w.j.m.w.call(w.j.m.c.members.B.owner, 'GET', '/api/v1/me/notification-preferences')).body.fixed ?? []).toEqual([])
   })
 
+  test('two people fix different ones at the same time, and both hold', async () => {
+    const IN_APP = { inApp: true, email: false }
+    const was: StudioToldFixed = { critical: OFF, back: OFF, given: OFF, digest: OFF }
+    await w.j.ok(w.A.owner, 'PUT', '/findings/told/fixed', { ...was, critical: IN_APP, was })
+    // the second one still has the page on which nothing was fixed
+    const both = StudioFindingsTold.parse(await w.j.ok(w.A.admin, 'PUT', '/findings/told/fixed', { ...was, back: IN_APP, was })).fixed
+    expect(both).toEqual({ ...was, critical: IN_APP, back: IN_APP })
+    // the other way of the same news is another one too
+    expect(StudioFindingsTold.parse(await w.j.ok(w.A.admin, 'PUT', '/findings/told/fixed', { ...was, critical: { inApp: false, email: true }, was })).fixed).toEqual({ ...both, critical: { inApp: true, email: true } })
+    // what was seen and is turned off goes, and nothing else
+    expect(StudioFindingsTold.parse(await w.j.ok(w.A.owner, 'PUT', '/findings/told/fixed', { ...was, was: { ...was, critical: IN_APP } })).fixed).toEqual({ ...both, critical: { inApp: false, email: true } })
+    const rows = (await db()`select details from audit_events where org_id = ${w.org} and action = 'studio.findings.told_fixed' order by id`) as unknown as Array<{ details: { fixed: string[] } }>
+    expect(rows.slice(-4).map(({ details }) => details.fixed)).toEqual([['critical:in_app'], ['critical:in_app', 'back:in_app'], ['critical:in_app', 'critical:email', 'back:in_app'], ['critical:email', 'back:in_app']])
+    await w.j.refused(w.A.owner, 'PUT', '/findings/told/fixed', { ...was, was: { critical: OFF } }, 400, 'validation_failed')
+    // a program that does not say what it saw sets all of them
+    expect(StudioFindingsTold.parse(await w.j.ok(w.A.owner, 'PUT', '/findings/told/fixed', was)).fixed).toEqual(was)
+  })
+
   test('two tabs: the second one is told, and the same twice is no mistake', async () => {
     const { mine: now } = await mine(w.A.viewer)
     expect(now).toMatchObject({ digest: { every: 'day', atHour: 8, timeZone: 'UTC' }, ofAll: false, version: 0 })

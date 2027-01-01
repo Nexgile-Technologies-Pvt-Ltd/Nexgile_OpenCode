@@ -16,12 +16,15 @@ export type FindingCode =
   | 'several_from'
   | 'keys_same'
   | 'key_lost'
+  | 'moved_nowhere'
+  | 'old_number'
   | 'no_answer'
   | 'unused_rows'
   | 'one_answer'
   | 'other_decision'
   | 'other_rule'
   | 'other_answer'
+  | 'not_added_up'
 
 /** Something about the data that a person should know, also when the check passed. */
 export interface Finding {

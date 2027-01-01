@@ -41,12 +41,13 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
   const heading = useRef<HTMLHeadingElement>(null)
   const { now } = one
   const press = usePress(testsProblem)
+  const once = useOnce()
   const lock = async () => {
     const pressed = press()
     setBusy(true)
     setError(null)
     try {
-      await client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } })
+      await once(['lock', !one.locked], (idempotencyKey) => client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } }, { idempotencyKey }))
       onChanged({ ...one, locked: !one.locked, revision: one.revision + 1 }, t(one.locked ? 'studio.tests.done.oneOpened' : 'studio.tests.done.oneLocked'))
     } catch (caught) {
       setError(caught)

@@ -8,10 +8,10 @@ import { HTTPException } from 'hono/http-exception'
 import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
 import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
-import { DbDeadlockError, isDbUnavailable } from '@nexgile/db'
+import { DbDeadlockError, DbUnavailableError, isDbUnavailable, sqlState, takesNoChanges } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { isPageLoad, toErrorPage } from './error-page.ts'
-import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
+import { ApiError, toErrorResponse, unstorableValue } from './errors.ts'
 import { SCIM_PATH, scimErrorOf } from '../modules/directory/scim.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
@@ -108,11 +108,18 @@ const noRoom = () =>
     headers: { 'Retry-After': '60' },
   })
 
+/** The database can be read and takes no changes (`asUpkeep`): a moment while another server takes its place, or longer when its provider stopped it. */
+const noChanges = () =>
+  new ApiError('unavailable', 'Nothing can be changed or saved at the moment. Everything can still be read. Try again shortly.', {
+    details: { reason: 'no_changes' },
+    headers: { 'Retry-After': '5' },
+  })
+
 function onError(deps: AppDeps) {
   return (err: Error, c: Context<AppEnv>): Response => {
     const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
     const log = c.get('log') ?? deps.logger
-    const unstorable = unstorableText(err)
+    const unstorable = unstorableValue(err)
     let apiError: ApiError
     if (err instanceof ApiError) {
       apiError = err
@@ -142,15 +149,15 @@ function onError(deps: AppDeps) {
       apiError = ROOM_GONE.has(err.reason) ? noRoom() : new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
       // A busy pool, a cancelled statement, a lost connection, a full disk or a deadlock: 503, never a 500 (PLT-02).
-      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : 'db_unavailable'
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : takesNoChanges(err) ? 'db_no_changes' : 'db_unavailable'
       log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName, ...(err instanceof DbDeadlockError ? { waited_at: err.waitedAt } : {}) })
-      apiError = err.reason === 'disk_full' ? noRoom() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
+      apiError = err.reason === 'disk_full' ? noRoom() : takesNoChanges(err) ? noChanges() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': String(Math.round((err instanceof DbUnavailableError ? err.againMs : 1_000) / 1_000)) } })
     } else if (callerGone(err, c)) {
       // a closed tab, a lost network, a sender that gave up: no failure of the service, and nobody reads the answer
       log.info('The caller went away before the request was answered', { event: 'caller_gone', route: c.get('routeId') ?? 'unmatched' })
       apiError = new ApiError('bad_request', 'The connection was closed before the request was complete.')
     } else if (unstorable) {
-      log.warn('A text of the request cannot be kept', { event: 'text_not_storable', route: c.get('routeId') ?? 'unmatched' })
+      log.warn('A value of the request cannot be kept', { event: 'value_not_storable', route: c.get('routeId') ?? 'unmatched', state: sqlState(err) })
       apiError = unstorable
     } else {
       log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })

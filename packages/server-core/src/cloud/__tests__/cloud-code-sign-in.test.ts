@@ -25,6 +25,10 @@ const cloud = {
   refreshToken: 'ngrt_new',
   /** Says for its API that our programs may work with threads (CLI-2) */
   hasThreads: false,
+  /** … and may ask the company map (USE-2) */
+  hasMap: false,
+  /** The scopes that the token gets in the end; an answer without them gives what was asked for */
+  scope: 'specs:read' as string | undefined,
   /** What the first answer says differently */
   begins: {} as Record<string, unknown>,
 }
@@ -45,7 +49,7 @@ beforeAll(() => {
         })
       }
       if (pathname === '/.well-known/oauth-protected-resource/api') {
-        return Response.json({ resource: `${base}/api`, scopes_supported: ['specs:read', ...(cloud.hasThreads ? ['cowork:read', 'cowork:write', 'cowork:approve'] : [])] })
+        return Response.json({ resource: `${base}/api`, scopes_supported: ['specs:read', ...(cloud.hasThreads ? ['cowork:read', 'cowork:write', 'cowork:approve'] : []), ...(cloud.hasMap ? ['data:read'] : [])] })
       }
       const form = new URLSearchParams(await req.text())
       if (pathname === '/device_authorization') {
@@ -58,7 +62,7 @@ beforeAll(() => {
         const step = cloud.steps.length > 1 ? cloud.steps.shift()! : cloud.steps[0]!
         if (typeof step === 'number') return new Response('busy', { status: step })
         if (step !== 'tokens') return errorAnswer(step)
-        return Response.json({ access_token: 'ngat_new', token_type: 'Bearer', expires_in: 3600, refresh_token: cloud.refreshToken, scope: 'specs:read' })
+        return Response.json({ access_token: 'ngat_new', token_type: 'Bearer', expires_in: 3600, refresh_token: cloud.refreshToken, scope: cloud.scope })
       }
       if (pathname === '/revoke') { cloud.revoked.push(form.get('token')!); return new Response(null, { status: 200 }) }
       return new Response('not found', { status: 404 })
@@ -99,7 +103,7 @@ const account = () => new NexgileCloudAccount({
 const SECOND_ADDRESS = 'https://other.example'
 
 beforeEach(() => {
-  Object.assign(cloud, { isOffered: true, begun: [], asked: [], revoked: [], steps: ['authorization_pending'], beginStatus: 200, begins: {}, hasThreads: false, refreshToken: 'ngrt_new' })
+  Object.assign(cloud, { isOffered: true, begun: [], asked: [], revoked: [], steps: ['authorization_pending'], beginStatus: 200, begins: {}, hasThreads: false, hasMap: false, scope: 'specs:read', refreshToken: 'ngrt_new' })
   dir = mkdtempSync(join(tmpdir(), 'code-sign-in-'))
   stored = null
   clock = Date.now()
@@ -283,6 +287,62 @@ describe('threads in the cloud (CLI-2)', () => {
     await signedIn(one)
     expect(scopes()).not.toContain('cowork')
     await expect(one.offersThreads(base)).rejects.toThrow('503')
+  })
+})
+
+describe('questions to the company map (USE-2)', () => {
+  const signedIn = async (one = account()) => {
+    cloud.steps = ['tokens']
+    await one.signInWithCode(base)
+    expect(await one.codeSignIn(5000)).toEqual({ state: 'signed_in', address: base })
+    return one
+  }
+  const scopes = () => cloud.begun.at(-1)!.form.get('scope')!
+
+  it('are asked for where the cloud has them, and then once', async () => {
+    Object.assign(cloud, { hasMap: true, scope: 'specs:read data:read' })
+    const one = await signedIn()
+    expect(scopes()).toBe('specs:read specs:write workspaces:connect skills:read skills:write data:read')
+    expect([one.hasMap(base), one.hasThreads(base), await one.getMapToken(base)]).toEqual([true, false, 'ngat_new'])
+    expect(await one.signInWithCode(base)).toEqual({ state: 'signed_in', address: base })
+    expect(cloud.begun).toHaveLength(1)
+    expect(one.hasMap(SECOND_ADDRESS)).toBe(false)
+    await expect(one.getMapToken(SECOND_ADDRESS)).rejects.toThrow('Sign in')
+  })
+
+  it('an answer that names no scopes gave what was asked for', async () => {
+    Object.assign(cloud, { hasMap: true, scope: undefined })
+    expect((await signedIn()).hasMap(base)).toBe(true)
+  })
+
+  it('a sign-in from before them stays good, and the next one brings them', async () => {
+    cloud.hasThreads = true
+    const one = await signedIn()
+    expect([one.hasThreads(base), one.hasMap(base), await one.offersMap(base)]).toEqual([true, false, false])
+    await expect(one.getMapToken(base)).rejects.toThrow('ask the company map')
+    Object.assign(cloud, { hasMap: true, scope: 'cowork:read data:read' })
+    expect(await one.offersMap(base)).toBe(true)
+    await signedIn(one)
+    expect([one.hasThreads(base), one.hasMap(base), cloud.begun.length]).toEqual([true, true, 2])
+  })
+
+  it('where no organisation of the person has the map, the sign-in does not get them: nobody is asked twice, until somebody wants to ask it', async () => {
+    cloud.hasMap = true
+    const one = await signedIn()
+    expect(scopes()).toContain('data:read')
+    expect(one.hasMap(base)).toBe(false)
+    expect(await one.signInWithCode(base)).toEqual({ state: 'signed_in', address: base })
+    expect(cloud.begun).toHaveLength(1)
+
+    one.wantsMap(SECOND_ADDRESS)
+    expect(await one.signInWithCode(base)).toEqual({ state: 'signed_in', address: base })
+    one.wantsMap(base)
+    cloud.scope = 'specs:read data:read'
+    await signedIn(one)
+    expect([cloud.begun.length, one.hasMap(base)]).toEqual([2, true])
+    // nothing to take back from one that has them
+    one.wantsMap(base)
+    expect(one.hasMap(base)).toBe(true)
   })
 })
 

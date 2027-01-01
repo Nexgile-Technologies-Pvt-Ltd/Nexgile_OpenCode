@@ -280,7 +280,7 @@ describe('its end', () => {
   test('the ports of the phones are open to commands while one runs, and those of the workspace to the phones', async () => {
     await begin({ workspacePorts: async () => [3000, 8080] })
     const [ports, own] = [join(w.folder, 'files/shared'), join(w.folder, 'files/own')]
-    const portsIn = (folder: string) => (readdirSync(folder, { recursive: true }) as string[]).map(name => name.split('/').at(-1)!).filter(name => /^\d+$/.test(name)).map(Number).sort((a, b) => a - b)
+    const portsIn = (folder: string) => (readdirSync(folder, { recursive: true }) as string[]).map(name => name.split(/[\\/]/).at(-1)!).filter(name => /^\d+$/.test(name)).map(Number).sort((a, b) => a - b)
     expect(portsIn(ports)).toEqual([])
     await w.phones.start('android-15', mia)
     await until(() => isUp() && portsIn(own).length > 0)

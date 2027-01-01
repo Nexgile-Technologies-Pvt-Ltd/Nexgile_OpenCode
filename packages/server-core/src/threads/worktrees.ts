@@ -10,7 +10,7 @@
  * - The base is the repository's default branch (`origin/HEAD`, fetched first when the network
  *   allows), else its current branch (`resolveBase`, as Coding sessions' worktrees use).
  * - Files the repository's `.gitignore` leaves out are copied in when its `.worktreeinclude`
- *   (written as `.gitignore` is) lists them.
+ *   (written as `.gitignore` is) lists them, and all of them on a machine that the thread has for itself (`withIgnored`).
  * - `worktree add` runs with the repository's hooks off, and the worktree is locked with the
  *   thread's name, so no `git worktree prune` removes it. A folder or branch that already exists
  *   is never reused. While one is made, a note beside it says so, until the thread's record knows it
@@ -234,6 +234,11 @@ export interface ThreadWorktreesOptions {
    * on other machines took.
    */
   branchEnd?: string
+  /**
+   * MCH-2: the repository's folder is this thread's too, as on a machine that it has for itself: what was installed there (`node_modules`, `.venv`, what a build made) is
+   * in the worktree as well, whatever `.worktreeinclude` lists.
+   */
+  withIgnored?: boolean
   log?: (line: string) => void
 }
 
@@ -303,6 +308,15 @@ export const gitEnvOfApp = (): Promise<Record<string, string>> => ownGitEnv(proc
 interface MakingNote {
   branch: string
   commit: string
+}
+
+/** `rel` is a folder below `root`, and no part of its path is a link. */
+function isFolderAt(root: string, rel: string): boolean {
+  try {
+    return realpathSync.native(join(root, rel)) === join(realpathSync.native(root), rel)
+  } catch {
+    return false
+  }
 }
 
 export class ThreadWorktrees {
@@ -455,7 +469,7 @@ export class ThreadWorktrees {
       }
     }
     await fillWorktreeSubmodules(worktree)
-    await this.copyIncluded(repoRoot, worktree)
+    await this.bringIgnored(repoRoot, worktree)
     const workDir = this.workDirIn(repoRoot, worktree, request.folder)
     if (!existsSync(workDir)) {
       if (!request.changesFollow && await this.holdsFiles(repoRoot, request.folder)) {
@@ -554,6 +568,33 @@ export class ThreadWorktrees {
     }
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) return worktree
     return join(worktree, rel)
+  }
+
+  /** What git ignores in the repository's folder and the new worktree has too. */
+  private async bringIgnored(repoRoot: string, worktree: string): Promise<void> {
+    await (this.options.withIgnored ? this.linkIgnored(repoRoot, worktree) : this.copyIncluded(repoRoot, worktree))
+  }
+
+  /**
+   * Everything that git ignores, as further names of the same files: at once and without room on the disk, however much was installed. Nobody else works in the
+   * repository's folder. It stays there as well, since a virtual environment of Python knows its own place by its whole path.
+   */
+  private async linkIgnored(repoRoot: string, worktree: string): Promise<void> {
+    const started = Date.now()
+    const listed = await git(repoRoot, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
+    if (!listed.ok) return this.log(`could not read what ${repoRoot} ignores: ${gitReason(listed.stderr)}`)
+    const brought: string[] = []
+    for (const entry of listed.stdout.split('\0')) {
+      const rel = entry.replace(/\/$/, '')
+      const [from, to] = [join(repoRoot, rel), join(worktree, rel)]
+      // A folder that this branch does not have gets none, one that is a link there leads elsewhere, and a worktree or a repository inside is no package
+      if (!rel || existsSync(to) || !isFolderAt(worktree, dirname(rel)) || existsSync(join(from, '.git'))) continue
+      // Not by this process: there may be hundreds of thousands of files
+      const copied = await new Promise<string | null>(done => execFile('cp', ['-a', '--link', '--', from, to], { timeout: ADD_TIMEOUT_MS }, (error, _stdout, stderr) => done(error ? stderr.trim().split('\n').at(-1) || error.message : null)))
+      if (copied === null) brought.push(rel)
+      else this.log(`could not bring ${from} along: ${copied}`)
+    }
+    if (brought.length) this.log(`brought ${brought.length} ignored entr${brought.length === 1 ? 'y' : 'ies'} along into ${worktree} in ${Date.now() - started} ms`)
   }
 
   /**
@@ -910,7 +951,7 @@ export class ThreadWorktrees {
       }
     }
     await fillWorktreeSubmodules(worktree)
-    await this.copyIncluded(repoRoot, worktree)
+    await this.bringIgnored(repoRoot, worktree)
     // An empty folder it works in is in no commit
     mkdirSync(this.workDirIn(repoRoot, worktree, thread.folder), { recursive: true })
     this.log(`brought back ${worktree}`)

@@ -363,7 +363,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         }}
       />
     ) : null,
-    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
+    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} projectId={project.id} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
     businessCase: (
       <ThemeCaseSection
         client={client}

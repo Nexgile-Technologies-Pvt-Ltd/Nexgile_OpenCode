@@ -53,7 +53,7 @@ export function AskCard({ orgName, list, save }: { orgName: string } & ListActio
           <textarea
             id={`${id}-ask`} rows={3} dir="auto" value={text} disabled={isBusy} maxLength={ADDRESS_LIST_LIMITS.askChars} placeholder={t('web.settings.addresses.askExample')}
             onChange={(event) => { setText(event.target.value); setSaid(null); setProblem(null) }}
-            className="rounded-md border border-border bg-background px-3 py-2 text-label-sm text-foreground outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent" data-address-ask=""
+            className="rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm text-foreground outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent" data-address-ask=""
           />
         </div>
         <ProblemNotice problem={problem} inline />

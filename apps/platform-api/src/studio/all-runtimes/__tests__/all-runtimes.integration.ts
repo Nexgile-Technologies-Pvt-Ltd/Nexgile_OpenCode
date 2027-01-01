@@ -478,6 +478,11 @@ describe('the file', () => {
     expect(JSON.stringify(rows)).not.toContain('studio.')
     const [event] = (await s.w.t.admin`select actor_id, details from audit_events where org_id = ${s.A} and action = 'studio.all_runtimes.exported' order by occurred_at desc limit 1`) as [{ actor_id: string; details: unknown }]
     expect(event).toEqual({ actor_id: s.c.members.A.viewer.userId, details: { days: 7, lines: 3 } })
+    // somebody who saves it reads the times by their own clock, and the head says which
+    const here = cellsOf((await s.call(s.c.members.A.viewer, 'GET', '/all-runtimes/csv?days=7&timeZone=Asia/Kolkata')).text)
+    const [then, now] = [first!['Last heard']!, here[1]![here[0]!.indexOf('Last heard (Asia/Kolkata)')]!]
+    expect([then, now]).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/), new Date(Date.parse(then) + 5.5 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')])
+    expect((await s.call(s.c.members.A.viewer, 'GET', '/all-runtimes/csv?timeZone=Nowhere/Here')).status).toBe(400)
     // for a spreadsheet where people write 1,5
     const german = await s.call(s.c.members.A.viewer, 'GET', '/all-runtimes/csv?days=7&separator=semicolon')
     expect(german.text.slice(1).split('\r\n')[0]!.split(';')).toEqual(head!)

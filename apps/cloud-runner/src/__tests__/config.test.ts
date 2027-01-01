@@ -112,6 +112,18 @@ describe('SHW-6: other places for what a workspace fetches when somebody asks fo
   })
 })
 
+describe('runners that share one machine', () => {
+  it('one by itself, more only where the runner is not deployed', () => {
+    expect(readRunnerConfig(dev())).not.toHaveProperty('onOneHost')
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNERS_ON_ONE_HOST: '1' }))).not.toHaveProperty('onOneHost')
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNERS_ON_ONE_HOST: '12' })).onOneHost).toBe(12)
+    for (const bad of ['0', '-3', '1.5', '100', 'many']) expect(problems(dev({ NEXGILE_RUNNERS_ON_ONE_HOST: bad }))).toContain('NEXGILE_RUNNERS_ON_ONE_HOST must be a whole number from 1 to 99')
+    for (const environment of ['staging', 'production']) {
+      expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNERS_ON_ONE_HOST: '2', NEXGILE_ENV: environment }))).toContain(`NEXGILE_RUNNERS_ON_ONE_HOST is refused when NEXGILE_ENV is ${environment}`)
+    }
+  })
+})
+
 describe('MCH-8: phones on trial', () => {
   const madeUp = { NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up', NEXGILE_RUNNER_LAYERS_URL: 'http://host.docker.internal:4120/_dev/layers' }
 
@@ -432,6 +444,9 @@ describe('AI provider settings (RUN-11)', () => {
 
 it('config.ts imports no engine module (CONFIG_DIR must not be computed before the runner sets it)', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'config.ts'), 'utf8')
-  expect(source).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
+  // One file of the engine is fine, as long as it imports nothing itself: then nothing else is loaded with it
+  const alone = '@nexgile/shared/sandbox/own-system'
+  expect(readFileSync(Bun.resolveSync(alone, import.meta.dir), 'utf8')).not.toMatch(/\bfrom ['"]|\bimport\s*['"(]|\brequire\(/)
+  expect(source.replace(`'${alone}'`, '')).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)
   expect(source).not.toMatch(/import\(['"]@nexgile\//)
 })

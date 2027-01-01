@@ -238,7 +238,7 @@ function Setting({ name, label, onChange, children }: { name: string; label: str
   return (
     <div className="contents" data-task-setting={name}>
       <dt className="text-secondary">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-foreground max-@md:pb-1">
+      <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-foreground @max-md:pb-1">
         <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
         {onChange && <Button variant="link" className="min-h-6 text-label-sm pointer-coarse:min-h-8" aria-label={t('cloud.taskStarts.changeOf', { name: label })} onClick={onChange} data-task-change={name}>{t('cloud.taskStarts.change')}</Button>}
       </dd>

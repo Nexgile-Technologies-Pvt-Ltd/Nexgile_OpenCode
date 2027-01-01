@@ -69,7 +69,7 @@
   place-items: center;
   border-radius: .375rem;
   color: var(--text-secondary);
-  opacity: .55;
+  opacity: .65;
 
   &:is(:hover, :focus-visible, [aria-expanded="true"]), .in-depth-row:is(:hover, :focus-visible) > & { opacity: 1; }
   &:hover { background: var(--accent-tint); color: var(--accent-text); }

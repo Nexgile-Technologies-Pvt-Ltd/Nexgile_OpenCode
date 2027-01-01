@@ -438,6 +438,14 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect(Number(after)).toBe(Number(before) + 1)
   })
 
+  test('with IPv6 the limit counts the network of a household: another address of it for each post does not go around it', async () => {
+    const p = await project()
+    const statuses: number[] = []
+    for (let i = 1; i <= 6; i++) statuses.push((await formPost(p, item(i), { ip: `2001:db8:7:7:${i}::${i}` })).status)
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429])
+    expect((await formPost(p, item(7), { ip: '2001:db8:7:8::1' })).status).toBe(201)
+  })
+
   test('the 6th post from one address in an hour is 429 with Retry-After; X-Forwarded-For does not change the address (A5, C4)', async () => {
     const p = await project()
     const ip = '203.0.113.9'

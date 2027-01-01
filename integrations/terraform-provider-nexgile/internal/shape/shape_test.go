@@ -38,6 +38,8 @@ func TestThereAndBack(t *testing.T) {
 		{"budgets", "amount_usd", `0.1`}, {"budgets", "amount_usd", `12345678901234567890`}, {"budgets", "amount_usd", `null`}, {"budgets", "warn_percent", `80`},
 		{"groups", "people", `["b","a"]`}, {"groups", "people", `[]`}, {"groups", "description", `""`}, {"groups", "name", `"${x} \"%{y}\" \\ ä 🙂\n"`},
 		{"rule-sets", "rules", `{"mode":"ask"}`},
+		// the file of an entry says with null that there is no end
+		{"company-map-entries", "content", `{"also":["a"],"deep":{"b":null},"valid":{"from":"2026-01-01","until":null}}`},
 		{"data-connections", "settings", `{"host":"db.example.com","port":5432,"tls":true,"list":["a",1],"deep":{"a_B-c":null}}`},
 	} {
 		f := field(t, c.kind, c.as)
@@ -104,6 +106,15 @@ func TestSame(t *testing.T) {
 	}
 	if !Same(money, Null(money), Null(money)) || Same(money, Null(money), number("0")) || Same(money, tftypes.NewValue(tftypes.Number, tftypes.UnknownValue), number("0")) {
 		t.Error("nothing is the same as nothing, and what is not known as nothing")
+	}
+	// `yamldecode` makes a moment of a day without quotes
+	file := &field(t, "company-map-entries", "content").Shape
+	valid := func(from, until any) tftypes.Value {
+		day := tftypes.Object{AttributeTypes: map[string]tftypes.Type{"from": tftypes.String, "until": tftypes.String}}
+		return tftypes.NewValue(tftypes.Object{AttributeTypes: map[string]tftypes.Type{"valid": day}}, map[string]tftypes.Value{"valid": tftypes.NewValue(day, map[string]tftypes.Value{"from": tftypes.NewValue(tftypes.String, from), "until": tftypes.NewValue(tftypes.String, until)})})
+	}
+	if !Same(file, valid("2026-01-01", nil), valid("2026-01-01T00:00:00Z", nil)) || Same(file, valid("2026-01-01", nil), valid("2026-01-01T00:00:01Z", nil)) || Same(file, valid("2026-01-01", nil), valid("2026-01-01", "2026-01-01")) {
+		t.Error("a day is the moment at which it begins, and no other one")
 	}
 	// é in one letter, and as e with an accent behind it: the tools write all text in the first way
 	name := &kinds.Shape{Type: "string"}

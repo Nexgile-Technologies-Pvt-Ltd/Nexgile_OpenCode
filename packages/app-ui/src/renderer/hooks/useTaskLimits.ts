@@ -5,6 +5,7 @@
  * `view` is null while nothing was read, for an automation without limits, and with a workspace of an earlier version, which has none.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { TaskLimitsView } from '@nexgile/shared/automations/task-limits'
 import { useKeptRead } from './useKeptRead'
 
@@ -57,7 +58,7 @@ export function useTaskLimits(workspaceId: string | null | undefined, taskId: st
   const { view } = state
   useEffect(() => {
     if (!view) return
-    const timer = setTimeout(() => void refresh(), Math.min(LONGEST_MS, Math.max(AFTER_END_MS, nextEndOf(view) - Date.now() + AFTER_END_MS)))
+    const timer = setTimeout(() => void refresh(), Math.min(LONGEST_MS, Math.max(AFTER_END_MS, nextEndOf(view) - hostNow() + AFTER_END_MS)))
     return () => clearTimeout(timer)
   }, [view, refresh])
 

@@ -261,6 +261,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A7 Agent Runtime, everything at once | 200 people talk with an agent, a shop sends 50 events a second, 20 programs are at work in sealed boxes, 10 reports are written, and a refund a second goes on beside them, for 5 minutes. Meanwhile somebody opens one page of the Console after the other | `--scale 0.1` | 95 of 100 answers of the Console are there within a second; no event, answer, sum, report or payment is lost or there twice |
 | S1 Specs, a very large product | 40 people work in a product with 1,000 features, 1,000 designs, 1,000 files and 5,000 items, beside 3 people of another organisation and three long runs that write 160 pages; then the API, the worker and the database are taken away, by hand for an hour with `--duration 1h` | `--scale 1`, 3 min | each page is there within a second for 95 of 100, errors < 0.1%, memory at the end < 5% above a sixth of the time, nothing that was written is lost or there twice, nobody of another organisation gets anything |
 | C1 Cowork, many at once | 2,000 people have the app open, 400 threads are at work, alarms send 50 messages a second to the addresses of tasks, 200 pull requests an hour get a review, 100 apps are shared and 1,000 programs wait for a change of their thread; one organisation of ten makes nine tenths of it. Then ten things break, alone and together, and at the end the load rises until something gives way | `--scale 0.02 --duration 1m`: 40 people, 10 threads, 2 messages a second | without trouble under 0.1% of the requests fail and an answer takes p95 ≤ 1 s, also for the organisations beside the large one; after each trouble the platform and the workspaces say the same within 5 min; nothing lost, doubled or stuck; no word of another organisation in any answer |
+| M1 Company map, many at once | 50 people ask over the five systems of the made-up company with 1,200,000 orders, 200 kept answers fall due in the same minute, 5 drafts of the map are worked on, 10 programs ask for numbers. Then 17 things break, alone and two at a time, and 300 single questions are broken at a moment of chance. At the end the platform is made anew out of its backup | `--scale 0.1 --duration 2m`: 6 people, 12 kept answers, 60,000 orders | a question over two systems takes p95 ≤ 3 s beyond the time of the systems; every answer is the known one, also while something is broken, and there is no half one; 30 s after a trouble it works again; nothing is lost, done twice or left behind, no row of a system stays, and memory grows by < 10% |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -351,6 +352,21 @@ result shows it as "not checked locally".
   `COWORK_TROUBLES='clock;api,git'` picks troubles (`none`: only the quiet time), `COWORK_STEPS='threads:2,4;all:2'` by what each part of the load is raised at the end, and `COWORK_LOGS` names a
   folder for the logs of all programs. Beside the result lies a page with everything it found (`cowork/page.ts`). A small walk is part of the platform's
   integration tests (`cowork/walk.integration.ts`). What it found and what gives way first: [limits under load](../../docs/cloud/limits-under-load.md).
+- **M1** starts all that it needs by itself too (`company-map/`), and needs Docker on Linux: the database of the platform in a container whose disk lies in memory, the five systems of
+  Lumina Lamps in another one, each behind a door that can shut, sleep, be slow or cut a line (`company-map/doors.ts`), platform-api as three programs, and a made-up model that turns each
+  known question into the same steps. The people have three kinds of rights. Before it begins it asks every question once for each kind and holds the answer against the truth of the
+  company; from then on an answer that is another one is a mistake. At full size it wants about 10 GB of memory, and some minutes until it begins.
+  After the quiet time and after each trouble (`company-map/troubles.ts`) it waits for the first right answers and looks for what is not as it should be (`company-map/compare.ts`): questions
+  that are said to run and that nobody works on, kept answers that were lost or said twice, entries that are missing in the audit log, statements that still run in a system, closed
+  processes without their program. At the end it searches the database, the logs, `/tmp` and core files for values that stand only in the systems, and restores a dump of the
+  database into a new one (`company-map/restore.ts`).
+  `bun infra/load/run.ts --scenario M1 --env local --scale 1 --duration 30m`. `COMPANY_MAP_TROUBLES='away;slow,database'` picks troubles (`none`: only the quiet time),
+  `COMPANY_MAP_BREAKS=300` says how many single questions are broken, `COMPANY_MAP_SEED=7` makes a company with other names and amounts, and `COMPANY_MAP_OTHER_VERSION` names the folder of another checkout: the trouble `update` then puts programs of that
+  version beside the ones of this one. A small walk is part of the platform's integration tests (`company-map/walk.integration.ts`).
+  What a machine carries: [sizing](../../docs/agents/sizing.md#the-company-map).
+- **The machine of a customer's own Runtime** for the same questions: `infra/load/company-map/runtime.ts` starts the real Runtime with the five systems of the made-up company, and people who ask its
+  agent. It says how long they wait and what the program and its closed processes take; [sizing.md](../../docs/agents/sizing.md#the-company-map) has the numbers. It needs a PostgreSQL in `TEST_DATABASE_URL`:
+  `COMPANY_MAP_PROCESSORS=0-1 bun infra/load/company-map/runtime.ts --people=10,50 --seconds=120 --size=full --out=runtime.json`.
 
 ## The fake model
 

@@ -109,7 +109,7 @@ export function PersonPage({ orgId, orgSlug, userId, back, roleLabel }: { orgId:
 
 function Place({ href, children }: { href: string | null; children: string }) {
   if (href === null) return <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{children}</span>
-  return <ShellLink href={href} dir="auto" className="min-w-0 font-medium text-accent wrap-anywhere hover:underline">{children}</ShellLink>
+  return <ShellLink href={href} dir="auto" className="min-w-0 font-medium text-accent wrap-anywhere hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">{children}</ShellLink>
 }
 function Places({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
   return (

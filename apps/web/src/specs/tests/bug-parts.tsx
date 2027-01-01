@@ -9,6 +9,7 @@
  *
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
+import { PeopleNotRead } from '../components/lists-not-read'
 import { FilterFold } from '../components/FilterFold'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
@@ -454,6 +455,7 @@ export function NewBugDialog({ orgId, projectId, client, people, where, whereLab
       {(problem?.faults ?? []).filter((f) => !['title', 'description', 'assigneeId'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-bug-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
+      <PeopleNotRead client={client} orgId={orgId} projectId={projectId} />
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
     </SettingsDialog>
   )

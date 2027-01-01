@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
+import { settingsProblem as sqlSettingsProblem } from '@nexgile/agent-runtime/connectors/sql'
 import { writeText } from '@nexgile/agent-spec/file-templates'
 import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
+import { parseBoxesSettings } from '../boxes-settings.ts'
 import { openConnectionFile } from '../connection-file.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
@@ -91,7 +93,38 @@ const env = Object.fromEntries([...new Set(blocks.flatMap(({ text }) => [...text
 /** Only some areas have a name and an administrator in the pages. */
 const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: 'Europe/Berlin', roles: { administrator: { people: ['owner@acme.test'] } } }, area)
 
+/** A block as its files: two of them have their names above, and a line that shows another way has a word that was there already. */
+function filesIn(text: string): string[] {
+  const indent = /^ */.exec(text)![0].length
+  const lines = text.split('\n').map((line) => line.slice(indent))
+  const parts: string[][] = [[]]
+  let keys = new Set<string>()
+  for (const line of lines) {
+    const key = /^[^\s#-][^:]*(?=:)/.exec(line)?.[0]
+    if (/^# \S+\.ya?ml\b/.test(line) || (key !== undefined && keys.has(key))) {
+      parts.push([])
+      keys = new Set()
+    }
+    if (key !== undefined) keys.add(key)
+    parts.at(-1)!.push(line)
+  }
+  return parts.map((part) => part.join('\n'))
+}
+/** "{ de: Konto, das wir meinen }" is a text that ends at the comma, and a name without a value. */
+const cutIn = (value: unknown): string[] => Array.isArray(value) ? value.flatMap(cutIn) : isGroup(value) ? Object.entries(value).flatMap(([name, one]) => [...(one === null && name.includes(' ') ? [name] : []), ...cutIn(one)]) : []
+
 describe('docs/agents', () => {
+  test.each(readdirSync(PAGES).filter((name) => name.endsWith('.md')))('%s: each example in YAML can be read, and no text in it is cut at a comma', (name) => {
+    const wrong = [...readFileSync(join(PAGES, name), 'utf8').matchAll(/^( *)```ya?ml[^\n]*\n([\s\S]*?)^ *```/gm)].flatMap(([, , text]) => filesIn(text!.replace(/^ *\.\.\.$/m, '').replaceAll(', ... }', ' }'))).flatMap((file) => {
+      try {
+        return cutIn(parse(file))
+      } catch (err) {
+        return [`${(err as Error).message.split('\n')[0]} ${file.slice(0, 200)}`]
+      }
+    })
+    expect(wrong).toEqual([])
+  })
+
   /** Some pages show only the connections of an area. */
   const isConnections = (value: Group): boolean => Object.values(value).every((one) => isGroup(one) && 'kind' in one && 'settings' in one)
   const settings = groups.flatMap(({ at, value }) => (isConnections(value) ? [{ at, value: { areas: { example: { features: ['connections', 'files', 'knowledge', 'outside_index'], connections: value } } } as Group }] : Object.keys(value).every((name) => SETTINGS.includes(name)) ? [{ at, value }] : []))
@@ -119,6 +152,29 @@ describe('docs/agents', () => {
     const path = join(folder, 'connection.yaml')
     writeFileSync(path, stringify(filled(value)))
     expect(openConnectionFile(path, env).kind).toBe((value.kind ?? 'sql') as never)
+  })
+
+  const single = groups.filter(({ value }) => 'kind' in value)
+  test('has one connection of an area alone on many pages', () => expect(single.length).toBeGreaterThan(8))
+  test.each(single.map(({ at, value }) => [at, value] as const))('%s: an area takes this connection', (_, value) => {
+    const whole = filled(merged(parse(SOUND), { areas: { finance: { features: ['computers', 'connections', 'files', 'web', 'workbench'], connections: { example: value } } } }))
+    expect(() => parseSettings(stringify(whole), { folder, env })).not.toThrow()
+  })
+
+  const databases = groups.filter(({ value }) => 'system' in value)
+  test('has the settings of each kind of database', () => expect(new Set(databases.map(({ value }) => value.system)).size).toBeGreaterThan(11))
+  test.each(databases.map(({ at, value }) => [at, value] as const))('%s: the connection of a database takes these settings', (_, value) => {
+    // a page can show one line of them, and it has "…" for the rest of a number
+    const usual = Object.keys(value).length > 2 ? {} : { host: 'db.example.com', database: 'sales', user: 'agent_reader' }
+    expect(sqlSettingsProblem({ ...usual, ...Object.fromEntries(Object.entries(value).map(([name, one]) => [name, typeof one === 'string' ? one.replace('…', 'x') : one])) })).toBeNull()
+  })
+
+  const boxes = groups.filter(({ value }) => 'image' in value && 'listen' in value)
+  const onOneMachine = groups.filter(({ value }) => ['browser', 'workbenches'].some((name) => isGroup(value[name]) && ('image' in value[name] || 'images' in value[name])))
+  test('has the file for the service of the sealed boxes, with a browser and with workbenches', () => expect([boxes.length, onOneMachine.length]).toEqual([1, 2]))
+  test.each([...boxes, ...onOneMachine].map(({ at, value }) => [at, value] as const))('%s: the service of the sealed boxes takes this', (_, value) => {
+    const text = stringify({ ...boxes[0]!.value, key: { env: 'BOXES_KEY' }, ...('listen' in value ? {} : value) }).replaceAll('sha256:…', `sha256:${'a'.repeat(64)}`)
+    expect(() => parseBoxesSettings(text, { folder, env: { BOXES_KEY: 'a1'.repeat(32) } })).not.toThrow()
   })
 
   const signIns = groups.filter(({ at, value }) => at.startsWith('sign-ins.md') && 'sign_in' in value)

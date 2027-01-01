@@ -434,12 +434,14 @@ export async function claimDue(tx: Tx, isOn: (orgId: string) => boolean, now: Da
   const on = `{${organizations.map(({ id }) => id).filter(isOn).join(',')}}`
   if (on === '{}') return []
   const markets = await tx.named('org_plugins.due_markets')<Due>`
-    update org_plugin_marketplaces m set next_at = ${until} where (m.org_id, m.id) in (
+    with due as materialized (
       select org_id, id from org_plugin_marketplaces where org_id = any(${on}::uuid[]) and next_at <= ${now} order by next_at, id limit ${most} for no key update skip locked)
+    update org_plugin_marketplaces m set next_at = ${until} from due where m.org_id = due.org_id and m.id = due.id
     returning m.org_id::text as "orgId", 'marketplace' as kind, m.id::text as id`
   const plugins = await tx.named('org_plugins.due_plugins')<Due>`
-    update org_plugins p set next_at = ${until} where (p.org_id, p.id) in (
+    with due as materialized (
       select org_id, id from org_plugins where org_id = any(${on}::uuid[]) and next_at <= ${now} order by next_at, id limit ${most} for no key update skip locked)
+    update org_plugins p set next_at = ${until} from due where p.org_id = due.org_id and p.id = due.id
     returning p.org_id::text as "orgId", 'plugin' as kind, p.id::text as id`
   return [...markets, ...plugins]
 }

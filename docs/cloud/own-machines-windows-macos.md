@@ -61,7 +61,7 @@ Invoke-WebRequest "https://app.nexgileaidynamics.com/api/v1/machines/programs/ne
 .\nexgile-machine.exe pair NXM-…
 ```
 
-`pair` says once more what it means that there is no container, and waits for `yes` (`--yes` says it beforehand). It makes the account, closes the folder `C:\ProgramData\Nexgile` for everybody but administrators, puts the program to
+`pair` says once more what it means that there is no container, and waits for `yes` (`--yes` says it beforehand; where nobody can type, it gives up after a minute and changes nothing). It makes the account, closes the folder `C:\ProgramData\Nexgile` for everybody but administrators, puts the program to
 `C:\Program Files\Nexgile`, and starts it as a service of Windows that comes with the computer.
 
 - **The program has no signature of Microsoft's yet**, so Windows may warn. The signature that counts is checked by the program itself: every release is signed with our key.
@@ -178,4 +178,4 @@ nexgile-machine remove          # Windows, as an administrator; on a Mac with su
 ```
 
 It asks once, and then takes away the service, the workspaces with their disks, the snapshots, the account with its home folder, and the rules in the firewall. **What was not pushed is lost.** It names the two files that are left,
-the settings and the program itself, which you delete by hand. Remove the machine on the page as well.
+the settings and the program itself, which you delete by hand. When Windows still holds the home folder of the account, it names that one too: delete it after the next start of the computer. Remove the machine on the page as well.

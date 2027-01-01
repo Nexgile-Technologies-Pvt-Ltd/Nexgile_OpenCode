@@ -7,7 +7,7 @@ import type { Content, MapText, MapTexts } from './types.ts'
 import { groupOf, hasField, keyOf, kindOf, leaderOf, nameInThing, partsOf, textOf, withField } from './types.ts'
 import { type Choice, type Choices, Draft, type Plan } from './plan.ts'
 import { compareNumber, hasFields, keyNamesOf, nameForPart, type NumberIs, ruleOf, withoutEmptyLeads, withPart } from './parts.ts'
-import { endOf, fieldsOfNumber, fieldsOfSides, followNumbers, followReads, isOfOneTable, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
+import { endOf, fieldsOfNumber, fieldsOfSides, followCurrencies, followNumbers, followReads, isOfOneTable, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
 
 export type NoJoin = 'same_box' | 'not_these' | 'is_part'
 export interface Joined {
@@ -189,6 +189,8 @@ export function join(map: MapTexts, { into, from, thing: wanted, choices = {} }:
     draft.put({ ...text, content: { ...text.content, call: { ...groupOf(text.content.call), things: [...new Set(things)] } } })
     draft.say(text, { becomes: 'follows', choice: 'follows' })
   }
+  const nameHere = before && newNames(map, before.content, thing.content)
+  followCurrencies(map, draft, (was, field) => { const name = (was === key ? nameHere : nameOf.get(was))?.(field); return name == null ? [] : [[key, name]] })
   followNumbers(map, draft)
   followReads(map, draft)
   return draft.plan()
@@ -207,7 +209,8 @@ function meansThing({ content }: MapText, thing: MapText): Content | null {
     const part = partsOf(thing.content).find(([, { object }]) => textOf(object) !== '' && object === end.object)?.[1]
     const key = part ? keyNamesOf(part) : []
     const [fields, others] = [end.fields, beside.fields].map((list) => (Array.isArray(list) ? list.map(textOf) : []))
-    if (!part || beside.object === undefined || key.length === 0 || fields!.length !== key.length || others!.length !== key.length || !key.every((name) => fields!.includes(name))) continue
+    // a match finds its partners by other fields than the key, so no rule could say the same
+    if (!part || part.match !== undefined || beside.object === undefined || key.length === 0 || fields!.length !== key.length || others!.length !== key.length || !key.every((name) => fields!.includes(name))) continue
     const names = key.map((name) => others![fields!.indexOf(name)]!)
     const { by_field: byField, ...rule } = ruleOf(part)
     const reading = { ...rule, ...(byField !== undefined && { by_field: Object.fromEntries(Object.entries(groupOf(byField)).map(([name, one]) => [names[key.indexOf(name)] ?? name, one])) }) }

@@ -26,7 +26,7 @@ import { noProjectRight } from '../rights.ts'
 import { ofHosted, ofTrial } from '../runtimes/service.ts'
 import { findRuntime } from '../runtimes/store.ts'
 import {
-  costOf, countProjectsIn, countUnits, deleteUnit, findUnit, holdThing, holdTree, insertUnit, levelsBelow, listUnits, moveUnit, namesOf, placeAll, placeThing, projectsIn, renameUnit, runsOf, seenAt, sightOf, unitJson, unitsUnder, whatIn,
+  costOf, countChatsOf, countProjectsIn, countUnits, deleteUnit, findUnit, holdThing, holdTree, insertUnit, levelsBelow, listUnits, moveUnit, namesOf, placeAll, placeThing, projectsIn, renameUnit, runsOf, seenAt, sightOf, unitJson, unitsUnder, whatIn,
   type Place, type Thing, type UnitId, type UnitRow,
 } from './store.ts'
 import { countPeopleIn } from './people-store.ts'
@@ -161,7 +161,7 @@ export async function lookAtClose(env: UnitsEnv, tx: OrgTx, by: UnitsActor, id: 
   const has = await whatIn(tx, id, false)
   const { stay } = await toDelete(env, tx, by, id)
   return {
-    has, unseen: (await countProjectsIn(tx, id, false)) - has.projects, stay: { total: stay.length, names: stay.slice(0, L.names) },
+    has, unseen: (await countProjectsIn(tx, id, false)) - has.projects, stay: { total: stay.length, names: stay.slice(0, L.names) }, chats: await countChatsOf(tx, id),
     sight: await sightOf(tx, seenAt(unit), above && { line: above.path, below: above.id, without: id }),
   }
 }

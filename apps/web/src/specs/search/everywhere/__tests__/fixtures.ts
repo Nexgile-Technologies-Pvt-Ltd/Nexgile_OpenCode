@@ -18,12 +18,12 @@ export const inFile = (over: Partial<Of<'knowledge'>['hit']> = {}, more: Partial
   kind: 'knowledge', tab: 'knowledge', projectKey: 'NEX',
   hit: { fileId: '00000000-0000-4000-8000-0000000000f1', name: 'handbook.pdf', version: 1, projectId: PROJECT_ID, folderPath: ['Policies'], headingPath: ['Security', 'Page 6', 'Sign in'], passage: '41', ...over },
   snippet: marked('A [[lockout]] ends after 15 minutes.'), around: marked('Before it.\n\nA [[lockout]] ends after 15 minutes.\n\nAfter it.'),
-  url: '/o/acme-dev/specs/NEX/knowledge/00000000-0000-4000-8000-0000000000f1?passage=41', changedAt: '2026-12-04T05:00:00.000Z', passages: 1,
+  url: '/o/acme-dev/specs/NEX/knowledge/00000000-0000-4000-8000-0000000000f1?passage=41', changedAt: '2026-12-04T10:00:00.000Z', passages: 1,
   ...more,
 })
 export const message = (over: Partial<Of<'feedback'>> = {}): Of<'feedback'> => ({
   kind: 'feedback', tab: 'feedback', id: '00000000-0000-4000-8000-0000000000b1', projectId: PROJECT_ID, projectKey: 'NEX', key: 'FB-7', title: 'Locked out for a day', source: 'application', status: 'new',
-  snippet: marked('The [[lockout]] did not end.'), url: '/o/acme-dev/specs/NEX/feedback/FB-7', sentAt: '2026-08-04T05:00:00.000Z', ...over,
+  snippet: marked('The [[lockout]] did not end.'), url: '/o/acme-dev/specs/NEX/feedback/FB-7', sentAt: '2026-08-04T10:00:00.000Z', ...over,
 })
 export const named = (): Of<'named'> => ({ kind: 'named', tab: 'work', hit: namedThing({}) })
 

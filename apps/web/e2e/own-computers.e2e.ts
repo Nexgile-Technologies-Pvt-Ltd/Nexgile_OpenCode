@@ -52,6 +52,9 @@ test.describe('the own computers of a person', () => {
     await letComputers(page.request, org, true)
     await page.reload()
     await expect(page.getByText(words('emptyHint'))).toBeVisible()
+    const [guide] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: words('guide') }).click()])
+    await expect(guide.getByRole('heading', { level: 2, name: 'For administrators' })).toBeVisible()
+    await guide.close()
 
     const mine = await ownComputer(org, org.owner.email, { 'Documents/a.txt': 'a' })
     try {
@@ -136,6 +139,7 @@ test.describe('the own computers of a person', () => {
         await expect(choice(one)).toHaveValue('commands')
         await expect(one.locator('[data-computers-sharing="1"]')).toBeVisible()
       }
+      await expect(page.getByRole('link', { name: words('guide') })).toHaveAttribute('href', '/guides/own-computers')
       // nobody hears whose computers they are
       expect(await page.locator('[data-computer-rule]').innerText()).not.toMatch(/Eddie|editor@/)
 

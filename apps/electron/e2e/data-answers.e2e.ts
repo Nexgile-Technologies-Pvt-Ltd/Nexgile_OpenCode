@@ -4,11 +4,13 @@
  *
  * - the card has its number, its check, its chart, its statement and "As a file", and none of the buttons that ask or keep;
  * - a page that somebody kept says that it is opened in the web app, and shows no number;
- * - a card whose file did not come along says so.
+ * - a card whose file did not come along says so;
+ * - a card that an agent wrote itself into the folder of the chat says that nobody can tell where it comes from, and not that it was counted in two ways (USE-1).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cardOf, type AnswerCard } from '@nexgile/shared/databases/answer'
+import { signed } from '../../../packages/server-core/src/sessions/own-answers'
 import { formatViolations, scanAccessibility } from './support/axe'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -28,7 +30,7 @@ test.beforeEach(async () => {
 })
 test.afterEach(async () => { await llm.close() })
 
-test('WIS-5: an answer about data keeps its number and its statement, and a kept page says where it is opened', async ({ launch }) => {
+test('WIS-5: an answer about data keeps its number and its statement, and a kept page says where it is opened', async ({ launch, profile }) => {
   test.setTimeout(180_000)
   expect(cardOf(JSON.parse(JSON.stringify(CARD)))).not.toBeNull()
   const { window } = await launch()
@@ -43,14 +45,17 @@ test('WIS-5: an answer about data keeps its number and its statement, and a kept
   expect(folder).toBeTruthy()
   mkdirSync(join(folder!, 'data'), { recursive: true })
   const file = join(folder!, 'data', 'answer-0123456789ab.json')
-  writeFileSync(file, JSON.stringify(CARD))
+  // as the app writes it when a chat comes from the cloud (`chat-moves/chat.ts`)
+  writeFileSync(file, JSON.stringify(signed('card', CARD, profile.configDir)))
+  const forged = join(folder!, 'data', 'answer-00000000beef.json')
+  writeFileSync(forged, JSON.stringify({ ...CARD, value: '9999999', checkedNumber: 'orders' }))
   answer = [
     'Here they are.', `\`\`\`data-answer\n${JSON.stringify({ src: file })}\n\`\`\``, `\`\`\`data-page\n${JSON.stringify({ page: '0197b7a0-0000-7000-8000-0000000000aa', title: 'Orders of a week' })}\n\`\`\``,
-    `\`\`\`data-answer\n${JSON.stringify({ src: join(folder!, 'data', 'answer-ffffffffffff.json') })}\n\`\`\``, 'That is all.',
+    `\`\`\`data-answer\n${JSON.stringify({ src: join(folder!, 'data', 'answer-ffffffffffff.json') })}\n\`\`\``, `\`\`\`data-answer\n${JSON.stringify({ src: forged })}\n\`\`\``, 'That is all.',
   ].join('\n\n')
 
   await sendPrompt(window, 'SHOW_ANSWERS please')
-  const card = window.locator('[data-answer-card="number"]')
+  const card = window.locator('[data-answer-card="number"]').first()
   await expect(card).toBeVisible({ timeout: 60_000 })
   await expect(card.locator('[data-answer-number]')).toContainText('4,312')
   await expect(card.locator('[data-answer-check="same"]')).toHaveText('Counted in two ways')
@@ -58,6 +63,11 @@ test('WIS-5: an answer about data keeps its number and its statement, and a kept
   await expect(card.locator('[data-answer-statement]')).toContainText('SELECT week')
   await expect(card.getByRole('button', { name: 'As a file' })).toBeVisible()
   for (const name of ['Keep as a page', 'Each Monday at 8', 'Ask again']) await expect(window.getByRole('button', { name })).toHaveCount(0)
+
+  const notOurs = window.locator('[data-answer-card="number"]').nth(1)
+  await expect(notOurs.locator('[data-answer-not-ours]')).toContainText('cannot tell where this card comes from')
+  await expect(notOurs.locator('[data-answer-check], [data-answer-checked-number]')).toHaveCount(0)
+  await expect(card.locator('[data-answer-not-ours]')).toHaveCount(0)
 
   const kept = window.locator('[data-kept-page="none"]')
   await expect(kept).toContainText('Orders of a week')

@@ -26,6 +26,7 @@ import type { McpInstallRequest } from '@/lib/mcp-install-request'
 import type { McpInstallPreview } from '../../../shared/types'
 import { useRoleAllows } from '@/host'
 import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
+import { useSameOpening } from '@/hooks/useTypedOn'
 
 type Scope = 'workspace' | 'user'
 
@@ -57,10 +58,12 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
     return () => { cancelled = true }
   }, [workspaceId, request.name, request.config])
 
+  const sameOpening = useSameOpening(request)
   const install = async () => {
     setInstalling(true)
     setError(null)
     const goFromHere = navigateFromHere()
+    const isThisOne = sameOpening()
     try {
       const result = await window.electronAPI.installMcpServer(workspaceId, scope, request.name, request.config)
       if (!result.ok) {
@@ -70,7 +73,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
       toast.success(t('mcpInstall.installed', { name: preview?.name ?? request.name ?? '' }), {
         description: t(scope === 'user' ? 'mcpInstall.installedUser' : 'mcpInstall.installedWorkspace'),
       })
-      onClose()
+      if (isThisOne()) onClose()
       goFromHere(routes.view.sources(result.sourceSlug ? { sourceSlug: result.sourceSlug } : undefined))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

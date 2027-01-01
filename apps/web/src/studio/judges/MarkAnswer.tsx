@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSentMark } from '../sent-mark'
 import { untilGone } from '../studio-errors'
 import { useKept } from '../tests/use-kept'
 import { FIELD, Labelled, Refused } from './parts'
@@ -41,7 +42,7 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const id = useId()
   const read = useCallback((signal: AbortSignal) => client.call('studio.judges.answer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }, { signal }), [client, orgId, judge.id, answer.id])
   const { value, error, again } = useKept(read)
-  const { busy, error: refused, run } = useStep(again, judgesProblem)
+  const { busy, error: failed, run } = useStep(again, judgesProblem)
   const shown = value?.answer ?? answer
   const mark = shown.markIsOld ? null : shown.mark
   const [chosen, setChosen] = useState<number | null>(mark)
@@ -62,14 +63,20 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const isThere = value !== null
   useEffect(() => { if (isThere && (document.activeElement === start.current || isFocusLost())) first.current?.focus() }, [isThere])
   const counts = { kind: kindOfScale(scale) }
-  const send = (next: number) => run('mark', async () => {
-    await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
-    setIsChanged(true)
+  const goOn = () => {
     if (nextOf.length > 0) onNext(nextOf[0]!)
     else onMarked()
+  }
+  const { onSend, error: refused } = useSentMark(mark, failed, goOn)
+  const send = (next: number) => run('mark', async () => {
+    // also when no answer comes: the list behind the dialog is read again
+    setIsChanged(true)
+    onSend(next)
+    await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
+    goOn()
   })
   const remove = () => run('delete', async () => {
-    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }))
+    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }), () => read(AbortSignal.timeout(10_000)))
     onClose(true)
   })
   const isWaiting = nextOf.length > 0
@@ -152,7 +159,7 @@ function Marks({ scale, value, onChange, least, most, disabled, question }: { sc
       {points && <ul className="flex min-w-0 list-disc flex-col gap-0.5 ps-5 text-label-sm marker:text-accent">{points.map((point, index) => <li key={index} dir="auto" className="wrap-anywhere">{point}</li>)}</ul>}
       <div className={levels ? 'flex min-w-0 flex-col gap-1' : 'flex min-w-0 flex-wrap gap-2'}>
         {Array.from({ length: most - least + 1 }, (_, index) => least + index).map((result) => (
-          <label key={result} className={`flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 ${value === result ? 'border-accent-solid bg-accent-tint' : 'border-border'}`}>
+          <label key={result} className={`flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 ${value === result ? 'border-accent bg-accent-tint' : 'border-border'}`}>
             <input type="radio" name={id} value={result} checked={value === result} onChange={() => onChange(result)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-mark={result} />
             <span dir="auto" className="min-w-0 wrap-anywhere">{levels ? t('studio.judges.mark.level', { number: formatNumber(result), text: levels[result - 1] }) : points ? t('studio.judges.mark.points', { number: formatNumber(result), most: formatNumber(most) }) : resultWords(t, { kind: 'yes_no' }, result)}</span>
           </label>

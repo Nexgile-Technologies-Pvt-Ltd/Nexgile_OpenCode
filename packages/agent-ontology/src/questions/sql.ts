@@ -57,6 +57,8 @@ export interface QuestionSql {
   later(time: string, minutes: string): string
   dayOf(time: string): string
   daysBetween(from: string, to: string): string
+  /** 1440, where the minutes of 4,000 years are more than the usual whole number of the database holds. Without it, 1440 is enough. */
+  minutesOfDay?: string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
   /** Of a day or a time, as a whole number. */
@@ -100,6 +102,7 @@ const postgres: QuestionSql = {
   later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,
+  minutesOfDay: '1440::bigint',
   written: (number) => `(${number})::text`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -168,7 +171,8 @@ const sqlserver: QuestionSql = {
   inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
   later: (time, minutes) => `dateadd(minute, ${minutes}, cast(${time} as datetime2))`,
   dayOf: (time) => `cast(${time} as date)`,
-  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  // the days of a million rows are more than its usual whole number holds
+  daysBetween: (from, to) => `cast(datediff(day, ${from}, ${to}) as bigint)`,
   written: (number) => `cast(${number} as varchar(80))`,
   part: (unit, time) => `datepart(${unit}, ${time})`,
   // the order of letters of "position" does it
@@ -264,6 +268,7 @@ const databricks: QuestionSql = {
   later: (time, minutes) => `(${time} + ${minutes} * interval '1' minute)`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  minutesOfDay: 'cast(1440 as bigint)',
   written: (number) => `cast(${number} as string)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,

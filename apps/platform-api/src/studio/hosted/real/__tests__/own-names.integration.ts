@@ -265,6 +265,34 @@ describe('whose name it is', () => {
     expect([(await domainOf())!.state, (await domainOf(owner, org))!.state, authority.asked.length]).toEqual(['ready', 'waiting', asked])
   }, 60_000)
 
+  test('whoever takes the name away in the moment in which another one proves it does not wait for that one while that one waits for them', async () => {
+    const { owner } = all.c.members.B
+    const org = all.c.orgB.id
+    const mine = await named()
+    const theirs = await all.ready({}, owner, org)
+    await all.ok('PUT', '/domain', { was: 1, domain: NAME }, owner, org)
+    all.leads.set(NAME, [await targetOf(owner, org)])
+    const row = await rowOf(theirs)
+    await all.later(Math.max(0, row!.next_at.getTime() - all.w.clock.now))
+    let proves: Promise<unknown> | undefined
+    // as the page does it: the Runtime first, and then its name
+    const gone = await all.w.t.admin.begin(async (tx) => {
+      await tx`select id from studio_hosted where id = ${mine} for no key update`
+      proves = workOnDomain(all.domains!, theirs)
+      for (let look = 0; ; look++) {
+        const [{ n }] = (await tx`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (n > 0) break
+        if (look > 500) throw new Error('Nobody waits for the Runtime')
+        await Bun.sleep(10)
+      }
+      const rows = (await tx`delete from studio_hosted_domains where hosted_id = ${mine} returning name`) as unknown[]
+      return { rows: rows.length }
+    })
+    await proves
+    expect(gone).toEqual({ rows: 1 })
+    expect((await domainOf(owner, org))!.state).toBe('ready')
+  }, 60_000)
+
   test('one that people use stays when nobody can say where it leads, or when its entry is wrong for a while', async () => {
     const id = await named()
     all.leads.set(NAME, null)

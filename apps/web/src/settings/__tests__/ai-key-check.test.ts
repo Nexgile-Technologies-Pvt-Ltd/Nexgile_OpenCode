@@ -22,6 +22,7 @@ describe('what is said of a key that was just entered', () => {
   test('it stands before what was saved; without a check only that is said', () => {
     expect(savedWords(t, 'DeepSeek', { result: 'works', model: 'deepseek-chat' }, 'DeepSeek was added.')).toBe('DeepSeek answered: the key works. DeepSeek was added.')
     expect(savedWords(t, 'DeepSeek', null, 'DeepSeek was added.')).toBe('DeepSeek was added.')
+    expect(savedWords(t, 'Ours', null, 'Ours was added.', true)).toBe('Ours was added. A workspace that is open reaches this address from its next start on.')
     expect(checkWords(t, 'DeepSeek', null)).toBe('')
   })
 

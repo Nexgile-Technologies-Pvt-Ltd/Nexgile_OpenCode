@@ -347,6 +347,12 @@ function csvRecords(text: string, separator: string): Array<{ line: number; cell
   return records;
 }
 
+/** Columns at the end in which nothing stands, their titles neither: a spreadsheet writes those that were used once, and not on each line. */
+function withoutEmptyColumns(records: ReadonlyArray<{ line: number; cells: string[] }>): Array<{ line: number; cells: string[] }> {
+  const width = Math.max(0, ...records.map(({ cells }) => cells.findLastIndex((cell) => cell !== '') + 1));
+  return records.map(({ line, cells }) => ({ line, cells: cells.slice(0, width) }));
+}
+
 /**
  * Where a semicolon stands between the cells, Excel writes `1234,5`. That comma is the decimal mark when a number of the file can be
  * read in no other way: `1,234` alone could be a thousand and more, and stays what it is, which is refused.
@@ -369,8 +375,9 @@ export function parseRehearsalCsv(text: string, known: { checks: readonly string
   const body = text.replace(/^\uFEFF/, '').replace(/^sep=.\r?\n/, '');
   const first = body.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
   const separator = [',', ';', '\t'].map((s) => ({ s, n: first.split(s).length })).sort((a, b) => b.n - a.n)[0]!.s;
-  const records = csvRecords(body, separator);
-  if (!records) return fail('cells');
+  const read = csvRecords(body, separator);
+  if (!read) return fail('cells');
+  const records = withoutEmptyColumns(read);
   const number = decimalReader(separator, records.flatMap((r) => r.cells));
   const header = records.shift();
   if (!header) return fail('empty');

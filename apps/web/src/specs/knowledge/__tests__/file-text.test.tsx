@@ -170,6 +170,10 @@ describe('the sentence in the pieces of a PDF\'s page', () => {
     expect(look('The clerk signs the agreement within 15 days.', pieces)).toBeNull()
     expect(look('clerk signs', ['The clerk signs'])).toEqual({ start: { piece: 0, at: 4 }, end: { piece: 0, at: 15 } })
   })
+  test('words that the page draws a line through, which the text calls removed', () => {
+    expect(look('We answer within ~~2 days~~ (removed) 5 days.', ['Rules', 'We answer within ', '2 days', ' 5 days.'])).toEqual({ start: { piece: 1, at: 0 }, end: { piece: 3, at: 8 } })
+    expect(look('The word (removed) stands here.', ['The word (removed) stands here.'])).toEqual({ start: { piece: 0, at: 0 }, end: { piece: 0, at: 31 } })
+  })
   test('it is looked for on the pages it can be on, and not at all without words', () => {
     expect(pdfMark(passage({ quote: 'The clerk signs.', page: 412, pageTo: 413 }))).toMatchObject({ from: 412, to: 413 })
     for (const over of [{ quote: null, state: 'heading' as const }, { state: 'changed' as const }, { state: 'not_kept' as const }]) expect(pdfMark(passage(over))).toBeNull()

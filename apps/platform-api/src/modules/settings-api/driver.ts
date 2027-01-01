@@ -34,6 +34,8 @@ export interface SettingsDriver<V = Record<string, unknown>> {
   find?(c: Calls, id: string): Promise<Found<V> | null>
   /** The id of the one that would be made twice; left out, it is looked for in the list by what names it. */
   twin?(c: Calls, value: V): Promise<string | null>
+  /** What is asked for in the words in which the platform keeps it, where a value can be written in several ways (a person by their address or by their id): then it is no other value than `was`. */
+  asKept?(c: Calls, given: Record<string, unknown>, was: Found<V>): Promise<Record<string, unknown>>
   /** Makes it, and answers its id. */
   create?(c: Calls, value: V): Promise<string>
   /** `value` is what it was with what is asked for on top; `changed` names the fields that are other ones. */

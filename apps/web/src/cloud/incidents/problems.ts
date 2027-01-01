@@ -1,5 +1,5 @@
 /** Why something about incidents was refused, in words. */
-import { codeOf, detailNumber, detailString, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, detailString, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { agentsProblem } from '../agents/agents-errors'
 
 export interface IncidentProblem {
@@ -53,8 +53,9 @@ export function incidentProblem(error: unknown): IncidentProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.incidents.problem.notAllowed', isOld: true }
   if (code === 'not_found' || status === 404) return { key: 'web.incidents.problem.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
   if (status === 409) return { key: 'web.incidents.problem.changed', isOld: true }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

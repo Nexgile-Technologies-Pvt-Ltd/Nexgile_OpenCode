@@ -52,7 +52,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('example.also example.query example.question map_thing.leading map_thing.leads map_word.also map_word.avoid map_word.language number.also number.day number.object number.thing number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
-  ...all('link.from.object link.from.thing link.to.object link.to.thing key_rule.after key_rule.before key_rule.join key_rule.strip key_rule.strip_end manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column thing_part.fields thing_part.match thing_part.object thing_part.source', PLAIN),
+  ...all('link.from.object link.from.thing link.to.object link.to.thing key_rule.after key_rule.before key_rule.join key_rule.strip key_rule.strip_end manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column thing_part.fields thing_part.first_by thing_part.match thing_part.moved_to thing_part.object thing_part.source', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.model step.read step.result step.rule step.script step.template step.title', PLAIN),
   ...all('agent.open_to step.connections step.package step.release workflow.open_to', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
@@ -86,7 +86,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('document.class workflow.case.class', { as: v.informationClass }),
   ...all('entry.valid.until', { as: v.lastDay }),
-  ...all('test.at', { as: v.moment }),
+  // since when the text counts in the company map, which is the version that it is a copy of
+  ...all('test.at object.company_map link.company_map map_thing.company_map map_word.company_map number.company_map', { as: v.moment }),
   ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
@@ -122,6 +123,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // things, their key rules, and words
   ...all('key_rule.capitals', {}),
   ...all('link.from.key_rule link.to.key_rule', { as: v.keyRule }),
+  ...all('missing.beside missing.no_number', { as: v.percent }),
   ['key_rule.by_field', { as: v.rulesOfFields }],
   ['key_rule.only', { as: v.word('keyOnly') }],
   ['key_rule.values', { as: v.keyValues }],

@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
-import { isCoworkOAuthScope, OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, OAUTH_WEB_PATHS } from '@nexgile/platform-client'
+import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, OAUTH_WEB_PATHS } from '@nexgile/platform-client'
 import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { COWORK_CLIENT_ID } from './cowork-client.ts'
@@ -27,6 +27,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 import { OWN_CLIENT_IDS } from './own-clients.ts'
 import { textArray } from './clients.ts'
 import { verifyPkce } from './pkce.ts'
+import { isTurnedOn, type ToolScopes } from './tool-scopes.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
 
 /** Where the answer of a sign-in with a code goes (device.ts): to no address, because the program comes and asks. No client can register this. */
@@ -183,8 +184,8 @@ export interface DecisionInput {
   allow: boolean
   /** Narrows what is granted (Allow read only); must be a subset of the requested scopes. */
   scopes?: readonly string[]
-  /** DOR-3: whether the person has an organisation in which the scopes of Cowork count. Without one none of them is granted. */
-  hasCowork?: boolean
+  /** DOR-3, USE-8: which scopes of other AI tools count in an organisation of the person. None of the others is granted. */
+  turnedOn?: ToolScopes
   /** CLI-1: whether the person may allow a sign-in with a code (device.ts). */
   hasDevice?: boolean
   /** The issuer, sent as `iss` (RFC 9207). */
@@ -216,7 +217,7 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
     async (tx): Promise<DecisionResult> => {
       const row = await lockRequest(tx, requestId)
       if (!isOpen(row, userId, input.now)) return { kind: 'not_found' }
-      const requested = input.hasCowork ? orderedScopes(row.scopes) : orderedScopes(row.scopes).filter((scope) => !isCoworkOAuthScope(scope))
+      const requested = orderedScopes(row.scopes).filter((scope) => isTurnedOn(scope, input.turnedOn ?? { cowork: false, map: [] }))
       const resources = orderedResources(row.resources)
       const isDevice = row.redirect_uri === DEVICE_REDIRECT
       if (isDevice && input.allow && !input.hasDevice) return { kind: 'device_off' }

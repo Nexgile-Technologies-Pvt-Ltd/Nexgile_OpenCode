@@ -60,6 +60,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'outside-actions': { title: 'What an automation may do outside of the organisation' },
   'publish-targets': { title: 'Places outside where specifications are published', why: 'only its credential changes: for another place delete it and make another one' },
   'data-connections': { title: 'Databases that can be asked, and for whom they are open' },
+  'company-map-entries': { title: 'The entries of the company map, as they stand in its files. What a token writes waits until a person approves it', why: 'only people approve an entry, and only a person takes out what counts' },
   'chat-programs': { title: 'Chat programs that are connected', why: 'a chat program asks the person who connects it, in the browser' },
   'chat-rooms': { title: 'What a channel of a chat program is for, and who may start a thread there', why: 'a channel stands here as soon as somebody writes to the agent there' },
   'ticket-answers': { title: 'What is written back to a ticket' },
@@ -187,9 +188,9 @@ export const NOT: readonly NotByCode[] = [
     starts: ['companySources.'],
   },
   {
-    name: 'How many people have to approve an action of the company map that cannot be taken back',
+    name: 'How many people have to approve an action of the company map that cannot be taken back, and whether other AI tools may read the map',
     page: null,
-    why: 'whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them',
+    why: 'whoever approves in the map answers for what these people approve and for what leaves it, and both are changed where they read what it is about',
     routes: ['companyMap.settings'],
   },
   {
@@ -197,6 +198,24 @@ export const NOT: readonly NotByCode[] = [
     page: null,
     why: 'whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them',
     routes: ['companyMap.match.keep'],
+  },
+  {
+    name: 'The repository that is the home of the company map',
+    page: null,
+    why: 'whoever reads that repository reads the whole map, so somebody who may ask every source looks at who that is',
+    routes: ['companyMapHome.choose', 'companyMapHome.look', 'companyMapHome.leave'],
+  },
+  {
+    name: 'What people say about doubtful pairs of a match',
+    page: null,
+    why: 'somebody has looked at both records and answers for what they say: a program that could write it would teach the match its own mistakes',
+    routes: ['companyMap.match.look', 'companyMap.match.answer', 'companyMap.match.back'],
+  },
+  {
+    name: 'Whether a term of the organisation says what the company map says',
+    page: null,
+    why: 'somebody has read both meanings and answers for which one counts',
+    routes: ['specs.orgTerms.onMap'],
   },
   {
     name: 'Who sees which rows of a database that can be asked',

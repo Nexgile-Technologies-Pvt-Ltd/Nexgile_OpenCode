@@ -1,7 +1,7 @@
 /** The service with a shop that can be asked, a company map, and people who write notes on databases and terms of Specs; the programs read them when a test says so (CMP-6). */
 import { expect } from 'bun:test'
 import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
-import { CompanyNote, CompanyNoteEntry, CompanyNotes, DataNote, SpecTerm, type CompanyNoteChoice, type DataNoteAbout } from '@nexgile/platform-client'
+import { RIGHT_IDS, CompanyNote, CompanyNoteEntry, CompanyNotes, DataNote, SpecTerm, type CompanyNoteChoice, type DataNoteAbout } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { modelsWorld } from '../../models/__tests__/models-world.ts'
 import { type NotesEnv, readNotes } from '../read.ts'
@@ -74,6 +74,19 @@ export async function notesWorld() {
     /** What somebody was told, and what stands in the audit log since `clear`: the type and the payload, the oldest first. */
     told: async (who: Person) => (await sql`select type, payload from notifications where user_id = ${who.userId} and type like 'company_map.note_%' order by created_at, id`) as { type: string; payload: Record<string, unknown> }[],
     audited: async () => ((await sql`select action, actor_type as actor, details from audit_events where org_id = ${A} and action like 'company_map.note_%' order by occurred_at, id`) as { action: string; actor: string; details: Record<string, unknown> }[]).slice(audits),
+    /** With a role of the organisation that has these rights, for as long as `run` takes. */
+    async withRights<T>(who: Person, rights: readonly string[], run: () => Promise<T>): Promise<T> {
+      const roleId = Bun.randomUUIDv7()
+      await m.flag('cloud.own_roles', true)
+      await sql`insert into org_roles (org_id, id, name, description, rights, known) values (${A}, ${roleId}, ${`Role ${roleId}`}, '', ${[...rights]}, ${[...RIGHT_IDS]})`
+      await sql`insert into org_role_grants (org_id, id, role_id, user_id) values (${A}, ${Bun.randomUUIDv7()}, ${roleId}, ${who.userId})`
+      try {
+        return await run()
+      } finally {
+        await sql`delete from org_role_grants where org_id = ${A} and role_id = ${roleId}`
+        await m.flag('cloud.own_roles', false)
+      }
+    },
     /** As if nobody had written anything. */
     async clear() {
       shop = null

@@ -55,6 +55,8 @@ export async function putLimit(tx: OrgTx, { id, monthUsd, by, now }: { id: strin
 /** Of these, the ones that no agent shares any more. */
 export async function dropLimits(tx: OrgTx, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
+  // held by statements of their own: one that waited here for somebody who has just chosen the limit for an agent would take it away from the agent
+  await forNobody(tx, () => tx.named('studio.limits.hold_left')`select from studio_watch_limits where org_id = ${tx.orgId} and id = any(${uuidList(tx, ids)}) order by id for update`)
   await forNobody(tx, () => tx.named('studio.limits.drop')`
     delete from studio_watch_limits l where l.org_id = ${tx.orgId} and l.id = any(${uuidList(tx, ids)}) and not exists (select 1 from studio_agent_watches w where w.org_id = l.org_id and w.limit_id = l.id)`)
 }

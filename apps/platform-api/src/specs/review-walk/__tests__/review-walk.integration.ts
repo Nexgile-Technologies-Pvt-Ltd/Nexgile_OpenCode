@@ -11,10 +11,12 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import type { TransactionSQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AnsweredReviewWalk, ReviewWalk, SpecCommentThreadList, TakenBack, type CommentOffer, type CommentPlaceInput, type FindingKind, type ReviewWalkStep } from '@nexgile/platform-client'
 import { REVIEW_QUESTIONS_MAX } from '@nexgile/spec-model/review-questions'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -397,6 +399,23 @@ describe('an answer that settles others', () => {
     expect((await take({ waiting: [waiting] })).body.items).toEqual([{ threadId: a, state: 'accepted', reason: null, suggestionId: waiting, documentId: doc.id }])
     expect((await threadsOf(doc)).filter((t) => t.status === 'open').map((t) => t.id)).toEqual([d])
     expect(states(await read(P.ana, doc))).toEqual(['answered', 'dropped', 'dropped', 'open'])
+  })
+
+  test('accepted, undone and taken back while somebody decides another answer to two of them: one waits for the other', async () => {
+    const { doc, a, b, c3, d } = await three()
+    const { suggestionId } = (await answer(P.ana, doc, a, 0)).item!
+    // not in the order of the findings
+    await w.t.admin`update spec_suggestions set settles_thread_ids = array[${c3}, ${b}]::uuid[] where id = ${suggestionId}`
+    const held = (id: string) => (theirs: TransactionSQL) => theirs`select 1 from spec_comment_threads where id = ${id} for no key update`
+    const beside = <T>(mine: () => Promise<T>) => oneAfterTheOther(w, held(b), mine, held(c3))
+    const open = async () => (await threadsOf(doc)).filter((t) => t.status === 'open').map((t) => t.id).toSorted()
+    expect(await beside(() => decide(P.editor, suggestionId, 'accept'))).toBe(200)
+    expect(await open()).toEqual([d])
+    expect((await beside(() => w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions/undo`, { ids: [suggestionId] }))).status).toBe(200)
+    expect(await open()).toEqual([a, b, c3, d].toSorted())
+    expect(await decide(P.editor, suggestionId, 'accept')).toBe(200)
+    expect(await beside(() => takeBack(P.editor, doc, suggestionId))).toEqual(['taken_back'])
+    expect(await open()).toEqual([a, b, c3, d].toSorted())
   })
 
   test('the other answer settles only its own finding', async () => {

@@ -157,7 +157,7 @@ function Fields({ orgId, settings, onSave, onReload }: Pick<HoursCardProps, 'org
               <label htmlFor={`${id}-${name}`} className="min-w-0">{label}</label>
               <span className="flex shrink-0 items-center gap-1.5">
                 <input
-                  ref={name === 'request' ? first : undefined} id={`${id}-${name}`} type="text" inputMode={mode} autoComplete="off" value={form[name]} maxLength={20} data-keeps-itself=""
+                  ref={name === 'request' ? first : undefined} id={`${id}-${name}`} type="text" inputMode={mode} autoComplete="off" value={form[name]} readOnly={isBusy} maxLength={20} data-keeps-itself=""
                   onChange={(event) => type({ [name]: event.target.value })} onBlur={() => setShown(true)}
                   aria-invalid={shows || undefined} aria-describedby={`${id}-${name}-unit${shows ? ` ${id}-${name}-wrong` : ''}`} className={`${INPUT} w-20 text-right tabular-nums`} data-benefit-field={name}
                 />

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, STUDIO_READY_AREAS, type StudioReadyArea, type StudioReadySkill } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { LoadingRows } from '../../../shell/LoadingState'
@@ -14,7 +15,6 @@ import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
-import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { useMedia } from '../../../specs/hooks/use-media'
 import { FOCUS, LINK, Problem, SaidHere } from '../../changes/parts'
@@ -29,6 +29,7 @@ import { SkillTabs } from '../from/SkillTabs'
 import { Badge } from '../parts'
 import { AREA, findReady, languageFor, type ReadyLanguage } from './ready-words'
 import { ReadyDetail } from './ReadyDetail'
+import { useEntryTitle } from '../../project/title'
 
 /** Cards at first, and with each press of the button below them. */
 const CARDS = 60
@@ -47,7 +48,7 @@ function Tools({ search, area, onChange }: Wanted & { onChange(next: Partial<Wan
     <div role="search" aria-label={t('studio.skills.find')} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <div className="relative flex w-full min-w-0 items-center sm:max-w-72">
         <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-        <input type="search" dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-10 w-full ps-8 max-sm:h-11`} data-find-ready="" />
+        <LookFor dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onLook={setWords} className={`${FIELD} h-10 w-full ps-8 max-sm:h-11`} data-find-ready="" />
       </div>
       <div role="group" aria-label={t('studio.skills.ready.areas')} className="flex min-w-0 flex-wrap gap-2">
         {[null, ...STUDIO_READY_AREAS].map((one) => (
@@ -82,7 +83,6 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.ready.title')
   const query = new URLSearchParams(useShellSearch())
   const [search, area] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', areaIn(query.get('area'))]
   const from = query.get('project')
@@ -92,6 +92,7 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   const isWide = useMedia(WIDE)
   const { again, reading, ...answer } = useRead(useCallback((signal: AbortSignal) => client.call('studio.readySkills.list', { params: { orgId } }, { signal }), [client, orgId]))
   const { value: list, error } = useKeptAnswer({ ...answer, reading })
+  useEntryTitle(list?.skills.find(({ id }) => id === readyId)?.words[words].title, t('studio.skills.ready.title'))
   const [most, setMost] = useState(CARDS)
   const [cards, goOn] = useFirstNew<HTMLUListElement>()
   /** Set by a press on a card: what opens below it may be out of sight. */

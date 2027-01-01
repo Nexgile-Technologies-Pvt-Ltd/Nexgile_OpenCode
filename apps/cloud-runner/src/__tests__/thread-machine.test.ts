@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client'
 import { THREAD_MACHINE_SIZES } from '@nexgile/shared/threads/machines'
-import { registerThreadLineHandlers, bringGuest, machineLine, workspaceLine } from '../thread-machine.ts'
+import { registerThreadLineHandlers, bringGuest, createHome, machineLine, workspaceLine } from '../thread-machine.ts'
 import { setLogWriters } from '../log.ts'
 
 let restoreLog: () => void
@@ -157,5 +157,27 @@ describe('the two channels', () => {
     registerThreadLineHandlers(server, { home: null, guest: { take: async () => 'thread' } })
     expect(await call('machine:home')).toEqual({ kind: 'not_known' })
     expect(await call('machine:thread')).toBe('thread')
+  })
+})
+
+describe('the screen of a thread\'s machine, on its way to the pages', () => {
+  it('comes with the chats of its thread, its picture with the thread, and no page is told that it is the workspace\'s', () => {
+    const pushed: unknown[][] = []
+    const home = createHome({
+      api, cfg: { dataDir: dir, configDir: join(dir, 'config'), timeScale: 1 }, workspaces: {} as never, credentials: {} as never,
+      farThreads: () => ({ placeOf: (id: string) => (id === 'thr_1' ? { workspaceId: 'ws', thread: { id, machine: { id: machine.id } } } : undefined) }) as never,
+      server: () => ({ push: (...args: unknown[]) => { pushed.push(args) } }) as never,
+    })
+    const chats = { sessionIdsOf: () => ['s1', 's2', 's3'], farThreadOf: (id: string) => ({ s1: 'thr_1', s2: 'thr_2', s3: 'thr_1' })[id] }
+    const far = home.far(chats as never)
+    const state = { status: 'ready', size: { width: 1440, height: 900 }, programs: [] }
+    far.push('ws', { channel: 'screen:thread-state-changed', args: [state] }, 'thr_1')
+    far.push('ws', { channel: 'screen:frame', to: 'page-1', args: ['frame'] }, 'thr_1')
+    far.gone!('thr_1')
+    expect(pushed).toEqual([
+      ['screen:thread-state-changed', { to: 'all' }, { ...state, threadId: 'thr_1' }, ['s1', 's3']],
+      ['screen:frame', { to: 'client', clientId: 'page-1' }, 'frame', 'thr_1'],
+      ['screen:thread-state-changed', { to: 'all' }, { ...state, status: 'asleep', threadId: 'thr_1' }, ['s1', 's3']],
+    ])
   })
 })

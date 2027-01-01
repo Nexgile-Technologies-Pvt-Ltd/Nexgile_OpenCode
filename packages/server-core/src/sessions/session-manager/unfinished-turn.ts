@@ -11,7 +11,8 @@
  *
  * A message is in the chat some seconds before the agent has it: its program starts first. The stop may come in between, and then
  * the chat goes on with an agent that never read what it was asked. So the file also names the messages that are on their way
- * (`unheard`), until the agent has them, and the next turn gives it those too.
+ * (`unheard`), until the agent has them, and the next turn gives it those too. The same goes for a Stop of the person that comes before
+ * the agent has read anything: the chat shows the message, so "go on" means it.
  */
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { generateMessageId } from '@nexgile/shared/protocol'
@@ -51,7 +52,7 @@ export function turnNeverBegan(
 ): boolean {
   const { pid, born } = thisProcess()
   const isGivenNow = born !== undefined && unheard?.pid === pid && unheard.born === born
-  if (!unheard || turnInFlight || isProcessing || isGivenNow || !processIsGone(unheard, probe)) return false
+  if (!unheard || unheard.stopped || turnInFlight || isProcessing || isGivenNow || !processIsGone(unheard, probe)) return false
   const last = messages.findLast(m => !m.isQueued)
   return last ? last.role === 'user' && unheard.ids.includes(last.id) : lastMessageRole === 'user'
 }
@@ -83,18 +84,28 @@ export interface UnheardMessages extends ProcessMark {
   ids: string[]
   /** How many of them, the last ones, were sent into the turn under way: the agent reads them at its next step. */
   joined?: number
+  /** Those of them that the person stopped before the agent had read them. */
+  stopped?: string[]
 }
 
-/** A turn is about to give the agent these messages. Whatever a stopped process did not get to give stays with them. */
+const stoppedOf = ({ unheard }: Pick<ManagedSession, 'unheard'>) => (unheard?.stopped ? { stopped: unheard.stopped } : {})
+
+/** A turn is about to give the agent these messages. Whatever a stopped process, or a stopped turn of this one, did not get to give stays with them. */
 export function noteGiven(managed: ManagedSession, ids: readonly string[]): void {
   const missed = managed.unheard && processIsGone(managed.unheard) ? managed.unheard.ids : []
-  managed.unheard = { ids: [...new Set([...missed, ...ids])], ...thisProcess() }
+  managed.unheard = { ids: [...new Set([...missed, ...ids])], ...thisProcess(), ...stoppedOf(managed) }
+}
+
+/** The turn is over: with its answer, with an error that the chat shows, or because the person stopped it. */
+export function noteTurnEnded(managed: ManagedSession): void {
+  const ids = managed.stopRequested ? managed.unheard?.ids : undefined
+  managed.unheard = ids && { ids, ...thisProcess(), stopped: ids }
 }
 
 /** The same for a message that was sent into the turn under way. */
 export function noteJoined(managed: ManagedSession, id: string): void {
   const { ids, joined = 0 } = managed.unheard ?? { ids: [] }
-  managed.unheard = { ids: [...ids, id], ...thisProcess(), joined: joined + 1 }
+  managed.unheard = { ids: [...ids, id], ...thisProcess(), joined: joined + 1, ...stoppedOf(managed) }
 }
 
 /**
@@ -117,7 +128,8 @@ export const showsHeard = (event: Pick<AgentEvent, 'type'>): boolean => !SAYS_NO
 
 /**
  * For the model, beside the message of this turn: the messages before it that a stop kept from it, or null. An agent that has them after
- * all (the stop came just then) is told not to do them twice. One that waits in the queue again gets a turn of its own.
+ * all (the stop came just then) is told not to do them twice, and what the person stopped it does not begin by itself. One that waits in
+ * the queue again gets a turn of its own.
  */
 export function missedMessagesNote(managed: Pick<ManagedSession, 'unheard' | 'messages'>, now: readonly string[]): string | null {
   const texts = new Set(now.map(id => managed.messages.find(m => m.id === id)?.content))
@@ -125,20 +137,37 @@ export function missedMessagesNote(managed: Pick<ManagedSession, 'unheard' | 'me
     .filter(id => !now.includes(id))
     .flatMap(id => managed.messages.find(m => m.id === id && m.role === 'user' && !m.isQueued) ?? [])
     .filter(m => !texts.has(m.content))
+  const isStopped = (m: Message) => managed.unheard?.stopped?.includes(m.id) === true
+  const notes = [cutOffNote(missed.filter(m => !isStopped(m))), stoppedNote(missed.filter(isStopped))].filter(note => note !== null)
+  return notes.length ? notes.join('\n\n') : null
+}
+
+function cutOffNote(missed: Message[]): string | null {
   if (missed.length === 0) return null
   const one = missed.length === 1
   return [
     `<system-reminder>The application stopped just when you were given ${one ? 'an earlier message' : `${missed.length} earlier messages`} of the user, so you may never have read ${one ? 'it. It stands' : 'them. They stand'} below in full and still ${one ? 'counts: it belongs' : 'count: they belong'} before the new message above. If ${one ? 'it is' : 'they are'} already in this conversation, do not do ${one ? 'it' : 'them'} twice.</system-reminder>`,
-    ...missed.map(m => {
-      const files = (m.attachments ?? []).map(file => `[Attached file: ${file.name}]\n[Stored at: ${file.storedPath}]`)
-      const note = outsideNoteOf(m)
-      return [
-        '<earlier_message>',
-        m.content.replaceAll(/<(\/?earlier_message)/gi, '&lt;$1'),
-        ...files,
-        '</earlier_message>',
-        ...(note ? [`<system-reminder>${note}</system-reminder>`] : []),
-      ].join('\n')
-    }),
+    ...missed.map(inFull),
   ].join('\n\n')
+}
+
+function stoppedNote(missed: Message[]): string | null {
+  if (missed.length === 0) return null
+  const one = missed.length === 1
+  return [
+    `<system-reminder>The user stopped you before you had read ${one ? 'an earlier message. It stands' : `${missed.length} earlier messages. They stand`} below in full, so that you know what the user means. Do what the new message above says. What ${one ? 'the earlier one asks' : 'the earlier ones ask'} you do only when the new one wants it, for example with "go on".</system-reminder>`,
+    ...missed.map(inFull),
+  ].join('\n\n')
+}
+
+function inFull(m: Message): string {
+  const files = (m.attachments ?? []).map(file => `[Attached file: ${file.name}]\n[Stored at: ${file.storedPath}]`)
+  const note = outsideNoteOf(m)
+  return [
+    '<earlier_message>',
+    m.content.replaceAll(/<(\/?earlier_message)/gi, '&lt;$1'),
+    ...files,
+    '</earlier_message>',
+    ...(note ? [`<system-reminder>${note}</system-reminder>`] : []),
+  ].join('\n')
 }

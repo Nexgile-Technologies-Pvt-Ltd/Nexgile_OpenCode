@@ -11,7 +11,7 @@ import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { formatNumber } from '../../format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
@@ -47,6 +47,7 @@ function ForEditors({ project, version, files, findings, onReload, history, clie
 }
 
 function Shown({ projectId, files, model, editing, client }: { projectId: string; files: PackageFiles; model: PackageModel; editing: Editing | null; client: StudioClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const hasMeaning = useGap('kbs', org.orgId)
@@ -69,7 +70,7 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
       />
     )
   }
-  if (shown) return <DocumentPage key={shown.id} document={shown} hasClasses={hasClasses} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => navigateShell(hrefOf(null))} />
+  if (shown) return <DocumentPage key={shown.id} document={shown} hasClasses={hasClasses} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => leadOn(hrefOf(null))} />
   return (
     <div className={SCROLLS} data-keeps-place="page" data-documents={documents.length} data-ready="">
       <div className={PAGE_STACK}>
@@ -106,7 +107,7 @@ function DocumentList({ documents, hasClasses, hrefOf }: { documents: readonly P
       <h3 id="studio-documents-list" className={SECTION_TITLE}>{t('studio.documents.list', { count: documents.length, number: formatNumber(documents.length) })}</h3>
       <ul role="list" className="grid min-w-0 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {documents.map((document) => (
-          <li key={document.id} className="relative flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent" data-document={document.id}>
+          <li key={document.id} className="relative flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-focus" data-document={document.id}>
             <h4 className="font-semibold"><ShellLink href={hrefOf(document.id)} className="text-label text-accent after:absolute after:inset-0 after:rounded-xl"><span dir="auto" className="wrap-anywhere">{document.title}</span></ShellLink></h4>
             {classes.get(document.id) && <p><ClassMark of={classes.get(document.id)!} /></p>}
             <p className="text-label-sm text-secondary wrap-anywhere"><Facts document={document} /></p>

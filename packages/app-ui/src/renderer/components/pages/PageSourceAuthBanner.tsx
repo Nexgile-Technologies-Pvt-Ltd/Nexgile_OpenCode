@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner } from '@nexgile/ui'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
@@ -223,7 +224,7 @@ function ReconnectCredentialDialog({
           </span>
           <Input
             type="password"
-            autoComplete="off"
+            {...KEY_FIELD}
             value={value}
             onChange={e => setValue(e.target.value)}
             enterKeyHint="done"

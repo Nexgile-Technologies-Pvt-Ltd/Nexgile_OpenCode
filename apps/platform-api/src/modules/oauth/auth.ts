@@ -22,6 +22,7 @@ import { failedTokens, type RateLimitStore } from '../../http/middleware/rate-li
 import { issuerOf } from './metadata.ts'
 import { TOKEN_PREFIXES } from './tokens.ts'
 import type { OAuthVerifier } from './verify.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** Different refused tokens from one address in a minute; then its next OAuth bearer requests answer 429. */
 export const OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE = 30
@@ -73,7 +74,7 @@ export function withOAuthTokens(inner: Authenticator, verifier: OAuthVerifier, d
         throw new ApiError('bad_request', 'Send a session cookie or a bearer token, not both.', { details: { reason: 'ambiguous_credentials' } })
       }
       if (route.auth !== 'oauth' && route.auth !== 'session_or_token') throw unauthenticated(true)
-      const failed = failedTokens(deps.rateLimitStore, `oauth_failed|ip:${input.clientIp}`, OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE, token)
+      const failed = failedTokens(deps.rateLimitStore, `oauth_failed|ip:${networkOf(input.clientIp)}`, OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE, token)
       const blocked = await failed.blocked()
       if (blocked) {
         const retryAfter = Math.max(1, Math.ceil((blocked.resetAt - deps.now()) / 1000))

@@ -220,7 +220,10 @@ test('every page that holds a kind of setting says what is kept in code', () => 
   // the pages of the settings say it in their frame (OrgSettingsPage.tsx); these stand elsewhere
   expect(elsewhere.length).toBeGreaterThan(5)
   const tabs = readFileSync(join(src, 'specs/pages/ProjectSettingsPage.tsx'), 'utf8').match(/const KEPT_PAGES[^\n]+/)![0]
-  expect(elsewhere.filter((page) => !texts.some((t) => t.includes(`<KeptInCode page="${page}"`)) && !tabs.includes(`: '${page}'`))).toEqual([])
+  // each entry of the company map says it itself: a person decides there whether it counts, and nothing is written over
+  expect(readFileSync(join(src, 'company-map/EntryCard.tsx'), 'utf8')).toContain('{entry.inCode && <p')
+  const saysItself = ['company-map']
+  expect(elsewhere.filter((page) => !texts.some((t) => t.includes(`<KeptInCode page="${page}"`)) && !tabs.includes(`: '${page}'`))).toEqual(saysItself)
   // the kinds of the page of security stand in several places
   const inSecurity = SETTINGS_KIND_NAMES.filter((kind) => settingsKind(kind).page === 'security')
   const said = texts.flatMap((t) => [...t.matchAll(/<KeptInCode page="security" kinds=\{\[([^\]]+)\]\}/g)].flatMap((m) => [...m[1]!.matchAll(/'([^']+)'/g)].map((n) => n[1]!)))

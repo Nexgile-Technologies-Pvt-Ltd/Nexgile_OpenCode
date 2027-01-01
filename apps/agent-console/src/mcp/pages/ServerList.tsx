@@ -1,4 +1,5 @@
 /** The connections of the area to MCP servers. The address of the page has the search in it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useMemo } from 'react'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
@@ -24,7 +25,7 @@ export function ServerList({ area, known, above }: { area: AreaOfMe; known: Show
   const all = known.data?.connections ?? NONE
   const search = address.query().get('search')?.trim() ?? ''
   const names = useMemo(() => new Map(known.data?.servers.map(({ id, name }) => [id, name])), [known.data])
-  const found = useMemo(() => all.filter((one) => [one.name, one.address, names.get(one.server ?? '')].some((text) => text?.toLowerCase().includes(search.toLowerCase()))), [all, names, search])
+  const found = useMemo(() => all.filter((one) => [one.name, one.address, names.get(one.server ?? '')].some((text) => lookedFor(text ?? '').includes(lookedFor(search)))), [all, names, search])
   const isLong = useIsLong(search !== '' || all.length > FEW)
   const mayAdd = known.data?.canSave === true && maySee({ needs: 'mcp_servers.save' }, area.roles)
   const nothing = t(all.length === 0 ? 'mcp.none' : 'mcp.nothing')

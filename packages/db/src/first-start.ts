@@ -14,7 +14,7 @@ import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { SQL } from 'bun'
-import { jsonReporter, runMigrations } from './migrate.ts'
+import { type MigrationEvent, runMigrations } from './migrate.ts'
 import { databaseName, databasePassword, databaseUser, isPostgresUrl, withCredentials } from './url.ts'
 
 export const ROLES_SCRIPT = resolve(import.meta.dir, '../../../infra/db/bootstrap-roles.sql')
@@ -126,7 +126,11 @@ export async function setUpRoles(urls: Addresses, say: (line: string) => void, s
   await withServer(urls.admin, (sql) => runSteps(sql, steps.server))
   const vector = await withServer(withCredentials(urls.admin, { database }), async (sql) => {
     await runSteps(sql, steps.database)
-    for (const whose of EVERYBODY) await sql.unsafe(`alter role ${ROLE_OF[whose]} password '${scramVerifier(databasePassword(urls[whose])!)}'`)
+    for (const whose of EVERYBODY) {
+      // A fixed name of ours, and a verifier that scramVerifier() writes with digits, base64 and `$ : -` alone.
+      // nosemgrep: sql-built-from-strings
+      await sql.unsafe(`alter role ${ROLE_OF[whose]} password '${scramVerifier(databasePassword(urls[whose])!)}'`)
+    }
     const [found] = (await sql.unsafe("select extversion as version from pg_extension where extname = 'vector'")) as Array<{ version: string }>
     return found?.version
   })
@@ -161,6 +165,28 @@ export function readAddresses(dir: string, names: readonly (keyof Addresses)[]):
   return urls
 }
 
+/** A person reads this, and a new database gets hundreds of migrations: they are one line, and everything else is its own. */
+export function forAPerson(say: (line: string) => void) {
+  let count = 0
+  let last = ''
+  const end = () => {
+    if (count > 0) say(`migrations: ${count} applied, the last is ${last}`)
+    count = 0
+  }
+  return {
+    end,
+    report(event: MigrationEvent) {
+      if (event.event === 'migration_applied') {
+        count++
+        last = event.migration!
+        return
+      }
+      end()
+      say(event.event === 'migrations_up_to_date' ? 'migrations: nothing to apply' : event.msg)
+    },
+  }
+}
+
 export async function cli(argv: string[], env: Record<string, string | undefined> = process.env, say: (line: string) => void = (line) => console.log(line)): Promise<number> {
   const isMigrateOnly = argv[0] === '--migrate-only'
   if (argv.length > (isMigrateOnly ? 1 : 0)) {
@@ -170,7 +196,10 @@ export async function cli(argv: string[], env: Record<string, string | undefined
   try {
     const urls = readAddresses(env.FIRST_START_DIR ?? FIRST_START_DIR, isMigrateOnly ? ['migrator'] : ['admin', 'app', 'system', 'migrator'])
     if (!isMigrateOnly) await setUpRoles(urls as Addresses, say)
-    return (await runMigrations({ url: urls.migrator!, env: env.NEXGILE_ENV, report: jsonReporter(env.NEXGILE_ENV, say) })).code
+    const told = forAPerson(say)
+    const { code } = await runMigrations({ url: urls.migrator!, env: env.NEXGILE_ENV, report: told.report })
+    told.end()
+    return code
   } catch (error) {
     // what the server says names a role or a table, never a password
     console.error(`error: ${error instanceof Error ? error.message : String(error)}`)

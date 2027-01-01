@@ -348,7 +348,7 @@ describe('what the tests say about each model (MDL-4)', () => {
     expect(await releases.install({ areaId: area, archive: await testRelease(key, { tested: { parts }, signedAt: new Date('2026-12-21T10:00:00Z') }), actor: MIA, from: 'upload' })).toMatchObject({ release: { id: first.id } })
     const again = (await releases.testedModels(area)).find(({ release }) => release === first.id)!
     expect(again.models.map(({ name, as, numbers: { right, tests } }) => [name, as, tests - right])).toEqual([['made-up', 'role', 0], ['made-up-small', 'reserve', 1]])
-  })
+  }, 30_000)
 
   test('a release without a report, with a wrong one, or whose key was taken back says nothing, and another area hears nothing', async () => {
     // without a report a release comes only into an area for tests

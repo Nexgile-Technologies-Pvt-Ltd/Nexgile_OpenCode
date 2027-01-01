@@ -8,7 +8,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useStep } from '../use-step'
 import { Refused } from './parts'
-import { systemTitle } from './words'
+import { checkWords, systemTitle } from './words'
 
 const LOOKS = { yes: { Icon: Check, tone: 'text-success' }, no: { Icon: X, tone: 'text-destructive' }, not_tested: { Icon: CircleDashed, tone: 'text-secondary' } } as const
 
@@ -40,13 +40,13 @@ export function CheckCard({ connection, onCheck, onConfirm }: CheckCardProps) {
                   <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
                   <span className="flex min-w-0 flex-col">
                     <span className="text-label">{t(`web.data.check.step.${name}`)} <span className={answer === 'yes' ? 'sr-only' : `text-label-sm ${tone}`}>{t(`web.data.check.answer.${answer}`)}</span></span>
-                    {message !== '' && <span className="text-label-sm text-secondary wrap-anywhere">{message}</span>}
+                    {message !== '' && <span className="text-label-sm text-secondary wrap-anywhere">{checkWords(message, t)}</span>}
                   </span>
                 </li>
               )
             })}
           </ul>
-          {proof.warnings.map((warning) => <p key={warning} className="text-label-sm text-info wrap-anywhere" data-check-warning="">{warning}</p>)}
+          {proof.warnings.map((warning) => <p key={warning} className="text-label-sm text-info wrap-anywhere" data-check-warning="">{checkWords(warning, t)}</p>)}
           <p className="text-label-sm text-secondary wrap-anywhere"><time dateTime={proof.at} title={formatDateTime(proof.at)}>{t('web.data.check.at', { when: formatRelative(proof.at) })}</time>{proof.version && <> · <bdi>{proof.version}</bdi></>}</p>
         </>
       )}

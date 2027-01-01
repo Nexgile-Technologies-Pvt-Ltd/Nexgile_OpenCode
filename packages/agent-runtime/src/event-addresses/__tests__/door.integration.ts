@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { spending } from '../../budgets/testing/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { CONTENT_PLACES } from '../../contracts/index.ts'
-import { deleteEndedEventSecrets, deleteOldEventArrivals, deleteOldEventMessages, forgetEventMessages, getTrigger, holdEventAddresses, holdSettings, listAreaEvents } from '../../store/index.ts'
+import { deleteEndedEventSecrets, deleteOldEventArrivals, deleteOldEventMessages, getTrigger, holdEventAddresses, holdSettings, listAreaEvents } from '../../store/index.ts'
 import { StartsWorld, type TestArea, type TestProgram, workflow } from '../../triggers/__tests__/world.ts'
 import type { Arrived, EventAnswer, EventResultOfOne } from '../door.ts'
 import { exampleOf } from '../forms.ts'
@@ -554,7 +554,7 @@ describe('"Take again"', () => {
   test('goes when the record of its run goes', async () => {
     await setUp()
     const { runId } = await taken(sent({ type: 'order.returned', id: 'A-1' }, { id: 'evt-1' }))
-    await area.inArea((tx) => forgetEventMessages(tx, [runId!]))
+    await world.sql`select forget_rest_of_runs(${area.id}, array[${runId!}])`
     expect(await desk().arrival(area.id, SHOP, (await lineOf()).id, { seesValues: true })).toMatchObject({ message: null, arrival: { eventId: null, event: 'order.returned' } })
   })
 })

@@ -99,7 +99,7 @@ Runtime in the last five minutes, and with 1 when not, so a monitor can run it. 
 A new code for a Runtime that is connected already replaces it: when a program uses the code, the one before is refused.
 
 **Taking a key back** works at once, also for a request that is open at that moment. The Runtime goes on working in its network, and
-Studio hears nothing of it any more. The numbers that it told stay until the Runtime is removed.
+Studio hears nothing of it any more. The numbers that it told stay until the Runtime is removed. **Remove** then deletes what Studio has from it: its numbers, the findings with what people wrote to them, tries, test rounds and attempts at a better version, in all projects. The question says how many there are, and which [ways](ways.md) have a step that brings releases to its areas (`GET …/studio/runtimes/:runtimeId/delete`).
 
 A Runtime belongs to one organisation. On Studio's side every pairing has its own key, so the same Runtime could be paired with a second
 organisation; each of the two knows only its own half.

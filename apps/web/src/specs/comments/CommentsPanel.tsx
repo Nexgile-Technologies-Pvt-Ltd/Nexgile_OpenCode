@@ -455,6 +455,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         newFrom: news?.thread === selected.id ? news.from : null,
         people: selected.membersOnly ? members : people,
         guestsRead: readers.guestsRead,
+        unread: readers.unread,
         ...(selected.membersOnly || (readers.guestsRead && !selected.comments.some((c) => c.authorUserId !== null && readers.guests.has(c.authorUserId)))
           ? { onAudience: (only: boolean) => void run(async () => store.upsert(await client.call('specs.comments.setAudience', { params: { ...params, threadId: selected.id }, body: { membersOnly: only } }))) }
           : {}),
@@ -599,6 +600,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               draft,
               people: membersOnly ? members : people,
               guestsRead: readers.guestsRead,
+              unread: readers.unread,
               membersOnly,
               onMembersOnly: keepNew,
               drafts,

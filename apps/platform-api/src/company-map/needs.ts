@@ -5,8 +5,8 @@
  * systems, and whoever may ask one of them sees the thing with the parts that are theirs.
  */
 import type { CompanyMapKey, CompanyMapKind } from '@nexgile/platform-client'
-import { fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
-import { parseQuery } from '@nexgile/agent-spec/asked'
+import { currenciesElsewhere, fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
+import { type AskedExpr, type AskedQuery, calledIn, parseQuery } from '@nexgile/agent-spec/asked'
 import { DATABASE } from './access.ts'
 
 /** What one entry needs by itself, and the entries that it names (`kind/id`). */
@@ -52,25 +52,42 @@ export const partsIn = ({ in: parts }: Record<string, unknown>): Part[] =>
 /** The columns of an object, as a query writes them. */
 export const columnsIn = (content: EntryContent): string[] => (isGroup(content.fields) ? Object.keys(content.fields).map((name) => name.toLowerCase()) : [])
 
-/** The tables of a query, and every other name in it, which is a column of them or a number. A query that nobody can read names nothing. */
-function wordsOfQuery(query: string): { tables: string[]; words: string[] } {
-  const read = parseQuery(query)
+/** A word of a query. `table`: the id of the one that stands in front of it. */
+interface Word {
+  name: string
+  table: string | null
+}
+const idOf = (name: string): string => name.toLowerCase().replaceAll('_', '-')
+/** The tables of a query by their ids, also those behind EXISTS, and every other name in it, which is a column of them or a number. A query that nobody can read names nothing. */
+function wordsOfQuery({ query }: EntryContent): { tables: string[]; words: Word[] } {
+  const read = parseQuery(typeof query === 'string' ? query : '', { mayChoose: true })
   if (!read.ok) return { tables: [], words: [] }
-  const { from, joins, items, where, groupBy, having, orderBy } = read.query
-  const tables = [from, ...joins].flatMap((table) => (table ? [table.name.toLowerCase()] : []))
-  const found = new Set<string>()
+  const tables = new Map<string, string>()
+  const found = new Map<string, Word>()
+  const add = (name: string, table: string | null) => { found.set(`${table ?? ''}.${name.toLowerCase()}`, { name: name.toLowerCase(), table }) }
   const walk = (value: unknown, given: ReadonlySet<string>): void => {
     if (Array.isArray(value)) for (const one of value) walk(one, given)
     else if (isGroup(value)) {
+      if (value.kind === 'rows') inQuery(value.query as AskedQuery)
       if (value.kind === 'name' && typeof value.name === 'string') {
-        if (value.table !== null || !given.has(value.name.toLowerCase())) found.add(value.name.toLowerCase())
-      } else for (const one of Object.values(value)) walk(one, given)
+        if (typeof value.table === 'string') add(value.name, tables.get(value.table.toLowerCase()) ?? idOf(value.table))
+        else if (!given.has(value.name.toLowerCase())) add(value.name, null)
+      } else {
+        // a number can be written as `turnover()`
+        const number = value.kind === 'call' ? calledIn(value as unknown as AskedExpr) : null
+        if (number !== null) add(number, null)
+        for (const [key, one] of Object.entries(value)) if (key !== 'query') walk(one, given)
+      }
     }
   }
-  walk([items, where, joins], new Set())
-  // behind these words a name can be one that the query gives itself
-  walk([groupBy, having, orderBy], new Set(items.flatMap(({ as }) => as?.toLowerCase() ?? [])))
-  return { tables, words: [...found] }
+  const inQuery = ({ from, joins, items, where, groupBy, having, orderBy }: AskedQuery): void => {
+    for (const table of [from, ...joins]) if (table) tables.set((table.as ?? table.name).toLowerCase(), idOf(table.name))
+    walk([items, where, joins.map(({ on }) => on)], new Set())
+    // behind these words a name can be one that the query gives itself
+    walk([groupBy, having, orderBy], new Set(items.flatMap(({ as }) => as?.toLowerCase() ?? [])))
+  }
+  inQuery(read.query)
+  return { tables: [...new Set(tables.values())], words: [...found.values()] }
 }
 
 /** Every entry that is there, by its name, for what `namesIn` has to know of an object. */
@@ -79,7 +96,8 @@ export const asNodes = (entries: ReadonlyArray<{ kind: CompanyMapKind; content: 
 
 /**
  * The entries that this one names, such as the two objects of a link. Each once, and only those that an entry could have as its id. A word in the query of an example is a column or a number:
- * of the tables in `known` the columns are no numbers. A table in the formula of a number is a thing, or an object when `known` has no such thing; without `known` it is named as both.
+ * of the tables in `known` the columns are no numbers, and those of a thing are those of its objects there. A table in the formula of a number is a thing, or an object when `known` has no such
+ * thing, and one in a query the other way round; without `known` it is named as both.
  */
 export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: ReadonlyMap<string, Node>): CompanyMapKey[] {
   const found = new Map<string, CompanyMapKey>()
@@ -88,11 +106,12 @@ export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: Rea
   }
   if (kind === 'example') {
     // it has each of them under its name with _ in the place of -
-    const { tables, words } = wordsOfQuery(typeof content.query === 'string' ? content.query : '')
-    const objects = tables.map((name) => name.replaceAll('_', '-'))
-    for (const id of objects) add('object', id)
-    const columns = new Set(objects.flatMap((id) => known?.get(`object/${id}`)?.fields ?? []))
-    for (const name of words) if (!columns.has(name)) add('number', name.replaceAll('_', '-'))
+    const { tables, words } = wordsOfQuery(content)
+    for (const id of tables) {
+      if (!known || isThing(id, known)) add('thing', id)
+      if (!known || !isThing(id, known)) add('object', id)
+    }
+    for (const { name, table } of words) if (!known || !(table === null ? tables : [table]).some((id) => hasColumn(id, name, known))) add('number', idOf(name))
     return [...found.values()]
   }
   for (const [field, to] of referencesIn(kind, content)) add(to as CompanyMapKind, fieldOf(content, field))
@@ -105,23 +124,46 @@ export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: Rea
   return [...found.values()]
 }
 
-/** What a number over a thing asks of things: a field of one of them, or how many there are (`field` null), which the part says that leads. */
-export function asksOfNumber(content: EntryContent): Array<{ id: string; field: string | null }> {
+/**
+ * The tables in which the currency of an amount of this object stands, such as `order` for the lines of an order: the thing with this name, and the object. The object is there without them, so
+ * nobody has to write or approve them first, and only the amount is added up by nobody until then. But whoever changes one of them or takes it out hears who rests on it.
+ */
+export const leansOn = (kind: CompanyMapKind, content: EntryContent): CompanyMapKey[] =>
+  kind !== 'object' ? [] : [...new Set(currenciesElsewhere(content).map(({ id }) => id))].flatMap((id) => (id === content.id || id === '' || id.length > 64 ? [] : [{ kind: 'thing', id }, { kind: 'object', id }]))
+
+/** In a query an object goes before a thing of the same name, as in `askableOf`. */
+const isThing = (id: string, known: ReadonlyMap<string, Node>): boolean => known.has(`thing/${id}`) && !known.has(`object/${id}`)
+/** Whether this is a column of a table, as far as its objects are in `known`. */
+function hasColumn(id: string, name: string, known: ReadonlyMap<string, Node>): boolean {
+  if (!isThing(id, known)) return known.get(`object/${id}`)?.fields?.includes(name) === true
+  return objectsFor({ id, field: name }, known).some((object) => known.get(`object/${object}`)?.fields !== undefined)
+}
+type Ask = { id: string; field: string | null }
+/** What a number over a thing, or the query of an example, asks of things: a field of one of them, or how many there are (`field` null), which the part says that leads. */
+export function asksOfThings(kind: CompanyMapKind, content: EntryContent, known: ReadonlyMap<string, Node>): Ask[] {
+  if (kind === 'number') return asksOfNumber(content)
+  if (kind !== 'example') return []
+  const { tables, words } = wordsOfQuery(content)
+  return tables.filter((id) => isThing(id, known)).flatMap((id): Ask[] => [{ id, field: null }, ...words.flatMap(({ name, table }) => ((table === null || table === id) && hasColumn(id, name, known) ? [{ id, field: name }] : []))])
+}
+function asksOfNumber(content: EntryContent): Ask[] {
   const named = namedInNumber(content)
   const id = text(content.thing)
   return named === null || id === undefined ? [] : [...(named.isCounting ? [{ id, field: null }] : []), ...named.fields.map((field) => ({ id, field })), ...named.tables]
 }
+/** A query does not mind capitals. */
+const called = <T>(record: Readonly<Record<string, T>>, name: string): T | undefined => (Object.hasOwn(record, name) ? record[name] : Object.entries(record).find(([one]) => one.toLowerCase() === name.toLowerCase())?.[1])
 /** The objects in which this is, by what the map says. Where it does not say which part counts for a field, it is each of those that can have it, and so is one that `known` does not have. */
 export function objectsFor({ id, field }: { id: string; field: string | null }, known: ReadonlyMap<string, Node>): string[] {
   const thing = known.get(`thing/${id}`)?.thing
   if (!thing) return []
   const parts = partsIn(thing)
   const leading = text(thing.leading) ?? (parts.length === 1 ? parts[0]!.name : undefined)
-  const said = (field !== null && isGroup(thing.leads) ? text(thing.leads[field]) : undefined) ?? leading
+  const said = (field !== null && isGroup(thing.leads) ? text(called(thing.leads, field)) : undefined) ?? leading
   const has = field === null ? parts : parts.filter(({ object, fields }) => {
-    const own = Object.hasOwn(fields, field) ? fields[field]! : field
+    const own = called(fields, field) ?? field
     // under its own name a field is not there any more that the thing calls by another one
-    if (!Object.hasOwn(fields, field) && Object.values(fields).includes(own)) return false
+    if (called(fields, field) === undefined && Object.values(fields).some((one) => one.toLowerCase() === own.toLowerCase())) return false
     const columns = known.get(`object/${object}`)?.fields
     return columns === undefined || columns.includes(own.toLowerCase())
   })
@@ -130,14 +172,16 @@ export function objectsFor({ id, field }: { id: string; field: string | null }, 
 }
 
 /**
- * The objects in which a number over a thing adds up and looks. A thing is no condition of what names it, because whoever sees one of its parts sees it; the turnover of a customer is in the
- * ERP all the same, and is nothing for somebody who may only ask the CRM.
+ * The objects in which a number over a thing adds up and looks, and those of the columns of a query. A thing is no condition of what names it, because whoever sees one of its parts sees it; the
+ * turnover of a customer is in the ERP all the same, and is nothing for somebody who may only ask the CRM.
  */
-export const tablesOfNumber = (content: EntryContent, known: ReadonlyMap<string, Node>): CompanyMapKey[] =>
-  [...new Set(asksOfNumber(content).flatMap((ask) => objectsFor(ask, known)))].map((id) => ({ kind: 'object', id }))
-/** The objects that `tablesOfNumber` has to know: those of the things in `known` that the number names. */
-export const partsOfNumber = (content: EntryContent, known: ReadonlyMap<string, Node>): string[] =>
-  [...new Set(asksOfNumber(content).flatMap(({ id }) => { const thing = known.get(`thing/${id}`)?.thing; return thing ? partsIn(thing).map(({ object }) => `object/${object}`) : [] }))]
+export const tablesBehind = (kind: CompanyMapKind, content: EntryContent, known: ReadonlyMap<string, Node>): CompanyMapKey[] =>
+  [...new Set(asksOfThings(kind, content, known).flatMap((ask) => objectsFor(ask, known)))].map((id) => ({ kind: 'object', id }))
+/** The objects that `tablesBehind` has to know, and `namesIn` for a query: those of the things in `known` that the entry names. */
+export const partsBehind = (kind: CompanyMapKind, content: EntryContent, known: ReadonlyMap<string, Node>): string[] => {
+  const ids = kind === 'number' ? asksOfNumber(content).map(({ id }) => id) : kind === 'example' ? wordsOfQuery(content).tables.filter((id) => isThing(id, known)) : []
+  return [...new Set(ids.flatMap((id) => { const thing = known.get(`thing/${id}`)?.thing; return thing ? partsIn(thing).map(({ object }) => `object/${object}`) : [] }))]
+}
 
 /** With more parts that need several sources each than this gives, whoever sees the thing has to be allowed to ask all of them. */
 const MOST_CONDITIONS = 64

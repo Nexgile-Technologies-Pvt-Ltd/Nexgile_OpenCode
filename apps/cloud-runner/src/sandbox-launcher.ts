@@ -22,7 +22,7 @@
  * (`sandboxEnv`, set in the runner's environment at start so the Pi subprocess inherits them).
  */
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
 import { delimiter, posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
@@ -33,6 +33,7 @@ import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { CREDENTIAL_SOCKET_ENV, engineTempRoot, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, OWN_SECRETS_ROOT_ENV, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings, SANDBOX_PHONES_ENV } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
+import type { FolderError } from './tool-folders.ts'
 import { shellsFolder } from './tunnels/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
 import { phonesDataFolder, RUNNER_PHONES_FOLDER } from './phone/folder.ts'
@@ -42,6 +43,8 @@ import { RUNNER_SERVICES_FOLDER, servicesDataFolder } from './side-services/fold
 export const RUNNER_SYSTEMS_FOLDER = '/tmp/.nexgile-systems'
 /** MCH-13: the tokens of each chat and thread. Not below `/run/nexgile` either: its 1 MB would be full with 35 chats, or with five that have 50 sign-ins. */
 export const RUNNER_CLOUD_FOLDER = '/tmp/.nexgile-cloud'
+/** PRQ-6: each session's Git settings and sockets, 16 KB of them. Below `/run/nexgile` they filled its 1 MB with the 63rd chat, and then no terminal opened any more. */
+export const RUNNER_SESSION_GIT_FOLDER = '/tmp/.nexgile-git'
 /** CTL-8: the own secrets of the people who work, each for their commands alone. In the memory of the container, never on the volume. */
 export const RUNNER_OWN_SECRETS_FOLDER = '/tmp/.nexgile-own'
 /** CTL-8: what each person typed in their own terminals, which only those see. */
@@ -56,7 +59,7 @@ export interface RunnerSandboxPaths {
   gitCredentialSocket?: string
   /** The one that the runner's own Git has in its place (`ownGitSocketOf`). */
   ownGitSocket?: string
-  /** Where the sessions have a Git access of their own (PRQ-6): beside that socket, so in a folder that no command sees. */
+  /** Where the sessions have a Git access of their own (PRQ-6), in a folder that no command sees. */
   sessionGitDir?: string
   /** Where the sessions have their sign-in to the organisation's cloud accounts (MCH-13), beside that one. */
   sessionIdentityDir?: string
@@ -88,13 +91,49 @@ export interface RunnerSandboxPaths {
  */
 export const ownGitSocketOf = (gitCredentialSocket: string): string => `${gitCredentialSocket}.own`
 
-export const sessionGitDirOf = (gitCredentialSocket: string): string => posix.join(posix.dirname(gitCredentialSocket), 'git')
 const besideOr = (gitCredentialSocket: string, folder: string, name: string): string => {
   const beside = posix.dirname(gitCredentialSocket)
   return beside === '/run/nexgile' ? folder : posix.join(beside, name)
 }
+export const sessionGitDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_SESSION_GIT_FOLDER, 'git')
 export const sessionIdentityDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_CLOUD_FOLDER, 'cloud')
 export const ownSecretsDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_OWN_SECRETS_FOLDER, 'own')
+
+/** The runner's folders on the workspace's volume that no command may see (`runnerHiddenPaths`). The runner makes them before the first command. */
+export function hiddenFoldersOnDisk({ dataDir, homeDir }: Pick<RunnerSandboxPaths, 'dataDir' | 'homeDir'>): string[] {
+  return [
+    // MCH-5: the disk of the workspace's Docker, as one file
+    dockerDiskFolder(dataDir),
+    // MCH-6: the files of the databases, which their servers alone read
+    servicesDataFolder(dataDir),
+    // MCH-8: the Android tools, and the phones with what is on them
+    phonesDataFolder(dataDir),
+    // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
+    editorFolder(dataDir),
+    // CLI-4: what each person's shells over SSH keep; they get their person's part back
+    shellsFolder(dataDir),
+    // What the Claude engine writes of every chat
+    posix.join(homeDir, '.claude'),
+    // CTL-8: each terminal gets the history of its person back
+    ownHistoryFolder(homeDir),
+    // Where the credential socket lives when /run/nexgile is not writable (a development runner)
+    posix.join(homeDir, '.nexgile'),
+  ]
+}
+
+/**
+ * Makes those that are not there yet. A sandbox hides what is there when it starts, and one may run for days: a terminal, a dev server, the engine of the
+ * workspace's Docker. Without this it saw the databases, the phones and the chats that came after it.
+ */
+export function makeHiddenFolders(paths: Pick<RunnerSandboxPaths, 'dataDir' | 'homeDir'>, onError: FolderError = () => {}): void {
+  for (const folder of hiddenFoldersOnDisk(paths)) {
+    try {
+      mkdirSync(folder, { recursive: true, mode: 0o700 })
+    } catch (error) {
+      onError(folder, error)
+    }
+  }
+}
 
 /**
  * The runner's files no command may see. A token file inside one of the hidden folders is left out: the folder
@@ -112,6 +151,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     RUNNER_SYSTEMS_FOLDER,
     // MCH-13: a command sees the tokens of its own chat alone, which are bound back in
     RUNNER_CLOUD_FOLDER,
+    // PRQ-6: a command sees the Git access of its own chat alone, which is bound back in
+    RUNNER_SESSION_GIT_FOLDER,
     // CTL-8: a command sees the secrets of its own person alone, which are bound back in
     RUNNER_OWN_SECRETS_FOLDER,
     // CTL-8: what the Claude engine wrote of the commands of each chat, which gets its own folder back
@@ -130,24 +171,16 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     '/opt/nexgile/git-sandbox',
     posix.join(paths.dataDir, '.nexgile-volume.json'),
     posix.join(paths.dataDir, '.lease'),
-    // MCH-5: the disk of the workspace's Docker, as one file
-    dockerDiskFolder(paths.dataDir),
-    // MCH-6: the files of the databases, which their servers alone read
-    servicesDataFolder(paths.dataDir),
-    // MCH-8: the Android tools, and the phones with what is on them
-    phonesDataFolder(paths.dataDir),
-    // SHW-6: the editor in the browser, with each person's own part; an editor gets the program and its person's part back
-    editorFolder(paths.dataDir),
-    // CLI-4: what each person's shells over SSH keep; they get their person's part back
-    shellsFolder(paths.dataDir),
-    posix.join(paths.homeDir, '.claude'),
-    // CTL-8: each terminal gets the history of its person back
-    ownHistoryFolder(paths.homeDir),
-    // Where the credential socket lives when /run/nexgile is not writable (a development runner)
-    posix.join(paths.homeDir, '.nexgile'),
+    ...hiddenFoldersOnDisk(paths),
     ...(paths.tokenFiles ?? []).filter(file => !inFolder(file)),
   ]
 }
+
+/**
+ * What commands, MCP servers and the editor's extensions never get from the runner's environment, beside its `NEXGILE_RUNNER_*`: the
+ * `credentials` of the AI connections and of Git, and where it keeps everybody's own secrets (CTL-8).
+ */
+export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV])
 
 /** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
 export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[] = trustedFiles(process.env)): Record<string, string> {

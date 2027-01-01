@@ -227,7 +227,7 @@ module "api" {
       # A database at AWS is certified by AWS's own authority, which no program
       # trusts by itself (sslmode=verify-full refuses it without this).
       NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem"
-    }) : tomap({}), var.telemetry ? tomap({
+      }) : tomap({}), var.telemetry ? tomap({
       # OPS-04: request spans to the environment's collector, and the address
       # PLT-07 gives runners for theirs (RUN-12).
       NEXGILE_OTEL_ENABLED        = "1"

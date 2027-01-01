@@ -30,7 +30,7 @@ afterAll(async () => {
 
 describe.skipIf(typeof browser === 'string')('a file dragged onto a page', () => {
   test('beside a box nothing happens; the box, a file field and dragged text are as before', async () => {
-    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../stray-files.ts')], format: 'esm', target: 'browser' })
+    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../../../../packages/ui/src/lib/stray-files.ts')], format: 'esm', target: 'browser' })
     const file = join(folder, 'report.html')
     writeFileSync(file, '<h1>I am the file</h1>')
     const context = await (browser as Browser).newContext()

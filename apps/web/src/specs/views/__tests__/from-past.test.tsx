@@ -61,7 +61,7 @@ describe('what is folded away', () => {
     // the usual way needs no words in the address
     expect(readViewSearch('?fromPast=without')).toEqual({ state: { view: null, filters: {}, sort: [], group: null }, refused: [] })
     expect(readViewSearch('?fromPast=yes').refused).toEqual(['fromPast'])
-    expect(exportQuery({ filters: { fromPast: 'without' }, sort: [] }, ['title'])).toEqual({ fromPast: 'without', columns: ['title'] })
+    expect(exportQuery({ filters: { fromPast: 'without' }, sort: [] }, ['title'], 'Asia/Kolkata')).toEqual({ fromPast: 'without', columns: ['title'], tz: 'Asia/Kolkata' })
   })
 })
 

@@ -218,6 +218,12 @@ export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
 /** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
 export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+/**
+ * Between `prlimit` and bubblewrap: the system ends a command before the agent that runs it when the container's memory is used up
+ * (the runner gives the agent's own process a lower score). Without it an agent that used a little more than its command went first,
+ * and its run with it. Fails closed.
+ */
+const FIRST_TO_GO = ['/bin/sh', '-c', 'echo 1000 > /proc/self/oom_score_adj || exit 125; exec "$@"', 'first-to-go'] as const;
 
 /**
  * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
@@ -705,7 +711,7 @@ export class SessionSandbox {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
       const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
       if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...FIRST_TO_GO, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
     return { ...plan, sandboxed: true, ...inboundSocket };
   }

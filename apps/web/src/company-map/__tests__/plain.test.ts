@@ -113,6 +113,15 @@ describe('a link', () => {
     expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: order })).toEqual([sentence, 'The zeros in front go.'])
     expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: { thing: 'buyer' } })).toEqual([])
   })
+  test('of two things: a field of a thing is called by the title that its table gives it, whatever the thing calls it', () => {
+    const buyer = { title: 'Buyer', leading: 'crm', in: { crm: { object: 'customer', key: 'no', fields: { land: 'country' } } } }
+    const between = (field: string) => ({ from: { thing: 'buyer', fields: [field] }, to: { thing: 'buyer' } })
+    const withBuyer = new Map([...READ, ['thing/buyer', buyer] as const])
+    expect(says('link', 'Lives in', between('land'), withBuyer)).toEqual(['They belong together where Country of “Buyer” gives the common key of “Buyer”.'])
+    expect(says('link', 'Lives in', between('no'), withBuyer)).toEqual(['They belong together where Customer number of “Buyer” gives the common key of “Buyer”.'])
+    // not read yet, or not there: as it is written
+    expect(says('link', 'Lives in', between('land'))).toEqual(['They belong together where land of “Buyer” gives the common key of “Buyer”.'])
+  })
   test('says nothing before both ends are there', () => expect(says('link', 'Placed by', { from: { object: 'order', fields: [''] }, to: { object: '', fields: [''] }, many: 'from' })).toEqual([]))
 })
 
@@ -138,13 +147,22 @@ describe('the other kinds', () => {
     'Customer is known in 2 places, and is the same in all of them: Customer and Order.', 'In crm: Customer, with the key Customer number and Country. “C-” is taken off the beginning. The zeros in front go. The fields are put together with “-” between them.',
     'In crm: Order, with the key Customer. Only the digits count.',
   ]))
+  test('a thing of which a source has several rows for one', () => {
+    const parts = { crm: { object: 'customer', key: 'no', strip: 'C-', moved_to: 'country', first_by: 'since' }, erp: { object: 'order', key: 'customer', first_by: 'paid' } }
+    expect(says('thing', 'Customer', { in: parts }).slice(1)).toEqual([
+      'In crm: Customer, with the key Customer number. “C-” is taken off the beginning. A row with something in “Country” belongs to that number, and does not count on its own. Of several rows with one key only the first one counts, by “since”.',
+      'In erp: Order, with the key Customer. Of several rows with one key only the first one counts, by “Paid”.',
+    ])
+  })
   test('a number over a thing has the names of its fields, each from the source that leads', () => {
     const read = new Map<string, Record<string, unknown>>([...READ, ['thing/buyer', { title: 'Buyer', in: { erp: { object: 'order', key: 'customer' }, crm: { object: 'customer', key: 'no', fields: { state: 'country' } } }, leading: 'crm' }]])
     expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of “Buyer”. Each “Buyer” counts once.', 'Only those count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])
   })
   test('a word that stands for a thing or a number, and one that only means something', () => {
-    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])
-    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means Turnover.'])
+    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means the thing “Buyer”.'])
+    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means the number “Turnover”.'])
+    // the word is often called as its number is
+    expect(says('word', 'Turnover', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Turnover” means the number “Turnover”.'])
     expect(says('word', 'Key account', { description: 'A customer with more than 100 orders a year.' })).toEqual(['“Key account” means: A customer with more than 100 orders a year.'])
   })
 })
@@ -164,8 +182,34 @@ describe('every entry of the examples', () => {
     expect(fieldsOfOthers('thing', { in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer' } } })).toEqual(['object/customer', 'object/order'])
     expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { object: 'order' } })).toEqual(['object/order'])
     expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { thing: 'buyer' } })).toEqual(['object/order'])
+    // the end that is meant with its common key is not read, the one whose fields the link names is
+    expect(fieldsOfOthers('link', { from: { thing: 'claim', fields: ['order_ref'] }, to: { thing: 'order' } })).toEqual(['thing/claim'])
     expect(fieldsOfOthers('rule', { object: 'order' })).toEqual([])
   })
+})
+
+describe('for somebody who decides about many', () => {
+  const short = (kind: MapKind, title: string, content: Record<string, unknown>): string[] => plainOf(i18n.t, { kind, id: 'it', title, content }, namedIn({ names: NAMES }, READ), true)
+  test('a link says which columns hold the same, and its name says the rest', () => {
+    const link = { from: { object: 'order', fields: ['customer'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(short('link', 'Placed by', link)).toEqual(['Customer in Order = Customer number in Customer'])
+    // for which rows it holds can be wrong, so it stays
+    expect(short('link', 'Placed by', { ...link, when: { field: 'state', equals: 'sent' } })).toEqual(['Customer in Order = Customer number in Customer', 'This holds only where State of “Order” is “sent”.'])
+    expect(short('link', 'Placed by', { from: { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }, to: { thing: 'buyer' }, many: 'from' })).toEqual(['Customer in Order gives the common key of Buyer.', 'The zeros in front go.'])
+  })
+  test('a thing says how each source writes its key', () =>
+    expect(short('thing', 'Customer', { leading: 'crm', in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer', zeros: 'none' } } })).toEqual([
+      'In crm: Customer, with the key Customer number.', 'In erp: Order, with the key Customer. The zeros in front go.',
+    ]))
+  test('a word says what it stands for, and not once more what its description says', () => {
+    expect(short('word', 'Client', { description: 'Who buys.', stands_for: { thing: 'buyer' } })).toEqual(['It means the thing “Buyer”.'])
+    expect(short('word', 'Sales', { description: 'What comes in.', stands_for: { number: 'turnover' } })).toEqual(['It means the number “Turnover”.'])
+    expect(short('word', 'Client', { description: 'Who buys.' })).toEqual([])
+  })
+  test('of a number nothing is left out that could be wrong', () =>
+    expect(short('number', 'Turnover', { object: 'order', formula: 'sum(net)', where: 'paid', day: 'day', rates: { object: 'customer' } })).toEqual([
+      'The sum of Net amount, over the rows of “Order”.', 'Only rows count where Paid is yes.', 'Other currencies are changed with the rates in Customer.', 'The day that counts is Order day.',
+    ]))
 })
 
 test('a title is shown as somebody wrote it, with signs that turn a line around taken out of their work', () => {

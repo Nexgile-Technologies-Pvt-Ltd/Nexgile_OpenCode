@@ -9,7 +9,7 @@ import providerHostsFile from '../../../../../infra/runner/security/provider-hos
 import type { PlatformConfig } from '../../config.ts'
 import { workspaceModelHosts } from '../ai-settings/model-hosts.ts'
 import { readAiPolicy } from '../ai-settings/service.ts'
-import { egressHostsOf, registerWorkspaceEgressHosts } from '../runners/env.ts'
+import { egressHostsOf, registerWorkspaceEgressHosts, STARTING_EGRESS_HOSTS } from '../runners/env.ts'
 import { isClosed } from './gate.ts'
 
 type Config = Pick<PlatformConfig, 'singleOrg' | 'github'>
@@ -20,11 +20,14 @@ export const isListWhole = (config: Pick<Config, 'singleOrg'>): boolean => confi
 export function startingHosts(config: Config): string[] {
   const { app, webUrl, apiUrl } = config.github
   const github = egressHostsOf(webUrl)
-  return [
+  return [...new Set([
     ...(isClosed('packages') ? [] : PACKAGE_HOSTS),
     ...(isClosed('git_host') || (config.singleOrg && !app) ? [] : [...github, ...egressHostsOf(apiUrl), ...(github.includes('github.com') ? ['*.githubusercontent.com'] : [])]),
-  ]
+  ])]
 }
+
+/** What every workspace reaches here without a word from its organisation. */
+export const usualHosts = (config: Config): readonly string[] => (isListWhole(config) ? startingHosts(config) : STARTING_EGRESS_HOSTS)
 
 /** The AI providers of the organisation's connections, and all that we know while a workspace may have a key of its own (Settings, AI). */
 export async function modelHosts(tx: OrgTx, workspaceId: string): Promise<string[]> {

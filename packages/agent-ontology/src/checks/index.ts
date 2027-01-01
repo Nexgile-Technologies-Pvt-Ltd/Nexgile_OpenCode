@@ -1,8 +1,11 @@
 /** Checks the business map with real rows, before a person reads it (ONT-5, docs/agents/map-checks.md). */
 export { exampleProblems } from './examples.ts'
+export { commonKeyQuestions, type CommonKeyQuestions } from './common-keys.ts'
+export type { Found, KeyAt } from './found.ts'
 export { HOLDS, type LinkNumbers } from './links.ts'
 export * from './look.ts'
-export { checkNumberEntry, type NumberAt, type NumberLook } from './numbers.ts'
+export { checkNumberEntry, comparedWith, type NumberAt, type NumberLook } from './numbers.ts'
+export { type AskSeveral, NotHeard, SECOND_WAY, type TableThere } from './numbers-across.ts'
 export { OLD_DAYS, type ObjectNumbers } from './objects.ts'
 export { CASES, type Values } from './past.ts'
 export { databasesOf, tablesOf, type DatabaseToCheck, type TableAt } from './places.ts'

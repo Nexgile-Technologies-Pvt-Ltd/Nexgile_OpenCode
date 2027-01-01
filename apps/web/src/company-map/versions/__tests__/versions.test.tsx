@@ -14,7 +14,7 @@ import { companyMap } from '../../map'
 import { COMPANY_WORDS } from '../../words'
 import { BEFORE_ALL, versionsPlaceOf, versionsQuery, withFirstPage } from '../place'
 import { inOrder, placesIn, Uses } from '../Uses'
-import { isUnknown, Period } from '../Values'
+import { isUnknown, Known, Period } from '../Values'
 import { VersionList } from '../VersionList'
 import { isChangeOfNumber } from '../WhatItChanges'
 import WorkedOutWith from '../WorkedOutWith'
@@ -30,7 +30,7 @@ const RAW = /(?:companyMap|studio)\.[a-z]+\.?[a-zA-Z]*|\{\{|\}\}|undefined|\[obj
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 20, 8, minute)).toISOString()
 const TURNOVER = { kind: 'number' as const, id: 'turnover', title: 'Turnover', became: 'changed' as const }
 const version = (number: number | null, minute: number, over: Partial<CompanyMapVersion> = {}): CompanyMapVersion =>
-  ({ version: { at: at(minute), number }, isNow: false, made: 'approve', note: null, by: { id: OLIVIA.id, name: OLIVIA.name }, entries: [TURNOVER], total: 1, ...over })
+  ({ version: { at: at(minute), number }, isNow: false, counts: over.isNow ?? false, waits: false, made: 'approve', note: null, by: { id: OLIVIA.id, name: OLIVIA.name }, entries: [TURNOVER], total: 1, ...over })
 
 describe('the address', () => {
   test('a version is named by its moment, and what somebody changed by hand is none', () => {
@@ -146,10 +146,21 @@ describe('both values of a number', () => {
     expect(html(<Period period={{ period: 'all', from: null, until: null, before: of(null, null, 'other', '<script>x</script>'), after: of('1', null) }} second="change" />)).not.toContain('<script>')
   })
 
+  test('a known answer that does not come out any more stands out, with both values and what there is to decide', () => {
+    const shown = (comesTo: CompanyMapValue, isRight: boolean | null, days = { from: '2026-11-01' as string | null, until: '2026-11-30' as string | null }) => html(<Known known={{ ...days, is: '42483535.19', comesTo, isRight }} />)
+    const wrong = shown(of('43660000.50'), false)
+    expect(wrong).toContain('data-known-answer="wrong"')
+    expect(textOf(wrong)).toMatch(/Nov 1\s–\s30, 2026: the known answer is €42,483,535\.19, and this text comes to €43,660,000\.50 Either the change is not right/)
+    expect(textOf(shown(of(null), false))).toContain('this text comes to no value, because no row counts')
+    const right = shown(of('42483535.19'), true, { from: null, until: null })
+    expect([right.includes('data-known-answer="right"'), textOf(right).includes('Over everything: it comes to €42,483,535.19, which is the known answer.')]).toEqual([true, true])
+    for (const why of COMPANY_MAP_NO_VALUE) { const text = textOf(shown(of(null, null, why, 'ERP says "no".'), null)); expect([why, RAW.exec(text)?.[0] ?? null, text.includes('Nobody could hold it against this text: ')]).toEqual([why, null, true]) }
+  })
+
   test('only a source that did not say it leaves the one who approves in the dark', () => {
     const unknown = (before: CompanyMapValue, after: CompanyMapValue) => isUnknown({ periods: [{ period: 'all', from: null, until: null, before, after }] })
     for (const why of ['away', 'too_long', 'other'] as const) expect([why, unknown(of('1'), of(null, null, why)), unknown(of(null, null, why), of('1'))]).toEqual([why, true, true])
-    for (const why of ['not_complete', 'several_sources'] as const) expect([why, unknown(of('1'), of(null, null, why))]).toEqual([why, false])
+    expect(unknown(of('1'), of(null, null, 'not_complete'))).toBe(false)
     expect([unknown(of('1'), of('2')), unknown(of(null), of('2')), isUnknown({ periods: [] })]).toEqual([false, false, false])
   })
 })

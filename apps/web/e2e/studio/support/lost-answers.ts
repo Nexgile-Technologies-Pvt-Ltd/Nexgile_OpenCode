@@ -19,26 +19,32 @@ export async function loseAnswers(page: Page, path: RegExp, times = Number.POSIT
 
 /**
  * The line breaks in the moment in which the service does what `path` asks for: neither this answer nor anything else arrives until `back()`. So the page
- * cannot find out by itself that it was done, and the person presses again.
+ * cannot find out by itself that it was done, and the person presses again. `asked()` counts how often the page sent it, by itself too.
  */
-export async function lineBreaks(page: Page, path: RegExp): Promise<{ done(): number; back(): Promise<void> }> {
+export async function lineBreaks(page: Page, path: RegExp): Promise<{ done(): number; asked(): number; back(): Promise<void> }> {
   let done = 0
+  let asked = 0
   const match = ofService(path)
   const every = (url: URL) => url.pathname.startsWith('/api/')
   await page.route(every, async (route) => {
+    const isIt = route.request().method() !== 'GET' && match(new URL(route.request().url()))
+    if (isIt) asked += 1
     if (done > 0) return route.abort('failed')
-    if (route.request().method() === 'GET' || !match(new URL(route.request().url()))) return route.fallback()
+    if (!isIt) return route.fallback()
     done += 1
     await route.fetch()
     await route.abort('failed')
   })
-  return { done: () => done, back: () => page.unroute(every) }
+  return { done: () => done, asked: () => asked, back: () => page.unroute(every) }
 }
 
-/** What stands before the service answers with its own page of HTML while the service starts again, until `back()`. */
-export async function serverAway(page: Page, path: RegExp): Promise<{ back(): Promise<void> }> {
+/**
+ * What stands before the service answers with its own page of HTML while the service starts again, until `back()`. With a status of its own it is something
+ * in the network of the person, such as a filter (403) or a sign-in (200).
+ */
+export async function serverAway(page: Page, path: RegExp, status = 502): Promise<{ back(): Promise<void> }> {
   const match = ofService(path)
-  await page.route(match, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body><h1>502 Bad Gateway</h1></body></html>' }))
+  await page.route(match, (route) => route.fulfill({ status, contentType: 'text/html', body: `<html><body><h1>${status} says something in between</h1></body></html>` }))
   return { back: () => page.unroute(match) }
 }
 

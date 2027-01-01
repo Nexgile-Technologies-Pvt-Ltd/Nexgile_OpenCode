@@ -66,7 +66,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { opensInBrowserPanel } from '@/lib/link-destination'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { navigate, navigateFromHere, routes } from '@/lib/navigate'
@@ -109,6 +109,7 @@ import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/c
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
+import { WorkedOutPlace } from '@/components/databases/WorkedOutPlace'
 import { ThreadAppsProvider } from '@/components/projects/threads/ThreadApp'
 import { ThreadMachinesContext } from '@/components/projects/threads/ThreadOwnMachine'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
@@ -121,6 +122,7 @@ import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { localPort } from '@/lib/local-port'
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { isListedChat } from '@/utils/session'
@@ -133,6 +135,7 @@ import {
   rowTooNarrow,
   useProjectPanelWidth,
 } from './ProjectPanelSash'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -366,7 +369,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
   }, [openSettings, showPanel, requestPicker, slug, name, requestFeedback, showContext, state?.pausedAt, workspaceId, t, clearGoals, goalThreads, goal])
 
-  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th)).length : 0
+  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th, hostNow())).length : 0
 
   const newChat = useCallback(async () => {
     const goFromHere = navigateFromHere()
@@ -378,9 +381,11 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
   }, [onCreateSession, workspaceId, project.config.id, t])
 
+  const mayChange = useRoleAllows('projects:update')
+  const mayPause = useRoleAllows('threads:setPaused')
   const setPinned = async (next: boolean) => {
     try {
-      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? Date.now() : null })
+      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? hostNow() : null })
     } catch (err) {
       console.error('[ProjectWorkspace] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
@@ -391,7 +396,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (!next) return
     try {
       await window.electronAPI.updateProject(workspaceId, slug, { name: next })
-      setRenaming(null)
+      setRenaming(unlessTypedOn(renaming, null))
       toast.success(t('projectInfo.saved'))
     } catch (err) {
       console.error('[ProjectWorkspace] Rename failed:', err)
@@ -611,22 +616,24 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           </DropdownMenuTrigger>
         </h1>
         <StyledDropdownMenuContent align="start" minWidth="min-w-48">
-          {!archived && (
+          {!archived && mayChange && (
             <StyledDropdownMenuItem onClick={() => void setPinned(!pinned)} data-testid="project-menu-pin">
               {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
               <span className="flex-1">{pinned ? t('historyMenu.unpin') : t('historyMenu.pin')}</span>
             </StyledDropdownMenuItem>
           )}
-          <StyledDropdownMenuItem onClick={() => setRenaming(name)} data-testid="project-menu-rename">
-            <Pencil className="h-3.5 w-3.5" />
-            <span className="flex-1">{t('common.rename')}</span>
-          </StyledDropdownMenuItem>
+          {mayChange && (
+            <StyledDropdownMenuItem onClick={() => setRenaming(name)} data-testid="project-menu-rename">
+              <Pencil className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('common.rename')}</span>
+            </StyledDropdownMenuItem>
+          )}
           <StyledDropdownMenuItem onClick={() => openSettings()} data-testid="project-menu-settings">
             <Settings className="h-3.5 w-3.5" />
             <span className="flex-1">{t('projectInfo.tabSettings')}</span>
           </StyledDropdownMenuItem>
-          <StyledDropdownMenuSeparator />
-          {archived ? (
+          {(projectActions.mayArchive || projectActions.mayDelete) && <StyledDropdownMenuSeparator />}
+          {!projectActions.mayArchive ? null : archived ? (
             <StyledDropdownMenuItem onClick={() => void projectActions.unarchive(project)} data-testid="project-menu-unarchive">
               <ArchiveRestore className="h-3.5 w-3.5" />
               <span className="flex-1">{t('projectArchive.unarchive')}</span>
@@ -637,7 +644,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               <span className="flex-1">{t('projectArchive.archive')}</span>
             </StyledDropdownMenuItem>
           )}
-          {canDeleteProject(project) && (
+          {projectActions.mayDelete && canDeleteProject(project) && (
             <StyledDropdownMenuItem variant="destructive" onClick={() => projectActions.requestDelete(project)} data-testid="project-menu-delete">
               <Trash2 className="h-3.5 w-3.5" />
               <span className="flex-1">{t('projectsList.delete')}</span>
@@ -715,7 +722,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             <CalendarClock className="h-3.5 w-3.5" />
             <span className="flex-1">{t('projectSchedules.tab')}</span>
           </StyledDropdownMenuItem>
-          {state && !archived && (
+          {state && !archived && mayPause && (
             <StyledDropdownMenuItem
               disabled={!!state.runningElsewhere}
               onClick={() => void setProjectPaused(workspaceId, slug, !state.pausedAt, t)}
@@ -739,6 +746,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
     <ThreadMachinesContext.Provider value={threadMachines}>
     <ThreadAppsProvider workspaceId={workspaceId} projectSlug={slug} available={state?.appsAvailable === true} openUrl={openThreadUrl}>
+    <WorkedOutPlace dockId={browserDockId} onOpen={closePanel}>
     <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       {/* On a phone an open thread has the page to itself: its own header leads back here */}
@@ -750,10 +758,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
                 <Info_Alert.Title>{t('projectArchive.bannerTitle')}</Info_Alert.Title>
                 <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
-                <Button size="sm" variant="secondary" className="mt-2" onClick={() => void projectActions.unarchive(project)}>
-                  <ArchiveRestore className="size-3.5" />
-                  {t('projectArchive.unarchive')}
-                </Button>
+                {projectActions.mayArchive && (
+                  <Button size="sm" variant="secondary" className="mt-2" onClick={() => void projectActions.unarchive(project)}>
+                    <ArchiveRestore className="size-3.5" />
+                    {t('projectArchive.unarchive')}
+                  </Button>
+                )}
               </Info_Alert>
             </div>
           )}
@@ -847,6 +857,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </WorkedOutPlace>
     </ThreadAppsProvider>
     </ThreadMachinesContext.Provider>
     </MarkdownLinkScope>

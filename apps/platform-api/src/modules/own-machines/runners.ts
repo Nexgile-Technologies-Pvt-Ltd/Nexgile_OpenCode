@@ -8,10 +8,11 @@ import { isWaitedFor, type MachineSystem, type ResourceClassName } from '@nexgil
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { InOrg, LeftThere, LineOnMachines, MachineOf, MachinePresence, MachineRunners, StartingWorkspace } from '../runners/machines.ts'
+import { runnerProviderNotConfigured } from '../runners/errors.ts'
 import { RunnersAwayError } from '../runners/provider.ts'
 import { OWN_MACHINES_PROVIDER, OwnMachineRunnerProvider, type OwnMachineProviderDeps } from '../runners/providers/own-machines.ts'
 import type { WorkspaceRow } from '../runners/store.ts'
-import { bestOf, nearestProblem, onlyOnMachines, poolWords, reserve, type Placement, type Seen } from './placement.ts'
+import { bestOf, nearestProblem, noneOf, onlyOnMachines, reserve, type Placement, type Seen } from './placement.ts'
 import { placedWorkspaces, rulesOf } from './pools.ts'
 import { mayStayAt, placesFor } from './rules.ts'
 import { AWAY_MS, doneWith, isConnected, leave, leftoversOf, machineOf, machinesOf, problemToRun, problemWith, useOf, type Leftover, type RunProblem, type MachineUse } from './store.ts'
@@ -34,6 +35,8 @@ export interface OwnRunnersDeps extends Omit<OwnMachineProviderDeps, 'hub'> {
   db: Db
   hub: OwnMachineProviderDeps['hub']
   placement: Placement
+  /** Whether the installation has a cloud of its own for workspaces. */
+  hasCloud(): boolean
   logger: Logger
   now(): number
   enabled(orgId: string): boolean
@@ -66,13 +69,17 @@ export class OwnMachineRunners implements MachineRunners {
 
   async mayRun(tx: OrgTx, ws: StartingWorkspace, opts: { canWait?: boolean } = {}): Promise<boolean> {
     const needs = await this.o.placement.needs(tx, ws.id)
-    if (needs === 'cloud') return false
+    if (needs === 'cloud') {
+      // it lies in a cloud that this installation had before
+      if (!this.o.hasCloud()) throw runnerProviderNotConfigured()
+      return false
+    }
     if (needs !== 'there') {
       this.o.requireOn(tx.orgId)
       const seen = await this.o.placement.look(tx, needs.pools, await this.forStart(tx, ws.id))
       const problem = nearestProblem(seen)
-      if (problem === null || (opts.canWait && isWaitedFor(problem))) return true
-      throw new ApiError('conflict', poolWords(problem, needs.pool.name), { details: { reason: 'no_machine', problem, pool: needs.pool.name } })
+      if (problem === null || (opts.canWait && needs.pool && isWaitedFor(problem))) return true
+      throw noneOf(needs, problem, this.o.hasCloud())
     }
     const problem = await this.problemThere(tx, ws, ws.ownMachineId!)
     if (problem === null || (opts.canWait && problem.waits)) return true
@@ -107,7 +114,7 @@ export class OwnMachineRunners implements MachineRunners {
     if (needs === 'cloud' || needs === 'there') return
     const of = await this.forStart(tx, ws.id)
     const best = bestOf(await this.o.placement.look(tx, needs.pools, of), of.size)
-    if (!best) throw new ApiError('conflict', poolWords('full', needs.pool.name), { details: { reason: 'no_machine', problem: 'full', pool: needs.pool.name } })
+    if (!best) throw noneOf(needs, 'full', this.o.hasCloud())
     await tx.named('machines.place')`
       update workspaces set own_machine_id = ${best.m.id}, own_machine_pool_id = ${best.m.poolId}, provider = ${OWN_MACHINES_PROVIDER}
       where org_id = ${tx.orgId} and id = ${ws.id} and own_machine_id is null and volume_ref is null`
@@ -118,9 +125,10 @@ export class OwnMachineRunners implements MachineRunners {
     if (!this.o.enabled(tx.orgId)) return false
     if (ws.ownMachineId) return (await machineOf(tx, ws.ownMachineId))?.poolId != null
     if (ws.ownMachinePoolId) return true
-    if ((await rulesOf(tx)).every((p) => !p.onlyHere)) return false
+    if (this.o.hasCloud() && (await rulesOf(tx)).every((p) => !p.onlyHere)) return false
     try {
-      return typeof (await this.o.placement.needs(tx, ws.id)) === 'object'
+      const needs = await this.o.placement.needs(tx, ws.id)
+      return typeof needs === 'object' && needs.pool !== null
     } catch (err) {
       // a rule refuses it: the start says so
       if (err instanceof ApiError) return false
@@ -128,9 +136,13 @@ export class OwnMachineRunners implements MachineRunners {
     }
   }
 
-  async poolForAgent(tx: OrgTx, repositoryIds: readonly string[]): Promise<string | null> {
+  isOnlyPlace(orgId: string): boolean {
+    return !this.o.hasCloud() && this.o.enabled(orgId)
+  }
+
+  async placeForAgent(tx: OrgTx, repositoryIds: readonly string[]): Promise<'cloud' | { poolId: string | null }> {
     const to = await this.o.placement.destinationOfAgent(tx, { repositoryIds: repositoryIds.map((r) => r.toLowerCase()) })
-    return to.kind === 'pool' ? to.pool.id : null
+    return to.kind === 'cloud' ? 'cloud' : { poolId: to.kind === 'pool' ? to.pool.id : null }
   }
 
   async mayHold(tx: OrgTx, workspaceId: string, repositoryIds: readonly string[]): Promise<boolean> {
@@ -156,7 +168,7 @@ export class OwnMachineRunners implements MachineRunners {
 
   async mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void> {
     const needs = await this.o.placement.needs(tx, ws.id)
-    if (typeof needs === 'object') throw new ApiError('conflict', 'This workspace runs only on machines of the organisation.', { details: { reason: 'only_on_machines', pools: needs.pools.map((p) => p.name) } })
+    if (typeof needs === 'object') throw new ApiError('conflict', 'This workspace runs only on machines of the organisation.', { details: { reason: 'only_on_machines', pools: (needs.pools ?? []).map((p) => p.name) } })
   }
 
   async forLine(tx: OrgTx, workspaceIds: readonly string[]): Promise<LineOnMachines> {
@@ -167,7 +179,7 @@ export class OwnMachineRunners implements MachineRunners {
     const [any] = await tx.named('machines.line_any')`
       select 1 from own_machine_pools where org_id = ${tx.orgId} and removed_at is null
       union all select 1 from workspaces where org_id = ${tx.orgId} and (own_machine_id is not null or own_machine_pool_id is not null) and id = any(${[...ids]}::uuid[]) limit 1`
-    if (!any) return { elsewhere, pools, look: () => () => true }
+    if (!any && !this.isOnlyPlace(tx.orgId)) return { elsewhere, pools, look: () => () => true }
     const rules = await rulesOf(tx)
     const starting = await this.starting(tx, workspaceIds)
     const machines = await machinesOf(tx)
@@ -188,9 +200,11 @@ export class OwnMachineRunners implements MachineRunners {
       const ws = placed.find((w) => w.id === id)
       if (!ws) continue
       try {
-        const where = await this.o.placement.needsOf(tx, rules, ws)
+        const where = await this.o.placement.needsOf(tx, rules, ws, machines)
         if (typeof where !== 'object') continue
         elsewhere.add(id)
+        // in no pool nobody waits for a machine: its start says what is in the way
+        if (!where.pool) continue
         pools.set(id, where.pool.id)
         needs.set(id, { pools: new Set(where.pools.map((p) => p.id)) })
       } catch (err) {

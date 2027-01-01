@@ -8,6 +8,7 @@ import { registerSignals } from '../repository-news/signals.ts'
 import { registerAlarmsJob } from './alarms.ts'
 import { registerChatsJob } from './chats.ts'
 import { taskTriggersEnvOf } from './env.ts'
+import { registerNumbersJob } from './numbers.ts'
 import { registerPushes, registerPushFilesJob } from './push.ts'
 import { registerEditJob, startSpecsTriggers } from './specs.ts'
 import { registerTicketsJob } from './tickets.ts'
@@ -26,5 +27,6 @@ export function registerTaskTriggerJobs(registry: JobRegistry, deps: () => AppDe
   registerAlarmsJob(registry, envOf)
   registerTicketsJob(registry, envOf)
   registerChatsJob(registry, envOf)
+  registerNumbersJob(registry, envOf)
   registerLookJobs(registry, () => newsEnv(deps()))
 }

@@ -5,12 +5,13 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Building2, Plus } from 'lucide-react'
+import { Building2, Group, Plus } from 'lucide-react'
 import type { StudioGroup, StudioGroupPerson } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
-import { ListSearch } from '../settings/components/SettingsList'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
+import { ListEmpty, ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
 import { usePagedList } from '../settings/components/use-paged-list'
@@ -20,7 +21,7 @@ import { settingsPath } from '../settings/registry'
 import { apart, nameProps } from '../shell/display'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { currentPath, navigateShell, useShellSearch } from '../shell/router'
+import { currentPath, useShellSearch, useWayFromHere } from '../shell/router'
 import { GroupCard } from './GroupCard'
 import { AddPeople, DeleteGroup, GroupForm, TakeOut } from './GroupDialogs'
 import { GROUP_QUERY } from './model'
@@ -37,6 +38,7 @@ export default function GroupsPage() {
 }
 
 function Loaded() {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -78,7 +80,7 @@ function Loaded() {
     const query = new URLSearchParams(window.location.search)
     if (id === null) query.delete(GROUP_QUERY)
     else query.set(GROUP_QUERY, id)
-    navigateShell(currentPath() + (query.size > 0 ? `?${query}` : ''))
+    leadOn(currentPath() + (query.size > 0 ? `?${query}` : ''))
   }
   /** With `where`: the button that opened the dialog is gone with what it did, and the keyboard goes on at the words. */
   function done(words: string, where?: 'atTheWords') {
@@ -97,7 +99,7 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.groups.title')}>{t('web.groups.description')}</SettingsPageHeading>
+        <div className="min-w-0 flex-1 basis-64"><SettingsPageHeading title={t('web.groups.title')}>{t('web.groups.description')} <SettingsGuide guide="company-control" section="groups" /></SettingsPageHeading></div>
         {snapshot.status === 'ready' && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setOpen({ kind: 'new' })} data-group-new=""><Plus aria-hidden="true" className="size-4" />{t('web.groups.new')}</PrimaryButton>
         )}
@@ -106,7 +108,7 @@ function Loaded() {
       {wanted !== null && wanted === gone && <Notice tone="info">{t('web.groups.gone')}</Notice>}
       {snapshot.status === 'loading' && <SettingsLoading />}
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="groups" />}
-      {isEmpty && <p role="status" className="text-label-sm text-secondary" data-groups-none="">{t('web.groups.none')}</p>}
+      {isEmpty && <div role="status" data-groups-none=""><ListEmpty icon={Group} title={t('web.groups.none')} /></div>}
       {(groups.length > 0 || asked !== '' || search !== '') && (
         <div className="@container min-w-0">
           <div className="grid min-w-0 items-start gap-4 @2xl:grid-cols-[14rem_minmax(0,1fr)]" data-groups={total?.all ?? ''}>

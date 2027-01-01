@@ -22,6 +22,8 @@
  * Neither snippet may hold a token: the token form reads one from the environment.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { connectSnippets, CONNECT_TOKEN_ENV, CURSOR_TOKEN_ENV, type ConnectAuth, type ConnectSnippet } from '../src/connect-snippets.ts'
 
 const MCP_URL = 'https://cloud.example.com/mcp'
@@ -108,5 +110,19 @@ describe("VS Code's documented format (the portable .mcp.json)", () => {
     const snippet = snippetOf('vscode-copilot', 'token')
     expect(serverOf(snippet).headers).toEqual({ Authorization: `Bearer \${${CONNECT_TOKEN_ENV}}` })
     expect(snippet.tokenEnv).toBe(CONNECT_TOKEN_ENV)
+  })
+})
+
+describe('the guide for the company map (USE-8)', () => {
+  const guide = readFileSync(join(import.meta.dir, '../../../docs/cloud/company-map-from-other-tools.md'), 'utf8')
+  const lines = new Map([...guide.matchAll(/^\| ([^|]+) \| `([^`]+)` \| ([^|]+) \|$/gm)].map(([, tool, line, where]) => [tool!, { line: line!, where: where! }]))
+
+  test('has one line for each tool, and each says what the page Connect a coding agent says', () => {
+    for (const { displayName, format, text, client } of connectSnippets({ mcpUrl: 'https://app.example.com/mcp', auth: 'oauth' })) {
+      const line = lines.get(displayName)?.line
+      // its command writes the same two values into the file of the snippet
+      if (client === 'codex-cli') expect(line).toBe('codex mcp add nexgile-specs --url https://app.example.com/mcp')
+      else expect([displayName, line]).toEqual([displayName, format === 'json' ? JSON.stringify(JSON.parse(text)) : text])
+    }
   })
 })

@@ -404,7 +404,7 @@ test('a policy whose sign-in ends in the middle, and whose answer takes five sec
   await expect(card(page, 'Versions').getByRole('row')).toHaveCount(2)
 })
 
-test('a thousand calls, a phone, German, and both themes', async ({ page, context, bench }) => {
+test('a thousand calls, a phone, German, and both themes', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { pauldron: ['administrator'] })
   await page.goto(bench.address)
   const long = `${'Größenwahn 🧾 مراجعة <b>'.repeat(4)}`.slice(0, 100)

@@ -10,6 +10,7 @@ import { formatDate, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { LoadFailed } from '../../settings/components/LoadFailed'
+import { SecretName } from '../../settings/components/SecretName'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { ListEmpty } from '../../settings/components/SettingsList'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
@@ -58,12 +59,12 @@ export function OwnSecretsCard({ spaces, chosen, onChoose }: { spaces: readonly 
     {
       key: 'name',
       header: t('web.settings.secrets.name'),
-      className: 'align-top',
+      className: 'align-top max-sm:w-[38%]',
       cell: (secret) => {
         const said = saidOf(secret)
         return (
           <span className="flex min-w-0 flex-col gap-0.5" data-own-secret={secret.name} data-state={secret.state}>
-            <span dir="ltr" className="font-mono font-medium wrap-anywhere">{secret.name}</span>
+            <SecretName name={secret.name} className="font-medium" />
             {said && <span className={said.isWarning ? 'text-destructive' : 'text-secondary'} data-own-secret-said="">{t(said.key, wording)}</span>}
             <span className="text-secondary @lg:hidden">{secret.state !== 'ended' && `${t('web.ownSecrets.ends')}: `}<Ends secret={secret} /></span>
           </span>
@@ -97,7 +98,7 @@ export function OwnSecretsCard({ spaces, chosen, onChoose }: { spaces: readonly 
             {spaces.length > 1 && (
               <label className="flex min-w-0 max-w-full flex-col gap-1.5 text-label-sm font-medium">
                 {t('web.account.usage.space')}
-                <select value={chosen.orgId} onChange={(event) => { setNotice(null); onChoose(event.target.value) }} className="h-10 min-w-0 max-w-full rounded-md border border-border bg-background px-2 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-own-secrets-space="">
+                <select value={chosen.orgId} onChange={(event) => { setNotice(null); onChoose(event.target.value) }} className="h-10 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-own-secrets-space="">
                   {spaces.map((space) => <option key={space.orgId} value={space.orgId}>{spaceName(space, t)}</option>)}
                 </select>
               </label>
@@ -112,7 +113,8 @@ export function OwnSecretsCard({ spaces, chosen, onChoose }: { spaces: readonly 
         }
         footer={<p className="text-label-sm text-secondary">{t('web.ownSecrets.neverShown', { mark: '[secret NAME]' })}</p>}
       >
-        {notice && <Notice tone="info">{notice}</Notice>}
+        {/* In a place of its own: what comes together with the first row of the table is a part of it for the voice of the page, and not read out */}
+        <div className="contents">{notice && <Notice tone="info">{notice}</Notice>}</div>
         {state.status === 'loading' && <SettingsTableSkeleton />}
         {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="own-secrets" />}
         {mine && isOff && <Notice tone="info"><span data-own-secrets-off="">{t(mine.items.length > 0 ? 'web.ownSecrets.offKept' : 'web.ownSecrets.off', wording)}</span></Notice>}

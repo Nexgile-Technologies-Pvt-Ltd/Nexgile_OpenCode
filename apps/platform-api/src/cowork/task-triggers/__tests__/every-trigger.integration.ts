@@ -24,8 +24,11 @@ import { KINDS, type Project, triggersWorld, type TriggersWorld } from './trigge
 
 setDefaultTimeout(60_000)
 
-/** What only the workspace itself can know: its clock, and GitHub's events of the tasks from before the triggers. */
-const NOT_HERE: readonly string[] = ['schedule', 'once', 'github_event']
+/**
+ * What only the workspace itself can know: its clock, and GitHub's events of the tasks from before the triggers. A watched number needs databases and a map: the same is asked of it in
+ * `company-map/watched-numbers/__tests__/start.integration.ts`.
+ */
+const NOT_HERE: readonly string[] = ['schedule', 'once', 'github_event', 'number_watched']
 const ROUNDS = 29
 const MIA: NewsPerson = { id: '1', login: 'mia', name: 'Mia Member', isProgram: false }
 
@@ -184,6 +187,7 @@ test('a thousand events over every trigger, each told three times, with servers 
     answered(status, body)
   }
   const pulls: number[] = []
+  const isSeen = async (number: number) => (await w.t.admin`select 1 from cowork_repository_looks where repository_id = ${repo.id} and part = 'pulls' and seen ? ${String(number)}`).length > 0
   for (let round = 0; round < ROUNDS; round++) {
     const happened = (id: string): number => {
       count.set(id, count.get(id)! + 1)
@@ -257,6 +261,13 @@ test('a thousand events over every trigger, each told three times, with servers 
     await sweepLooks(newsEnv)
     await sweepTaskStarts(T.env)
     await work(true)
+    // what comes next is about a pull request that somebody saw: until then its new commits are a part of its opening
+    for (let i = 0; !(await isSeen(pulls[round]!)); i++) {
+      if (i > 50) throw new Error('nobody ever sees it')
+      T.later(6 * MINUTE)
+      await sweepLooks(newsEnv)
+      await work(true)
+    }
   }
   for (let i = 0; i < 4; i++) {
     T.later(HOUR)

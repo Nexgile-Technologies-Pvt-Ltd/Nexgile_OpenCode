@@ -21,7 +21,7 @@ what happens then, and a name. The name is what people read when a rule stops th
 | What happens then | |
 | --- | --- |
 | **Write down** | The text goes on as it is. The record says what was found |
-| **Hide** | A sign goes on in its place. In the chat people see it as `[hidden: bank account]` |
+| **Hide** | A sign goes on in its place. In the chat people see it as `[hidden: bank account]`, and as `[hidden: own word]` where words or a pattern of your own found it |
 | **Ask the person** | The person says whether it goes on as it is. Without a yes it is hidden, and also where nobody is there to answer: in automations, in threads that work by themselves and in tasks of the cloud |
 | **Refuse** | A message does not go on. The person reads which rule it was and whom to ask. Of a file or a result only a sentence goes on that says why it is missing |
 

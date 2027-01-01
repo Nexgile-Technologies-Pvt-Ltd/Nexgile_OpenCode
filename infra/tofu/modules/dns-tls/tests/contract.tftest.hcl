@@ -118,3 +118,46 @@ run "unknown_record_type_is_refused" {
   }
   expect_failures = [var.records]
 }
+
+# CTL-16: a name for everything below a domain, and a certificate that the customer brings for it.
+run "a_star_has_its_record_and_its_certificate" {
+  command = plan
+  variables {
+    zone_name           = "shop-previews.example"
+    certificate_names   = ["*.shop-previews.example"]
+    own_certificate_ids = { "*.shop-previews.example" = "certificate-1" }
+    records             = [{ name = "*", type = "CNAME", values = ["edge.example.net"] }]
+    email               = null
+  }
+  assert {
+    condition     = keys(output.certificate_ids) == ["*.shop-previews.example"] && output.records[0].name == "*"
+    error_message = "One record and one certificate for every name below the domain."
+  }
+}
+
+run "a_certificate_of_ones_own_is_known_by_its_host_name" {
+  command = plan
+  variables {
+    cdn_own_certificates = { "*.shop-previews.example" = { key_vault_id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/shop/providers/Microsoft.KeyVault/vaults/shop1-previews", name = "previews" } }
+  }
+  assert {
+    condition     = keys(output.cdn_own_certificate_ids) == ["*.shop-previews.example"]
+    error_message = "The other zone finds the certificate by the name that it is for."
+  }
+}
+
+run "a_secret_s_address_is_refused_as_a_key_vault" {
+  command = plan
+  variables {
+    cdn_own_certificates = { "*.shop-previews.example" = { key_vault_id = "https://shop1-previews.vault.azure.net/", name = "previews" } }
+  }
+  expect_failures = [var.cdn_own_certificates]
+}
+
+run "a_certificate_of_ones_own_for_a_name_that_is_not_asked_for_is_refused" {
+  command = plan
+  variables {
+    own_certificate_ids = { "*.somebody-else.example" = "certificate-1" }
+  }
+  expect_failures = [var.own_certificate_ids]
+}

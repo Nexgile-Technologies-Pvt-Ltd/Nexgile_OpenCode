@@ -53,6 +53,8 @@ docker run -d --rm --name pw-browsers --network host --ipc host --init -e HOME=/
   -v "$PWD/node_modules/playwright-core:/pw:ro" mcr.microsoft.com/playwright:v1.63.0-noble \
   node /pw/cli.js run-server --port 3377 --host 127.0.0.1 --path $P --unsafe
 export PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3377$P
+# only for tests with sound (dictation, talking) in Firefox, which begins with it only where there is a loudspeaker; this one is made up
+docker exec pw-browsers sh -c 'apt-get update -qq; apt-get install -y -qq --no-install-recommends pulseaudio; pulseaudio --start --exit-idle-time=-1'
 docker rm -f pw-browsers   # when you are done
 ```
 

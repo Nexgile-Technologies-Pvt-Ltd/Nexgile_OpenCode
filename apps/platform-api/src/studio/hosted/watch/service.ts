@@ -1,4 +1,5 @@
 /** What people see of how often their hosted Runtime was there, and whom they let hear of a break (RDY-8; `studio-hosted-watch.ts` of packages/platform-client). The numbers come from `settle.ts`, the doors from `help.ts`. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx, Tx } from '@nexgile/db'
 import {
   STUDIO_HOSTED_CAUSES, STUDIO_HOSTED_MOST, STUDIO_HOSTED_SIZES, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedBreaks, type StudioHostedNow, type StudioHostedSetTold, type StudioHostedState,
@@ -87,8 +88,8 @@ export function readCursor(after: string | undefined): { at: string | null; id: 
 /** The newest first. */
 export async function listBreaks(tx: Tx, config: Pick<HostedConfig, 'watch'>, orgId: string, hostedId: string, { find, after }: { find: string; after?: string | undefined }): Promise<StudioHostedBreaks> {
   const { at, id } = readCursor(after)
-  const like = `%${find.replace(/[\\%_]/g, '\\$&')}%`
-  const found = tx.fragment`org_id = ${orgId} and hosted_id = ${hostedId} and (${find === ''} or cause_text ilike ${like} or done_text ilike ${like} or to_char(began_at at time zone 'UTC', 'YYYY-MM-DD') like ${like}
+  const looked = lookedForIn(find)
+  const found = tx.fragment`org_id = ${orgId} and hosted_id = ${hostedId} and (${find === ''} or cause_text ~ ${looked} or done_text ~ ${looked} or to_char(began_at at time zone 'UTC', 'YYYY-MM-DD') ~ ${looked}
     or (cause_text is null and cause = any(array(select jsonb_array_elements_text(${JSON.stringify(find === '' ? [] : causesWith(find))}::text::jsonb)))))`
   const rows = await tx.named('studio.hosted.breaks')<FullBreak>`
     select ${breakWith(tx)} from studio_hosted_breaks where ${found} and (${id}::uuid is null or (began_at, id) < (${at}::timestamptz, ${id}::uuid)) order by began_at desc, id desc limit ${W.list + 1}`

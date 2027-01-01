@@ -191,6 +191,9 @@ test('a number that the map has already: keep ours, take theirs or two numbers, 
   await page.goto(pathOf(org))
   await compare(page, theirs, 'team')
   await expect(page.locator('[data-model-already="4"]')).toBeVisible()
+  // the two objects and the link are in the map already, and everything of the model is in the list
+  await expect(page.locator('[data-model-rest]')).toHaveAttribute('data-model-rest', 'same:3')
+  await expect(page.getByText(words('rest.notTaken_one', { number: 1 }))).toHaveCount(0)
   await expect(page.locator('[data-model-waits="4"]')).toBeVisible()
   await expect(page.locator('[data-model-take]')).toHaveCount(0)
 
@@ -320,6 +323,37 @@ test('the sign-in ends after somebody chose, answers take long, and names are of
   await takeIn(page)
   await expect(page.locator('[data-model-number]').filter({ hasText: '<b>Größe</b> 😀' })).toHaveCount(1)
   expect(await problems(page)).toEqual([])
+})
+
+test('a personal space: nothing speaks of an organisation, and a model whose tables are not connected comes in and says so', async ({ org, browser }) => {
+  test.setTimeout(120_000)
+  const context = await browser.newContext({ viewport: WIDE })
+  const own = await context.newPage()
+  await signInAs(own, 'member@acme.test', '/account')
+  const { org: personal } = await platformClient(own.request).call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
+  await Promise.all([setDatabases(own.request, space, true), setCompanyMap(own, space, true)])
+  try {
+    const ofOthers = /organisation|\badmins?\b|colleague|\bteam\b/i
+    const says = async () => expect(await own.locator('main').innerText()).not.toMatch(ofOthers)
+    // a person has one personal space, which stays after the run: the numbers of the last one are there
+    const mark = randomUUID().slice(0, 8)
+    await own.goto(pathOf(space, 'drafts'))
+    await expect(own.locator('[data-model-open]')).toBeVisible()
+    await says()
+    await own.goto(pathOf(space))
+    await expect(step(own, 1)).toBeVisible()
+    await says()
+    await compare(own, MODEL.replaceAll(/label: ([^,]+),/g, `label: $1 ${mark},`).replaceAll(/name: (turnover|orders|customers|average_order)\b/g, `name: $1_${mark}`).replaceAll(/measure: (turnover|orders|customers)\b/g, `measure: $1_${mark}`).replace('numerator: turnover', `numerator: turnover_${mark}`).replace('denominator: orders', `denominator: orders_${mark}`), `own-${mark}`)
+    await says()
+    await takeIn(own)
+    await expect(own.locator('[data-model-number]').filter({ hasText: `Turnover ${mark}` })).toHaveCount(1)
+    await says()
+    expect(await problems(own)).toEqual([])
+  } finally {
+    await Promise.all([setCompanyMap(own, space, false), setDatabases(own.request, space, false)])
+    await context.close()
+  }
 })
 
 test('2,000 numbers are in the map within ten seconds @speed', async ({ page, org }) => {

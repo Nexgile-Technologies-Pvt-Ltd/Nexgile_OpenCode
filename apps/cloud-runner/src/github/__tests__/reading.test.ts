@@ -8,17 +8,18 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { RunnerRepository } from '@nexgile/platform-client/internal'
 import { CODE_READING_LIMITS, type CodeIndexRepoStatus, type CodeReadingRepository, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
 import { bareRepoPath } from '../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { codeIndexPath, createRunnerCodeIndex, type RunnerCodeIndex } from '../../code-index.ts'
+import { lineIn } from '../../__tests__/helpers/line-in.ts'
 import { onLogEvent, setLogWriters } from '../../log.ts'
 import { Checkouts, cloneProgress, runnerGitTransportArgs, type ReadingCheckout, type ReadingCheckoutHooks } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
 import { readGitHubHost, type GitHubHost } from '../host.ts'
-import { ReadingRepositories, readingLimitBytes, UnknownReadingRepository, type ReadingOptions } from '../reading.ts'
+import { folderBytes, ReadingRepositories, readingLimitBytes, UnknownReadingRepository, type ReadingOptions } from '../reading.ts'
 
 const HELPERS = resolve(import.meta.dir, '../../../../../infra/runner/bin')
 const MB = 1024 ** 2
@@ -55,7 +56,7 @@ const until = async (what: () => boolean, ms = 20_000) => {
 // ─── twelve repositories ─────────────────────────────────────────────────────
 
 // The Git credential socket is a Unix socket: the runner runs in its Linux image
-describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host', () => {
+describe('twelve repositories of a Git host', () => {
   const names = Array.from({ length: 12 }, (_, i) => `acme-dev/svc-${String(i + 1).padStart(2, '0')}`)
   let fake: FakeGitHub
   let host: GitHubHost
@@ -97,7 +98,7 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
     host = readGitHubHost(n => ({ GITHUB_API_URL: fake.webUrl, GITHUB_WEB_URL: fake.webUrl } as Record<string, string>)[n], 'test', []).github
     const t = fake.state.createInstallationToken(1001, names.map(n => n.split('/')[1]!))
     const access = { token: t.token, expiresAt: t.expiresAt, repositories: names, installations: [{ token: t.token, repositories: names }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
-    const path = join(mkdtempSync('/tmp/rd-'), 'git.sock')
+    const path = lineIn(mkdtempSync('/tmp/rd-'), 'git.sock')
     const broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()), refused: () => false }
     socket = await startCredentialSocket({ path, broker, host, allowHttp: true })
     mkdirSync(join(dir, 'home'))
@@ -413,7 +414,7 @@ function rules(name: string, over: { count?: number; main?: number; indexLimit?:
     limitBytes: over.limit ?? 1_000 * MB,
     ...(over.indexLimit !== undefined ? { indexLimitBytes: over.indexLimit } : {}),
     disk: () => ({ free: over.free?.() ?? 100 * 1024 ** 3, size: 200 * 1024 ** 3 }),
-    sizeOf: async path => (existsSync(path) ? (over.sizes?.[path.split('/').at(-1)!] ?? 100) * MB : 0),
+    sizeOf: async path => (existsSync(path) ? (over.sizes?.[basename(path)] ?? 100) * MB : 0),
     now: () => (clock += 10),
   })
   reading.setRepositories(repos.slice(over.main ?? 0), repos.slice(0, over.main ?? 0))
@@ -490,6 +491,18 @@ describe('room', () => {
     expect(readingLimitBytes(20 * 1024 ** 3)).toBe(6 * 1024 ** 3)
     expect(readingLimitBytes(500 * 1024 ** 3)).toBe(10 * 1024 ** 3)
     expect(readingLimitBytes(null)).toBe(CODE_READING_LIMITS.minFreeBytes)
+  })
+
+  test('a folder is measured on Windows as well, which has no `du` (MCH-11)', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'folder-bytes-'))
+    mkdirSync(join(folder, 'a', 'b'), { recursive: true })
+    writeFileSync(join(folder, 'one'), 'x'.repeat(5_000))
+    writeFileSync(join(folder, 'a', 'b', 'two'), 'x'.repeat(70_000))
+    expect(await folderBytes(folder, 'win32')).toBe(75_000)
+    expect(await folderBytes(folder)).toBeGreaterThanOrEqual(75_000)
+    expect(await folderBytes(join(folder, 'gone'), 'win32')).toBe(0)
+    expect(await folderBytes(join(folder, 'gone'))).toBe(0)
+    rmSync(folder, { recursive: true })
   })
 })
 

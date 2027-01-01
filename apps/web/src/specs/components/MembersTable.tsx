@@ -449,10 +449,8 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
                 id={`${id}-option-${person.userId}`}
                 role="option"
                 aria-selected={index === active}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  choose(person)
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(person)}
                 className={`cursor-pointer px-3 py-1.5 text-label-sm ${index === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-person-option={person.userId}
               >

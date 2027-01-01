@@ -32,7 +32,7 @@ type Open = 'right' | 'wrong' | null
 interface Typed { question?: string; what?: string; words?: string }
 const isTyped = (kept: unknown): kept is Typed => isGroup(kept) && Object.values(kept).every(isText)
 const isWhat = (what: string | undefined): what is StudioNotRight => STUDIO_NOT_RIGHT.includes(what as StudioNotRight)
-const CHOSEN = '!border-accent-solid !bg-accent-tint !text-accent'
+const CHOSEN = '!border-accent !bg-accent-tint !text-accent'
 
 export function WasItRight({ of, question, saysAll, numbers, tables, look }: WasItRightProps) {
   const { t } = useTranslation()

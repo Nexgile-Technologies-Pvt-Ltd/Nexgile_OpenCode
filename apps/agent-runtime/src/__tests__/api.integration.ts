@@ -303,12 +303,13 @@ describe('what the server refuses by itself', () => {
 
   test('every answer has the headers that keep a browser safe, and its number', async () => {
     const { headers } = await call(program, NOBODY, 'GET', '/api/v1/me')
-    expect(Object.fromEntries(['content-security-policy', 'referrer-policy', 'strict-transport-security', 'x-content-type-options', 'cache-control'].map((name) => [name, headers.get(name)]))).toEqual({
+    expect(Object.fromEntries(['content-security-policy', 'referrer-policy', 'strict-transport-security', 'x-content-type-options', 'cache-control', 'x-robots-tag'].map((name) => [name, headers.get(name)]))).toEqual({
       'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
       'referrer-policy': 'no-referrer',
       'strict-transport-security': 'max-age=31536000',
       'x-content-type-options': 'nosniff',
       'cache-control': 'no-store',
+      'x-robots-tag': 'noindex',
     })
     expect(headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/)
   })

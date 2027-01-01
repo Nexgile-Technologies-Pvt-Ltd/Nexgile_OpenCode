@@ -6,6 +6,7 @@ import { PackageContentRulesSchema } from './content-rules.ts'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 import { DateSchema, durationMs, WholeDaysSchema } from './values.ts'
 import { SiteSchema } from './web.ts'
 
@@ -124,7 +125,7 @@ export const ModelsSchema = z
     for (const [role, model] of Object.entries(value.models)) {
       if (model.reserve === undefined) continue
       if (model.reserve === role) ctx.addIssue({ code: 'custom', message: 'A model cannot be its own reserve.', path: ['models', role, 'reserve'] })
-      else if (!Object.hasOwn(value.models, model.reserve)) ctx.addIssue({ code: 'custom', message: `There is no model "${model.reserve}" in this file.`, path: ['models', role, 'reserve'] })
+      else if (!Object.hasOwn(value.models, model.reserve)) ctx.addIssue({ code: 'custom', message: `There is no model "${model.reserve}" in this file.${didYouMean(model.reserve, Object.keys(value.models).filter((one) => one !== role))}`, path: ['models', role, 'reserve'] })
     }
   })
   .meta({ id: 'Models', title: 'Models' })

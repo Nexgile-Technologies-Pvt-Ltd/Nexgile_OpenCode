@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import type { Saw } from '../../ui/use-saw.ts'
 import { fieldsOf, LONGEST_LIST, LONGEST_NAME, MOST_FIELDS, saidFields, type WrittenField } from '../fields.ts'
 import { readerName } from '../words.ts'
 import type { OfDocument } from './BaseDocumentPage.tsx'
@@ -21,7 +22,8 @@ const isAddress = (text: string): boolean => {
   }
 }
 
-export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; isMine(): boolean; onSaved(): void }) {
+/** `send`: with the version of the base in which the person has seen the document. */
+export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, send, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; send: Saw<number>['send']; isMine(): boolean; onSaved(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { name, fields, said } = document
@@ -55,7 +57,7 @@ export function AboutDocument({ area, base, document, at, refresh, onOpen, onClo
         if (place) focusOn(() => form.current?.querySelector<HTMLElement>(place))
         return place === null
       }}
-      send={() => client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { put: [{ name, title: title.trim(), address: address.trim() || null, fields: fieldsOf(written).fields }], seen: base.latest } }, { timeoutMs: 60_000 })}
+      send={() => send((seen) => client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { put: [{ name, title: title.trim(), address: address.trim() || null, fields: fieldsOf(written).fields }], seen } }, { timeoutMs: 60_000 }))}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void refresh()}
       at={at}

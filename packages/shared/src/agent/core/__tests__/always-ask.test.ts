@@ -152,6 +152,9 @@ describe('getAlwaysAskMatch: protected paths', () => {
     const cases: Array<[string, string]> = [
       [join(project, '.git', 'config'), 'git internals (.git)'],
       [join(project, '.git', 'hooks', 'pre-commit'), 'git internals (.git)'],
+      [join(project, '.GIT', 'config'), 'git internals (.git)'],
+      [join(project, '.Claude', 'Settings.json'), 'agent and hook settings (.claude/settings.json)'],
+      [join(project, '.MCP.json'), 'MCP server configuration (.mcp.json)'],
       [join(project, '.nexgile', 'agents', 'reviewer.md'), 'agent configuration (.nexgile/agents)'],
       [join(project, '.nexgile', 'hooks', 'lint.json'), 'hook configuration (.nexgile/hooks)'],
       [join(project, '.claude', 'settings.json'), 'agent and hook settings (.claude/settings.json)'],

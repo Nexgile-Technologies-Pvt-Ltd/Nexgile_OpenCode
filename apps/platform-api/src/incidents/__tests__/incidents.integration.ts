@@ -310,6 +310,28 @@ describe('one thread for one incident', () => {
     expect(now.thread!.id).not.toBe(thread)
   })
 
+  test.each([
+    ['the agent is turned off', (org: string) => db()`update incident_agents set is_on = false where org_id = ${org}`],
+    ['its person is gone', (org: string) => db()`update incident_agents set acts_for = null where org_id = ${org}`],
+    ['somebody pauses all automations', (org: string) => db()`update organizations set automations_paused_at = now() where id = ${org}`],
+    ['the switch is turned off', () => i.flag('cloud.incident_agent', false)],
+  ])('a later alarm waits for its five minutes, and %s: the thread hears nothing of it', async (_why, happens) => {
+    after = () => db()`update organizations set automations_paused_at = null where id = ${i.A}`
+    await i.agent()
+    const { thread, incident } = await looking('Errors')
+    await i.reports(thread, reportOf())
+    await i.alarm({ name: 'Queue is full' })
+    expect(await i.jobs()).toEqual([])
+    await i.alarm({ name: 'Disk' })
+    expect(await i.jobs()).toEqual([])
+    expect(i.t.sends).toHaveLength(1)
+    await happens(i.A)
+    expect(await i.jobs(5 * 60_000)).toEqual([])
+    await i.flag('cloud.incident_agent', true)
+    expect(i.t.sends).toHaveLength(1)
+    expect((await i.get(incident)).alarms).toBe(3)
+  })
+
   test('an alarm that comes and goes all day costs at most ten more rounds', async () => {
     await i.agent()
     const { thread } = await looking('Errors')
@@ -389,6 +411,34 @@ describe('the repair', () => {
     await i.flag('cloud.incident_agent', true)
     expect(i.t.starts).toHaveLength(1)
     expect(await i.get(incident)).toMatchObject({ repair: 'failed', repairWhy: 'switched_off' })
+  })
+
+  test('an error that nobody expects when it begins: it is tried again, and after the last time the page says so and somebody may ask again', async () => {
+    await i.agent({ mayRepair: true })
+    const { thread, incident } = await looking()
+    await i.reports(thread, reportOf())
+    await db().unsafe(`create function no_thread() returns trigger language plpgsql as $$ begin raise exception 'made up'; end $$; create trigger no_thread before insert on cowork_threads for each row execute function no_thread()`)
+    after = () => db().unsafe('drop trigger if exists no_thread on cowork_threads; drop function if exists no_thread()')
+    expect((await i.jobs(60 * 60_000)).map((error) => String((error.cause as Error | undefined)?.message ?? error.message))).toEqual(Array(4).fill(expect.stringContaining('made up')))
+    expect(await i.get(incident, i.P.dana)).toMatchObject({ state: 'reported', repair: 'failed', repairWhy: 'not_started' })
+    await after()
+    expect((await i.ask(i.P.dana, 'POST', `/incidents/${incident}/repair`)).status).toBe(202)
+    expect(await i.jobs()).toEqual([])
+    expect(await i.get(incident)).toMatchObject({ repair: 'working', repairWhy: null })
+  })
+
+  test('its person started as many threads as one may in an hour: the repair waits for a place, and begins then', async () => {
+    await i.agent({ mayRepair: true })
+    const { thread, incident } = await looking()
+    i.t.config.personRunsPerHour = (await db()`select count(*)::int as n from cowork_threads where org_id = ${i.A} and acts_for = ${i.P.owner.userId}`)[0]!.n
+    after = async () => void (i.t.config.personRunsPerHour = 1_000_000)
+    await i.reports(thread, reportOf())
+    expect(await i.jobs()).toEqual([])
+    expect(await i.get(incident)).toMatchObject({ state: 'reported', repair: 'asked', repairWhy: null })
+    expect(i.t.starts).toHaveLength(1)
+    expect(await i.jobs(60 * 60_000)).toEqual([])
+    expect(await i.get(incident)).toMatchObject({ repair: 'working' })
+    expect(i.t.starts).toHaveLength(2)
   })
 
   test('when it is not allowed nothing begins; an Editor lets it be prepared, once, with their own rights', async () => {
@@ -701,6 +751,20 @@ describe('the channel', () => {
     expect(i.texts()).toHaveLength(1)
     expect((await i.get(incident)).messages).toMatchObject([{ state: 'sent', problem: null }])
     expect(await shown()).toMatchObject({ problem: null })
+  })
+
+  test('the switch is turned off while the message waits: nothing leaves', async () => {
+    await i.agent()
+    const { thread } = await looking()
+    i.channel.answer = () => new Response('later', { status: 503 })
+    await i.reports(thread, reportOf())
+    expect(await i.jobs()).toEqual([])
+    const tried = i.texts().length
+    expect(tried).toBeGreaterThan(0)
+    await i.flag('cloud.incident_agent', false)
+    expect(await i.jobs(60 * 60_000)).toEqual([])
+    await i.flag('cloud.incident_agent', true)
+    expect(i.texts()).toHaveLength(tried)
   })
 
   test('its address was taken back: nobody tries it for hours', async () => {

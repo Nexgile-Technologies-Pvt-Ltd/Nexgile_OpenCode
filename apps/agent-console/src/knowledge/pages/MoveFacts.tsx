@@ -8,6 +8,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import type { GraphNow } from '../graph.ts'
 import { Refused } from './Refused.tsx'
 
@@ -38,12 +39,13 @@ export function MoveFacts({ area, base, me, now, waits, waitsText, at, refresh, 
   const { settings = {}, change = null } = now.now ?? {}
   const { keeps, reads, base: _, ...place } = settings as Record<string, unknown>
   const params = { area, base }
+  const saw = useSaw(change)
   const stays = what === 'facts' && reads !== undefined
   const isAway = now.state !== null && now.state.problem !== null
   const send = async (reason: string): Promise<void> => {
     done.current = stays
-      ? (await client('knowledge_facts.save_graph', { params, body: { settings: { ...place, reads }, secret: null, replaces: change, reason } }, TAKES)).state
-      : (await client('knowledge_facts.take_graph_away', { params, body: { replaces: change, reason, leave } }, TAKES)).state
+      ? (await saw.send((replaces) => client('knowledge_facts.save_graph', { params, body: { settings: { ...place, reads }, secret: null, replaces, reason } }, TAKES))).state
+      : (await saw.send((replaces) => client('knowledge_facts.take_graph_away', { params, body: { replaces, reason, leave } }, TAKES))).state
   }
   const isElsewhere = (error: Failure['error']): boolean => error instanceof ApiError && error.reason === 'test_failed'
   return (
@@ -56,6 +58,7 @@ export function MoveFacts({ area, base, me, now, waits, waitsText, at, refresh, 
       confirmLook="danger"
       reasonLabel={t('changes.reason')}
       onOpen={() => {
+        saw.open()
         done.current = null
         setLeave(false)
       }}

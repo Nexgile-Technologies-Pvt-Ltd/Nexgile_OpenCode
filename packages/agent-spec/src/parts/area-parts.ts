@@ -16,6 +16,15 @@ export const AREA_PARTS = {
     tried: { with: 'program', on: '2026-12-29', how: { en: 'With agents that were made with the kits of the protocol for JavaScript and Python, and with the test tool of the protocol. No agent of another company was asked yet.', de: 'Mit Agenten, die mit den Bausätzen des Protokolls für JavaScript und Python gemacht wurden, und mit dem Testwerkzeug des Protokolls. Ein Agent einer anderen Firma wurde noch nicht gefragt.' } },
     guide: 'other-agents',
   },
+  across: {
+    title: { en: 'Questions across sources', de: 'Fragen über mehrere Quellen' },
+    does: { en: 'An agent asks several sources in one question, such as the customers of one system with the invoices of another. Each source gives its part, and a closed process on this machine puts the parts together and forgets them.', de: 'Ein Agent fragt mehrere Quellen mit einer Frage, zum Beispiel die Kunden eines Systems zusammen mit den Rechnungen eines anderen. Jede Quelle gibt ihren Teil, und ein geschlossener Prozess auf dieser Maschine setzt die Teile zusammen und vergisst sie.' },
+    under: ['connections', 'questions'],
+    needs: [{ kind: 'closed_process', must: true, why: { en: 'to put the parts together', de: 'um die Teile zusammenzusetzen' } }],
+    leaves: { to: 'places', what: { en: 'Keys that one source gives, such as the numbers of customers, go to the other sources that an administrator connects. The rows of an answer go to the model of the agent.', de: 'Schlüssel, die eine Quelle gibt, wie Kundennummern, gehen an die anderen Quellen, die jemand mit der Rolle „Verwaltung“ verbindet. Die Zeilen einer Antwort gehen an das Modell des Agenten.' } },
+    tried: { with: 'program', on: '2027-01-01', how: { en: 'With real databases on our own machine. No real model has written such a question yet.', de: 'Mit echten Datenbanken auf unserem eigenen Rechner. Ein echtes Modell hat noch keine solche Frage geschrieben.' } },
+    guide: 'questions-across',
+  },
   alerts: {
     title: { en: 'Alerts', de: 'Warnungen' },
     does: { en: 'Somebody is told by email, in a chat or by a call when agents fail, cost too much, get worse or wait.', de: 'Jemand erfährt es per E-Mail, in einem Chat oder durch einen Aufruf, wenn Agenten scheitern, zu viel kosten, schlechter werden oder warten.' },

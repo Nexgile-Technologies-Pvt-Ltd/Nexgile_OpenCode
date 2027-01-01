@@ -32,7 +32,7 @@ Without it no run is judged, and its routes are not there.
 | `judges` | One to ten. `judge` names a file in `judges/` of the package: each run is judged with the file of **its own release**. `ready` names a [ready judge](judges.md#ready-judges) with its version, and the package needs no file for it. `same-meaning` compares with an answer that is known to be right, so it cannot judge a real case. Each can have a `severity` ([how bad a finding is](#how-bad-a-finding-is)), and one that is a program can have [its own values](#own-values-of-a-program) |
 | `percent` | So many of the runs of a day, chosen by lot |
 | `atLeast`, `atMost` | But no fewer than `atLeast` (0 without it), as far as there are so many, and no more than `atMost` (1,000 at most) |
-| `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it, and it is not in the page **Cost** |
+| `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it. The page **Cost** has it [beside the runs](usage.md#beside-the-runs) |
 | `warnUnder` | From 1 to 5. Somebody is warned when the average stays under it. Without it, only for a release that made the work worse |
 | `answers`, `talks`, `calls` | A sample of its own for single answers, whole conversations and calls of tools ([more](#whole-conversations-single-answers-and-calls-of-tools)). An entry can have these alone: then `judges`, `percent`, `atLeast`, `atMost` and `warnUnder` are left out, and no run is judged |
 

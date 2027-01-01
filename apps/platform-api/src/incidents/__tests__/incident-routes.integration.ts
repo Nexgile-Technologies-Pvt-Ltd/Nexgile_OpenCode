@@ -1,6 +1,6 @@
 /**
  * AUT-6 (#2353) on PostgreSQL: the routes of the incidents and of their agents. Who may do what, what another organisation hears, wrong bodies, two at the same moment, what somebody
- * may not see, the draft, the list with 1,000 entries, the limits, the audit log and the exports. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * may not see, the draft, the list with 1,000 entries, the limits and the audit log. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { INCIDENT_LIMITS, INCIDENT_ROUTES, type IncidentAgent } from '@nexgile/platform-client'
@@ -250,6 +250,11 @@ describe('setting one up', () => {
     const secret = await i.newProject('private')
     await db()`delete from spec_project_members where project_id = ${secret.id} and user_id = ${i.P.dana.userId}`
     expect(pathOf(await i.ask(i.P.dana, 'PUT', `/incident-agents/${agent.id}`, { version: 2, projectIds: [other.id, secret.id] }))[0]).toBe(400)
+    // those that she does not see count for how many it may be
+    const many: string[] = []
+    for (let n = 0; n < INCIDENT_LIMITS.projects; n++) many.push((await i.newProject()).id)
+    expect(pathOf(await i.ask(i.P.dana, 'PUT', `/incident-agents/${agent.id}`, { version: 2, projectIds: many }))).toEqual([400, 'body.projectIds'])
+    expect((await i.ask(i.P.dana, 'PUT', `/incident-agents/${agent.id}`, { version: 2, projectIds: many.slice(1) })).status).toBe(200)
   })
 
   test('removed: its incidents stay, and nothing begins any more', async () => {

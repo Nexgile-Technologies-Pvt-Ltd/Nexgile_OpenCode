@@ -5,7 +5,7 @@ import { API_ROUTES } from '../../api/routes.ts'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -28,6 +28,7 @@ export function UnusedPage({ area: { id: area, roles } }: { area: AreaOfMe }) {
   const texts = useTexts()
   const { t, language } = texts
   const { client, address } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   const query = address.query()
   const [before, after] = [query.get('before') ?? '', query.get('after') ?? '']
@@ -69,7 +70,7 @@ export function UnusedPage({ area: { id: area, roles } }: { area: AreaOfMe }) {
             at={known.at}
             said={() => (begun.current ? begunText(texts, begun.current) : t('memories.unused.gone'))}
             onDone={() => {
-              if (after !== '') address.go(path, { replace: true })
+              if (after !== '') leadOn(path, { replace: true })
               refresh()
             }}
             goesAway
@@ -138,10 +139,10 @@ function OneUnused({ area, entry, timeZone, stays, onKeep, isFull }: OneUnusedPr
         <LongText text={entry.text} label={t('memory.text')} />
       </div>
       <p className="mt-1 text-label break-words text-secondary">
-        <Link to={areaPath(area, 'memory', entry.memory)} className="underline underline-offset-2">
+        <Link to={areaPath(area, 'memory', entry.memory)} aria-describedby={`${id}-whose`} className="underline underline-offset-2">
           <bdi>{aboutText(texts, entry.about, entry.agent === '')}</bdi>
         </Link>{' '}
-        · {whoseText(texts, entry)} · {entry.usedAt === null ? t('memories.unused.never', { at: moment(entry.at) }) : t('memories.unused.last', { at: moment(entry.usedAt) })}
+        · <span id={`${id}-whose`}>{whoseText(texts, entry)}</span> · {entry.usedAt === null ? t('memories.unused.never', { at: moment(entry.at) }) : t('memories.unused.last', { at: moment(entry.usedAt) })}
       </p>
       {entry.isHeld ? (
         <p className="mt-2">

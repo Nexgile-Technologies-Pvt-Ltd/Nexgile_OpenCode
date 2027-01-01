@@ -53,6 +53,7 @@ export const CHANNEL_MAP = {
   respondToUserQuestion: invoke(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION),
   sessionCommand: invoke(RPC_CHANNELS.sessions.COMMAND),
   exportSession: invoke(RPC_CHANNELS.sessions.EXPORT),
+  getSessionCopy: invoke(RPC_CHANNELS.sessions.GET_COPY),
   importSession: invoke(RPC_CHANNELS.sessions.IMPORT),
   exportRemoteSessionTransfer: invoke(RPC_CHANNELS.sessions.EXPORT_REMOTE_TRANSFER),
   importRemoteSessionTransfer: invoke(RPC_CHANNELS.sessions.IMPORT_REMOTE_TRANSFER),
@@ -257,6 +258,7 @@ export const CHANNEL_MAP = {
   signInToCloudWithCode: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE),
   waitForCloudCode: invoke(RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE),
   openCloudTunnel: invoke(RPC_CHANNELS.cloudAccount.OPEN_TUNNEL),
+  ownCompanyMap: invoke(RPC_CHANNELS.cloudAccount.COMPANY_MAP),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
   lookAtSetup: invoke(RPC_CHANNELS.setupImport.LOOK),
   takeSetup: invoke(RPC_CHANNELS.setupImport.TAKE),
@@ -919,6 +921,7 @@ export const CHANNEL_MAP = {
   'screen.frameAck': invoke(RPC_CHANNELS.screen.FRAME_ACK),
   'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
   'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
+  'screen.onThreadStateChanged': listener(RPC_CHANNELS.screen.THREAD_STATE_CHANGED),
   'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
   // The phones of a cloud workspace (MCH-8); the desktop answers none
   'phone.state': invoke(RPC_CHANNELS.phone.STATE),

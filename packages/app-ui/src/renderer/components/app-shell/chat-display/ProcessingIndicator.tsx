@@ -8,6 +8,7 @@ import { StarSpinner, type AssistantTurn } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
 import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
 import { RPC_CHANNELS } from "@nexgile/shared/protocol"
+import { hostNow } from "@nexgile/ui/host-clock"
 import { useRoleAllows } from "@/host"
 import { cn } from "@/lib/utils"
 import { waitingKey } from "@/lib/pending-inputs"
@@ -49,6 +50,7 @@ export function statusParts(
   t: TFunction,
 ): Pick<ProcessingIndicatorProps, 'statusMessage' | 'modelWork' | 'progress'> {
   const progress = lastTurn ? turnProgress(lastTurn) : undefined
+  if (status?.statusType === 'waiting_for_memory') return { statusMessage: t('chat.processing.waitingForMemory'), progress }
   if (status?.statusType === 'waiting_for_tools') return { statusMessage: t('chat.processing.startingTools', { names: status.message }), progress }
   if (status?.statusType !== 'model_at_work') return { statusMessage: status?.message, progress }
   return {
@@ -104,12 +106,12 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
 
   // Update elapsed time every second using provided startTime
   React.useEffect(() => {
-    const start = startTime || Date.now()
+    const start = startTime || hostNow()
     // Set initial elapsed immediately
-    setElapsed(Math.floor((Date.now() - start) / 1000))
+    setElapsed(Math.floor((hostNow() - start) / 1000))
 
     const interval = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - start) / 1000))
+      setElapsed(Math.floor((hostNow() - start) / 1000))
     }, 1000)
     return () => clearInterval(interval)
   }, [startTime])
@@ -118,13 +120,13 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
   // the waiting branch: a turn that starts waiting for approval must not render fewer hooks
   const words = useSpinnerVerbs()
   const mayAnswer = useRoleAllows(RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION)
-  const [mountedAt] = React.useState(() => Date.now())
+  const [mountedAt] = React.useState(() => hostNow())
 
   // Since when nothing has come: the person's message, or the last thing that reached the chat (a chat opened in the
   // middle of a turn starts counting then). A status that went away counts too: the model was asked only after it
-  const [lastProgress, setLastProgress] = React.useState({ progress, statusMessage, at: Date.now(), hadStatus: false })
+  const [lastProgress, setLastProgress] = React.useState({ progress, statusMessage, at: hostNow(), hadStatus: false })
   if (lastProgress.progress !== progress || lastProgress.statusMessage !== statusMessage) {
-    setLastProgress({ progress, statusMessage, at: Date.now(), hadStatus: lastProgress.hadStatus || lastProgress.statusMessage !== undefined })
+    setLastProgress({ progress, statusMessage, at: hostNow(), hadStatus: lastProgress.hadStatus || lastProgress.statusMessage !== undefined })
   }
 
   const label = waitingFor ? t(waitingKey(waitingFor, mayAnswer)) : waitingThere
@@ -151,7 +153,7 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
 
   // The work first: the agent's own status (compacting…), the step running now, the to-do in
   // progress; else the request's word
-  const quiet = modelIsQuiet(progress === undefined && !lastProgress.hadStatus ? startTime : lastProgress.at, Date.now(), Boolean(statusMessage || activityLabel))
+  const quiet = modelIsQuiet(progress === undefined && !lastProgress.hadStatus ? startTime : lastProgress.at, hostNow(), Boolean(statusMessage || activityLabel))
   const displayMessage = statusMessage
     || activityLabel
     || (quiet ? t('chat.processing.noReplyYet') : '')

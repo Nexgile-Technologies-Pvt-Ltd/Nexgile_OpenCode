@@ -1,5 +1,6 @@
 /** Scores of real work in the Console with the real Runtime (QUA-2, #2042): turned on, judged, looked at, marked by people, warned of, and turned off. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { newName, valueOf } from '../src/quality/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -437,7 +438,7 @@ test('a second administrator has to agree, the settings file has locked it, or i
   await alone.close()
 })
 
-test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', async ({ context, bench }) => {
+test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await bench.tell('service', { area: 'symphony' })
   await bench.tell('scores', { area: 'symphony', days: [{ ago: 1, agent: 'help-desk', runs: 1000, average: 2, judged: 200 }, { ago: 1, agent: 'agent-0777', runs: 5, average: 4.7 }] })
@@ -468,6 +469,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
 
   // the runs come in pages
   await page.goto(`${bench.address}/areas/symphony/quality/service/help-desk?order=newest`)
+  await expect(page).toHaveTitle(/^(?!Quality).+ · Quality$/)
   await expect(runs(page).getByRole('rowheader')).toHaveCount(20)
   await expect(runs(page)).toContainText('ticket-1')
   await runs(page).getByRole('button', { name: 'Older ones' }).click()
@@ -520,7 +522,7 @@ test('light and dark, in both languages, on every width, with names as people wr
     }
   }
   await expect(main(page)).toContainText('Was beurteilt wird')
-  await entry(page, long).getByRole('button', { name: 'Ändern' }).click()
+  await entry(page, inItsPlace(long)).getByRole('button', { name: 'Ändern' }).click()
   await expect(dialog(page).getByLabel('Warnen unter, von 1 bis 5')).toHaveValue('4,0')
   // what the page writes by itself it can read again, also with four digits behind the point
   await expect(dialog(page).getByLabel('Geld am Tag, in US-Dollar')).toHaveValue('0,0001')
@@ -528,8 +530,8 @@ test('light and dark, in both languages, on every width, with names as people wr
   await expectAccessible(page)
   await page.keyboard.press('Escape')
   await page.goto(`${bench.address}/areas/quartet/quality/long/helper`)
-  await expect(main(page).getByRole('region', { name: `${long}: Wertung je Tag` })).toContainText(/keine Wertung\. Die Regeln des Bereichs lassen diesen Text nicht zu einem Modell\./)
-  await expect(card(page, long)).toContainText('1,2 von 5')
+  await expect(main(page).getByRole('region', { name: `${inItsPlace(long)}: Wertung je Tag` })).toContainText(/keine Wertung\. Die Regeln des Bereichs lassen diesen Text nicht zu einem Modell\./)
+  await expect(card(page, inItsPlace(long))).toContainText('1,2 von 5')
 })
 
 test('every answer takes long, the server has a mistake, or the line is gone: the page says so, and goes on by itself', async ({ context, bench }) => {

@@ -115,7 +115,6 @@ export class NativeRunners implements RunnerProvider {
       NEXGILE_WORKSPACE_ROOT: at('workspace'),
       HOME: at('home'),
       TMPDIR: at('tmp'),
-      NEXGILE_GIT_CREDENTIAL_SOCKET: at('home', '.nexgile', 'git.sock'),
       NEXGILE_GIT_HELPERS_DIR: runner.helpers,
       NEXGILE_BUNDLED_ASSETS_ROOT: runner.resources,
       NEXGILE_SCRIPTS: join(runner.resources, 'resources', 'scripts'),
@@ -128,7 +127,8 @@ export class NativeRunners implements RunnerProvider {
       ...(trusted && { NODE_EXTRA_CA_CERTS: trusted, SSL_CERT_FILE: trusted, REQUESTS_CA_BUNDLE: trusted, PIP_CERT: trusted }),
       // programs on Windows ask for these in place of HOME and TMPDIR
       ...(isWindows && { USERPROFILE: at('home'), APPDATA: at('home', 'AppData', 'Roaming'), LOCALAPPDATA: at('home', 'AppData', 'Local'), TEMP: at('tmp'), TMP: at('tmp') }),
-      ...(!isWindows && { SHELL: '/bin/zsh' }),
+      // Windows has no sockets in folders: there the runner takes a pipe with a name of its own (`defaultSocketPath`)
+      ...(!isWindows && { SHELL: '/bin/zsh', NEXGILE_GIT_CREDENTIAL_SOCKET: at('home', '.nexgile', 'git.sock') }),
     }
     return { argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'src', 'index.ts')], env, cwd: join(runner.app, 'apps', 'cloud-runner') }
   }

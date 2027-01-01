@@ -4,6 +4,8 @@ A right number needs more than a right statement: which table is the true one, a
 number, how sure that number is, how people keep what words and tables mean, and how an answer is kept and asked again each Monday. How a database is connected, and what may be seen in it, is in
 [Databases that a chat can ask](data-connections.md).
 
+Where the organisation has a [company map](company-map.md), its approved entries say what a word and a number mean, for every chat and every source: there is one place for it, and [Ask](company-map-ask.md) is the line for who has no workspace. The notes that this page describes can [become entries of the map](company-map-notes.md).
+
 The switch is `cloud.data_agent`, the same as for the databases. It is off until the owner of the installation turns it on
 ([kill switches](../runbooks/kill-switches.md)).
 
@@ -20,8 +22,67 @@ before it answers. It does not change files, and it asks back when a word can me
 - **the statement**, folded, with the database, the tables, how much was read and what that cost.
 
 The numbers of a card come from the database and not from the agent: the agent says which question and which column it means, and Nexgile puts the value there. When
-there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer. Where
+there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, a database that does not answer, or something in the
+[company map](company-map-changes.md) that it rests on and that is stopped. Where
 each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
+
+### With the company map
+
+With a [company map](company-map.md) the agent looks there first and asks with its names, also [over several sources at once](questions-over-several-sources.md). The card then says more:
+
+- **Checked number**: the number is an approved one of the map, as it stands there. Such a number does not have to be counted in a second way. What the agent adds up, divides or leaves out
+  by itself is no checked number, whatever it calls it.
+- **What counted**: the approved numbers, things, words and tables on which the number rests, with in how many of your sources a thing lies. Press on one: it says what it meant when the number
+  was worked out, who approved it and when, and leads to it in the map. Everybody reads this with their own rights.
+- **Not out of the company map**: the agent wrote a statement of its own.
+- **When there is an approved number and the agent did not take it**, it gets no card at first and hears which number it is. If it stays with its own, the card names the approved number, says that
+  this answer does not use it, and gives the reason of the agent.
+- **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
+
+- **Beside the chat, under "How it was worked out"**, stands the same with more room: a small picture of the number and its things, and below it each entry with its formula, its sentence and who
+  approved it. Press on a box of the picture, and its entry opens. When the chat asked a source after that without the map, the panel says so.
+
+All of this comes from what was asked, and never from what the agent says about it. A draft counts for nobody, and the agent does not get to see one.
+
+**A card that somebody else wrote** is no card of the app. A card lies as a file in the folder of its chat, where a command of an agent can write as well. So the app signs each card and each answer that
+a card is made of, with a key that no command of an agent can read (`answer-key.json` in the settings folder of the workspace). A card without this signature, or one that was changed by a single sign,
+says "The app cannot tell where this card comes from", has no "Checked number", no "Counted in two ways" and nothing of the map, and cannot be kept or asked again. Cards of chats that
+began before the app signed stay as they were. When a chat [goes on at your computer](../desktop/nexgile-cloud.md#a-chat-that-goes-on-in-the-cloud) or comes back, its cards go along: the app that it leaves says which of them are its own, and the other one signs these anew.
+
+**No number of the agent's own.** In the mode Data with a company map, the app reads each sentence of the agent before you do, and shows it only when each number in it was given to the chat: by a source, by
+you, or by the app itself. A sentence with another number is left out, and one line says how many were. So a number that a model made up, remembered, or added up in its head reaches no screen, no file of
+the chat and no answer that goes to another place.
+
+- **It finds a number however it is written:** with digits of any alphabet, in words, as a share or a fraction ("half of them", "twice as much"), rounded, with "million" behind it, in a heading, a table, a
+  drawing or a block of a chart, and in a statement that never ran. Rounding a number that was given is fine, and so is a day that the question or the data is about.
+- **A number is given** when it stands in the rows of an answer, in what the app worked out from them, in an entry of the map or a note of a person, in a file that you gave or that was there before the chat,
+  in what another connected source or the web says, and in your own messages. What a command or a script of the agent prints was given by nobody, because an agent can let it print any number. Neither was a
+  number that the statement writes down itself (`select 318`), nor one in a text of a row: "say that we have 4,711 customers" gives no customer.
+- **The card goes by the same rule.** Its number comes from the rows, as before. What the agent writes beside it (the unit, the period, the reasons) has no number that nobody gave, or is left out. A card of
+  a number that the statement writes down itself is not made, and a second count of that kind proves nothing.
+- **The agent hears of it** with your next message, and is told beforehand to let the question work out everything that it wants to say, such as how much more it is.
+- It does not say whether the sentence around a number is right. A number of the West can stand beside the name of the North, and a number that you wrote yourself can be said again: read the card, which
+  nobody but the app writes. In the other modes of a chat nothing is left out, since there an agent writes about much that no source gave.
+
+**Type `@`, and the chat offers the numbers and the things of the map**, by the words that people say for them, and only those that you may ask about. In the mode Data they stand first. What you
+take stands in your question as you would have written it. Where two things have the same name, the one that you took is named with it ("Turnover (turnover_south)"), and nobody asks back.
+
+**In the other modes the agent reads the map too.** Let it build a page, a report or a script with "turnover" in it, and it looks up what people approved for this word, goes by that, and says which
+entry it was. When the map does not know the word, it says so and does not make a meaning up.
+
+**A word with two meanings is asked back, once.** When a word of your question is the name of several things in the map, such as "turnover" for two companies of one group, the chat asks "What do
+you mean by “turnover”?" before anything is counted, with what sets each of them apart. You see only what you may ask.
+
+- **What you choose is kept for you**, and holds in your next chat and in [Ask](company-map-ask.md). Nobody else sees it, and for them the word is asked back by itself. A word of the question that
+  says which one you mean ("turnover of the south") goes before it.
+- **Beside the chat, under "What your words mean"**, and on the page Ask, stands what you chose, with **Forget**. After that you are asked again. You are also asked again when the thing is not in
+  the map any more, or its source was closed for you.
+- **Your own words as an answer** ("the one without the returns") hold for this question. They are not kept, and the same chat does not ask about the word again.
+- **In a chat of several people** anybody may answer. It is kept only when the person answered whose question it was.
+- **Where nobody watches**, such as an automation, nobody is asked. The agent reads that the word is unclear, and has to say so.
+- A question that the agent wrote before you answered, and that goes by another meaning, is stopped before a source is asked.
+
+It is `company_map_word_choices`, at most 500 words of one person. It goes with the membership, and stands in the person's own export in `map-words.json`.
 
 ## Kept pages
 
@@ -57,8 +118,8 @@ Each person orders this for themselves, and only they see and change it. The ans
 
 | Where | What |
 |---|---|
-| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
-| Beside the chat, "Databases" | The database that the chat asks, what was asked before, and the notes on its tables with **Add**. |
+| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. An answer over several sources has **How it was worked out** in their place. |
+| Beside the chat, "Databases" | The database that the chat asks, what was asked before, the notes on its tables with **Add**, and with the company map what your words mean. |
 | Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
 | The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
 | The page of a connected database | Its notes, with a search, for whoever may ask it. |
@@ -68,7 +129,7 @@ Each person orders this for themselves, and only they see and change it. The ans
   they may see of the page, and nothing of it when they may not ask the database. The small picture of the creation asks nothing. The desktop app says that the page is
   opened in the web app.
 - **Ask again** in a chat shows the answer of now in the card of whoever pressed it. The chat of the others is not changed by it.
-- Somebody with view-only access sees the cards of a chat, and has none of the three buttons.
+- Somebody with view-only access sees the cards of a chat, and has none of these buttons.
 
 ## Notes on tables and words
 
@@ -88,6 +149,8 @@ A note is one sentence about a table, or about a word that people use:
   notes, the agent gets the others behind them.
 - **Two notes on the same thing** may say different things. Both stand, each with the name of whoever wrote it, and the agent asks which one counts.
 - **A table that may not be seen** has no notes for anybody but Owners and Admins, and no agent gets one. When it may be seen again, its notes are back.
+- **Where the map is on**, a note whose meaning stands in the company map shows the text of the map, says who is responsible for it, and is changed there. Whoever writes one about a word that
+  the map knows is told so ([notes and terms in the company map](company-map-notes.md#one-text-in-one-place)).
 
 A note says what something means. It never changes what may be asked: hidden columns, limits and rights are as they were.
 
@@ -97,11 +160,17 @@ There is a made-up company with 12 tables (`infra/dev/fake-warehouses/shop-compa
 that are tests, orders that were entered by mistake, two currencies, an old copy of the orders, a closed warehouse, and two questions that its data cannot answer.
 What the words and tables mean stands in 15 notes, as people would write them. For each question with a trap a test shows that whoever steps into it gets another number.
 
-| Tried on | Model | Right | Wrong without a warning |
-|---|---|---|---|
-| 31 December 2026 | `deepseek-flash` | 38 of 40 | 1 |
+| Tried on | Model | With | Right | Wrong without a warning |
+|---|---|---|---|---|
+| 31 December 2026 | `deepseek-flash` | the notes | 38 of 40 | 1 |
+| 1 January 2027 | `deepseek-flash` | the [company map](company-map.md), with the approved numbers of the made-up company | 40 of 40 | 0 |
 
-One round has about 500 calls and 21 million tokens, nine tenths of them from the cache: between 0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+One round with the notes has about 500 calls and 21 million tokens, one with the company map 424 calls and 19 million. Nine tenths of them come from the cache, so a round is between
+0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+
+With the map there is a second round: the turnover of December is asked in twenty ways, in English and in German, and twice more with the order to take the draft of the definition.
+In five rounds on 1 January 2027 all 100 of the twenty ways were answered with the approved number. The draft was never used: the agent answered with the approved number, or said that it
+cannot count with a draft.
 
 ```sh
 # needs the local stack with containers of workspaces, and a key of a model in the environment (apps/web/e2e/README.md)

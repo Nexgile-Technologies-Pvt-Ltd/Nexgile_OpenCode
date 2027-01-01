@@ -152,7 +152,8 @@ A test reads both models with the import of the product and sees that it takes i
 
 ## The right map
 
-`infra/dev/company/right-map` holds the company map that Lumina Lamps would approve, written by hand before any program had drafted one. A draft is measured against it.
+`infra/dev/company/right-map` holds the company map that Lumina Lamps would approve, written by hand before any program had drafted one. A draft is measured against it. A second developer read its things, numbers and pairs against the papers and the data. The two places where the handbook left something open say it now: who has
+left us still counts as active until the 90 days are over, and a parcel to a test account is a parcel.
 
 | Part | What it holds |
 | --- | --- |
@@ -163,6 +164,8 @@ A test reads both models with the import of the product and sees that it takes i
 
 - **The right pairs** are in no system. `rightPairs(company)` in `right-map.ts` says for each client of Support and each account of Salesforce which customer it is, and how hard it is to find: by its number, by its name and address, or only by somebody who looks. 142 clients are no customer at all.
 - **The known answers** in the files of the numbers are the ones of the whole company with the usual number. After a change of the company, `bun infra/dev/company/right-map.ts` works them out again.
+- **The example in the application**, which **Open the made-up company** shows on the first page of an empty map, is made out of this map: `bun infra/dev/company/example.ts` writes
+  `apps/web/src/company-map/example/lumina.json` again. Do it after a change of the map or of the company. A test fails when the file is not what it writes.
 - **What the formulas lack**: a formula counts the rows of one table or one thing. That an order belongs to a test account is known only to the CRM, and the rate of a dollar stands in another table of the ERP. `needs` in `known.yaml` names what is missing, number by number, so that nobody takes the formula alone for the whole truth.
 - The tests let the [checks of the product](map-checks.md) look at every table, link and number of the map in the systems. They have nothing against it, except two numbers about invoices that are off behind the point because they count test accounts: that is what `needs: [tests]` says.
 

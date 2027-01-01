@@ -6,13 +6,14 @@
  * apps/platform-api with `--env-file=../../infra/.env.local`.
  *
  * Each line of its input is `{ "id": 1, "args": ["flag", "studio.enabled", "--allow-org", "acme-dev", …] }` or
- * `{ "id": 2, "args": ["seed", "--org", …] }`, and each line of its output is the answer: `{ "id": 1, "code": 0, "out": "…", "err": "…" }`.
+ * `{ "id": 2, "args": ["seed", "--org", …] }` or `{ "id": 3, "args": ["parts", "on"] }`, and each line of its output is the answer: `{ "id": 1, "code": 0, "out": "…", "err": "…" }`.
  * One after the other. A switch is changed by the CLI's own `runAdmin`, so with its checks, its audit entry and its codes. It can do
  * nothing else, and ends with its input.
  */
 import { createInterface } from 'node:readline'
 import { createJobQueue } from '@nexgile/db'
 import { runAdmin } from '../src/admin/cli.ts'
+import { FLAGS } from '../src/flags/registry.ts'
 import { ADVISORY_ECOSYSTEMS } from '../src/security/packages/advisories.ts'
 import { ADVISORIES_READ_JOB, PACKAGES_DUE_JOB } from '../src/security/packages/jobs.ts'
 import { isTextCommand, TextArgumentsError, textsJob, withDatabase } from './spec-texts.ts'
@@ -55,9 +56,32 @@ async function weaknesses(system: string | undefined, orgId: string | undefined)
   return { code: 0, out, err: '' }
 }
 
+/** Not parts of the product: while the first one is on, only who was invited gets an account. */
+const NO_PARTS: readonly string[] = ['cloud.beta_allowlist']
+
+/** What is said of every part: for everybody, or for the one organisation that is named, which has all of them, none of them, or what everybody has. */
+const PARTS_TO: Readonly<Record<string, (org: string) => string[]>> = {
+  on: (org) => (org ? ['--allow-org', org] : ['--percent', '100']),
+  off: (org) => (org ? ['--deny-org', org] : ['--percent', 'none']),
+  asBefore: (org) => ['--remove-allow-org', org, '--remove-deny-org', org],
+}
+
+/** Every part of Cowork and Settings that is delivered off, for everybody or as it was before (apps/web/e2e/support/parts.ts), or for one organisation. */
+async function parts(to: string | undefined, org = ''): Promise<Said> {
+  const options = PARTS_TO[to ?? '']
+  if (!options || (to === 'asBefore' && !org)) return { code: 2, out: '', err: 'parts takes on, off, or asBefore and an organisation' }
+  const keys = FLAGS.filter((one) => one.key.startsWith('cloud.') && !one.defaultOn && !NO_PARTS.includes(one.key)).map((one) => one.key)
+  for (const key of keys) {
+    const said = await flag([key, '--enabled', 'true', ...options(org), '--reason', 'e2e', '--operator', 'e2e@example.test'])
+    if (said.code !== 0) return said
+  }
+  return { code: 0, out: keys.join('\n'), err: '' }
+}
+
 async function answer([command, ...args]: readonly string[]): Promise<Said> {
   try {
     if (command === 'flag') return await flag(args)
+    if (command === 'parts') return await parts(args[0], args[1])
     if (command === 'weaknesses') return await weaknesses(args[0], args[1])
     if (isTextCommand(command)) return { code: 0, out: await withDatabase(textsJob(command, args)), err: '' }
     return { code: 2, out: '', err: `unknown command ${String(command).slice(0, 40)}` }

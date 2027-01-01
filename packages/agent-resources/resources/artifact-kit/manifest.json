@@ -620,7 +620,7 @@
 			"version": "1.0.0",
 			"license": "Apache-2.0",
 			"source": "nexgile-code (written for this kit)",
-			"sha256": "76807dbda0c604634167990c2695e6e2cc903321ddb6e2185607133564e824e5"
+			"sha256": "7ad29bf802b9084f892c10f4ba6122bbe1e6ede22831fdf7cd8cd8fd3faf9ea4"
 		},
 		{
 			"file": "styles/studio.css",

@@ -19,6 +19,7 @@ import { closeSettings, openSettingsPage, switchSettingsPage } from './support/s
 import { openCustomizeEntry, transcriptMessage } from './support/setup'
 import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
 import { writeEnvReportMcpServer } from './support/env-report-mcp-server'
+import { steeringRow } from './support/steering'
 
 const ALLOWED = 'fake-model'
 const ALLOWED_MINI = 'fake-mini'
@@ -138,9 +139,9 @@ test.describe('models, permission mode, team steering and update channel', () =>
 
     // Steering panel: the team file is listed first and is read-only
     await openCustomizeEntry(window, 'Steering')
-    const list = window.getByRole('list', { name: 'Steering files' })
+    const list = window.getByRole('group', { name: 'Steering files' })
     await expect(list.getByText('Team', { exact: true })).toBeVisible()
-    await window.getByRole('button', { name: 'team-rules (Team, Always)' }).click()
+    await steeringRow(window, 'team-rules', 'Always', 'team').click()
     await expect(window.getByTestId('steering-team-readonly')).toBeVisible()
     await expect(window.getByRole('textbox', { name: 'Content' })).toHaveAttribute('readonly', '')
     await expect(window.getByRole('textbox', { name: 'Content' })).toHaveValue(TEAM_MARKER)

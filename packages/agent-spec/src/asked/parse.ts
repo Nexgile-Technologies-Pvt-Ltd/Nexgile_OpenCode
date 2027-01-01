@@ -4,6 +4,7 @@
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
 import type { Spot } from '../expr/tree.ts'
+import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
 import { tokensOf, type Token } from './tokens.ts'
 
@@ -503,6 +504,8 @@ class Reader {
     // current_date and its relatives have no brackets
     if (['current_date', 'current_timestamp', 'localtimestamp', 'sysdate', 'systimestamp'].includes(text)) return { kind: 'call', name: 'today', args: [], isDistinct: false, only: null, from, to }
     if (['current_user', 'session_user', 'user', 'system_user', 'current_role', 'current_schema', 'current_catalog'].includes(text) && !this.isSign('.')) return { kind: 'name', table: null, name: token.written, from, to }
+    // a number of the company with rows of its own: turnover FILTER (WHERE …)
+    if (this.isWord('filter') && this.isSign('(', this.ahead(1)) && this.isWord('where', this.ahead(2))) { const only = this.filter(); return { kind: 'call', name: text, args: [], isDistinct: false, only, from, to: this.tokens[this.at - 1]!.to } }
     return { kind: 'name', table: null, name: token.written, from, to }
   }
 
@@ -513,15 +516,21 @@ class Reader {
     const args = this.isSign(')') ? [] : this.list(() => this.expr(), 20, 'values')
     if (this.isWord('order') || this.isWord('separator') || this.isWord('within')) this.fail('not_allowed', 'The values inside a function have no order.')
     this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
-    let only: AskedExpr | null = null
-    if (this.isWord('filter') && this.isSign('(', this.ahead(1))) {
-      this.at += 2
-      this.need('word', 'where', 'Write FILTER (WHERE …).')
-      only = this.expr()
-      this.need('sign', ')', 'FILTER has no end.')
-    }
+    const only = this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
     if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. The answer says the total and the shares by itself. For the first ones, sort with ORDER BY and take LIMIT.')
+    // what stands there and would be left out without a word makes another number than the one that was asked for
+    const isOverRows = Object.hasOwn(FUNCTIONS, token.text)
+    if (isDistinct && !isOverRows) this.fail('not_allowed', `DISTINCT goes with count, and not with "${token.written}".`, token)
+    if (only !== null && args.length > 0 && !isOverRows && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
     return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  private filter(): AskedExpr {
+    this.at += 2
+    this.need('word', 'where', 'Write FILTER (WHERE …).')
+    const only = this.expr()
+    this.need('sign', ')', 'FILTER has no end.')
+    return only
   }
 
   private cases(token: Token): AskedExpr {

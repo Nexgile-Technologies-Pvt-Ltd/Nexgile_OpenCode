@@ -22,6 +22,7 @@ import { useThirdClickDue, type MenuPlace } from './DocumentActions'
 import { useFlagsVersion } from './DocumentPageBar'
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 const report = (error: unknown, id: string) => reportEditorProblem(error, 'action', id)
 const orderOf = (action: SpecDocumentAction) => action.order ?? 100
@@ -187,7 +188,7 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
           {first.filter((action) => orderOf(action) < 30).map(button)}
           {isWriting && editor && (
             <>
-              <BarButton label={t('specs.frame.selection.bold')} keys={isMac ? '⌘B' : 'Ctrl+B'} isOn={isBold} isIcon onPress={() => editor.chain().focus().toggleMark(N.bold).run()} data={{ 'data-selection-mark': 'bold' }}><Bold aria-hidden="true" /></BarButton>
+              <BarButton label={t('specs.frame.selection.bold')} keys={isMac ? '⌘B' : `${ctrlKeyName()}+B`} isOn={isBold} isIcon onPress={() => editor.chain().focus().toggleMark(N.bold).run()} data={{ 'data-selection-mark': 'bold' }}><Bold aria-hidden="true" /></BarButton>
               <BarButton label={t('specs.frame.selection.link')} isOn={linkHref !== undefined} isIcon onPress={() => setLinking(true)} data={{ 'data-selection-mark': 'link' }}><Link aria-hidden="true" /></BarButton>
             </>
           )}

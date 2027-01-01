@@ -17,6 +17,7 @@
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
@@ -398,23 +399,39 @@ import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
+import { startDataHealth } from './data-connections/health.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { matchEnv } from './company-map/matches/env.ts'
+import { draftEnv } from './company-map/drafting/env.ts'
+import { registerDraftJobs } from './company-map/drafting/jobs.ts'
+import { registerWatchedNumberJobs } from './company-map/watched-numbers/clock.ts'
+import { registerWatchedNumberExportParts } from './company-map/watched-numbers/privacy.ts'
+import { registerDraftExportParts } from './company-map/drafting/privacy.ts'
 import { registerMatchJobs } from './company-map/matches/jobs.ts'
 import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
 import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerMapWordsExportPart } from './company-map/across/words-privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { qualityEnv } from './company-map/quality/env.ts'
 import { registerQualityJobs } from './company-map/quality/jobs.ts'
 import { registerQualityExportParts } from './company-map/quality/privacy.ts'
+import { wrongEnv } from './company-map/wrong/env.ts'
+import { registerWrongJobs } from './company-map/wrong/jobs.ts'
+import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
 import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
+import { mapReadsEnv, registerMapReadJobs } from './specs/map-words/jobs.ts'
 import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
+import { COMPANY_MAP_FLAG } from './company-map/flag.ts'
+import { homeEnv } from './company-map/files/home/env.ts'
+import { registerHomeJobs } from './company-map/files/home/jobs.ts'
+import { registerHomePushes } from './company-map/files/home/pushes.ts'
+import { MapFiles } from './company-map/files/thread.ts'
 import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
 import { lookAfterRead, registerMapWatchJobs } from './company-map/watch/jobs.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
@@ -618,6 +635,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  const lookNoMore = takeAwayLeft()
+  deps.lifecycle.onShutdown('left_folders', async () => lookNoMore())
   // CTL-10: what may go out of this installation is known before anything does
   await deps.installation.start()
   deps.lifecycle.onShutdown('installation', () => deps.installation.stop())
@@ -1580,18 +1599,33 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
+    // USE-6: the numbers of the company map that somebody watches
+    registerWatchedNumberJobs(registry, () => dataEnv(deps))
+    // PRV-4: how the databases are, and whether answers by the clock and drafts come in time, every minute
+    startDataHealth(deps)
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
     registerMatchJobs(registry, () => matchEnv(deps))
     // CMP-6: notes on databases and terms of Specs become entries of the company map
     registerCompanyNoteJobs(registry, () => notesEnv(deps))
+    // USE-5: which words of the company map stand in the documents of Specs
+    registerMapReadJobs(registry, () => mapReadsEnv(deps))
+    // DRF-1: the agent that drafts the company map
+    registerDraftJobs(registry, () => draftEnv(deps))
     // CMP-7: who uses an entry of the company map hears that it gives other numbers
     registerCompanyMapTellJob(registry, () => tellEnv(deps))
     // CMP-8: what changed in a source stops the entries of the map that rest on it
     registerMapWatchJobs(registry, () => mapWatchEnv(deps))
+    // USE-9: a repository as the home of the company map
+    const homeFiles = new MapFiles()
+    registerHomeJobs(registry, () => homeEnv(deps, homeFiles))
+    const removeHomePushes = registerHomePushes({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('company_map.home', async () => { removeHomePushes(); homeFiles.close() })
     // PRV-2: questions with known answers
     registerQualityJobs(registry, () => qualityEnv(deps))
+    // DRF-5: why an answer that somebody called wrong is as it is
+    registerWrongJobs(registry, () => wrongEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1733,10 +1767,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WIS-4: the databases that a chat can ask, and what a person asked them
     registerDataExportParts()
     registerMapAskExportParts()
+    registerMapWordsExportPart()
     // CMP-3: the sources of the company map
     registerSourcesExportParts()
     registerMatchExportParts()
     registerQualityExportParts()
+    registerWrongExportParts()
+    registerDraftExportParts()
+    registerWatchedNumberExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
     registerCompanyModelExportParts()

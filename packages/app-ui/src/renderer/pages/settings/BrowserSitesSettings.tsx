@@ -106,6 +106,7 @@ export function BrowserSitesSettings({ children }: { children?: React.ReactNode 
           onChange={(allow) => { edited.current.allow = true; setForm((prev) => ({ ...prev, allow })) }}
           placeholder={'example.com\n*.example.org\nhttps://docs.example.net/guide'}
           rows={4}
+          changes="settings:setBrowserSitePolicy"
           error={formatErrors(allowErrors)}
           inCard
         />
@@ -116,6 +117,7 @@ export function BrowserSitesSettings({ children }: { children?: React.ReactNode 
           onChange={(block) => { edited.current.block = true; setForm((prev) => ({ ...prev, block })) }}
           placeholder={'example.com\n*.ads.example'}
           rows={4}
+          changes="settings:setBrowserSitePolicy"
           error={formatErrors(blockErrors)}
           inCard
         />

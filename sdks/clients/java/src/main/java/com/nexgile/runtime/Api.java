@@ -53,11 +53,13 @@ public final class Api {
         people.list GET /api/v1/areas/{area}/people
         people.roles GET /api/v1/areas/{area}/roles
         people.role_times GET /api/v1/areas/{area}/role-times
+        people.leavers GET /api/v1/areas/{area}/people-who-left
         access_keys.list GET /api/v1/areas/{area}/access-keys
         identities.list GET /api/v1/areas/{area}/identities
         agents.list GET /api/v1/areas/{area}/agents
         agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
         costs.list GET /api/v1/areas/{area}/costs
+        costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
         budgets.list GET /api/v1/areas/{area}/budgets
         alerts.list GET /api/v1/areas/{area}/alerts
         alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -100,6 +102,7 @@ public final class Api {
         releases.get GET /api/v1/areas/{area}/releases/{release}
         releases.report GET /api/v1/areas/{area}/releases/{release}/report
         releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+        releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -413,7 +416,7 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param features a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param classes can be null
      * @param isCheck can be null
      */
@@ -1810,12 +1813,13 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     * @param connections can be null
      * @param others can be null
      */
-    public record RunInfoNames(Map<String, String> workflows, Map<String, RunInfoNamesSteps> steps, Map<String, String> tools, List<String> undo, Map<String, RunInfoNamesRules> rules, Map<String, String> agents, Map<String, RunInfoNamesOthers> others) {
+    public record RunInfoNames(Map<String, String> workflows, Map<String, RunInfoNamesSteps> steps, Map<String, String> tools, List<String> undo, Map<String, RunInfoNamesRules> rules, Map<String, String> agents, Map<String, String> connections, Map<String, RunInfoNamesOthers> others) {
         static RunInfoNames of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNames(As.read(it, "workflows", As.map(As::text)), As.read(it, "steps", As.map(RunInfoNamesSteps::of)), As.read(it, "tools", As.map(As::text)), As.read(it, "undo", As.list(As::text)), As.read(it, "rules", As.map(RunInfoNamesRules::of)), As.read(it, "agents", As.map(As::text)), As.read(it, "others", As.map(RunInfoNamesOthers::of)));
+            return new RunInfoNames(As.read(it, "workflows", As.map(As::text)), As.read(it, "steps", As.map(RunInfoNamesSteps::of)), As.read(it, "tools", As.map(As::text)), As.read(it, "undo", As.list(As::text)), As.read(it, "rules", As.map(RunInfoNamesRules::of)), As.read(it, "agents", As.map(As::text)), As.read(it, "connections", As.map(As::text)), As.read(it, "others", As.map(RunInfoNamesOthers::of)));
         }
     }
 

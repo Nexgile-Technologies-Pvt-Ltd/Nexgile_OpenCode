@@ -10,3 +10,13 @@ test('a program that reads a column of the list by its place still finds it ther
   expect(heads).toHaveLength(CSV_COLUMNS.length)
   expect(new Set(heads).size).toBe(heads.length)
 })
+
+test('when an agent was last used is a time that a spreadsheet can sort, by the clock of whoever saves the list', () => {
+  const agent = { id: 'refunds', title: 'Refunds', description: '', does: 'reads', model: null, tools: [], release: null, places: [], project: { id: 'p', title: 'Returns' } }
+  const item = { kind: 'own', agent, owner: null, folder: null, tags: [], state: 'draft', use: null, sign: { askedAt: '2027-01-01T10:17:12.721Z' }, lastUsedAt: '2027-07-01T22:30:00.000Z', facts: null, madeAt: null, changedAt: null }
+  const row = { item, notes: new Map() } as unknown as Parameters<typeof registryCsv>[0][number]
+  const cells = (timeZone?: string) => registryCsv([row], [], { timeZone }).split('\r\n')[1]!.split(',')
+  const [used, asked] = [CSV_COLUMNS.indexOf('lastUsed'), CSV_COLUMNS.indexOf('asked')]
+  expect([cells('Europe/Berlin')[used], cells('Europe/Berlin')[asked]]).toEqual(['2027-07-02 00:30:00', '2027-01-01 11:17:12'])
+  expect([cells()[used], cells()[asked]]).toEqual(['2027-07-01 22:30:00', '2027-01-01 10:17:12'])
+})

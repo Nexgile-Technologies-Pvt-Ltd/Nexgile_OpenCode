@@ -327,7 +327,8 @@ describe('the key form in the cloud', () => {
     install({ cloud: true })
     const input = keyForm({ preset: 'deepseek' }).match(/<input[^>]*id="api-key"[^>]*>/)?.[0] ?? ''
     expect(input).toContain('type="password"')
-    expect(input).toMatch(/autocomplete="off"/i)
+    // with "off" a browser fills the key that it has saved for another provider (packages/ui/src/lib/__tests__/key-field.test.ts)
+    expect(input).toMatch(/autocomplete="new-password"/i)
     expect(input).toContain('spellcheck="false"')
   })
 

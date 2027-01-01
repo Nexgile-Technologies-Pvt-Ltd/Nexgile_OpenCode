@@ -72,10 +72,10 @@ const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec,
 const SPEC_MAY = 'packages/agent-spec may import nothing of this repository'
 
 describe('the repository', () => {
-  // it reads every file of the plan's folders: 3 seconds alone, and more beside other checks
+  // it reads every file of the plan's folders: half a minute, and more beside other checks
   test('every folder of the agent plan imports only what it may', () => {
     expect(scopeProblems(ROOT)).toEqual([])
-  }, 60_000)
+  }, 240_000)
 
   test('the folders have their row, and the paths of the inner borders are spelled like the folders of the plan', () => {
     expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-connectors', 'packages/agent-ontology', 'packages/agent-picture', 'packages/agent-runtime', 'packages/agent-spec', 'packages/data-across'])

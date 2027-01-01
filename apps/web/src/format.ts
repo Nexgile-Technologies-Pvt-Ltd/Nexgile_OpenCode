@@ -14,6 +14,7 @@
  */
 import { i18n } from '@nexgile/shared/i18n'
 import { currentZoneName, localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { serverNow } from './server-clock'
 
 /** A zone's current IANA name (`Asia/Kolkata` for the `Asia/Calcutta` Chromium and WebKit answer); one table for the web and the shared app. */
@@ -128,6 +129,12 @@ export function formatLongDay(at: string, today: string, options: FormatOptions 
   const zone = isDay ? 'UTC' : options.timeZone
   const isThisYear = dateTimeFormat('en', zoned({ year: 'numeric' }, zone)).format(day) === today.slice(0, 4)
   return dateTimeFormat(locale, zoned({ day: 'numeric', month: 'long', ...(isThisYear ? {} : { year: 'numeric' }) }, zone)).format(day)
+}
+
+/** The day of a moment where the person is, `YYYY-MM-DD`. In UTC it can be another one, and on New Year's Eve another year. */
+export function dayHere(at: number): string {
+  const day = new Date(at)
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
 }
 
 /** The same time of the day before, where the person is. A day has 23 or 25 hours when the clocks change. */
@@ -274,9 +281,9 @@ export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'
   return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: i > 0 ? 'short' : 'long', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
 }
 
-/** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). */
+/** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). Names in Arabic or Hebrew keep the order of the list. For the eyes only. */
 export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle; type?: 'conjunction' | 'disjunction' } = {}): string {
-  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: options.type ?? 'conjunction' }).format(items)
+  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: options.type ?? 'conjunction' }).format(items.length > 1 ? items.map(inItsPlace) : items)
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */

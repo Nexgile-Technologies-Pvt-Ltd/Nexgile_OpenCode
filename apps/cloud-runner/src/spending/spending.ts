@@ -173,6 +173,7 @@ export function createSpending(o: SpendingOptions): Spending {
       signal.addEventListener('abort', () => (clearTimeout(late), resolve()), { once: true })
     })
   let version: number | null = null
+  let isHeard = false
 
   const metered: MeteredSpending = {
     fieldsOf({ agent, isBeside, sessionId, connectionSlug, model, tokens, costUsd }) {
@@ -214,7 +215,11 @@ export function createSpending(o: SpendingOptions): Spending {
       engine = next
     },
     onHeartbeat(spend) {
-      const isChanged = (version ?? book.state()?.version ?? null) !== (spend?.version ?? null)
+      // With the first one of a runner all that waits asks once. Whether a budget was changed while there was none the book does not tell: the answer
+      // to a report may have brought its version already, and the runner before this one may have gone before it asked
+      const isFirst = !isHeard && spend !== undefined
+      isHeard = true
+      const isChanged = isFirst || (version ?? book.state()?.version ?? null) !== (spend?.version ?? null)
       gate.setState(spend)
       version = spend?.version ?? null
       if (isChanged) engine?.budgetsChanged()

@@ -55,8 +55,9 @@ resource "oci_dns_rrset" "this" {
 
 locals {
   outputs = {
-    zone_id         = oci_dns_zone.this.id
-    name_servers    = [for n in oci_dns_zone.this.nameservers : n.hostname]
-    certificate_ids = {}
+    cdn_own_certificate_ids = {}
+    zone_id                 = oci_dns_zone.this.id
+    name_servers            = [for n in oci_dns_zone.this.nameservers : n.hostname]
+    certificate_ids         = {}
   }
 }

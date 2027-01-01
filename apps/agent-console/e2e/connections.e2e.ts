@@ -629,12 +629,13 @@ test('rights that are missing are named, with the link for whoever gives them, a
 test('the page is only where the part is on, and only for whoever may see it', async ({ page, context, bench }) => {
   await bench.asWritten('finance')
   await bench.signInAs(context, 'Rita Reads', { finance: ['administrator'], bakery: ['approver'], brewery: ['auditor'] })
-  for (const area of ['finance', 'bakery']) {
+  // the page is there in the bakery, and for other roles
+  for (const [area, says] of [['finance', 'There is no such page'], ['bakery', 'Your role does not show this page']] as const) {
     await page.goto(`${bench.address}/areas/${area}/inbox`)
     await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })).toHaveCount(0)
     for (const rest of ['', '/ready/todoist', '/ready/todoist/accounts']) {
       await open(page, bench, area, rest)
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such page')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(says)
     }
   }
   await open(page, bench, 'brewery', '/ready/todoist')
@@ -694,7 +695,7 @@ test('the Runtime has a fault, and answers again', async ({ page, context, bench
   await expect(main(page).getByRole('region', { name: 'few' }).getByRole('alert')).toContainText('A second test does no harm.')
 })
 
-test('a thousand systems are there within a second, and the search answers while somebody writes', async ({ page, context, bench }) => {
+test('a thousand systems are there within a second, and the search answers while somebody writes', { tag: '@speed' }, async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'hatchery')
   const one = { group: 'tickets', triedWith: 'made_up_service', signIn: ['area'], short: { en: 'Many things', de: 'Viele Dinge' }, words: { en: ['warehouse'], de: ['Lager'] } }
   const actions = Array.from({ length: 12 }, (_, n) => ({ id: `do-${n}`, title: { en: `Do thing ${n}`, de: `Ding ${n} tun` }, words: { en: ['stack of paper'], de: ['Stapel'] }, changes: true }))

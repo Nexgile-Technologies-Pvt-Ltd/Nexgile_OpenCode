@@ -248,6 +248,9 @@ export interface Relationship {
   external: boolean
 }
 
+/** Which one each id names, the first of two with the same: a file can have tens of thousands, and each of its parts asks for one. */
+export const byId = (related: readonly Relationship[]): ReadonlyMap<string, Relationship> => new Map(related.toReversed().map((r) => [r.id, r]))
+
 /** The part that `../media/image1.png` names in the folder `word/charts/`. */
 function fromFolder(folder: string, target: string): string {
   const way: string[] = []

@@ -355,7 +355,7 @@ test('an answer that takes long is waited for, one that is lost can be asked for
   await expect(turn(page, 'Get an invoice')).toBeVisible()
 })
 
-test('1,000 agents are there within a second and can be searched', async ({ context, bench }) => {
+test('1,000 agents are there within a second and can be searched', { tag: '@speed' }, async ({ context, bench }) => {
   await bench.asWritten('wharfage')
   const { page } = await open(bench, context, 'wharfage', 'overview')
   const link = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })

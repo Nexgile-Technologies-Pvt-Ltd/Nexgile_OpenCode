@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { tellProjectEvent, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { serverNow } from '../../server-clock'
 import { sessionStore } from '../../shell/session'
 import { isOwnRole, useProjectEventsOf } from '../design-docs/links-store'
 
@@ -181,7 +182,7 @@ export function useOwnRights({ orgId, project, look, replace, isLiveText, renewS
       const isNews = await readAgain()
       const me = sessionStore.snapshot().session?.user.id
       if (!isNews || !latest.current || !me) return
-      tellProjectEvent({ id: '1', type: 'member.changed', verb: 'specs.member.access_changed', objectType: 'member', objectId: me, at: new Date().toISOString() }, orgId, latest.current.id)
+      tellProjectEvent({ id: '1', type: 'member.changed', verb: 'specs.member.access_changed', objectType: 'member', objectId: me, at: new Date(serverNow()).toISOString() }, orgId, latest.current.id)
     },
     update() {
       if (!news) return

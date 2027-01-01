@@ -49,7 +49,7 @@ const PULL = { part: 0.8, height: 4, above: 9 } as const
 const INSERT_ZOOM = 0.6
 /** From a box down to the middle of its "+": on the line, and above its point. */
 const ABOVE_ARROW = 14
-const INSERT_BUTTON = 'grid size-6 place-items-center rounded-full border border-[color:var(--border-control)] bg-[var(--surface-raised)] text-secondary outline-none hover:border-accent hover:text-accent focus-visible:border-accent focus-visible:text-accent focus-visible:ring-2 focus-visible:ring-accent'
+const INSERT_BUTTON = 'grid size-6 place-items-center rounded-full border border-[color:var(--border-control)] bg-[var(--surface-raised)] text-secondary outline-none hover:border-accent hover:text-accent focus-visible:border-focus focus-visible:text-accent focus-visible:ring-2 focus-visible:ring-accent'
 export function InsertButton({ place, onInsert, tabIndex, className = '', style }: { place: InsertPlace; onInsert(key: string): void; tabIndex?: number; className?: string; style?: CSSProperties }) {
   return (
     <button type="button" tabIndex={tabIndex} aria-label={place.label} title={place.label} onClick={() => onInsert(place.key)} className={`${INSERT_BUTTON} ${className}`} style={style} data-insert={place.key}>

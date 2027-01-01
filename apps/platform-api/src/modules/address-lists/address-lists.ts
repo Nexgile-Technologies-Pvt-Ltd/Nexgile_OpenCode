@@ -142,9 +142,10 @@ export class AddressLists {
 
   /**
    * Whether the list of the transaction's organisation refuses this caller, whom the organisation knows. `isOwner`: they may have come in with a way
-   * back. In `tx`, in which their rights are read.
+   * back. In `tx`, in which their rights are read. `isRepeat` is asked by whoever writes the refusal into the audit log, and by nobody else: asked once, it
+   * is taken for written.
    */
-  async refuses(tx: OrgTx, principal: Principal, isOwner: boolean): Promise<(AddressRefusalOf & { isRepeat: boolean }) | null> {
+  async refuses(tx: OrgTx, principal: Principal, isOwner: boolean): Promise<(AddressRefusalOf & { isRepeat: () => boolean }) | null> {
     const group = groupOf(principal)
     if (!group || !this.isOn(tx.orgId)) return null
     const list = await this.listFor(tx)
@@ -152,7 +153,7 @@ export class AddressLists {
     if (!list || this.holds(list, group, from)) return null
     if (list.mode === 'on' && isOwner && (await this.cameBack(tx, principal))) return null
     this.count(tx.orgId, list.mode === 'on', group, principal, from)
-    return list.mode === 'on' ? { ...refusalOf(list, from), isRepeat: this.isRepeat(tx.orgId, principal, from) } : null
+    return list.mode === 'on' ? { ...refusalOf(list, from), isRepeat: () => this.isRepeat(tx.orgId, principal, from) } : null
   }
 
   /**

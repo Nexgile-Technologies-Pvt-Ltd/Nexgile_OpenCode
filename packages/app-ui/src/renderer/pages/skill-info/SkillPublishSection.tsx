@@ -117,7 +117,7 @@ export function SkillPublishSection({ workspaceId, slug, source, ownCopyPath, wo
                 value={orgId}
                 disabled={busy}
                 onChange={(event) => setOrgId(event.target.value)}
-                className="h-7 rounded-[6px] border border-border bg-background px-1.5 text-label-sm"
+                className="h-7 rounded-[6px] border border-[color:var(--border-control)] bg-background px-1.5 text-label-sm"
                 data-testid="skill-publish-organisation"
               >
                 {organisations.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}

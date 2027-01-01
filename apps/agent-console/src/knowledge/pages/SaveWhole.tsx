@@ -1,4 +1,5 @@
 /** The facts that somebody has chosen, to take along (KNW-5): the picture as it is seen now, and the nodes and relations for another program. A file goes through the same rights as the page, and that somebody has taken it stands in the record. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useState } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -21,7 +22,7 @@ export function SaveWhole({ area, base, view, asked, query, shot }: OfWhole & { 
   const [hasFailed, setFailed] = useState(false)
   const params = { area: area.id, base: base.id }
   const savePicture = async (): Promise<void> => {
-    const now = Date.now()
+    const now = serverNow()
     const file = await shot?.current?.([`${visible(base.title)} · ${dateIn(language, now, base.timeZone)}`, filterLine(texts, view, asked.filter, dayOf(now, base.timeZone))])
     setFailed(!file)
     if (file) saveFile(`facts-${base.id}.png`, file)

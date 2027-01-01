@@ -96,7 +96,8 @@ after Snowflake gives this role to each of them (`grant role … to user …`), 
 | A chat or a workspace that is opened later | It is not shared with anybody else once it has such an answer. Make a new one. |
 | A page | It asks for whoever opens it. What is kept for a person, an answer, a count, a time and a reason, is not given to another one. |
 | An automation | It asks for the person who made it. One that writes into a channel gets no row that depends on a person. |
-| A channel in Slack or Teams, a comment, a ticket | Nobody in particular asks, and everybody there reads. So no row that depends on a person. A private conversation counts as the person. |
+| A question to the bot in a channel of Slack or Teams | Everybody there reads it, so only the rows that [each of them may see](chat-programs.md#ask-for-a-number) are counted, and it says which. Nothing is shown when they have none in common. A chat with the bot alone counts as the person. |
+| A thread of an agent in such a channel, a comment, a ticket | Nobody in particular asks, and everybody there reads. So no row that depends on a person. |
 | A service account | It is nobody, so the same holds. |
 | Ask, without a workspace | It asks for the person, and keeps its answers for that person. |
 

@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
+import { useSettingOff } from './OwnerOnlySettings'
 
 export interface SettingsTextareaProps {
   /** Textarea label */
@@ -29,6 +30,8 @@ export interface SettingsTextareaProps {
   rows?: number
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Additional className */
@@ -60,10 +63,12 @@ export function SettingsTextarea({
   maxLength,
   rows = 4,
   disabled,
+  changes,
   error,
   className,
   inCard = false,
 }: SettingsTextareaProps) {
+  const isReadOnly = useSettingOff(changes)
   const id = React.useId()
   const charCount = value.length
   const isOverLimit = maxLength !== undefined && charCount > maxLength
@@ -94,6 +99,7 @@ export function SettingsTextarea({
           placeholder={placeholder}
           rows={rows}
           disabled={disabled}
+          readOnly={isReadOnly}
           aria-label={label ? undefined : ariaLabel}
           aria-invalid={error || isOverLimit ? true : undefined}
           className={cn(

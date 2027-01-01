@@ -15,7 +15,7 @@ import { serverNow } from '../../server-clock'
 import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
-import { placeName } from './Frame'
+import { placeName, useSeenRules } from './Frame'
 import { LimitDialog, MoreDialog, TakeAwayDialog } from './LimitDialogs'
 import { amountIn, inOrder, isClosed, levelOf, limitsOf, momentIn, nameOf, percentOf, runtimesOf, usedSaid, wholeName, withoutIt, type OneLimit } from './limits-words'
 
@@ -189,8 +189,9 @@ export function LimitsCard({ client, orgId, orgName, rules, onChanged, onRefused
   // the button that had the focus is gone with its limit
   useEffect(() => { if (said === 'away' && isFocusLost()) heading.current?.focus() }, [said, limits.length])
   const change = (deed: Deed | 'new', one: OneLimit | null) => { setSaid(null); setDialog({ deed, one }) }
+  const seen = useSeenRules(rules, dialog !== null)
   const props = dialog && {
-    client, orgId, orgName, now: rules, onRefused, onClose: () => setDialog(null),
+    client, orgId, orgName, ...seen, onRefused, onClose: () => setDialog(null),
     onDone: (next: StudioUnitRules) => {
       setDialog(null)
       setSaid(dialog.deed)

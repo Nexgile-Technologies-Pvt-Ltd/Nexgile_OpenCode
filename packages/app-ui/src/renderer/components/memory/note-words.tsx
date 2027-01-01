@@ -1,6 +1,7 @@
 /** The words about notes (WIS-7) that the look and the lists of a memory share: the day, who wrote one, when it was used, and names inside a sentence. */
 import { useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { TidyNote, TidyView } from '@nexgile/shared/memory/tidy/types'
 
 const DAY_MS = 86_400_000
@@ -13,10 +14,10 @@ export function useDay(): (at: string | number) => string {
     // A day without a time is that day everywhere
     const isDay = typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at)
     const date = new Date(isDay ? `${at}T12:00:00` : at)
-    const back = Math.round((dayOf(Date.now()) - dayOf(date.getTime())) / DAY_MS)
+    const back = Math.round((dayOf(hostNow()) - dayOf(date.getTime())) / DAY_MS)
     if (back === 0) return t('memoryTidy.today')
     if (back === 1) return t('memoryTidy.yesterday')
-    return new Intl.DateTimeFormat(i18n.resolvedLanguage, { day: 'numeric', month: 'long', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).format(date)
+    return new Intl.DateTimeFormat(i18n.resolvedLanguage, { day: 'numeric', month: 'long', ...(date.getFullYear() !== new Date(hostNow()).getFullYear() ? { year: 'numeric' } : {}) }).format(date)
   }, [t, i18n.resolvedLanguage])
 }
 

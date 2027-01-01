@@ -18,6 +18,8 @@ import { NotRead } from './parts'
 import { Questions } from './Questions'
 
 const REREAD_MS = 20_000
+/** While one of them runs or waits for its turn. */
+const REREAD_SOON_MS = 3_000
 
 export function RecordCard({ connection }: { connection: DataConnection }) {
   const { t } = useTranslation()
@@ -29,7 +31,7 @@ export function RecordCard({ connection }: { connection: DataConnection }) {
   const rows = useRows<DataQuestion>(
     JSON.stringify([connectionId, query, state]), (page, signal) => platform.call('data.questions', { params: { orgId, connectionId }, query: { ...page, ...(query && { query }), ...(state && { state }) } }, { signal }), ({ id }) => id,
   )
-  usePeriodicRefresh(rows.again, REREAD_MS)
+  usePeriodicRefresh(rows.again, rows.items?.some((one) => one.state === 'running') ? REREAD_SOON_MS : REREAD_MS)
   const isFiltered = query !== '' || state !== ''
   const isEmpty = rows.items?.length === 0
   return (

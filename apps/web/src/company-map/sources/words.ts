@@ -2,7 +2,7 @@
 import { DATA_SYSTEM_TITLES, DATA_SYSTEMS, type CompanySource, type CompanySourceFound, type CompanySourceWay, type CompanySourceWayState } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { formatList, formatNumber } from '../../format'
-import { dataProblem, type DataProblem, type Said, type Tone } from '../../cloud/data/words'
+import { dataProblem, type DataProblem, loadWords, type Said, type Tone } from '../../cloud/data/words'
 import { apart } from '../../shell/display'
 import { detailNumber, detailString, invalidPaths, reasonOf, codeOf, statusOf } from '../../shell/errors'
 
@@ -39,6 +39,15 @@ export const isInRuntime = ({ ways }: Pick<CompanySource, 'ways'>): boolean => w
 export const runtimeWords = (runtime: CompanySourceWay['runtime'], t: TFunction): string => (runtime?.name ? t('companyMap.sources.by.runtime', { name: apart(runtime.name) }) : t('companyMap.sources.by.goneRuntime'))
 /** `Cowork`, or `Runtime “Production”`. */
 export const placeOfWay = ({ kind, runtime }: Pick<CompanySourceWay, 'kind' | 'runtime'>, t: TFunction): string => (kind === 'cowork' ? t('companyMap.sources.by.cowork') : runtimeWords(runtime, t))
+
+/** ACR-9: what the source gets on this way from everybody together, and how it answers there. */
+export function shareWords({ kind, state, share }: Pick<CompanySourceWay, 'kind' | 'state' | 'share'>, t: TFunction): string[] {
+  if (share === null || (state !== 'ready' && state !== 'failing')) return []
+  const now = loadWords(share, t)
+  return [t(`companyMap.sources.ways.share.${kind}`, { count: share.atOnce, number: formatNumber(share.atOnce) }), ...(now === null ? [] : [now])]
+}
+/** Two that do not know of each other ask it. */
+export const isShared = ({ ways }: Pick<CompanySource, 'ways'>): boolean => ways.filter(({ connectionId, kind, state }) => state !== 'gone' && (kind === 'runtime' || connectionId !== null)).length > 1
 
 const SHOWN_PLACES = 3
 /** Who reaches it: `Cowork and Runtime “Production”`. */

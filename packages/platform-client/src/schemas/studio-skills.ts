@@ -182,6 +182,8 @@ export const StudioSkill = z.strictObject({
   versions: z.array(StudioSkillVersion),
   /** By their titles, those with an older version first. */
   uses: z.array(StudioTextUse),
+  /** More projects that have it and that the person does not see, because they are only for their own people. Only for who may delete it, else 0. */
+  unseen: Count,
   /** The projects that may take it, when only some may: those that the person sees. */
   shares: z.array(z.strictObject({ id: Id, title: z.string() })),
   /** Whether the person may write a version, say who answers for it, and share it. */
@@ -336,11 +338,11 @@ export const STUDIO_SKILL_ROUTES = {
   'studio.skills.create': defineRoute({
     ...studioWrite, id: 'studio.skills.create', method: 'POST', path: SKILLS, params: ofOrg, body: StudioSkillNew, response: StudioSkill, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
-  'studio.skills.look': defineRoute({ ...studioWrite, id: 'studio.skills.look', method: 'POST', path: `${SKILLS}/look`, params: ofOrg, body: StudioSkillLookFor, response: StudioSkillsFound }),
+  'studio.skills.look': defineRoute({ ...studioWrite, id: 'studio.skills.look', method: 'POST', repeatable: true, path: `${SKILLS}/look`, params: ofOrg, body: StudioSkillLookFor, response: StudioSkillsFound }),
   'studio.skills.get': defineRoute({
     ...studioRead, id: 'studio.skills.get', method: 'GET', path: SKILL, params: ofSkill, query: z.strictObject({ version: z.coerce.number().int().min(1).max(STUDIO_TEXT_LIMITS.versionNumber).optional() }), response: StudioSkill,
   }),
-  'studio.skills.change': defineRoute({ ...studioWrite, id: 'studio.skills.change', method: 'PATCH', path: SKILL, params: ofSkill, body: StudioSkillChange, response: StudioSkill }),
+  'studio.skills.change': defineRoute({ ...studioWrite, id: 'studio.skills.change', method: 'PATCH', idempotency: 'supported', path: SKILL, params: ofSkill, body: StudioSkillChange, response: StudioSkill }),
   'studio.skills.write': defineRoute({
     ...studioWrite, id: 'studio.skills.write', method: 'POST', path: `${SKILL}/versions`, params: ofSkill, body: StudioSkillWrite, response: StudioSkill, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),

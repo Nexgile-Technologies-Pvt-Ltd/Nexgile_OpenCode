@@ -26,7 +26,9 @@ A contract describes an API. Nexgile does not run it, does not call it, and neve
   and no other contract of the spec may have the name by now.
 - Contracts belong to the Design phase. While it is approved, **+ API contract** says so and adds nothing: reopen the
   design first ([below](#approve-it)).
-- **Replace with a file** puts another file's text in place of the whole. The text before it stays under **History**.
+- **Replace with a file** puts another file's text in place of the whole. The text before it stays under **History**. When
+  somebody else changes the contract while you choose the file, the dialog says so first, and the next press replaces their
+  text. What you typed yourself is no reason to ask again.
   A paste of up to 900 KB can also go straight into the text.
 
 A contract is a document like the others: people edit it together, comment on a line, suggest a change, see its
@@ -122,8 +124,8 @@ The Approve dialog compares each contract with its last approved version and say
 changed since then says so: when the design was opened again for a change, look whether the contract has to say it too.
 With **Ask for a reason for each breaking change of an API contract** in the spec's
 [approval settings](approvals.md), the phase is approved only with a reason for each, or for all of them at once. The
-reasons stand in the history of the approvals with the changes they are for. A contract that changed since the dialog
-compared it is compared again first.
+reasons stand in the history of the approvals with the changes they are for. A contract that changed, came or went since the
+dialog opened is named and compared again first, and only the next press approves.
 
 ## In the repository
 

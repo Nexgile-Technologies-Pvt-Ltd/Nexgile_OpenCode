@@ -1,6 +1,7 @@
 /** The list of all files of an area, the newest first, and what somebody does with those that are ticked in it. */
 import { type ReactNode, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type Kind, kindsInWords } from '../../pages/kinds.ts'
@@ -230,7 +231,7 @@ const KEPT = { hold: 'areaFiles.kept.hold', open: 'areaFiles.kept.open', base: '
 
 function KeptOf({ file: { kept }, now, timeZone }: { file: ListedFile; now: number; timeZone: string }) {
   const { t, language } = useTexts()
-  if (kept.why !== 'day' || kept.at === null) return <>{t(KEPT[kept.why === 'day' ? 'always' : kept.why])}</>
+  if (kept.why !== 'day' || kept.at === null) return <>{inWords(t, KEPT, kept.why === 'day' ? 'always' : kept.why)}</>
   const at = Date.parse(kept.at)
   return at <= now ? (
     <>{t('areaFiles.kept.now')}</>

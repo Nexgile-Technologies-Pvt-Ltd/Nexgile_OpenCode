@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { TryComputer, TryStep } from '@nexgile/agent-spec/studio-link'
 import { formatList, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
+import { allWritten } from '../all-written'
 
 type OnIt = Pick<TryComputer, 'state' | 'workedMs' | 'since'>
 const LOOKS: Readonly<Record<TryComputer['state'], string>> = {
@@ -28,7 +29,7 @@ const HAS_PLACE = new Set(['press', 'point', 'enter', 'fill', 'choose', 'attach'
 export const stateWords = (t: TFunction, { state, workedMs }: OnIt): string => t(STATE_WORDS[state], { clock: clockOf({ workedMs, since: null }) })
 /** The whole of it in one line, for the closed card of the step. */
 export function computerLine(t: TFunction, computer: TryComputer): string {
-  const { acts, files } = computer
+  const { acts, files } = allWritten(computer)
   return [stateWords(t, computer), t('studio.computer.acts', { count: acts, number: formatNumber(acts) }), files.length > 0 && t('studio.computer.files', { names: formatList(files.map(({ name }) => name)) })].filter(Boolean).join(' · ')
 }
 
@@ -49,7 +50,8 @@ export function Clock({ computer }: { computer: OnIt }) {
 export function ComputerBox({ step, title, children }: { step: Pick<TryStep, 'computer'>; title: string; children?: ReactNode }) {
   const { t } = useTranslation()
   if (!step.computer) return null
-  const { computer } = step
+  // the page is one of somebody else
+  const computer = allWritten(step.computer)
   const { page, act, files } = computer
   const control = act !== null && act.on !== null && HAS_PLACE.has(act.does) ? act.on : null
   return (
@@ -63,7 +65,8 @@ export function ComputerBox({ step, title, children }: { step: Pick<TryStep, 'co
         <div dir="auto" className="flex min-h-20 min-w-0 flex-col items-start gap-1.5 px-3 py-3">
           {page === null ? <p className="text-secondary">{t('studio.computer.noPage')}</p> : (
             <>
-              <p className="max-w-full font-medium wrap-anywhere" title={page.address}>{page.site}</p>
+              <p className="max-w-full font-medium wrap-anywhere">{page.site}</p>
+              <p dir="ltr" className="max-w-full text-label-sm text-secondary wrap-anywhere" data-computer-address="">{page.address}</p>
               {page.title && <p className="max-w-full text-label-sm text-secondary wrap-anywhere">{page.title}</p>}
               {page.lines.map((line, nth) => <p key={nth} className="max-w-full text-label-sm wrap-anywhere" data-computer-line="">{line}</p>)}
               {control !== null && <p className="mt-1 max-w-full rounded-md border-2 border-[color:var(--info-solid)] bg-background px-2 py-0.5 text-label-sm wrap-anywhere" data-computer-control="">{control}</p>}

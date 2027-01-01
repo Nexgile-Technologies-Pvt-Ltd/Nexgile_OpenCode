@@ -111,9 +111,17 @@ def head_of(id: str, what: str, title: str | None, description: str | None) -> d
 
 
 def rest_of(
-    state: State, source: Source | Sequence[Source], owner: Owner, valid_from: Day, valid_until: Day | None, approved: Approved | None
+    state: State,
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None,
+    approved: Approved | None,
+    company_map: str | None = None,
 ) -> dict[str, Json]:
+    """``company_map``: this is a copy from the company map, and since when its text counted there. Studio writes it, and nobody has to."""
     return {
+        **written(company_map=company_map),
         **written(state=state, source=source.value if isinstance(source, Source) else [one.value for one in source], owner=owner),
         "valid": {"from": day_text(valid_from), "until": None if valid_until is None else day_text(valid_until)},
         **written(approved=None if approved is None else approved.value),
@@ -160,6 +168,7 @@ def business_object(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> BusinessObject:
     """A thing the company works with, such as an invoice.
 
@@ -180,7 +189,7 @@ def business_object(
         **head_of(id, "an object", title, description),
         **written(table=used.id(table), key=key, fields=object_fields(fields)),
         **written(rates=None if rates is None else rates.value, questions=None if questions is None else questions.value),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     if questions is not None and questions.connection is not None:
         used.parts.append(questions.connection)
@@ -198,6 +207,11 @@ class Link(Part):
 class KeyRule:
     """What ``key_rule`` of ``nexgile_adk.things`` gives."""
 
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class MissingPartners:
     value: Mapping[str, Json]
 
 
@@ -230,12 +244,14 @@ def link(
     to: Side,
     many: Literal["from", "to", "both", "none"],
     when: tuple[str, str | bool | int] | None = None,
+    missing: MissingPartners | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Link:
     """How two objects belong together: ``link("invoice-customer", from_=(invoice, ["customerId"]), to=(customer, ["id"]), many="from", ...)``.
 
@@ -243,14 +259,20 @@ def link(
     that means two things: ``("type", 1)`` lets the link hold only where the field ``type`` is 1.
 
     A side can be a thing that lies in several sources: ``from_=(invoice, ["kunnr"], key_rule(zeros="none")), to=customer``. The rule says how
-    the fields become the common key of the thing.
+    the fields become the common key of the thing. ``missing=things.missing(beside=5)`` says what an answer does when rows of one side have no partner on
+    the other one, where the two lie in different sources.
     """
     used = Used()
     sides = {"from_": _side(from_, used), "to": _side(to, used)}
     value = {
         **head_of(id, "a link", title, description),
-        **written(**sides, many=many, when=None if when is None else {"field": when[0], "equals": when[1]}),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **written(
+            **sides,
+            many=many,
+            when=None if when is None else {"field": when[0], "equals": when[1]},
+            missing=None if missing is None else missing.value,
+        ),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Link(id, value, place_of_caller(), tuple(used.parts))
 
@@ -296,6 +318,7 @@ def number(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Number:
     """A number that means one thing for the whole company, such as turnover.
 
@@ -333,7 +356,7 @@ def number(
         ),
         **written(unit=unit, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
         **written(day=day, also=also, known=None if known is None else known.value),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Number(id, value, place_of_caller(), (*used.parts, *words._parts, *rows_across._parts))
 

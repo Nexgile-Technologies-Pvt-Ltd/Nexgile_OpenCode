@@ -31,6 +31,8 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPane'
 import { LibraryVersionBadge, LibraryVersions } from '@/components/projects/LibraryVersions'
+import { useInOrder } from '@/hooks/useInOrder'
+import { useRoleCheck } from '@/host'
 
 /** The limits the Add buttons explain (LIBRARY_FILE_LIMITS / LIBRARY_FOLDER_LIMITS in shared). */
 const LIMITS = { pickFiles: 100, fileGb: 1, folderFiles: 100, folderMb: 200, folderFileMb: 30 } as const
@@ -66,18 +68,20 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   const [loaded, setLoaded] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
 
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const load = React.useCallback(async (reload = false) => {
+    const isToShow = begin()
     try {
       const list = await window.electronAPI.listProjectLibrary(workspaceId, projectSlug)
-      setEntries(Array.isArray(list) ? list : [])
+      if (isToShow()) setEntries(Array.isArray(list) ? list : [])
     } catch (err) {
       console.error('[ProjectLibrary] Failed to load files:', err)
       // A reload nobody asked for keeps what is shown: the change may be that this workstream was deleted
-      if (!reload) toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
+      if (!reload && isToShow()) toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setLoaded(true)
+      if (isToShow()) setLoaded(true)
     }
-  }, [workspaceId, projectSlug, t])
+  }, [workspaceId, projectSlug, begin, t])
 
   React.useEffect(() => {
     void load()
@@ -197,8 +201,9 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
     }
   }), [run, workspaceId, projectSlug, t])
 
+  const may = useRoleCheck()
   const listLabel = t('projectLibrary.title')
-  const hint = t('projectLibrary.hint', { fileGb: LIMITS.fileGb, files: LIMITS.pickFiles })
+  const hint = may('projects:libraryAddFiles') ? t('projectLibrary.hint', { fileGb: LIMITS.fileGb, files: LIMITS.pickFiles }) : t('projectLibrary.hintViewer')
   const actions = (
         <div className="flex items-center gap-2">
           <IconButton
@@ -208,19 +213,23 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
             icon={<RefreshCw className="size-3.5" />}
             onClick={() => { void load() }}
           />
-          <Button size="md" variant="secondary" onClick={() => { void addFiles() }} disabled={busy}>
-            <FilePlus className="size-3.5" />
-            {t('projectLibrary.addFiles')}
-          </Button>
+          {may('projects:libraryAddFiles') && (
+            <Button size="md" variant="secondary" onClick={() => { void addFiles() }} disabled={busy}>
+              <FilePlus className="size-3.5" />
+              {t('projectLibrary.addFiles')}
+            </Button>
+          )}
           {/* In a browser it is a folder of the workspace: `openFolderDialog` shows those */}
-          <Button size="md" variant="secondary" onClick={() => { void addFolder() }} disabled={busy}>
-            <FolderPlus className="size-3.5" />
-            {t('projectLibrary.addFolder')}
-          </Button>
+          {may('projects:libraryAddFolder') && (
+            <Button size="md" variant="secondary" onClick={() => { void addFolder() }} disabled={busy}>
+              <FolderPlus className="size-3.5" />
+              {t('projectLibrary.addFolder')}
+            </Button>
+          )}
         </div>
   )
   const body = loaded && entries.length === 0 ? (
-        <div className="pane-empty px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{t('projectLibrary.empty')}</div>
+        <div className="pane-empty px-3.5 py-6 text-label text-tertiary" data-testid="project-library-empty">{may('projects:libraryAddFiles') ? t('projectLibrary.empty') : t('projectLibrary.emptyViewer')}</div>
       ) : (
         <ul className="divide-y divide-separator" aria-label={listLabel} data-testid="project-library-list">
           {entries.map((entry) => {
@@ -270,10 +279,12 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                   {(entry.changed || entry.sourceGone) && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-label-sm text-info" role="status">
                       <span>{entry.sourceGone ? t('projectLibrary.originalGone') : t('projectLibrary.originalChanged')}</span>
-                      <Button size="sm" variant="secondary" onClick={() => { void replace(entry) }} disabled={busy}>
-                        <Replace className="size-3.5" />
-                        {t('projectLibrary.replace')}
-                      </Button>
+                      {may('projects:libraryReplace') && (
+                        <Button size="sm" variant="secondary" onClick={() => { void replace(entry) }} disabled={busy}>
+                          <Replace className="size-3.5" />
+                          {t('projectLibrary.replace')}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -283,10 +294,10 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                     busy={busy}
                     formatSize={formatSize}
                     onOpen={(version) => onOpenDeliverable(version.path)}
-                    onRestore={(version) => restoreVersion(entry, version.n)}
+                    onRestore={may('projects:libraryRestoreVersion') ? (version) => restoreVersion(entry, version.n) : undefined}
                   />
                   {/* An uploaded file has no original here whose changes could be noticed */}
-                  {entry.origin === 'added' && entry.kind === 'file' && !entry.source && (
+                  {entry.origin === 'added' && entry.kind === 'file' && !entry.source && may('projects:libraryReplace') && (
                     <IconButton
                       size="sm"
                       aria-label={t('projectLibrary.replaceEntry', { name: entry.name })}
@@ -310,13 +321,15 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                     icon={<FolderSearch className="size-3.5" />}
                     onClick={() => { void window.electronAPI.showInFolder(entry.absolutePath) }}
                   />
-                  <IconButton
-                    size="sm"
-                    aria-label={t('projectLibrary.removeEntry', { name: entry.name })}
-                    icon={<Trash2 className="size-3.5" />}
-                    onClick={() => { void remove(entry) }}
-                    className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-                  />
+                  {may('projects:libraryRemove') && (
+                    <IconButton
+                      size="sm"
+                      aria-label={t('projectLibrary.removeEntry', { name: entry.name })}
+                      icon={<Trash2 className="size-3.5" />}
+                      onClick={() => { void remove(entry) }}
+                      className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+                    />
+                  )}
                 </div>
               </li>
             )

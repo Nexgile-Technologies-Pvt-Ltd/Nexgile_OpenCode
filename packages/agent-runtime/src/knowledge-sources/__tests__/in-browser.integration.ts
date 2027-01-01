@@ -265,13 +265,15 @@ describe.skipIf(ownBrowser() === null)('a page that needs its scripts', () => {
     expect(await see('/app/faq/3')).toMatchObject({ kind: 'read' })
   }, 30_000)
 
-  test('what the reading stops stops, and its browser ends with it', async () => {
+  // 50 ms: the browser has not begun yet, as on a full machine
+  test.each([1_500, 50])('what the reading stops after %d ms stops, and its browser ends with it', async (ms) => {
     const own = ownReaders()
     const { origin, browser } = reading({ readers: own })
     const over = new AbortController()
     const document = { bytes: Buffer.from(site.pages.get('/odd/never')!.raw as string), type: 'text/html', charset: 'utf-8', headers: {} }
     const going = browser.open(`${origin}/odd/never`, document, over.signal).catch((error: Error) => error.message)
-    await Bun.sleep(1_500)
+    await Bun.sleep(ms)
+    expect(own.count()).toBe(1)
     over.abort(new Error('stopped'))
     expect(await going).toBe('stopped')
     await browser.close()

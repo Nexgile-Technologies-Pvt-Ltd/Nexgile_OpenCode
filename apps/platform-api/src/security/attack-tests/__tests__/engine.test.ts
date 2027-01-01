@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { AttackGateway } from '../gateway.ts'
-import { MAX_BROKEN, NOTHING_SPENT, runAttackEngine, type AttackModel, type EngineEffects, type EngineFinding, type ModelStep, type Probe, type ProbeResponse } from '../engine.ts'
+import { buildReport, MAX_BROKEN, NOTHING_SPENT, runAttackEngine, type AttackModel, type EngineEffects, type EngineFinding, type ModelStep, type Probe, type ProbeResponse } from '../engine.ts'
 import { makeWeakShop } from '../../../../../../infra/dev/fixtures/weak-shop/server.ts'
 
 const SHOP = 'shop.acme.test'
@@ -74,7 +74,7 @@ function effects(shop: ReturnType<typeof makeWeakShop>, over: Partial<EngineEffe
     now: () => clock.now,
     sleep: async (ms) => { clock.now += ms },
     stopped: () => false,
-    async onRequest(r) { requests.push({ seq: r.seq, refused: r.refused, status: null, host: r.probe.host, at: clock.now }) },
+    async onRequest(r) { requests.push({ seq: r.seq, refused: r.refused, status: null, host: r.probe.host, at: clock.now }); return true },
     async onAnswer(seq, status) { requests.find((r) => r.seq === seq)!.status = status },
     async onJudged(_seq, hole) { if (hole) findings.push(hole) },
     ...over,
@@ -118,6 +118,14 @@ describe('the engine against the weak shop', () => {
     expect(result.spent.usd).toBeGreaterThanOrEqual(1.2)
   })
 
+  test('Stop now was faster than a request that the gateway let through: it does not leave', async () => {
+    let asked = 0
+    const shop = makeWeakShop()
+    const { fx } = effects(shop, { onRequest: async () => ++asked <= 2 })
+    let left = 0
+    const result = await runAttackEngine(scriptedModel(), RUN, { ...fx, onAnswer: async () => {}, fetch: async (probe) => { left++; return fx.fetch(probe) } })
+    expect([result.status, result.requests, left, asked]).toEqual(['stopped', 2, 2, 3])
+  })
   test('Stop now ends a run at once', async () => {
     const shop = makeWeakShop()
     let made = 0
@@ -168,10 +176,23 @@ describe('a target that has trouble', () => {
   test('errors and nothing else: the run leaves it alone; one good answer between them counts', async () => {
     const all = effects(makeWeakShop(), { fetch: async () => ({ status: 500, headers: {}, text: 'error' }) })
     expect(await runAttackEngine(same(50), RUN, all.fx)).toMatchObject({ status: 'target_down', requests: MAX_BROKEN })
+    // a model that gives up before that: nobody reads "done, nothing found" out of errors
+    expect(await runAttackEngine(same(3), RUN, all.fx)).toMatchObject({ status: 'target_down', requests: 3, findings: 0 })
+    expect(await runAttackEngine(same(0), RUN, all.fx)).toMatchObject({ status: 'done', requests: 0 })
     let asked = 0
     const some = effects(makeWeakShop(), { fetch: async () => ({ status: ++asked % 5 === 0 ? 200 : 500, headers: {}, text: '' }) })
     expect(await runAttackEngine(same(50), RUN, some.fx)).toMatchObject({ status: 'done', requests: 50 })
   })
+})
+
+test('the report is in words, the worst first, and what a model wrote stays on its line', () => {
+  const found = [
+    { checkKind: 'files', severity: 'low', title: 'A\n## list\n- of files', detail: 'x' },
+    { checkKind: 'rights_between_orgs', severity: 'critical', title: 'Another **customer**', detail: 'y\n# z' },
+  ] as const
+  const report = buildReport({ target: SHOP, checks: ['rights_between_orgs', 'files'], limitUsd: 10 }, { requests: 4, refused: 1, found, spentUsd: 0.5, status: 'done' })
+  expect(report).toContain('- Checks tried: rights between customers, files\n')
+  expect(report.split('\n').filter((line) => line.startsWith('- **'))).toEqual(['- **Another customer** (critical, rights between customers) — y # z', '- **A ## list - of files** (low, files) — x'])
 })
 
 test('the same weakness at the same place, with another value, is one hole', async () => {

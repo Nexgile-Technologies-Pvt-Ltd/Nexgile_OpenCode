@@ -89,7 +89,7 @@ export default function TerminalTab() {
       )}
       {hasTunnels && (
         <section aria-labelledby={`${id}-workspaces`} className="flex min-w-0 flex-col gap-3">
-          <h3 id={`${id}-workspaces`} className="text-label font-semibold">{t('web.account.terminal.workspaces')}</h3>
+          <h3 id={`${id}-workspaces`} className="text-label font-semibold">{t('web.account.terminal.workspaces', { step: hasThreads ? 5 : 4 })}</h3>
           <Command line="nexgile cloud ssh-config" name="ssh-config" />
           <p className="text-label-sm text-secondary">{t('web.account.terminal.workspacesText')}</p>
           <Command line="nexgile cloud forward 5432" name="forward" />

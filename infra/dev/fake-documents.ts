@@ -5,7 +5,8 @@
  * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
  * Microsoft Teams (SRC-13), the issues of a GitHub, a GitLab and a Linear (`fake-issues.ts`), and a library of policies that is
  * reached over MCP (docs/specs/other-systems.md), the files of a service (`fake-service-files.ts`), and the push service of a browser
- * (`fake-push-service.ts`, EVR-1), two SonarQubes and a Snyk (`fake-scanners.ts`, SCN-3). Development and tests only:
+ * (`fake-push-service.ts`, EVR-1), two SonarQubes and a Snyk (`fake-scanners.ts`, SCN-3), and the shops that an attack test may attack
+ * (`fake-weak-shops.ts`, SCN-6). Development and tests only:
  * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
  * an address of this machine that a command names.
  *
@@ -46,6 +47,7 @@ import { fillMeetings, meetingCommands, meetingSignInPage, meetingsToEnter } fro
 import { scannerCommands, scannersToEnter, startFakeScanners, type FakeScanners } from './fake-scanners.ts'
 import { fakePushService, type FakePushService } from './fake-push-service.ts'
 import { fakeServiceFiles } from './fake-service-files.ts'
+import { fakeWeakShops, weakShopCommands, type FakeWeakShops } from './fake-weak-shops.ts'
 import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { bringHere, deliverHere, onThisMachine } from './webhooks.ts'
@@ -133,6 +135,7 @@ export interface FakeDocuments {
   meetings: FakeMeetings
   /** Scanners of code and packages (SCN-3). */
   scanners: FakeScanners
+  weakShops: FakeWeakShops
   /** Where messages for phones and computers go (EVR-1). */
   push: FakePushService
 }
@@ -1055,6 +1058,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     ...issueCommands(docs.issues, need),
     ...meetingCommands(docs.meetings, need),
     ...scannerCommands(docs.scanners, need),
+    ...weakShopCommands(docs.weakShops, need),
     ...docs.push.commands(need),
     notices: {
       takes: '{ system: "sharepoint" | "google", lose?: number, closed?: boolean, end?: true, word?: "missed" | "reauthorizationRequired" | "subscriptionRemoved", again?: true }: who is told of changes there (KNW-7). lose: so many of the next notices get lost; closed: the system reaches no address; end: every subscription or channel ends without a word; word: what Microsoft says about a subscription; again: what no address took is sent once more',
@@ -1141,6 +1145,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           teams: { tenantId: teams.tenantId, ...DEV_TEAMS, people: [...graphPeople.keys()], channels: [...teamsChannels.keys()] },
           meetings: { note: 'each person signs in, in a window of their browser', ...meetingsToEnter(meetings) },
           scanners: scannersToEnter(scanners),
+          weakShops: { note: 'an attack test may attack any address below this name; each one is a shop of its own, and "weakshop" puts the token of its owner there', address: 'https://<any name>.weak-shop.test' },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -1195,14 +1200,15 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const meetings = createFakeMeetings({ beside: google })
   fillMeetings(meetings)
   const scanners = startFakeScanners()
-  const server = await serveSources([meetings, teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), ...Object.values(scanners), fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const weakShops = fakeWeakShops()
+  const server = await serveSources([meetings, teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), ...Object.values(scanners), weakShops, fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   signIn.page = `${server.url}/_dev/sign-in`
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings, scanners, push: fakePushService(() => server.url) }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings, scanners, weakShops, push: fakePushService(() => server.url) }
   return docs
 }
 

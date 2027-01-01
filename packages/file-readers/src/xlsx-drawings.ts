@@ -8,7 +8,7 @@ import { DrawingReader, propertiesOf } from './drawing-shapes.ts'
 import { drawnList } from './drawing-text.ts'
 import { flowMarkdown, labelLine } from './flow.ts'
 import { withoutMarks } from './marks.ts'
-import { openPackage, partText, readPart, relationshipId, relationships } from './office-package.ts'
+import { byId, openPackage, partText, readPart, relationshipId, relationships } from './office-package.ts'
 import { EMU_PER_PIXEL, MIN_SIDE, pictureBytes, type Pictures } from './pictures.ts'
 import { bodyLine, shownChildren } from './pptx-text.ts'
 import { attribute, child, children, parseXml, type XmlElement } from './xml.ts'
@@ -25,14 +25,14 @@ export function readDrawings(bytes: FileBytes, sheets: ReadonlyArray<{ name: str
     const sections = relationships(parts, path).filter((r) => r.kind === 'drawing' && !r.external).flatMap((r) => {
       const text = partText(parts, r.target)
       if (text === null) return []
-      const images = relationships(parts, r.target)
+      const images = byId(relationships(parts, r.target).filter((i) => !i.external))
       const reader = new DrawingReader(wordsOf, isHidden)
       const marks: string[] = []
       for (const anchor of children(parseXml(withoutMarks(text)).documentElement)) {
         const shapes = shownChildren(anchor).filter((el) => DRAWN.has(el.localName))
         reader.read(shapes)
         for (const picture of shapes.filter((el) => el.localName === 'pic' && !isHidden(el))) {
-          const image = images.find((i) => i.id === relationshipId(child(child(picture, 'blipFill'), 'blip') ?? picture, 'embed') && !i.external)?.target
+          const image = images.get(relationshipId(child(child(picture, 'blipFill'), 'blip') ?? picture, 'embed'))?.target
           const size = child(child(child(picture, 'spPr'), 'xfrm'), 'ext') ?? child(anchor, 'ext')
           // a picture whose size only its cells say is taken for a large one
           const [width, height] = ['cx', 'cy'].map((side) => Number(attribute(size, side)) / EMU_PER_PIXEL || MIN_SIDE)

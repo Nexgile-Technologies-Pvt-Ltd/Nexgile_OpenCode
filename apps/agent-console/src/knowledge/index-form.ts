@@ -3,6 +3,7 @@
  * settings, what a test has found, and when what was tested is still what the page shows. The Runtime describes the stores.
  */
 import type { Answer } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { type Draft, ENTRA, type Form, type FormField, inOrder, waysOf } from '../http-services/form.ts'
 import { fieldWords, type FormWords, NO_WORDS, OF_SERVICE, type Words } from '../http-services/words.ts'
@@ -227,7 +228,7 @@ export function shownOf({ t }: Pick<Texts, 't'>, { base: _, store: __, use, fiel
 const KINDS = { text: 'bases.index.kind.text', texts: 'bases.index.kind.texts', number: 'bases.index.kind.number', day: 'bases.index.kind.day', yes: 'bases.index.kind.yes', vector: 'bases.index.kind.vector', other: 'bases.index.kind.other', unknown: 'bases.index.kind.unknown' } as const satisfies Record<Found['fields'][number]['kind'], TextKey>
 /** What the index has in a field. */
 export const kindText = ({ t, language }: Pick<Texts, 't' | 'language'>, { kind, size }: Pick<Found['fields'][number], 'kind' | 'size'>): string =>
-  kind === 'vector' && size !== null ? t('bases.index.numbers', { count: size, number: new Intl.NumberFormat(language).format(size) }) : t(KINDS[kind])
+  kind === 'vector' && size !== null ? t('bases.index.numbers', { count: size, number: new Intl.NumberFormat(language).format(size) }) : inWords(t, KINDS, kind)
 
 const NOT_THERE = { text: 'bases.index.none.text', vector: 'bases.index.none.vector', title: 'bases.index.none.title', address: 'bases.index.none.address', rights: 'bases.index.none.rights', date: 'bases.index.none.date' } as const satisfies Record<OurField, TextKey>
 /** What stands in the last column: what was found in the field, or what is not right with it. */
@@ -274,7 +275,7 @@ export function resultText({ t, language }: Pick<Texts, 't' | 'language'>, { fou
 }
 
 const OF = { files: 'bases.index.of.files', website: 'bases.index.of.website', rows: 'bases.index.of.rows' } as const satisfies Record<NonNullable<Found['of']>, TextKey>
-export const ofText = ({ t }: Pick<Texts, 't'>, of: NonNullable<Found['of']>): string => t(OF[of])
+export const ofText = ({ t }: Pick<Texts, 't'>, of: NonNullable<Found['of']>): string => inWords(t, OF, of)
 
 /** `1,204 documents, 9,810 parts`: what the store says of it. Null: nothing. */
 export function sizeText({ t, language }: Pick<Texts, 't' | 'language'>, { documents, parts }: Pick<Found, 'documents' | 'parts'>): string | null {

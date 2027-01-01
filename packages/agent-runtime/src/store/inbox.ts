@@ -5,6 +5,7 @@
  *
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
@@ -12,6 +13,7 @@ import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { ASKING, CARD_COMES_MS, touchCards, wantCards } from './channel-cards.ts'
 import { tellOfRun } from './conversation-events.ts'
+import { holdConversationOfCase } from './conversations.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
@@ -477,6 +479,22 @@ export async function holdLiveInbox(tx: AreaTx, runId: string): Promise<{ approv
   return { approvals: approvals.map((row) => row.id), questions: questions.map((row) => row.id) }
 }
 
+/**
+ * Whoever deletes something of a case holds first what others hold before its runs: its conversation, what is asked in it, and its actions. Then come the runs, and then
+ * the case. False, and nothing is held: a run of it is not over. Such a run holds itself and then asks for others of its case, so nobody waits for one.
+ */
+export async function holdWorkOfCase(tx: AreaTx, caseId: string): Promise<boolean> {
+  const sql = sqlOf(tx)
+  if ((await sql`select 1 from runs where area_id = ${tx.area} and case_id = ${caseId} and ended_at is null limit 1`).length > 0) return false
+  await holdConversationOfCase(tx, caseId)
+  // who answers one of them, or takes it back at the end of a run, holds it before the run
+  await sql`select id from approvals where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  await sql`select id from questions where area_id = ${tx.area} and state = 'open' and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  // as in the ledger: something can still be found out about an action after the end of its run
+  await sql`select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  return true
+}
+
 /** Holds what was asked back about an approval and has no answer yet: the end of the approval ends it. For the same reason, before anything is written into the record. */
 export async function holdQuestionsAbout(tx: AreaTx, approvalId: string): Promise<void> {
   await sqlOf(tx)`select id from questions where area_id = ${tx.area} and about_approval = ${approvalId} and state = 'open' order by id for update`
@@ -801,7 +819,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   const ofCase = (runId: SqlFragment): SqlFragment =>
     q.search === undefined
       ? part``
-      : part`and (select strpos(c.search_key, lower(${q.search})) > 0 or strpos(r.search_subject, lower(${q.search})) > 0 or r.id = ${q.search}
+      : part`and (select c.key ~ ${lookedForIn(q.search)} or r.subject ~ ${lookedForIn(q.search)} or r.id = ${q.search}
           from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId})`
   const until = part`case when goes_at is not null then goes_at when stand_in_asked_at is null then due_at else ends_at end`
   const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<InboxEntry>`

@@ -12,6 +12,11 @@ output "address" {
   value       = module.installation.address
 }
 
+output "previews_address" {
+  description = "What the previews of apps have their names below; null without previews_domain."
+  value       = module.installation.previews_address
+}
+
 output "name_servers" {
   description = "Name servers of each domain: whoever owns the domain delegates it to them, once."
   value       = module.installation.name_servers

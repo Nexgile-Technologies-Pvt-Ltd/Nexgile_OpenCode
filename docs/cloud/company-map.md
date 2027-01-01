@@ -2,9 +2,9 @@
 
 What the data of an organisation means, once for all of it: which table holds the customers, how an order belongs to one, what "turnover" counts and in which currency, and what people also say for it. People approve each entry, and every answer rests on approved entries only. The words of this page stand in [the words of the company map](company-map-words.md), and how two sources agree on a number in [keys and key rules](company-map-keys.md).
 
-The switch is `cloud.company_map`. It is off until the owner of the installation turns it on ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)).
+The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files with #2473.
+> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map, and the map as files [is there](company-map-as-code.md#the-map-as-files).
 
 ## What is in it
 
@@ -26,10 +26,12 @@ An organisation can put both rights into roles of its own ([roles](roles.md)).
 
 **Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see, and what people wrote when they decided about it, or why it was stopped, is left out, because it can be about the other parts. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
 
+What is kept and for how long, what never is, and what goes to a model stands on [one page for whoever decides about it](company-map-privacy.md).
+
 ## The life of an entry
 
 1. **Draft.** Somebody writes it, or a program finds it. It counts for nobody. People who only read do not know that it is there.
-2. **Tested.** Its checks ran: are its table and its fields in the list that was read from the source, is the right answer of an example still right?
+2. **Tested.** Its checks ran: are its table and its fields in the list that was read from the source, is the right answer of an example still right? Two checks speak up only when something is wrong (`warnings.ts`): a word, a number or a thing has the same name as another one that means something else, and a field that links two sources may not be used to join them, so a question across both is refused. Neither stops anybody: whoever approves reads it beside the entry, and decides that entry by itself and not together with others.
 3. **Approved.** A person who did not write it has said that it is right. From this moment it counts for everybody who may see it, and the map has a new version. A version is named by the moment in which it was made, which is the same for everybody. Its number is there only for people who may ask every source, because to anybody else the gaps would say how often something was approved that is not for them.
 4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again, or says that [the change of the source](company-map-changes.md) is put right. It stays readable, with the reason.
 5. **Taken out.** It is gone for everybody who reads. People who write can bring it back, as a draft. An entry that names it, such as a link with this table at one end, says so, gives no answer, and cannot be approved again before the other one is back or the entry names something else.
@@ -37,20 +39,24 @@ An organisation can put both rights into roles of its own ([roles](roles.md)).
 **Taking out** what counts is a decision about what counts, so it needs the right to approve. Whoever only writes proposes it, with a reason: the entry stands under *To decide* with who wants it
 out, and counts as before until somebody takes it out or keeps it. What nobody has approved yet is taken out by whoever writes.
 
-What is approved stays in use while somebody writes a change: the change waits beside it as a draft, and only its approval puts it in the place of the old text.
+What is approved stays in use while somebody writes a change: the change waits beside it as a draft, and only its approval puts it in the place of the old text. The same is so for what a program, a file or a repository proposes for it. An entry with such a change stands under *To decide*.
 
 **Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file, a token of theirs or a token of a service that they made. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
 
-Up to 50 entries can be decided together: all of them or none, in one version. Actions, numbers and rules about money, guesses, and everything with a high risk are decided one by one.
+Up to 50 entries can be decided together: all of them or none, in one version. These are decided one by one: actions, numbers and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is not sure (less than 0.9 of 1, or nobody says how sure). Of a thing that is approved with what belongs to it, a question or a guess in the thing itself is answered by whoever has it open.
 
 ## What programs and agents may do
 
 They put in drafts, and nothing else. A file that says "approved" gives a draft.
 
 - New finds become drafts.
+- An agent [drafts the map over several sources](company-map-drafts.md), with the rights of the person who starts it. It asks what it cannot find out.
 - What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
 - What dbt, Power BI, Snowflake or Databricks know already [comes in as drafts](company-map-models.md), out of the files of that model.
+- The map itself [goes out as files and comes in again](company-map-as-code.md#the-map-as-files), to keep it in Git or to change many entries at once.
+- [Another AI tool](company-map-from-other-tools.md) of a person, such as a coding agent, proposes entries in their name, when the person agreed to it.
 - What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.
+- The documents of Specs [mark its words](../specs/terms.md#words-of-the-company-map), say what a number should be, and are checked against it.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
 - What somebody took out stays out. The entry says that it was found again.
@@ -64,7 +70,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 
 | Route | What it does | Right | Token |
 | --- | --- | --- | --- |
-| `GET /` | the list, with filters, search and counts | see | `company_map:read` |
+| `GET /` | the list, with filters, search and counts. `draft` and `group` name what [the agent wrote](company-map-drafts.md) in one draft | see | `company_map:read` |
 | `GET /entries/{kind}/{id}` | one entry with what is wrong in it, its checks and its last decisions | see | `company_map:read` |
 | `GET /entries/{kind}/{id}/history` | older decisions | see | `company_map:read` |
 | `GET /events` | what changed, as it happens (Server-Sent Events) | see | no |
@@ -75,6 +81,10 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries/{kind}/{id}/try` | runs the checks and keeps what came out | write | no |
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
 | `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
+| `GET /numbers`, `GET /numbers/{id}/value` | [the value of a number](company-map-as-code.md), for a program those that a person chose for its token | ask the databases | `company_map:ask` |
+| `GET /watched-numbers` and below | [the numbers that somebody watches](company-map-watched-numbers.md): their own only | ask the databases | no |
+| `GET /files` | [the whole map as files](company-map-as-code.md#the-map-as-files), as far as the caller sees it | see | `company_map:read` |
+| `POST /files/compare`, `POST /files` | what a set of files would change, and bringing them in as drafts | write | `company_map:write` |
 | `GET /source-changes` and below | [what changed in the sources](company-map-changes.md), and what people say to it | by the route | `company_map:read` |
 | `PATCH /` | how many people an action needs that cannot be taken back | approve | no |
 
@@ -113,3 +123,13 @@ A `Viewer` is a person with their rights of this moment. `isPerson` is false for
 - **A new kind** needs its shape in `packages/agent-ontology`, a place in `COMPANY_MAP_KINDS`, and, when it names other entries, a line in `namesIn` (`needs.ts`). No migration.
 
 What is tried: `apps/platform-api/src/company-map/__tests__/` holds the life of an entry, 47 attempts to see something that is not for somebody, 500 changes by 20 writers at once, 30 writes that were cut off in the middle, and a map with 10,000 entries. The [threats](../security/company-map.md) name the test that holds each of them.
+
+### For programs: files and numbers
+
+The guide is [the company map for programs](company-map-as-code.md). Its examples are run as they stand there by `guide.integration.ts` in `numbers/__tests__/` and in `files/__tests__/` of `apps/platform-api/src/company-map/`.
+
+`apps/platform-api/src/company-map/files/`: `format.ts` says how each entry is written and reads the files, `archive.ts` opens what somebody sends, both on a thread (`worker.ts`, `thread.ts`), `bring-in.ts` compares and writes drafts (`putFinds` with `named`, so that a file is the entry of its own name), `kept.ts` keeps one entry in code (`InCode` beside the entry is what the code said last), and `routes.ts` has the routes. The kind `company-map-entries` of the settings API (`modules/settings-api/kinds/company-map.ts`) calls these. Reading, comparing and checking happen without holding the map; the write holds it, and only happens when nobody has written since. `format.test.ts` tries thousands of made-up entries: whatever one of them says, its file says it, and the file of that is the same byte for byte.
+
+`apps/platform-api/src/company-map/files/home/` holds the home in a repository. `routes.ts` says where it is, and a job does the work (`jobs.ts`): `run.ts` is one look, `come-in.ts` brings a commit in, and `request.ts` brings the pull request up to date. For an organisation one program at a time works, as long as it holds the row of `company_map_homes`, and it asks for that again before everything that it changes at the host. Each step is written down before it is done, so a program that goes on after another one stopped finds its branch, its commit and its pull request. `home-kills.integration.ts` stops a look at each call and each transaction, and also lets it go on after another one has taken over (`COMPANY_MAP_EVERY_STEP=1` tries all of them; without it every fourth).
+
+`apps/platform-api/src/company-map/numbers/`: `offers.ts` makes out of the map which numbers there are and the one statement for each, `chosen.ts` keeps what was chosen (`api_token_numbers`), `give.ts` asks and words the answer, `routes.ts` has the routes. The statement goes the same way as a question of an agent over several sources (`company-map/across/ask.ts`), with the same checks, rights, limits and the same record. `more-than-its-numbers.integration.ts` holds 25 ways to get more than was chosen; whoever finds another one adds it there.

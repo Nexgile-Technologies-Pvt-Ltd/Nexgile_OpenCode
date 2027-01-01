@@ -25,6 +25,9 @@ describe('the authorities of the databases at AWS', () => {
       expect([file, /NODE_EXTRA_CA_CERTS\s*=\s*"([^"]+)"/.exec(read(file))?.[1]]).toEqual([file, `/app/${FILE}`])
     }
     expect(read('.dockerignore')).toContain(`!${FILE}`)
+    // a later one wins: a company with an authority of its own names a file with both
+    const [, merged] = /\n  settings = merge\(\n([\s\S]+?)\n  \)\n/.exec(read('infra/tofu/single-customer/main.tf'))!
+    expect([merged!.indexOf('NODE_EXTRA_CA_CERTS') < merged!.indexOf('local.c.settings,'), merged!.split('NODE_EXTRA_CA_CERTS').length]).toEqual([true, 2])
   })
 
   test('are authorities, still good for ten years in the regions of an installation', () => {

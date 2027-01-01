@@ -1,11 +1,13 @@
-/** The addresses of Ask (USE-10), and what it says of examples, of steps and of questions that have no answer. */
+/** The addresses of Ask (USE-10), its numbers in words, and an answer as the text of a chat. */
 import type { TFunction } from 'i18next'
-import type { MapAnswer, MapAskExample, MapAskReason } from '@nexgile/platform-client'
+import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { numberInWords } from '@nexgile/shared/databases/answer-words'
+import { numberWords as inWords } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
 import { mapPath } from '../paths'
-import type { Asked } from './ask-book'
+
+export { cannotWords, exampleLabel, exampleQuestion, reasonWords, stepWords } from '@/components/company-map/asked-words'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** Of a question only its id stands in the address: the browser's history and a proxy's log keep addresses. */
@@ -16,26 +18,17 @@ export function askedIn(search: string): { id: string | null; isWrong: boolean }
   return id === null ? { id: null, isWrong: false } : UUID.test(id) ? { id: id.toLowerCase(), isWrong: false } : { id: null, isWrong: true }
 }
 
-/** What is asked when somebody presses an example. A page that somebody kept is called as its question. */
-export const exampleQuestion = ({ kind, text }: MapAskExample, t: TFunction): string => (kind === 'page' ? text : t(`companyMap.ask.example.${kind}`, { what: text }))
-/** What stands on it. */
-export const exampleLabel = ({ kind, text }: MapAskExample, t: TFunction): string => (kind === 'table' ? t('companyMap.ask.example.tableShort', { what: text }) : text)
-
-export function stepWords(step: Asked['step'], t: TFunction): string {
-  if (step === null) return t('companyMap.ask.step.begin')
-  return step.source === null || step.do === 'wait' ? t(`companyMap.ask.step.${step.do}`) : t(`companyMap.ask.step.${step.do}In`, { source: step.source })
+/**
+ * The words that a link of the bot in a channel (USE-4) brings along for everybody but whoever asked: `#ask=How%20many…&from=chat`. A fragment goes to no server. They are only shown,
+ * and asked when this person says so; null: there are none that can be a question.
+ */
+export function wordsIn(hash: string): string | null {
+  const words = new URLSearchParams(hash.replace(/^#/, '')).get('ask')?.trim() ?? ''
+  return words === '' || words.length > MAP_ASK_LIMITS.questionChars ? null : words
 }
-
-/** With a part of the question where the reason is about one. */
-const ABOUT: ReadonlySet<MapAskReason> = new Set(['meaning', 'missing', 'hidden'])
-export const reasonWords = ({ why, of }: MapAnswer['reasons'][number], t: TFunction): string => (of !== null && ABOUT.has(why) ? t(`companyMap.ask.why.${why}Of`, { of }) : t(`companyMap.ask.why.${why}`))
 
 /** "200 customers", or null where the card has no single number. */
-export function numberWords({ kind, value, unit }: Pick<AnswerCard, 'kind' | 'value' | 'unit'>): string | null {
-  if (kind !== 'number' || value === null) return null
-  const beside = unitBeside(unit)
-  return `${numberInWords(value, unit, activeLanguage())}${beside === null ? '' : ` ${beside}`}`
-}
+export const numberWords = (card: Pick<AnswerCard, 'kind' | 'value' | 'unit'>): string | null => inWords(card, activeLanguage())
 
 const MARKS = /([\\`*_[\]<>#|])/g
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim().replace(MARKS, '\\$1')
@@ -48,7 +41,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   const number = numberWords(card)
   const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(label)}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
   const facts = [
-    [connection?.name, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
+    [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),
     t(`dataAnswer.check.${card.check.state}`),
   ].filter(Boolean)

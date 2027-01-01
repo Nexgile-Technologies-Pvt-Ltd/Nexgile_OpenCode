@@ -10,7 +10,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, normalize } from 'node:path'
+import { join, normalize, posix } from 'node:path'
 import { missingFor } from '../agent-runtime/compose/files.ts'
 import { answerAsModel, readLetter } from '../agent-runtime/compose/model.ts'
 import { ROOT } from '../image-rules.ts'
@@ -75,7 +75,7 @@ describe(FILE, () => {
 
   test('every file of the repository that its programs load is in the image, or comes with a folder that the program is given', () => {
     for (const [name, program] of [['prepare', 'prepare.ts'], ['company', 'company.ts'], ['letters', 'letters.ts']] as const) {
-      const given = (services[name]!.volumes ?? services.company!.volumes!).map((line) => line.split(':')[0]!).filter((from) => from.startsWith('.')).map((from) => normalize(join('infra/agent-runtime', from)))
+      const given = (services[name]!.volumes ?? services.company!.volumes!).map((line) => line.split(':')[0]!).filter((from) => from.startsWith('.')).map((from) => posix.join('infra/agent-runtime', from))
       expect([name, missingFor([`infra/agent-runtime/compose/${program}`], given)]).toEqual([name, []])
     }
   })

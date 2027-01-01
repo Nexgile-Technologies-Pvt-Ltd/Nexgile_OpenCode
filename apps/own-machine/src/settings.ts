@@ -83,7 +83,7 @@ const SettingsFile = z.strictObject({
       releaseKeys: z.array(Key).max(10).default([]),
     })
     .prefault({}),
-  /** The company's own image for the runners, made from ours. Without it the one of the release. */
+  /** The company's own image for the runners, made from ours. Without it NEXGILE_MACHINE_IMAGE of the environment, and without that the one of the release. */
   image: Image.optional(),
   /** MCH-10: the graphics cards, one for each workspace of that size (./graphics.ts). Without anything here: every one that Docker knows. */
   graphics: z
@@ -145,7 +145,10 @@ export function readSettings(file: string, folder: string | null, system: Machin
   const odd = system === 'linux' ? undefined : ONLY_LINUX.find((name) => name in (value as object))
   if (odd) throw new Problem(`${file}: "${odd}" is only for machines with Linux.`)
   if (system === 'linux' && read.data.folder) throw new Problem(`${file}: "folder" is only for machines with Windows and macOS.`)
-  return { ...read.data, folder: folder ?? (read.data.folder ? mustBeFolder(read.data.folder, system) : PLACES[system].folder), file, system }
+  // the image that came with the program, where somebody put both in place together (infra/single-customer/compose.yaml)
+  const brought = system === 'linux' ? process.env.NEXGILE_MACHINE_IMAGE?.trim() : undefined
+  if (brought && !Image.safeParse(brought).success) throw new Problem(`NEXGILE_MACHINE_IMAGE is not the name of an image: ${brought.slice(0, 100)}`)
+  return { ...read.data, ...(!read.data.image && brought && { image: brought }), folder: folder ?? (read.data.folder ? mustBeFolder(read.data.folder, system) : PLACES[system].folder), file, system }
 }
 
 /** The folder of the program of this machine, for a command that needs nothing else of the settings. */

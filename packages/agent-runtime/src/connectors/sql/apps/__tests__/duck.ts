@@ -1,9 +1,12 @@
 /** The engine of these tests: DuckDB in this process, where the product has it in a process of its own. */
-import { DuckDBConnection, DuckDBInstance } from '@duckdb/node-api'
+import { DuckDBConnection, DuckDBInstance, DuckDBTimestampTZValue } from '@duckdb/node-api'
 import { SqlFailure } from '../../failure.ts'
 import type { ColumnKind } from '../../values.ts'
 import type { Cell } from '../app.ts'
 import type { EngineTable, WorkOut } from '../engine.ts'
+
+// The product's process writes each moment in UTC, wherever the machine stands
+DuckDBTimestampTZValue.timezoneOffsetInMinutes = 0
 
 const inText = (text: string): string => `'${text.replaceAll("'", "''")}'`
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`

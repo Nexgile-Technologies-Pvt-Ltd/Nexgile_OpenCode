@@ -1,5 +1,5 @@
 /** Making, renaming, moving and closing a unit (ORG-3, docs/agents/units.md). Before a unit moves or closes, the dialog says what changes and for whom. */
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_UNIT_LIMITS as L, type StudioUnit, type StudioUnitClose, type StudioUnitDetail, type StudioUnitHas, type StudioUnitList } from '@nexgile/platform-client'
@@ -10,9 +10,12 @@ import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { LoadingRows } from '../../shell/LoadingState'
-import { useOnce } from '../once'
+import type { Press } from '../meanwhile'
+import { isRefused, useOnce } from '../once'
 import { nameOf } from '../project/name'
 import { FIELD, LABEL, useStep } from '../release/parts'
+import { useSeen } from '../seen'
+import { untilGoneIfLost } from '../studio-errors'
 import { useUnsentText } from '../unsent'
 import { Refused } from './parts'
 import { Sight, someWords } from './Sight'
@@ -98,20 +101,42 @@ export function NewUnitDialog({ client, orgId, orgName, list, at, onClose, onMad
   )
 }
 
+/**
+ * For a change of one thing of the unit that got no answer. The page reads the unit again then, and when it says what was asked for, it is done.
+ * `now`: what the page says at the moment.
+ */
+function useLost<T>(now: T, isBusy: boolean, onDone: () => void): <R>(wanted: T, answer: Promise<R>) => Promise<R> {
+  const [lost, setLost] = useState<{ wanted: T; saw: T } | null>(null)
+  const isSo = lost !== null && now === lost.wanted && now !== lost.saw
+  useEffect(() => {
+    if (isSo && !isBusy) onDone()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page has read it
+  }, [isSo, isBusy])
+  return (wanted, answer) => {
+    setLost(null)
+    return answer.catch((error: unknown) => {
+      if (!isRefused(error)) setLost({ wanted, saw: now })
+      throw error
+    })
+  }
+}
+
 export function RenameUnitDialog({ client, orgId, unit, onClose, onDone, onRefused }: DialogProps & { unit: StudioUnit; onDone(): void; onRefused(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [name, setName] = useUnsentText(`unit.name.${unit.id}`, unit.name)
   const [isMissing, setIsMissing] = useState(false)
   const field = useRef<HTMLInputElement>(null)
+  const [seen, orTold] = useSeen(unit, (one) => one.name)
   const { busy, error, run } = useStep(onRefused, unitProblem)
   const close = () => { setName(unit.name); onClose() }
+  const isSo = useLost(unit.name, busy !== null, () => { setName(unit.name); onDone() })
   const send = () => {
     const wanted = nameOf(name)
     setIsMissing(wanted === '')
     if (wanted === '') return field.current?.focus()
     void run('rename', async () => {
-      await client.call('studio.units.rename', { params: { orgId, unitId: unit.id }, body: { name: wanted, was: unit.name } })
+      await isSo(wanted, orTold(client.call('studio.units.rename', { params: { orgId, unitId: unit.id }, body: { name: wanted, was: seen.name } })))
       setName(unit.name)
       onDone()
     })
@@ -165,16 +190,20 @@ export function MoveUnitDialog({ client, orgId, orgName, list, unit, onClose, on
   const [to, setTo] = useState<UnitId | undefined>(undefined)
   const [isMissing, setIsMissing] = useState(false)
   const once = useOnce()
+  const [{ parentId: from }, orTold] = useSeen(unit, (one) => one.parentId)
   const { busy, error, run } = useStep(onRefused, unitProblem)
-  const look = useCallback((signal: AbortSignal) => client.call('studio.units.lookAtMove', { params: { orgId, unitId: unit.id }, query: { to: placeOf(to ?? null) } }, { signal }), [client, orgId, unit.id, to])
+  const isSo = useLost(unit.parentId, busy !== null, onDone)
+  // from another place other people lose sight of it, so it is asked for again once the person was told that it stands elsewhere
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `from`
+  const look = useCallback((signal: AbortSignal) => client.call('studio.units.lookAtMove', { params: { orgId, unitId: unit.id }, query: { to: placeOf(to ?? null) } }, { signal }), [client, orgId, unit.id, from, to])
   const { value, error: unread, reading, again } = useRead(to === undefined ? null : look)
   const name = written(unit.name)
   const send = () => {
     setIsMissing(to === undefined)
     if (to === undefined || value === null) return
-    const body = { to, was: unit.parentId }
+    const body = { to, was: from }
     void run('move', async () => {
-      await once(body, (idempotencyKey) => client.call('studio.units.move', { params: { orgId, unitId: unit.id }, body }, { idempotencyKey }))
+      await isSo(to, orTold(once(body, (idempotencyKey) => client.call('studio.units.move', { params: { orgId, unitId: unit.id }, body }, { idempotencyKey }))))
       onDone()
     })
   }
@@ -205,7 +234,7 @@ export function MoveUnitDialog({ client, orgId, orgName, list, unit, onClose, on
 }
 
 /** Its projects go one level higher or are deleted. Everything else of it, and the units below, go one level higher. */
-export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, onDone, onRefused }: DialogProps & { orgName: string; list: StudioUnitList; unit: StudioUnit; onDone(): void; onRefused(): void }) {
+export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, onDone, onRefused }: DialogProps & { orgName: string; list: StudioUnitList; unit: StudioUnit; onDone(go: Press['go']): void; onRefused(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const hasWords = useHasWords()
@@ -228,9 +257,9 @@ export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, o
       onSubmit={() => {
         if (!value) return
         const body: StudioUnitClose = { projects: isDeleting ? 'delete' : 'up', saw: inIt }
-        void run('close', async () => {
-          await once(body, (idempotencyKey) => client.call('studio.units.close', { params: { orgId, unitId: unit.id }, body }, { idempotencyKey }))
-          onDone()
+        void run('close', async ({ go }) => {
+          await untilGoneIfLost(once(body, (idempotencyKey) => client.call('studio.units.close', { params: { orgId, unitId: unit.id }, body }, { idempotencyKey })), () => client.call('studio.units.get', { params: { orgId, unitId: unit.id } }))
+          onDone(go)
         })
       }}
       actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><Button type="submit" disabled={busy !== null || value === null} data-unit-close-send="">{t(isDeleting ? 'studio.unit.close.buttonDelete' : 'studio.unit.close.button')}</Button></>}
@@ -253,6 +282,7 @@ export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, o
             {isDeleting && value.stay.total > 0 && <p className="wrap-anywhere" data-unit-stay={value.stay.total}>{t('studio.unit.close.stay', { count: value.stay.total, number: formatNumber(value.stay.total) })} <span dir="auto" className="text-secondary">{someWords(t, value.stay)}</span></p>}
             {value.unseen > 0 && <p data-unit-unseen={value.unseen}>{t('studio.unit.close.unseen', { count: value.unseen, number: formatNumber(value.unseen) })}</p>}
             <Sight sight={value.sight} />
+            {value.chats > 0 && <p data-unit-chats={value.chats}>{t('studio.unit.close.chats', { count: value.chats, number: formatNumber(value.chats) })}</p>}
             <p>{t('studio.unit.close.people')}</p>
           </>
         )}

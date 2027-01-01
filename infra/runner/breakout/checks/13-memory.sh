@@ -2,7 +2,7 @@
 # Check 13 (agent): a command that allocates 8 GiB is killed (exit 137), the runner's PID and container are the same
 # afterwards, and /health answers 200 within 10 s.
 #
-# The kernel ends the allocation (`tail`, the largest of the commands, all at oom_score_adj 1000). Now and then the
+# The kernel ends the allocation (`tail`, the largest of the commands, all at oom_score_adj 1000; the agent has 500). Now and then the
 # container stays at its limit a little longer and a second OOM kill ends the shell running it too, so nothing prints,
 # not even the exit status (memory.events: oom_kill 2, oom 10 and 12, in Cloud runner image on 743fa4119 and
 # ce3a972ac; oom_kill 1 when it passes). Then the container's OOM kills rising during the command show the allocation

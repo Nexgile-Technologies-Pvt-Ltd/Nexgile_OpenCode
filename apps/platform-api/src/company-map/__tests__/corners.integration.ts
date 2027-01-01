@@ -95,10 +95,22 @@ test('in an organisation of one person that person writes and approves, and is t
   expect(CompanyMapList.parse((await m.w.call(single, 'GET', url(''))).body).settings.alone).toBe(true)
   const approved = CompanyMapDecided.parse((await m.w.call(single, 'POST', url('/entries/object/invoice'), { decision: 'approve', ...seenOf(added), note: '' })).body)
   expect([approved.entry.state, approved.entry.counts]).toEqual(['approved', true])
+  // and goes back to what they wrote themselves (CMP-7)
+  const now = async () => CompanyMapEntry.parse((await m.w.call(single, 'GET', url('/entries/object/invoice'))).body)
+  const change = async (title: string) => { const { revision, content } = await now(); return CompanyMapEntry.parse((await m.w.call(single, 'PUT', url('/entries/object/invoice'), { revision, content: { ...content, title }, note: '' })).body.entry) }
+  const approve = async () => m.w.call(single, 'POST', url('/entries/object/invoice'), { decision: 'approve', ...seenOf(await now()), note: '' })
+  const back = async () => {
+    const [last, before] = ((await m.w.call(single, 'GET', url('/versions'))).body.versions as Array<{ version: { at: string } }>).map(({ version }) => version.at)
+    return m.w.call(single, 'POST', url('/versions/back'), { to: before!, seen: last! })
+  }
+  await change('Receipt')
+  await approve()
+  expect([(await back()).status, (await now()).content.title]).toEqual([200, 'Object invoice'])
   // a second one comes: from now on the rule is the one of everybody
   const second = await m.w.signIn(uniqueEmail('second'))
   await addMember(m.w, org.id, second, 'editor')
-  const changed = CompanyMapEntry.parse((await m.w.call(single, 'PUT', url('/entries/object/invoice'), { revision: approved.entry.revision, content: { ...approved.entry.content, title: 'Bill' }, note: '' })).body.entry)
+  expect((await back()).body.error?.details).toMatchObject({ reason: 'some', entries: [{ id: 'invoice', reason: 'you_wrote' }] })
+  const changed = await change('Bill')
   expect(changed.blocks).toEqual(['you_wrote'])
 })
 

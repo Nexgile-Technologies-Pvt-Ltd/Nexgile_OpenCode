@@ -33,6 +33,7 @@ import { z } from 'zod'
 import { logEvent } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { startLineSocket, type LineSocket, type SocketAnswer } from './line-socket.ts'
+import type { PlainHttp } from './plain-http.ts'
 import { GitHubAccessError, tokenForRepository, UNAVAILABLE_MESSAGE, type GitHubAccess } from './token-broker.ts'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 
@@ -53,8 +54,8 @@ export interface CredentialSocketOptions {
   path: string
   broker: CredentialSource
   host: GitHubHost
-  /** `protocol=http` gets a token only when true (development and test, the plain-HTTP fake). */
-  allowHttp: boolean
+  /** Where `protocol=http` gets a token. */
+  allowHttp: PlainHttp
   /** RUN-19: the GitLab and generic connections' tokens, for any host other than GitHub's. */
   hostTokens?: Pick<GitHostTokens, 'forGit'>
   /** PRQ-6: what holds for the session whose socket this is. Null: as without it. */
@@ -161,7 +162,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
       log({ op: 'git', host: req.host, repository, result: 'not_connected', reason })
       return { error: 'not_connected', message: NOT_CONNECTED_MESSAGE }
     }
-    if (protocol !== webProtocol || (protocol === 'http' && !opts.allowHttp)) return notConnected('protocol')
+    if (protocol !== webProtocol || (protocol === 'http' && opts.allowHttp !== true)) return notConnected('protocol')
     if (host !== opts.host.host) return notConnected('host')
     if (!repository) return notConnected('path')
     if (!opts.broker.allows(repository)) return notConnected('repository')

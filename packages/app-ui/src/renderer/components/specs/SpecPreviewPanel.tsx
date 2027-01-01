@@ -9,6 +9,7 @@ import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/c
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
 import { MarkdownPreviewFileActions } from '@/components/markdown-review/MarkdownReview'
 import { fileErrorText } from '@/lib/file-error'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const OPEN_SPEC_PREVIEW = 'nexgile:open-spec-preview'
 
@@ -153,7 +154,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
         ...annotation,
         meta: { ...annotation.meta, followUp: { ...asRecord(annotation.meta?.followUp), lastSentAt: Date.now(), lastSentText: submitted.get(annotation.id) } },
       } : annotation))
-      setFeedback('')
+      setFeedback(unlessTypedOn(feedback, ''))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
       setReviewOpen(true)
@@ -174,7 +175,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
           </button>
           {choices.length > 0 && <button type="button" disabled={!available} title={comments.length ? `${comments.length} comment${comments.length === 1 ? '' : 's'} will be sent with this choice` : undefined} onClick={() => void submit(choices[0]!)} data-spec-preview-proceed className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent disabled:opacity-50">{t(`chat.specCheckpoint.choices.${choices[0]}`)}{comments.length ? ` (${comments.length})` : ''}</button>}
           {!choices.length && <button type="button" disabled title={t('specPreview.thisDocumentIsNotCurrentlyWaiting')} data-spec-preview-proceed className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent opacity-50">{closedProceed}</button>}
-          {choices.length > 1 && <select aria-label={t('specPreview.otherReviewActions')} value="" disabled={!available} className="max-w-36 rounded border border-subtle bg-background p-1 text-label" onChange={event => { if (event.target.value) void submit(event.target.value as SpecCheckpointChoice) }}>
+          {choices.length > 1 && <select aria-label={t('specPreview.otherReviewActions')} value="" disabled={!available} className="max-w-36 rounded border border-[color:var(--border-control)] bg-background p-1 text-label" onChange={event => { if (event.target.value) void submit(event.target.value as SpecCheckpointChoice) }}>
             <option value="">{t('specPreview.otherActions')}</option>
             {choices.slice(1).map(choice => <option key={choice} value={choice}>{t(`chat.specCheckpoint.choices.${choice}`)}</option>)}
           </select>}
@@ -190,7 +191,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
                 event.preventDefault()
                 void submit('keepRefining')
               }
-            }} className="min-h-16 max-h-24 w-full shrink-0 resize-y rounded border border-subtle bg-background p-2" />
+            }} className="min-h-16 max-h-24 w-full shrink-0 resize-y rounded border border-[color:var(--border-control)] bg-background p-2" />
             {error && <p role="alert" className="text-destructive">{error}</p>}
           </div>
           <div className="flex shrink-0 items-center justify-between gap-2 text-label-sm"><span>{t('planReview.waiting', { count: comments.length })}</span><button type="button" disabled={!available || (!comments.length && !feedback.trim())} onClick={() => void submit('keepRefining')} data-spec-preview-submit className="rounded-md bg-accent-solid px-3 py-1.5 text-on-accent disabled:opacity-50">{t('specPreview.submit')}</button></div>

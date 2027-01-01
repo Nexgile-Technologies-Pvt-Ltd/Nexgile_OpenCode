@@ -46,6 +46,7 @@ import { GUEST_ORGS_ROUTES } from './guest-orgs.ts'
 import { TokenBody } from './invitations.ts'
 import { EvidenceCheck, EvidenceCheckQuery } from './specs-evidence.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, EARLIER_APPROVALS, SpecPhaseSchema } from './specs-approvals.ts'
+import { SpecMapWordsOfDocument } from './specs-map-words.ts'
 import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
@@ -377,6 +378,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
   lock: SpecDocumentLockSchema,
   /** PGE-7: it is a one-page summary: the links behind its statements are its sources. Absent for every other document. */
   onePage: z.literal(true).optional(),
+  /** USE-5: what the words of the company map in it mean. Absent when the project does not show them to its guests, or none stands in it. */
+  mapWords: SpecMapWordsOfDocument.optional(),
   /** What the guest may do here: `document.read`, and `document.comment` for a Commenter or an Approver. */
   allowed: z.array(SpecsActionSchema),
   /** For an Approver of a phase's text. */

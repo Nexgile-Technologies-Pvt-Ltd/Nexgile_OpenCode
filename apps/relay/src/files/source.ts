@@ -8,7 +8,7 @@
  * - A share that is not mounted is an empty folder. When there were files before, that is no list of anything.
  */
 import { createReadStream } from 'node:fs'
-import { lstat, open, readdir, realpath } from 'node:fs/promises'
+import { access, constants, lstat, open, readdir, realpath } from 'node:fs/promises'
 import { sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { RELAY_LIMITS } from '@nexgile/platform-client/schemas/relay'
@@ -50,17 +50,24 @@ export function filesSource(config: SourceOf<'files'>, { index, directory, lists
     return (await Promise.all(config.shareReaders.map((name) => from.named(name)))).flatMap(shareReader)
   }
 
+  /** Why one file is not read: somebody has it open alone, or the account may not read this one. The others are copied. */
+  const refusal = (err: unknown): ConnectorError => {
+    if (err instanceof ConnectorError) return err
+    return new ConnectorError(['EACCES', 'EPERM', 'EBUSY'].includes(codeOf(err)) ? 'blocked' : isMissing(err) ? 'not_found' : 'unavailable')
+  }
+
   /** Where the file is, once more looked at: it is below the folder, and no link leads elsewhere. */
   async function placeOf(id: string): Promise<string> {
     const path = index.pathOf(ref, id)
     if (path === null) throw new ConnectorError('not_found')
     const place = onDisk(root, path)
     try {
+      // first, because macOS does not say where a file is that the account may not read
+      await access(place, constants.R_OK)
       const [top, real] = await Promise.all([realpath(root), realpath(place)])
       if (!real.startsWith(top.endsWith(sep) ? top : `${top}${sep}`)) throw new ConnectorError('not_found')
     } catch (err) {
-      if (err instanceof ConnectorError) throw err
-      throw new ConnectorError(isMissing(err) ? 'not_found' : 'unavailable')
+      throw refusal(err)
     }
     return place
   }
@@ -120,10 +127,7 @@ export function filesSource(config: SourceOf<'files'>, { index, directory, lists
         const modifiedAt = new Date(Math.trunc(info.mtimeMs))
         return { body, version: versionOf(info.size, modifiedAt), modifiedAt: modifiedAt.toISOString() }
       } catch (err) {
-        if (err instanceof ConnectorError) throw err
-        // somebody has it open alone, or the account may not read this one: the others are copied
-        if (['EACCES', 'EPERM', 'EBUSY'].includes(codeOf(err))) throw new ConnectorError('blocked')
-        throw new ConnectorError(isMissing(err) ? 'not_found' : 'unavailable')
+        throw refusal(err)
       }
     },
 

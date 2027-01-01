@@ -560,9 +560,15 @@ test.describe('with folders, tags and people', () => {
       }
       await shot(page, `width-${width}`)
     }
+    // on a small phone what the list is filtered by can be read whole, with the button that keeps the list below it
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openRegistry(page, org, { owner: 'nobody', folder: 'none' })
+    await expect(page.locator('[data-registry-keep]')).toBeVisible()
+    await expect(page.locator('[data-filter-open] > span')).toHaveCount(2)
+    expect(await page.locator('[data-filter-open] > span').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   })
 
-  test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org }, testInfo) => {
+  test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org, browserName }, testInfo) => {
     test.slow()
     const files = (project: number) => Array.from({ length: 50 }, (_, n) => agentFile(`agent-${n}`, `Agent ${project * 50 + n}`, n % 2 ? { tools: [`read:thing-${n}`] } : { mode: 'act', tools: [`action:do-${project}`] }))
     for (let from = 0; from < 20; from += 5) await Promise.all(Array.from({ length: 5 }, (_, n) => makeProject(page.request, org, `Project ${from + n}`, files(from + n))))
@@ -599,5 +605,23 @@ test.describe('with folders, tags and people', () => {
     await expect(dialog(page, 'registry-tags')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('[data-note-done]')).toContainText('1,000')
     expect((await platformClient(page.request).call('studio.registry.list', { params: { orgId: org.id }, query: { tag: 'all of them' } })).total).toBe(1000)
+
+    // To choose one of them draws one row again, and not a thousand: on a slow computer that took more than half a second
+    if (browserName !== 'chromium') return
+    await expect(page.locator('[data-studio-registry][data-ready]')).toBeVisible()
+    await page.locator('[data-choose-none]').click()
+    const line = await page.context().newCDPSession(page)
+    await line.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    const pressed: number[] = []
+    for (let time = 0; time < 5; time++) {
+      pressed.push(await registryRows(page).nth(500).getByRole('checkbox').evaluate((box: HTMLElement) => new Promise<number>((done) => {
+        const start = performance.now()
+        box.click()
+        requestAnimationFrame(() => setTimeout(() => done(performance.now() - start)))
+      })))
+    }
+    console.log(`one of 1,000 agents is chosen in ${pressed.map(Math.round).join(', ')} ms on a computer that is four times slower`)
+    await expect(page.locator('[data-chosen="1"]')).toBeVisible()
+    if (await budgetCounts(page)) expect(percentile(pressed, 0.5)).toBeLessThan(300)
   })
 })

@@ -16,7 +16,8 @@ import { runPlan } from '../../../../packages/data-across/src/run/index.ts'
 import { type Asked, askedQuestions } from '../asked.ts'
 import { ASKER, openWay, type Way } from '../asked-way.ts'
 import { installInPostgres, removeFromPostgres } from '../install.ts'
-import { answersOf, inOrder, isSame, readQuestions, type Row as KnownRow } from '../questions.ts'
+import type { Row as KnownRow } from '../answers.ts'
+import { answersOf, inOrder, isSame, readQuestions } from '../questions.ts'
 import { makeCompany } from '../truth.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL

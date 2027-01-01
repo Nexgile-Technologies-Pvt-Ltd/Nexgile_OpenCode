@@ -100,8 +100,9 @@ resource "aws_acm_certificate_validation" "cdn" {
 
 locals {
   outputs = {
-    zone_id      = aws_route53_zone.this.zone_id
-    name_servers = aws_route53_zone.this.name_servers
+    cdn_own_certificate_ids = {}
+    zone_id                 = aws_route53_zone.this.zone_id
+    name_servers            = aws_route53_zone.this.name_servers
     certificate_ids = merge(
       { for n in local.regional_certificate_names : n => aws_acm_certificate_validation.this[n].certificate_arn },
       { for n in local.cdn_certificate_names : n => aws_acm_certificate_validation.cdn[n].certificate_arn },

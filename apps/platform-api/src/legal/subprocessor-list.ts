@@ -33,7 +33,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
-import { EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
+import { EMAIL_SEND_TIMEOUT_MS, EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
 import { addressHash, suppressionOf, suppressIn } from '../notifications/email/suppressions.ts'
 import { emailTranslator, renderBody, type EmailBody, type RenderedEmail } from '../notifications/email/templates/layout.ts'
 
@@ -45,7 +45,6 @@ export const CONFIRM_DAYS = 7
 export const UNSUBSCRIBE_TOKEN_DAYS = 365
 /** An address waiting for its confirmation gets the email again at most this often. */
 export const CONFIRMATION_RESEND_MS = 3_600_000
-export const SEND_TIMEOUT_MS = 10_000
 export const SUBPROCESSOR_EMAIL_JOB = 'legal.subprocessor_email'
 export const SUBPROCESSOR_RETENTION_JOB = 'legal.subprocessor_list_retention'
 export const SUBPROCESSOR_RETENTION_EVERY_SECONDS = 86_400
@@ -495,7 +494,7 @@ export async function sendListEmail(o: ListEmailOptions, payload: Record<string,
     email = renderListEmail(confirmationBody(signListToken(o.unsubscribeKey, { entryId, purpose: 'confirm' }, now)), o.publicUrl, null)
   }
 
-  const timeout = AbortSignal.timeout(SEND_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS)
   try {
     await o.provider.send(
       {

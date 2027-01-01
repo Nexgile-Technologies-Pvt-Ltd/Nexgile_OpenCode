@@ -22,7 +22,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { formatShortDateTime } from '../format'
 import { activityLink, activitySentence, activityTitle, relativeTime } from './activity-model'
 
-const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** Pages of `workspaces.list` read for the filter and the links (100 each). */
 const WORKSPACE_PAGES_MAX = 10

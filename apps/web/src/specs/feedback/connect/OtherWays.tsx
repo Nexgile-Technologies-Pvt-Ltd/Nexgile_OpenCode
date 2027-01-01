@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link2, Mail, Siren, Webhook } from 'lucide-react'
 import { API_TOKEN_SCOPES, type FeedbackAlarmAddress, type FeedbackMailAddressResult, type SpecProjectDetail } from '@nexgile/platform-client'
-import { unlessGone } from '../../specs-errors'
+import { unlessGone, type SpecsProblem } from '../../specs-errors'
 import { CreateTokenDialog } from '../../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../../account/tokens/TokenRevealDialog'
 import type { CreatedToken } from '../../../account/tokens/token-form'
@@ -19,6 +19,7 @@ import { usePeriodicRefresh } from '../../../settings/components/use-periodic-re
 import { codeOf } from '../../../shell/errors'
 import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { isNotTheirs, NotRead, notRead, type Choices } from '../../components/choices'
 import { ShellLink } from '../../components/parts'
 import { SPECS_LINK } from '../../components/specs-styles'
 import { mcpUrlOf } from '../../connect-agent/connect-agent-model'
@@ -48,6 +49,9 @@ export interface OtherWaysProps {
 export function OtherWays({ org, project, client, mayChange, open, onOpen, onNotAllowed }: OtherWaysProps) {
   const { t } = useTranslation()
   const [alarms, setAlarms] = useState<FeedbackAlarmAddress | null>(null)
+  /** Whether there is an address is not known: then nobody is offered to make the first one. */
+  const [alarmsUnread, setAlarmsUnread] = useState<SpecsProblem | null>(null)
+  const areAlarmsRead = useRef(false)
   const [isFormOn, setIsFormOn] = useState<boolean | null>(null)
   const [mail, setMail] = useState<FeedbackMailAddressResult | null>(null)
   const isOff = project.switchedOff !== undefined
@@ -56,7 +60,17 @@ export function OtherWays({ org, project, client, mayChange, open, onOpen, onNot
   const refresh = useCallback(() => {
     const params = { orgId: org.orgId, projectId: project.id }
     // each for itself: a line whose answer fails says less, and the others stay as they are
-    client.call('specs.feedbackAlarms.read', { params }).then((answer) => setAlarms(answer.address), () => {})
+    client.call('specs.feedbackAlarms.read', { params }).then(
+      (answer) => {
+        areAlarmsRead.current = true
+        setAlarms(answer.address)
+        setAlarmsUnread(null)
+      },
+      (error: unknown) => {
+        const problem = notRead('alarmAddress', error)
+        if (!areAlarmsRead.current && !isNotTheirs(problem)) setAlarmsUnread(problem)
+      },
+    )
     // a project whose system was switched off takes no feedback, so it has no address
     if (!isOff) client.call('specs.feedbackMail.get', { params }).then(setMail, () => {})
     if (mayChange) client.call('specs.feedback.form', { params }).then((form) => setIsFormOn(form.enabled), () => {})
@@ -80,7 +94,7 @@ export function OtherWays({ org, project, client, mayChange, open, onOpen, onNot
           text={alarms?.lastHeardAt ? <AlarmsHeard address={alarms} /> : t('specs.feedback.connect.ways.alarmsText')}
           state={alarms && onOff(alarms.enabled && areAlarmsOn)}
           action={action('alarms', alarms ? 'specs.feedback.connect.ways.change' : 'specs.feedback.connect.ways.setUp')}
-          panel={<AlarmsPanel org={org} project={project} client={client} address={alarms} isOn={areAlarmsOn} onChanged={setAlarms} />}
+          panel={<AlarmsPanel org={org} project={project} client={client} address={alarms} unread={{ problem: alarmsUnread, again: refresh }} isOn={areAlarmsOn} onChanged={setAlarms} />}
         />
         <Way
           name="api"
@@ -124,7 +138,7 @@ const TOOL_PLACES: ReadonlyArray<readonly [tool: string, words: string]> = [
 
 const alarmsProblem = (error: unknown): FeedbackProblem => (codeOf(error) === 'stale' ? { key: 'specs.feedback.connect.alarms.stale' } : codeOf(error) === 'not_found' ? { key: 'specs.feedback.connect.alarms.gone' } : feedbackProblem(error))
 
-function AlarmsPanel({ org, project, client, address, isOn, onChanged }: Pick<OtherWaysProps, 'org' | 'project' | 'client'> & { address: FeedbackAlarmAddress | null; isOn: boolean; onChanged(address: FeedbackAlarmAddress | null): void }) {
+function AlarmsPanel({ org, project, client, address, unread, isOn, onChanged }: Pick<OtherWaysProps, 'org' | 'project' | 'client'> & { address: FeedbackAlarmAddress | null; unread: Pick<Choices<unknown>, 'problem' | 'again'>; isOn: boolean; onChanged(address: FeedbackAlarmAddress | null): void }) {
   const { t } = useTranslation()
   const params = { orgId: org.orgId, projectId: project.id }
   /** Shown once: it is in no answer after this one, and goes with the panel. */
@@ -166,7 +180,9 @@ function AlarmsPanel({ org, project, client, address, isOn, onChanged }: Pick<Ot
           <ToldValues><ToldValue name="alarms" label={t('specs.feedback.connect.alarms.address')} value={url} copy /></ToldValues>
         </div>
       )}
-      {!address ? (
+      {!address && unread.problem ? (
+        <NotRead choices={unread} />
+      ) : !address ? (
         <PrimaryButton className={`${SMALL_BUTTON} self-start`} disabled={busy} onClick={() => void run(make)} data-connect-alarms-make="">{t(busy ? 'specs.feedback.connect.alarms.making' : 'specs.feedback.connect.alarms.make')}</PrimaryButton>
       ) : (
         <>

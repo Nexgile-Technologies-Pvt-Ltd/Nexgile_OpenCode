@@ -1,22 +1,22 @@
 /**
  * What came out of a match, on the page of its entry (ONE-3, docs/agents/matching.md): how many records have no common number, how many are surely the same, and how many have no
- * partner. Beside it what is kept, from where on a pair is sure, and what the last night found. No record of a source is here, and no name of one.
+ * partner, with what people said since (ONE-4). Beside it what is kept, from where on a pair is sure, and what the last night found. No record of a source is here, and no name of one.
  */
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { MAP_MATCH_FIELDS, MAP_MATCH_LIMITS, type MapMatch, type MapMatchRun } from '@nexgile/platform-client'
 import { formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { detailsOf } from '../../shell/errors'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { CARD } from '../../studio/layout'
 import type { MapEntry } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
-import { mapProblem } from '../../studio/ontology/map-words'
 import { Problem } from '../../studio/ontology/parts'
 import { CHIP } from '../Chips'
 import { MatchPairs } from './MatchPairs'
-import { secondsOf, stepWords, whyWords } from './match-words'
+import { matchProblem, secondsOf, stepWords, whyWords } from './match-words'
+import { SaidPairs } from './SaidPairs'
 import type { MatchState } from './use-match'
 
 /** What the two lists are called. */
@@ -40,9 +40,8 @@ export function MatchChip({ match }: { match: MapMatch | null }) {
 
 const FIGURES = ['lefts', 'same', 'look', 'none'] as const
 
-function Figures({ run }: { run: MapMatchRun }) {
+function Figures({ run, numbers }: { run: MapMatchRun; numbers: NonNullable<MapMatchRun['numbers']> }) {
   const t = useMapText()
-  const numbers = run.numbers!
   return (
     <dl className="grid min-w-0 grid-cols-2 gap-3 @[36rem]:grid-cols-4" data-match-numbers={run.id}>
       {FIGURES.map((name) => (
@@ -78,18 +77,20 @@ export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'c
   const isWaiting = last?.state === 'waiting'
   const compared = (Array.isArray(entry.content.compare) ? (entry.content.compare as { as?: unknown }[]) : []).map(({ as }) => as)
   const left = done?.numbers?.without.lefts ?? 0
+  const { answers } = match
   return (
     <div className="flex min-w-0 flex-col gap-3" data-match={entry.content.id as string | undefined} aria-busy={isWaiting || undefined}>
       {match.why && <Notice tone="info"><p data-match-why={match.why.reason}>{whyWords(t, match.why)}</p></Notice>}
       {last?.why && last.state !== 'stopped' && <Notice tone={isWaiting ? 'info' : 'error'}><p data-match-run-why={last.why.reason}>{[whyWords(t, last.why), isWaiting && last.nextAt ? t('companyMap.match.triesAgain', { time: formatDateTime(last.nextAt) }) : last.why.reason === 'away' && t('companyMap.match.tryLater')].filter(Boolean).join(' ')}</p></Notice>}
       {isWaiting && <Reading run={last} />}
-      {done && <Figures run={done} />}
+      {done && <Figures run={done} numbers={match.kept?.numbers ?? done.numbers!} />}
       {!match.why && !done && !isWaiting && last?.state !== 'failed' && <p className="text-label-sm text-secondary" data-match-nothing="">{t('companyMap.match.nothing', { ...names })}</p>}
       <p className="flex min-w-0 flex-wrap gap-x-1 text-label-sm text-secondary wrap-anywhere" data-match-about="">
         {[
           compared.length > 0 && t('companyMap.match.comparedBy', { fields: formatList(MAP_MATCH_FIELDS.filter((field) => compared.includes(field)).map((field) => t(`studio.map.match.field.${field}`))) }),
           done && t('companyMap.match.among', { count: done.numbers!.rights, number: formatNumber(done.numbers!.rights), list: names.to }),
           left > 0 && t('companyMap.match.leftOut', { count: left, number: formatNumber(left), list: names.from }),
+          answers !== null && answers.said > 0 && t(answers.sure > 0 ? 'companyMap.match.said.measured' : 'companyMap.match.said.looked', { count: answers.said, number: formatNumber(answers.said), right: formatNumber(answers.sureRight), sure: formatNumber(answers.sure) }),
           done && t(done.by === 'night' ? 'companyMap.match.madeAtNight' : done.person?.name ? 'companyMap.match.madeBy' : 'companyMap.match.made', { time: formatDateTime(done.endedAt!), name: done.person?.name }),
         ].filter(Boolean).join(' ')}
       </p>
@@ -103,6 +104,7 @@ export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'c
         </div>
       )}
       {match.kept?.matchedAt && <MatchPairs key={match.kept.matchedAt} state={state} names={names} look={match.borders?.look ?? 0} />}
+      {answers !== null && <SaidPairs state={state} names={names} mayTakeBack={match.may.decide} />}
     </div>
   )
 }
@@ -122,8 +124,11 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
   const t = useMapText()
   const { match, doing } = state
   const place = useId()
+  const [isAsked, setIsAsked] = useState(false)
   if (!match) return null
-  const { kept, borders, may } = match
+  const { kept, borders, may, answers } = match
+  const said = answers?.said ?? 0
+  const ofAnswers = (key: 'answers' | 'only') => t(`companyMap.match.forget.${key}`, { count: said, number: formatNumber(said) })
   const isOn = kept !== null && kept.paused === null
   const two = (share: number) => formatNumber(Math.round(share * 1000) / 1000)
   const night = match.runs.find(({ by, state: is }) => by === 'night' && is === 'done')
@@ -132,7 +137,7 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
       <Aside title={t('companyMap.match.kept.title')} name="kept">
         <p>{t('companyMap.match.kept.what')}</p>
         <label className={`flex items-start gap-2.5 text-label ${may.keep ? 'cursor-pointer' : ''}`}>
-          <SettingsSwitch checked={isOn} disabled={!may.keep || doing !== null} onChange={({ target }) => void state.keep(target.checked)} aria-describedby={`${place}-kept`} data-match-keep="" />
+          <SettingsSwitch checked={isOn} disabled={!may.keep || doing !== null} onChange={({ target }) => { if (!target.checked && said > 0) setIsAsked(true); else void state.keep(target.checked) }} aria-describedby={`${place}-kept`} data-match-keep="" />
           <span className="min-w-0">{t('companyMap.match.kept.label')}</span>
         </label>
         <p id={`${place}-kept`} className="text-secondary" data-match-kept={isOn ? 'on' : (kept?.paused ?? 'off')}>
@@ -140,6 +145,18 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
             : kept ? t(`companyMap.match.kept.paused.${kept.paused!}`, { name: kept.person.name ?? t('studio.map.somebody') })
             : [t('companyMap.match.kept.off', { most: formatNumber(MAP_MATCH_LIMITS.rowsAnew) }), !match.counts && t('companyMap.match.kept.afterApproval')].filter(Boolean).join(' ')}
         </p>
+        {!isOn && said > 0 && (
+          <div className="flex min-w-0 flex-col items-start gap-2" data-match-only-answers={said}>
+            <p>{ofAnswers('only')}</p>
+            {may.keep && <SecondaryButton disabled={doing !== null} onClick={() => setIsAsked(true)} data-match-forget="">{t('companyMap.match.forget.confirm')}</SecondaryButton>}
+          </div>
+        )}
+        {isAsked && (
+          <ConfirmDialog
+            title={t('companyMap.match.forget.title')} description={ofAnswers('answers')} confirmLabel={t('companyMap.match.forget.confirm')} busyLabel={t('companyMap.match.forget.busy')} danger name="match-forget"
+            onConfirm={async () => { await state.forget(); setIsAsked(false) }} onClose={() => setIsAsked(false)}
+          />
+        )}
       </Aside>
       {borders && (
         <Aside title={t('companyMap.match.sure.title')} name="sure">
@@ -153,6 +170,7 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
             <li>{t('companyMap.match.sure.look', { sure: two(borders.sure), look: two(borders.look) })}</li>
             <li>{t('companyMap.match.sure.other', { look: two(borders.look) })}</li>
           </ul>
+          {answers?.taughtAt && <p data-match-learned-at="">{t('companyMap.match.sure.learned', { time: formatDateTime(answers.taughtAt) })}</p>}
           <p className="text-secondary">{t('companyMap.match.sure.always')}</p>
         </Aside>
       )}
@@ -171,11 +189,4 @@ export function MatchAside({ state, names }: { state: MatchState; names: ListNam
       </Aside>
     </div>
   )
-}
-
-const REFUSED = ['no_match', 'not_approved', 'not_kept']
-/** What the service said to a press. */
-const matchProblem: typeof mapProblem = (t, error) => {
-  const { reason } = detailsOf(error)
-  return REFUSED.some((one) => one === reason) ? { text: t(`companyMap.match.refused.${String(reason)}`) } : mapProblem(t, error)
 }

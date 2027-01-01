@@ -1,4 +1,5 @@
 /** The outside service that is asked too (SCN-7): something of the organisation's code goes to somebody else, so the dialog says what, and asks for a yes. */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PublicCodeOverview, PublicCodeSettings } from '@nexgile/platform-client'
@@ -63,7 +64,7 @@ export function ServiceDialog({ client, orgId, settings, onClose, onSaved, onOld
         <input {...saidOf(`${id}-address`, true, addressProblem)} type="url" dir="ltr" autoCapitalize="off" autoComplete="off" spellCheck={false} maxLength={2_048} value={fields.address} readOnly={busy} onChange={({ target }) => { type('address', target.value); clear() }} className={`${FIELD} h-9 w-full`} data-service-address="" />
       </Labelled>
       <Labelled id={`${id}-key`} label={t('web.publicCode.service.key')} hint={t(keepsKey ? 'web.publicCode.service.keyKept' : 'web.publicCode.service.keyHint')} problem={keyProblem}>
-        <input {...saidOf(`${id}-key`, true, keyProblem)} type="password" dir="ltr" autoComplete="off" spellCheck={false} maxLength={4_096} value={key} readOnly={busy} onChange={({ target }) => { setKey(target.value); clear() }} className={`${FIELD} h-9 w-full`} data-service-key="" />
+        <input {...saidOf(`${id}-key`, true, keyProblem)} type="password" dir="ltr" {...KEY_FIELD} maxLength={4_096} value={key} readOnly={busy} onChange={({ target }) => { setKey(target.value); clear() }} className={`${FIELD} h-9 w-full`} data-service-key="" />
       </Labelled>
       <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-info/40 bg-info-tint px-3 py-2 text-label-sm">
         <p>{t('web.publicCode.service.whatGoes')}</p>

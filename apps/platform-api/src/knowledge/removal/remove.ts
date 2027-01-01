@@ -19,6 +19,7 @@
  * Its text and stored bytes wait for the job `knowledge.removal` (job.ts), which first looks where its words still stand.
  */
 import type { OrgTx } from '@nexgile/db'
+import { forgetInDrafts, forgetPaper } from '../../company-map/papers/forget.ts'
 import { ApiError } from '../../http/errors.ts'
 import { changeAuditActor, deleteFile, type KnowledgeContext, type SourceActor } from '../files.ts'
 import { isKept, said, takeOut } from '../tree/deletions.ts'
@@ -82,8 +83,8 @@ async function sameOriginals(tx: OrgTx, of: OriginalSystem, externalId: string):
   return out
 }
 
-/** The words that are kept elsewhere because someone quoted them, with the name and the headings that stood above them. */
-export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number> {
+/** The words that are kept elsewhere because someone quoted them, with the name and the headings that stood above them. `isGone`: false when only its contents go, and its name stays here. */
+export async function clearQuotes(tx: OrgTx, fileId: string, now: Date, isGone = true): Promise<number> {
   const [row] = await tx.named('knowledge.removal.quotes')<{ n: number }>`
     with sources as (
       update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', part = null, passage_removed_at = ${now}
@@ -117,6 +118,9 @@ export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise
       from jsonb_array_elements(f.names) with ordinality as x(n, i))
     where f.org_id = ${tx.orgId} and (f.project_id, f.upgrade_id) in (select u.project_id, u.upgrade_id from vendor_upgrade_notes u where u.org_id = ${tx.orgId} and u.file_id = ${fileId})
       and f.names @> jsonb_build_array(jsonb_build_object('file', ${fileId}::text))`
+  // DRF-3: the sentences of it in the company map, in its earlier versions and in drafts that an agent makes. An entry keeps what people wrote
+  await forgetPaper(tx, fileId, { now, isGone })
+  await forgetInDrafts(tx, fileId)
   return Number(row?.n ?? 0)
 }
 

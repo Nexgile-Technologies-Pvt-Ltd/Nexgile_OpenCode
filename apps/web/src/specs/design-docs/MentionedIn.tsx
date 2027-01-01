@@ -11,6 +11,7 @@ import type { Backlink } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
+import { useAnswerOrder } from '../hooks/answer-order'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FoldFailed, ItemFold } from '../items/ItemFold'
 import { ownDocPath, specPath } from '../paths'
@@ -56,14 +57,16 @@ export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: r
 export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemRef, client = platform, fold = false }: { orgId: string; projectId: string; orgSlug: string; projectKey: string; kind: MentionedInKind; itemRef: string; client?: Pick<SpecsClient, 'call'>; fold?: boolean }) {
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; items: Backlink[] } | { status: 'error'; error: unknown }>({ status: 'loading' })
+  const order = useAnswerOrder()
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
       const answer = await client.call('specs.designDocs.mentionedIn', { params: { orgId, projectId }, query: { kind, ref: itemRef } })
-      setState({ status: 'ready', items: answer.items })
+      if (counts()) setState({ status: 'ready', items: answer.items })
     } catch (error) {
       setState(s => (s.status === 'ready' ? s : { status: 'error', error }))
     }
-  }, [client, itemRef, kind, orgId, projectId])
+  }, [client, itemRef, kind, order, orgId, projectId])
   useEffect(() => {
     void load()
   }, [load])

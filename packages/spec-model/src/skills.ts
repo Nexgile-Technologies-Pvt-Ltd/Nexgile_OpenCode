@@ -167,6 +167,46 @@ export function skillTitleOf(markdown: string, fileName: string): string {
   return skillTitleFromFileName(fileName);
 }
 
+/** What a browser, Windows and macOS put behind the name of a file that is there already: ` (1)`, ` 2`, ` - Copy`, ` copy 2`. */
+const COPY_MARKS = /(?:[ _]?\(\d{1,3}\)|[ _-]{1,3}(?:copy|kopie|copie|copia)(?: ?\d{1,3})?|[ -]\d{1,3})$/i;
+
+/**
+ * The names an uploaded file had before programs wrote behind them: `name` without the `.txt` that an editor of Windows adds
+ * (`price-check.md.txt`), and `original` also without what tells a second copy (`SKILL (1).md`). A copy's number can as well be a
+ * part of its name (`step 2.md`), so `original` is for who knows more of the file.
+ */
+export function skillFileNames(fileName: string): { name: string; original: string } {
+  const name = fileName.replace(/(?<=.\.(?:md|markdown))\.txt$/i, '');
+  const [, base = name, end = ''] = /^(.*?)(\.(?:md|markdown|txt))$/i.exec(name) ?? [];
+  let original = base;
+  // ` - Copy (2)` are two of them
+  for (let n = 0; n < 2; n++) original = original.replace(COPY_MARKS, '');
+  return { name, original: original.trim() === '' ? name : `${original}${end}` };
+}
+
+/** Three hyphens, or what a program for letters makes of them. */
+const FENCE = /^[-\u2010-\u2015]{1,3}[ \t]*$/;
+const KEY_LINE = /^(?:(?:name|description|category|rules)[ \t]*:|[\w-]+[ \t]*:|[ \t]+\S|-[ \t]+\S|#|[ \t]*$)/;
+const MAX_FENCED_LINES = 100;
+
+/**
+ * The text of an uploaded file with its front matter where it is looked for. An empty line before it, or hyphens that a program for
+ * letters made into one long dash, would turn the skill's name and description into ordinary text. Any other text stays as it is.
+ */
+export function skillTextOfFile(markdown: string): string {
+  const lines = markdown.replace(/^\uFEFF/, '').split('\n');
+  const bare = (line: string | undefined) => (line ?? '').replace(/\r$/, '');
+  const from = lines.findIndex((line) => line.trim() !== '');
+  if (from < 0 || !FENCE.test(bare(lines[from])) || (from === 0 && bare(lines[0]).startsWith('---'))) return markdown;
+  const length = lines.slice(from + 1, from + 1 + MAX_FENCED_LINES).findIndex((line) => FENCE.test(bare(line)));
+  const inside = length < 0 ? [] : lines.slice(from + 1, from + 1 + length);
+  if (!inside.every((line) => KEY_LINE.test(bare(line))) || !inside.some((line) => /^(?:name|description)[ \t]*:/.test(line))) return markdown;
+  const end = lines[from]!.endsWith('\r') ? '\r' : '';
+  // a value in the quotes of a letter is in quotes all the same
+  const values = inside.map((line) => line.replace(/^([\w-]+[ \t]*:[ \t]*)[“”„]([^"“”„\\]*)[“”]([ \t]*\r?)$/, '$1"$2"$3'));
+  return [`---${end}`, ...values, `---${end}`, ...lines.slice(from + 2 + length)].join('\n');
+}
+
 /** Whether a file of this name may be uploaded as a skill (`.md` or `.txt`). */
 export function isSkillUploadFileName(fileName: string): boolean {
   const lower = fileName.toLowerCase();

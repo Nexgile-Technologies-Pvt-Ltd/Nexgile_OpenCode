@@ -2,11 +2,14 @@
 
 Status: OPS-16 (#494). Code: `apps/platform-api/src/flags/` (registry, evaluation, storage), `src/beta/` (the beta
 allow-list and waitlist), `src/admin/cli.ts` (`bun run admin`). Operating them during an incident:
-[docs/runbooks/kill-switches.md](../runbooks/kill-switches.md).
+[docs/runbooks/kill-switches.md](../runbooks/kill-switches.md). In which order to turn on the ones of Cowork: [switches.md](switches.md).
 
 Every Cloud and Specs feature that may need to be turned off without a deploy, or turned on for some organisations
 first, uses one mechanism in platform-api. The platform's own check is the control; the web app reads the flags only to
 hide what would be refused.
+
+For an ordered proposal of which of the 61 Cowork rollout switches to turn on first, for whom, and what to watch, see
+[switches-to-turn-on.md](switches-to-turn-on.md).
 
 ## What a flag is
 
@@ -90,7 +93,9 @@ The two flag routes never return rules, organisation lists or another organisati
    - inside the runner: read it with `isFeatureDisabled('<key>')` (apps/cloud-runner/src/disabled-features.ts); the
      heartbeat already sends every key that is off.
 3. Hide what is off in the web app: a route row's `flag`, or `useFlag('<key>', orgId)` (apps/web/src/shell/flags.ts)
-   for a button.
+   for a button. `useFlagOffByDefault` answers `'wait'`, `'on'` or `'off'`: compare the answer, it is never a yes or a no by itself.
+   Look at the pages that were there before, too: the kinds of messages of a part name its switch in `SWITCHES_OF_KINDS`
+   (apps/web/src/notifications/catalogue.ts), its limits in `SWITCH_OF_LIMIT` (apps/web/src/settings/pages/usage-model.ts).
 4. Add its section to [kill-switches.md](../runbooks/kill-switches.md): when to use it, the command, what people see,
    what keeps working, how to turn it back on.
 5. `bun test ./apps/platform-api/src/flags` checks the owner, the expiry, the gates (every route in `ROUTES`, every
@@ -120,6 +125,12 @@ A change without `--reason` or `--operator` is refused before anything is read. 
 `flags.changed` log line. Locally the command reads `infra/.env.local` when `DATABASE_URL` is unset (see
 [local-stack.md](local-stack.md)); in staging and production it runs as a one-off task of the platform-api image with
 the operator role (OPS-02).
+
+## The browser tests with every part on
+
+A browser test turns on its own switch. `NEXGILE_TEST_PARTS=cowork` runs the same tests with every switch `cloud.…` on that is delivered off, but for the
+switches that a test is about itself ([how](../../apps/web/e2e/README.md#with-every-part-on)). Run it before a switch is turned on for everybody, and after a part
+was built that stands on a page with others.
 
 ## The beta allow-list and the waitlist
 

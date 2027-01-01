@@ -2,29 +2,34 @@
  * Numbers that lie in several systems of Lumina Lamps (ACR-7, #2462): worked out from the right map, over the plan that every question takes, and held against a count by hand (`by-hand.ts`) for
  * every group.
  *
- * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md).
+ * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md). With COMPANY_TEST_KINDS=1 the ERP is a SQL Server and Support a MySQL (`own-kinds.ts`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { NoNumber, notAddedUp, type WantedOf, WHOLE, workOut } from '../../../../packages/agent-ontology/src/numbers/index.ts'
+import { objectsOf } from '../../../../packages/agent-spec/src/asked/index.ts'
 import { type PackageModel, readPackage } from '../../../../packages/agent-spec/src/files/index.ts'
 import { type AcrossNumber, checkAcross, fieldOfThing, Reach, splitsOf, whyNotSplit } from '../../../../packages/agent-spec/src/meanings/index.ts'
 import { sqlProblem } from '../../../../packages/agent-spec/src/sql/index.ts'
 import type { Row } from '../../../../packages/data-across/src/join/index.ts'
-import { asking, mayAsk, objectsOf } from '../../../../packages/data-across/src/numbers/index.ts'
+import { asking, mayAsk } from '../../../../packages/data-across/src/numbers/index.ts'
 import { openWay, type Way } from '../asked-way.ts'
 import { ByHand, type Counted, sinceWhen, worked } from '../by-hand.ts'
 import { installInPostgres, removeFromPostgres } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
 import { filesOfRightMap } from '../right-map.ts'
 import { makeCompany } from '../truth.ts'
+import { ownKinds } from './own-kinds.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL
 if (!adminUrl) throw new Error('TEST_DATABASE_URL is missing: a PostgreSQL of this machine (docs/cloud/database.md)')
 const database = `lumina_numbers_${randomBytes(4).toString('hex')}`
 const company = makeCompany({ size: 'small' })
 const hand = new ByHand(company, LAST_DAY)
+const kinds = ownKinds(company)
+/** How the check of SQL names them. */
+const DIALECTS = { postgresql: 'postgres', sqlserver: 'sqlserver', mysql: 'mysql' } as const
 
 const text = new TextEncoder()
 const files = filesOfRightMap()
@@ -77,10 +82,13 @@ const NUMBERS: Record<string, { splits?: string[][]; of?: System[]; count: (spli
   'orders-on-time': { count: outOf(100n, (by) => hand.onTime(by, true), (by) => hand.onTime(by, false)) },
   'active-customers': { count: just((by) => hand.activeCustomers(by)) },
   'pieces-sold': { splits: [[], ['product.group'], ['customer.region'], ['month'], ['customer.country', 'product.group'], ['order.channel', 'product.group', 'quarter']], count: just((by) => hand.lines(by)) },
+  'turnover-of-products': { splits: [[], ['product.group'], ['order.currency'], ['month'], ['customer.country', 'product.group'], ['order.channel', 'product.group', 'quarter']], count: inEuros((by) => hand.sold(by)) },
+  'paid-back': { count: inEuros((by) => hand.paidBack(by)) },
   overdue: { splits: [[], ['customer.region'], ['customer.country'], ['order.channel'], ['order.currency'], ['region.name', 'order.channel']], count: inEuros((by) => hand.overdue(by)) },
   'days-to-pay': { count: outOf(1n, (by) => hand.payment(by, true), (by) => hand.payment(by, false)) },
   'paid-late': { count: outOf(100n, (by) => hand.paid(by, true), (by) => hand.paid(by, false)) },
   claims: { splits: [[], ['claim.reason'], ['product.group'], ['customer.region'], ['customer.country', 'month'], ['claim.reason', 'product.group', 'quarter']], count: just((by) => hand.claims(by)) },
+  'hours-to-close': { splits: [[], ['claim.reason'], ['product.group'], ['customer.region'], ['customer.country', 'month'], ['claim.reason', 'product.group', 'quarter']], count: outOf(1n, (by) => hand.closed(by, true), (by) => hand.closed(by, false), 60n) },
   'claims-per-1000-orders': { of: ['claims', 'orders'], count: outOf(1_000n, (by) => hand.claims(by), (by) => hand.orders(by)) },
   parcels: { splits: [[], ['parcel.carrier'], ['parcel.site', 'customer.country'], ['order.channel'], ['week'], ['region.name', 'month']], count: just((by) => hand.parcels(by, false)) },
   'shipping-cost': { splits: [[], ['parcel.carrier'], ['customer.region'], ['order.channel'], ['day'], ['parcel.site', 'quarter']], count: outOf(1n, (by) => hand.parcels(by, true), () => new Map(), 1n) },
@@ -101,14 +109,16 @@ beforeAll(async () => {
   // an account that can read, and a connection that cannot write even if the account could
   client = new pg.Client({ connectionString: made.readerUrl, options: '-c default_transaction_read_only=on' })
   await client.connect()
-  way = await openWay(client)
-}, 120_000)
+  way = await openWay(client, kinds ? await kinds.start() : {})
+}, 400_000)
 afterAll(async () => {
+  await way?.close()
+  await kinds?.remove()
   await client?.end()
   await removeFromPostgres(adminUrl, database)
 })
 
-/** Many numbers have a sum in common. It is asked once in this test, so that the 132 answers come in a minute. */
+/** Many numbers have a sum in common. It is asked once in this test, so that the 144 answers come in a minute. */
 const answers = new Map<string, ReturnType<Way['run']>>()
 const ask = (tables = way.askable.tables) => asking({
   map, tables, today: LAST_DAY,
@@ -121,8 +131,8 @@ const ask = (tables = way.askable.tables) => asking({
 })
 const titleOf = (id: string): string => map.numbers[id]?.title ?? id
 
-test('there are 22 numbers, and each of them is split in six ways', () => {
-  expect(Object.keys(NUMBERS)).toHaveLength(22)
+test('there are 25 numbers, and each of them is split in six ways', () => {
+  expect(Object.keys(NUMBERS)).toHaveLength(25)
   for (const { splits = OF_ORDERS } of Object.values(NUMBERS)) expect(splits).toHaveLength(6)
 })
 
@@ -174,8 +184,8 @@ const TRAPS: Record<string, Trap> = {
   'a number that is made of itself': { id: 'target-reached', change: (own) => { own.numbers.target!.object = undefined; own.numbers.target!.thing = 'region'; own.numbers.target!.formula = 'target_reached * 2' }, says: 'circle' },
   'claims for each order, and the person may not see Support': { id: 'claims-per-1000-orders', asker: 'of the ERP', says: 'is made of several sources, and you may not ask all of them' },
   'more groups than an answer puts together': { id: 'orders', by: 'customer.name', limit: 1_000, says: 'There are more than 1,000 groups' },
-  'the share of parcels in a time in which the warehouse had none': { id: 'shipping-share', days: { from: '2025-01-01', to: '2025-12-31' }, says: 'not_begun' },
-  'a share of a target that nobody has set': { id: 'of-nothing', days: { from: '2026-01-01', to: '2026-12-31' }, change: (own) => { write(own, 'no-target', { object: 'target', thing: undefined, formula: 'sum(amount)', where: 'amount < 0', day: 'month', unit: 'EUR' }); write(own, 'of-nothing', { thing: 'region', formula: '100 * turnover / no_target', where: undefined, day: undefined, unit: '%' }) }, says: 'divided_by_zero' },
+  'the share of parcels in a time in which the warehouse had none': { id: 'shipping-share', days: [{ from: '2025-01-01', to: '2025-12-31' }], says: 'not_begun' },
+  'a share of a target that nobody has set': { id: 'of-nothing', days: [{ from: '2026-01-01', to: '2026-12-31' }], change: (own) => { write(own, 'no-target', { object: 'target', thing: undefined, formula: 'sum(amount)', where: 'amount < 0', day: 'month', unit: 'EUR' }); write(own, 'of-nothing', { thing: 'region', formula: '100 * turnover / no_target', where: undefined, day: undefined, unit: '%' }) }, says: 'divided_by_zero' },
 }
 describe('no number comes out of', () => {
   for (const [name, { id, by, day = null, days = null, change, asker, limit, says }] of Object.entries(TRAPS)) {
@@ -210,5 +220,6 @@ describe('no number comes out of', () => {
 
 test('every statement that went to a system only reads', () => {
   expect(way.statements.length).toBeGreaterThan(100)
-  for (const { text } of way.statements) expect({ text, problem: sqlProblem(text, 'postgres') }).toEqual({ text, problem: null })
+  expect([...new Set(way.statements.map(({ engine }) => engine))].sort()).toEqual(kinds ? ['mysql', 'postgresql', 'sqlserver'] : ['postgresql'])
+  for (const { text, engine } of way.statements) expect({ text, problem: sqlProblem(text, DIALECTS[engine as keyof typeof DIALECTS]) }).toEqual({ text, problem: null })
 })

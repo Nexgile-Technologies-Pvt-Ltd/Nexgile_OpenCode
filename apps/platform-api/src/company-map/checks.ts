@@ -1,83 +1,83 @@
 /**
  * Trying an entry of the company map (CMP-1): what can be said about it without asking a source. It is complete, the entries that it names are there, the tables and columns that it names are among those
- * that were read from the source, and it still holds. A try asks no source and keeps no value of one.
+ * that were read from the source, nothing else in the map has its name, and it still holds. A try asks no source and keeps no value of one.
  *
  * `recordResults` is for whoever does ask a source, such as the program that looks at a number with a known answer: it keeps what came out beside exactly the content that was looked at. Only results make an
  * entry `tested`, and nothing here approves one.
  */
 import type { OrgTx } from '@nexgile/db'
+import { sourceChanges, type DatabaseNeed, type SourceNow } from '@nexgile/agent-ontology/evidence'
 import { aloneBecause, hasSource, recordChecks, riskOf, type CheckResult, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { BIDI_CONTROLS_MESSAGE, COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapCheckResult, type CompanyMapDecided, type CompanyMapKey, type CompanyMapTried, type CompanyMapTry } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import { isAskedState } from '../data-connections/seen.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { askerOf, type OpenSources } from './access.ts'
-import { asNodes, isGroup, nameOf, namesIn } from './needs.ts'
+import { isGroup, keysIn, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { lookingFor, MapRefused, onlyOpen, record, type Decider, type Doer, type MapEnv } from './service.ts'
 import { tablesOf } from './sources/contents.ts'
 import type { Asker } from './sources/store.ts'
-import { asEntry, beginWrite, endWrite, fromEntry, lockMap, readEntries, readEntry, writeAbout, writeEntries, type CompanyEntry, type NewRow } from './store.ts'
+import { asEntry, beginWrite, endWrite, fromEntry, lockMap, readEntries, readEntry, readNamed, writeAbout, writeEntries, type CompanyEntry, type NewRow } from './store.ts'
 import { entryFor, notThere, problemsOf } from './view.ts'
+import { warningsOf } from './warnings.ts'
+import { engineOf, isCutAt } from './watch/look.ts'
+import { needsOfEntries } from './watch/needs.ts'
 
-/** The names of the results: the page has a sentence for each. */
-export const CHECKS = { complete: 'complete', names: 'names', tables: 'tables', days: 'days' } as const
+/** The names of the results: the page has a sentence for each. The last two are said only when something is wrong. */
+export const CHECKS = { complete: 'complete', names: 'names', tables: 'tables', days: 'days', oneName: 'one name', joins: 'joins' } as const
 
-interface TableSeen {
-  source: string
-  schema: string
-  name: string
-  columns: string[]
-}
-
-/** The tables of these sources that were read, as this person may ask them, with their columns. `read`: the sources of which there are any. */
-async function tablesRead(tx: OrgTx, now: number, asker: Asker, keys: ReadonlySet<string>): Promise<{ read: Set<string>; tables: TableSeen[] }> {
-  const seen: { read: Set<string>; tables: TableSeen[] } = { read: new Set(), tables: [] }
+/** The tables of these sources, as this person may ask them, with their columns. None of a source that nobody has read yet. */
+async function sourcesRead(tx: OrgTx, now: number, asker: Asker, keys: ReadonlySet<string>): Promise<Map<string, SourceNow>> {
+  const read = new Map<string, SourceNow>()
   for (const source of keys) {
     // whether it answers at this moment does not matter: no question goes there
     const found = await tablesOf({ isDataOn: () => true, now: () => now }, tx, source, asker)
-    if (!found?.readAt) continue
-    seen.read.add(source)
-    for (const { schema, name, state, columns } of found.tables) if (state === 'seen') seen.tables.push({ source, schema, name, columns: columns.map((column) => column.name) })
+    if (!found?.readAt || !found.way) continue
+    const tables = found.tables.filter(({ state }) => isAskedState(state)).map(({ schema, name, kind, columns }) => ({ schema, name, kind, columns: columns.map(({ name: column, type }) => ({ name: column, type })) }))
+    read.set(source, { engine: engineOf(found.system), tables, ...((await isCutAt(tx, found.way)) && { isCut: true }) })
   }
-  return seen
+  return read
 }
 
-/** What an entry says about tables: in which source, which table, and which columns of it, where it says so. */
-function tablesIn(content: EntryContent): Array<{ source: string; table: string; columns: string[] }> {
-  const found: Array<{ source: string; table: string; columns: string[] }> = []
-  for (const one of (Array.isArray(content.source) ? content.source : [content.source]) as unknown[]) {
-    if (isGroup(one) && one.kind === 'database' && typeof one.ref === 'string' && typeof one.place === 'string') found.push({ source: one.ref, table: one.place, columns: [] })
-  }
-  return found
-}
-
-const isTable = ({ source, schema, name }: TableSeen, wanted: { source: string; table: string }): boolean =>
-  source === wanted.source && [name, `${schema}.${name}`].some((known) => known.toLowerCase() === wanted.table.toLowerCase())
-/** A place in a source is a table, or a column of one: `sales.invoices`, `sales.invoices.amount`. */
-const isPlace = (table: TableSeen, wanted: { source: string; table: string }): boolean => {
-  if (isTable(table, wanted)) return true
-  const dot = wanted.table.lastIndexOf('.')
-  return dot > 0 && isTable(table, { ...wanted, table: wanted.table.slice(0, dot) }) && table.columns.some((column) => column.toLowerCase() === wanted.table.slice(dot + 1).toLowerCase())
+/**
+ * The tables that an entry needs, and the columns of them, by its source. An object and a lookup name them; the others say where they come from, as a table or a column of one: `sales.invoices.amount`.
+ * It is what the daily look at the sources holds an entry against (watch/needs.ts), so nobody hears tonight what nobody said when they wrote it.
+ */
+function needsIn({ kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Array<{ source: string; need: DatabaseNeed }> {
+  const own: Array<{ source: string; need: DatabaseNeed }> = kind === 'object' || kind === 'read' ? needsOfEntries([{ kind, content }], keysIn(content)).needs.map(({ source, need }) => ({ source, need })) : []
+  const add = (source: string, table: string) => { if (!own.some((one) => one.source === source)) own.push({ source, need: { kind: 'database', ref: source, query: null, tables: [{ table, columns: [], isPlace: true }] } }) }
+  // somebody is still writing it, and has said the table already
+  if (kind === 'object' && typeof content.table === 'string' && content.table.trim() !== '' && isGroup(content.questions) && typeof content.questions.connection === 'string') add(content.questions.connection, content.table.trim())
+  for (const one of (Array.isArray(content.source) ? content.source : [content.source]) as unknown[]) if (isGroup(one) && one.kind === 'database' && typeof one.ref === 'string' && typeof one.place === 'string') add(one.ref, one.place)
+  return own
 }
 
 /** What can be checked about this content without asking a source. */
 export async function lookAt(tx: OrgTx, { open, asker, now }: { open: OpenSources; asker: Asker; now: number }, entry: Pick<CompanyEntry, 'kind' | 'content'>): Promise<{ problems: CompanyMapTried['problems']; results: CompanyMapCheckResult[] }> {
   const problems = await problemsOf(tx, open, entry)
   const results: CompanyMapCheckResult[] = [problems.length === 0 ? { name: CHECKS.complete, outcome: 'passed', note: null } : { name: CHECKS.complete, outcome: 'failed', note: problems.slice(0, 5).map(({ path, message }) => `${path.join('.')}: ${message}`).join('\n').slice(0, L.checkNote) }]
-  const there = asNodes((await readEntries(tx, namesIn(entry.kind, entry.content), open)).flatMap((row) => (row.removed ? [] : [row.entry])))
-  const names = namesIn(entry.kind, entry.content, there)
+  const { rows, known } = await readNamed(tx, entry.kind, entry.content, open)
+  const there = new Set(rows.flatMap(({ removed, entry: { kind, content } }) => (removed ? [] : [nameOf({ kind, id: content.id })])))
+  const names = namesIn(entry.kind, entry.content, known)
   if (names.length > 0) {
     const missing = names.map(nameOf).filter((name) => !there.has(name))
     results.push({ name: CHECKS.names, outcome: missing.length === 0 ? 'passed' : 'failed', note: missing.length === 0 ? null : `Not in the map, or taken out: ${missing.join(', ')}.`.slice(0, L.checkNote) })
   }
-  const places = tablesIn(entry.content)
-  if (places.length > 0) {
-    const { read, tables } = await tablesRead(tx, now, asker, new Set(places.map(({ source }) => source)))
-    const unread = places.filter(({ source }) => !read.has(source))
-    const gone = places.filter((place) => read.has(place.source) && !tables.some((table) => isPlace(table, place)))
-    results.push(gone.length > 0 ? { name: CHECKS.tables, outcome: 'failed', note: `The source has no table or column with this name that you can ask: ${gone.map(({ table }) => table).join(', ')}.`.slice(0, L.checkNote) }
-      : unread.length > 0 ? { name: CHECKS.tables, outcome: 'not_run', note: `The tables of ${[...new Set(unread.map(({ source }) => source))].join(', ')} were not read yet.`.slice(0, L.checkNote) } : { name: CHECKS.tables, outcome: 'passed', note: null })
+  const needs = needsIn(entry)
+  if (needs.length > 0) {
+    const read = await sourcesRead(tx, now, asker, new Set(needs.map(({ source }) => source)))
+    const unread = new Set(needs.flatMap(({ source }) => (read.has(source) ? [] : [source])))
+    // before it was approved there is nothing that it could have been: only what is not there is said
+    const gone = new Set(needs.flatMap(({ source, need }) => { const there = read.get(source); return there ? sourceChanges(need, null, there, '').map(({ place }) => place) : [] }))
+    results.push(gone.size > 0 ? { name: CHECKS.tables, outcome: 'failed', note: `The source has no table or column with this name that you can ask: ${[...gone].join(', ')}.`.slice(0, L.checkNote) }
+      : unread.size > 0 ? { name: CHECKS.tables, outcome: 'not_run', note: `The tables of ${[...unread].join(', ')} were not read yet.`.slice(0, L.checkNote) } : { name: CHECKS.tables, outcome: 'passed', note: null })
+  }
+  const warnings = await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
+  for (const [name, code] of [[CHECKS.oneName, 'same_name'], [CHECKS.joins, 'not_joined']] as const) {
+    const said = warnings.filter((one) => one.code === code)
+    if (said.length > 0) results.push({ name, outcome: 'failed', note: said.map(({ text }) => text).join(' ').slice(0, L.checkNote) })
   }
   const until = isGroup(entry.content.valid) ? entry.content.valid.until : undefined
   results.push(typeof until === 'string' && until < earliestToday(now) ? { name: CHECKS.days, outcome: 'failed', note: `Its last day was ${until}.` } : { name: CHECKS.days, outcome: 'passed', note: null })
@@ -115,7 +115,7 @@ export async function recordResults(env: MapEnv, tx: OrgTx, act: Doer, { from, k
   if (!row || row.removed || row.digest !== digest) return false
   const write = beginWrite(head, env.now())
   const given = results.slice(0, L.checks).map((one) => (one.note === undefined ? one : { ...one, note: one.note.slice(0, L.checkNote) }))
-  const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...rest } = row
+  const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...rest } = row
   // without a source nobody could say what it was held against: the results are kept, and it stays a draft
   const report = { at: write.at.toISOString(), by: { kind: 'program' as const, name: from }, digest, results: given }
   const checked = hasSource(row.entry.content) ? await recordChecks(asEntry(row.entry), report) : { ok: true as const, entry: { ...asEntry(row.entry), checks: report } }

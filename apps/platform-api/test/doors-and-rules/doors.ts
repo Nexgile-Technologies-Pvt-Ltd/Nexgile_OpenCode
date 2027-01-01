@@ -220,8 +220,8 @@ async function voice(): Promise<OpenDoor> {
     },
     mayMake: true,
     async later() {
-      // the deeds of a minute
-      T.w.clock.now += 61_000
+      // the deeds of a minute; the minute before still counts in part, so two of them
+      T.w.clock.now += 2 * 60_000
     },
     close: () => T.close(),
   }

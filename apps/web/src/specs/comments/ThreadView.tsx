@@ -35,6 +35,7 @@ import { formatDate, formatNumber } from '../../format'
 import { DangerButton, LOCKED, Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
+import { NotRead } from '../components/choices'
 import { KindChip } from '../components/KindChip'
 import { AskAgentButton, AskedHere, CheckedLine, VerdictChip } from './AskAgent'
 import { COMMENT_BUTTON, SMALL_COMMENT_BUTTON } from './buttons'
@@ -42,7 +43,7 @@ import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { KindField } from './KindField'
 import { CommentMarkdown } from './markdown'
 import { CommentComposer, type MentionHere, type SendAgain } from './MentionPicker'
-import { commentAuthor, commentBadge, draftKey, firstAfterGap, type DraftStore, type MentionCandidate } from './model'
+import { commentAuthor, commentBadge, draftKey, firstAfterGap, type DraftStore, type MentionCandidate, type UnreadPeople } from './model'
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { changeWords, OfferActions, SettledLine, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
@@ -98,6 +99,8 @@ export interface ThreadViewProps {
   onShow(): void
   /** Guests read the document, so the thread says that they read it. */
   guestsRead?: boolean
+  /** Whether they do, and whom one can mention, could not be read. */
+  unread?: UnreadPeople | undefined
   /** Keeps the thread for members, or shows it to guests; absent where the person may not, or a guest wrote in it. */
   onAudience?: ((membersOnly: boolean) => void) | undefined
   /** TRC-5: makes an answer a source of the requirement that was asked about; absent for who may not. */
@@ -609,6 +612,7 @@ export function ThreadView(props: ThreadViewProps) {
       )}
       {props.canComment && (
         <div ref={writing} className="flex flex-col gap-1">
+          {props.unread && <NotRead choices={props.unread} />}
           <CommentComposer
             label={t('specs.comments.thread.replyLabel')}
             sendLabel={t('specs.comments.thread.reply')}

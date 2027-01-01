@@ -21,7 +21,7 @@ import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import type { SetConnections } from './connections.ts'
 import { lettersProblem } from './letters.ts'
-import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
+import { bindSql, sqlOf, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
 import { assertOwnConnections } from './own-connections.ts'
 import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
@@ -273,6 +273,14 @@ export interface Store {
   /** The time of the database's machine, on the same connection. */
   time(): Promise<Date>
   close(): Promise<void>
+}
+
+let newestOwn: number | undefined
+/** Whether a newer version has changed the tables: then a row can hold a word that this one does not know. For the rare case in which somebody meets one, so it asks each time. */
+export async function areTablesNewer(store: Pick<Store, 'asAdministrator'>): Promise<boolean> {
+  newestOwn ??= readMigrationFiles(STORE_MIGRATIONS_DIR).at(-1)?.id ?? 0
+  const rows = await store.asAdministrator(async (tx) => sqlOf(tx)`select max(id) as newest from schema_migrations`, 'tables.newer')
+  return Number((rows[0] as { newest: number }).newest) > newestOwn
 }
 
 /** Whether this program and the tables fit, on a connection of its own. */

@@ -90,7 +90,9 @@ interface OpenList { pageInfo: { hasNextPage: boolean; endCursor: string | null 
 interface OpenPage { repository: { pullRequests: OpenList } | null }
 
 const isProgram = (p: PersonNode | null): boolean => p?.__typename === 'Bot' || /\[bot\]$/.test(p?.login ?? '')
-const human = (p: PersonNode | null) => (p ? personOf(p.databaseId ?? null, p.login, p.name) : null)
+/** GraphQL names a program without the ending that the REST API, its webhooks and every setting of ours give it: `updates` is `updates[bot]` there. */
+const loginOf = (p: PersonNode) => (p.__typename === 'Bot' && p.login && !p.login.endsWith('[bot]') ? `${p.login}[bot]` : p.login)
+const human = (p: PersonNode | null) => (p ? personOf(p.databaseId ?? null, loginOf(p), p.name, p.login) : null)
 const REVIEWS: Readonly<Record<string, HostReviewer['state']>> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', COMMENTED: 'commented' }
 
 /** Who was asked and who said something; whoever is asked again counts as asked. */

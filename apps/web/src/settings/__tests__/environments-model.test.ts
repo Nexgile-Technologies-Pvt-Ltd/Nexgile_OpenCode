@@ -74,7 +74,7 @@ describe('the table', () => {
     expect(spaces(builtText('2026-12-31T02:10:00Z', now, 'en', 'UTC'))).toBe('Today, 2:10 AM')
     // Nine hours ago, and yesterday all the same
     expect(spaces(builtText('2026-12-30T23:10:00Z', now, 'en', 'UTC'))).toBe('Yesterday, 11:10 PM')
-    expect(builtText('2026-12-29T02:10:00Z', now, 'en', 'UTC')).toBe('2 days ago')
+    expect(builtText('2026-12-29T08:10:00Z', now, 'en', 'UTC')).toBe('2 days ago')
     expect(builtText('no time', now, 'en')).toBe('')
   })
 

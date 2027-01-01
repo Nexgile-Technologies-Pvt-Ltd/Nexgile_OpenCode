@@ -129,7 +129,7 @@ describe('what goes out', () => {
     expect(told(await save([takeOut(customer)], m.editor, { note: 'Nobody uses it.' }))).toEqual({ 'object/customer': 'leaving' })
     expect(await version()).toBe(before)
     const now = await m.entry('object/customer')
-    expect([now.state, now.counts, now.leave]).toEqual(['approved', true, { by: { id: m.editor.userId, name: expect.any(String) } as never, at: expect.any(String), note: 'Nobody uses it.' }])
+    expect([now.state, now.counts, now.leave]).toEqual(['approved', true, { by: { id: m.editor.userId, name: expect.any(String) } as never, byCode: false, at: expect.any(String), note: 'Nobody uses it.' }])
     // it stands among what waits for a decision, for those who decide and those who write, and nobody else hears of it
     expect((await m.list('?state=open')).entries).toMatchObject([{ id: 'customer', leaving: true }])
     expect((await m.list('?state=approved', m.viewer)).entries).toMatchObject([{ id: 'customer', leaving: false }])
@@ -166,6 +166,16 @@ describe('what goes out', () => {
     expect(told(await save([takeOut(linkNow), takeOut(customerNow), takeOut(invoice)], m.admin))).toEqual({ 'link/paid': 'out', 'object/customer': 'out', 'object/invoice': 'out' })
     expect(await version()).toBe(before + 1)
     expect((await m.list('?state=approved')).entries).toEqual([])
+  })
+
+  test('the table with the currency of an amount goes when the text without it counts, and not before', async () => {
+    const fields = (net: object) => ({ line_no: { type: 'integer', agents_may: ['show'] }, net: { type: 'string', format: 'decimal', ...net } })
+    const invoice = await m.addApproved('object/invoice', crm)
+    const line = await m.addApproved('object/invoice-line', { ...crm, key: ['line_no'], fields: fields({ currency_field: 'invoice.currency', agents_may: ['show', 'add_up'] }) })
+    const saved = await save([change(line, { fields: fields({ agents_may: ['show'] }) }), takeOut(invoice)], m.admin)
+    expect(told(saved)).toEqual({ 'object/invoice-line': 'draft', 'object/invoice': 'leaving' })
+    await m.approve('object/invoice-line', m.owner)
+    expect(told(await save([takeOut(await m.entry('object/invoice'))], m.admin))).toEqual({ 'object/invoice': 'out' })
   })
 
   test('a lookup keeps nothing from going: nobody can know whether its question is about the entry', async () => {

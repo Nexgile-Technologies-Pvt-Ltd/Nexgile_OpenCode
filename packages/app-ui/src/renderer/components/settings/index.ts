@@ -14,6 +14,8 @@
  * } from '@/components/settings'
  */
 
+export { useSettingOff, WorkspaceSettingsPart } from './OwnerOnlySettings'
+
 // Structure
 export {
   SettingsPage,

@@ -44,6 +44,23 @@ The rules are the Browser panel's:
 - While somebody's connection is away, the panel says so over the last picture, and what they click or type then goes nowhere,
   also not later. They still have the screen when they are back.
 
+## The screen of a thread's own machine
+
+A thread that works on [a machine of its own](workspace-machines.md#a-machine-for-each-thread) has the screen of that machine, and the
+workspace keeps its own. The panel beside such a thread's chat shows the thread's, says so under the picture, and opens by itself when the
+thread's agent begins to use it. Whoever comes later, or closed it, opens it with **Screen** on the card **Its own machine** above the
+chat. Who may watch and who may drive is the same as above, and the thread's agent waits while a person has it.
+
+- **The size of the machine.** A screen needs 4 GB there as well. A thread on a machine of size Small is told to choose Medium or larger
+  under **Threads work on**.
+- **The machine sleeps** when the thread is done or has to wait, and its screen ends with it. The panel says that it sleeps. To look does not
+  wake it; **Start** does, for an editor, and takes up to a minute. The programs that were on it have to be started again.
+- **A resolved thread**, or one whose machine was deleted, has no screen any more, and nothing starts a machine for it.
+
+How it goes: each call of the panel names the chat beside which it stands, and the workspace hands it on to the thread's machine as it does
+with the files, the browser and the terminal (`THERE` in `packages/server-core/src/threads/far/router.ts`). The machine's state comes back as
+`screen:thread-state-changed` with the thread and its chats, so no page takes it for the workspace's.
+
 ## What an agent does on it
 
 Agents use the programs on the screen with the desktop's tool `computer_use`: the same actions, rules, blocked programs and
@@ -99,5 +116,5 @@ The runner's log has `screen.started` (`ms`, `width`, `height`), `screen.ended` 
 **Start**. How to turn it off: [kill-switches.md](../runbooks/kill-switches.md#clouddesktop_screen).
 
 The container test is `infra/runner/screen-smoke.ts`; its first lines say how to run it. In the browser, against real
-workspaces: `apps/web/e2e/screen-panel.e2e.ts` (the panel and the agent), `screen-recovery.e2e.ts` (a connection, a screen, a
+workspaces: `apps/web/e2e/screen-panel.e2e.ts` (the panel and the agent), `thread-screen.e2e.ts` (a thread on a machine of its own), `screen-recovery.e2e.ts` (a connection, a screen, a
 runner that goes away) and `screen-real.nightly.e2e.ts` (a real model repairs a label and shows the film).

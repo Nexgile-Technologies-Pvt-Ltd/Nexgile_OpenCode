@@ -98,6 +98,22 @@ function fieldsOfThing(here: Here, thing: Fields): Name[] {
   return [...fields.values()]
 }
 /** The fields of what a side of a link or a number names: an object, or a thing. */
+/** The texts of the tables that belong to a row of this one: a link leads to them, or they are another part of the same thing. Such as `order.currency` for the lines of an order. */
+const textsOfLinked = (here: Here): Name[] => {
+  const own = textAt(here.file, ['id'])
+  const linked = here.ids('links').slice(0, MOST_TITLES).flatMap((id): Array<readonly [kind: string, id: string]> => {
+    const sides = (['from', 'to'] as const).map((side) => (['thing', 'object'] as const).flatMap((kind) => { const name = textAt(here.value('links', id), [side, kind]); return name === '' ? [] : [[kind, name] as const] })[0])
+    // a row that has several of the others has no one currency
+    const isOne = (mine: 'from' | 'to'): boolean => ['none', mine].includes(textAt(here.value('links', id), ['many']) || 'from')
+    return sides.flatMap((side, index) => (side && sides[1 - index]?.[0] === 'object' && sides[1 - index]![1] === own && isOne(index === 1 ? 'from' : 'to') ? [side] : []))
+  })
+  const beside = here.ids('things').slice(0, MOST_TITLES).flatMap((id) => {
+    const objects = Object.values(fieldsAt(here.value('things', id), ['in'])).map((one) => textAt(one, ['object']))
+    return objects.includes(own) ? objects.filter((object) => object !== own && object !== '').map((object) => ['object', object] as const) : []
+  })
+  return once([...linked, ...beside].flatMap(([kind, id]) => (kind === 'thing' ? fieldsOfThing(here, here.value('things', id)).map((one) => ({ ...one, name: `${id}.${one.name}` })) : fieldsOfObject(here, id, `${id}.`)))
+    .filter(({ shape }) => isFields(shape) && shape.type === 'string' && shape.format === undefined).map(inNames))
+}
 const fieldsOfNamed = (here: Here, path: ProblemPath): Name[] => {
   const thing = textAt(here.file, [...path, 'thing'])
   return thing === '' ? fieldsOfObject(here, textAt(here.file, [...path, 'object'])) : fieldsOfThing(here, here.value('things', thing))
@@ -230,7 +246,10 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   // The names of the fields that have to be there, beside the fields themselves
   if (path.at(-2) === 'required' && typeof last === 'number') return fieldsOf(at(file, path.slice(0, -2))).filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
   // An amount whose currency stands in another field of the same group
-  if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
+  if (last === 'currency_field') {
+    const beside = fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
+    return here.part === 'objects' ? [...beside, ...textsOfLinked(here)] : beside
+  }
   const kindOfConnection = connectionKindAt(here, path)
   if (kindOfConnection !== undefined) return connections(here, kindOfConnection)
   switch (here.part) {
@@ -331,7 +350,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'leading' || (path.length === 2 && path[0] === 'leads')) return Object.keys(fieldsAt(file, ['in'])).map((name) => ({ name }))
       if (path[0] !== 'in') return null
       const own = (): Name[] => fieldsOfObject(here, textAt(file, [...path.slice(0, 2), 'object']))
-      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'key' ? own() : null
+      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'key' || last === 'first_by' ? own() : last === 'moved_to' ? own().filter(({ name }) => name !== textAt(file, [...path.slice(0, 2), 'key'])) : null
       if (path.length !== 4) return null
       return path[2] === 'fields' ? own() : path[2] === 'key' ? own().filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name)) : null
     }

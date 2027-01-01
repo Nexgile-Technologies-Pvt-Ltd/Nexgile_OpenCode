@@ -13,7 +13,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { isBusyElsewhere } from '../../shell/page-heading'
-import { navigateShell, onLinkWithin } from '../../shell/router'
+import { wayFromHere, onLinkWithin } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -193,9 +193,10 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
           danger name="wiki-delete" title={t('web.wiki.delete.title', { repository: shortName(wiki.repository.fullName) })} description={<p>{t('web.wiki.delete.about')}</p>} confirmLabel={t('web.wiki.delete.button')} busyLabel={t('web.wiki.delete.busy')} describe={wikiRefusal}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             read.put((await client.call('wiki.delete', { params })).wiki)
             setDialog(null)
-            navigateShell(wikiPath(slug, repositoryId), { replace: true })
+            leadOn(wikiPath(slug, repositoryId), { replace: true })
             setSaid(t('web.wiki.delete.done'))
           }}
         />

@@ -4,6 +4,7 @@
  *
  * They see the name of an organisation and numbers, never what is in a trial. Each change has its reason in the organisation's own record.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { createJobQueue, type Tx } from '@nexgile/db'
 import { STUDIO_TRIAL_LIMITS as L, type StudioTrialProblem, type StudioTrialState, type TRIAL_OPERATOR_ROUTES, type TrialForOperators, type TrialsForOperators } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -45,10 +46,10 @@ const nothing = () => new ApiError('not_found')
 const CURSOR = /^([01]) (\d{4}-[0-9T:.Z-]{16,30}) ([0-9a-f-]{36})$/
 const cursorOf = ({ endedAt, createdAt, id }: Row): string => Buffer.from(`${endedAt ? 1 : 0} ${createdAt.toISOString()} ${id}`).toString('base64url')
 
-/** Whether the settings name them. The address of their account has to be proved. */
-export async function isTrialOperator(db: AppDeps['db'], { operators }: Pick<TrialsConfig, 'operators'>, userId: string): Promise<boolean> {
+/** Whether the settings name them, in a transaction for this person. The address of their account has to be proved. */
+export async function isTrialOperator(tx: Tx, { operators }: Pick<TrialsConfig, 'operators'>, userId: string): Promise<boolean> {
   if (operators.length === 0) return false
-  const [me] = await db.withUser(userId, (tx) => tx.named('studio.trials.operator')<{ email: string }>`select lower(primary_email::text) as email from users where id = ${userId} and email_verified`, { name: 'studio.trials.operator' })
+  const [me] = await tx.named('studio.trials.operator')<{ email: string }>`select lower(primary_email::text) as email from users where id = ${userId} and email_verified`
   return me !== undefined && operators.includes(me.email)
 }
 
@@ -58,7 +59,7 @@ export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPER
   const requireOperator = async (ctx: RequestContext): Promise<{ config: TrialsConfig; userId: string }> => {
     const { trials: config } = deps.config
     const { principal } = ctx
-    if (!config || principal.kind !== 'user' || !(await isTrialOperator(deps.db, config, principal.userId))) throw nothing()
+    if (!config || principal.kind !== 'user' || !(await deps.db.withUser(principal.userId, (tx) => isTrialOperator(tx, config, principal.userId), { name: 'studio.trials.operator' }))) throw nothing()
     return { config, userId: principal.userId }
   }
 
@@ -88,12 +89,12 @@ export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPER
         const at = new Date(deps.now())
         const [, isOver, since, last] = query.after ? (CURSOR.exec(Buffer.from(query.after, 'base64url').toString()) ?? []) : []
         if (query.after && !last) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
-        const find = `%${query.find.replace(/[\\%_]/g, '\\$&')}%`
+        const find = lookedForIn(query.find)
         return deps.db.system(
           'studio.trials',
           async (tx) => {
             const rows = await tx.named('studio.trials.operator_list')<Row>`
-              select ${rowsWith(tx, config.hourUsd, at)} where g.name ilike ${find}
+              select ${rowsWith(tx, config.hourUsd, at)} where g.name ~ ${find}
                 and (${last ?? null}::uuid is null or (case when t.ended_at is null then 1 else 0 end, t.created_at, t.id) < (${isOver === '0' ? 1 : 0}, ${since ?? null}::timestamptz, ${last ?? null}::uuid))
               order by case when t.ended_at is null then 1 else 0 end desc, t.created_at desc, t.id desc limit ${L.list + 1}`
             const [open] = await tx.named('studio.trials.operator_count')<{ n: number }>`select count(*)::int as n from studio_trials where state <> 'ended'`

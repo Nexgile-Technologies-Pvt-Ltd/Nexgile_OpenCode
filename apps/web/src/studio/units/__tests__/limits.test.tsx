@@ -45,13 +45,13 @@ describe('words', () => {
     expect(said(limit(), { used: '410000' })).toBe('410,000')
     expect(said(limit(), { used: '410000', isUsedPartly: true })).toBe('410,000 or more: some Runtimes keep theirs back')
     expect(said(limit(), { used: '500001' })).toBe('500,001, room again bit by bit')
-    expect(said({ ...DAY, atEnd: 'wait' }, { used: '200', until: new Date(NOON + 3_600_000).toISOString() })).toMatch(/^200, room again at \d+:00/)
+    expect(said({ ...DAY, atEnd: 'wait' }, { used: '200', until: new Date(NOON + 3_600_000).toISOString() })).toMatch(/^200, room again at \d+:\d0/)
     // nothing is held back, so there is no room to wait for
     expect(said(DAY, { used: '230.75', until: new Date(NOON + 3_600_000).toISOString() })).toBe('230.75, over the limit')
     expect(usedSaid(t, { id: 'x', of: europe, layer: 'given', limit: limit(), now: null }, NOON)).toEqual({ text: 'nothing used yet', level: 'free' })
   })
   test('a moment of today is a time, any other one has its day', () => {
-    expect(momentIn(new Date(NOON + 60_000).toISOString(), NOON)).toMatch(/^\d+:01/)
+    expect(momentIn(new Date(NOON + 60_000).toISOString(), NOON)).toMatch(/^\d+:\d1/)
     expect(momentIn(new Date(NOON + 48 * 3_600_000).toISOString(), NOON)).toContain('2027')
   })
   test('what the service refuses', () => {

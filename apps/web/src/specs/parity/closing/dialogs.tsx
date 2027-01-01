@@ -26,6 +26,7 @@ import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { PeopleNotRead } from '../../components/lists-not-read'
 import { SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion } from '../../edit-version'
@@ -193,6 +194,7 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
       <Text id={`${id}-note`} label={t('specs.closing.point.note')} fault={words(faults.note)} value={form.note} busy={busy} long onChange={set('note')} />
       <Text id={`${id}-unknown`} label={t('specs.closing.point.unknown')} hint={t('specs.closing.point.unknownHint')} fault={words(faults.unknown)} value={form.unknown} busy={busy} long onChange={set('unknown')} />
       <Choice id={`${id}-owner`} label={t('specs.closing.point.owner')} value={form.ownerId} busy={busy} options={[['', t('specs.closing.point.nobody')], ...people]} onChange={set('ownerId')} />
+      <PeopleNotRead client={client} orgId={params.orgId} projectId={params.projectId} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

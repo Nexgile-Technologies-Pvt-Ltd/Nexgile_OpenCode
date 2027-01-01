@@ -66,10 +66,11 @@ import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
 import { AnswerHandoffsProvider } from '@/components/chat/AnswerHandoffs'
+import { WorkedOutPlace } from '@/components/databases/WorkedOutPlace'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
 import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type DisplacedArtifact, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
-import { peekAppHost, useRightsAllow } from '@/host'
+import { peekAppHost, useRoleAllows } from '@/host'
 
 // The terminal (xterm) loads on first use, not at startup
 /**
@@ -93,7 +94,7 @@ export interface ChatPageProps {
 
 const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, transcriptTop }: ChatPageProps) {
   const { t } = useTranslation()
-  const mayUseSources = useRightsAllow('sessions:command', [sessionId, { type: 'setSources', sourceSlugs: ['one'] }])
+  const mayUseSources = useRoleAllows('sessions:command', [sessionId, { type: 'setSources', sourceSlugs: ['one'] }])
   // Diagnostic: mark when component runs
   React.useLayoutEffect(() => {
     rendererPerf.markSessionSwitch(sessionId, 'panel.mounted')
@@ -958,6 +959,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     <ArtifactPanelContext.Provider value={artifactPanel.opener}>
     <SaveAsArtifactProvider>
     <AnswerHandoffsProvider>
+    <WorkedOutPlace dockId={sessionId}>
     <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
       {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
@@ -1155,6 +1157,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       </div>
     </div>
+    </WorkedOutPlace>
     </AnswerHandoffsProvider>
     </SaveAsArtifactProvider>
     </ArtifactPanelContext.Provider>

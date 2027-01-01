@@ -49,7 +49,7 @@ const secret = secretPlace.optional()
 const forTests = z.literal(true, { error: 'has to be true, and only for a system that is there for tests' })
 /** Where the systems for one test are made, and which of them this connection leads to (docs/agents/tests.md). Of a worker: which one its functions work with. */
 const worlds = z.strictObject({
-  worlds: z.url({ protocol: /^https?$/, error: 'is not the address at which such systems are made: http://127.0.0.1:4151/_dev/worlds' }).refine((value) => !/[?#]/.test(value) && new URL(value).username === '', 'has no "?", no "#" and no login in it'),
+  worlds: z.url({ protocol: /^https?$/, error: 'is not the address at which such systems are made: http://127.0.0.1:4151/_dev/worlds' }).refine((value) => !/[?#]/.test(value) && (URL.parse(value)?.username ?? '') === '', 'has no "?", no "#" and no login in it'),
   system: z.string().regex(/^[\w.-]{1,100}$/, 'is not the name of a system there'),
   /** What a read changes there too, such as a counter: `tokens`, `invoices.lastSeen`. */
   leaveOut: z.array(z.string().min(1).max(200)).max(50).default([]),
@@ -102,7 +102,7 @@ export const connectionsSchema = z
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: connection.kind === 'web' ? 'is never sent: it is the key of a search, and "search" is not in "settings"' : `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test === undefined) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
-        if (connection.kind === 'app' && connection.events?.places[0] === 'stored' && !needsEventSecret(connection.settings)) ctx.addIssue({ code: 'custom', path: ['events', 'secret'], message: 'is given by nobody: the system signs its events with the secret of the program that signs in' })
+        if (connection.kind === 'app' && connection.events?.places?.[0] === 'stored' && !needsEventSecret(connection.settings)) ctx.addIssue({ code: 'custom', path: ['events', 'secret'], message: 'is given by nobody: the system signs its events with the secret of the program that signs in' })
         if (isAsBot(connection) && typeof connection.test === 'object') ctx.addIssue({ code: 'custom', path: ['settings', 'sign_in'], message: 'is the bot with which people talk, and it never goes to a system that is made for a test. Sign in with a key that is there for tests' })
         // nobody can agree on a page during a test or a try
         const byConsent = connection.kind === 'app' && typeof connection.settings.sign_in === 'object' && 'area' in connection.settings.sign_in

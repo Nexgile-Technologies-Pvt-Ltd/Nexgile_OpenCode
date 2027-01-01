@@ -3,7 +3,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { testAdminUrl } from '@nexgile/db/src/testing.ts'
-import { addApproval, addQuestion, FolderObjects, type InboxEntry, listInbox, migrateStore, openStore, putArea, StoreError, usedBy, withSameLetters } from '../index.ts'
+import { addApproval, addQuestion, FolderObjects, giveRole, type InboxEntry, listAreaPeople, listInbox, migrateStore, openStore, putArea, putPerson, StoreError, usedBy, withSameLetters } from '../index.ts'
 import { lettersProblem } from '../letters.ts'
 import { addTestRun } from '../testing/index.ts'
 
@@ -109,6 +109,34 @@ test('at a server in Copenhagen "aa" comes after "z", and a page of what waits f
       }
       expect(seen).toEqual(ids)
       expect((await listInbox(tx, { personId: 'ada', who: ['lead'] })).map(({ id }) => id)).toEqual(ids)
+    })
+  } finally {
+    await store.close()
+  }
+})
+
+test('at a server without a language names are still in the order of the alphabet, page after page', async () => {
+  const { url } = await databaseWith(`encoding 'UTF8' locale_provider libc locale 'C.UTF-8'`)
+  await migrate(url)
+  const store = await openStore({ url, objects: new FolderObjects('/tmp'), allowOwner: true })
+  try {
+    const at = new Date('2026-12-02T10:00:00Z')
+    await store.asAdministrator(async (tx) => {
+      await putArea(tx, { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at })
+      // one comes from a directory that writes "Ä" in two signs
+      for (const name of ['Zoll', 'Ärzte', 'bau', 'Arbeit', 'A\u0308mter', 'Öl', 'Ort']) await putPerson(tx, { id: name, issuer: 'test', subject: name, email: null, name, at })
+    })
+    await store.inArea('finance', async (tx) => {
+      for (const name of ['Zoll', 'Ärzte', 'bau', 'Arbeit', 'A\u0308mter', 'Öl', 'Ort']) await giveRole(tx, { personId: name, role: 'operator', by: 'Zoll', at })
+      const pages: string[] = []
+      for (let after: string | undefined; ;) {
+        const [next] = await listAreaPeople(tx, { limit: 1, ...(after !== undefined && { after }) })
+        if (!next) break
+        pages.push(next.name)
+        after = next.id
+      }
+      expect(pages).toEqual(['A\u0308mter', 'Arbeit', 'Ärzte', 'bau', 'Öl', 'Ort', 'Zoll'])
+      expect((await listAreaPeople(tx)).map(({ name }) => name)).toEqual(pages)
     })
   } finally {
     await store.close()

@@ -14,7 +14,7 @@ import { NewLimit } from '../budgets/pages/NewLimit.tsx'
 import { amountIn, onlyNow, partsOf, stoppedParts, subjectName, waitingIn, whenGivenEnds } from '../budgets/words.ts'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
-import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { AreaClock } from '../ui/AreaClock.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
@@ -45,6 +45,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
   const texts = useTexts()
   const { t } = texts
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const now = useNow()
   const asked = askedOf(address.query())
   const [picked, setPicked] = useState<{ budget: string; subject: string } | null>(null)
@@ -147,7 +148,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
                 close={budgets.length === 0 ? null : () => address.go(areaPath(area.id, 'limits'))}
                 onKept={(id) => {
                   setSaid(t(id === null ? 'changes.said.waits' : 'budgets.new.done'))
-                  address.go(id === null ? areaPath(area.id, 'limits') : pathToLimit(area.id, id))
+                  leadOn(id === null ? areaPath(area.id, 'limits') : pathToLimit(area.id, id))
                 }}
               />
             )}

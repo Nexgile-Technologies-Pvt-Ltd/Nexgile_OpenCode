@@ -73,6 +73,13 @@ export function followed(form: Form, before: Demand, now: Demand): Form {
   return out
 }
 
+/** Both changed the same of it, to something else: then the person decides, when they save. */
+export function meets(form: Form, before: Demand, now: Demand): boolean {
+  const [old, next] = [formOf(before), formOf(now)]
+  const bothChanged = (fields: readonly (keyof Form)[]) => fields.some((f) => form[f] !== old[f]) && fields.some((f) => next[f] !== old[f]) && fields.some((f) => form[f] !== next[f])
+  return bothChanged(['state', 'reason']) || FIELDS.some((f) => bothChanged([f]))
+}
+
 /** Where the words stand: the file, its headings, the row of a sheet. */
 export function DemandSourceLine({ demand: d, files }: { demand: Demand; files: DemandList['files'] }) {
   const { t } = useTranslation()
@@ -150,6 +157,12 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
         {failed === null ? <SkeletonRows rows={3} label={t('specs.demands.loading')} /> : failed === 'gone' ? <Notice>{t('specs.demands.demand.gone')}</Notice> : <SpecsProblemNotice problem={demandsProblem(failed)} onRetry={() => setRound((n) => n + 1)} />}
       </SettingsDialog>
     )
+  }
+
+  // The list behind the dialog was read again: it goes on from there. Who opened it right after a change of their own is not asked about that change
+  if (known && known.revision > demand.revision && theirs === null && !busy && !meets(form, demand, known)) {
+    setForm(followed(form, demand, known))
+    setDemand(known)
   }
 
   const body = answerBody(demand, form)

@@ -9,7 +9,8 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
-import { ROOM_FOR_TURN_MB } from './idle-agents'
+import { onlyGivenOnPages } from './data-pages'
+import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -83,6 +84,7 @@ import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-his
 import { answerRepositoryWiki } from './repository-wiki'
 import { answerComputers, sayInChat } from './computers'
 import { answerDatabases } from './databases'
+import { askCompanyMap } from './map-questions'
 import { lookAt3dModel } from '../../services/model-pictures'
 import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
@@ -95,6 +97,7 @@ import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain
 import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
+import { editorServerRefusal } from './editor-servers'
 import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from './source-servers'
 import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
@@ -111,6 +114,7 @@ import { agentCloudEnv } from './cloud-sign-in'
 import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
+import { editorCallbacks } from './editor'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -126,12 +130,13 @@ const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the pers
  * 4. fallback: no connection configured
  */
 export async function getOrCreateAgent(this: SessionManager, managed: ManagedSession): Promise<AgentInstance> {
+  await idleAgentEnded(managed)
   // Refresh runtime config in-place when the connection has drifted since
   // the agent was created. May null out `managed.agent` if the in-place
   // refresh fails, in which case the create branch below rebuilds it.
   await this.tryRefreshAgentRuntime(managed, 'send-path refresh')
   // Chats that nobody works in give their memory back before this one takes it
-  await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB, keep: managed.id })
+  await makeRoomForAgent.call(this, managed)
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
   const backendContext = forChat(managed.id, () => resolveBackendContext({
@@ -218,6 +223,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.mcpPool.callGuard = (slug) => {
       // A server a skill started (MCP-11): the skills policy or Enable MCP Servers may have turned it off since
       if (managed.mcpPool?.isSkillServer(slug)) return skillMcpRefusal()
+      // One that the person's editor brought (CLI-3)
+      if (managed.mcpPool?.isBroughtServer(slug)) return editorServerRefusal(managed, slug)
       // A server of the app itself (the specs of a Cowork workspace, CWK-1): no source
       if (managed.mcpPool?.isOwnServer(slug)) return isMcpServersEnabled() ? null : MCP_SERVERS_DISABLED_MESSAGE
       const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)
@@ -1199,6 +1206,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           await releaseBrowserOwnershipOnForcedStop(
             (sid) => this.getBrowserPaneManagerForSession(sid),
             managed.id,
+            error => sessionLog.warn(`The browser of ${managed.id} keeps its marks:`, error),
           )
 
           // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
@@ -1258,6 +1266,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         void releaseBrowserOwnershipOnForcedStop(
           (sid) => this.getBrowserPaneManagerForSession(sid),
           managed.id,
+          error => sessionLog.warn(`The browser of ${managed.id} keeps its marks:`, error),
         )
 
         // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
@@ -1421,7 +1430,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // computer_* (CLI-7): folders of the own computer of the person whose chat it is, and who writes in it now
       computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice), keep: async () => { this.persistSession(managed); await this.flushSession(managed.id) } }),
       // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
-      databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id)),
+      // company_map_ask (USE-2): the company map, asked in words from somebody's own computer with its sign-in at Nexgile Cloud
+      databasesFn: (tool, args) => tool === 'company_map_ask' ? askCompanyMap(this.mapQuestionsHost, managed, args) : answerDatabases(this.databasesHost, managed, tool, args, id => this.sessions.get(id), question => this.askUserQuestion(managed, question)),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {
         const host = largeFileHost()
@@ -1429,6 +1439,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!host || !folder) return largeFileText({ ok: false, reason: 'off' })
         return largeFileText(host.offered() ? await host.fetch({ folder, path }) : { ok: false, reason: 'off' })
       },
+      // save_in_editor (CLI-3), and the texts that the engine reads and changes there
+      ...editorCallbacks(managed),
       // look_at_3d_model (SHW-8): pictures of a model in this chat's folders
       lookAt3dModelFn: args => lookAt3dModel(args, {
         folders: [managed.workingDirectory, ...(managed.additionalDirectories ?? []), getSessionStoragePath(managed.workspace.rootPath, managed.id)],
@@ -1618,7 +1630,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // pages RPC handlers; after each mutation we poke the watcher (Linux
       // atomic-rename workaround) and broadcast pages:changed, exactly like
       // those handlers do.
-      pages: buildPagesToolCallbacks({
+      pages: onlyGivenOnPages(managed, buildPagesToolCallbacks({
         workspaceId: managed.workspace.id,
         workspaceRootPath: managed.workspace.rootPath,
         log: (message: string) => sessionLog.info(message),
@@ -1632,10 +1644,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         },
         // ART-10: a page the agent makes is an html artifact; its provenance is this session's.
         artifactFacts: () => artifactSessionFacts(managed),
-      }),
+      })),
       // Artifact tools (ART-13): create/update/read/list/delete_artifact and write_artifact_data,
       // through the one ArtifactService. Provenance is read from this session at each call.
-      artifacts: buildArtifactToolCallbacks({
+      artifacts: onlyGivenOnPages(managed, buildArtifactToolCallbacks({
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
         workingDirectory: () => managed.workingDirectory,
@@ -1674,7 +1686,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           })
           return answer.action === 'answer' && answer.text?.trim() === yes
         },
-      }),
+      })),
       // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
       // call: only a session the coordinator is running has them (Coordinator mode offers them).
       threads: {

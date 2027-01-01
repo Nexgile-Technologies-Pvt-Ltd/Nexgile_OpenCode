@@ -8,7 +8,7 @@ import { filterOf, type IndexFields, type IndexPlace, readBy, StoreProblem } fro
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, type StoreName } from '../index.ts'
 import type { OpenedStore } from './every-store.ts'
 import { handbook, type Part, question } from './handbook.ts'
-import { type Owner, sender, until } from './owners.ts'
+import { type Owner, sender, unlessNoLineYet, until } from './owners.ts'
 
 const SIZE = 16
 const FIELDS: IndexFields = { text: 'text', title: 'title', address: 'address', rights: 'groups', date: 'changed', vector: 'vector' }
@@ -99,14 +99,16 @@ export async function mongodb(url: string, parts: readonly Part[]): Promise<{ in
     const collection = client.db('handbooks').collection('own_ids')
     await collection.drop().catch(() => undefined)
     await collection.insertMany(parts.map((part, n) => ({ _id: new ObjectId((n + 1).toString(16).padStart(24, '0')), vector: part.vector, ...values(part) })))
-    await collection.createSearchIndexes([
+    const make = () => collection.createSearchIndexes([
       { name: 'near', type: 'vectorSearch', definition: { fields: [{ type: 'vector', path: 'vector', numDimensions: SIZE, similarity: 'cosine' }, ...['groups', 'label', 'year'].map((path) => ({ type: 'filter', path }))] } },
       { name: 'default', type: 'search', definition: { mappings: { dynamic: true } } },
-    ])
+    ]).catch(unlessNoLineYet)
     await until(async () => {
-      const all = (await collection.listSearchIndexes().toArray()) as Array<{ queryable?: boolean }>
+      const all = (await collection.listSearchIndexes().toArray().catch(unlessNoLineYet)) as Array<{ queryable?: boolean }> | null
+      if (all?.length === 0) await make()
+      if (!all) return false
       if (all.length < 2 || !all.every(({ queryable }) => queryable)) return false
-      const [found] = await collection.aggregate([{ $vectorSearch: { index: 'near', path: 'vector', queryVector: parts[0]!.vector, limit: parts.length, numCandidates: parts.length * 2 } }, { $count: 'all' }]).toArray()
+      const [found] = (await collection.aggregate([{ $vectorSearch: { index: 'near', path: 'vector', queryVector: parts[0]!.vector, limit: parts.length, numCandidates: parts.length * 2 } }, { $count: 'all' }]).toArray().catch(unlessNoLineYet)) ?? []
       return found?.all === parts.length
     }, 'the search indexes')
   } finally {

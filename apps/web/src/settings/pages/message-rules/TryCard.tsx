@@ -101,7 +101,7 @@ export function TryCard({ orgId, sets, rulesAre }: { orgId: string; sets: Messag
           <label htmlFor={`${id}-text`} className="text-label-sm font-medium">{t('web.settings.messages.try.text')}</label>
           <textarea
             id={`${id}-text`} rows={3} dir="auto" value={text} maxLength={L.tryText} placeholder={t('web.settings.messages.try.example')} spellCheck={false} onChange={(event) => setText(event.target.value)}
-            className="max-h-72 rounded-md border border-border bg-background px-3 py-2 text-label-sm text-foreground outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent" data-try-text=""
+            className="max-h-72 rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm text-foreground outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent" data-try-text=""
           />
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -127,7 +127,7 @@ export function TryCard({ orgId, sets, rulesAre }: { orgId: string; sets: Messag
           {sets.length > 0 && (
             <label className="flex min-w-0 items-center gap-2 text-label-sm">
               <span className="sr-only">{t('web.settings.messages.whereLabel')}</span>
-              <select value={setId} onChange={(event) => setSetId(event.target.value)} className="h-10 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm max-sm:h-11 pointer-coarse:h-11" data-try-set="">
+              <select value={setId} onChange={(event) => setSetId(event.target.value)} className="h-10 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm max-sm:h-11 pointer-coarse:h-11" data-try-set="">
                 <option value="">{t('web.settings.messages.try.everywhere')}</option>
                 {sets.map((set) => <option key={set.id} value={set.id}>{t('web.settings.messages.try.inSet', { name: set.name })}</option>)}
               </select>

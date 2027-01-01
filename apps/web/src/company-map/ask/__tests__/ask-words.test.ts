@@ -1,8 +1,8 @@
 /** USE-10 (#2474): the addresses of Ask, and an answer as the text that a chat of Cowork begins with. */
 import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import type { MapAnswer } from '@nexgile/platform-client'
-import { answerText, askedIn, askPath, exampleLabel, exampleQuestion, numberWords, reasonWords, stepWords } from '../ask-words'
+import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
+import { answerText, askedIn, askPath, exampleLabel, exampleQuestion, numberWords, reasonWords, stepWords, wordsIn } from '../ask-words'
 
 setupI18n()
 const { t } = i18n
@@ -21,6 +21,10 @@ describe('the address', () => {
     expect(askedIn(`?question=${ID.toUpperCase()}`)).toEqual({ id: ID, isWrong: false })
     expect(askedIn('')).toEqual({ id: null, isWrong: false })
     expect(askedIn('?question=How+many')).toEqual({ id: null, isWrong: true })
+  })
+  test('a link of a channel brings words along behind the #, and nothing that is no question', () => {
+    expect([wordsIn('#ask=Umsatz%20%26%20%22K%C3%B6ln%22%20%231%3F&from=chat'), wordsIn('#ask=%3Cb%3Ea%2Bb%3C%2Fb%3E'), wordsIn('#ask=%E0%A4%A')]).toEqual(['Umsatz & "Köln" #1?', '<b>a+b</b>', expect.any(String)])
+    for (const none of ['', '#', '#ask=', '#ask=%20%0A', '#L5', `#ask=${'x'.repeat(MAP_ASK_LIMITS.questionChars + 1)}`]) expect(wordsIn(none)).toBeNull()
   })
 })
 
@@ -53,6 +57,9 @@ describe('an answer as the text of a chat', () => {
     expect(text).toContain('\\[here\\](https://evil.test) \\<b\\>')
     expect(text).toContain('\\*\\*x\\*\\*, a\\*b\\*')
     expect(text).toContain('````sql\nselect 1 -- ```\n# now\n````')
+  })
+  test('out of several sources, each is named, as the card names them', () => {
+    expect(answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [] }), connection: null }, t)).toContain('CRM, ERP · ')
   })
   test('the rows of a chart, and no more than twenty', () => {
     const labels = Array.from({ length: 30 }, (_, at) => `C${at}`)

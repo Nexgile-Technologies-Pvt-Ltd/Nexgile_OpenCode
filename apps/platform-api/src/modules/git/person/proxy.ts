@@ -35,6 +35,7 @@ import { HostAway } from './hosts.ts'
 import { askAboutFiles, LFS_BODY_BYTES, LFS_TYPE, operationOf, passFile } from './large-files.ts'
 import { accountNeeded, hostName, PersonRefusal } from './words.ts'
 import { isMainBranch, mayMergeHere, PERSON_PUSH_PATH, repositoryFor, repositoryToRead, type PersonRepository, type Worker } from './workspace.ts'
+import { networkOf } from '../../../http/middleware/client-ip.ts'
 
 export const PERSON_PUSH_ROUTE_ID = 'git.person.push'
 /** Runners of many workspaces may share an address. */
@@ -390,7 +391,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     deps.metrics.rateLimitRefusals.inc({ route: PERSON_PUSH_ROUTE_ID })
     return no(429, 'Too many requests. Try again in a minute.', { 'Retry-After': String(Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))) })
   }
-  const flooded = await tooMany(`ip:${c.get('clientIp')}`, PERSON_PUSH_PER_ADDRESS_MINUTE)
+  const flooded = await tooMany(`ip:${networkOf(c.get('clientIp'))}`, PERSON_PUSH_PER_ADDRESS_MINUTE)
   if (flooded) return flooded
 
   const caller = await callerOf(deps, raw.headers, what, reads)

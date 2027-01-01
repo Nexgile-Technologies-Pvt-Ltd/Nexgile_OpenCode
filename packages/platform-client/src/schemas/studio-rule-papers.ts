@@ -124,7 +124,7 @@ const Name = z.string().min(1).max(L.name).refine(noBidiControls, BIDI_CONTROLS_
 export const STUDIO_RULE_PAPERS_ROUTES = {
   'studio.rulePapers.page': defineRoute({ id: 'studio.rulePapers.page', method: 'GET', path: PATH, params, response: StudioRulePapers, ...studioAudit }),
   'studio.rulePapers.setState': defineRoute({
-    id: 'studio.rulePapers.setState', method: 'PUT', path: `${PATH}/states/:point`, params: z.strictObject({ orgId: Id, set: RulePapersSet, point: PaperPoint }), body: StudioControlStateChange, response: StudioControlState,
+    id: 'studio.rulePapers.setState', method: 'PUT', repeatable: true, path: `${PATH}/states/:point`, params: z.strictObject({ orgId: Id, set: RulePapersSet, point: PaperPoint }), body: StudioControlStateChange, response: StudioControlState,
     ...studioPeople('settings'),
   }),
   'studio.rulePapers.addFile': defineRoute({
@@ -135,10 +135,10 @@ export const STUDIO_RULE_PAPERS_ROUTES = {
     id: 'studio.rulePapers.file', method: 'GET', path: `${PATH}/files/:fileId`, params: ofFile, response: { kind: 'stream', contentTypes: ['application/octet-stream'] }, answerSeconds: 100, ...studioAudit,
   }),
   'studio.rulePapers.setPoints': defineRoute({
-    id: 'studio.rulePapers.setPoints', method: 'PUT', path: `${PATH}/files/:fileId`, params: ofFile,
+    id: 'studio.rulePapers.setPoints', method: 'PUT', repeatable: true, path: `${PATH}/files/:fileId`, params: ofFile,
     body: z.strictObject({ points: z.array(PaperPointOf).min(1).max(L.pointsOfFile).refine((points) => new Set(points).size === points.length, 'names a point twice'), seen: Revision }), response: StudioRulePaper, ...studioPeople('settings'),
   }),
-  'studio.rulePapers.delete': defineRoute({ id: 'studio.rulePapers.delete', method: 'DELETE', path: `${PATH}/files/:fileId`, params: ofFile, response: z.strictObject({}), ...studioPeople('settings') }),
+  'studio.rulePapers.delete': defineRoute({ id: 'studio.rulePapers.delete', method: 'DELETE', repeatable: true, path: `${PATH}/files/:fileId`, params: ofFile, response: z.strictObject({}), ...studioPeople('settings') }),
   'studio.rulePapers.archive': defineRoute({
     id: 'studio.rulePapers.archive', method: 'GET', path: `${PATH}/archive`, params, query: z.strictObject({ timeZone: TimeZone.optional(), separator: ForSpreadsheet }),
     response: { kind: 'stream', contentTypes: ['application/zip'] }, answerSeconds: L.archiveSeconds, ...studioAudit,

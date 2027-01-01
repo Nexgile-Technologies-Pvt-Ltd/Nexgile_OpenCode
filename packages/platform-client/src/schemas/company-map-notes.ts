@@ -99,9 +99,9 @@ export const COMPANY_NOTE_ROUTES = {
     }),
   }),
   /** 409 `conflict`: `version_conflict` when somebody decided or changed it since, `out` when its entry is not in the map any more. */
-  'companyMapNotes.decide': defineRoute({ ...one, id: 'companyMapNotes.decide', method: 'POST', path: `${at}/notes/:noteId`, body: CompanyNoteDecide, response: z.strictObject({ note: CompanyNote }) }),
+  'companyMapNotes.decide': defineRoute({ ...one, id: 'companyMapNotes.decide', method: 'POST', path: `${at}/notes/:noteId`, body: CompanyNoteDecide, response: z.strictObject({ note: CompanyNote }), idempotency: 'supported' }),
   /** 409 `conflict`: `asked` when somebody was asked within the last day, `gone` when whoever wrote it is not here any more. */
-  'companyMapNotes.ask': defineRoute({ ...one, id: 'companyMapNotes.ask', method: 'POST', path: `${at}/notes/:noteId/ask`, body: z.strictObject({}), response: z.strictObject({ note: CompanyNote }) }),
+  'companyMapNotes.ask': defineRoute({ ...one, id: 'companyMapNotes.ask', method: 'POST', path: `${at}/notes/:noteId/ask`, body: z.strictObject({}), response: z.strictObject({ note: CompanyNote }), idempotency: 'supported' }),
   'companyMapNotes.known': defineRoute({
     ...people, id: 'companyMapNotes.known', method: 'GET', path: `${at}/known-word`, query: z.strictObject({ word: z.string().min(1).max(L.wordChars) }), response: z.strictObject({ entry: CompanyNoteEntry.nullable() }),
   }),

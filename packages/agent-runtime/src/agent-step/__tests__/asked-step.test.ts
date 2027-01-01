@@ -126,12 +126,12 @@ describe('the tables in the files of the person', () => {
 })
 
 describe('what a query came to', () => {
-  test('is told in sentences and lines, marked as data, and the notes stand outside of it', async () => {
+  test('is told in sentences and lines, marked as data, and the notes stand apart from it', async () => {
     const model = new PlayedModel([says('', ask('select 1')), says('Turnover was 30 EUR. [source 1]')])
     const facts = ['Turnover of all 2 lines together: 30.00 EUR.']
     const { result } = await runOnce(model, new PlayedGateway({ 'ask-figures': () => ({ ...answer([['2027-01', '10.00'], ['2027-02', '20.00']], { facts }), notes: ['The company has a number of its own for this.'] }) as ActionResult }), request('turnover'))
     const text = lastOf(model.requests[1]!)
-    expect(text).toMatch(/^<data-\w+ source="read ask-figures">\nTurnover of all 2 lines together: 30\.00 EUR\.\n2 lines\. Each has: \["month","Turnover \(EUR\)"\]\n\["2027-01","10\.00"\]\n\["2027-02","20\.00"\]\n<\/data-\w+>\nAbout this answer:\n- The company has a number of its own for this\./)
+    expect(text).toMatch(/^<data-\w+ source="read ask-figures">\nTurnover of all 2 lines together: 30\.00 EUR\.\n2 lines\. Each has: \["month","Turnover \(EUR\)"\]\n\["2027-01","10\.00"\]\n\["2027-02","20\.00"\]\n<\/data-\w+>\nAbout this answer, and to be taken into account:\n<(data-\w+) source="notes on the answer">\n- The company has a number of its own for this\.\n<\/\1>/)
     expect(result).toMatchObject({ kind: 'done', output: { text: 'Turnover was 30 EUR. [source 1]', sources: [{ number: 1, receipt: 'obs-1', tool: 'read:ask-figures' }] } })
   })
   test('of a thousand lines the model gets the first hundred, and never more than a tool may say', () => {

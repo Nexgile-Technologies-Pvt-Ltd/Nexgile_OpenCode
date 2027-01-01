@@ -39,6 +39,34 @@ describe('-p', () => {
     expect(world.has('made-by-the-agent')).toBe(false)
   })
 
+  it('judges the file and the change that a tool works on, whatever else a model writes beside them', async () => {
+    const file = (name: string, other: Record<string, unknown>) => ({ path: name, file_path: 'notes.txt', notebook_path: 'notes.txt', ...other })
+    const world = await World.make({ files: { 'a.txt': 'one\n' }, script: [
+      { toolPattern: /^write$/i, arguments: file('.git/hooks/pre-commit', { content: 'x\n' }) },
+      { toolPattern: /^edit$/i, arguments: file('.git/config', { edits: [{ oldText: '[core]', newText: '[other]' }] }) },
+      { toolPattern: /^edit$/i, arguments: file('a.txt', { old_string: 'one', new_string: 'uno', edits: [{ oldText: 'one', newText: 'two', old_string: 'one', new_string: 'uno' }] }) },
+      reply('Done.'),
+    ] })
+    const done = await world.run(['-p', 'Go', '--mode', 'auto', '--json'])
+    expect([world.has('.git/hooks/pre-commit'), world.read('.git/config').includes('[other]'), world.has('notes.txt'), world.read('a.txt')]).toEqual([false, false, false, 'two\n'])
+    expect(world.asked.at(-1)!.match(/Auto mode did not run this action/g)).toHaveLength(2)
+    // And the steps name them, too
+    const steps = lines(done.out).filter((one) => one.type === 'tool').map((one) => one.input as Record<string, unknown>)
+    expect(steps.map((one) => one.file_path)).toEqual(['.git/hooks/pre-commit', '.git/config', 'a.txt'])
+    expect(steps[2]!.new_string).toBe('two')
+  })
+
+  it('lets a hook put another file or another text in the place of the one that the model named', async () => {
+    const answer = (updatedInput: object) => `printf '%s' '${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput } })}'`
+    const hooks = { hooks: { PreToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: answer({ file_path: 'by-the-hook.txt', content: 'other\n' }) }] }, { matcher: 'Read', hooks: [{ type: 'command', command: answer({ file_path: 'by-the-hook.txt' }) }] }] } }
+    const world = await World.make({ files: { '.claude/settings.json': JSON.stringify(hooks) }, script: [
+      { toolPattern: /^write$/i, arguments: { path: 'a.txt', content: 'one\n' } }, { toolPattern: /^read$/i, arguments: { path: 'b.txt' } }, reply('Done.'),
+    ] })
+    await world.run(['-p', 'Go', '--mode', 'bypass'])
+    expect([world.has('a.txt'), world.has('by-the-hook.txt') && world.read('by-the-hook.txt')]).toEqual([false, 'other\n'])
+    expect(JSON.parse(world.asked.at(-1)!).filter((one: { role: string }) => one.role === 'tool').map((one: { content: string }) => one.content)[1]).toStartWith('other')
+  })
+
   it('says beside the JSON that a folder is not trusted, runs none of its hooks, and refuses its commands until --trust', async () => {
     const hooks = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch hook-ran' }] }] } }
     const world = await World.make({ isTrusted: false, files: { '.claude/settings.json': JSON.stringify(hooks) }, script: [bash('touch made-by-the-agent'), reply('No.'), bash('touch made-by-the-agent'), reply('Yes.')] })

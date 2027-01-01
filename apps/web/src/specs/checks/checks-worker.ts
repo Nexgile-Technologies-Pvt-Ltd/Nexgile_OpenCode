@@ -7,6 +7,7 @@
  * in for a `runSpecChecks` that throws); a production build ignores it.
  */
 /// <reference lib="webworker" />
+import { otherMeaning } from '@nexgile/agent-ontology/sayings'
 import { runSpecChecks } from '@nexgile/spec-model/checks'
 import type { ChecksReply, ChecksRequest } from './worker-client'
 
@@ -17,7 +18,7 @@ self.onmessage = (event: MessageEvent<ChecksRequest>) => {
   const reply = (message: ChecksReply) => self.postMessage(message)
   try {
     if (faults && request.fault === 'throw') throw new TypeError('checks fault')
-    reply({ id: request.id, ok: true, result: runSpecChecks(request.files, request.options) })
+    reply({ id: request.id, ok: true, result: runSpecChecks(request.files, { ...request.options, compareMeanings: otherMeaning }) })
   } catch (error) {
     // the name only: a message could quote the document
     reply({ id: request.id, ok: false, error: error instanceof Error ? error.name : 'Error' })

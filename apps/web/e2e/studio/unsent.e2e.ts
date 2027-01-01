@@ -8,9 +8,11 @@
  * - The tests and the trial runs: a new set, who was right about a case, the input of a try, and a no with its reason.
  * - The session ends by itself: nothing is lost, also not the words for the assistant and the name of a new key. The next person in the same tab
  *   is shown nothing of it, and signing out takes all of it away.
+ * - A browser that keeps nothing, or has no room left: the page itself has the words until it is loaded again.
  */
 import type { Page } from '@playwright/test'
 import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
+import { allowsNothing, hasNoRoom } from '@nexgile/ui/strict-browser'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -117,6 +119,34 @@ test('the business map: another entry, another page and a reload', async ({ page
   await expect(page.locator('[data-map-done]')).toBeVisible()
   expect((await entryNow(page, org, project, RULE)).content.valid).toMatchObject({ until: null })
 })
+
+for (const [browser, strict] of Object.entries({ 'keeps nothing': allowsNothing, 'has no room left': hasNoRoom }))
+  test(`in a browser that ${browser}, the words are there again after another entry and another page`, async ({ page, org }) => {
+    const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+    await page.addInitScript(strict)
+    await page.goto(mapPath(org, project))
+    await openEntry(page, RULE)
+    await openForm(page, 'change')
+    await value(page, 'description').fill('Only for what arrived broken.')
+    await openEntry(page, OTHER)
+    await openForm(page, 'reject')
+    await reason(page).fill('We have no invoices here.')
+    await openEntry(page, RULE)
+    await expect(value(page, 'description')).toHaveValue('Only for what arrived broken.')
+    // another page, as a link leads there: what the page itself keeps is gone after a reload, and nobody can change that
+    await page.locator(`a[href="${projectPath(org, project)}"]`).first().click()
+    await expect(page).toHaveURL((url) => url.pathname === projectPath(org, project))
+    await expect(page.locator('[data-change-value]')).toHaveCount(0)
+    await page.goBack()
+    await expect(value(page, 'description')).toHaveValue('Only for what arrived broken.')
+    await openEntry(page, OTHER)
+    await expect(reason(page)).toHaveValue('We have no invoices here.')
+    // Cancel throws them away here too
+    await page.getByRole('button', { name: en('common.cancel') }).click()
+    await openEntry(page, RULE)
+    await openEntry(page, OTHER)
+    await expect(page.locator('[data-open="reject"]')).toBeVisible()
+  })
 
 test('somebody else changes the entry while a person writes', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 409/)

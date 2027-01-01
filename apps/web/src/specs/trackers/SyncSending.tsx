@@ -20,6 +20,7 @@ import { ticketKindOf, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type Tracke
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CredentialFields } from '../../settings/pages/ConnectionParts'
 import { connectionProblem, emptyForm, hasProblems, writerBody, writerProblems, type ConnectionField, type FormProblems } from '../../settings/pages/connection-model'
@@ -228,7 +229,7 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  const mine = writerProblems(form, new Date())
+  const mine = writerProblems(form, new Date(serverNow()))
   const problems: FormProblems = { ...Object.fromEntries(Object.entries(mine).filter(([field]) => left.has(field as ConnectionField))), ...refused }
   const sends = sentWith(owners)
   const sets = WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] === 'jira')

@@ -13,6 +13,7 @@ import { givesParts } from '../area-settings/link-places.ts'
 import { download } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import { openTo } from '../inbox/given-file.ts'
 import { rolesOf } from '../runs/may-see.ts'
@@ -92,6 +93,7 @@ const Listed = z.object({
   /** Whether the caller may open it (`files.content`). */
   mayOpen: z.boolean(),
 })
+const Page = z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() })
 
 const TimeOfFiles = z.object({
   /** So many days after the end of its case a file goes. Null: with the record of its run. */
@@ -124,6 +126,9 @@ function whoOf({ givenBy: { kind, id }, isOutside, package: pkg, workflow }: Lis
       return { kind, name: (pkg && titles.agent(pkg, id)) ?? id }
     case 'workflow':
       return { kind, name: (pkg && workflow && titles.workflow(pkg, workflow)) ?? workflow ?? id }
+    default:
+      // one that only a newer version of the Runtime knows
+      return { kind, name: null }
   }
 }
 
@@ -194,9 +199,9 @@ export const areaFileRoutes = [
     }),
     answer: {
       own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`,
-      json: { 200: z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }) },
+      json: { 200: Page },
     },
-    async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query }, requestId }) {
       // another copy of the Runtime may have changed how long files stay a moment ago
       await runtime.areaSettings.look()
       const timeZone = zoneOf(runtime, area)
@@ -208,9 +213,9 @@ export const areaFileRoutes = [
       const { files: found, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit: limit + 1 })
       const { page: files, last } = pageOf(found, limit)
       const [names, open] = await Promise.all([namesFor(runtime, area, files), openTo(runtime, area, caller, files.map(({ id }) => id))])
-      return Response.json(z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }).parse({
+      return Response.json(await inForm(Page, {
         files: files.map((file) => shown(file, whoOf(file, names, titles), titles, open.has(file.id))), next: last ? cursorOf(last.addedAt, last.id) : null, timeZone,
-      }))
+      }, runtime, { route: 'files.list', request: requestId }))
     },
   }),
   route({

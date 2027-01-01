@@ -18,6 +18,7 @@ import { keyText } from '../studio/ontology/place'
 import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
+import { GivenFrom } from './GivenFrom'
 import { ownerWord } from './graph/words'
 import { KeyTable } from './KeyTable'
 import { fieldsOfOthers, namedIn, plainOf, type Named } from './plain'
@@ -31,19 +32,26 @@ const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.flat
 
 const WRITES: ReadonlySet<string> = new Set(['write', 'change', 'take'])
 const ENDS: ReadonlySet<string> = new Set(['take_out', 'stop', 'outdated'])
-/** The decision that put these words into the map. After a change that somebody rejected the approved text stands again, and it is not from whoever wrote the change. */
-export function wroteLast<D extends { decision: string }>(history: readonly D[]): D | undefined {
-  const at = history.findIndex(({ decision }) => decision === 'reject' || WRITES.has(decision))
-  if (at < 0 || history[at]!.decision !== 'reject') return history[at]
+/**
+ * The decision that put these words into the map, `digest`. After a change that somebody rejected the approved text stands again, and after going back an older one: it is not from whoever wrote
+ * the change.
+ */
+export function wroteLast<D extends { decision: string; digest: string | null }>(history: readonly D[], digest: string | null): D | undefined {
+  const at = history.findIndex(({ decision }) => decision === 'reject' || decision === 'back' || WRITES.has(decision))
+  if (at < 0 || WRITES.has(history[at]!.decision)) return history[at]
   const older = history.slice(at + 1)
-  const approved = older.findIndex(({ decision }) => decision === 'approve')
-  return wroteLast(approved < 0 || older.slice(0, approved).some(({ decision }) => ENDS.has(decision)) ? older : older.slice(approved + 1))
+  if (history[at]!.decision === 'back') {
+    const then = digest === null ? -1 : older.findIndex((one) => one.decision === 'approve' && one.digest === digest)
+    return then < 0 ? undefined : wroteLast(older.slice(then + 1), digest)
+  }
+  const counted = older.findIndex(({ decision }) => decision === 'approve' || decision === 'back')
+  return wroteLast(counted < 0 || older.slice(0, counted).some(({ decision }) => ENDS.has(decision)) ? older : older.slice(older[counted]!.decision === 'back' ? counted : counted + 1), digest)
 }
 
 /** Who put these words into the map, and when. */
 function useWrittenBy(entry: MapEntry): string {
   const t = useMapText()
-  const wrote = wroteLast(entry.history)
+  const wrote = wroteLast(entry.history, entry.digest)
   if (wrote?.person) return t('companyMap.card.writtenBy', { name: wrote.person.name, day: formatDate(wrote.at) })
   const isFound = entry.origins.some(({ foundBy }) => foundBy !== null && foundBy.method !== 'person')
   return t(isFound && !wrote ? 'companyMap.card.foundBy' : 'companyMap.card.written', { day: formatDate(wrote?.at ?? entry.updatedAt) })
@@ -59,26 +67,29 @@ function useOthers(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
 /** What the entries, the fields and the sources are called that this one names. */
 export const useNamed = (entry: MapEntry, calls: Pick<MapCalls, 'get'>): Named => useOthers(entry, calls).named
 
-function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
+function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>, isShort = false) {
   const t = useMapText()
   const { read, named } = useOthers(entry, calls)
-  return { named, read, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
+  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort]) }
 }
 /** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
 const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
-export function Sentences({ kind, of }: { kind: MapKind; of: readonly string[] }) {
+/** They are in the language of the page, and so is their direction, also where one begins with a name in other letters. */
+export function Sentences({ kind, of, isShort = false }: { kind: MapKind; of: readonly string[]; isShort?: boolean }) {
   if (of.length === 0) return null
-  const [first, ...others] = of
-  return !IN_LINES.has(kind) || others.length === 0 ? <p dir="auto" className="text-label wrap-anywhere" data-entry-plain="">{of.join(' ')}</p> : (
+  // in short a thing is its places and nothing before them
+  const [first, others] = isShort && kind === 'thing' ? [null, of] : [of[0], of.slice(1)]
+  return !IN_LINES.has(kind) || of.length === 1 ? <p className="text-label wrap-anywhere" data-entry-plain="">{of.join(' ')}</p> : (
     <div className="flex min-w-0 flex-col gap-1 text-label" data-entry-plain="">
-      <p dir="auto" className="wrap-anywhere">{first}</p>
-      <ul role="list" className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">{others.map((one, index) => <li key={index} dir="auto" className="wrap-anywhere">{one}</li>)}</ul>
+      {first !== null && <p className="wrap-anywhere">{first}</p>}
+      <ul role="list" className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">{others.map((one, index) => <li key={index} className="wrap-anywhere">{one}</li>)}</ul>
     </div>
   )
 }
 /** Only what the entry says in plain words, where its fields stand beside it. */
-export function PlainWords({ entry, calls }: { entry: MapEntry; calls: Pick<MapCalls, 'get'> }) {
-  return <Sentences kind={entry.kind} of={useSentences(entry, calls).sentences} />
+export function PlainWords({ entry, calls, isShort = false, otherwise = null }: { entry: MapEntry; calls: Pick<MapCalls, 'get'>; /** For somebody who decides about many. */ isShort?: boolean; /** Stands there when it says too little for a sentence. */ otherwise?: ReactNode }) {
+  const { sentences } = useSentences(entry, calls, isShort)
+  return sentences.length === 0 ? otherwise : <Sentences kind={entry.kind} of={sentences} isShort={isShort} />
 }
 
 export interface EntryCardProps {
@@ -114,6 +125,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const facts: Fact[] = [
     ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
     ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(nameOf))]) }] : []),
+    ...(entry.from ? [{ name: 'given', label: t('companyMap.card.given'), value: <GivenFrom {...entry.from} /> }] : []),
     { name: 'owner', label: t('studio.map.field.owner'), value: entry.ownerPerson?.name ?? (entry.owner?.startsWith('person:') ? t('companyMap.card.ownerGone') : ownerWord(t, entry.owner ?? undefined)) },
     ...(textsOf(content.also).length > 0 && kind !== 'example' ? [{ name: 'also', label: t('studio.map.field.also'), value: formatList(textsOf(content.also).map((one) => written(one))) }] : []),
     ...(area !== undefined ? [{ name: 'area', label: t('companyMap.area'), value: area }] : textOf(entry.area) ? [{ name: 'area', label: t('companyMap.area'), value: entry.area }] : []),
@@ -136,14 +148,15 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       {entry.counts && entry.state !== 'approved' && entry.state !== 'outdated' && <p className="text-label-sm text-secondary" data-entry-counts="">{t('companyMap.card.stillCounts')}</p>}
       {entry.leave && (
         <Notice tone="info">
-          <span data-entry-leaving="">{t(entry.leave.by ? 'companyMap.decide.leaving' : 'companyMap.decide.leavingSomebody', { name: entry.leave.by?.name, time: formatDate(entry.leave.at) })}</span>
+          <span data-entry-leaving="">{t(entry.leave.by ? 'companyMap.decide.leaving' : entry.leave.byCode ? 'companyMap.decide.leavingCode' : 'companyMap.decide.leavingSomebody', { name: entry.leave.by?.name, time: formatDate(entry.leave.at) })}</span>
           {entry.leave.note !== '' && <span dir="auto" className="mt-1 block whitespace-pre-line wrap-anywhere">{written(entry.leave.note)}</span>}
         </Notice>
       )}
+      {entry.inCode && <p className="text-label-sm text-secondary" data-entry-in-code="">{t('companyMap.card.inCode', { day: formatDate(entry.inCode) })}</p>}
       {waitsFor.length > 0 && <Notice tone="info"><span data-entry-waits-for="">{t('companyMap.card.waitsFor', { count: waitsFor.length, names: formatList(waitsFor.map((one) => entryName(one))) })}</span></Notice>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
-      {/* where each part lies, and its rule, stands in the table below */}
-      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : sentences} />
+      {/* where each part lies, and its rule, stands in the table below. A word that stands for nothing else means what its description says, which is above */}
+      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : kind === 'word' && description !== null && content.stands_for === undefined ? [] : sentences} />
       {formula !== null && (
         <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
       )}

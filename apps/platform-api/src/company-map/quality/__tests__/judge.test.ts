@@ -63,6 +63,14 @@ describe('rows', () => {
     cut.card!.points!.isCut = true
     expect(verdict(cut, regions)).toBe('wrong')
   })
+  test('a line without a name says nothing when it has no number, and with one it is another name', () => {
+    const both = known({ kind: 'rows', rows: [{ label: 'North', is: '1' }, { label: 'South', is: '2' }] })
+    expect(verdict(rows(['North', 'South', ''], ['1', '2', null]), both)).toBe('right')
+    expect(verdict(rows(['North', 'South', ''], ['1', '2', '0']), both)).toBe('wrong')
+    expect(verdict(rows(['North', 'South', 'West'], ['1', '2', null]), both)).toBe('wrong')
+    expect(verdict(rows(['North', 'South', ''], ['1', '2', null], ['5', '6', '7']), both)).toBe('wrong')
+  })
+
   test('a row without a name is the one that is called unknown', () => {
     expect(verdict(rows(['North', ''], ['1', '2']), known({ kind: 'rows', rows: [{ label: 'North', is: '1' }, { label: 'unknown', is: '2' }] }))).toBe('right')
   })

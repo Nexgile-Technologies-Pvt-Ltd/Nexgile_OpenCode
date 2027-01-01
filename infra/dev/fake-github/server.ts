@@ -321,6 +321,19 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
   }
   tellPulls()
 
+  /** The commits of the open pull requests that a request may move: those of its repository, or of all of them when `gh` asks for a merge. */
+  const headsBefore = (repo: string | null): Map<Pull, string | null> => new Map(state.pulls.filter(p => p.state === 'open' && (repo === null || p.repo.toLowerCase() === repo.toLowerCase())).map(p => [p, state.headSha(p)]))
+  /** As on GitHub, `pull_request` `synchronize` for each open one whose branch moved: by a `git push`, by the API, or because another one was merged into it. */
+  const tellMoved = (before: ReadonlyMap<Pull, string | null>, by: { sender: string; b: Bases }): void => {
+    for (const [p, was] of before) {
+      const now = p.state === 'open' ? state.headSha(p) : null
+      if (now === null || now === was) continue
+      state.syncPullRef(p)
+      p.updatedAt = state.iso()
+      if (opts.webhookTarget) void sendWebhook('pull_request', pullRequestPayload(state, p, 'synchronize', by.b, by.sender))
+    }
+  }
+
   /**
    * After an App made a check run or ended one through the REST API: as on GitHub, `check_run` `created` and `completed`, also to the App that did it,
    * naming the open pull requests of that commit. Whoever read a pull request while a check of their own ran learns this way that it is over.
@@ -974,6 +987,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const record: RecordedRequest = { method: req.method, path: url.pathname, status: 0, auth: auth.kind, at: state.iso() }
     requests.push(record)
     let res: Response
+    let heads: ReadonlyMap<Pull, string | null> = new Map()
+    const mayMove = (repo: string | null): void => { if (!path.startsWith('/_dev/')) heads = headsBefore(repo) }
     const fault = faults.find(f => f.left > 0 && (!f.method || f.method === req.method) && (typeof f.path === 'string' ? f.path === path : f.path.test(path)))
     try {
       const gitPath = parseGitPath(url.pathname)
@@ -986,7 +1001,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       } else if (gitPath && onRepository?.status) {
         const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
-      } else if (gitPath) res = await serveGit(req, url, gitPath, auth)
+      } else if (gitPath) {
+        if (req.method === 'POST' && gitPath.pathInfo.endsWith('/git-receive-pack')) mayMove(gitPath.fullName)
+        res = await serveGit(req, url, gitPath, auth)
+      }
       else if (url.pathname.startsWith('/_lfs/')) res = await state.largeFiles.place(req, url.pathname)
       else if (LFS_PATH.test(url.pathname)) {
         const [, owner, name, rest] = LFS_PATH.exec(url.pathname)!
@@ -1001,13 +1019,18 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         else if (auth.kind === 'invalid' || auth.kind === 'jwt') res = unauthorized('Bad credentials')
         else {
           const body = await req.json().catch(() => null) as { query?: string; variables?: Record<string, unknown>; operationName?: string } | null
+          if (/\bmergePullRequest\b/.test(body?.query ?? '')) mayMove(null)
           const out = await handleGraphql(state, actorOf(auth)!, body, b)
           record.operationName = out.operationName
           if (out.errors.length) { record.graphqlErrors = out.errors; record.graphqlQuery = body?.query?.slice(0, 8000); log(`graphql ${out.operationName ?? '(anonymous)'}: ${out.errors.join('; ')}`) }
           res = json(out.body)
         }
       } else if (apiV3 && auth.kind === 'none' && path !== '/meta') res = unauthorized()
-      else res = await route(req, url, path, b, auth)
+      else {
+        const [, onRepo] = /^\/repos\/([^/]+\/[^/]+)\//.exec(path) ?? []
+        if (req.method !== 'GET' && onRepo) mayMove(onRepo)
+        res = await route(req, url, path, b, auth)
+      }
     } catch (error) {
       if (error instanceof FakeGitHubError) res = json({ message: error.message, ...(error.errors ? { errors: error.errors } : {}), documentation_url: 'https://docs.github.com/rest' }, error.status)
       else {
@@ -1019,6 +1042,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (req.method !== 'GET') {
       const actor = path.startsWith('/_dev/') ? null : actorOf(auth)
       tellPulls(actor ? { sender: state.actorLogin(actor), b } : undefined)
+      if (actor) tellMoved(heads, { sender: state.actorLogin(actor), b })
       saveWork()
     }
     return res

@@ -146,6 +146,39 @@ run "cdn_certificates_are_issued_in_us_east_1" {
   }
 }
 
+# CTL-16: AWS makes and renews the certificate for every name below a domain itself.
+run "a_star_has_its_record_and_a_certificate_of_the_cloud" {
+  command = apply
+
+  override_resource {
+    target = aws_acm_certificate.cdn
+    values = {
+      arn = "arn:aws:acm:us-east-1:111111111111:certificate/11111111-1111-1111-1111-111111111111"
+      domain_validation_options = [{
+        domain_name           = "*.shop-previews.example"
+        resource_record_name  = "_cdn.shop-previews.example."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_cdn.acm-validations.aws."
+      }]
+    }
+  }
+  variables {
+    zone_name             = "shop-previews.example"
+    certificate_names     = ["*.shop-previews.example"]
+    cdn_certificate_names = ["*.shop-previews.example"]
+    records               = [{ name = "*", type = "CNAME", values = ["d222222abcdef8.cloudfront.net"] }]
+    email                 = null
+  }
+  assert {
+    condition     = aws_acm_certificate.cdn["*.shop-previews.example"].domain_name == "*.shop-previews.example" && strcontains(output.certificate_ids["*.shop-previews.example"], ":us-east-1:")
+    error_message = "One certificate for all names below the domain, where CloudFront takes it from."
+  }
+  assert {
+    condition     = aws_route53_record.this["* CNAME"].name == "*.shop-previews.example" && output.cdn_own_certificate_ids == {}
+    error_message = "Every name below the domain leads to the CDN, and nobody has to bring a certificate."
+  }
+}
+
 run "a_cdn_name_outside_certificate_names_is_refused" {
   command = plan
   variables {

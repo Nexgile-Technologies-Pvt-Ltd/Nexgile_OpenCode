@@ -303,7 +303,8 @@ describe('100 planned overlaps', () => {
       if (!Bun.deepEquals({ ...now, ...expected }, now)) wrong++
       expect(now).toMatchObject(expected)
       if (end === 'done') expect(result).toMatchObject({ kind: 'done', output: { id: supplierId } })
-      else expect(result).toEqual({ kind: 'refused', code: 'data_changed', message: expect.stringContaining(names!), changed: [receipt] })
+      // in the last moment it is the system that refuses, and its words are marked as such
+      else expect(result).toEqual({ kind: 'refused', code: 'data_changed', message: expect.stringContaining(names!), changed: [receipt], ...(when === 'after the second read' && { said: { by: 'system', words: expect.stringContaining(names!) } }) })
       const path = `/suppliers/${supplierId}`
       expect(calls).toEqual(callsOf(path, end === 'done' || when === 'after the second read' ? { write: { method: 'PATCH', path }, looks: end === 'done' } : null))
 

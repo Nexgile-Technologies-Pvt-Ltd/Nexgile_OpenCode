@@ -360,7 +360,7 @@ test('long and strange names on a phone and in German, a name that two people ch
   await page.context().close()
 })
 
-test('a thousand rounds: found by a name, only mine, page by page, and each page there within a second', async ({ context, bench }) => {
+test('a thousand rounds: found by a name, only mine, page by page, and each page there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const area = 'motet'
   await bench.tell('service', { area })

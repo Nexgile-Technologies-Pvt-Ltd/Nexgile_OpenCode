@@ -13,7 +13,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { placesOf } from '../changes/both'
 import { Reading } from '../changes/parts'
-import { today } from '../edit/new-things'
+import { startsOn } from '../edit/new-things'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
@@ -126,7 +126,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
     if (!isReady || busy || file.name === null) return
     changed()
     const made = takeIn(t, read.package, {
-      name: file.name, roles: roles.filter((one) => seeing.has(one)), agents: agents.map((one) => one.id).filter((one) => asked.has(one)), day: today(),
+      name: file.name, roles: roles.filter((one) => seeing.has(one)), agents: agents.map((one) => one.id).filter((one) => asked.has(one)), day: startsOn(read.package.files),
       sheets: taken.map(({ sheet, kept }): SheetToTake => ({ at: sheet.at, sheet: sheet.sheet, ...(sheet.within && { within: sheet.within }), table: (sheet as { table: SeenTable }).table, uses: uses.get(sheet.at) ?? NO_USES, before: kept })),
     })
     if (!made.ok) return setProblem(made.code === 'refused' ? made.message : t('studio.ownTables.tooMany', { max: formatNumber(made.most) }))

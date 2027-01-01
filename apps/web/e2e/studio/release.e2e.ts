@@ -24,6 +24,7 @@ import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '..
 import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, othersAreDeleted, studioPaths } from './support/studio.ts'
@@ -131,6 +132,8 @@ test('from what is missing to a signed file, and back again', async ({ page, org
     await chooseReport(theirs, await reportOf(draft))
     await expect(theirs.locator('[data-add-report]')).toContainText('This report is about other files than the newest version.')
     await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
+    await chooseReport(theirs, '')
+    await expect(theirs.locator('[data-add-report]')).toContainText('This file isn’t a test report.')
     // The tests fail today: the report of yesterday, when they passed, does not hide it (#1482)
     await chooseReport(theirs, await reportOf(files, { failed: testsOf(files).slice(0, 1), at: new Date(Date.now() - 2 * 3_600_000) }))
     await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
@@ -567,6 +570,8 @@ test('two projects with one package name: the editor and the second person read 
   await shot(page, 'two-projects-phone')
   await words(page, 'review').fill('It takes over from the old project.')
   await page.locator('[data-approve]').click()
+  // No pointer rests on a phone: under one, the short notices that come up here would stay, and cover the button
+  await page.mouse.move(0, 0)
   await expect(state(page)).toHaveAttribute('data-state', 'approved')
   await expect(elsewhere(part(page, 'different'))).toHaveText(says)
   await page.locator('[data-sign-release]').click()
@@ -678,6 +683,9 @@ test('a key that stays with the customer signs a file, and a private key does no
   await shot(page, 'sign-elsewhere')
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-load-to-sign]').click()])
   const toSign = await bytesOf(download)
+  // the second file of a day must not be saved as a "(1)" while the command signs the first
+  expect(download.suggestedFilename()).toMatch(/^to-sign-.*-[0-9a-f]{8}\.bin$/)
+  await expect(page.locator('[data-sign-elsewhere]')).toContainText(download.suggestedFilename())
   await page.locator('[data-signature]').fill(sign(null, Buffer.from('other bytes'), keys.privateKey).toString('base64'))
   await page.locator('[data-sign-release]').click()
   await expect(part(page, 'sign')).toContainText('This signature doesn’t fit the file and the key.')
@@ -688,6 +696,26 @@ test('a key that stays with the customer signs a file, and a private key does no
   await expect(state(page)).toHaveAttribute('data-state', 'published')
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-release-file]').click()])
   expect((await verifyRelease(new Uint8Array(await bytesOf(file)), { keys: [{ name: 'Acme', public_key: publicText, state: 'active' }] })).ok).toBe(true)
+})
+
+test('the answer to a request gets lost: its page opens all the same, and its words are not offered for the next one', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  const project = await readyProject(page, org, addMember)
+  await addReport(page.request, org, project)
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    await loseAnswers(theirs, /\/releases$/, 3)
+    await words(theirs, 'ask').fill('Refunds up to 5,000.')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await expect(done(theirs)).toContainText('waiting for a second person')
+    await expect(theirs.getByRole('heading', { name: 'refund 1.0.0' })).toBeFocused()
+    expect((await platformClient(theirs.request).call('studio.releases.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).releases).toHaveLength(1)
+    // the same form, as soon as the request is taken back
+    await theirs.locator('[data-withdraw]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'withdrawn')
+    await theirs.goto(releasesPath(org, project))
+    await expect(words(theirs, 'ask')).toHaveValue('')
+  })
 })
 
 test('two people at once, a lost connection, and a new sign-in in the middle', async ({ page, org, addMember, browser, consoleGuard }) => {

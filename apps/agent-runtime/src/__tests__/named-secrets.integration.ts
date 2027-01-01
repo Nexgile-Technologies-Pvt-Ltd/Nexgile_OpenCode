@@ -126,7 +126,9 @@ describe('One secret for three connections', () => {
     expect(await api('POST', '/secrets/supplier-key/take', { id: next.id })).toMatchObject({ status: 409 })
     const tested = await api('POST', '/secrets/supplier-key/test')
     expect(looks(tested)).toEqual(names.toSorted().map((one) => `connections.${one}: works`))
-    const taken = await api('POST', '/secrets/supplier-key/take', { id: right.id, renewBy: '2028-01-31' })
+    // long enough from now that it is not among those to renew soon, whenever the test runs
+    const inHalfAYear = new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10)
+    const taken = await api('POST', '/secrets/supplier-key/take', { id: right.id, renewBy: inHalfAYear })
     expect(taken).toMatchObject({ status: 200, renewBy: 'changed' })
     expect(Date.parse(taken.oldUntil) - Date.now()).toBeWithin(1.9 * 3_600_000, 2.1 * 3_600_000)
     // the answer to the first request may have been lost
@@ -134,7 +136,7 @@ describe('One secret for three connections', () => {
     const from = shop.calls.length
     for (const name of names) expect(await order(program, 'finance', name)).toBe('A-7')
     expect(new Set(shop.calls.slice(from).map(({ key }) => key))).toEqual(new Set(['second-key']))
-    expect(await get('supplier-key')).toMatchObject({ renewBy: '2028-01-31', next: null, oldUntil: taken.oldUntil })
+    expect(await get('supplier-key')).toMatchObject({ renewBy: inHalfAYear, next: null, oldUntil: taken.oldUntil })
   })
   test('lets a system that does not know the new one yet go on with the one before, until that is ended', async () => {
     shop.accepts.delete('second-key')
@@ -364,6 +366,19 @@ describe('Two at once', () => {
     const taken = await Promise.all([1, 2, 3].map(() => api('POST', '/secrets/race/take', { id })))
     expect(taken.map(({ status }) => status)).toEqual([200, 200, 200])
     expect((await history('race')).filter((what) => what === 'renewed')).toHaveLength(1)
+  })
+  test('a new value that waits goes only with whoever has seen that one (#2215)', async () => {
+    await make('thrown', 'v-0')
+    const first = await put('thrown', 'v-1')
+    expect(await api('POST', `/secrets/thrown/drop?id=${first.id}`)).toMatchObject({ status: 200 })
+    const second = await put('thrown', 'v-2', {}, max)
+    expect(await api('POST', `/secrets/thrown/drop?id=${first.id}`)).toMatchObject({ status: 409, error: { reason: 'waits_already' } })
+    expect((await get('thrown')).next).toMatchObject({ id: second.id })
+    expect(await api('POST', `/secrets/thrown/drop?id=${second.id}`)).toMatchObject({ status: 200 })
+    expect(await api('POST', `/secrets/thrown/drop?id=${second.id}`)).toMatchObject({ status: 409, error: { reason: 'nothing_waits' } })
+    // a program that names none throws away whichever waits
+    await put('thrown', 'v-3')
+    expect(await api('POST', '/secrets/thrown/drop')).toMatchObject({ status: 200 })
   })
   test('two who change what it is for: the second one has not seen the newest', async () => {
     const { change } = await get('race')

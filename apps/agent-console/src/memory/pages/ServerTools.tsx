@@ -5,6 +5,7 @@ import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type Join, JOIN_CALLS, type JoinCall } from '../join.ts'
 import { type Kept, type Offer, servicesOf, TRY_TAKES, type WhereKept } from '../service.ts'
 import { CARD } from './AroundMemory.tsx'
@@ -65,6 +66,7 @@ function JoinAgain({ area, known, service, join, change, toCard }: { area: AreaO
   const [joined, setJoined] = useState<JoinForm | null>(null)
   const [isMissing, setMissing] = useState(false)
   const waits = useRef(false)
+  const saw = useSaw(change)
   const at = { address: service.address!, ...(Object.keys(service.place).length > 0 && { place: { ...service.place } as Record<string, string> }) }
   return (
     <ReasonDialog
@@ -75,6 +77,7 @@ function JoinAgain({ area, known, service, join, change, toCard }: { area: AreaO
       reasonLabel={t('changes.reason')}
       isForm
       onOpen={() => {
+        saw.open()
         setJoined(null)
         setMissing(false)
         waits.current = false
@@ -90,7 +93,7 @@ function JoinAgain({ area, known, service, join, change, toCard }: { area: AreaO
       send={async (reason) => {
         const now = checked(joined!, t)
         if (!('join' in now)) return
-        const { state } = await client('memory.connect_service', { params: { area: area.id, service: service.id }, body: { ...at, join: now.join, textsLeaveTheNetwork: true, replaces: change, reason } }, { timeoutMs: TRY_TAKES }).catch((error: unknown) => {
+        const { state } = await saw.send((replaces) => client('memory.connect_service', { params: { area: area.id, service: service.id }, body: { ...at, join: now.join, textsLeaveTheNetwork: true, replaces, reason } }, { timeoutMs: TRY_TAKES })).catch((error: unknown) => {
           setJoined(withAnswer(joined!, error))
           throw error
         })

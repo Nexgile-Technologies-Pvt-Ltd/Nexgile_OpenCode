@@ -103,8 +103,8 @@ export async function askForDuePlaces(env: PackagesEnv): Promise<number> {
       async (tx) => {
         // Where the switch is off nothing is read, and it is asked again tomorrow
         const due = await tx.named('security.packages_due')<{ id: string }>`
-          update security_package_places set next_read_at = ${new Date(now.getTime() + (isOn ? TAKEN_MS : env.limits.everyMs))} where org_id = ${orgId} and id in (
-            select id from security_package_places where org_id = ${orgId} and next_read_at <= ${now} order by first_read_at is not null, next_read_at limit ${isOn ? env.limits.dueOfOne : 1000} for update skip locked) returning id`
+          update security_package_places set next_read_at = ${new Date(now.getTime() + (isOn ? TAKEN_MS : env.limits.everyMs))} where org_id = ${orgId} and id = any(array(
+            select id from security_package_places where org_id = ${orgId} and next_read_at <= ${now} order by first_read_at is not null, next_read_at limit ${isOn ? env.limits.dueOfOne : 1000} for update skip locked)) returning id`
         if (isOn) for (const { id } of due) await askForPlace(env, tx, id)
         return isOn ? due.length : 0
       },

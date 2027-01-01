@@ -133,9 +133,9 @@ export const stopRoutes = [
         case 'lifted':
           return runtime.log.info('stop_lifted', { stop: params.stop })
         case 'over':
-          throw new HttpError('conflict', 'This stop is over already.')
+          throw new HttpError('conflict', 'This stop is over already.', { reason: 'over' })
         case 'of_the_runtime':
-          throw new HttpError('conflict', 'This stop is for the whole Runtime. It was set on the server, and is taken away there.')
+          throw new HttpError('conflict', 'This stop is for the whole Runtime. It was set on the server, and is taken away there.', { reason: 'of_the_runtime' })
         case 'not_found':
           throw new HttpError('not_found', 'There is no such stop in this area.')
       }

@@ -5,6 +5,7 @@ import type { Workspace } from '@nexgile/platform-client'
 import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { platform } from '../../shell/platform'
 import { whenWorkspaceActive } from '../../shell/router'
+import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { AgentsProblem } from './agents-errors'
@@ -15,12 +16,13 @@ import { leaveLineQuietly, MessageInLine } from './MessageInLine'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { isUnused } from './unused-workspace'
 import { putText, WebPromptHint } from './WebPromptHint'
+import { NewInCowork } from '../tours'
 import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
 interface ComposerProps {
   workspace: Workspace
-  orgId: string
+  org: CurrentOrg
   slug: string
   userId: string
   canAddRepository: boolean
@@ -30,8 +32,9 @@ interface ComposerProps {
 }
 
 /** The first prompt, in the shared app's sessions pane, before a runner is needed. */
-export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAddRepository, mayConnectModel }: ComposerProps) {
+export function PersonalComposer({ workspace, org, slug, userId, draft, canAddRepository, mayConnectModel }: ComposerProps) {
   const { t } = useTranslation()
+  const { orgId } = org
   const [text, setText] = useState(draft.text)
   const [phase, setPhase] = useState<'preparing' | 'sending' | 'sent' | null>(null)
   const [error, setError] = useState<AgentsProblem | null>(null)
@@ -118,6 +121,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
                 draft.input?.focus()
               }} />
             )}
+            <NewInCowork org={org} userId={userId} onClosed={() => draft.input?.focus()} />
           </div>
         )}
       </div>
@@ -137,7 +141,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
             {!error.gone && <button type="submit" className="min-h-8 rounded-lg px-2 font-medium text-accent hover:bg-accent-tint">{t('common.retry')}</button>}
           </div>
         )}
-        <div className="flex items-end gap-3 rounded-2xl border border-border bg-background py-2 pl-4 pr-2 shadow-elev-1 focus-within:border-accent">
+        <div className="flex items-end gap-3 rounded-2xl border border-[color:var(--border-control)] bg-background py-2 pl-4 pr-2 shadow-elev-1 focus-within:border-focus">
           <textarea
             ref={input => {
               draft.input = input
@@ -188,7 +192,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
 
 const starterStyle = 'flex min-w-0 flex-1 items-start gap-3 rounded-xl border border-border bg-background p-3 text-start text-foreground transition-colors hover:border-accent hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-focus'
 
-function StartingPoints({ orgId, slug, userId, onPlan }: Pick<ComposerProps, 'orgId' | 'slug' | 'userId'> & { onPlan: () => void }) {
+function StartingPoints({ orgId, slug, userId, onPlan }: Pick<ComposerProps, 'slug' | 'userId'> & { orgId: string; onPlan: () => void }) {
   const { t } = useTranslation()
   const specs = useFlag('specs.enabled', orgId)
   const studio = useSetFlag('studio.enabled', orgId)

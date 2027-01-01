@@ -24,7 +24,7 @@ import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { DeletedSpecs } from '../components/DeletedSpecs'
 import { FilterFold } from '../components/FilterFold'
@@ -340,6 +340,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             actions={contentsActions}
             orgSlug={org.slug}
             projectKey={project.key}
+            isEditor={projectAllows(project, 'document.edit')}
             mayCreate={mayCreate}
             now={serverNow()}
             filter={filter}
@@ -477,6 +478,7 @@ type NewSpecStart = Pick<NewSpecDialogProps, 'folderId' | 'start' | 'onClose'>
 
 /** **New spec**, which opens the spec once it is made. */
 function NewSpec({ org, project, client, folders, folderId = null, start, onClose, onCreated }: OfProject & { folders: ReturnType<typeof foldersToChoose>; onCreated?(spec: Spec): void } & NewSpecStart) {
+  const leadOn = useWayFromHere()
   return (
     <NewSpecDialog
       orgId={org.orgId}
@@ -490,7 +492,7 @@ function NewSpec({ org, project, client, folders, folderId = null, start, onClos
       onCreated={(spec) => {
         onCreated?.(spec)
         onClose()
-        navigateShell(specPath(org.slug, project.key, spec.slug))
+        leadOn(specPath(org.slug, project.key, spec.slug))
       }}
     />
   )

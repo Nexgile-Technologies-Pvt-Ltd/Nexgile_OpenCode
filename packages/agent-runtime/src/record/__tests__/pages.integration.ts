@@ -90,6 +90,28 @@ describe('a page', () => {
     }
   })
 
+  test('says of an event whose values the object store has lost that they are, and shows the others', async () => {
+    const { at, ...scope } = await runWith([10, 150 * kB, 20])
+    const many = { ...finished(scope, 'many', 'x').event, observationIds: Array.from({ length: 3_000 }, () => crypto.randomUUID()) } as RunEvent
+    await w.record.append({ scope, eventKey: 'many', actor: { kind: 'system' }, event: many })
+    const [first, large, third, last] = await w.record.read({ ...at, after: 0, limit: 10 })
+    const page = async () => (await w.record.page({ ...at, after: 0, limit: 10, size: SIZE })).events
+    await w.t.store.objects.deleteUnder(`${at.areaId}/runs/${at.runId}/`)
+    // the personal fields are empty, and nobody is told that somebody has deleted them
+    const without = { ...large, event: { ...large!.event, output: null }, isLost: true } as PageEvent
+    expect(await page()).toEqual([first, without, third, last] as PageEvent[])
+    // whoever needs the values gets the error, and never an event that says nothing of it
+    expect(w.record.read({ ...at, after: 0, limit: 10 })).rejects.toThrow('the object store has no bytes')
+    expect(w.record.withNumbers({ ...at, numbers: [2], size: SIZE })).rejects.toThrow('the object store has no bytes')
+
+    await w.t.store.objects.deleteUnder(`${at.areaId}/records/${at.runId}/`)
+    const { event: _, ...rest } = last!
+    expect(await page()).toEqual([first, without, third, { ...rest, event: { type: 'newer', v: 0, wrote: { type: 'step.finished', v: 1 }, fields: {}, personal: null }, isLost: true }] as PageEvent[])
+    // somebody deletes the personal data of the case meanwhile, and its large values with it
+    await w.t.store.inArea(at.areaId, (tx) => destroyCaseKey(tx, scope.caseId, w.clock.now()))
+    expect((await page()).map(({ isLost = false, personalDataDeleted = false }) => [isLost, personalDataDeleted])).toEqual([[false, true], [false, true], [false, true], [true, false]])
+  })
+
   test.each([['in the object store', 150], ['in the rows', 50]])('ends when it is full, with events %s of %i kB, and the next one goes on behind it', async (_, size) => {
     const { at } = await runWith(Array.from({ length: 30 }, () => size * kB))
     const seen: number[] = []

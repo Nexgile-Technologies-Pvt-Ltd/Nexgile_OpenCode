@@ -8,7 +8,7 @@ const TO_CUSTOMER = 'ontology/links/invoice-customer.yaml'
 const ASK = 'ontology/reads/ask-company.yaml'
 const WORD = 'ontology/words/customer.yaml'
 const ERP = 'erp: { object: kna1, key: kunnr, zeros: none }'
-const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none }'
+const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }'
 const erp = (to: string): Change => swap(CUSTOMER, ERP, to)
 const of = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'one-customer', at, changes })
 
@@ -18,6 +18,10 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('NO_KEY', 'yes-or-no-as-a-key', { file: CUSTOMER, path: 'in.crm.key' }, swap(CUSTOMER, 'key: account_no, strip: "C-", zeros: none', 'key: key_account')),
   of('KEYS_NOT_ALIKE', 'zeros-off-and-zeros-on', { file: CUSTOMER, path: 'in.erp.zeros' }, erp('erp: { object: kna1, key: kunnr, zeros: 10 }')),
   of('KEY_NOT_JOINED', 'a-key-that-may-not-join', { file: CUSTOMER, path: 'in.crm.key' }, swap('ontology/objects/account.yaml', 'agents_may: [show, join]', 'agents_may: [show]')),
+  of('KEYS_NOT_ALIKE', 'a-new-number-that-is-a-day', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'zeros: none, moved_to: new_ref', 'moved_to: since'), swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: [show, join]')),
+  of('KEY_NOT_JOINED', 'a-new-number-that-may-not-join', { file: CUSTOMER, path: 'in.support.moved_to' }, swap('ontology/objects/client.yaml', "twice.', agents_may: [show, join]", "twice.', agents_may: [show]")),
+  of('NO_FIRST_ROW', 'the-first-one-by-a-name', { file: CUSTOMER, path: 'in.support.first_by' }, swap(CUSTOMER, 'first_by: since', 'first_by: name')),
+  of('NO_FIRST_ROW', 'the-first-one-by-a-day-that-nobody-may-use', { file: CUSTOMER, path: 'in.support.first_by' }, swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: never')),
   of('FIELD_TWO_KINDS', 'a-name-that-is-a-number', { file: CUSTOMER, path: 'in.support' }, swap('ontology/objects/client.yaml', 'name: { type: string,', 'name: { type: integer,')),
   of('FIELD_UNDECIDED', 'a-field-of-two-sources', { file: CUSTOMER, path: 'leads' }, swap(CUSTOMER, 'name: crm, country', 'country')),
   of('LEADING_PART_NOT_ASKED', 'a-thing-without-the-source-that-leads', { file: ASK, path: 'call.things[0]' }, swap(ASK, 'connection: crm', 'connection: erp'), swap(ASK, 'across: [erp, support]', 'across: [support]')),
@@ -42,6 +46,8 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('UNKNOWN_OBJECT_FIELD', 'a-field-that-no-part-has', { file: 'ontology/links/customer-plant.yaml', path: 'from.fields[0]' }, swap('ontology/links/customer-plant.yaml', 'fields: [delivering_plant]', 'fields: [plant]')),
   of('UNKNOWN_NAME', 'a-link-to-no-thing', { file: TO_CUSTOMER, path: 'to.thing' }, swap(TO_CUSTOMER, 'thing: customer', 'thing: costumer')),
   of('UNKNOWN_NAME', 'a-word-for-no-number', { file: 'ontology/words/turnover.yaml', path: 'stands_for.number' }, swap('ontology/words/turnover.yaml', 'number: turnover', 'number: turn-over'), swap('ontology/words/turnover.yaml', 'title: Turnover', 'title: Income')),
+  of('UNKNOWN_OBJECT_FIELD', 'a-new-number-that-is-not-there', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'moved_to: new_ref', 'moved_to: newref')),
+  of('UNKNOWN_OBJECT_FIELD', 'a-first-day-that-is-not-there', { file: CUSTOMER, path: 'in.support.first_by' }, swap(CUSTOMER, 'first_by: since', 'first_by: sinse')),
   // the words
   of('SAME_WORD', 'a-word-of-two-things', { file: 'ontology/words/turnover.yaml', path: 'also[1]' }, swap('ontology/words/turnover.yaml', 'also: [revenue, sales]', 'also: [revenue, Client]')),
   of('SAME_WORD', 'a-word-that-does-not-say-what-it-is', { file: WORD, path: 'title' }, swap(WORD, 'stands_for: { thing: customer }\n', '')),
@@ -55,7 +61,10 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('wrong_value', 'a-value-that-never-comes', { file: PLANT, path: 'in.freight.values[1].from' }, swap(PLANT, 'from: LINZ', 'from: Linz')),
   of('unknown_field', 'a-rule-with-another-name', { file: CUSTOMER, path: 'in.crm.prefix' }, swap(CUSTOMER, 'strip: "C-"', 'prefix: "C-"')),
   of('wrong_value', 'one-object-twice', { file: CUSTOMER, path: 'in.clients' }, swap(CUSTOMER, SUPPORT, `${SUPPORT}\n  clients: { source: support, object: client, key: ref, only: digits, zeros: none }`)),
-  of('wrong_value', 'a-rule-and-a-match', { file: CUSTOMER, path: 'in.support.only' }, swap(CUSTOMER, 'key: ref, only: digits, zeros: none', 'key: ref, only: digits, match: client-account')),
+  of('wrong_value', 'a-rule-and-a-match', { file: CUSTOMER, path: 'in.support.only' }, swap(CUSTOMER, 'key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since', 'key: ref, only: digits, match: client-account')),
+  of('wrong_value', 'a-new-number-and-a-match', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since', 'key: ref, moved_to: new_ref, match: client-account')),
+  of('wrong_value', 'a-new-number-that-is-the-key', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'moved_to: new_ref', 'moved_to: ref')),
+  of('wrong_value', 'a-new-number-for-a-key-of-two-fields', { file: ORDER_LINE, path: 'in.erp.moved_to' }, swap(ORDER_LINE, 'key: [order_no, line_no], join: "-"', 'key: [order_no, line_no], moved_to: country, join: "-"')),
   of('wrong_value', 'a-leading-part-with-a-match', { file: CUSTOMER, path: 'in.crm.match' }, swap(CUSTOMER, 'key: account_no, strip: "C-", zeros: none', 'key: account_no, match: client-account')),
   of('missing', 'a-part-without-a-key', { file: CUSTOMER, path: 'in.support.key' }, swap(CUSTOMER, 'object: client, key: ref,', 'object: client,')),
   of('wrong_value', 'an-object-and-a-thing-on-one-side', { file: TO_CUSTOMER, path: 'to.thing' }, swap(TO_CUSTOMER, 'to: { thing: customer }', 'to: { object: kna1, thing: customer, fields: [kunnr] }')),

@@ -4,7 +4,8 @@
  */
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { QualityEnv } from './env.ts'
-import { lookForMeasures, MEASURE_DUE_JOB, MEASURE_JOB, workOnMeasure } from './work.ts'
+import { MEASURE_JOB } from './order.ts'
+import { lookForMeasures, MEASURE_DUE_JOB, workOnMeasure } from './work.ts'
 
 export function registerQualityJobs(registry: JobRegistry, envOf: () => QualityEnv): void {
   if (registry.has(MEASURE_JOB)) return
@@ -26,8 +27,8 @@ export function registerQualityJobs(registry: JobRegistry, envOf: () => QualityE
     schedule: { everySeconds: 60 },
     maxAttempts: 1,
     async handler(_payload, ctx) {
-      const { again, dropped } = await lookForMeasures(envOf())
-      if (again + dropped > 0) ctx.log.info('Measurements of the company map', { event: MEASURE_DUE_JOB, again, dropped })
+      const { again, begun, dropped } = await lookForMeasures(envOf())
+      if (again + begun + dropped > 0) ctx.log.info('Measurements of the company map', { event: MEASURE_DUE_JOB, again, begun, dropped })
     },
   })
 }

@@ -5,7 +5,7 @@ import type { EditProps } from '../../http-services/pages/use-edit.tsx'
 import { type ConsolePageProps, isHere } from '../../pages/index.ts'
 import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -22,9 +22,10 @@ const AGENT = { path: 'connections/a2a', load: async () => (await import('../../
 /** What every form for a new one gets. */
 export function useNew({ area, me }: Shared): Omit<EditProps, 'form' | 'start'> & Required<Pick<EditProps, 'taken'>> {
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const { known, settings, proposals } = useSettings(area, me, () => {})
   const taken = useTaken(area.id, settings)
-  return { area, me, held: null, name: null, settings, taken, proposals, at: known.at, refresh: () => void known.refresh(), onSaved: (name) => address.go(onePath(area.id, name, '', cameFrom(area.id, address.query())?.back)) }
+  return { area, me, held: null, name: null, settings, taken, proposals, at: known.at, refresh: () => void known.refresh(), onSaved: (name) => leadOn(onePath(area.id, name, '', cameFrom(area.id, address.query())?.back)) }
 }
 
 interface OfKindProps extends Shared {

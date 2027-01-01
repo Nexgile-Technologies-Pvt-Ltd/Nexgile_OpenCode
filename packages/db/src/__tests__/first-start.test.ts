@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SQL } from 'bun'
-import { cli, readAddresses, readRolesScript, ROLES_SCRIPT, scramVerifier } from '../first-start.ts'
+import { cli, forAPerson, readAddresses, readRolesScript, ROLES_SCRIPT, scramVerifier } from '../first-start.ts'
 import { withCredentials } from '../url.ts'
 
 const script = readFileSync(ROLES_SCRIPT, 'utf8')
@@ -119,6 +119,24 @@ const ADMIN = process.env.NEXGILE_BOOTSTRAP_ROLES_DB_URL
 const isLive = Boolean(ADMIN) && spawnSync('psql', ['--version']).status === 0
 if (!isLive) console.log('[first-start] skipping the server runs: NEXGILE_BOOTSTRAP_ROLES_DB_URL (the superuser URL of a disposable PostgreSQL 16 server) is not set, or psql is missing')
 
+test('what somebody reads: the migrations in one line, and what went wrong as it is', () => {
+  const lines: string[] = []
+  const told = forAPerson((line) => void lines.push(line))
+  const applied = (migration: string) => told.report({ level: 'info', event: 'migration_applied', msg: `applied ${migration} in 3 ms`, migration, duration_ms: 3 })
+  applied('0001_base.sql')
+  applied('0002_more.sql')
+  told.report({ level: 'warn', event: 'migration_waits', msg: '0003_wide.sql begins again, because other work was in its way: lock, 1 of 5' })
+  applied('0003_wide.sql')
+  told.report({ level: 'error', event: 'migration_failed', msg: 'failed 0004_bad.sql: relation "x" does not exist' })
+  told.end()
+  expect(lines).toEqual([
+    'migrations: 2 applied, the last is 0002_more.sql',
+    '0003_wide.sql begins again, because other work was in its way: lock, 1 of 5',
+    'migrations: 1 applied, the last is 0003_wide.sql',
+    'failed 0004_bad.sql: relation "x" does not exist',
+  ])
+})
+
 describe.skipIf(!isLive)('on a real server', () => {
   const ask = async (url: string, query: string) => {
     const sql = new SQL(url, { max: 1 })
@@ -157,12 +175,14 @@ describe.skipIf(!isLive)('on a real server', () => {
 
     const [{ count }] = (await ask(own('nexgile_system', 'system-one', 'first_start_ours'), 'select count(*)::int as count from schema_migrations')) as [{ count: number }]
     expect(count).toBeGreaterThan(700)
-    expect(lines.filter((line) => line.includes('migration_applied'))).toHaveLength(count)
+    // hundreds of migrations are one line for whoever waits for them
+    expect(lines.filter((line) => line.startsWith('migrations: '))).toEqual([expect.stringMatching(new RegExp(`^migrations: ${count} applied, the last is \\d{4}_\\w+\\.sql$`))])
+    expect(lines.length).toBeLessThan(10)
 
     // the same again changes nothing; another password takes the place of the first
     lines.length = 0
     expect(await cli([], { FIRST_START_DIR: files('first_start_ours', 'two') }, say)).toBe(0)
-    expect(lines.some((line) => line.includes('migrations_up_to_date'))).toBe(true)
+    expect(lines).toContain('migrations: nothing to apply')
     expect(lines.join('\n')).not.toMatch(/(app|system|migrator)-(one|two)/)
     await ask(own('nexgile_app', 'app-two', 'first_start_ours'), 'select 1')
     expect(ask(own('nexgile_app', 'app-one', 'first_start_ours'), 'select 1')).rejects.toThrow()

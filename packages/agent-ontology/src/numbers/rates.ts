@@ -46,12 +46,12 @@ export class Rates {
     for (const { currency: written, since, rate } of lines) {
       const currency = written.trim()
       const exact = exactOf(rate)
-      if (exact === null || exact.over <= 0n) throw new NoNumber(`The table of rates says "${rate.slice(0, 40)}" for ${currency} from ${since} on, and that is no rate. So nobody can add up these amounts.`)
+      if (exact === null || exact.over <= 0n) throw new NoNumber(`The table of rates says "${rate.slice(0, 40)}" for ${currency} from ${since} on, and that is no rate. So nobody can add up these amounts.`, 'not_possible', true)
       const all = this.of.get(currency) ?? []
       this.of.set(currency, all)
       const same = all.find((one) => one.since === since)
       if (same === undefined) all.push({ since, rate: exact })
-      else if (same.rate.over * exact.under !== exact.over * same.rate.under) throw new NoNumber(`The table of rates has two different rates for ${currency} from ${since} on, and nobody has said which one counts. Write it into "where" of its "rates", such as kind == "M".`)
+      else if (same.rate.over * exact.under !== exact.over * same.rate.under) throw new NoNumber(`The table of rates has two different rates for ${currency} from ${since} on, and nobody has said which one counts. Write it into "where" of its "rates", such as kind == "M".`, 'not_possible', true)
     }
     for (const all of this.of.values()) all.sort((a, b) => (a.since < b.since ? -1 : 1))
     this.areOfMonths = lines.every(({ since }) => since.slice(8, 10) === '01')
@@ -79,9 +79,9 @@ export function noRateFor(all: readonly Unchanged[], title: string, into: string
   const nameless = all.some(({ currency }) => currency === null)
   if (nameless) return new NoNumber(`Some amounts of "${title}" have no currency, so nobody can add them to the others. Somebody has to write it into the source, or take these rows out with "where".`)
   const dayless = [...new Set(all.flatMap(({ currency, day }) => (day === null ? [currency!] : [])))].sort()
-  if (dayless.length > 0) return new NoNumber(`Some amounts of "${title}" in ${listed(dayless)} have no day, so nobody knows which rate holds for them.`)
+  if (dayless.length > 0) return new NoNumber(`Some amounts of "${title}" in ${listed(dayless)} have no day, so nobody knows which rate holds for them.`, 'not_possible', true)
   const first = new Map<string, string>()
   for (const { currency, day } of all) if (!first.has(currency!) || day! < first.get(currency!)!) first.set(currency!, day!)
   const said = [...first].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, day]) => `${currency} on ${day}`)
-  return new NoNumber(`There is no rate from ${listed(said)} into ${into}, so "${title}" cannot be added up. A sum without these amounts would be too small. Somebody has to write the rate into the table of rates.`)
+  return new NoNumber(`There is no rate from ${listed(said)} into ${into}, so "${title}" cannot be added up. A sum without these amounts would be too small. Somebody has to write the rate into the table of rates.`, 'not_possible', true)
 }

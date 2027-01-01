@@ -5,7 +5,7 @@
  * A question costs money, so it is asked once. It is asked again only when it is proven that it did not run.
  */
 import { type Asked, ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import { WAKE_WITHIN_MS, type ReadUse } from '../../../contracts/index.ts'
+import { WAKE_WITHIN_MS, type ReadUse, type RowsInto } from '../../../contracts/index.ts'
 import type { AccountReport, Column, Question, RawAnswer, ReadLabel, ReadRequest, Session, TablePath } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type TableColumn } from '../plain.ts'
@@ -29,6 +29,8 @@ export interface Sending {
   label: ReadLabel
   /** Whether somebody wants to know what it took. The warehouse is asked for it on its own. */
   isCounted: boolean
+  /** `ReadRequest.into` */
+  into?: RowsInto
 }
 
 export interface Answer {
@@ -114,7 +116,7 @@ export class WarehouseSession implements Session {
     const { question, person, limit, timeoutMs, withinMs = timeoutMs, label = this.nobody } = request
     const { title, words, dialect } = this.warehouse
     if (person?.hasRowRules) throw new SqlFailure('refused', 'no_row_rules', `${title} does not know for whom it is read, so its rules about rows cannot be used. Name the column with the person in the call ("person: { column: … }"), or use ":for_person" in the query.`)
-    const sending: Sending = { rows: limit, timeoutMs, withinMs, label, isCounted: true }
+    const sending: Sending = { rows: limit, timeoutMs, withinMs, label, isCounted: true, ...(request.into && { into: request.into }) }
     if (question.kind === 'table') {
       return await this.withTable(question, limit, signal, async (made, described) => {
         const { rows, more, used } = await this.warehouse.ask(made, sending, signal)

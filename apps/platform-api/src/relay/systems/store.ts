@@ -10,8 +10,9 @@ import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { like } from '../../specs/demands/store.ts'
 import { oneLine } from '../../knowledge/sync-rules.ts'
+import { ruleSetsOn } from '../../modules/rule-sets/switch.ts'
 import { worksInWorkspaceRow } from '../../modules/runners/access.ts'
-import { digestOf, SYSTEM_LIMITS } from './rules.ts'
+import { digestOf, SYSTEM_LIMITS, SYSTEMS_CHANNEL } from './rules.ts'
 
 // ── what a relay offers ──────────────────────────────────────────────────────
 
@@ -69,14 +70,24 @@ export interface SystemFor {
 }
 
 /**
- * Whether `s` is open for the workspace: somebody opened it as it is now, for all, for this one, or for a repository that it works in. Several
- * connections can list one repository, so it is known by its address.
+ * The workspace has the set of rules that `o` names, itself or through a repository that it works in, as rule-sets/collect.ts says it of a workspace (`here`). A set of a
+ * group, a task, an automation or a door is for some of the work in a workspace, and a system is open for all of it or for none: such a place opens nothing.
+ */
+const hasSetOf = (tx: OrgTx, workspace: SqlFragment): SqlFragment =>
+  !ruleSetsOn(tx.orgId)
+    ? tx.fragment`false`
+    : tx.fragment`exists (select 1 from org_rule_set_places p where p.org_id = o.org_id and p.set_id = o.rule_set_id and p.task is null and (p.workspace_id = ${workspace}
+      or exists (select 1 from workspace_repositories wr where wr.org_id = p.org_id and wr.repository_id = p.repository_id and wr.workspace_id = ${workspace} and not wr.reading)))`
+
+/**
+ * Whether `s` is open for the workspace: somebody opened it as it is now, for all, for this one, for a repository that it works in, or for a set of rules that it has.
+ * Several connections can list one repository, so it is known by its address.
  */
 const isOpenFor = (tx: OrgTx, workspace: SqlFragment): SqlFragment => tx.fragment`(s.gone_at is null and s.open_for <> 'nobody' and s.opened_as = s.digest and (s.open_for = 'all' or exists (
   select 1 from relay_system_openings o where o.org_id = s.org_id and o.system_id = s.id and (o.workspace_id = ${workspace} or exists (
     select 1 from repositories ro join repositories re on re.org_id = ro.org_id and re.removed_at is null and re.clone_url = ro.clone_url
       join workspace_repositories wr on wr.org_id = re.org_id and wr.repository_id = re.id
-    where ro.org_id = o.org_id and ro.id = o.repository_id and ro.removed_at is null and wr.workspace_id = ${workspace} and not wr.reading)))))`
+    where ro.org_id = o.org_id and ro.id = o.repository_id and ro.removed_at is null and wr.workspace_id = ${workspace} and not wr.reading) or ${hasSetOf(tx, workspace)}))))`
 
 /** `d` is a database that a chat can ask (WIS-4). Whoever connected it chose the system as it was then, and it is open for this database as long as it is that one. */
 const isOpenForDatabase = (tx: OrgTx): SqlFragment => tx.fragment`(s.gone_at is null and s.id = d.relay_system_id and s.digest = d.relay_digest and not d.is_paused)`
@@ -289,12 +300,20 @@ export interface SystemRow {
   version: number
   workspaces: { id: string; name: string }[]
   repositories: { id: string; name: string }[]
+  ruleSets: { id: string; name: string }[]
   /** Those that chats ask through it. */
   databases: { id: string; name: string }[]
   connections: number
   requests: number
   bytes: number
 }
+
+/** None while sets of rules are turned off: then they open nothing, and who saves the system closes it for them. */
+const openedForSets = (tx: OrgTx): SqlFragment =>
+  !ruleSetsOn(tx.orgId)
+    ? tx.fragment`'[]'::jsonb`
+    : tx.fragment`coalesce((select jsonb_agg(jsonb_build_object('id', rs.id, 'name', rs.name::text) order by lower(rs.name::text), rs.id) from relay_system_openings o
+      join org_rule_sets rs on rs.org_id = o.org_id and rs.id = o.rule_set_id where o.org_id = s.org_id and o.system_id = s.id), '[]')`
 
 const systemColumns = (tx: OrgTx, since: Date): SqlFragment => tx.fragment`s.id, s.relay_id as "relayId", r.created_at as "relayAt", r.connection_id as "relayConnectionId", s.place, s.kind, s.name, s.address, s.hosts, s.port, s.reads_only as "readsOnly",
   s.is_limited as "isLimited", s.signs_in as "signsIn", s.problem, s.gone_at is not null as "isGone", s.open_for as "openFor", (s.open_for <> 'nobody' and s.opened_as <> s.digest) as "isChanged",
@@ -303,6 +322,7 @@ const systemColumns = (tx: OrgTx, since: Date): SqlFragment => tx.fragment`s.id,
     where o.org_id = s.org_id and o.system_id = s.id and w.state <> 'deleted'), '[]') as workspaces,
   coalesce((select jsonb_agg(jsonb_build_object('id', re.id, 'name', re.full_name) order by re.full_name, re.id) from relay_system_openings o join repositories re on re.org_id = o.org_id and re.id = o.repository_id
     where o.org_id = s.org_id and o.system_id = s.id and re.removed_at is null), '[]') as repositories,
+  ${openedForSets(tx)} as "ruleSets",
   coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) order by lower(d.name), d.id) from data_connections d
     where d.org_id = s.org_id and d.relay_system_id = s.id), '[]') as databases,
   used.connections, used.requests, used.bytes
@@ -357,15 +377,23 @@ export const knownWorkspaces = (tx: OrgTx, ids: readonly string[]): Promise<{ id
 export const knownRepositories = (tx: OrgTx, ids: readonly string[]): Promise<{ id: string; name: string }[]> =>
   tx.named('systems.repositories')<{ id: string; name: string }>`select id, full_name as name from repositories where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) and removed_at is null`
 
-export async function setOpenings(tx: OrgTx, id: string, to: { openFor: OpenFor; workspaceIds: readonly string[]; repositoryIds: readonly string[]; by: string; at: Date }): Promise<void> {
+/** The set is given to something else now, or goes: where a system is open for it, runners and connections look again. In the transaction of that change, before the set is gone. */
+export async function setChangesPlaces(tx: OrgTx, ruleSetId: string): Promise<void> {
+  await tx.named('systems.rule_set_changed')`select pg_notify(${SYSTEMS_CHANNEL}, ${tx.orgId}) where exists (select 1 from relay_system_openings where org_id = ${tx.orgId} and rule_set_id = ${ruleSetId})`
+}
+
+export const knownRuleSets = (tx: OrgTx, ids: readonly string[]): Promise<{ id: string }[]> =>
+  tx.named('systems.rule_sets')<{ id: string }>`select id from org_rule_sets where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) for key share`
+
+export async function setOpenings(tx: OrgTx, id: string, to: { openFor: OpenFor; workspaceIds: readonly string[]; repositoryIds: readonly string[]; ruleSetIds: readonly string[]; by: string; at: Date }): Promise<void> {
   await tx.named('systems.set_access')`
     update relay_systems set open_for = ${to.openFor}, opened_as = ${to.openFor === 'nobody' ? null : tx.fragment`digest`}, opened_by = ${to.by}, opened_at = ${to.at}, version = version + 1 where org_id = ${tx.orgId} and id = ${id}`
   await tx.named('systems.clear_openings')`delete from relay_system_openings where org_id = ${tx.orgId} and system_id = ${id}`
-  const rows = [...to.workspaceIds.map((w) => ({ id: Bun.randomUUIDv7(), workspace_id: w, repository_id: null })), ...to.repositoryIds.map((r) => ({ id: Bun.randomUUIDv7(), workspace_id: null, repository_id: r }))]
+  const rows = [...to.workspaceIds.map((one) => ({ workspace_id: one })), ...to.repositoryIds.map((one) => ({ repository_id: one })), ...to.ruleSetIds.map((one) => ({ rule_set_id: one }))].map((row) => ({ id: Bun.randomUUIDv7(), ...row }))
   if (rows.length > 0) {
     await tx.named('systems.add_openings')`
-      insert into relay_system_openings (org_id, system_id, id, workspace_id, repository_id)
-      select ${tx.orgId}, ${id}, g.id, g.workspace_id, g.repository_id from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as g(id uuid, workspace_id uuid, repository_id uuid)`
+      insert into relay_system_openings (org_id, system_id, id, workspace_id, repository_id, rule_set_id)
+      select ${tx.orgId}, ${id}, g.id, g.workspace_id, g.repository_id, g.rule_set_id from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as g(id uuid, workspace_id uuid, repository_id uuid, rule_set_id uuid)`
   }
 }
 
@@ -384,7 +412,7 @@ export function systemJson(s: SystemRow, isTaken: (host: string) => boolean): Ne
     limited: s.isLimited,
     signsIn: s.signsIn,
     problem: s.isGone ? 'gone' : s.hosts.some(isTaken) ? 'name_taken' : s.problem,
-    access: { openFor: s.openFor, workspaces: s.workspaces, repositories: s.repositories, changed: s.isChanged, by, at: s.openedAt?.toISOString() ?? null },
+    access: { openFor: s.openFor, workspaces: s.workspaces, repositories: s.repositories, ruleSets: s.ruleSets, changed: s.isChanged, by, at: s.openedAt?.toISOString() ?? null },
     databases: s.databases,
     used: { connections: Number(s.connections), requests: Number(s.requests), bytes: Number(s.bytes) },
     version: Number(s.version),

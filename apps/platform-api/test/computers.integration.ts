@@ -104,6 +104,22 @@ describe('the whole way', () => {
     expect(await asks(at)(writes('new.txt', null), { content: 'x' })).toMatchObject({ said: { did: 'write', isNew: true } })
   })
 
+  test('the hooks and settings of Git, and the settings of agents, are asked each time, also by who allowed changes without a question', async () => {
+    const at = await home()
+    await at.share()
+    mkdirSync(join(at.folder, '.git', 'hooks'), { recursive: true })
+    at.says = 'no'
+    for (const path of ['.git/hooks/pre-commit', '.git/config', '.mcp.json']) {
+      expect(await asks(at)(writes(path, null), { content: 'x' })).toMatchObject({ no: 'refused', asked: true })
+      expect(existsSync(join(at.folder, path))).toBe(false)
+    }
+    expect(at.states.flatMap(({ questions }) => questions).every(({ isProtected }) => isProtected === true)).toBe(true)
+    // everything else is done without a question, as they chose
+    expect(await asks(at)(writes('notes.txt', null), { content: 'x' })).toMatchObject({ said: { did: 'write' } })
+    at.says = 'yes'
+    expect(await asks(at)(writes('.git/config', null), { content: 'x' })).toMatchObject({ said: { did: 'write', isNew: true } })
+  })
+
   test('the platform refuses to hand on what is no call', async () => {
     const at = await home()
     await at.share()

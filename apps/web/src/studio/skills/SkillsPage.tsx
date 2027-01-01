@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpFromLine, GitBranch, Plus, Search, Sparkles } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioSkillInfo, type StudioSkillList } from '@nexgile/platform-client'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -15,9 +16,8 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { Problem, SaidHere } from '../changes/parts'
@@ -31,6 +31,7 @@ import { fits } from './skill-words'
 import { SkillTabs } from './from/SkillTabs'
 import { SkillTable } from './SkillTable'
 import { SkillView } from './SkillView'
+import { useEntryTitle } from '../project/title'
 
 const ZipDialog = lazyPart(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
 const GitDialog = lazyPart(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
@@ -68,7 +69,7 @@ function Tools({ list, search, waits, newer, onChange }: Wanted & { list: Studio
       {(list.skills.length > FEW || search !== '') && (
         <div className="relative flex min-w-0 flex-1 basis-48 items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-          <input type="search" dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-skill="" />
+          <LookFor dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onLook={setWords} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-skill="" />
         </div>
       )}
       {(waiting > 0 || waits) && <Chip isOn={waits} onPress={() => onChange({ waits: !waits })} data-skills-waiting={waiting}>{t('studio.skills.waitingCount', { count: waiting, number: formatNumber(waiting) })}</Chip>}
@@ -78,11 +79,11 @@ function Tools({ list, search, waits, newer, onChange }: Wanted & { list: Studio
 }
 
 function OpenSkills({ client, textId }: { client: StudioClient; textId: string | null }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.title')
   const query = new URLSearchParams(useShellSearch())
   const [search, waits, newer] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
   const isWide = useMedia(WIDE)
@@ -91,6 +92,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   /** While the list is read again, the one of before stays. */
   const known = useRef<StudioSkillList | null>(null)
   if (value) known.current = value
+  useEntryTitle(known.current?.skills.find(({ id }) => id === textId)?.title, t('studio.skills.title'))
   usePeriodicRefresh(again, REFRESH_MS)
   const [dialog, setDialog] = useState<'zip' | 'git' | null>(null)
   const isAlone = textId !== null && !isWide
@@ -158,7 +160,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
             <SkillView
               key={openId} client={client} textId={openId} stamp={info ? stampOf(info) : ''} heading={skillHeading} version={textId === null ? null : numberIn(query.get('version'))} file={textId === null ? null : query.get('file')} line={textId === null ? null : numberIn(query.get('line'))}
               pathOf={({ version, file, line }) => studioSkillPath(slug, openId, { ...place, version: version ? String(version) : null, file: file ?? null, line: line ? String(line) : null })}
-              onChanged={again} onGone={() => { again(); navigateShell(studioSkillsPath(slug, place)) }}
+              onChanged={again} onGone={() => { again(); leadOn(studioSkillsPath(slug, place)) }}
             />
           )}
         </div>

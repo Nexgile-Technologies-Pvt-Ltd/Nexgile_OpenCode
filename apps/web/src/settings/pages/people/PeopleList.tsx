@@ -52,6 +52,8 @@ export interface PeopleListProps {
   actionsOf(line: PersonLine): RowAction[]
   /** The columns that the file gets, and what is chosen. Null before the first answer. */
   onShown(asked: Asked, columns: readonly PeopleColumn[]): void
+  /** Several people were changed at once: what else the page says about them is read again. */
+  onChanged(): void
 }
 
 // One row after the other on a phone: the box, the name and the menu in one line, and below it each column with its name
@@ -67,7 +69,7 @@ const TICK_AREA = 'inline-flex size-6 items-center justify-center pointer-coarse
 const WORDS: ReadonlySet<PeopleColumn> = new Set(['looks_after', 'way', 'invited_by'])
 const OF_NUMBERS: ReadonlySet<PeopleColumn> = new Set(['projects', 'tries', 'releases', 'answers', 'tokens', 'cost', 'tasks', 'runs'])
 
-export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, lastDays, roleOf, aboutOf, actionsOf, onShown }: PeopleListProps) {
+export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, lastDays, roleOf, aboutOf, actionsOf, onShown, onChanged }: PeopleListProps) {
   const { t } = useOwnTranslation()
   const search = useShellSearch()
   const asked = useMemo(() => askedOf(search), [search])
@@ -258,6 +260,7 @@ export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, l
             setSaid(lines)
             tick(done, false)
             void list.refresh()
+            onChanged()
           }}
         />
       </section>

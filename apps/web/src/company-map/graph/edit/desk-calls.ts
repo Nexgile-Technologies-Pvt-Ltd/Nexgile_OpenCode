@@ -4,6 +4,7 @@ import { keyOf, kindOf, idIn, type MapText, titleOf, usesIn } from '@nexgile/age
 import type { MapCalls } from '../../../studio/ontology/map-calls'
 import type { CompanyMapCalls } from '../../map'
 import type { CompanyFilters } from '../../place'
+import { TriedLater } from '../../write/use-try'
 import type { Desk } from './desk'
 
 const NOT_IN_MAP = /^The map has no [a-z ]+ "(.+)"/
@@ -40,8 +41,10 @@ export function deskCalls(calls: CompanyMapCalls, desk: Desk): Pick<CompanyMapCa
     },
     async tryIt(kind, id, content, signal) {
       const isKnown = id === null || desk.of(`${kind}/${id}`) !== undefined
-      const tried = await calls.tryIt(kind, isKnown ? id : null, content, signal)
       const { now } = desk.getSnapshot()
+      const isOwn = ({ to }: { to: string }) => now.has(to) && desk.of(to) === undefined
+      if (usesIn({ kind, id: id ?? '', content, area: null, sources: [] } as MapText, now).some(isOwn)) throw new TriedLater()
+      const tried = await calls.tryIt(kind, isKnown ? id : null, content, signal)
       // the service does not know what this person has only just made
       const there = new Set([...now.keys()].map(idIn))
       return { ...tried, problems: tried.problems.filter(({ message }) => { const [, name] = NOT_IN_MAP.exec(message) ?? []; return name === undefined || !there.has(name) }) }

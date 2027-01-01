@@ -37,7 +37,7 @@ import { en } from './session-checks.ts'
  * With `NEXGILE_E2E_THREADS_ON=own` the threads of every workspace that `createReadyWorkspace` makes work on machines of their own (MCH-2), so that
  * the tests of threads can be run once more like that: whatever a thread does looks the same from its workspace.
  */
-const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
+export const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
 
 /** The fake and scripted models accept any key; this one is not a secret. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -155,6 +155,10 @@ export async function runnerCall(page: Page, target: { orgId: string; workspaceI
   }), { ...target, channel, args })
 }
 
+/** A message sent through the page's own functions, whatever its screens offer: what the page does with a refusal. */
+export const sentByHand = (page: Page, text: string): Promise<'sent' | 'refused'> => page.evaluate((text) =>
+  (window as unknown as { electronAPI: { sendMessage(sessionId: string, text: string): Promise<unknown> } }).electronAPI.sendMessage('sent-by-hand', text).then(() => 'sent' as const, () => 'refused' as const), text)
+
 /** The organisation owner's platform client for `fn`, closed after it. */
 export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => Promise<T>): Promise<T> {
   const { request } = await signedInRequestContext(org.owner.email)
@@ -179,6 +183,26 @@ export async function shareModels(org: TestOrg, { baseUrl }: Pick<ModelEndpoint,
     })
     const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
     await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'house' } })
+  })
+}
+
+/** The model that the open workspace was set up with goes: that of the organisation takes its place, with its prices. It may come some seconds later, and the only one stays. */
+export async function onlySharedModels(page: Page): Promise<void> {
+  const takeAway = () => page.evaluate(async () => {
+    const { success, error } = await (window as unknown as { electronAPI: { deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string }> } }).electronAPI.deleteLlmConnection('pi-api-key')
+    return success ? 'gone' : error
+  })
+  await expect.poll(takeAway, { timeout: 90_000, intervals: [1_000], message: "the workspace's own model is gone" }).toBe('gone')
+}
+
+/** Takes that model away again, where the organisation outlives the test: the personal space of a seeded person. */
+export async function takeModelBack(org: TestOrg): Promise<void> {
+  await asOwner(org, async (client) => {
+    const params = { orgId: org.id }
+    const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
+    await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: null } })
+    const house = (await client.call('ai.connections.list', { params })).items.find(({ slug }) => slug === 'house')
+    if (house) await client.call('ai.connections.delete', { params: { ...params, connectionId: house.id } })
   })
 }
 
@@ -281,6 +305,8 @@ export async function createReadyWorkspace(
       const [opened] = await api.getWorkspaces()
       await api.threads.updateProjectSettings(opened!.id, projectSlug, { worksOn: { own: true } })
     }, route.split('/').at(-1)!)
+    // The page reads the project again after the change: a test that cuts the connection right away would cut off that read
+    await loadUntilShown(page, () => page.reload(), page.locator('[data-testid="project-name-menu"]'), { guard: deps.guard, timeout: 60_000 })
   }
   return { workspace, installed, route }
 }
@@ -331,26 +357,29 @@ export async function createSettledWorkspace(org: TestOrg, body: { name: string;
 
 /** Deletes the organisation's workspaces (a test's `afterEach`). */
 export async function deleteWorkspaces(org: TestOrg): Promise<void> {
-  await asOwner(org, async (client) => {
-    const { items } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: 100 } })
-    for (const ws of items) await client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
-    // A workspace reads deleted once its runner and RUN-09's gateway network are gone. A network taken off this machine
-    // makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED), so the next test waits for that (at most
-    // 60 s; a slower delete is only logged, as cleanup never fails a test).
-    const until = Date.now() + 60_000
-    for (const ws of items) {
-      for (;;) {
-        const state = await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: ws.id } })
-          .then(r => r.workspace.state as string, (err: { status?: number }) => (err.status === 404 ? 'deleted' : `error ${err.status ?? '?'}`))
-        if (state === 'deleted') break
-        if (Date.now() > until) {
-          console.warn(`[web-e2e] workspace ${ws.id} still reads ${state} 60 s after its delete`)
-          break
-        }
-        await new Promise(resolve => setTimeout(resolve, 500))
+  await asOwner(org, client => deleteWorkspacesAs(client, org.id))
+}
+
+/** The same with a client of somebody who may: for an owner who is none of the seeded people. */
+export async function deleteWorkspacesAs(client: PlatformClient, orgId: string): Promise<void> {
+  const { items } = await client.call('workspaces.list', { params: { orgId }, query: { kind: 'interactive', limit: 100 } })
+  for (const ws of items) await client.call('workspaces.delete', { params: { orgId, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
+  // A workspace reads deleted once its runner and RUN-09's gateway network are gone. A network taken off this machine
+  // makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED), so the next test waits for that (at most
+  // 60 s; a slower delete is only logged, as cleanup never fails a test).
+  const until = Date.now() + 60_000
+  for (const ws of items) {
+    for (;;) {
+      const state = await client.call('workspaces.get', { params: { orgId, workspaceId: ws.id } })
+        .then(r => r.workspace.state as string, (err: { status?: number }) => (err.status === 404 ? 'deleted' : `error ${err.status ?? '?'}`))
+      if (state === 'deleted') break
+      if (Date.now() > until) {
+        console.warn(`[web-e2e] workspace ${ws.id} still reads ${state} 60 s after its delete`)
+        break
       }
+      await new Promise(resolve => setTimeout(resolve, 500))
     }
-  })
+  }
 }
 
 /**

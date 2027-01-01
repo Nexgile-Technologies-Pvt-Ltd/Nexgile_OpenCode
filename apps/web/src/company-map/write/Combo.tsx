@@ -87,8 +87,8 @@ export function Combo<T>({ id, label, placeholder, none, describedBy, value, pic
           {items.map((item, index) => (
             <li
               key={index} id={`${id}-${index}`} role="option" aria-selected={index === active} dir="auto" className={`cursor-pointer px-3 py-1.5 text-label-sm wrap-anywhere ${index === active ? 'bg-fill-selected' : 'hover:bg-fill-hover'}`} data-entry-option={keyOf(item)}
-              // before the field loses the focus, which closes the list
-              onMouseDown={(event) => { event.preventDefault(); choose(item) }}
+              // the field keeps the focus: without it the list closes
+              onMouseDown={(event) => event.preventDefault()} onClick={() => choose(item)}
             >{optionOf(item)}</li>
           ))}
         </ul>

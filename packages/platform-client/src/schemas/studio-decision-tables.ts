@@ -111,6 +111,8 @@ export const StudioDecisionTable = z.strictObject({
   versions: z.array(StudioDecisionTableVersion),
   /** Those with an older version first. Only projects that the person sees are named. */
   uses: z.array(StudioDecisionTableUse),
+  /** More projects that have it and that the person does not see, because they are only for their own people. Only for who may delete it, else 0. */
+  unseen: Count,
   /** The person may write versions, and change who answers for it. */
   mayChange: z.boolean(),
 })
@@ -220,8 +222,8 @@ export const STUDIO_DECISION_TABLE_ROUTES = {
   'studio.decisionTables.list': defineRoute({ ...studioRead, id: 'studio.decisionTables.list', method: 'GET', path: TABLES, params: ofOrg, response: StudioDecisionTableList }),
   'studio.decisionTables.create': defineRoute({ ...studioWrite, id: 'studio.decisionTables.create', ...STUDIO_PACKAGE_WORK, method: 'POST', path: TABLES, params: ofOrg, body: StudioDecisionTableNew, response: StudioDecisionTable, status: 201, idempotency: 'supported' }),
   'studio.decisionTables.get': defineRoute({ ...studioRead, id: 'studio.decisionTables.get', method: 'GET', path: TABLE, params: ofTable, response: StudioDecisionTable }),
-  'studio.decisionTables.change': defineRoute({ ...studioWrite, id: 'studio.decisionTables.change', method: 'PATCH', path: TABLE, params: ofTable, body: StudioDecisionTableChange, response: StudioDecisionTable }),
-  'studio.decisionTables.delete': defineRoute({ ...studioWrite, id: 'studio.decisionTables.delete', method: 'DELETE', path: TABLE, params: ofTable, response: z.undefined(), status: 204 }),
+  'studio.decisionTables.change': defineRoute({ ...studioWrite, id: 'studio.decisionTables.change', method: 'PATCH', repeatable: true, path: TABLE, params: ofTable, body: StudioDecisionTableChange, response: StudioDecisionTable }),
+  'studio.decisionTables.delete': defineRoute({ ...studioWrite, id: 'studio.decisionTables.delete', method: 'DELETE', repeatable: true, path: TABLE, params: ofTable, response: z.undefined(), status: 204 }),
   'studio.decisionTables.write': defineRoute({ ...studioWrite, id: 'studio.decisionTables.write', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TABLE}/versions`, params: ofTable, body: StudioDecisionTableWrite, response: StudioDecisionTable, idempotency: 'supported' }),
   'studio.decisionTables.version': defineRoute({ ...studioRead, id: 'studio.decisionTables.version', method: 'GET', path: VERSION, params: ofVersion, response: StudioDecisionTableAt }),
   'studio.decisionTables.decide': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.decisionTables.decide', method: 'POST', path: `${VERSION}/decide`, params: ofVersion, body: StudioDecisionTableDecide, response: StudioDecisionTable, idempotency: 'supported' }),

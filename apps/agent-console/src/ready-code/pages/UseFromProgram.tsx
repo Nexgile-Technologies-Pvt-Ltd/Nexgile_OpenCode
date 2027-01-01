@@ -45,7 +45,7 @@ export function UseFromProgram({ area, me, of, trigger = null, here, back }: Use
   }
   return (
     <Page
-      title={t('readyCode.title')} known={{ ...known, data: agent, error: agent ? null : known.error }}
+      title={t('readyCode.title')} open={agent ? visible(agent.title) : null} known={{ ...known, data: agent, error: agent ? null : known.error }}
       above={
         <p className="mb-3">
           <Link to={back.to} className="inline-flex min-h-6 items-center gap-1.5 text-label text-secondary underline-offset-2 hover:underline pointer-coarse:min-h-11">

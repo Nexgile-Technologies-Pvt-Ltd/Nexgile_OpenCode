@@ -1,6 +1,6 @@
 /** Two boxes that somebody puts together (GRF-2): the thing that comes out of it, and whether the keys of the two meet in the data. Pure. */
 import type { CompanyMapLinkTry, CompanyMapTriedLink } from '@nexgile/platform-client'
-import { type Content, endToTry, groupOf, idIn, type Joined, kindOf, keyNamesOf, keyOf, leaderOf, type MapText, type MapTexts, newId, partsOf, ruleOf, textOf, titleOf } from '@nexgile/agent-ontology/edit'
+import { ABOUT_PART, type Content, endToTry, groupOf, idIn, type Joined, kindOf, keyNamesOf, keyOf, leaderOf, type MapText, type MapTexts, newId, partsOf, ruleOf, textOf, titleOf } from '@nexgile/agent-ontology/edit'
 import { bodyOf, startOf } from '../../write/new'
 import { type Me, sourcesIn } from './link'
 
@@ -37,8 +37,7 @@ export function keyAsk(map: MapTexts, added: string, thing: MapText, isOpen: boo
   const columns = keyNamesOf(part).map((field) => [...from.fields[0]!].find(([, one]) => one === field)?.[0])
   if (columns.length === 0 || columns.length !== to.end.places[0]!.key.length || !columns.every((one) => one !== undefined)) return null
   // a list of pairs or a match says in its own way which ones are the same
-  const { match, ...rule } = ruleOf(part)
-  return match === undefined ? ({ from: from.end, to: to.end, chosen: { holds: 'from', place: 0, columns: columns as string[], rule } } as CompanyMapLinkTry) : null
+  return part.match === undefined ? ({ from: from.end, to: to.end, chosen: { holds: 'from', place: 0, columns: columns as string[], rule: ruleOf(part) } } as CompanyMapLinkTry) : null
 }
 /** The thing with the key and the rule that were found for the new part. Null: what was found says nothing about that part. */
 export function withFoundKey(map: MapTexts, added: string, thing: Content, { holds, columns, rule }: CompanyMapTriedLink): Record<string, unknown> | null {
@@ -47,8 +46,9 @@ export function withFoundKey(map: MapTexts, added: string, thing: Content, { hol
   const from = part === null ? 'no_table' : endToTry(map, `object/${textOf(part.object)}`)
   if (holds !== 'from' || part === null || name === undefined || typeof from === 'string') return null
   const fields = columns.map((column) => from.fields[0]!.get(column) ?? column)
-  const { object, source, fields: own } = part
   const held = fields.length > 1 ? { key: fields, join: '-' } : { key: fields[0]! }
-  return { ...thing, in: { ...groupOf(thing.in), [name]: { ...(source !== undefined && { source }), object, ...held, ...rule, ...(own !== undefined && { fields: own }) } } }
+  // what else it says stays as it is. A match is another way to find the same ones, in the place of a key
+  const { source, object, ...about } = Object.fromEntries(Object.entries(part).filter(([field]) => field !== 'key' && field !== 'match' && (ABOUT_PART as readonly string[]).includes(field)))
+  return { ...thing, in: { ...groupOf(thing.in), [name]: { ...(source !== undefined && { source }), object, ...held, ...rule, ...about } } }
 }
 export const nameOfNew = (map: MapTexts, key: string): string => { const text = map.get(key); return text ? titleOf(text) : idIn(key) }

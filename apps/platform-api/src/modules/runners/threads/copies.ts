@@ -32,6 +32,8 @@ const RENEW_MS = 20_000
 const LOOK_AGAIN_MS = 3_000
 /** After a try that failed. The last one is final. */
 const RETRY_MS = [5_000, 15_000, 60_000]
+/** After so many tries that failed in the same way the databases stay behind (`CopySource.withoutDatabases`): a thread rather begins with what fills them than not at all. */
+const WITHOUT_DATABASES_AFTER = 2
 /** The host has no room: it is asked again as long as somebody waits. */
 const ROOM_MS = [15_000, 30_000, 60_000, 300_000]
 /** A workspace that gets its repositories, or starts and stops, is not waited for longer than this. */
@@ -112,7 +114,7 @@ export class ThreadCopies {
       this.o.metrics?.threadCopies.inc({ outcome: 'ready' })
       this.o.metrics?.threadCopyHeld.observe(undefined, heldMs / 1_000)
       this.o.logger.info("A workspace's disk was copied for its threads", {
-        event: 'thread_copy_ready', org_id: orgId, workspace_id: copy.workspaceId, copy_id: copyId, held_ms: heldMs, duration_ms: Math.round(performance.now() - started), machines: waiting.length,
+        event: 'thread_copy_ready', org_id: orgId, workspace_id: copy.workspaceId, copy_id: copyId, held_ms: heldMs, duration_ms: Math.round(performance.now() - started), machines: waiting.length, ...(copy.attempts >= WITHOUT_DATABASES_AFTER ? { databases: false } : {}),
       })
       return 'ready'
     } catch (error) {
@@ -148,7 +150,7 @@ export class ThreadCopies {
     const host = this.host
     if (!host) throw new Final('copy_failed', 'the provider makes no copies')
     const source = await this.source(copy)
-    const begun = await host.begin(copy.copyRef!, { orgId: copy.orgId, workspaceId: copy.workspaceId })
+    const begun = await host.begin(copy.copyRef!, { orgId: copy.orgId, workspaceId: copy.workspaceId, ...(copy.attempts >= WITHOUT_DATABASES_AFTER ? { withoutDatabases: true } : {}) })
     try {
       if (!signal.aborted && !(await this.o.db.withOrg(copy.orgId, async (tx) => { await lockCopies(tx, copy.workspaceId); return holdCopy(tx, copy.id, worker, this.at(LEASE_MS), this.at()) }, { name: 'runners.thread_copy_cut' }))) throw new NotNow('another worker has the copy')
       if (signal.aborted) throw new NotNow('the worker ends, or another one has the copy')

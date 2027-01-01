@@ -174,6 +174,30 @@ describe('who is told goes by what they may see now', () => {
     await m.openFor('erp', 'everyone')
   })
 
+  test('a thing of which the part that changed is not for them is the same one for them', async () => {
+    const part = (key: string) => ({ object: key === 'crm' ? 'invoice' : 'cost', key: 'number' })
+    await m.addApproved('thing/deal', { title: 'Deal', in: { crm: part('crm'), erp: part('erp') }, leading: 'crm', source: [from('crm'), from('erp', 'erp.costs')] })
+    await m.openFor('erp', [m.viewer])
+    await uses('answer', 'Of the editor', m.editor, ['thing/deal'])
+    await uses('answer', 'Of the owner', m.owner, ['thing/deal'])
+    wait()
+    await tell()
+    await told()
+    await m.alter('thing/deal', { in: { crm: part('crm'), erp: { ...part('erp'), key: 'customer' } } }, { by: m.owner, approver: m.admin })
+    wait()
+    await tell()
+    expect(await told()).toEqual({ owner: ['Deal changed in Of the owner'] })
+    await m.openFor('erp', 'everyone')
+  })
+
+  test('what begins to count is no change for a place that waited for it', async () => {
+    await uses('answer', 'Of the owner', m.owner, ['number/turnover', 'number/margin'])
+    await m.addApproved('number/margin', { title: 'Margin', formula: 'average(amount)', source: from('crm') })
+    wait()
+    expect(await tell()).toEqual({ organisations: 1, people: 0 })
+    expect(await told()).toEqual({})
+  })
+
   test('a place that stays with one version hears of what changed since, and one that was made with the text of now hears nothing', async () => {
     const then = await m.now()
     await uses('answer', 'Of before', m.owner, ['number/turnover'], then)
@@ -210,6 +234,30 @@ describe('once', () => {
     expect(Object.keys(all).sort()).toEqual(['editor', 'owner'])
     for (const messages of Object.values(all)) expect(messages).toEqual([expect.stringMatching(/^Turnover changed in Word \d{3}, Word \d{3}, Word \d{3} \+97$/)])
   }, 60_000)
+
+  test('500 people who use it: each of them hears it once, also with two workers at the same moment, and nobody waits long', async () => {
+    const mark = Date.now().toString(36)
+    await m.w.t.admin.unsafe(`
+      insert into users (id, primary_email, display_name, last_sign_in_at) select gen_random_uuid(), 'many-${mark}-' || i || '@load.test', i::text, now() from generate_series(1, 500) i;
+      insert into memberships (org_id, user_id, role, invited_by, created_at, signed_in_on, signed_in_by, used_on)
+        select '${m.c.orgA.id}', id, 'editor', '${m.owner.userId}', now(), current_date, 'account', current_date from users where primary_email like 'many-${mark}-%';`)
+    const many = (await m.w.t.admin`select id from users where primary_email like ${`many-${mark}-%`}`) as unknown as Array<{ id: string }>
+    try {
+      for (const { id } of many) await uses('answer', 'My turnover', { ...m.editor, userId: id }, ['number/turnover'])
+      await m.alter('number/turnover', { formula: 'sum(amount) * 500' })
+      wait()
+      const began = performance.now()
+      const told = await Promise.all([tell(), tell()])
+      expect(performance.now() - began).toBeLessThan(10_000)
+      expect(told.reduce((sum, { people }) => sum + people, 0)).toBe(500)
+      const heard = (await m.w.t.admin`select user_id, count(*)::int as n from notifications where org_id = ${m.c.orgA.id} and type = 'company_map.changed' and archived_at is null group by user_id`) as unknown as Array<{ user_id: string; n: number }>
+      expect(heard.map(({ user_id }) => user_id).sort()).toEqual(many.map(({ id }) => id).sort())
+      expect(heard.filter(({ n }) => n !== 1)).toEqual([])
+    } finally {
+      await m.w.t.admin`delete from notifications where org_id = ${m.c.orgA.id}`
+      await m.w.t.admin`delete from memberships where org_id = ${m.c.orgA.id} and user_id in (select id from users where primary_email like ${`many-${mark}-%`})`
+    }
+  }, 120_000)
 
   test('with several workers at the same moment, and after one that broke in the middle', async () => {
     await uses('answer', 'Of the owner', m.owner, ['number/turnover'])

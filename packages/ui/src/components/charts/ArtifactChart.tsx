@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDro
 import { downloadBytes, svgToPng } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
 import { chartTable, csvFileText, formatChartValue, isRadial, numericColumns, toCsv, type ChartSpec } from './chart-spec'
-import { chartColors, chartSvgDocument, renderChartSvg, type ChartTarget } from './chart-svg'
+import { chartColors, chartSvgDocument, renderChartSvg, type ChartMark, type ChartTarget } from './chart-svg'
 import { CHART_INK, CHART_PAPER, chartPalette, type ChartScheme } from './chart-palette'
 
 export interface ArtifactChartProps {
@@ -37,6 +37,8 @@ export interface ArtifactChartProps {
   fontFamily?: string
   /** How a value is written where it is read: under the pointer and under "View data". Compact and in English otherwise. */
   formatValue?: (value: number) => string
+  /** Where something happened, as dashed lines. What it was stands beside the chart */
+  marks?: readonly ChartMark[]
   className?: string
 }
 
@@ -77,7 +79,7 @@ function targetAt(targets: readonly ChartTarget[], x: number, y: number): ChartT
   return bestScore < 400 ? best : undefined
 }
 
-export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: inkGiven, height = 280, fontFamily = 'system-ui, sans-serif', formatValue, className }: ArtifactChartProps) {
+export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: inkGiven, height = 280, fontFamily = 'system-ui, sans-serif', formatValue, marks, className }: ArtifactChartProps) {
   const { t } = useTranslation()
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hidden, setHidden] = React.useState<ReadonlySet<string>>(new Set())
@@ -94,8 +96,8 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
   // The title and takeaway are the card's header; the toggles are the legend
   const drawn = React.useMemo(() => ({ ...spec, title: undefined }), [spec])
   const render = React.useMemo(
-    () => (width > 0 ? renderChartSvg(drawn, { x: 0, y: 0, w: width, h: height }, style, { hidden, legend: false }) : undefined),
-    [drawn, width, height, style, hidden],
+    () => (width > 0 ? renderChartSvg(drawn, { x: 0, y: 0, w: width, h: height }, style, { hidden, legend: false, marks }) : undefined),
+    [drawn, width, height, style, hidden, marks],
   )
   const svg = render
     ? `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${height}" viewBox="0 0 ${Math.round(width)} ${height}">${render.svg}</svg>`
@@ -131,7 +133,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
   const gate = useArtifactExportGate()
   const { onNotifyError } = usePlatform()
   const stem = fileStem(spec.title ?? 'chart', 'chart')
-  const exportSvg = () => chartSvgDocument(spec, Math.max(640, Math.round(width)), Math.max(360, height + 80), { ...style, background: ground }, { hidden })
+  const exportSvg = () => chartSvgDocument(spec, Math.max(640, Math.round(width)), Math.max(360, height + 80), { ...style, background: ground }, { hidden, marks })
   const run = async (task: () => Promise<void> | void) => {
     setError(null)
     try {

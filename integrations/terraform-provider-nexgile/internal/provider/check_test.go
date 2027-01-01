@@ -303,6 +303,12 @@ func TestRefusal(t *testing.T) {
 	if !strings.Contains(diags[2].Detail(), "headers.x: is missing") {
 		t.Error(diags[2])
 	}
+	// of a value that is whatever somebody writes, the words say the place inside it
+	diags = nil
+	refusal(&diags, kinds.Of("company-map-entries"), &api.Refusal{Status: 400, Code: "validation_failed", Fields: []api.FieldProblem{{Path: "body.value.content.valid.until", Message: "is missing"}}}, "It was not made")
+	if at, ok := diags[0].(diag.DiagnosticWithPath); !ok || at.Path().String() != "content" || at.Detail() != "content.valid.until: is missing" {
+		t.Error(diags[0])
+	}
 	diags = nil
 	refusal(&diags, kinds.Of("network"), &api.Refusal{Status: 403, Code: "insufficient_scope", Message: "No."}, "It was not changed")
 	if is := kinds.Of("network").IsProtected; is != strings.Contains(diags[0].Detail(), kinds.ProtectedScope) {

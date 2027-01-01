@@ -280,8 +280,13 @@ test('the list is searched and filtered, the address remembers it, and it is mad
   await page.goBack()
   await expect(main(page).getByRole('radio', { name: /^Something is missing/ })).toBeChecked()
   await expect(row(page, 'Questions about runs').getByRole('link', { name: 'Questions about runs' })).toBeFocused()
-  await main(page).getByRole('radio', { name: /^All/ }).check({ force: true })
+  // the link to this page in the navigation shows the whole list again
+  await search.fill('runs')
+  await expect(page).toHaveURL(/search=runs/)
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'New parts' }).click()
   await expect(rows).toHaveCount(ALL + 1)
+  await expect(search).toHaveValue('')
+  await expect(main(page).getByRole('radio', { name: /^All/ })).toBeChecked()
   await search.focus()
   await walkTo(page, row(page, 'Limits').getByRole('button'))
   await page.keyboard.press('Enter')
@@ -420,7 +425,7 @@ test('an error, an answer after five seconds and an impatient person: what someb
   await expect(history(page).getByRole('listitem').filter({ hasText: 'It is <b>needed</b> 🗓️' })).toHaveCount(1)
 })
 
-test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', async ({ browser, browserName, bench }) => {
+test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', { tag: '@speed' }, async ({ browser, browserName, bench }) => {
   const area = 'roundhouse'
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark' })
   const { page, id } = await open(bench, context, area, { name: 'Adam '.repeat(39).trim() })

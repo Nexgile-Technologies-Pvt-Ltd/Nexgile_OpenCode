@@ -51,7 +51,7 @@ const projectsOfA = async (without: string): Promise<string[]> =>
       and not exists (select 1 from org_guest_grants g where g.project_id = p.id and g.guest_id = ${without}::uuid)`) as Array<{ id: string }>).map((p) => p.id)
 
 beforeAll(async () => {
-  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'guest-operator-token' } })
+  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'guest-operator-token', rateLimitFactor: 1000 } })
   ctx = await twoOrgs(w, 'gpr')
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
   one = await w.signIn(uniqueEmail('one', 'guests.test'))

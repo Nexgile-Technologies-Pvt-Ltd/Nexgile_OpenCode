@@ -23,13 +23,13 @@ export interface Watched {
 
 /** Null: there is none with this id here. */
 export async function holdWatched(tx: OrgTx, hostedId: string): Promise<Watched | null> {
-  const read = () => tx.named('studio.hosted.hold_watched')<Watched>`
+  // held by a statement of its own: whoever waited here for a person who has just stopped it sees that it is stopped
+  const held = await tx.named('studio.hosted.hold_watched')`select 1 from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${hostedId} for no key update`
+  if (held.length === 0) await tx.named('studio.hosted.make_watched')`insert into studio_hosted_watch (org_id, hosted_id) select org_id, id from studio_hosted where org_id = ${tx.orgId} and id = ${hostedId} on conflict do nothing`
+  const [row] = await tx.named('studio.hosted.watched')<Watched>`
     select h.id, h.label, h.region, h.state, h.problem, h.ordered_by as "orderedBy", h.ready_at as "readyAt", h.ended_at as "endedAt", w.decided_until as "decidedUntil", w.tell_email as "tellEmail", w.tell_url as "tellUrl"
     from studio_hosted_watch w join studio_hosted h on h.org_id = w.org_id and h.id = w.hosted_id where w.org_id = ${tx.orgId} and w.hosted_id = ${hostedId} for no key update of w`
-  const [row] = await read()
-  if (row) return row
-  await tx.named('studio.hosted.make_watched')`insert into studio_hosted_watch (org_id, hosted_id) select org_id, id from studio_hosted where org_id = ${tx.orgId} and id = ${hostedId} on conflict do nothing`
-  return (await read())[0] ?? null
+  return row ?? null
 }
 
 export const setDecided = (tx: OrgTx, hostedId: string, until: number) =>

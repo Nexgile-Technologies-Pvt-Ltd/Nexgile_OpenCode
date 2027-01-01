@@ -36,7 +36,7 @@ function First({ words }: { words: readonly string[] }) {
   const [first, ...others] = words
   if (first === undefined) return <None />
   return (
-    <span title={others.length > 0 ? words.join(' · ') : undefined}>
+    <span title={others.length > 0 ? words.join(' · ') : undefined} data-more-inside>
       {first}
       {others.length > 0 && <span className="block text-secondary">{t('runs.find.tools.more', { count: others.length })}</span>}
     </span>

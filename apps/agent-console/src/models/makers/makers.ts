@@ -3,6 +3,7 @@
  * first. Who the makers are stands in `packages/agent-spec/src/model-makers`.
  */
 import { type AddressId, type DataPlace, forbiddenOf, makerAt, type MakerId, type MakerOfRules, makerOf, whoGets } from '@nexgile/agent-spec/model-makers'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { ModelOfCatalogue } from '../catalogue.ts'
@@ -130,8 +131,8 @@ export function resultOf(lines: readonly Pick<Line, 'question' | 'state'>[]): { 
 
 /** The words of a search, each of them somewhere in the name. */
 export function foundIn(models: readonly ModelOfMaker[], search: string): ModelOfMaker[] {
-  const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-  return words.length === 0 ? [...models] : models.filter(({ model, title }) => words.every((word) => `${model} ${title ?? ''}`.toLowerCase().includes(word)))
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
+  return words.length === 0 ? [...models] : models.filter(({ model, title }) => words.every((word) => lookedFor(`${model} ${title ?? ''}`).includes(word)))
 }
 
 /** The day and the page from which our prices of these models are, as most of them have it. Null: we have none. */

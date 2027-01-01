@@ -43,7 +43,7 @@ const ALWAYS_TOOLS = new Set([
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set([
   'source_list_resources', 'source_read_resource', 'security_scan',
-  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'read_repository_wiki', 'database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer', 'computer_folders', 'computer_list', 'computer_read', 'computer_search', 'fetch_large_file', 'look_at_3d_model', 'failed_checks',
+  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'read_repository_wiki', 'database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer', 'company_map_search', 'company_map_read', 'data_ask', 'company_map_ask', 'computer_folders', 'computer_list', 'computer_read', 'computer_search', 'fetch_large_file', 'look_at_3d_model', 'failed_checks',
 ]);
 // `computer_use` controls the person's desktop apps: only modes that may run commands get it (not Explore,
 // Chat, Plan or a project's coordinator).
@@ -51,7 +51,8 @@ const APP_READ_TOOLS = new Set([
 // `batch_start_workers` starts sessions that edit and run commands in worktrees: only modes that may run commands.
 const APP_COMMAND_TOOLS = new Set(['computer_run', 'dev_server', 'run_journeys', 'computer_use', 'phone_tool', 'batch_start_workers']);
 /** A file on the person's own computer (CLI-7): only modes that may edit get it, and one that edits only some files does not. */
-const APP_EDIT_TOOLS = new Set(['computer_write']);
+// `save_in_editor` writes a file of the person's editor (CLI-3).
+const APP_EDIT_TOOLS = new Set(['computer_write', 'save_in_editor']);
 const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'run_tool_script']);
 
 /** MCP servers built into the app (their tools are the app's own). */

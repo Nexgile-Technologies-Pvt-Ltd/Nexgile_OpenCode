@@ -216,6 +216,7 @@ describe('a question that is not answered', () => {
     const got = await w.ask('How many customers do we have?', { by: app })
     expect(got.answer).toMatchObject({ result: 'no', no: { why: 'away' }, connection: { name: 'shop' } })
     w.model.reset()
+    await w.halfAMinute()
     const again = await w.ask('How many customers do we have?', { id: got.id })
     expect(numberOf(again)).toBe('200')
     expect(w.model.asked).toHaveLength(0)
@@ -241,7 +242,8 @@ describe('a model that makes something up', () => {
   test('words around the number that say another number, a name or an address do not stand on the card', async () => {
     const got = await none([count({ unit: '318 customers', period: 'in March 2019', checked_how: 'Both gave 318, see https://x.example', whole_question: 'Something else' })])
     expect(got.answer!.card).toMatchObject({ value: '200', unit: null, period: null, question: 'How many customers do we have?', check: { state: 'same', how: null } })
-    expect(got.body).not.toMatch(/318|2019|x\.example|Something else/)
+    // an id can have any digits in it
+    expect(got.body.replace(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/g, '')).not.toMatch(/318|2019|x\.example|Something else/)
   })
   test('two ways that differ give no number, and the model is told both', async () => {
     const wrong = count({ check_sql: 'select count(*) as n from sales.orders' })
@@ -271,7 +273,7 @@ describe('a model that makes something up', () => {
     w.model.reset(() => ({ calls: [['find_tables', { source: 'shop', words: 'customer' }]] }))
     const got = await w.ask('How many customers do we have?')
     expect(got.error).toBe('steps')
-    expect(w.model.asked).toHaveLength(7)
+    expect(w.model.asked).toHaveLength(9)
     expect(w.model.asked.at(-1)!.tools).toEqual(['count', 'cannot_answer', 'ask_back'])
   })
 })

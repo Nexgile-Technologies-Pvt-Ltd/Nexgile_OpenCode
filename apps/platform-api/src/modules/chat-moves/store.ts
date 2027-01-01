@@ -186,10 +186,11 @@ export interface SweptMoves {
 /** Across organisations (`chat_moves.sweep`): moves whose day is over, and rows that are old. */
 export async function sweepMoves(tx: Tx, now: Date, batch = 1000): Promise<SweptMoves> {
   const over = (await tx.named('chat_moves.sweep_expire')`
-    update chat_moves m set state = 'expired', failure = null, finished_at = ${now}, upload_object_id = null, upload_id = null, object_id = null
-    from (select org_id, id, upload_object_id, upload_id, object_id from chat_moves
+    with old as materialized (
+          select org_id, id, upload_object_id, upload_id, object_id from chat_moves
           where (state in ('uploading', 'failed', 'packing', 'ready') and created_at <= ${new Date(now.getTime() - MOVE_LIFETIME_MS)})
-             or (state = 'taking' and created_at <= ${new Date(now.getTime() - MOVE_LIFETIME_MS - TAKING_MS)}) limit ${batch} for update) old
+             or (state = 'taking' and created_at <= ${new Date(now.getTime() - MOVE_LIFETIME_MS - TAKING_MS)}) limit ${batch} for update)
+    update chat_moves m set state = 'expired', failure = null, finished_at = ${now}, upload_object_id = null, upload_id = null, object_id = null from old
     where m.org_id = old.org_id and m.id = old.id
     returning m.org_id, old.upload_object_id, old.upload_id, old.object_id`) as Raw[]
   const old = await tx.named('chat_moves.sweep_delete')`

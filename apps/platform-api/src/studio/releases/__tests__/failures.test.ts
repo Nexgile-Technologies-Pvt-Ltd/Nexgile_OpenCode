@@ -41,7 +41,7 @@ describe('what a report says about the tests that did not pass (#1767)', () => {
 
   test('names the files that an open case goes through, each once, and none for a case that the project does not have', () => {
     const folder = join(FIXTURES, '../v1/refund')
-    const files = new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile()).map((path) => [path, new Uint8Array(readFileSync(join(folder, path)))]))
+    const files = new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))]))
     files.set('tests/limit-exactly.yaml', new TextEncoder().encode(readFileSync(join(folder, 'tests/small-refund.yaml'), 'utf8').replace('id: small-refund', 'id: limit-exactly')))
     const { model } = readPackage(files).package
     expect(failuresIn(report('failed'), model)!.about).toEqual(['workflows/refund.yaml', 'ontology/actions/book-refund.yaml', 'agents/letter-reader.yaml', 'ontology/rules/refund-allowed.yaml', 'skills/refund-letters/SKILL.md'])

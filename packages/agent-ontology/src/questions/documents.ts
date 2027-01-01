@@ -48,9 +48,14 @@ export const readAs = (path: string, to: 'decimal' | 'double' | 'objectId'): Par
 export const numberIn = (path: string): Part => named('n', chosen(isOneOf(path, NUMBERS), converted(path, 'decimal'), readAs(path, 'decimal')), (value) => chosen({ $and: [{ $gte: [value, LEAST] }, { $lte: [value, MOST] }] }, value))
 
 const letters = (value: string): Part => chosen({ $eq: [{ $trim: { input: value } }, ''] }, null, value)
-/** Every value that can be written in one way. A text without a letter is nothing. `mayBeBinary`: some of them are a UUID, which stays as it is until it is written into an answer. */
+/** What can be written in one way, besides a text itself. */
+const WRITABLE = [...NUMBERS, 'objectId', 'date', 'bool']
+/**
+ * Every value that can be written in one way. A text without a letter is nothing. `mayBeBinary`: some of them are a UUID, which stays as it is until it is written into an
+ * answer. The sort is asked for first: from MongoDB 8 on, a whole document, a list and a pattern become a text too, and something binary ends the question with an error.
+ */
 export const textIn = (path: string, mayBeBinary: boolean): Part =>
-  named('s', mayBeBinary ? chosen(isSort(path, 'binData'), path, converted(path, 'string')) : converted(path, 'string'), (value) =>
+  named('s', chosen(isOneOf(path, mayBeBinary ? ['string', 'binData'] : ['string']), path, chosen(isOneOf(path, WRITABLE), converted(path, 'string'))), (value) =>
     mayBeBinary ? chosen(isSort(value, 'binData'), value, letters(value)) : letters(value))
 
 /** A number means yes as it does in a table: everything but zero. */

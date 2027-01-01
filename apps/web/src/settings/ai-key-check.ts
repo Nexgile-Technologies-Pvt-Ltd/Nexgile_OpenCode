@@ -33,7 +33,7 @@ export function checkWords(t: TFunction, name: string, check: AiKeyCheck | null)
   return check ? t(WORDS[check.result], { name, model: check.model ?? '' }) : ''
 }
 
-/** What was saved, after what the provider said of the key. */
-export function savedWords(t: TFunction, name: string, check: AiKeyCheck | null, saved: string): string {
-  return [checkWords(t, name, check), saved].filter(Boolean).join(' ')
+/** What was saved, after what the provider said of the key. `isNewPlace`: in an installation of one organisation, whose open workspaces do not reach the address yet. */
+export function savedWords(t: TFunction, name: string, check: AiKeyCheck | null, saved: string, isNewPlace = false): string {
+  return [checkWords(t, name, check), saved, isNewPlace ? t('web.settings.ai.newPlace') : ''].filter(Boolean).join(' ')
 }

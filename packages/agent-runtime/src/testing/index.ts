@@ -24,6 +24,7 @@ export { companyServer, COMPANY_SECRET, type CompanyServer, type OpaAsked, opaSe
 export { docxFile, paragraph as docxParagraph, pdfFile } from './made-up-documents.ts'
 export { startDatabase, type TestDatabase, type TestSystem } from './databases.ts'
 export { makeOddCompany, type OddCompany } from './odd-company.ts'
+export { repeatRows } from './many-rows.ts'
 export { HANDBOOK_SERVER, handbookPackage } from './handbook-server.ts'
 export * from './made-up-judge.ts'
 export { type AskedOfMaker, goodAtItsTest, type MadeUpAnswer, type MadeUpMakers, type MadeUpTrouble, madeUpModelsOf, startMakers } from './made-up-makers.ts'

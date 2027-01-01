@@ -118,14 +118,18 @@ const usual = ({ text, number, length = 'length', trim = 'trim', withNothing = f
 /** A number with a fixed point whose system writes all zeros behind it. */
 const withoutZeros = (name: string, whole: string, written: string): string => `case when ${name} = floor(${name}) then ${whole} else rtrim(${written}, '0') end`
 
-const postgresql: KeyDialect = {
-  ...usual({
+const inPostgresql = usual({
   text: (name, { kind }) => `(${kind === 'date' ? `to_char(${name}, 'YYYY-MM-DD')` : `${name}::text`}) collate "C"`,
   // "NaN" and "Infinity" are numbers there
   number: (name, { kind, type }) => `(${kind === 'integer' ? `${name}::text` : isFloat(type) ? wholeOnly(name, `${name}::bigint::text`) : type === 'money' ? withoutZeros(`${name}::numeric`, `trunc(${name}::numeric)::text`, `${name}::numeric::text`)
     : `case when ${name} = trunc(${name}) then substring(trunc(${name})::text from '^-?[0-9]+$') else rtrim(${name}::text, '0') end`}) collate "C"`,
   trim: 'btrim', digits: "'', 'g'",
-  }),
+})
+const postgresql: KeyDialect = {
+  ...inPostgresql,
+  // `translate` goes through its first list for each letter, and a list with odd signs is made anew for each row: seven seconds for a million keys. Nearly each key is made of the signs of a
+  // keyboard, and for them there is nothing to do: one second. In this order of letters `upper` changes the letters of the keyboard and no other
+  read: (one, capitals, put) => inPostgresql.trim(`case when ${one} ~ '^[ -~]*$' then ${capitals ? `upper(${one})` : one} else ${inPostgresql.read(one, capitals, put)} end`),
   noZeros: (one) => `regexp_replace(${one}, '^0+(?=.)', '')`,
 }
 
@@ -267,12 +271,18 @@ const redshift = usual({
   number: (name, { kind, type }) => `collate(${kind === 'integer' ? `${name}::varchar` : isFloat(type) ? wholeOnly(name, `${name}::bigint::varchar`) : withoutZeros(name, `${name}::decimal(38, 0)::varchar`, `${name}::varchar`)}, 'cs')`,
   length: 'len', trim: 'btrim',
 })
-const duckdb = usual({
+const inDuckdb = usual({
   // a column for which capitals do not count says so to each step that reads it
   text: (name, { kind }) => (kind === 'date' ? `strftime(${name}, '%Y-%m-%d')` : `(cast(${name} as varchar) collate "binary")`),
   number: (name, { kind, type }) => (kind === 'integer' ? `cast(${name} as varchar)` : isFloat(type) ? wholeOnly(name, `cast(cast(${name} as bigint) as varchar)`) : withoutZeros(name, `cast(cast(${name} as decimal(38, 0)) as varchar)`, `cast(${name} as varchar)`)),
   digits: "'', 'g'", withNothing: true,
 })
+const duckdb: KeyDialect = {
+  ...inDuckdb,
+  // `translate` reads its two lists anew for each row. Nearly each key is made of the signs of a keyboard, and for them there is nothing to do
+  read: (one, capitals, put) => inDuckdb.trim(`case when regexp_full_match(${one}, '[ -~]*') then ${capitals ? `upper(${one})` : one} else ${inDuckdb.read(one, capitals, put)} end`),
+  noZeros: (one) => `regexp_replace(${one}, '^0+(.)', '\\1')`,
+}
 
 const DIALECTS: Readonly<Record<KeyEngine, KeyDialect>> = { postgresql, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, duckdb, salesforce: duckdb, sap: duckdb, servicenow: duckdb, dynamics: duckdb }
 
@@ -303,10 +313,11 @@ function fieldSql(engine: KeyEngine, { field, name, sort }: KeyColumn, rule: Key
 /**
  * The common key of a row, as an expression of this database. `put` gives a text of the rule its place beside the query. It is called once for each
  * time that the text stands in the expression, from the beginning to the end, because some systems count the places. Where they have numbers, it may
- * give the same place to the same text.
+ * give the same place to the same text. `moved`: the column with the new number of a row that got one. Where a key stands in it, that is the key of the row.
  */
-export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, put: (value: string) => string): string {
+export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, put: (value: string) => string, moved?: KeyColumn): string {
   if (columns.length === 0) throw new Error('A key has at least one column.')
+  if (moved !== undefined) { const first = commonKeySql(engine, [moved], reading, put); return `coalesce(${first}, ${commonKeySql(engine, columns, reading, put)})` }
   const [sql, texts] = [DIALECTS[engine], [] as string[]]
   // no name of a column has this sign in it, in no database
   const later: Text = (value) => `\0${texts.push(value) - 1}\0`
@@ -323,4 +334,49 @@ export function keyIsOneOf(engine: KeyEngine, name: string, keys: readonly strin
   if (keys.length === 0) return '1 = 0'
   const places = keys.map(put)
   return engine === 'sqlserver' ? `${name} in (select w.one from (values ${places.map((place) => `(${place})`).join(', ')}) as w(one))` : `${name} in (${places.join(', ')})`
+}
+
+/** What a keyboard has, but for its last sign. In a text of a statement "'" is written twice. */
+const KEYBOARD = Array.from({ length: 94 }, (_, at) => String.fromCharCode(32 + at)).join('').replace("'", "''")
+/** How a system finds a few letters in a text, and a sign that is not on a keyboard. Only those with a real server to try it on are here. The others work the key out for each row. */
+const LOOKS: Partial<Record<KeyEngine, { has(text: string, part: string): string; isOdd(text: string): string }>> = {
+  postgresql: { has: (text, part) => `strpos(${text}, ${part}) > 0`, isOdd: (text) => `${text} ~ '[^ -~]'` },
+  mysql: { has: (text, part) => `locate(${part}, ${text}) > 0`, isOdd: (text) => `${text} regexp '[^ -~]'` },
+  mariadb: { has: (text, part) => `locate(${part}, ${text}) > 0`, isOdd: (text) => `${text} regexp '[^ -~]'` },
+  // by another order of letters, "Ä" would lie between two signs of a keyboard
+  sqlserver: { has: (text, part) => `charindex(${part}, ${text}) > 0`, isOdd: (text) => `(${text}) collate Latin1_General_BIN2 like N'%[^ -~]%'` },
+  oracle: { has: (text, part) => `instr(${text}, ${part}) > 0`, isOdd: (text) => `translate(${text}, '~${KEYBOARD}', '~') is not null` },
+}
+/** With more of them it is as much work as the keys themselves. */
+const FEW_KEYS = 20
+/** A shorter piece stands in nearly each key. */
+const SHORTEST_PIECE = 3
+
+/**
+ * The longest piece of a key that its column has to hold letter by letter, when the column has nothing but the signs of a keyboard. A rule takes something away at the ends, writes zeros in front and
+ * makes letters large, and all of that leaves this piece as it was. Null: with `only` and `values` nobody can say what stood there, or the piece is too short to choose anything.
+ */
+function pieceOf(key: string, { capitals, only, zeros, values }: KeyRule): string | null {
+  if (only !== undefined || values !== undefined) return null
+  const pieces = (zeros === undefined ? key : key.replace(/^0+/, '')).match(capitals ? /[!-@[-`{-~]+/g : /[!-~]+/g) ?? []
+  const longest = pieces.reduce((best, one) => (one.length > best.length ? one : best), '')
+  return longest.length < SHORTEST_PIECE ? null : longest
+}
+
+/**
+ * A condition that each row with one of these keys fulfils and hardly another one, for a fraction of the work of `commonKeySql`. It stands in front of `keyIsOneOf` and never in its place: among 5 million
+ * customers, the key is then worked out for one of them (#2502). A row with any sign that no keyboard has goes on, because such a sign may be read as another one. Null: nothing like it can be said.
+ */
+export function keyIsNear(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, keys: readonly string[], put: (value: string) => string, moved?: KeyColumn): string | null {
+  const looks = LOOKS[engine]
+  if (looks === undefined || columns.length !== 1 || keys.length === 0 || keys.length > FEW_KEYS) return null
+  const sql = DIALECTS[engine]
+  const conditions: Array<() => string> = []
+  for (const { field, name, sort } of moved === undefined ? columns : [moved, ...columns]) {
+    const pieces = keys.map((key) => pieceOf(key, ruleOfField(reading, field)))
+    if (!canBeKey(sort) || pieces.includes(null)) return null
+    const text = sql.column(name, sort)
+    conditions.push(...[...new Set(pieces as string[])].map((piece) => () => looks.has(text, sql.value(put(piece)))), ...(sort.kind === 'text' ? [() => looks.isOdd(text)] : []))
+  }
+  return `(${conditions.map((write) => write()).join(' or ')})`
 }

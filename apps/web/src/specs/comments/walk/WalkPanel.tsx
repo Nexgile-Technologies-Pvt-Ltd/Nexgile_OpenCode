@@ -270,6 +270,7 @@ function Card({ ctx, comments, walk: { store, state }, offers, people, placeAt, 
       draft={store.draftOf(finding.id)}
       busy={state.busy === null ? null : state.busy === 'answer' ? 'answer' : 'other'}
       people={people.mention}
+      unread={people.unread}
       userId={offers.userId}
       onDraft={(text) => store.setDraft(finding.id, text)}
       onPreview={onPreview}
