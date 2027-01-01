@@ -19,6 +19,7 @@ import { probeKeyProvider } from './kms-providers.ts'
 import { createKeyProvider, type CustomersKeys, type KeyProvider } from './provider.ts'
 import { UnknownMasterKeyError, unknownMasterKeyIds } from './rotation.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import { databaseTime, RunnerClock } from './runner-clock.ts'
 import { SecretsService } from './secrets-service.ts'
 import { CloudKeys, SigningKeys, type SignOptions } from './signing.ts'
 import { WorkspaceKeys, type ProtectorKey, type WorkspaceProtectorKeys } from './workspace-keys.ts'
@@ -42,6 +43,8 @@ export interface KeyServices {
   deleteOrgSecrets(orgId: string): Promise<{ dataKeys: number; secrets: number; workspaceKeys: number; gitTokens: number }>
   signWithPlatformKey(payload: JWTPayload, opts: SignOptions): Promise<string>
   signRunnerToken(subject: RunnerTokenSubject): Promise<string>
+  /** The time of the tokens for runners; whoever a runner refuses lets it look (`runner-clock.ts`). */
+  runnerClock: RunnerClock
 }
 
 export interface KeyServicesOptions {
@@ -68,6 +71,7 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
   const audit = options.audit
   const secrets = new SecretsService({ db, keyring, now, logger, config, ...(audit ? { audit } : {}) })
   const workspaceKeys = new WorkspaceKeys(db, keyring, now)
+  const runnerClock = new RunnerClock(now, databaseTime(db))
   const signing = new SigningKeys({ db, provider, now, logger, ...(audit ? { audit } : {}) })
   return {
     provider,
@@ -85,7 +89,8 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
     deleteWorkspaceSecrets: (orgId, workspaceId) => secrets.deleteWorkspaceSecrets(orgId, workspaceId),
     deleteOrgSecrets: (orgId) => secrets.deleteOrgSecrets(orgId),
     signWithPlatformKey: (payload, opts) => signing.sign(payload, opts),
-    signRunnerToken: (subject) => signing.signRunnerToken(config.publicUrl, subject),
+    signRunnerToken: (subject) => signing.signRunnerToken(config.publicUrl, subject, runnerClock.now()),
+    runnerClock,
   }
 }
 

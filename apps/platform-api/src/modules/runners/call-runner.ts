@@ -59,6 +59,7 @@ import { oneChatRefusal } from '@nexgile/shared/protocol/one-chat'
 import { WsRpcClient, type TransportConnectionState, type WsRpcClientOptions } from '@nexgile/server-core/transport/client'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import type { RunnerClock } from '../keys/runner-clock.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerServices, RunningRunner } from './index.ts'
 import { proxyTo, type RunnerEndpoint } from './provider.ts'
@@ -168,6 +169,8 @@ export interface RunnerCallsOptions {
   logger: Logger
   metrics: { runnerPlatformCalls: Counter }
   now?: () => number
+  /** The time of the tokens, which looks at the database's clock after a runner refused one (LST-4); `now` by default. */
+  clock?: Pick<RunnerClock, 'now' | 'look'>
   /** The allow-list (tests); `PLATFORM_SERVICES` by default. */
   services?: Readonly<Record<string, PlatformServiceEntry>>
   idleConnectionMs?: number
@@ -373,7 +376,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     const secure = endpoint.rpcUrl.startsWith('wss://')
     if (!secure && !endpoint.rpcUrl.startsWith('ws://')) throw new RunnerCallError('disconnected', 'The runner endpoint is not a WebSocket URL', 'endpoint_invalid')
     const ca = secure ? caText() : null
-    const iat = Math.floor(now() / 1000)
+    const iat = Math.floor((o.clock?.now() ?? now()) / 1000)
     const claims = PlatformCallClaims.parse({
       iss: o.issuer,
       aud: runnerTokenAudience(target.workspaceId),
@@ -461,6 +464,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
    */
   async function connect(target: RunnerCallTarget, running: RunningRunner, service: string, acting: Acting, expired: () => boolean): Promise<Connection> {
     let delay = WARMUP_RETRY_FIRST_MS
+    let hadRightTime = false
     for (;;) {
       const conn = await open(target, running, service, acting)
       try {
@@ -469,6 +473,11 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       } catch (err) {
         const e = runnerCallErrorOf(err, 'the connection')
         if (e.detail === 'handshake_refused' && await isReplaced(target, running)) throw new RunnerCallError('disconnected', 'The workspace was started again while it was called', 'runner_replaced', { cause: e })
+        // the clock of this program was wrong, which says nothing about the version of the runner either
+        if (e.detail === 'handshake_refused' && !hadRightTime && await o.clock?.look()) {
+          hadRightTime = true
+          continue
+        }
         if (e.reason !== 'disconnected' || e.detail !== 'network' || !warmingUp(running) || expired()) throw e
       }
       await new Promise((resolve) => setTimeout(resolve, delay))

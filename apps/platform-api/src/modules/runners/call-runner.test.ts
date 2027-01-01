@@ -12,6 +12,7 @@ import { WsRpcServer } from '@nexgile/server-core/transport'
 import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims } from '@nexgile/platform-client/internal'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
+import { RunnerClock } from '../keys/runner-clock.ts'
 import { claimsOf, never, startTestRunner, type TestRunner } from '../../../test/helpers/test-runner.ts'
 import { makeTestAuthorities, type TestAuthority } from '../../../test/helpers/test-tls.ts'
 import { createRunnerCalls, IDLE_CONNECTION_MS, RunnerCallError, runnerCallErrorOf, type RunnerCalls, type RunnerCallsOptions } from './call-runner.ts'
@@ -255,6 +256,41 @@ describe('callRunner', () => {
     const h2 = harness({ ensure: async () => called, running: () => { throw new Error('database is down') } })
     expect((await failure(h2.calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('handshake_refused')
     runner.refuse = false
+  })
+
+  it('asks for the time and calls again when a runner refused it because the clock of this program is wrong (LST-4)', async () => {
+    // as a runner does: half a minute of difference, and no word about the reason
+    const strict = await startTestRunner({
+      verify: async (token) => {
+        const { iat, exp } = claimsOf(token) as { iat: number; exp: number }
+        const now = Date.now() / 1000
+        return iat > now + 30 || exp < now - 30 ? null : { sub: 'platform:test', orgId: ORG, workspaceId: WS, role: 'platform', name: 'test', kind: 'platform', tokenId: crypto.randomUUID() }
+      },
+    })
+    try {
+      strict.handle('test:echo', (...args) => args)
+      const running = () => ({ endpoint: strict.endpoint(), runnerInstanceId: RID, readyAt: null })
+      for (const offMs of [600_000, -300_000]) {
+        let asked = 0
+        const now = () => Date.now() + offMs
+        const clock = new RunnerClock(now, async () => (asked++, new Date()))
+        const h = harness({ running, now, clock })
+        const before = strict.tokens.length
+        expect(await h.calls.callRunner(target, 'test:echo', [1], asUser)).toEqual([1])
+        expect([strict.tokens.length - before, asked]).toEqual([2, 1])
+        // the next one has the right time at once
+        expect(await h.calls.callRunner(target, 'test:echo', [2], { ...asUser, actingFor: { userId: '0192f3a4-0000-7000-8000-00000000d002' } })).toEqual([2])
+        expect([strict.tokens.length - before, asked]).toEqual([3, 1])
+      }
+      // one that refuses for another reason is asked twice at most, and the refusal stands
+      strict.refuse = true
+      const clock = new RunnerClock(Date.now, async () => new Date())
+      const before = strict.tokens.length
+      expect((await failure(harness({ running, clock }).calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('handshake_refused')
+      expect(strict.tokens.length - before).toBe(1)
+    } finally {
+      strict.close()
+    }
   })
 
   it('is disconnected when the runner cannot be reached or the endpoint is not a WebSocket URL', async () => {

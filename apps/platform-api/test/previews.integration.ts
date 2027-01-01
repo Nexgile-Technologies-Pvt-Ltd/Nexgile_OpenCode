@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DbUnavailableError } from '@nexgile/db'
 import { createLocalJWKSet, jwtVerify } from 'jose'
+import { RunnerClock } from '../src/modules/keys/runner-clock.ts'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { Places } from '../src/modules/previews/limits.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
@@ -531,6 +532,16 @@ describe('when the app is not there', () => {
     expect(await wanted()).toBe('running')
     const [by] = await all.w.t.admin`select actor_type, actor_id from audit_events where action = 'workspace.started' and target_id = ${asleep} order by occurred_at desc limit 1`
     expect(by).toMatchObject({ actor_type: 'user', actor_id: people().admin.userId })
+  })
+
+  test('while the clock of the program is wrong, a runner refuses it once, and the next visit sees the app (LST-4)', async () => {
+    for (const offMs of [600_000, -300_000]) {
+      const runnerClock = new RunnerClock(() => all.w.clock.now + offMs, async () => new Date(all.w.clock.now))
+      const copy = all.serve({}, { keys: { ...all.w.deps.keys, runnerClock } })
+      await copy.app.deps.flags.refresh()
+      const visit = async () => (await all.go(shared, '/hello', { cookie: mine, port: copy.servers.public.port, headers: PAGE })).status
+      expect([await visit(), await visit()]).toEqual([502, 200])
+    }
   })
 })
 

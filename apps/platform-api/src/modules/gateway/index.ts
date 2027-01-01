@@ -203,6 +203,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     upstreamQueueMaxBytes: options.upstreamQueueMaxBytes ?? UPSTREAM_QUEUE_MAX_BYTES,
     shuttingDown: () => shuttingDown,
     signRunnerToken: (subject) => deps.keys.signRunnerToken(subject),
+    runnerRefused: () => void deps.keys.runnerClock.look(),
     tlsCa,
     dialProxy: config.runners.dialProxy,
     async ensureRunner(conn): Promise<RunningRunner | null> {

@@ -122,6 +122,8 @@ export interface ConnectionContext {
   /** The runner of the workspace, woken when needed; null after the connection was closed (4101, 4102) meanwhile. */
   ensureRunner(conn: GatewayConnection): Promise<RunningRunner | null>
   signRunnerToken(subject: RunnerTokenSubject): Promise<string>
+  /** A runner took no token: the time in it may have been wrong, and the person's page connects again in a moment. */
+  runnerRefused(): void
   /** RUNNER_TLS_CA_FILE's text (throws `tls_ca_unreadable`). */
   tlsCa(): string | null
   /** RUNNER_DIAL_PROXY, or null. */
@@ -572,6 +574,7 @@ export class GatewayConnection {
       }
       if (env.type === 'error') {
         const code = (env.error as { code?: unknown } | undefined)?.code
+        this.ctx.runnerRefused()
         this.upstreamFailed('handshake_refused', null, undefined, typeof code === 'string' && /^[A-Z_]{1,40}$/.test(code) ? code : undefined)
       }
       // anything else before the ack is not for the browser

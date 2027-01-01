@@ -509,7 +509,7 @@ export class PreviewsDoor {
 
   private callToken(orgId: string, preview: PreviewRow, workspaceId: string, running: RunningRunner): Promise<string> {
     const { deps } = this.o
-    const iat = Math.floor(deps.now() / 1000)
+    const iat = Math.floor(deps.keys.runnerClock.now() / 1000)
     const claims: PreviewCallClaims = {
       iss: deps.config.publicOrigin, aud: `nexgile-runner:${workspaceId}`, sub: preview.id, org: orgId, ws: workspaceId, rid: running.runnerInstanceId, scope: 'preview',
       port: preview.port, owner: preview.appOwner, ...(preview.sessionId !== null && { chat: preview.sessionId }), ...(preview.kind === 'web_editor' && preview.createdBy !== null && { person: preview.createdBy }), jti: randomUUID(), iat, exp: iat + PREVIEW_CALL_MAX_LIFETIME_SECONDS,
@@ -716,8 +716,9 @@ export class PreviewsDoor {
       this.forget(preview)
       return done('ended', this.signIn(request, url, preview.name))
     }
-    // `off`: the runner heard of the switch first. `refused`: it does not know the key yet, or it is another one.
+    // `off`: the runner heard of the switch first. `refused`: it does not know the key yet, or it is another one, or the time in the token was wrong (LST-4).
     this.ways.delete(preview.id)
+    if (why === 'refused') await deps.keys.runnerClock.look()
     deps.logger.warn("A runner refused the previews door's token", { event: 'preview_refused', preview_id: preview.id, org_id: visitor.orgId, workspace_id: preview.workspaceId, reason: why })
     return done('no_answer', this.page(request, PAGES.noConnection(), visitor))
   }

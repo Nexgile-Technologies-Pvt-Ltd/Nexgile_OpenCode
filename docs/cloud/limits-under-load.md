@@ -58,6 +58,9 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   five minutes. Now the database's clock counts.
 - **GitHub refuses a sign-in with a wrong time**, and the platform read that as "the access is lost" and disconnected the repositories. Now it signs in again
   with the time that GitHub's answer gives.
+- **A runner refuses a sign-in with a wrong time as well**, and does not say why. The platform read that as "this workspace runs an older version", and a thread that was
+  to start in this minute ended as failed. Now a program that a runner refused asks the database what time it is, and signs with that time from then on: for its own
+  calls, for the pages of people, for visitors of a shared app and for lines from a person's computer.
 - **A webhook that never arrived**, because the database was away, brought its review after 15 minutes. Now after three.
 - **A call that waits for a change** was cut after 40 seconds, and counted as a slow answer in the numbers of our service level.
 - **An object storage that is away** took every instance out of rotation, also for work that needs no file, and an instance that started meanwhile ended

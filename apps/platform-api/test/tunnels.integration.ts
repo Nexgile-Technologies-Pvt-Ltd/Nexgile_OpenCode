@@ -21,6 +21,7 @@ import { TUNNEL_LINE, TUNNEL_LINE_PATH, type TunnelNo } from '@nexgile/platform-
 import type { JwksCache } from '../../cloud-runner/src/jwks.ts'
 import { RunnerTunnels, tunnelTokenVerifier } from '../../cloud-runner/src/tunnels/index.ts'
 import type { Entered, PersonShells } from '../../cloud-runner/src/tunnels/shells.ts'
+import { RunnerClock } from '../src/modules/keys/runner-clock.ts'
 import { insertCredential, newRunnerToken } from '../src/modules/runners/credentials.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
@@ -884,6 +885,18 @@ describe('the workspace', () => {
       expect(await it.ended).toBe(why)
     })
   }
+
+  test('that refuses the program because its clock is wrong is asked again with the time of the database (LST-4)', async () => {
+    const right = w.deps.keys.runnerClock
+    try {
+      for (const offMs of [600_000, -300_000]) {
+        w.deps.keys.runnerClock = new RunnerClock(() => w.clock.now + offMs, async () => new Date(w.clock.now))
+        expect(await line((await ticketFor(await signedIn(P.owner), SSH)).ticket)).toMatchObject({ about: { hostKey: HOST_KEY } })
+      }
+    } finally {
+      w.deps.keys.runnerClock = right
+    }
+  })
 
   test('that is stopping at this moment is waited for, and started again for a person', async () => {
     const id = await workspace('leaves')
