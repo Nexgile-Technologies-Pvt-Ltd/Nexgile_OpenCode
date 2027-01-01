@@ -401,7 +401,9 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   return (
     <section
       ref={paneRef}
-      className="@container/threadpane flex h-full min-h-0 flex-col"
+      // In a low window (at a zoom of 200 %, a phone on its side) what stands above and below the chat would leave it no room: the pane
+      // scrolls there. Not while a phone's keyboard is open: then the box that is written in stands above it.
+      className="@container/threadpane flex h-full min-h-0 flex-col [@media(max-height:32rem)]:overflow-y-auto in-[.has-keyboard]:overflow-hidden!"
       aria-labelledby={titleId}
       data-testid="thread-pane"
       data-thread-id={thread.id}
@@ -478,7 +480,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       {/* Its chat is its own `panel` container: the chat box's chips fit this pane's width (they read a
           panel's container queries), not the whole project page's. */}
       {showsChat ? (
-        <div className="@container/panel min-h-0 flex-1" data-testid="thread-chat">
+        <div className="@container/panel min-h-0 flex-1 [@media(max-height:32rem)]:min-h-88 in-[.has-keyboard]:min-h-0!" data-testid="thread-chat">
           <ThreadChat workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} readOnly={runningElsewhere} top={waits} />
         </div>
       ) : (

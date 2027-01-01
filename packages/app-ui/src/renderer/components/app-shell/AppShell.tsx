@@ -1161,7 +1161,7 @@ function AppShellContent({
   const { focusZone, focusNextZone, focusPreviousZone, zoneHasDOMFocus, hasZoneOnScreen } = useFocusContext()
 
   // Register focus zones
-  const { zoneRef: sidebarRef, isFocused: sidebarFocused } = useFocusZone({ zoneId: 'sidebar' })
+  const { zoneRef: sidebarRef, isFocused: sidebarFocused, shouldMoveDOMFocus: sidebarTakesFocus } = useFocusZone({ zoneId: 'sidebar' })
 
   // Global keyboard shortcuts using centralized action registry
   // Actions are defined in @/actions/definitions.ts
@@ -2595,21 +2595,25 @@ function AppShellContent({
     }
   }, [sidebarFocused, unifiedSidebarItems, focusedSidebarItemId, focusZone])
 
-  // Focus sidebar item when sidebar zone gains focus
+  // Focus sidebar item when a person goes to the sidebar zone. Its entries change with every change of the data (a setting, a
+  // thread that reports): that moves the focus only within the sidebar, and takes it from no dialog, menu or composer.
   React.useEffect(() => {
     if (sidebarFocused && unifiedSidebarItems.length > 0) {
       // Set focused item if not already set
-      const itemId = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
-        ? focusedSidebarItemId! : unifiedSidebarItems[0].id
+      const isThere = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
+      const itemId = isThere ? focusedSidebarItemId! : unifiedSidebarItems[0].id
       if (itemId !== focusedSidebarItemId) {
         setFocusedSidebarItemId(itemId)
       }
+      const { activeElement } = document
+      const wentWithItsEntry = !isThere && focusedSidebarItemId !== null && activeElement === document.body
+      if (!sidebarTakesFocus && !wentWithItsEntry && !sidebarRef.current?.contains(activeElement)) return
       // Actually focus the DOM element
       requestAnimationFrame(() => {
         sidebarItemRefs.current.get(itemId)?.focus()
       })
     }
-  }, [sidebarFocused, focusedSidebarItemId, unifiedSidebarItems])
+  }, [sidebarFocused, sidebarTakesFocus, sidebarRef, focusedSidebarItemId, unifiedSidebarItems])
 
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {

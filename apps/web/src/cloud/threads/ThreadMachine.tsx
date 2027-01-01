@@ -62,7 +62,7 @@ export function MachineCard({ now: { machine, load }, store, onWho }: { now: Thr
   const facts = [readyWords(machine, t, locale), costWords(machine, t, locale)]
   const isFailed = machine.problem !== null && machine.state !== 'waiting'
   return (
-    <section aria-labelledby={`${id}-title`} className="@container flex min-w-0 shrink-0 flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-label-sm" data-thread-machine={machine.state} data-thread-machine-problem={machine.problem ?? undefined}>
+    <section aria-labelledby={`${id}-title`} className="@container flex min-w-0 shrink-0 flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-label-sm in-[.has-keyboard]:hidden" data-thread-machine={machine.state} data-thread-machine-problem={machine.problem ?? undefined}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         <Cpu aria-hidden="true" className="size-4 shrink-0 text-accent" />
         <h3 id={`${id}-title`} className="min-w-0 flex-1 whitespace-nowrap font-semibold text-label">{t('cloud.threadMachine.title')}</h3>
@@ -105,7 +105,7 @@ export function MachineEnd({ now: { machine }, store }: { now: ThreadMachineNow;
   const acts = useActs()
   if (!machine || machine.state === 'deleting') return null
   return (
-    <section aria-label={t('cloud.threadMachine.end.title')} className="mx-3 mb-3 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-sunken px-3 py-2.5 text-label-sm" data-thread-machine-end="" data-thread-machine-kept={machine.isKept || undefined}>
+    <section aria-label={t('cloud.threadMachine.end.title')} className="mx-3 mb-3 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-sunken px-3 py-2.5 text-label-sm in-[.has-keyboard]:hidden" data-thread-machine-end="" data-thread-machine-kept={machine.isKept || undefined}>
       <p className="min-w-40 flex-1 wrap-anywhere" aria-live="polite">{endWords(machine, t, i18n.language || 'en')}</p>
       {machine.canChange && (
         <div className="flex flex-wrap gap-2">
