@@ -233,7 +233,7 @@ describe('database settings (PLT-02)', () => {
     const c = loadConfig()
     expect(c.database).toEqual({ url: DB.DATABASE_URL, systemUrl: DB.DATABASE_SYSTEM_URL, poolMax: 20, statementTimeoutMs: 15000, acquireTimeoutMs: 5000, storageLimitBytes: null })
     expect(c.rateLimitStore).toBe('memory')
-    expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 300 })
+    expect(c.jobs).toEqual({ pollMs: 1000, concurrency: 8, lockSeconds: 60 })
     expect(loadConfig(prod).rateLimitStore).toBe('postgres')
   })
 

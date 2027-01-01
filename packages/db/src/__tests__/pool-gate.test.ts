@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DbPoolTimeoutError } from '../errors.ts'
 import { PoolGate } from '../pool-gate.ts'
+import { asOneRequest } from '../waited.ts'
 
 describe('PoolGate', () => {
   test('admits up to max at once', async () => {
@@ -108,5 +109,55 @@ describe('PoolGate', () => {
 
   test.each([[0], [-1], [1.5]])('pool size %p is refused', (max) => {
     expect(() => new PoolGate(max, 1000)).toThrow('pool size')
+  })
+
+  test('a request keeps its place for all that it asks, so many questions wait hardly longer than one', async () => {
+    const gate = new PoolGate(1, 5_000)
+    const order: string[] = []
+    const ask = async (name: string, ms = 0) => {
+      const release = await gate.acquire(name)
+      order.push(name)
+      if (ms) await Bun.sleep(ms)
+      release()
+    }
+    const first = ask('first', 30)
+    const request = asOneRequest(5_000, async () => {
+      for (const n of [1, 2, 3]) {
+        await ask(`request ${n}`, 5)
+        // as the work between two questions
+        await Bun.sleep(1)
+      }
+    })
+    // they come later than the request, and before its second and third question
+    const others = Array.from({ length: 20 }, async (_, n) => {
+      await Bun.sleep(10)
+      await ask(`other ${n}`, 5)
+    })
+    await Promise.all([first, request, ...others])
+    expect(order.indexOf('request 3')).toBeLessThanOrEqual(5)
+    expect(order.length).toBe(24)
+  })
+
+  test('a request that waited its most in all is told so at once, also when it waited twice at the same time; what it left running waits as ever', async () => {
+    const gate = new PoolGate(1, 200)
+    let left: Promise<unknown> | undefined
+    const started = performance.now()
+    const errors: unknown[] = []
+    await asOneRequest(300, async () => {
+      const release = await gate.acquire('holder')
+      const ask = (name: string) => gate.acquire(name).catch((e: unknown) => void errors.push(e))
+      await Promise.all([ask('a'), ask('b')])
+      expect(performance.now() - started).toBeLessThan(290)
+      await ask('c')
+      const before = performance.now()
+      await ask('d')
+      expect(performance.now() - before).toBeLessThan(20)
+      left = Bun.sleep(1).then(() => gate.acquire('left'))
+      setTimeout(release, 50)
+    })
+    expect(performance.now() - started).toBeLessThan(450)
+    expect(errors.map((err) => (err as DbPoolTimeoutError).queryName)).toEqual(['a', 'b', 'c', 'd'])
+    ;((await left) as () => void)()
+    expect([gate.inUse, gate.waiting]).toEqual([0, 0])
   })
 })

@@ -26,7 +26,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import { asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
+import { asOneRequest, asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -1214,7 +1214,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('abort', abort)
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
-        await next()
+        // half of its time at most is waiting for connections of the database: so it answers before whoever asked gives up
+        await asOneRequest(timeoutMs / 2, next)
         if (deprecation) {
           // every answer of a deprecated route, an error too
           for (const [name, value] of deprecation) c.res.headers.set(name, value)

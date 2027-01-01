@@ -4,13 +4,17 @@
  * most `acquireTimeoutMs`, then fails with `DbPoolTimeoutError` (answered 503 by the service).
  *
  * A connection that is free again goes to whoever holds the fewest (LST-4). One organisation that starts hundreds of threads at once would else have
- * all of them, and everybody else would wait behind everything it asked for. While nobody else waits it may have them all.
+ * all of them, and everybody else would wait behind everything it asked for. While nobody else waits it may have them all. Of those that hold the same,
+ * it goes to the one whose request came first (`waited.ts`).
  */
 import { DbPoolTimeoutError } from './errors.ts'
+import { waitedSoFar } from './waited.ts'
 
 interface Waiter {
   /** Whose transaction it is: an organisation, or '' for the platform's own. */
   of: string
+  /** When it came; for the question of a request, when the request did. */
+  since: number
   resolve(): void
   reject(err: Error): void
   timer: ReturnType<typeof setTimeout>
@@ -46,22 +50,28 @@ export class PoolGate {
       this.changed()
       return this.releaser(of)
     }
-    const started = Date.now()
+    const waited = waitedSoFar()
+    const before = waited?.ms() ?? 0
+    const limitMs = Math.min(this.acquireTimeoutMs, (waited?.mostMs ?? Infinity) - before)
+    if (limitMs <= 0) throw new DbPoolTimeoutError(name, Math.round(before))
+    const started = performance.now()
+    const done = waited?.begin()
     await new Promise<void>((resolve, reject) => {
       const waiter: Waiter = {
         of,
+        since: waited?.begunAt ?? started,
         resolve,
         reject,
         timer: setTimeout(() => {
           const i = this.queue.indexOf(waiter)
           if (i >= 0) this.queue.splice(i, 1)
           this.changed()
-          reject(new DbPoolTimeoutError(name, Date.now() - started))
-        }, this.acquireTimeoutMs),
+          reject(new DbPoolTimeoutError(name, Math.round(performance.now() - started)))
+        }, limitMs),
       }
       this.queue.push(waiter)
       this.changed()
-    })
+    }).finally(done)
     return this.releaser(of)
   }
 
@@ -73,11 +83,10 @@ export class PoolGate {
 
   /** The one whose turn it is: who holds the fewest, and of those who came first. */
   private next(): Waiter | undefined {
-    let [at, fewest] = [-1, Infinity]
-    for (const [i, { of }] of this.queue.entries()) {
+    let [at, fewest, earliest] = [-1, Infinity, Infinity]
+    for (const [i, { of, since }] of this.queue.entries()) {
       const holds = this.held.get(of) ?? 0
-      if (holds < fewest) [at, fewest] = [i, holds]
-      if (fewest === 0) break
+      if (holds < fewest || (holds === fewest && since < earliest)) [at, fewest, earliest] = [i, holds, since]
     }
     return at < 0 ? undefined : this.queue.splice(at, 1)[0]
   }

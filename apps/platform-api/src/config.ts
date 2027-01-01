@@ -1548,7 +1548,7 @@ const EnvSchema = z.object({
   PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: int(0, 400).default(0),
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
-  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
+  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(60),
   PLATFORM_EMAIL_SIGNIN: bool.optional(),
   PLATFORM_OIDC_ISSUER: z.string().max(2048).default(DEFAULT_OIDC_ISSUER),
   PLATFORM_OIDC_CLIENT_ID: z

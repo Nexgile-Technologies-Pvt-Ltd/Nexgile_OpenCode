@@ -131,6 +131,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     else unshared.push(kind)
   }
 
+  const beatMs = Math.max(500, (lockSeconds * 1000) / 3)
   const running = new Map<string, Promise<void>>()
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
@@ -274,17 +275,18 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     const places = def?.places
     if (places) taken.set(places, (taken.get(places) ?? 0) + 1)
     const lost = new AbortController()
-    const heartbeat = setInterval(
-      () => {
-        queue.extendLock(job.id, workerId, lockSeconds).then(
-          (held) => {
-            if (!held) lost.abort(new Error('the job lock passed to another worker'))
-          },
-          () => {},
-        )
-      },
-      Math.max(500, (lockSeconds * 1000) / 3),
-    )
+    let isOver = false
+    let heartbeat: ReturnType<typeof setTimeout> | undefined
+    const beatIn = (ms: number) => {
+      heartbeat = setTimeout(async () => {
+        const held = await queue.extendLock(job.id, workerId, lockSeconds).catch(() => null)
+        if (isOver) return
+        if (held === false) lost.abort(new Error('the job lock passed to another worker'))
+        // while the database is away it asks often: the lock is short, and another worker takes the job as soon as it has passed
+        else beatIn(held ? beatMs : Math.min(beatMs, 1_000))
+      }, ms)
+    }
+    beatIn(beatMs)
     const run = (async () => {
       const since = performance.now()
       let end: End = null
@@ -306,7 +308,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         metrics.failed.inc({ kind: job.kind })
         end = { err }
       }
-      clearInterval(heartbeat)
+      isOver = true
+      clearTimeout(heartbeat)
       try {
         await tell(job, log, end)
       } catch (err) {
