@@ -5670,7 +5670,8 @@ function mapPaperChangeFixture({ isAnswer = false }: { isAnswer?: boolean } = {}
       const made = await ctx.world.call(by, 'POST', `/api/v1/orgs/${org}/company-map/entries`, { kind: 'word', content: { id, title: `A secret meaning ${n}`, description: 'What we mean.', source: { kind: 'document', ref: name, quote: was }, owner: 'role:finance-head' } })
       if (made.status !== 201) throw new Error(`a word of the company map of A: ${made.status} ${made.text.slice(0, 300)}`)
       const { digest, revision } = (made.body as { entry: { digest: string; revision: number } }).entry
-      const approved = await ctx.world.call(by, 'POST', `/api/v1/orgs/${org}/company-map/entries/word/${id}`, { decision: 'approve', seen: digest, revision })
+      // whoever wrote an entry does not approve it
+      const approved = await ctx.world.call(ctx.members.A.owner, 'POST', `/api/v1/orgs/${org}/company-map/entries/word/${id}`, { decision: 'approve', seen: digest, revision })
       if (approved.status !== 200) throw new Error(`a word of the company map of A, approved: ${approved.status} ${approved.text.slice(0, 300)}`)
       await admin`insert into company_map_papers (org_id, ref, file_id, read_version, stands) values (${org}, ${name}, ${file}, 1, 'version 1') on conflict do nothing`
       const change = { effect: 'maybe', code: 'words', place: 'x', text: 'x', fact: 'x', table: { schema: '', name: '' }, column: null, was: null, is, fits: [], isLikely: false }
