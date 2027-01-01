@@ -6,7 +6,7 @@ import { expand, type Expanded, isAlone, isChosen, listed, sourceTable } from '.
 import { type Group, type Grouped, groupsOf } from './groups.ts'
 import { type Extra, partnersOf } from './partners.ts'
 import { commonIn, divide, type Divided, idOfPairs, Part } from './parts.ts'
-import { about, dayOf, type Size, sizeOf } from './size.ts'
+import { about, canBeFew, dayOf, FEW, type Size, sizeOf } from './size.ts'
 import { call, fieldOf, formulasOf, functionsIn, pathsOfKey, ref, tableOf, takes, together } from './trees.ts'
 import { type KeysFrom, NoPlan, type Plan, PLAN_LIMITS, type PlanLimits, type PlanPairs, type PlanPart, type PlanResult, type PlanTable, type ToPlan } from './types.ts'
 
@@ -33,6 +33,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   const { last, parts, once, needs } = made
   const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf, fits)]))
   const large = largeOnes(parts, grouped, rowsOf, limits)
+  const tried = new Set([...sizes].flatMap(([id, { rows, fits, of }]) => (fits === null && canBeFew(large.get(id)?.few ?? rows, of) ? [id] : [])))
   for (const [id, { few }] of large) { const size = sizes.get(id)!; sizes.set(id, { ...size, fits: size.fits ?? few }) }
   const first = firstLines(expanded.question, grouped, last)
   const pairsOf = (id: string) => everyTableOf(last).find((one) => one.id === id)!.on!.pairs
@@ -43,7 +44,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
     const only = once.find(({ path, first }) => first !== null && tableOf(path) === to.id)
     return only === undefined ? all : all.filter(([own]) => own === only.path)
   }
-  const { keys, steps } = ordered(groups, sizes, limits, first !== null, (from, to) => between(to, from.id).length > 0)
+  const { keys, steps } = ordered(groups, sizes, tried, limits, first !== null, (from, to) => between(to, from.id).length > 0)
   const before = [...large.values()].filter(({ of }) => !keys.has(of.group.id)).map((one, at) => keysOf(one, `p${groups.length + at}`, limits))
   for (const { of, part } of before) keys.set(of.group.id, part.group.id)
   tooLarge(parts, keys, sizes, limits)
@@ -177,9 +178,10 @@ function firstLines(question: CheckedQuestion, { groups, groupOf, where }: Group
 const ROWS_OF_A_KEY = 10
 /**
  * Who is asked first, and who waits for whose keys. The smallest part begins, and each one that hangs on it gets its keys: so a table with millions of rows is asked for those that belong to a
- * few. A part that only adds something to a line (LEFT JOIN) never takes rows away from the others, so its keys are not used. Who has too many keys gives none, and then both are asked at once.
+ * few. A part that only adds something to a line (LEFT JOIN) never takes rows away from the others, so its keys are not used. Who has too many keys gives none, and then both are asked at once. `tried`: those that seem to have
+ * too many and can have a few.
  */
-function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, limits: PlanLimits, isFirstLines: boolean, canGive: (from: Group, to: Group) => boolean): { keys: Map<string, string>; steps: string[][] } {
+function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, tried: ReadonlySet<string>, limits: PlanLimits, isFirstLines: boolean, canGive: (from: Group, to: Group) => boolean): { keys: Map<string, string>; steps: string[][] } {
   const rows = ({ id }: Group): number => sizes.get(id)!.fits ?? sizes.get(id)!.rows ?? Number.POSITIVE_INFINITY
   const byId = new Map(groups.map((group) => [group.id, group]))
   // one that only adds to a line is reached from that line alone, so it never gives a key to it
@@ -193,7 +195,7 @@ function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, lim
   /** Who is asked for a few keys gives a few rows. */
   const expected = (group: Group): number => (keys.has(group.id) ? Math.min(rows(group), ROWS_OF_A_KEY * expected(byId.get(keys.get(group.id)!)!)) : rows(group))
   for (const from of level.keys()) {
-    const hasFewKeys = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || expected(from) <= limits.keys
+    const hasFewKeys = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || expected(from) <= limits.keys || tried.has(from.id)
     for (const to of groups) {
       if (level.has(to) || !mayGive(from, to)) continue
       const hasFew = hasFewKeys && canGive(from, to)
@@ -231,8 +233,6 @@ interface Large {
 }
 /** So many rows come at once in a moment, and nobody is asked twice for them. */
 const LARGE = 100_000
-/** What lets through more than this share is not looked for first, unless the table is too large to come. */
-const FEW = 0.2
 /**
  * Of a thing of which the map says which row counts, all rows would come, because a condition is looked at only when it is known which one counts: of "the customer with this number" all customers
  * that the source has. Where these are many, the source is asked first for the keys of the rows that fit, and then for every row of these things alone. A thing whose counting row fits is one of

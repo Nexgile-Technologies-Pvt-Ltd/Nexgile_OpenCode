@@ -202,21 +202,31 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
       if (part.isExtra && record.state !== 'waiting') throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
       if (among !== null) record.keys = (record.keys ?? 0) + among.keys.length
       let lines = linesAtOnce(row, env)
-      for (const keys of fitting(part, among)) {
-        yield* inPortions(part, lines, async (asks, portion) => {
-          for (;;) {
-            const left = linesOfPart(row) - (record.rows ?? 0)
-            if (left <= 0) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${part.title}" in "${row.name}" has more than ${many(linesOfPart(row))} lines for this question, which is ${DATA_ACROSS_LIMITS.questionsOfPart} times the rows that this connection gives in one answer. ${LESS} Whoever looks after the source can let it give more rows, under Settings, Databases.`))
-            const mine = portion && { ...portion, lines: Math.min(lines, left, portion.lines) }
-            const statement = written(part, () => statementOf(placeOf(part), part, asks, person, { among: keys, portion: mine }))
-            const answer = await one(part, statement, signal, portion !== null && lines > FEWEST_LINES, mine?.lines ?? Math.min(lines, left))
-            if (answer === null) { lines = Math.max(FEWEST_LINES, Math.floor(lines / 2)); continue }
-            if (portion === null && answer.isCut && answer.rows.length < asks.limit) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${row.name}" gives ${many(Math.min(lines, left))} lines at once, and this question needs more of them in their order. Ask for fewer lines.`))
-            return { written: statement.written, cells: mine ? answer.rows.slice(0, mine.lines) : answer.rows, isCut: answer.isCut || (mine !== null && answer.rows.length > mine.lines) }
-          }
-        })
+      const isHeard = (): void => { if (record.state === 'running') { record.state = 'ok'; onChange() } }
+      let isBroken = false
+      try {
+        for (const keys of fitting(part, among)) {
+          yield* inPortions(part, lines, async (asks, portion) => {
+            for (;;) {
+              const left = linesOfPart(row) - (record.rows ?? 0)
+              if (left <= 0) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${part.title}" in "${row.name}" has more than ${many(linesOfPart(row))} lines for this question, which is ${DATA_ACROSS_LIMITS.questionsOfPart} times the rows that this connection gives in one answer. ${LESS} Whoever looks after the source can let it give more rows, under Settings, Databases.`))
+              const mine = portion && { ...portion, lines: Math.min(lines, left, portion.lines) }
+              const statement = written(part, () => statementOf(placeOf(part), part, asks, person, { among: keys, portion: mine }))
+              const answer = await one(part, statement, signal, portion !== null && lines > FEWEST_LINES, mine?.lines ?? Math.min(lines, left))
+              if (answer === null) { lines = Math.max(FEWEST_LINES, Math.floor(lines / 2)); continue }
+              if (portion === null && answer.isCut && answer.rows.length < asks.limit) throw fails(part, new NoPart(part.id, 'over_limit', null, `"${row.name}" gives ${many(Math.min(lines, left))} lines at once, and this question needs more of them in their order. Ask for fewer lines.`))
+              return { written: statement.written, cells: mine ? answer.rows.slice(0, mine.lines) : answer.rows, isCut: answer.isCut || (mine !== null && answer.rows.length > mine.lines) }
+            }
+          })
+        }
+        isHeard()
+      } catch (error) {
+        isBroken = true
+        throw error
+      } finally {
+        // too many things fit, and nobody listens any longer: that is an answer too, and its source was not stopped
+        if (part.isForKeys && !isBroken) isHeard()
       }
-      if (record.state === 'running') { record.state = 'ok'; onChange() }
     },
     async alone(part, signal) {
       const statement = written(part, () => statementOf(placeOf(part), part, part.asks, person))

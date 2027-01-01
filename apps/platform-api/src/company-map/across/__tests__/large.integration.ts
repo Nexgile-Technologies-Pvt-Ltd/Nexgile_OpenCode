@@ -41,6 +41,7 @@ beforeEach(async () => { await a.reset() })
 /** What each question to a source gave, in the order of the record. */
 const rowsIn = ({ question }: Awaited<ReturnType<AcrossWorld['ask']>>) => question.parts.map(({ name, rows, state }) => `${name} ${state} ${rows}`)
 const one = (thing: string, n: number, fields = 'name, credit, country') => `select ${fields} from ${thing} where account_no = '${account(n)}'`
+const byName = (thing: string, n: number) => `select name, credit, country from ${thing} where name = 'Customer ${n}'`
 /** In the middle of the table. */
 const SOME = Math.floor(ROWS / 2_000) * 1_000 + 50
 
@@ -67,18 +68,32 @@ describe('one customer by his number', () => {
     expect([asked.question.message, asked.answer?.rows, rowsIn(asked).filter((said) => !said.endsWith(' 0'))]).toEqual([null, [], []])
   }, 120_000)
 
+  test('by his name too, which no number of rows is known for', async () => {
+    for (const [thing, asked] of [['buyer', ['CRM ok 1', 'CRM ok 1', 'ERP ok 1']], ['purchaser', ['CRM ok 1', 'CRM ok 3', 'CRM ok 3', 'ERP ok 2']]] as const) {
+      const said = await a.ask(byName(thing, SOME))
+      expect([thing, said.question.message, said.answer?.rows, rowsIn(said).toSorted()]).toEqual([thing, null, [[`Customer ${SOME}`, '50', 'DE']], [...asked]])
+    }
+  }, 120_000)
+
+  test.if(!isMeasured)('more fit than keys may go: the question before has an end, and then it is said what is too much', async () => {
+    const asked = await a.ask("select count(*) as n from purchaser where name <> 'Nobody' and name like 'C%'")
+    expect([asked.question.state, asked.question.reason, rowsIn(asked)]).toEqual(['over_limit', 'too_much', ['CRM ok 60000', 'CRM over_limit 60000']])
+  }, 120_000)
+
   test.if(isMeasured)('takes less than five seconds', async () => {
-    for (const thing of ['buyer', 'purchaser']) {
+    for (const [thing, how, of] of [['buyer', 'by number', one], ['purchaser', 'by number', one], ['buyer', 'by name', byName], ['purchaser', 'by name', byName]] as const) {
       const took: number[] = []
       for (let at = 1; at <= 20; at++) {
         const n = Math.floor((ROWS / 21_000) * at) * 1_000 + 50
+        // eighty of them read more than one person may in a day
+        await a.reset()
         const began = performance.now()
-        const { answer } = await a.ask(one(thing, n))
+        const { question, answer } = await a.ask(of(thing, n))
         took.push(performance.now() - began)
-        expect([answer?.rows, answer?.differs.length]).toEqual([[[`Customer ${n}`, '50', 'DE']], 1])
+        expect([question.message, answer?.rows, answer?.differs.length]).toEqual([null, [[`Customer ${n}`, '50', 'DE']], 1])
       }
       took.sort((x, y) => x - y)
-      console.log(`${thing}, ${ROWS.toLocaleString('en-US')} rows on both sides, 20 questions: ${Math.round(took[9]!)} ms in the middle, ${Math.round(took[18]!)} ms for 19 of 20, ${Math.round(took[19]!)} ms at most`)
+      console.log(`${thing} ${how}, ${ROWS.toLocaleString('en-US')} rows on both sides, 20 questions: ${Math.round(took[9]!)} ms in the middle, ${Math.round(took[18]!)} ms for 19 of 20, ${Math.round(took[19]!)} ms at most`)
       expect(took[18]!).toBeLessThan(5_000)
     }
   }, 600_000)

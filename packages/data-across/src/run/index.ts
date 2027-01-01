@@ -152,6 +152,8 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   let extraRows = 0
   /** Parts that are asked only to count who has no partner. What becomes of them is nobody's matter but of that count. */
   const gone = new Set<string>()
+  /** The parts that are asked for their keys alone and in which a row has none. */
+  const withoutKey = new Set<string>()
   const lateEnds = new AbortController()
   const late = AbortSignal.any([signal, lateEnds.signal])
   /** What none of the rows is of that are put together. */
@@ -244,17 +246,20 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       const { records, ...byKeys } = among ?? { records: undefined }
       const most = source.mostKeys(part.connection)
       // where no field holds a number of the others, the records of the pairs are all that can be asked for
-      const portions: Array<{ among: AmongKeys | null; isByRecord: boolean }> = among === null ? [{ among: null, isByRecord: false }] : [
+      const portions: Array<{ among: AmongKeys | null; isByRecord: boolean; isWithoutKey?: true }> = among === null ? [{ among: null, isByRecord: false }] : [
         ...(among.columns.length === 0 ? [] : portionsOf(among.keys, most).map((keys) => ({ among: { ...(byKeys as AmongKeys), keys }, isByRecord: false }))),
         ...(records ? portionsOf([...records.keys], most).map((keys) => ({ among: { columns: [records.column], rule: null, keys }, isByRecord: true })) : []),
+        // a row without a key stands for itself, and no key finds it. It fits, so it is asked for by what it fits
+        ...(withoutKey.has(part.keys!.part) ? [{ among: null, isByRecord: false, isWithoutKey: true as const }] : []),
       ]
-      use.keys = among && portions.reduce((sum, { among }) => sum + among!.keys.length, 0)
+      use.keys = among && portions.reduce((sum, { among }) => sum + (among?.keys.length ?? 0), 0)
       const isThere = new Set<string>()
-      for (const { among: portion, isByRecord } of portions) {
+      const keyOf = part.once === null ? null : readerOf(part, part.once, partners)
+      for (const { among: portion, isByRecord, isWithoutKey } of portions) {
         use.times++
-        for await (const all of source.ask(part, portion, part.isExtra ? late : signal)) {
+        for await (const all of source.ask(isWithoutKey ? { ...part, asks: { ...part.asks, where: byId.get(part.keys!.part)!.asks.where } } : part, portion, part.isExtra ? late : signal)) {
           // a row that came with its own number does not come a second time with that of its partner
-          const piece = isByRecord ? all.filter((row) => records!.keys.has(row[records!.at] ?? '') && !isThere.has(row[records!.at]!)) : all
+          const piece = isByRecord ? all.filter((row) => records!.keys.has(row[records!.at] ?? '') && !isThere.has(row[records!.at]!)) : isWithoutKey ? all.filter((row) => keyOf!(row) === null) : all
           if (records && !isByRecord) for (const row of piece) if (records.keys.has(row[records.at] ?? '')) isThere.add(row[records.at]!)
           use.rows += piece.length
           if (part.isExtra) extraRows += piece.length
@@ -262,7 +267,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
           if (extraRows > EXTRA_ROWS) throw new Error(`"${part.title}" has too many rows to look for those without a partner.`)
           if (part.isForKeys && use.rows > part.asks.limit) { use.ms = performance.now() - began; gives!.resolve(null); return }
           if (rows > limits.rows || (!part.isFirstLines && use.rows > part.asks.limit)) throw new Ended('too_many_rows', `The sources gave more than ${limits.rows.toLocaleString('en-US')} rows, and "${part.title}" ${use.rows.toLocaleString('en-US')} of them. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
-          for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key) }
+          for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key); else if (part.isForKeys) withoutKey.add(part.id) }
           // nobody keeps more of them than one question may have
           if (!isTooMany && collects.length > 0 && collects.every(({ values }) => values.size > limits.keys)) { isTooMany = true; gives!.resolve(null) }
           if (isTooMany) for (const { values } of collects) values.clear()
