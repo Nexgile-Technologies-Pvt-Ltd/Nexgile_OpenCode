@@ -768,7 +768,7 @@ test('the answer to a save gets lost: what is written further, or taken back, is
   await expect(title).toHaveValue('Find a bill')
   await isSaved(page)
   await expect(page.locator('[data-to-decide]')).toHaveCount(0)
-  expect((await filesOf(page, org, project)).files.get(FLOW)).toContain('title: Find a bill')
+  await expect.poll(async () => (await filesOf(page, org, project)).files.get(FLOW)).toContain('title: Find a bill')
 })
 
 test('without a network for a minute the work goes on, and everything is saved when it is back', async ({ page, org, consoleGuard }) => {

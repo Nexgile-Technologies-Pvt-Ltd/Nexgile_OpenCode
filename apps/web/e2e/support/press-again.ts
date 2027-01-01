@@ -81,6 +81,8 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   const says = (): string[] => [...document.querySelectorAll<HTMLElement>('[role=alert], [data-sonner-toast]')].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
   const pressOnceMore = async (press: Press): Promise<void> => {
     const on = buttonOf(press)
+    // some pages ask what is true now before they say that nobody answered
+    for (const end = now() + 4_000; how === 'lost' && now() < end && standsNow(on) === 'locked';) await wait(50)
     const before = how === 'lost' ? says() : []
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again
@@ -126,8 +128,8 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
       later(() => void pressOnceMore(press), sent.key === null ? 500 : GIVES_UP_MS)
       throw new TypeError('Failed to fetch')
     }
-    // the client asks again by itself: it finds nobody
-    if (how === 'lost' && !press.isAgain && sent.route === press.first.route) throw new TypeError('Failed to fetch')
+    // the client asks again by itself, which it does only with a key: it finds nobody
+    if (how === 'lost' && !press.isAgain && sent.route === press.first.route && sent.key !== null) throw new TypeError('Failed to fetch')
     if (press.isAgain) press.second.push(sent)
     const answer = await real(input, init)
     sent.status = answer.status
