@@ -373,7 +373,7 @@ export type ToolOutcome = (
       more: boolean
       /**
        * What the reader has to know about the answer, in plain words: "The data is a copy and 10 minutes old." An agent and the record get
-       * them. The words are ours: they name a field when that helps, and never quote a value or a text of the system.
+       * them. The words are ours, and name a field or a thing when that helps. A model reads them as data, because anybody can give a thing its name.
        */
       notes: string[]
       /** From a read of documents: those that it has found, the best ones first. Another read has none. */

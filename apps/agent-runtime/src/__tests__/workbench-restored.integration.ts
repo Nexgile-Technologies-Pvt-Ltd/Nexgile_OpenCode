@@ -78,7 +78,7 @@ describe.skipIf(!hasOwnBenches)('workbenches after the database came back from a
     for (const run of [a, b, c]) expect((await runs.ended(run!)).state).toBe('done')
 
     // the first command after it is not run and the agent reads what the operator found. It goes on in the folder of the copy
-    expect(heardOf.get('few-a')![2]).toContain('An operator has looked, and wrote: All four stand in the list of the site.')
+    expect(heardOf.get('few-a')![2]).toMatch(/An operator has looked\..*\nThey wrote:\n<(data-\w+) source="the operator">\nAll four stand in the list of the site\.\n<\/\1>/)
     expect(heardOf.get('few-a')![3]).toContain('\n1\n2\n4\n')
     expect(heardOf.get('few-b')!.slice(2)).toEqual(Array(2).fill(expect.stringContaining('nothing of this step is to be sent now')))
     expect(heardOf.get('few-c')![3]).toContain('\n1\n2\n3\n4\n')

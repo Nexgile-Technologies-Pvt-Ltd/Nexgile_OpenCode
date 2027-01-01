@@ -8,7 +8,7 @@
  *   engine has it.
  */
 import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
-import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
+import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
@@ -42,6 +42,13 @@ const LOOK_AGAIN = refused('not_yet', 'This has just come to you. Send it again.
 
 type Found = { row: ApprovalRow; votes: DecisionRow[] }
 type Answered = { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | Refused
+
+const SAID_NO = 'A person said no: '
+/** Why an approval is not given, for whoever asked: our words, and apart from them those of the person who said no. */
+export function whyNotGiven({ code, message }: Pick<Problem, 'code' | 'message'>): { says: string; wrote: string | null } {
+  if (code === 'said_no') return { says: 'A person said no.', wrote: message.slice(SAID_NO.length).trim() || null }
+  return { says: `${message.replace(/(?<![.\s])[.\s]*$/, '')}.`, wrote: null }
+}
 
 export class PostgresApprovals implements Approvals {
   constructor(private readonly deps: PeopleDeps) {}
@@ -328,7 +335,7 @@ export class PostgresApprovals implements Approvals {
         if (row.state === 'given') await useApproval(tx, row.id, { requestKey: input.requestKey, at: now })
         return { kind: 'ok', people: votesOf(await listDecisions(tx, row.id)).map(d => d.person) }
       case 'refused':
-        return refused('said_no', `A person said no: ${row.endedReason ?? ''}`)
+        return refused('said_no', `${SAID_NO}${row.endedReason ?? ''}`)
       case 'over':
         return refused('nobody_answered', NOBODY_ANSWERED)
       case 'withdrawn':

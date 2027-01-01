@@ -190,11 +190,16 @@ function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'nee
       const keptAs = `${request.tool.kind === 'read' ? 'observation' : 'receipt'} ${result.receipt}`
       const isWhole = text.length > MAX_TOOL_TEXT && !tells && fitsShort(result.output, lists)
       const data = markAsData(source, isWhole ? text : shorten(text, `The full text is kept as ${keptAs}.`).text)
-      // these words are ours, so they stand outside of the data
-      return result.notes ? `${data}\nAbout this answer:\n${result.notes.map((note) => `- ${note}`).join('\n')}` : data
+      // the words are ours, and the names in them are not: a file, a label or a page is called what somebody has written
+      return result.notes ? `${data}\nAbout this answer, and to be taken into account:\n${markAsData('notes on the answer', result.notes.map((note) => `- ${note}`).join('\n'))}` : data
     }
-    case 'refused':
-      return `Refused (${result.code}): ${result.message}\nNothing happened.`
+    case 'refused': {
+      const { code, message, said } = result
+      if (!said) return `Refused (${code}): ${message}\nNothing happened.`
+      // an advice between the marks is none that counts, so this one stands behind them
+      const ours = message.slice(said.words.length).trim() || (code === 'version_changed' ? 'Read it again and decide again.' : '')
+      return `Refused (${code}). Nothing happened. What the ${said.by} said:\n${markAsData(said.by === 'system' ? source : 'the person who said no', shorten(said.words).text)}${ours === '' ? '' : `\n${ours}`}`
+    }
     case 'failed':
       return `Failed (${result.code}). Nothing happened. What the system said:\n${markAsData(source, shorten(result.message).text)}`
   }

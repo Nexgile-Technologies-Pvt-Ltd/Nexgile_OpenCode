@@ -65,7 +65,7 @@ test('the helpers look first and say what they found, also when there is nothing
   const [goods, books] = [tools('read_get-return'), tools('read_get-invoice', 'read_refunds-of-invoice')]
   expect(ask(goods, { returnId: 7 })).toEqual({ toolCalls: [{ name: 'read_get-return', arguments: { returnId: 7 } }] })
   expect(said(ask(goods, { returnId: 7 }, { product: 'Saw', reason: 'wrong item', invoice_no: 'inv-2' }))).toMatchObject({ found: true, reason: 'wrong item', invoiceId: 'inv-2' })
-  expect(said(playMadeUpAgents({ messages: [{ role: 'user', content: data({ returnId: 7 }) }, { role: 'tool', content: 'null\nAbout this answer:\n- Nothing was found.' }], tools: goods }))).toEqual({ found: false, reason: '', invoiceId: '', sentence: 'There is no such return.' })
+  expect(said(playMadeUpAgents({ messages: [{ role: 'user', content: data({ returnId: 7 }) }, { role: 'tool', content: `null\nAbout this answer, and to be taken into account:\n<data-00bb source="notes on the answer">\n- Nothing was found.\n</data-00bb>` }], tools: goods }))).toEqual({ found: false, reason: '', invoiceId: '', sentence: 'There is no such return.' })
   expect(ask(books, { invoiceId: 'inv-2' }, { id: 'inv-2', status: 'paid' })).toEqual({ toolCalls: [{ name: 'read_refunds-of-invoice', arguments: { invoiceId: 'inv-2' } }] })
   expect(said(ask(books, { invoiceId: 'inv-2' }, { id: 'inv-2', status: 'paid' }, { items: [{}] })).sentence).toBe('The invoice inv-2 is "paid", with 1 refunds before.')
 })

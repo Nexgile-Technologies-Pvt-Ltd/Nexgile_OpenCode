@@ -69,7 +69,7 @@ the first command.
 - **A box can end, the work does not.** After each command the folder is kept, encrypted with the key of the case. When the box ends, another one goes on with
   the folder as it was after the last command. A command that was at work in that moment is not run again: the agent hears that nobody knows how far it came.
 - **What a command prints is data.** The model reads it with a mark around it that no program can know, and nothing in it gives the agent a tool, an address or
-  a right.
+  a right. The same holds for the name of a file, and for what Git and its server say when a repository does not come.
 - **The rules of the area hold.** The [content rules](content-rules.md) read what a command prints before the agent does. What the area hides is a sign for the
   agent and the true value in its files. When commands can reach a site, the rules for what goes to other systems read each command and each file too, and
   what the connection hides (`hide`) holds the command back.
