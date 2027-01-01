@@ -3109,6 +3109,31 @@ An agent may send more commits to a pull request, and can open none. A push goes
 
 <!-- end -->
 
+## Approvals that a word decides
+
+An approval can depend on what stands in the input of its action: `approval: { when: "${input.amount} > 500", … }`. A number, a day and a
+choice (`enum`) have one way of writing. A free text of an agent has many, and only one of them leads to a person.
+
+<!-- codes: approvals -->
+
+### APPROVAL_BY_A_WORD
+
+**A warning.** An action needs an approval only when a field is a certain word, and an agent writes this field freely. The agent writes "Gift", "a gift" or the same with a sign that nobody sees, or a text from outside tells it to, and then nobody is asked.
+
+`ontology/actions/move-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   day: { type: string, format: date, title: New day }
+-  reason: { type: string, title: Why, maxLength: 200 }
++  reason: { type: string, title: Why, enum: [strike, holiday, other] }
+ required: [number, day, reason]
+```
+
+- **The check says:** A person is asked about "move-delivery" only when "reason" has certain words in it, and the agent "dispatcher" writes it freely. The same in other letters or other words goes past the approval.
+- **Repair:** Name the possible values of "reason" with "enum" in "input". Or turn the condition around in line 30 of ontology/actions/move-delivery.yaml, so that each word that you do not know leads to a person: ${input.reason} != "…". Or write "when: always".
+
+<!-- end -->
+
 ## Agents that calculate with code
 
 An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of

@@ -5,6 +5,7 @@ import { checkExpressions, type PackageExprProblem } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import { filePath, PACKAGE_PARTS, partOfPath, type Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
+import { checkApprovals } from './approvals.ts'
 import { checkApps } from './apps.ts'
 import { checkBasesAsOne } from './bases-as-one.ts'
 import { checkChats, checkTalks } from './chats.ts'
@@ -201,6 +202,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   writtenFiles.check()
   between()
   checkFacts(known, add)
+  checkApprovals(known, add)
   checkRights(known, cedar, add)
   between()
   checkPeople(known, add)
