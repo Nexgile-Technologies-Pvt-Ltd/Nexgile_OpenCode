@@ -5,6 +5,7 @@
  */
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { itemNumbers, N } from '@nexgile/spec-editor'
+import { formatNumber } from '../../format'
 import { leadOf } from '../design-docs/link-opening'
 import { linkStatusKey } from '../design-docs/LinkStatusDecorations'
 import { copiedPage } from './copied-page'
@@ -51,7 +52,7 @@ export const copyOutPlugin = (t: Translate): Plugin =>
         const data = event.clipboardData
         const ours = event.defaultPrevented ? (data?.getData('text/html') ?? '') : ''
         if (!data || !ours.includes('data-pm-slice')) return
-        const page = copiedPage(ours, { numbers, addressOf: (href) => addressOf(before, href), picture: (words) => (words ? t('specs.editor.copied.picture', { words }) : t('specs.editor.copied.pictureOnly')), optional: t('specs.editor.task.optional').toLowerCase() })
+        const page = copiedPage(ours, { numbers, addressOf: (href) => addressOf(before, href), picture: (words) => (words ? t('specs.editor.copied.picture', { words }) : t('specs.editor.copied.pictureOnly')), optional: t('specs.editor.task.optional').toLowerCase(), groups: formatNumber(12_345).charAt(2) })
         data.setData(OUR_PAGE, ours)
         data.setData('text/html', page.html)
         data.setData('text/plain', page.text)

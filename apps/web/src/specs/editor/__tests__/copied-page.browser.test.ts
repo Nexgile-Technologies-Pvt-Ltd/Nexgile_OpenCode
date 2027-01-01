@@ -45,6 +45,7 @@ const copied = async (raw: string, numbers: number[] = []): Promise<CopiedPage> 
     addressOf: (href: string) => (href.startsWith('gone') ? null : new URL(href, 'https://app.test/').href),
     picture: (words: string) => (words ? `Picture: ${words}` : 'Picture'),
     optional: 'optional',
+    groups: ',',
   }), [raw, numbers] as const)
 /** The copy, pasted into a field that takes Markdown. */
 const inField = async (html: string): Promise<string | null> => (await page()).evaluate((html) => (globalThis as unknown as { markdownOfPage(html: string, kind: string): string | null }).markdownOfPage(html, 'markdown'), html)
@@ -76,11 +77,25 @@ describe.skipIf(typeof browser === 'string')('a part of a document in another pr
 
   test('a table has lines and its alignment; its plain text has a tab between the cells', async () => {
     const { html, text } = await copied('<table data-type="spec-table" data-pm-slice="0 0 []"><tbody><tr><th>Field</th><th data-align="right">Rule</th></tr><tr><td>Amount</td><td data-align="right">more than <strong>0</strong><br>cents</td></tr></tbody></table>')
-    expect(html).toMatch(/^<table border="1" [^>]*style="border-collapse:collapse">/)
-    expect(html).toMatch(/<th style="border:[^"]*text-align:right;font-weight:bold" align="right">Rule<\/th>/)
-    expect(html).toMatch(/<td style="border:[^"]*text-align:left">Amount<\/td>/)
+    expect(html).toMatch(/<table border="1" [^>]*style="border-collapse:collapse">/)
+    expect(html).toMatch(/<th [^>]*style="border:[^"]*text-align:right;font-weight:bold[^"]*" align="right">Rule<\/th>/)
+    expect(html).toMatch(/<td [^>]*style="border:[^"]*text-align:left[^"]*">Amount<\/td>/)
     expect(text).toBe('Field\tRule\nAmount\tmore than 0 cents')
     expect(await inField(html)).toBe('| Field | Rule |\n| --- | --- |\n| Amount | more than **0** cents |')
+  })
+
+  test('a table says to a spreadsheet which cell is a text, so none of them changes or runs; a program for letters and a document of ours see the same words', async () => {
+    const cells = ['00123', '1-2', '1E5', '4.50', '1,200', '=HYPERLINK("https://example.com","x")', 'a<br>b', '<strong>7</strong>', '']
+    const { html, text } = await copied(`<table data-type="spec-table" data-pm-slice="0 0 []"><tbody>${['<th>Value</th>', ...cells.map((cell) => `<td>${cell}</td>`)].map((cell) => `<tr>${cell}</tr>`).join('')}</tbody></table>`)
+    // Excel reads `x:` only where the page says whose names they are
+    expect(html).toStartWith('<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table ')
+    const said = Array.from(html.matchAll(/<t[hd]([^>]*)>(.*?)<\/t[hd]>/g), ([, attributes, words]) => [words!, /x:str/.test(attributes!) ? 'text' : /x:num="([^"]*)"/.exec(attributes!)?.[1] ?? 'as before', /mso-number-format:'([^']*)'/.exec(attributes!)?.[1] ?? ''])
+    expect(said).toEqual([
+      ['Value', 'text', '\\@'], ['00123', 'text', '\\@'], ['1-2', 'text', '\\@'], ['1E5', 'text', '\\@'],
+      ['4.50', '4.50', '0\\.00'], ['1,200', '1200', '\\#\\,\\#\\#0'], ['=HYPERLINK("https://example.com","x")', 'text', '\\@'],
+      ['a<br style="mso-data-placement:same-cell">b', 'text', '\\@'], ['<strong>7</strong>', '7', '0'], ['', 'as before', ''],
+    ])
+    expect(text).toBe('Value\n00123\n1-2\n1E5\n4.50\n1,200\n=HYPERLINK("https://example.com","x")\na b\n7\n')
   })
 
   test('a link leads where it does here, or is its words; a picture that needs a sign-in is a link; marked text has its colour; a line break is one', async () => {

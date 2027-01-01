@@ -5,6 +5,7 @@
  * - Another program gets a page and a text that say what is on the screen: the numbers of the criteria, the box and the number of a task, the
  *   lines of a table, links that lead somewhere, and nothing of ours.
  * - Another document of ours gets it as it was, and one Undo takes it out; a comment gets its Markdown.
+ * - A spreadsheet gets every value of a table as it is on the page (`sheet-cell.ts`).
  * - A cut puts the same on the clipboard. Text with suggestions that wait is copied as it stands.
  */
 import type { Page } from '@playwright/test'
@@ -193,4 +194,34 @@ test('a plan: box and number of each task; a cut puts the same on the clipboard,
   await caretAtEndOf(page, 'The end')
   await pasteHtml(page, copied.html, copied.text)
   await expect.poll(() => editorMarkdown(page, 'tasks')).toBe(`${TASKS}\n- [ ] 1. Set up the basket\n  - Make the table\n  - _Requirements: 1.1, 1.2_\n- [x] 2. Merge two baskets\n  - [ ] 2.1 Write a test (optional)\n`)
+})
+
+test('a table in a spreadsheet: every value as it is on the page, and nothing in it runs; the same table back in a document is the same', async ({ browser, browserName, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'CS')
+  const values = ['00123', '1-2', '3/4', '1E5', '1.10', '1,200', '1,234.50', '4012345678901234', '=1+1', '=HYPERLINK("https://example.com","x")', '-abc', '2027-01-31', '45%']
+  const table = `| Article | Value |\n| --- | ---: |\n${values.map((value, i) => `| A${i + 1} | ${value} |`).join('\n')}`
+  await seedDocument(team, target.documents.design!, `# Design\n\n${table}\n\nThe end\n`)
+  const { page } = team.people[EDITOR]!
+  await openDocument(page, team, target, 'design')
+  const before = await editorMarkdown(page, 'design')
+  await selectFrom(page, 'Design', 'The end')
+  await page.keyboard.press('ControlOrMeta+c')
+  const copied = await elsewhere(page)
+  const cells = Array.from(copied.html.matchAll(/<td([^>]*)>([^<]*)<\/td>/g), ([, said, words]) => [words!.replaceAll('&quot;', '"'), /\bx:str\b/.test(said!) ? 'text' : /\bx:num="([^"]*)"/.exec(said!)?.[1] ?? ''])
+  expect(cells.filter((_, i) => i % 2 === 1).map(([words]) => words)).toEqual(values)
+  // Safari cleans what goes to another program, and takes these names out
+  if (browserName !== 'webkit') {
+    expect(Object.fromEntries(cells)).toMatchObject({
+      '00123': 'text', '1-2': 'text', '3/4': 'text', '1E5': 'text', '1.10': '1.10', '1,200': '1200', '1,234.50': '1234.50', '4012345678901234': 'text',
+      '=1+1': 'text', '=HYPERLINK("https://example.com","x")': 'text', '-abc': 'text', '2027-01-31': '', '45%': '',
+    })
+  }
+
+  // in another browser only that page arrives, with the side to which a column is aligned written out. The address in quotes ends where they do
+  await caretAtEndOf(page, 'The end')
+  await pasteHtml(page, copied.html, copied.text)
+  await expect.poll(() => editorMarkdown(page, 'design')).toContain(`The end\n\n# Design\n\n${table.replace('---', ':---').replace('"https://example.com"', '"[https://example.com](https://example.com)"')}`)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => editorMarkdown(page, 'design')).toBe(before)
 })

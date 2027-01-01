@@ -332,6 +332,10 @@ its words. A picture of the document is a link to it, because other programs can
 fits, numbers, bullets and boxes stand before the lines (`- [x] 2. Merge`), a tab between the cells of a row, and `~~` around struck words. Text with
 suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)).
 
+**In a spreadsheet** each cell of a copied table says whether it is a text or a number, so `00123` keeps its zeros, `1-2` does not become a day,
+a long number keeps its last digits, and what begins with `=` is shown and never worked out. `4.50` and `1,234.50` are numbers and look
+the same. `1,200` is one where your language writes a thousand so, and a text elsewhere.
+
 **In a field** (a comment, the parts of a work item, a bug, a test case, the brief of a theme, a template, a question to the agent) you
 write Markdown, and what you paste is written as Markdown too: a link keeps its address, a list, a table and a block of code stay one, and
 what the page hides stays out. Where each line stands for itself (what a work item is done when), each point of a list is a line. A
