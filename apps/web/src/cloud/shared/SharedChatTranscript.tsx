@@ -4,7 +4,7 @@
  */
 import '@/index.css'
 import { downloadBytes } from '@/lib/browser-download'
-import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, EyeOff, FileText, Film, ImageOff, Play } from 'lucide-react'
 import type { SharedChatEntry, SharedChatFile } from '@nexgile/platform-client'
@@ -39,6 +39,12 @@ function openAddress(url: string): void {
   if (/^(?:https?|mailto):/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+/**
+ * So much of the end of the chat is drawn first, more than any window shows: whoever comes sees the newest answer at once. What is above it
+ * follows as soon as that is on the page, and the page stays where its reader is.
+ */
+const BLOCKS_AT_ONCE = 20
+
 export interface SharedChatTranscriptProps {
   follow: SharedChatFollow
   entries: readonly SharedChatEntry[]
@@ -57,12 +63,16 @@ export default function SharedChatTranscript({ follow, entries, isWorking, onDra
   const codeTheme = useThemeHere() === 'dark' ? 'github-dark' : 'github-light'
   const drawn = useRef(onDrawn)
   drawn.current = onDrawn
-  useEffect(() => { drawn.current() }, [])
+  const [isWhole, setIsWhole] = useState(blocks.length <= BLOCKS_AT_ONCE)
+  useEffect(() => {
+    drawn.current()
+    startTransition(() => setIsWhole(true))
+  }, [])
   return (
     <TooltipProvider>
       <ShikiThemeProvider shikiTheme={codeTheme}>
         <div className="flex min-w-0 flex-col gap-5" data-shared-transcript="">
-          {blocks.map((block) => <SharedBlock key={block.key} block={block} follow={follow} onShow={setShown} />)}
+          {(isWhole ? blocks : blocks.slice(-BLOCKS_AT_ONCE)).map((block) => <SharedBlock key={block.key} block={block} follow={follow} onShow={setShown} />)}
         </div>
       </ShikiThemeProvider>
       {shown && <Suspense fallback={null}><SharedChatDetails shown={shown} onClose={() => setShown(null)} /></Suspense>}

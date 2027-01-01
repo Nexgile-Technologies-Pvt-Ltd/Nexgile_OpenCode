@@ -602,7 +602,13 @@ test.describe('whoever reads', () => {
       ? { id: `e${n}`, type: 'user', at: AT + n * 1_000, content: `Question ${n}`, author: someone(1, 'Mia Member') }
       : { id: `e${n}`, type: 'assistant', at: AT + n * 1_000, turnId: `t${n}`, content: `Answer ${n}: the tax is **19 %** in \`src/tax.ts\`.\n\n- one\n- two` }))
     // The answers come from inside the page: `page.route` would take every file of the app through the test, and none from the browser's cache
+    // And the page itself notes when the newest answer is there: asked from outside, a poll adds up to half a second
     await page.addInitScript(({ id, answer }) => {
+      const look = (): void => {
+        if ([...document.querySelectorAll('[data-shared-block]')].at(-1)?.textContent?.includes('Answer 999')) (window as { __newestAt?: number }).__newestAt = performance.now()
+        else requestAnimationFrame(look)
+      }
+      look()
       const real = window.fetch.bind(window)
       window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href)
@@ -614,16 +620,18 @@ test.describe('whoever reads', () => {
       }) as typeof fetch
     }, { id: ID, answer: { share: SHARE, now: QUIET, isAwake: true, waiting: [], wakers: [], n: 1, mark: '1', total: 1_000, isWhole: true, entries: entries.map((entry, place) => ({ place, entry })) } satisfies SharedChatEntries })
     await openReader(page, org, 'Answer 999')
+    // Its end is drawn first; what is above follows by itself, and the reader stays at the end
+    await expect(block(page, 'Question 800')).toHaveCount(1)
+    await expect(block(page, 'Answer 999')).toBeInViewport()
     await page.locator('[data-shared-older]').click()
     await expect(block(page, 'Question 600')).toBeVisible()
     await expect(block(page, 'Answer 999')).toHaveCount(1)
     const { value: samples } = await alone(async () => {
       const took: number[] = []
       for (let i = 0; i < 10; i++) {
-        const from = Date.now()
         await page.goto(readerPath(org, ID), { waitUntil: 'commit' })
         await block(page, 'Answer 999').waitFor()
-        took.push(Date.now() - from)
+        took.push(Math.round(await page.evaluate(() => (window as { __newestAt?: number }).__newestAt!)))
       }
       return took
     })
