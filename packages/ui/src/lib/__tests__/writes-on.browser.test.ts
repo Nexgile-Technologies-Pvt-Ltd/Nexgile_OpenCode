@@ -88,6 +88,8 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_WRITES_ON', () => {
 
   test('a form that keeps the words says nothing, and behind a window nobody writes', async () => {
     expect(await lostWith('')).toEqual([])
+    // the whole group of fields is locked, and goes: nobody could write in it
+    expect(await lostWith('title.remove()', { first: "const group = Object.assign(document.createElement('fieldset'), { disabled: true }); title.replaceWith(group); group.append(title)" })).toEqual([])
     expect(await lostWith('', { window: true })).toEqual([])
   }, 30_000)
 

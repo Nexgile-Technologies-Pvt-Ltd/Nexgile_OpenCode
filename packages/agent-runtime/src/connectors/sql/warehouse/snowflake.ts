@@ -8,6 +8,7 @@ import { createHash, createPrivateKey, createPublicKey, createSign, randomUUID }
 import { changingInSnowflake, snowflakeVersion, type SnowflakeGrant } from '@nexgile/agent-ontology/from-sql'
 import { digestOf, Kept } from '../../http/tokens.ts'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { saidNumberThere } from '../../../http/number-there.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooSlow } from '../guard.ts'
@@ -416,7 +417,7 @@ const ABOUT_THE_TEXT = new Set(['001003', '001044', '001104', '002040', '002049'
 const BAD_VALUE = new Set(['100035', '100037', '100038', '100039', '100040', '100046', '100048', '100058', '100071', '100078', '100096', '100097', '100108'])
 
 function failureOf({ status, body }: Said, { warehouse }: Settings): SqlFailure {
-  const { code = `HTTP ${status}`, message = '' } = (typeof body === 'object' && body !== null ? body : {}) as Body
+  const { code = `HTTP ${status}`, message = '', statementHandle = '' } = (typeof body === 'object' && body !== null ? body : {}) as Body
   const line = message.replace(/\s+/g, ' ').trim()
   const no = (own: string, words: string, kind: SqlFailure['kind'] = 'refused') => new SaidNo(kind, own, words, code)
   if (status === 401 || code.startsWith('3901') || code.startsWith('3903')) return no('no_login', `${TITLE} did not accept the account of the connection (${code}). Look at the account, the user, the role and the key.`)
@@ -430,6 +431,6 @@ function failureOf({ status, body }: Said, { warehouse }: Settings): SqlFailure 
   if (BAD_VALUE.has(code)) return no('bad_input', 'A value does not fit the column that it is compared with.')
   if (code === '391908') return no('too_large', 'The answer is larger than Snowflake gives in this way. Read fewer rows or fewer columns.')
   if (ABOUT_THE_TEXT.has(code) || /^SQL compilation error/i.test(line)) return no('bad_query', `The database cannot run this read: ${line}`)
-  // other errors can hold values in their words
-  return no('failed', `The database could not finish this read (error ${code}).`)
+  // other errors can hold values in their words. It stands under this number in "Query History", and Snowflake asks for it
+  return no('failed', `The database could not finish this read (error ${code}).${/^[\da-f-]{30,40}$/i.test(statementHandle) ? saidNumberThere(statementHandle, '') : ''}`)
 }

@@ -25,7 +25,8 @@ export interface PhoneDevice extends SurfaceDriver {
   key(name: string): Promise<void>
   type(text: string): Promise<void>
   clearField(chars: number): Promise<void>
-  act(action: PhoneAction): Promise<void>
+  /** What it says stands in the place of "done". */
+  act(action: PhoneAction): Promise<string | void>
   install(path: string): Promise<InstalledApp>
   open(app: string): Promise<void>
   openAddress(url: string): Promise<void>

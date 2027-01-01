@@ -48,12 +48,16 @@ async function bothThemes(page: Page): Promise<void> {
     await expectNoSeriousViolations(page)
   }
 }
-/** With Tab alone, as far as `target`. */
-async function tabTo(page: Page, target: Locator, most = 80, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> {
+/** With Tab alone, as far as `target`. Behind the last control of a page Firefox goes to its own bar; a browser of tests has none, the focus stays, and the way is back. */
+async function tabTo(page: Page, target: Locator, most = 80): Promise<void> {
   await expect(target).toBeVisible()
+  let key = 'Tab'
   for (let i = 0; i < most; i++) {
     if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return
+    const before = await page.evaluateHandle(() => document.activeElement)
     await page.keyboard.press(key)
+    if (await before.evaluate((el) => el === document.activeElement && el !== document.body).catch(() => false)) key = 'Shift+Tab'
+    await before.dispose()
   }
   throw new Error(`Tab did not reach it in ${most} steps; the focus is at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
 }
@@ -328,8 +332,7 @@ test('@slow from the wiki and the code over the database to a chat that learned 
   await page.keyboard.press('Enter')
   await expect(answers(page)).toContainText(WHERE)
   const place = chat(page).locator(`[data-code-place="mail-worker/${SEND}:21"]`)
-  // Back from the field: behind the last control of a page Firefox goes to its own bar, and here it has none
-  await tabTo(page, place, 120, 'Shift+Tab')
+  await tabTo(page, place, 120)
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-code-place-panel]')).toBeVisible()
   await page.keyboard.press('Escape')

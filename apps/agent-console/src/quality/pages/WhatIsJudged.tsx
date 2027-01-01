@@ -1,6 +1,7 @@
 /** `areas/<area>/quality/judged`: whose work is judged, by whom, how much of it and for how much money. An administrator with the part `settings` changes it. */
 import { useId } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
+import { isWithoutSettings, NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -82,7 +83,7 @@ function Entries({ area, known, settings, waits = false, comes = false }: Consol
               ))}
             </ul>
           )}
-          {!area.features?.includes('settings') && <p className="text-label text-secondary">{t('quality.judged.fileOnly')}</p>}
+          {isWithoutSettings(area) ? <NoSettingsHere area={area} /> : !area.features?.includes('settings') && <p className="text-label text-secondary">{t('quality.judged.fileOnly')}</p>}
         </div>
       )}
     </Page>

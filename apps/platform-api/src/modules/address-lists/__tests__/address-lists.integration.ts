@@ -428,6 +428,26 @@ describe('the way back of an owner', () => {
     expect(JSON.stringify(await a.w.t.admin`select * from org_address_ways_back`)).not.toContain(linkOf())
   })
 
+  test('who is no Owner any more is let in no longer, in the middle of the hour: not by a route, and not by a line or the address of an app', async () => {
+    await a.save()
+    const { owner, admin } = people()
+    await send()
+    expect((await use(linkOf())).status).toBe(200)
+    const role = (who: Person, to: string) => a.w.t.admin`update memberships set role = ${to} where org_id = ${a.ctx.orgA.id} and user_id = ${who.userId}`
+    const fromHome = comesFrom({ kind: 'user', userId: owner.userId, sessionId: owner.sessionId, identityProviderId: null } as const, { address: readAddress(HOME)!, userAgent: null, written: new Set() } as never)
+    const isOut = async () => {
+      await a.app.deps.addressLists.reread()
+      return [(await a.from(HOME, owner, 'GET', orgPath())).status, a.app.deps.addressLists.outside(fromHome, a.ctx.orgA.id)]
+    }
+    expect(await isOut()).toEqual([200, false])
+    await role(admin, 'owner')
+    await role(owner, 'editor')
+    expect(await isOut()).toEqual([403, true])
+    await role(owner, 'owner')
+    await role(admin, 'admin')
+    expect(await isOut()).toEqual([200, false])
+  })
+
   test('who signs in again meanwhile stays let in', async () => {
     await a.save()
     const { owner } = people()

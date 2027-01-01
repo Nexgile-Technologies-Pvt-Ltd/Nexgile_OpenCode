@@ -61,7 +61,7 @@ function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
   return (
     <WhosePages value={visible(look?.name ?? area.name)}>
       <WorkFrame me={me} areas={areas} area={area} page={page?.path ?? ''} look={look}>
-        <PageGuard fallback={null}>
+        <PageGuard>
           {page ? <OpenPage key={page.path} page={{ ...page, path: `work/${page.path}` }} area={area} me={me} look={look} rest={rest} /> : !isGoing && <Main><NoSuchPage /></Main>}
         </PageGuard>
       </WorkFrame>

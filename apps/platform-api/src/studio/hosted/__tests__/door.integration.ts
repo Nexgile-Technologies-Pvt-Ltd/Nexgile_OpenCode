@@ -30,9 +30,9 @@ describe('whoever opens it in Studio', () => {
   test('comes to the page that they wanted, and the machine hears who they are', async () => {
     const { owner, editor } = all.c.members.A
     expect(mine.to).toBe('/areas')
-    const answer = await go('/areas?x=%C3%A4', { headers: { ...PAGE, cookie: `${mine.cookie}; session=s1` } })
+    const answer = await go('/areas?x=%C3%A4', { headers: { ...PAGE, 'x-request-id': 'of-the-browser', cookie: `${mine.cookie}; session=s1` } })
     expect([answer.status, await answer.text()]).toEqual([200, 'a page of the trial'])
-    expect(all.came).toMatchObject([{ method: 'GET', path: '/areas?x=%C3%A4', person: { id: owner.userId, leads: true }, headers: { cookie: 'session=s1' } }])
+    expect(all.came).toMatchObject([{ method: 'GET', path: '/areas?x=%C3%A4', person: { id: owner.userId, leads: true }, headers: { cookie: 'session=s1', 'x-request-id': 'test' } }])
     const theirs = await all.enter(editor, '/areas/trial/runs?of=me#last')
     expect(theirs.to).toBe('/areas/trial/runs?of=me#last')
     await go('/', {}, theirs)

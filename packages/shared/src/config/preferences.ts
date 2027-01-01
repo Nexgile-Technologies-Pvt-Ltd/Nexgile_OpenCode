@@ -3,8 +3,8 @@ import { join } from 'path';
 import { ensureConfigDir } from './storage.ts';
 import { CONFIG_DIR } from './paths.ts';
 import { readJsonFileSync } from '../utils/files.ts';
-import { i18n, SUPPORTED_LANGUAGE_CODES } from '../i18n/index.ts';
-import { LOCALE_REGISTRY, type LanguageCode } from '../i18n/registry.ts';
+import { i18n } from '../i18n/instance.ts';
+import { LANGUAGES, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '../i18n/languages.ts';
 import { followedOf } from '../memory/left-out.ts';
 import { sanitizePromptBody, sanitizePromptLine } from '../prompts/prompt-sanitize.ts';
 
@@ -244,7 +244,7 @@ export function setPersistedCraftyTarget(target: { workspaceId: string; sessionI
  */
 export function resolveTitleLanguageName(): string | undefined {
   const code = getPersistedUiLanguage();
-  return code ? LOCALE_REGISTRY[code]?.nativeName : undefined;
+  return code ? LANGUAGES[code]?.nativeName : undefined;
 }
 
 /**
@@ -262,7 +262,7 @@ export function formatPreferencesForPrompt(options?: { includeAccountMemory?: bo
 
   // Derive language from the app's i18n setting (Appearance > Language).
   const langCode = (i18n.resolvedLanguage ?? 'en') as LanguageCode;
-  const langEntry = LOCALE_REGISTRY[langCode];
+  const langEntry = LANGUAGES[langCode];
   const langName = langEntry?.nativeName ?? 'English';
 
   if (Object.keys(prefs).length === 0 ||
@@ -338,7 +338,7 @@ export function formatPreferencesDisplay(): string {
     }
 
     const displayLangCode = (i18n.resolvedLanguage ?? 'en') as LanguageCode;
-    const displayLangEntry = LOCALE_REGISTRY[displayLangCode];
+    const displayLangEntry = LANGUAGES[displayLangCode];
     lines.push(`- Language: ${displayLangEntry?.nativeName ?? 'English'} (via Appearance settings)`);
 
     if (hasNotes) {

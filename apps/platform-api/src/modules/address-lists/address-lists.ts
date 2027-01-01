@@ -19,6 +19,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { AddressSet, type AddressListMode, type CallerGroup, CALLER_GROUPS, type OwnKeyRefusedDetails, type Range, readRange, writeAddress } from '@nexgile/platform-client'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -339,7 +340,8 @@ export class AddressLists {
           select o.id as org_id, o.name as organisation, coalesce(k.trouble, 'refused') as reason, coalesce(k.trouble_since, o.key_locked_at) as since
           from organizations o left join org_customer_keys k on k.org_id = o.id where o.key_locked_at is not null`
         const ways = await tx.named('address_lists.ways')<{ org_id: string; session_id: string; until: Date }>`
-          select org_id, session_id, let_in_until as until from org_address_ways_back where let_in_until > ${new Date(began)}`
+          select w.org_id, w.session_id, w.let_in_until as until from org_address_ways_back w join memberships m on m.org_id = w.org_id and m.user_id = w.user_id
+          where w.let_in_until > ${new Date(began)} and ${isOwnerRow(tx)}`
         const news = heads.filter((head) => this.lists.get(head.org_id)?.version !== head.version).map((head) => head.org_id)
         const rows = news.length === 0 ? [] : await tx.named('address_lists.load')<Row>`${selectLists(tx)} where l.mode <> 'off' and l.org_id = any(${uuidArray(news)}::uuid[])`
         const next = new Map(heads.flatMap(({ org_id, organisation }) => { const known = this.lists.get(org_id); return known ? [[org_id, { ...known, organisation }] as const] : [] }))

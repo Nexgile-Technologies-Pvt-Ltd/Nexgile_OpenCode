@@ -6,7 +6,7 @@ import { formatNumber } from '../format'
 import { useTypedSearch } from '../shell/use-typed-search'
 import { kindWord, sourceWords } from '../studio/ontology/entry-words'
 import { Filter } from '../studio/ontology/MapList'
-import { type MapSnapshot, waitingOf } from '../studio/ontology/map-store'
+import { entriesOf, type MapSnapshot, waitingOf } from '../studio/ontology/map-store'
 import { useMapText } from '../studio/ontology/map-text'
 import { FIELD } from '../studio/ontology/parts'
 import { MAP_STATES, type MapState } from '../studio/ontology/place'
@@ -39,7 +39,7 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
   const count = (words: string, value: number | undefined) => (value === undefined ? words : t('studio.map.filter.withCount', { name: words, count: value, number: formatNumber(value) }))
   const ofKind = (kind: CompanyMapKind) => facets && (facets.kinds.find(({ value }) => value === kind)?.count ?? 0)
   const open = about ? waitingOf(about) : undefined
-  const countOf = (state: MapState) => states && (state === 'open' ? open : state === 'all' ? Object.values(states).reduce((sum, one) => sum + one, 0) : states[state])
+  const countOf = (state: MapState) => states && (state === 'open' ? open : state === 'all' ? entriesOf(about!) : states[state])
   const chip = (words: string, number: number | undefined, isOn: boolean, press: () => void, name: string) => (
     <button key={name} type="button" aria-pressed={isOn} onClick={press} className={CHIP} data-quick={name}>{words}{number !== undefined && <span className={isOn ? '' : 'text-secondary'}>{formatNumber(number)}</span>}</button>
   )

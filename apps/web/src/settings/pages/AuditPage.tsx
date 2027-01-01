@@ -125,13 +125,14 @@ export default function AuditPage() {
 
   const names = useMemo(() => new Map(members.map(m => [m.userId, m.displayName || m.email || m.userId])), [members])
   const actorOf = useCallback((event: AuditEventSummary) => {
-    const name = event.actor.displayName?.trim()
+    // The list of members tells two of one name apart
+    const name = (event.actor.displayName?.trim() && names.get(event.actor.id ?? '')) || event.actor.displayName?.trim()
     // What an agent, a terminal or a schedule of a workspace did for somebody (LST-3)
     if (name) return event.actor.type === 'runner' ? t('web.settings.audit.inWorkspace', { name }) : name
     // A program: what its token is called, and whose it is (OPN-1)
     const { token } = event.actor
     if (token) {
-      const owner = token.owner?.displayName?.trim() || (token.owner && names.get(token.owner.id))
+      const owner = token.owner && (names.get(token.owner.id) ?? token.owner.displayName?.trim())
       return owner ? t('web.settings.audit.tokenOf', { token: token.name, name: owner }) : t('web.settings.audit.token', { token: token.name })
     }
     // A member without a name: their address, as in the filter

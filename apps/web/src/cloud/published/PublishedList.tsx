@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
+import { useToldApartInOrg } from '../../settings/told-apart-in-org'
 import { useSettled } from '../../settings/components/use-settled'
 import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -33,10 +34,12 @@ export function PublishedList({ client }: { client: VisitClient }) {
   const search = useSettled(text.trim(), SEARCH_MS)
   const [ending, setEnding] = useState<ListedPublication | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [pages, list] = usePagedList<ListedPublication, PublicationList & { items: ListedPublication[] }>(`published:${org.orgId}:${whose}:${search}`, async (cursor) => {
+  const [read, list] = usePagedList<ListedPublication, PublicationList & { items: ListedPublication[] }>(`published:${org.orgId}:${whose}:${search}`, async (cursor) => {
     const page = await client.call('publications.list', { params: { orgId: org.orgId }, query: { whose, ...(search && { search }), ...(cursor && { cursor }) } })
     return { ...page, items: page.publications }
   })
+  const items = useToldApartInOrg(org.orgId, read.items)
+  const pages = { ...read, items }
   const beside = useSaidBeside(pages)
   const total = pages.page?.total ?? 0
   // In a personal space all of them are one's own

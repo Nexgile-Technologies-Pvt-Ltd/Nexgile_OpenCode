@@ -45,7 +45,7 @@ This is for a look, not for work: the company is made up, and there is one repli
 | PostgreSQL 16 or later: Amazon RDS, Azure Database for PostgreSQL, or your own | Runs, decisions, people. With [copies](restore.md#what-to-keep), as for every database that matters | The people of your databases |
 | A bucket of S3, or a container of Azure Blob Storage | Large values and files | The people of your cloud |
 | A sign-in service that speaks OpenID Connect, such as Microsoft Entra ID, Okta or Keycloak | People sign in with their account of the company | The people of your accounts |
-| An address with a certificate, such as `https://agents.example.com`, and an ingress controller or a load balancer | The way in | The people of your network |
+| An address with a certificate, such as `https://agents.example.com`, and [something that leads into the cluster](#the-way-into-your-cluster): a gateway, an ingress controller or a load balancer | The way in | The people of your network |
 | Access to a model: Amazon Bedrock, Azure OpenAI, Google Vertex, Anthropic, OpenAI, or one of your own | Agents ask it | Whoever has the contract |
 | The addresses of all of these, as the network sees them | The rules of the network | The people of your network |
 
@@ -193,15 +193,12 @@ serviceAccount:
   name: agents
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/nexgile-agents
-ingress:
+# the way in. For an ingress controller or the load balancer of a cloud: "The way into your cluster", below
+gateway:
   enabled: true
-  className: nginx
-  annotations:
-    # without them, no file of more than 1 MB gets through, and no answer that takes longer than a minute
-    nginx.ingress.kubernetes.io/proxy-body-size: 50m
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "100"
+  # the gateway of your cluster and its listener for https, which has the certificate
+  parents: [{ name: company, namespace: gateways, sectionName: https }]
   host: agents.example.com
-  tlsSecret: agents-tls
 network:
   # what the Runtime may reach. Everything else is closed
   targets:
@@ -209,12 +206,12 @@ network:
     - { name: "sign-in, models, S3 and Ledgerly", to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8] } }], ports: [443] }
   # who may reach the Runtime
   from:
-    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: envoy-gateway-system } }
 ```
 
 - **A role that is asked for on the machine** needs a way there under `network.targets`. With EKS Pod Identity: `{ name: role, to: [{ ipBlock: { cidr: 169.254.170.23/32 } }], ports: [80] }`. On Google GKE, [for a model of Google without a key](models.md): `{ name: role, to: [{ ipBlock: { cidr: 169.254.169.252/32 } }], ports: [987, 988] }` and `{ name: "role, Dataplane V2", to: [{ ipBlock: { cidr: 169.254.169.254/32 } }], ports: [80, 8080] }`.
 - **Azure:** in place of the role, `annotations: { azure.workload.identity/client-id: … }` under `serviceAccount`, and `podLabels: { azure.workload.identity/use: "true" }`.
-- **The way in:** the annotations are those of `ingress-nginx`. The controller of F5 calls them `nginx.org/client-max-body-size: 50m` and `nginx.org/proxy-read-timeout: 100s`. For every other way in, [these are the sizes and times](runtime.md#behind-a-proxy) that it has to let through.
+- **The way in** is the one thing that differs most between clusters. [What each kind needs](#the-way-into-your-cluster) stands in a table of its own. Without it, a large file or a long answer is cut off somewhere in between.
 - **The network** knows addresses and no names. The addresses of a cloud's services change, so the example opens port 443 to everything outside your own network. It is stricter with a proxy that knows names: [let the Runtime use it](models.md#proxy-and-certificates), and name the proxy as the only target beside the database.
 - **Programs over gRPC:** when the settings have the part [`grpc`](grpc.md), the chart opens its port and makes a Service `<release>-grpc` for it. `grpc.from` says who may call it.
 - All choices with their explanation: `helm show values ./nexgile-agents`.
@@ -243,6 +240,8 @@ kubectl exec deployment/agents -- nexgile-agent-runtime try-models
 2. Sign a package and [install its release](releases.md#four-ways-to-install). An area with real work takes only one with a [test report](test-report.md). To try things out, make a second area with `forTests: true` and without a connection to a system with real work.
 3. Say for each agent [who answers for it and which systems it may use](identities.md#what-an-administrator-sets). Until then, nothing leaves for it.
 4. [Start a run](starts.md), and look at it in the Console.
+
+Until the first release is active, [the first page of the area](console.md#the-first-day-of-an-area) says which of these things are there, and who does the rest.
 
 ## Let programs run
 
@@ -307,6 +306,126 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | Has no way to the internet | Load the images and the chart on another machine and bring them over (`docker save`, `helm pull`). While it is installed and while it runs, nothing is loaded from elsewhere: the models, the sign-in service and the business systems only have to be reachable under the addresses of your settings |
 | Has machines with ARM processors, or both kinds | Nothing. Each image is made for both |
 | Has room for one replica only | `replicas: 1`. See the next section for what that means |
+
+## The way into your cluster
+
+Something in front of the Runtime takes the requests from outside, and has the certificate. Each kind has sizes and times of its own. Some are too low for the Runtime until somebody raises them: [a file of 50 MB, an answer that takes 100 seconds, and one that stays open for 10 minutes](runtime.md#behind-a-proxy).
+
+| What leads into your cluster | In `my-values.yaml` | Who may reach the Runtime: `network.from` |
+| --- | --- | --- |
+| A gateway of the Gateway API: Envoy Gateway, Istio, Cilium and others | `gateway`, as in step 7. The route says that the gateway sets no end to an answer. By itself, Envoy Gateway ends each after 15 seconds | The namespace in which its pods run. For Envoy Gateway that is `envoy-gateway-system` |
+| NGINX Gateway Fabric | `gateway` as well, and the two rules [below](#nginx-gateway-fabric): by itself it takes 1 MB, and waits 60 seconds | The namespace of your `Gateway` |
+| Traefik, with a gateway or an Ingress | `gateway`, or `ingress` without annotations | Its namespace |
+| The ingress controller of F5 for NGINX | `ingress` with the annotations `nginx.org/client-max-body-size: 50m` and `nginx.org/proxy-read-timeout: 100s` | Its namespace |
+| The load balancer of Amazon (ALB) | [`ingress`](#the-load-balancer-of-amazon) | The subnets of the load balancer |
+| The load balancer of Google | [`gateway`, or `ingress`](#the-load-balancer-of-google), and a rule for its times | `35.191.0.0/16` and `130.211.0.0/22`. For an internal one, its proxy-only subnet too |
+| Application Gateway for Containers, of Azure | `gateway`, as in step 7: [the route says what it needs](https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/server-sent-events) | The subnet that it has for itself |
+| Red Hat OpenShift | `ingress`, [as it stands there](#red-hat-openshift) | The routers of OpenShift |
+| `ingress-nginx` | `ingress` with the annotations `nginx.ingress.kubernetes.io/proxy-body-size: 50m` and `nginx.ingress.kubernetes.io/proxy-read-timeout: "100"` | `ingress-nginx` |
+
+**`ingress-nginx` has come to its end.** [Kubernetes gave it up in March 2026](https://www.kubernetes.io/blog/2026/01/29/ingress-nginx-statement/): nobody repairs it any more, also not a hole in its security. The Runtime works behind it, but take another one for a new installation. To move from one to the other, switch `gateway` on beside `ingress`. Both lead to the same Runtime, so the address can move in the name service without a break.
+
+We tried Envoy Gateway 1.10, NGINX Gateway Fabric 2.9 and Traefik 3.8 in a small cluster, each with a file of 50 MB, an answer after 100 seconds and one that stays open. What the table says about the others comes from the documents of their makers. When it is different with you, please tell us.
+
+### With an Ingress
+
+`ingress` takes the place of `gateway` in step 7. The certificate lies in a Secret of the cluster (`kubectl create secret tls agents-tls --cert=… --key=…`):
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.org/client-max-body-size: 50m
+    nginx.org/proxy-read-timeout: 100s
+  host: agents.example.com
+  tlsSecret: agents-tls
+```
+
+### NGINX Gateway Fabric
+
+Two rules of its own, which you bring into the namespace of the Runtime with `kubectl apply`. `agents` is the name of the installation:
+
+```yaml
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ClientSettingsPolicy
+metadata: { name: agents }
+spec:
+  targetRef: { group: gateway.networking.k8s.io, kind: HTTPRoute, name: agents }
+  body: { maxSize: 50m }
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ProxySettingsPolicy
+metadata: { name: agents }
+spec:
+  targetRefs: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, name: agents }]
+  timeout: { read: 100s }
+```
+
+### The load balancer of Amazon
+
+The AWS Load Balancer Controller makes an Application Load Balancer out of an Ingress. It finds the certificate in ACM by the name of the host:
+
+```yaml
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    # straight to the pods: the Service of the chart has no port on the machines
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /health/ready
+    # without it, an answer that takes longer than a minute is lost. 120 is too long: then it sends a request into a connection that just ends
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=100
+  host: agents.example.com
+network:
+  # …with the targets of step 7
+  from:
+    # the subnets of the load balancer
+    - ipBlock: { cidr: 10.0.0.0/20 }
+    - ipBlock: { cidr: 10.0.16.0/20 }
+```
+
+### The load balancer of Google
+
+It gives a whole answer 30 seconds, also one that is still being written. And over the Gateway API it does not know by itself how to ask whether the Runtime works. With a gateway (`gke-l7-…`), write `timeouts: null` under `gateway`, because Google does not list that field among those that it knows, and bring these two rules into the namespace of the Runtime:
+
+```yaml
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata: { name: agents }
+spec:
+  default: { timeoutSec: 660 }
+  targetRef: { group: "", kind: Service, name: agents }
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata: { name: agents }
+spec:
+  default: { config: { type: HTTP, httpHealthCheck: { requestPath: /health/ready } } }
+  targetRef: { group: "", kind: Service, name: agents }
+```
+
+With an Ingress (`gce`), it takes the way to ask from the pods, and the time stands in a rule that the Service names:
+
+```yaml
+ingress:
+  enabled: true
+  annotations: { kubernetes.io/ingress.class: gce }
+  host: agents.example.com
+  tlsSecret: agents-tls
+service:
+  annotations: { cloud.google.com/backend-config: '{"default": "agents"}' }
+```
+
+```yaml
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata: { name: agents }
+spec: { timeoutSec: 660 }
+```
+
+It keeps a connection for 10 minutes, and the Runtime closes one that stands still after 2. When a request comes at just that moment, [Google asks again by itself](https://docs.cloud.google.com/load-balancing/docs/https/request-distribution) where nothing is changed. Where something is changed, the Console says that no answer came.
 
 ## The name service of your cluster
 

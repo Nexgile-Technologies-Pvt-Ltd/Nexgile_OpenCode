@@ -514,6 +514,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.get', 'PLT-03'],
   ['me.update', 'PLT-03'],
   ['me.sessions.*', 'PLT-03'],
+  ['me.broken_page', 'END-5'],
   ['me.currentOrg.*', 'PLT-04'],
   ['me.personalSpace.*', 'PLT-04'],
   ['me.company.*', 'PLT-04'],

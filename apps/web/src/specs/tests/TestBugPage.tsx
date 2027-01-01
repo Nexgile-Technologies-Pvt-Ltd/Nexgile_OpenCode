@@ -70,6 +70,7 @@ import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
+import { emptied } from '../hooks/emptied'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { pasteMarkdown } from '../markdown-paste'
@@ -515,7 +516,7 @@ export function TestBugView(props: TestBugViewProps) {
               event.preventDefault()
               if (!itemOk || props.linkBusy) return
               void props.onLink(itemKey).then((ok) => {
-                if (ok) setItemDraft('')
+                if (ok) setItemDraft(emptied(itemDraft))
               })
             }}
           >

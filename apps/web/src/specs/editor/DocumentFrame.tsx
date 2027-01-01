@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, History, ListChecks, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Replace, Waypoints, X, type LucideProps } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
+import { WaitsBeside } from '../../shell/LoadingState'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
@@ -37,7 +38,7 @@ import { roomIn, roomInWindow, textScale } from '../components/text-scale'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
-import { PageList, usePageList } from './page-list'
+import { PageList, usePageList, usePageWaits } from './page-list'
 import { askPanel, chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, holdPanel, keepFirstChoice, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, usePanelRoom, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
 import { isOfferedTab, isPassingTab, SIDE_TABS, type SideTab } from './side-panel-places'
 import { nameWithMark, OfferedTabsContext, SideTabMarksContext, TabMark, useSideTabMarks, type OfferedTabList, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
@@ -169,6 +170,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const [askedOnce, setAskedTab] = useState<QuietTab | null>(null)
   const [offers] = useState<OfferedTabList>(() => new PageList())
   const offeredTabs = usePageList(offers)
+  const isTabToCome = usePageWaits(offers)
   const isThere = (one: SideTab) => !isOfferedTab(one) || offeredTabs.some(({ id: which }) => which === one)
   const askedTab = askedOnce !== null && isThere(askedOnce) ? askedOnce : null
   /** The person opened a tab on this page: it stays, also one that has nothing here. */
@@ -591,6 +593,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
         >
           {!isPhone && <Edge part="panel" at={fit.panel} label={t('specs.frame.panelWidth')} onWidth={(width) => chooseFrame(userId, 'panel', { width })} first={PANEL_WIDTH.initial} />}
           <div className="frame-head">
+            {isTabToCome && <WaitsBeside />}
             <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" data-marked={marked} data-passing={offeredTabs.some(({ id: which }) => isPassingTab(which)) ? '' : undefined} data-depth={isThere('depth') ? '' : undefined} onKeyDown={onTabKey}>
               {tabs.map(({ id: which, words, hint, Icon, mark }) => (
                 <button

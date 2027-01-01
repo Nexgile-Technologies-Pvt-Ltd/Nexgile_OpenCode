@@ -144,6 +144,8 @@ function showState({ state, message, text }: Turn, isSlow = false): void {
   state.replaceChildren(...[
     said === null ? null : make('p', {}, said),
     now === 'failed' && message.canTryAgain ? make('button', { type: 'button', className: 'plain', onclick: () => void sayAgain() }, words('again')) : null,
+    // the runs of a talk stand under its number
+    now === 'failed' && talk !== null ? helps(talk) : null,
   ].filter((one) => one !== null))
   state.classList.toggle('dots', isOpen(now) && now !== 'held' && text === '')
 }
@@ -199,15 +201,19 @@ function say(...inside: Inside[]): void {
 }
 const hush = (): void => notice.replaceChildren()
 
+/** Whoever looks after the agent finds what went wrong with this number, when the visitor sends it along. */
+const helps = (number: string): HTMLElement => make('p', { className: 'data number' }, words('helps', { number }))
+
 /** In words, with the other way to the company when nothing can go on here. */
 function sayWhy(error: unknown, again?: () => void): void {
-  const { reason, say: ofCompany } = error instanceof Refusal ? error : new Refusal('line')
+  const { reason, say: ofCompany, number } = error instanceof Refusal ? error : new Refusal('line')
   const isShut = ['used_up', 'stopped', 'gone', 'away', 'limit'].includes(reason)
   if (reason === 'used_up' || reason === 'stopped') face = { ...face, state: reason }
   const why = ofCompany ?? (reason === 'used_up' && face.closed !== null ? face.closed : words(`not.${reason === 'empty' ? 'wrong' : reason}`, { most: face.mostLetters }))
   say(
     make('p', { dir: 'auto' }, typed(why)),
     (isShut || reason === 'line') && face.otherWay !== null && make('p', { dir: 'auto' }, typed(face.otherWay)),
+    number !== null && helps(number),
     reason === 'over' && make('button', { type: 'button', className: 'plain', onclick: () => begin() }, words('newTalk')),
     (reason === 'line' || reason === 'too_fast') && again !== undefined && make('button', { type: 'button', className: 'plain', onclick: again }, words('again')),
   )

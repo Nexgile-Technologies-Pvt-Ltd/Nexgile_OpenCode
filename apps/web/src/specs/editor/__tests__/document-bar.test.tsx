@@ -10,6 +10,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { SPECS_ROLES, type SpecsRole } from '@nexgile/platform-client'
 import { N, SPEC_DOCUMENT_KINDS, specSchema } from '@nexgile/spec-editor'
 import { ALLOWED, en, i18n, render, textOf } from '../../__tests__/fixtures'
+import { PageCasesProvider } from '../../depth/use-page-cases'
 import { closeAlert, closedAlerts, resetClosedAlerts } from '../closed-alerts'
 import { ALERTS_SHOWN, DocumentAlerts, type DocumentAlert } from '../DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext, menuGroups, type DocumentMenuEntry } from '../document-menu'
@@ -143,6 +144,15 @@ describe('a place', () => {
     for (const [id, order] of [['x.third', 30], ['x.second', 20], ['x.first', 10]] as const) register({ id, order, place: 'bar' })
     const html = render(<DocumentPageBar bar={{ title: 'Basket' }} ctx={ctx()} />)
     expect([...html.matchAll(/data-document-action="([^"]+)"/g)].map((match) => match[1])).toEqual(['x.first', 'x.second'])
+  })
+
+  test('while the cases of the page are on their way, its buttons keep their place: their marks may push one of them into the menu', () => {
+    const client = { call: () => new Promise<never>(() => {}) }
+    const within = (kind: 'requirements' | 'tasks') => {
+      const here = { ...ctx(), kind, guest: true as const }
+      return render(<PageCasesProvider client={client} ctx={here} editor={null}><DocumentPageBar bar={{ title: 'Basket' }} ctx={here} /></PageCasesProvider>)
+    }
+    expect([within('requirements'), within('tasks')].map((html) => html.includes('data-answer-waits="beside"'))).toEqual([true, false])
   })
 
   test('an action at selected text needs selected text', () => {

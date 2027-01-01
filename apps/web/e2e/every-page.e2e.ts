@@ -5,6 +5,8 @@
  * - It opens: it has a heading of its own, no name of a text and no value that is missing stands on it, and nothing that it asks the platform for fails or is refused.
  * - It holds: nothing is cut, lies on something else or reaches past the edge, a thumb hits everything on a phone, and everybody can read it.
  * - A part that is off is nowhere: its address says so, and no menu leads there.
+ * - In a low window (a laptop that draws everything at 125 percent, a phone on its side) each button, field and link can be reached, and what stays in its
+ *   place leaves room for the page.
  *
  * The pages are read from the lists that the app itself works with, so a new page is looked at from its first day. What the pages do, and how they look with
  * much on them, is in the test of each part.
@@ -12,6 +14,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, Response } from '@playwright/test'
+import { lostInLowWindow } from '@nexgile/ui/low-window'
 import { everyPartOf } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
@@ -165,5 +168,26 @@ for (const { isOn, role, size } of LOOKS) {
         }
       })
     }
+  })
+}
+
+for (const [half, placesOf] of HALVES) {
+  test(`in a low window each button and field of every page of ${half} can be reached, and what stays in its place leaves room @slow`, async ({ page, org, browserName, consoleGuard }) => {
+    test.skip(browserName !== 'chromium', 'one browser says it for all')
+    test.setTimeout(900_000)
+    consoleGuard.allow(/Failed to load resource/)
+    changed = org
+    await everyPartOf(org, 'on')
+    const lost: string[] = []
+    for (const { name, address } of placesOf()) {
+      await page.goto(address.replace(':orgSlug', org.slug))
+      await expect(page.locator('main :is(h1, h2), [data-composer-mode]').filter({ visible: true }).first(), name).toBeVisible({ timeout: 90_000 })
+      await hasLoaded(page)
+      for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+        await page.setViewportSize({ width, height })
+        lost.push(...(await lostInLowWindow(page)).map((what) => `${name} at ${width} x ${height}: ${what}`))
+      }
+    }
+    expect(lost).toEqual([])
   })
 }

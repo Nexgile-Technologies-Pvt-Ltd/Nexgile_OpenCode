@@ -8,7 +8,8 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { Decisions } from '../../studio/ontology/Decisions'
 import type { MapItem } from '../../studio/ontology/map-entry'
-import { mayGoTogether } from '../../studio/ontology/MapList'
+import { MapFiltersBar, mayGoTogether } from '../../studio/ontology/MapList'
+import { MapStore } from '../../studio/ontology/map-store'
 import { EntryView } from '../../studio/ontology/EntryView'
 import { MapWords } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
@@ -16,7 +17,9 @@ import { AreaFact } from '../AreaFact'
 import { AsFile } from '../AsFile'
 import { Row } from '../Chips'
 import { EntryCard, wroteLast } from '../EntryCard'
+import { FiltersBar } from '../FiltersBar'
 import { companyMap } from '../map'
+import { ALL, type CompanyFilters } from '../place'
 import { problemWords } from '../problem-words'
 import { COMPANY_WORDS } from '../words'
 import { EntryForm } from '../write/EntryForm'
@@ -319,4 +322,16 @@ describe('the forms', () => {
 test('whoever writes one entry more than the map can have reads that it is full, and what to do', () => {
   const full = { status: 409, code: 'limit_reached', message: '', details: { limit: 'company_map_entries', max: 20_000 } }
   expect(textOf(html(<Problem error={full} />))).toContain('The map is full. First take out some entries that nobody needs.')
+})
+
+test('"Everything" counts what its list shows: what somebody took out has a line of its own', async () => {
+  const list = new MapStore<CompanyFilters>(callsOf(madeUpMap(), ADAM), 0, ALL)
+  await list.read(ALL)
+  const { about, ...rest } = list.getSnapshot()
+  const snapshot = { ...rest, about: { ...about!, states: { ...about!.states, removed: 3 } } }
+  const studio = { ...snapshot, filters: { search: '', state: 'all' as const, kind: null, source: null, owner: null, risk: null } }
+  for (const text of [textOf(html(<FiltersBar snapshot={snapshot} onFilters={() => {}} />)), textOf(html(<MapFiltersBar snapshot={studio} onFilters={() => {}} />))]) {
+    expect(text).toContain(`Everything (${about!.total})`)
+    expect(text).toContain('Taken out (3)')
+  }
 })

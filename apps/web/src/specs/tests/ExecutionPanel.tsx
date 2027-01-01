@@ -405,7 +405,8 @@ export function ExecutionView(props: ExecutionViewProps) {
   )
 }
 
-interface FormState {
+/** **Add result** as far as it is filled in. */
+export interface ResultForm {
   result: Exclude<TestResult, 'untested'>
   comment: string
   /** Evidence ids added before the form opened (Cancel deletes only the ones added since). */
@@ -452,6 +453,8 @@ export function ExecutionPanel({
   flash,
   readings = 0,
   withTestData = true,
+  begun = null,
+  onLeave,
   onClose,
   onRecorded,
   onChanged,
@@ -469,6 +472,10 @@ export function ExecutionPanel({
   readings?: number
   /** Whether the rows of the case stand beside its steps: not for a guest, who sees no test data. */
   withTestData?: boolean
+  /** The result that was begun here before the person looked at the run or at another case. */
+  begun?: ResultForm | null
+  /** The panel goes: a result that is begun and not recorded, for when it is opened again. */
+  onLeave?(form: ResultForm | null): void
   onClose(): void
   onRecorded(recorded: Recorded): void
   onChanged(): void
@@ -480,7 +487,7 @@ export function ExecutionPanel({
   const [loadProblem, setLoadProblem] = useState<TestsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
-  const [form, setForm] = useState<FormState | null>(null)
+  const [form, setForm] = useState<ResultForm | null>(begun)
   const [resetting, setResetting] = useState(false)
   const [logging, setLogging] = useState(false)
   const [logged, setLogged] = useState<{ key: string } | null>(null)
@@ -494,25 +501,34 @@ export function ExecutionPanel({
   const canFileBugs = testsRights(useHeldRights(answer?.allowed ?? [])).write
   const bugList = useBugList({ client, orgId, projectId, filters: NO_BUG_FILTERS, scope: { execution: executionId }, enabled: status === 'ready' })
 
+  const isRecorded = useRef(false)
+  const leave = useRef(() => {})
+  leave.current = () => {
+    // what is on its way says itself when it is refused (`tellRefused`), and a form without a word of its own is nothing to keep
+    const isOwn = form !== null && !isRecorded.current && !sending.current && (form.bug !== null || form.comment !== (answer?.execution.comment ?? ''))
+    onLeave?.(isOwn ? { ...form, before: [] } : null)
+  }
+
   useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
+      leave.current()
     }
   }, [])
 
   // a form, a question or a save of this person is of the execution as they saw it: it keeps that version, so that the
   // answer to it says when somebody was faster
-  const begun = form !== null || resetting || logging
-  const begunNow = useRef(begun)
-  begunNow.current = begun
+  const isBusyHere = form !== null || resetting || logging
+  const isBusyNow = useRef(isBusyHere)
+  isBusyNow.current = isBusyHere
 
   const order = useAnswerOrder()
   const load = useCallback(async (quietly = false) => {
     const counts = order.ask()
     try {
       const next = await client.call('specs.testExecutions.get', { params: { orgId, executionId } })
-      if (!alive.current || (quietly && (begunNow.current || sending.current)) || !counts()) return null
+      if (!alive.current || (quietly && (isBusyNow.current || sending.current)) || !counts()) return null
       setAnswer(next)
       setStatus('ready')
       setLoadProblem(null)
@@ -531,14 +547,14 @@ export function ExecutionPanel({
 
   const seenReadings = useRef(readings)
   useEffect(() => {
-    if (readings === seenReadings.current || begun) return
+    if (readings === seenReadings.current || isBusyHere) return
     seenReadings.current = readings
     void load(true)
     evidence.view.onReload()
     bugList.reload()
     // only a new reading, or the end of what the person had begun, reads the execution again
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readings, begun])
+  }, [readings, isBusyHere])
 
   useEffect(() => {
     void load().then((first) => {
@@ -566,6 +582,7 @@ export function ExecutionPanel({
       order.changed()
       setAnswer(next)
       if (body.result !== undefined && body.result !== 'untested') {
+        isRecorded.current = true
         onRecorded({ key: e.caseKey, result: body.result, nextId: next.nextUntestedId, testerName: next.execution.tester?.name ?? null, bug: next.filedBug ?? null })
       } else onChanged()
       if (next.filedBug) bugList.reload()
@@ -619,6 +636,7 @@ export function ExecutionPanel({
   const openForm = (result: Exclude<TestResult, 'untested'>) => {
     setProblem(null)
     setLogged(null)
+    isRecorded.current = false
     setForm({ result, comment: e.comment, before: evidence.added(), bug: null })
   }
   const writers = people

@@ -14,6 +14,9 @@ export type Condition =
   | { column: string; is: 'is_empty' | 'is_not_empty' }
 export type Scalar = string | number | boolean
 
+/** A condition leaves out the rows with nothing in this column. So an order by it has no such rows to put at the end, and an index of the table has the same order. */
+export const isAlwaysThere = (where: readonly Condition[], name: string): boolean => where.some(({ column, is }) => column === name && is !== 'not_equals' && is !== 'is_empty')
+
 /** What a read asks for, with every value beside the text and never in it. */
 export type Question =
   | {

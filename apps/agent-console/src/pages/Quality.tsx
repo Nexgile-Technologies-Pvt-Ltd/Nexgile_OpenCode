@@ -10,7 +10,7 @@ import type { ConsolePageProps } from './index.ts'
 
 /** Whoever looks at the scores needs neither the tests nor the rounds, and the other way round. */
 const SCORES = { path: 'quality/scores', load: async () => (await withLateTexts(import('../quality/pages/Scores.tsx'), 'agents.stop', 'caseTests', 'content.harm', 'inbox.problem', 'problems.to', 'quality', 'quality.tools', 'rounds', 'runs.content', 'severity', 'shell.nobodyElse')).Scores }
-const JUDGED = { path: 'quality/judged', load: async () => (await withLateTexts(import('../quality/pages/WhatIsJudged.tsx'), 'agents.stop', 'changes', 'inbox.problem', 'quality', 'quality.form', 'setting', 'severity')).WhatIsJudged }
+const JUDGED = { path: 'quality/judged', load: async () => (await withLateTexts(import('../quality/pages/WhatIsJudged.tsx'), 'agents.stop', 'changes', 'inbox.problem', 'quality', 'quality.form', 'setting', 'settingsOff', 'severity')).WhatIsJudged }
 const TESTS = { path: 'quality/tests', load: async () => (await withLateTexts(import('../case-tests/pages/CaseTests.tsx'), 'caseSets', 'caseTests', 'content.harm', 'quality', 'runs.content', 'runs.head', 'severity', 'shell.nobodyElse')).CaseTests }
 const MAKE_TESTS = { path: 'quality/make-tests', load: async () => (await withLateTexts(import('../case-tests/sets/MakeTests.tsx'), 'caseSets', 'caseTests', 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).MakeTests }
 const SETS = { path: 'quality/test-sets', load: async () => (await withLateTexts(import('../case-tests/sets/Sets.tsx'), 'caseSets', 'caseTests')).Sets }

@@ -384,6 +384,12 @@ thead + tbody td {
   font-size: 13px;
 }
 
+/* One tap takes all of it, to send it along */
+.number {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .turns {
   display: flex;
   flex-direction: column;

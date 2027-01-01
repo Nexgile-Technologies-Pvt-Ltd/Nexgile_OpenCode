@@ -26,6 +26,7 @@ import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { emptied } from '../hooks/emptied'
 import { problemKey, RELAY_SYSTEM_KEYS } from '../../settings/pages/connection-model'
 import { browserWords, canOpen, chooseHereKey, chooseProblem, LOOK_AFTER_MS, nothingInKey, placeWords, type ChooseProblem, type Trail } from './choose-model'
 import { usePlaces, type PlacesAnswer } from './use-places'
@@ -376,7 +377,7 @@ function OtherSite({ orgId, connection, client, onFound }: CheckProps & { onFoun
       const { place, missingRights } = await client.call('specs.knowledgeConnections.findPlace', { params: { orgId, connectionId: connection.id }, body: { address: wanted } })
       if (place.reason === null) {
         onFound(place)
-        setAddress('')
+        setAddress(emptied(address))
         setSaid(t('specs.knowledge.places.address.added', { name: place.name }))
       } else setClosed({ name: place.name, missing: missingRights })
     } catch (failed) {

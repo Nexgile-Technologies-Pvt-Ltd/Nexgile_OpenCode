@@ -1,6 +1,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { gitProgramOf } from '../git/own-programs.ts';
 import {
   escapePromptXmlAttr,
@@ -267,7 +268,7 @@ function runGit(cwd: string, args: readonly string[], answers?: GitAnswers): str
   const known = answers?.get(asked(cwd, args));
   if (known !== undefined) return known;
   if (gitProgramOf(cwd, args)) return null;
-  const result = spawnSync('git', gitArgs(cwd, args), GIT_OPTIONS);
+  const result = spawnSync(programOnPath('git'), gitArgs(cwd, args), GIT_OPTIONS);
   if (result.error || result.status !== 0) return null;
   return result.stdout.trim() || null;
 }
@@ -283,7 +284,7 @@ export async function askGitAhead(workingDirectory?: string): Promise<GitAnswers
   if (!discoveredRoot || !workingDirectory) return answers;
   const ask = (cwd: string, args: readonly string[]) => new Promise<string | null>((resolve) => {
     if (gitProgramOf(cwd, args)) return resolve(null);
-    execFile('git', gitArgs(cwd, args), { ...GIT_OPTIONS, timeout: GIT_AHEAD_TIMEOUT_MS }, (error, stdout) => {
+    execFile(programOnPath('git'), gitArgs(cwd, args), { ...GIT_OPTIONS, timeout: GIT_AHEAD_TIMEOUT_MS }, (error, stdout) => {
       const answer = error ? null : stdout.trim() || null;
       answers.set(asked(cwd, args), answer);
       resolve(answer);

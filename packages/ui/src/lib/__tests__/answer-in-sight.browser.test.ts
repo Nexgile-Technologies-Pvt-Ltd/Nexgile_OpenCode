@@ -342,6 +342,28 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     }
   }, 30_000)
 
+  test('a dialog that the press has opened begins at its top, whatever a list in it says; a press in it brings what came out into sight', async () => {
+    const opens = `document.getElementById('open').onclick = () => {
+      const dialog = document.createElement('dialog')
+      dialog.innerHTML = '<div id="body" style="height: 200px; overflow: auto"><p>What this is for</p><div style="height: 220px"><input></div><p id="why" role="status" data-press-result>Loading…</p></div><button id="go">Look again</button>'
+      document.body.append(dialog)
+      dialog.showModal()
+      const says = (words) => setTimeout(() => { document.getElementById('why').textContent = words }, 50)
+      says('25 files')
+      document.getElementById('go').onclick = () => says('26 files')
+    }`
+    const top = (tab: Page) => tab.evaluate(() => Math.round(document.getElementById('body')!.scrollTop))
+    await on(page('<button id="open">Add a source</button>', opens), async (tab) => {
+      await tab.click('#open')
+      await rest(tab)
+      expect([await tab.textContent('#why'), await top(tab)]).toEqual(['25 files', 0])
+      await tab.click('#go')
+      await rest(tab)
+      expect(await tab.textContent('#why')).toBe('26 files')
+      expect(await top(tab)).toBeGreaterThan(50)
+    })
+  }, 30_000)
+
   test('it can be taken out again', async () => {
     await on(page(FORM), async (tab) => {
       await tab.evaluate(() => (window as unknown as { over: () => void }).over())

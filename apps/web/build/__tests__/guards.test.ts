@@ -10,7 +10,7 @@ import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { testFileNames, testModules } from '../test-modules'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
+import { ATOMS_KEPT_TEXT, bundleReport, chunksWithDevRunnerMarker, chunksWithKeptAtoms, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -59,6 +59,18 @@ describe('chunksWithDevRunnerMarker', () => {
       'assets/c.js.map': { type: 'asset', fileName: 'assets/c.js.map', source: `"${DEV_RUNNER_MARKER_TEXT}"` },
     } as unknown as Rollup.OutputBundle
     expect(chunksWithDevRunnerMarker(bundle)).toEqual(['assets/a.js', 'assets/c.js.map'])
+  })
+})
+
+describe('chunksWithKeptAtoms', () => {
+  test('names the chunks that the plugin for the development server wrote into, and not a map that only quotes it', () => {
+    const line = `${ATOMS_KEPT_TEXT}=${ATOMS_KEPT_TEXT}||{cache:new Map};`
+    const bundle = {
+      'assets/a.js': chunk('assets/a.js', `${line}const x = 1`),
+      'assets/b.js': chunk('assets/b.js', 'const y = 1'),
+      'assets/c.js.map': { type: 'asset', fileName: 'assets/c.js.map', source: line },
+    } as unknown as Rollup.OutputBundle
+    expect(chunksWithKeptAtoms(bundle)).toEqual(['assets/a.js'])
   })
 })
 

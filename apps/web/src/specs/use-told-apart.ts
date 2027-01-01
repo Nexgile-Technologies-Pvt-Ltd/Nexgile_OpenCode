@@ -10,28 +10,32 @@ import { loadPeopleOfProject, type OfProject, type ProjectPeople } from './proje
 type Apart = NonNullable<ProjectPeople['apart']>
 const NOBODY: Apart = new Map()
 
-/** Each person that `value` names, with every name it has for them. */
-function peopleIn(value: unknown, found = new Map<string, Set<string>>()): Map<string, Set<string>> {
-  if (Array.isArray(value)) for (const one of value) peopleIn(one, found)
+/** Each person that `value` names, with every name it has for them. `byId`: also each thing that has an `id` and a name. */
+function peopleIn(value: unknown, byId = false, found = new Map<string, Set<string>>()): Map<string, Set<string>> {
+  if (Array.isArray(value)) for (const one of value) peopleIn(one, byId, found)
   else if (value !== null && typeof value === 'object') {
-    const { userId, displayName, name = displayName } = value as { userId?: unknown; displayName?: unknown; name?: unknown }
+    const { id, userId = byId ? id : undefined, displayName, name = displayName } = value as { id?: unknown; userId?: unknown; displayName?: unknown; name?: unknown }
     if (typeof userId === 'string' && typeof name === 'string' && name.trim() !== '') found.set(userId, (found.get(userId) ?? new Set()).add(asRead(name)))
-    for (const one of Object.values(value)) if (typeof one === 'object') peopleIn(one, found)
+    for (const one of Object.values(value)) if (typeof one === 'object') peopleIn(one, byId, found)
   }
   return found
 }
 
-/** Whether two people that `value` names have one name. */
-export function hasOneNameTwice(value: unknown): boolean {
-  const names = [...peopleIn(value).values()].flatMap((of) => [...of])
-  return new Set(names).size < names.length
+/** The names that two people of `value` have, in the order of the alphabet. `every`: each name that stands there, also of whoever it calls by `id`. */
+export function namesToTellApart(value: unknown, every: boolean): string[] {
+  const names = [...peopleIn(value, every).values()].flatMap((of) => [...of])
+  return [...new Set(every ? names : names.filter((name, i) => names.indexOf(name) !== i))].sort()
 }
 
-/** `value`, where each person of `apart` has the name that tells them apart. A name they had before, or signed with, stays. */
+/** Whether two people that `value` names have one name. */
+export const hasOneNameTwice = (value: unknown): boolean => namesToTellApart(value, false).length > 0
+
+/** `value`, where each person of `apart` has the name that tells them apart; some answers call them by `userId`, and some by `id`. A name they had before, or signed with, stays. */
 export function withNamesApart<T>(value: T, apart: Apart): T {
   if (Array.isArray(value)) return value.map((one) => withNamesApart(one, apart)) as T
   if (value === null || typeof value !== 'object') return value
-  const person = apart.get((value as { userId?: string }).userId ?? '')
+  const { userId, id } = value as { userId?: unknown; id?: unknown }
+  const person = apart.get(String(userId ?? id ?? ''))
   const isTheirName = (key: string, one: unknown) => person !== undefined && (key === 'displayName' || key === 'name') && typeof one === 'string' && asRead(one) === asRead(person.name)
   return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, isTheirName(key, one) ? person!.told : withNamesApart(one, apart)])) as T
 }

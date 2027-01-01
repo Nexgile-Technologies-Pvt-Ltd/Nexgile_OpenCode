@@ -211,6 +211,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Notice kind="bad">
           <p>{answer.problem ? problemWords(texts, answer.problem) : t('chat.problem.failed')}</p>
+          {answer.run !== null && FOR_OTHERS.has(answer.problem?.code ?? 'failed') && <p className="wrap-anywhere text-secondary select-all">{t('shell.error.number', { number: answer.run })}</p>}
           {answer.canTryAgain && <Again place={place} conversation={conversation} talk={talk} />}
         </Notice>
       )
@@ -218,6 +219,9 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return null
   }
 }
+
+/** Other words do not help here. Whoever looks after the agent finds the run by its number (`FOR_OTHERS` in `packages/agent-runtime/src/conversations/sentences.ts`). */
+const FOR_OTHERS: ReadonlySet<string> = new Set(['failed', 'model_away', 'model_not_ready', 'overdue', 'result_unknown'])
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="flex items-center gap-2 text-label text-secondary">{children}</p>
 

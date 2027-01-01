@@ -18,6 +18,7 @@ import { AlertCard, type AlertCardProps } from '../components/AlertCard'
 import type { PieceAction } from '../components/piece-actions'
 import { useGiven, usePageList, usePageWaits, type Maybe, type PageList } from './page-list'
 import type { SideTab } from './side-panel-places'
+import { useSideTabsToCome } from './SideTabMarks'
 
 export interface DocumentAlert extends Pick<AlertCardProps, 'kind' | 'title' | 'text' | 'main' | 'quiet' | 'problem'> {
   id: string
@@ -44,9 +45,10 @@ export function useDocumentAlerts(owner: string, alerts: ReadonlyArray<Maybe<Doc
   return list !== null
 }
 
-/** In the place of a document that is still to come: with it come its cards. */
+/** In the place of a document that is still to come: with it come its cards, and the tabs of its panel. */
 export function AlertsToCome() {
   useDocumentAlerts('to-come', [], true)
+  useSideTabsToCome()
   return null
 }
 

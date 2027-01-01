@@ -314,7 +314,7 @@ test('an area that does not let its work be used is named with the reason, and t
   await expect(line(page, 'Help desk').locator('[data-not-opened]')).toHaveText('The area does not let its work be used')
   await press(page, 'look-at-many').click()
   await expect(dialog(page).getByRole('checkbox', { name: /Help desk/ })).toBeDisabled()
-  await expect(dialog(page)).toContainText('An administrator of the area allows it with the setting “improvesIn”')
+  await expect(dialog(page)).toContainText('An administrator of the area allows it in the Console under Changes, with “Where a change of an agent is tried with what went wrong here”')
   await expect(press(page, 'many-chosen')).toHaveAttribute('data-many-chosen', '1')
   await press(page, 'many-send').click()
   await expect(press(page, 'many-done')).toContainText('The work of 1 agent is looked at now')
@@ -746,6 +746,12 @@ test('nothing there yet, slow answers, and a service that is away: a waiting sta
   await isThere(page)
   await expect(press(page, 'findings-never')).toContainText('No agent does real work yet.')
   await expect(page.locator('[data-findings-card], [data-look-at-many]')).toHaveCount(0)
+  // the report says it in a sentence, and draws no chart of zeros
+  await page.goto(allPath(org, {}, '/report'))
+  await expect(page.locator('[data-report-blank]')).toHaveText(/^No look has found a mistake in these months, and none waits\./)
+  await expect(page.locator('[data-report-bars], [data-sum], table')).toHaveCount(0)
+  await page.goto(allPath(org))
+  await isThere(page)
   await threeAgents(page, org)
   const gate = Promise.withResolvers<void>()
   const read = /\/studio\/findings\/agents/

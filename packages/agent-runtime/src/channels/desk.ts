@@ -24,6 +24,7 @@ import {
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
+import { saidProblem } from '../conversations/sentences.ts'
 import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
 import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
@@ -463,7 +464,7 @@ export class ChannelDesk {
         const isMine = await endChannelEvent(tx, row.id, { result: 'failed', at })
         if (isMine && !isLost && !isAway) {
           const { place, language, choice } = this.eventOf(areaId, row)
-          await this.out(tx, areaId, row, `answer:${row.id}:0`, place.id, { text: say(language, isOfCard(choice) ? 'card_failed' : 'failed') })
+          await this.out(tx, areaId, row, `answer:${row.id}:0`, place.id, { text: say(language, isOfCard(choice) ? 'card_failed' : 'failed', { number: row.id }) })
         }
         await addTrouble(tx, { code: 'channel.not_answered', about: { channel: row.kind }, message: `A message in the channel "${this.of(areaId, row.kind)?.channel.title ?? row.kind}" got no answer, because it could not be worked on. The log has more under "channels.event_failed".`, at })
       }, 'channels.failed')
@@ -843,7 +844,7 @@ export class ChannelDesk {
     const { caseId } = turn.answer
     const mayStand = caseId === undefined || !this.deps.classes || (await store.inArea(areaId, async (tx) => this.deps.classes!.mayStandIn(tx, caseId, row.kind, turn.answer.seenBy === 'everyone' && !place.isPrivate ? null : (await getPersonInArea(tx, person.personId!))?.roles ?? []), 'channels.class'))
     // nothing of it is shown while it is written either
-    const answer: TalkAnswer = mayStand ? turn.answer : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
+    const answer: TalkAnswer = mayStand ? { ...turn.answer, ...(turn.answer.failed && { text: saidProblem(language, turn.answer.failed) }) } : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
     const isHere = place.isPrivate || answer.seenBy === 'everyone'
     if (turn.kind === 'done' && turn.needsThem && !place.isPrivate && (await this.askAlone(areaId, at, asked))) return
     if (turn.kind === 'works') {

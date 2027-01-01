@@ -52,6 +52,10 @@ describe('a table', () => {
     expect(sql({ table: 'a."b.c"."d""e"', columns: { id: 'x"y' }, order: [{ column: 'x"y', direction: 'up' }, { column: 'n', direction: 'down' }], limit: 1 }).text).toBe(
       'select "x""y" as "id" from "a"."b.c"."d""e" order by "d""e"."x""y" asc nulls last, "d""e"."n" desc nulls last limit 2',
     )
+    // a condition has left out the empty ones, and then an index of the table has this order
+    const order = [{ column: 'at', direction: 'down' }]
+    expect(sql({ table: 't', columns: { id: 'id' }, where: [{ column: 'at', is: 'less', value: '2027-01-01' }], order, limit: 1 }).text).toBe('select "id" as "id" from "t" where "at" < $1 order by "t"."at" desc limit 2')
+    expect(sql({ table: 't', columns: { id: 'id' }, where: [{ column: 'at', is: 'not_equals', value: '2027-01-01' }], order, limit: 1 }).text).toEndWith('"at" desc nulls last limit 2')
   })
 
   test('no attack becomes a part of the text', () => {

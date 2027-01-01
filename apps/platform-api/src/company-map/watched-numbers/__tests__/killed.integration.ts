@@ -84,8 +84,10 @@ test(`${KILLS} kills while it looks: each fall is told once to each of them, non
     await until(isOver(count))
     takes = performance.now() - begun
   }
-  let cut = 0
-  for (let round = 0; round < KILLS; round++) {
+  let [cut, rounds] = [0, 0]
+  // on a machine that is busy many kills come when all is over: it goes on until enough of them came in the middle
+  for (let round = 0; round < KILLS || (cut <= KILLS / 4 && round < KILLS * 4); round++) {
+    rounds += 1
     const now = await spare
     spare = start()
     await comes()
@@ -103,8 +105,8 @@ test(`${KILLS} kills while it looks: each fall is told once to each of them, non
     await until(isOver(round + 3))
   }
   const all = await looks()
-  console.info(`[use-6] ${KILLS} kills within ${Math.round(takes * 1.1)} ms: ${cut} rounds had to be gone on with, ${all.filter(({ tries }) => tries > 1).length} numbers were asked again`)
-  expect(all.map(({ state }) => state)).toEqual(Array.from({ length: KILLS + 2 }, () => 'told'))
+  console.info(`[use-6] ${rounds} kills within ${Math.round(takes * 1.1)} ms: ${cut} rounds had to be gone on with, ${all.filter(({ tries }) => tries > 1).length} numbers were asked again`)
+  expect(all.map(({ state }) => state)).toEqual(Array.from({ length: rounds + 2 }, () => 'told'))
   const ids = all.map(({ id }) => id).sort()
   const keys = async (query: Promise<unknown>) => ((await query) as Array<{ key: string }>).map(({ key }) => key).sort()
   for (const who of [m.owner, m.admin]) expect(await keys(m.sql`select split_part(dedupe_key, ':', 2) as key from notifications where type = 'company_map.number_told' and user_id = ${who.userId}`)).toEqual(ids)
@@ -114,4 +116,4 @@ test(`${KILLS} kills while it looks: each fall is told once to each of them, non
   // each fall stands once in the audit log
   expect((await m.audits()).filter(({ action }) => action === 'company_map.watch_told')).toHaveLength(ids.length)
   expect(cut).toBeGreaterThan(KILLS / 4)
-}, 30_000 + KILLS * 20_000)
+}, 30_000 + KILLS * 60_000)

@@ -110,8 +110,8 @@ function lookAtLowWindow(mark: string | null): Omit<LostInLowWindow, 'path' | 'w
           const { position } = getComputedStyle(at)
           if (position !== 'fixed' && position !== 'sticky') continue
           const high = at.getBoundingClientRect().height
-          // a column beside the page that stays is as high as the window, or has a part that scrolls: it covers nothing that somebody needs
-          if (high >= innerHeight * 0.9 || [at, ...at.querySelectorAll('*')].some((part) => scrollsUp(part) && part.clientHeight >= STRIP_PX)) break
+          // a column beside the page that stays, or a sheet over it, is as high as the window below the header, or has a part that scrolls: it covers nothing that somebody needs
+          if (high >= innerHeight * 0.8 || [at, ...at.querySelectorAll('*')].some((part) => scrollsUp(part) && part.clientHeight >= STRIP_PX)) break
           bars++
           const count = (seen.get(at) ?? 0) + 1
           seen.set(at, count)

@@ -131,6 +131,9 @@ function rowOf(r: Raw): ProviderRow {
   }
 }
 
+/** The settings under which a provider gives its numbers to people: with another issuer or client, somebody can have another one (`user_identities.issued_by`). */
+export const numbersFrom = (row: Pick<ProviderRow, 'kind' | 'oidcIssuer' | 'oidcClientId' | 'samlIdpEntityId'>): string => (row.kind === 'oidc' ? `${row.oidcIssuer} ${row.oidcClientId}` : `${row.samlIdpEntityId}`)
+
 export async function listProviders(tx: OrgTx): Promise<ProviderRow[]> {
   const rows = await tx.named('sso.providers.list')<Raw>`select ${columns(tx)} from org_identity_providers where org_id = ${tx.orgId} order by created_at, id`
   return rows.map(rowOf)

@@ -34,6 +34,7 @@ import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
@@ -121,7 +122,7 @@ export interface GitRun {
 export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string>; input?: string } = {}): Promise<GitRun> {
   return new Promise((done) => {
     const child = execFile(
-      'git',
+      programOnPath('git'),
       [...PLAIN_NAMES, '-C', dir, ...args],
       {
         timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
@@ -158,7 +159,7 @@ export function gitFromFile(dir: string, args: string[], file: string, options: 
 
 function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number; env?: Record<string, string> }): Promise<Omit<GitRun, 'stdout'>> {
   return new Promise((done) => {
-    const child = spawn('git', ['-C', dir, ...args], {
+    const child = spawn(programOnPath('git'), ['-C', dir, ...args], {
       stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
       timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
       windowsHide: true,
@@ -614,7 +615,7 @@ export class ThreadWorktrees {
     const candidates = listed.stdout.split('\0').filter(Boolean)
     if (candidates.length === 0) return []
     const ignored = await new Promise<string[]>((done) => {
-      const child = execFile('git', ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+      const child = execFile(programOnPath('git'), ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
         // Exit 1: none ignored.
         done(String(stdout).split('\0').filter(Boolean))
       })
@@ -696,7 +697,7 @@ export class ThreadWorktrees {
           if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
           // On Windows killing cmd.exe leaves what it started running: end the whole tree
           else if (process.platform === 'win32' && child.pid) {
-            execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
+            execFile(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
           } else child.kill('SIGTERM')
         } catch { /* already gone */ }
       }

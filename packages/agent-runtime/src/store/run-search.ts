@@ -149,10 +149,13 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
   }
 }
 
-/** The names of people and of access keys. One that is not there any more is left out. */
+/**
+ * The names of people and of access keys, as colleagues read them: behind the name of a person whose name somebody else has too stands the address
+ * (`shown_name` of the database). One that is not there any more is left out.
+ */
 export async function namesOfIds(tx: AreaTx, ids: { people?: readonly string[]; keys?: readonly string[] }): Promise<{ people: Record<string, string>; keys: Record<string, string> }> {
   const sql = sqlOf(tx)
-  const people = ids.people?.length ? await sql<{ id: string; name: string }>`select id, name from people where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
+  const people = ids.people?.length ? await sql<{ id: string; name: string }>`select p.id, shown_name(p) as name from people p where p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
   const keys = ids.keys?.length ? await sql<{ id: string; name: string }>`select id, name from access_keys where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.keys)}::text::jsonb)))` : []
   const named = (rows: ReadonlyArray<{ id: string; name: string }>) => Object.fromEntries(rows.map(({ id, name }) => [id, name]))
   return { people: named(people), keys: named(keys) }

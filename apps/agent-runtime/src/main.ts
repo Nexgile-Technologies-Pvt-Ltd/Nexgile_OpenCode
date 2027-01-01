@@ -27,6 +27,7 @@
  * The others take `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
+import { tidiesInTime } from '@nexgile/agent-runtime/own-process'
 import { openingError, StoreError } from '@nexgile/agent-runtime/store'
 import { AREAS_USAGE, areasCommand, readAreasCommand } from './areas-command.ts'
 import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
@@ -202,6 +203,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     }
     // before the start: a stop that comes during it is not lost
     const told = untilStopped(settings.development?.endsWithInput)
+    tidiesInTime({ tidy: () => Bun.gc(true) })
     let program: Program
     try {
       program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS }) })

@@ -112,6 +112,7 @@ export function OtherWays({ org, project, client, mayChange, open, onOpen, onNot
           state={isFormOn !== null && onOff(isFormOn)}
           action={action('form', 'specs.feedback.connect.ways.change')}
           panel={<FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={onNotAllowed} onChanged={(form) => setIsFormOn(form.enabled)} isPart />}
+          isKept
         />
         {mail?.available && <MailWay org={org} project={project} client={client} mail={mail} mayChange={mayChange} onChanged={setMail} open={open} onOpen={onOpen} />}
       </ul>

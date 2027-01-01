@@ -150,6 +150,15 @@ test('a mail server that refuses the login: the program is ready, and its log sa
   expect(await running.stop()).toEqual([])
 })
 
+test('a mailbox of Microsoft 365: the program is ready, and a server that cannot encrypt is not told who it is', async () => {
+  const mail = `  microsoft365: { mailbox: agents@example.com, server: '${new URL(server.url).host}', access: { tenant: t, clientId: c, secret: { env: SMTP_URL } } }`
+  running = await t.start({ parts: ({ inbox }) => [inbox] }, t.settings((text) => text.replace(SMTP, mail)))
+  expect(await until('the log says it', () => t.lines.find(({ event }) => event === 'mail_server_does_not_take_emails'))).toMatchObject({ level: 'warn', error: 'MailDelayed', code: 'no_encryption' })
+  expect((await fetch(`${running.url}/health/ready`)).status).toBe(200)
+  expect(server.logins).toEqual([])
+  expect(await running.stop()).toEqual([])
+})
+
 test('the password of the mailbox was changed: with the new one in the settings, the email that waits goes out at the start and not hours later', async () => {
   server.answers.login = '535 5.7.8 not known here'
   const before = await t.start({ parts: ({ inbox }) => [inbox] })

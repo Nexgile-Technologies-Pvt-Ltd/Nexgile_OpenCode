@@ -202,7 +202,8 @@ describe('a run that the engine has not heard of', () => {
     // It may still be on its way
     expect(givenTo(other)).toEqual([])
     await area.clock.advance(5000)
-    expect(await other.keeper.round()).toMatchObject({ given: 250 })
+    // a page in each round, so that the other areas have their turns in between
+    for (const given of [100, 100, 50]) expect(await other.keeper.round()).toMatchObject({ given })
     expect(givenTo(other).sort()).toEqual([...runs].sort())
     await area.pass(3000, other)
     expect(other.given).toHaveLength(250)

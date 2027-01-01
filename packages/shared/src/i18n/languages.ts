@@ -1,21 +1,18 @@
-import { LOCALE_REGISTRY, type LanguageCode } from "./registry";
-
-export type { LanguageCode } from "./registry";
-
 export interface LanguageConfig {
   nativeName: string;
 }
 
-/** All supported language codes, derived from the locale registry. */
-export const SUPPORTED_LANGUAGE_CODES: readonly LanguageCode[] = Object.keys(
-  LOCALE_REGISTRY,
-) as LanguageCode[];
+/**
+ * The languages of the registry (`registry.ts` adds their messages and the words of dates). Whoever only asks which ones there are imports this
+ * file: with the registry come all messages, and each agent of a workspace is a program of its own (`apps/cloud-runner/src/__tests__/loaded-at-start.test.ts`).
+ */
+export const LANGUAGES = {
+  en: { nativeName: "English" },
+} as const satisfies Record<string, LanguageConfig>;
 
-/** Language display metadata, derived from the locale registry. */
-export const LANGUAGES: Record<LanguageCode, LanguageConfig> =
-  Object.fromEntries(
-    Object.entries(LOCALE_REGISTRY).map(([code, entry]) => [
-      code,
-      { nativeName: entry.nativeName },
-    ]),
-  ) as Record<LanguageCode, LanguageConfig>;
+export type LanguageCode = keyof typeof LANGUAGES;
+
+/** All supported language codes. */
+export const SUPPORTED_LANGUAGE_CODES: readonly LanguageCode[] = Object.keys(
+  LANGUAGES,
+) as LanguageCode[];

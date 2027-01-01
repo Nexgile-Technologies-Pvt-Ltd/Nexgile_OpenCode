@@ -12,6 +12,7 @@ import { Proposals } from '../alerts/pages/Proposals.tsx'
 import { EverythingTold, ToldCard } from '../alerts/pages/ToldList.tsx'
 import { type AlertsOfArea, ruleOf, whenTitle } from '../alerts/words.ts'
 import type { TextKey, TextValues } from '../i18n/index.ts'
+import { isWithoutSettings, NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
@@ -123,7 +124,7 @@ function Everything({ area, known, changing, ofSettings }: { area: AreaOfMe; kno
               <Said when={said} className="empty:hidden">
                 {said && <Notice kind="good">{t(said.text, said.values)}</Notice>}
               </Said>
-              {data.locked && <Notice>{t('alerts.locked.all')}</Notice>}
+              {isWithoutSettings(area) ? <NoSettingsHere area={area} /> : data.locked && <Notice>{t('alerts.locked.all')}</Notice>}
               {ofSettings && <MayCome known={ofSettings} />}
               {waiting > 0 && (
                 <Notice>

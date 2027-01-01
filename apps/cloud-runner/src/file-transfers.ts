@@ -36,7 +36,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile as fsCopyFile, link as fsLink, mkdir as fsMkdir, open as fsOpen, readdir as fsReaddir, readFile as fsReadFile, realpath as fsRealpath, rename as fsRename, rm as fsRm, stat as fsStat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client/schemas/file-transfers'
 import {
   CONTENT_SHA256_HEADER,
   RunnerTransferClaimedResponse,

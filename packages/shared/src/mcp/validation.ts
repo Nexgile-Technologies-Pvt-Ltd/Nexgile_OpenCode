@@ -14,6 +14,7 @@ import { debug } from '../utils/debug.ts';
 import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
 import type { McpTransport } from '../sources/types.ts';
+import { commandOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { withoutDeniedEnv } from '../sandbox/command-env.ts';
 import { getExtraCommandEnv } from '../agent/extra-env.ts';
@@ -446,7 +447,7 @@ async function runStdioValidation(
     const spec = await launchStdioServer({ command, args, env: { ...processEnv, ...env }, ...(config.cwd ? { cwd: config.cwd } : {}) });
     const launch = wrapChildCommand(spec.command, spec.args);
     transport = new StdioClientTransport({
-      command: launch.command,
+      command: commandOnPath(launch.command, { env: spec.env }),
       args: launch.args,
       env: spec.env,
       ...(spec.cwd ? { cwd: spec.cwd } : {}),

@@ -591,6 +591,12 @@ export interface ApiRoutes {
         limits: Array<"pictures" | "names" | "places" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
       features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      firstSteps?: {
+        hasOperator: boolean
+        hasModel: boolean
+        installed: number
+        hasStudio: boolean
+      }
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -3563,6 +3569,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         lastSeenAt: string | null
         roles: Array<{
@@ -3606,6 +3613,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         lastSeenAt: string | null
       }>
@@ -3738,6 +3746,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         leftAt: string
         saidBy: {
@@ -5593,7 +5602,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this. */
+  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this, and without `result` those that it did not find good. */
   'quality.runs': {
     params: {
       area: string
@@ -28255,6 +28264,21 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Says that a page of the Console broke in your browser. The log gets it without any words of the page, and the answer has the number under which it stands there. */
+  'broken_pages.tell': {
+    params: undefined
+    query: undefined
+    body: {
+      page: string
+      error: string
+      at: string | null
+      build: string | null
+      isGone: boolean
+    }
+    answer: {
+      number: string
+    }
+  }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
@@ -36485,7 +36509,8 @@ conversations.agents 1chat-agents
 work.get 1work
 my_tours.list 1my-tours
 .keep =2{tour}
-runs.list 1runs
+broken_pages.tell +0/api/v1/broken-pages -
+runs.list 0~/runs
 .get 2{run}
 .events 3*
 .agents 3*

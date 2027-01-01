@@ -9,6 +9,7 @@
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readlink, rename, rm, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import type { CoworkThread } from '@nexgile/platform-client/schemas/cowork-threads'
 import type { CoworkThreadPatch, CoworkThreadPatchText } from '@nexgile/platform-client/schemas/cowork-threads-api'
 import { git, gitLine, gitSays, nameOf, zeroEnded } from '@nexgile/server-core/chat-moves/git-call'
@@ -256,7 +257,7 @@ async function mergeOf(root: string, words: string[]): Promise<{ text: Buffer; i
   const { spawn } = await import('node:child_process')
   const { gitEnv } = await import('@nexgile/server-core/chat-moves/git-call')
   return new Promise((done, failed) => {
-    const child = spawn('git', ['merge-file', '-p', '-q', ...words], { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    const child = spawn(programOnPath('git'), ['merge-file', '-p', '-q', ...words], { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
     const chunks: Buffer[] = []
     child.stdout.on('data', (chunk: Buffer) => { chunks.push(chunk) })
     child.once('error', failed)

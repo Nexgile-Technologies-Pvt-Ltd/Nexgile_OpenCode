@@ -51,7 +51,7 @@ export interface ListedWebhook extends WebhookRow {
 
 export async function listWebhooks(tx: AreaTx, now: Date): Promise<ListedWebhook[]> {
   return all(await sqlOf(tx)<ListedWebhook>`
-    select ${columns(tx)}, p.name as "createdByName", s.source as "secretSource", s.reference as "secretReference", s.made_at as "secretAt",
+    select ${columns(tx)}, shown_name(p) as "createdByName", s.source as "secretSource", s.reference as "secretReference", s.made_at as "secretAt",
       (select max(o.good_until) from webhook_secrets o where o.area_id = w.area_id and o.webhook_id = w.id and o.good_until > ${now}) as "oldSecretUntil",
       (select count(*)::int from webhook_calls c where c.area_id = w.area_id and c.webhook_id = w.id and c.state = 'waits') as waiting,
       l.tried_at as "lastAt", l.status as "lastStatus", l.code as "lastCode", l.took_ms as "lastMs", l.next_at as "lastNextAt"

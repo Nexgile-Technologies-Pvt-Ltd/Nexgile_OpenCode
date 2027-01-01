@@ -42,7 +42,7 @@ export function CaseRunsView(props: CaseRunsViewProps) {
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-case-runs="">
       <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.tests.page.runs')}</h2>
       {props.status === 'loading' && props.items.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" role="status">{t('specs.tests.page.runsLoading')}</p>
+        <p className="text-label-sm text-foreground/70" role="status" data-answer-waits="">{t('specs.tests.page.runsLoading')}</p>
       ) : props.status === 'error' && props.items.length === 0 ? (
         <div className="flex flex-wrap items-center gap-2 text-label-sm">
           <span>{t('specs.tests.page.runsFailed')}</span>

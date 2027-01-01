@@ -221,6 +221,8 @@ export class TrialDoor {
     if (cookies.length > 0) headers.set('cookie', cookies.join('; '))
     else headers.delete('cookie')
     headers.set(DOOR_KEY_HEADER, machine.key)
+    // the log of the Runtime has it beside its own
+    headers.set('x-request-id', meta.requestId)
     headers.set(PERSON_HEADER, Buffer.from(JSON.stringify(visitor.person)).toString('base64url'))
     const ending = new AbortController()
     const late = setTimeout(() => ending.abort(), ANSWER_MS)
@@ -231,7 +233,7 @@ export class TrialDoor {
       } as RequestInit)
     } catch (err) {
       if (request.signal.aborted) return new Response(null, { status: 499 })
-      this.o.deps.logger.warn('The machine of a trial did not answer', { event: 'studio_trial_no_answer', trial_id: visitor.trialId, org_id: visitor.orgId, err })
+      this.o.deps.logger.warn('The machine of a trial did not answer', { event: 'studio_trial_no_answer', request_id: meta.requestId, trial_id: visitor.trialId, org_id: visitor.orgId, err })
       return this.wait(request, of.label, of.pass, of.from)
     } finally {
       clearTimeout(late)

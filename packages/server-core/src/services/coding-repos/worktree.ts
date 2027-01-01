@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@nexgile/shared/protocol'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { bitbucketAddressOfUrl } from '@nexgile/shared/threads/bitbucket'
@@ -74,7 +75,7 @@ export async function resolveBase(dir: string): Promise<string> {
 
 function ghClone(nameWithOwner: string, target: string): Promise<{ ok: boolean; message: string }> {
   return new Promise((done) => {
-    execFile('gh', ['repo', 'clone', nameWithOwner, target], { timeout: CLONE_TIMEOUT_MS, windowsHide: true }, (error, _stdout, stderr) => {
+    execFile(programOnPath('gh'), ['repo', 'clone', nameWithOwner, target], { timeout: CLONE_TIMEOUT_MS, windowsHide: true }, (error, _stdout, stderr) => {
       done({ ok: !error, message: String(stderr).trim() || (error?.message ?? '') })
     })
   })

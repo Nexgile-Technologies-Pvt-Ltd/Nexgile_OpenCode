@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -53,6 +53,22 @@ describe('words of a model on a card', () => {
   test('one number is asked for, or one for each of several', () => {
     for (const question of ['What are the open opportunities of our key accounts worth?', 'How many stars did clients give us on average for the claims of 2026?', 'For how many returns have we not paid the money back yet?', 'What are the orders worth for which a claim is open?', 'With how many customers did we win something?', 'Wie viele Kunden haben eine offene Reklamation?', 'Was haben unsere Pakete im Dezember gekostet?', 'Für wie viele Rechnungen kam kein Geld?']) expect([question, asksForOne(question)]).toEqual([question, true])
     for (const question of ['How many orders did we get, by region?', 'How many parcels did each carrier take?', 'Which region sells most?', 'How many customers did we have this year, and how many a year before?', 'How did our turnover develop?', 'Turnover by month', 'How much did we sell over the months of 2026?', 'How many orders does every one of our shops get?', 'Wie viel Umsatz machen wir je Region?', 'Wie viele Aufträge hat jeder Kunde?', 'Was kosten die Pakete nach Land?', '']) expect([question, asksForOne(question)]).toEqual([question, false])
+  })
+  test('what a question wants a number for each of stands in the query, or somebody asks about it', () => {
+    const query = 'SELECT sales_office, turnover FROM order GROUP BY sales_office'
+    for (const [question, wanted] of [
+      ['What was our turnover in 2026 by the person in charge?', 'person in charge'], ['Turnover by region', 'region'], ['How many orders per carrier in 2026?', 'carrier'], ['Umsatz je Region im Jahr 2026', 'Region'], ['What did we sell for each branch?', 'branch'],
+      ['What was our turnover by sales office?', null], ['Turnover by office', null], ['Turnover per sales offices in March', null], ['By how many percent did our turnover change?', null], ['What was our turnover in 2026?', null], ['Paid by 1 March', null], ['', null],
+    ] as const) expect([question, splitNotIn(question, query)]).toEqual([question, wanted])
+    expect(splitNotIn('What were the opportunities worth that we won in 2026, by branch of the customer?', 'SELECT branch, won FROM customer GROUP BY branch')).toBeNull()
+    expect(splitNotIn('Turnover by countries', 'select c.country, turnover from customer c group by 1')).toBeNull()
+  })
+  test('a year that is over, when the question names no other one', () => {
+    for (const [question, year] of [
+      ['How many pieces of lamp L-20 did we have on 31 December 2025?', '2025'], ['What was our turnover in 2022?', '2022'], ['2024 and 2025 in one number', '2024, 2025'], ['Stand 31.12.2025', '2025'],
+      ['Turnover in 2025 and in 2026', null], ['How many did we sell in 2026?', null], ['What will it be in 2027?', null], ['How many are open now?', null], ['Order 12025, lamp L2025 and A-2025', null], ['More than 2025.50 euros', null], ['', null],
+    ] as const) expect([question, yearOverIn(question, '2026-12-31')]).toEqual([question, year])
+    expect(yearOverIn('What was our turnover in 2026?', '2027-01-01')).toBe('2026')
   })
   test('a period has only days and years that the question or the statement has', () => {
     const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))

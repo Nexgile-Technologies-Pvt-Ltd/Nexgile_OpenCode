@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 
 /** Settings without a program, as `section.key` or, with a name between them, `section.*.key`. A `*` at the end: every key. */
@@ -91,7 +92,7 @@ function placeOf(folder: string): Place | null {
 /** Git's own reading of one file of settings, so that nothing is understood otherwise here. It starts nothing and follows no other file. */
 function settingsOf(file: string): string[] | null {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-  const read = spawnSync('git', ['config', '--file', file, '--no-includes', '--null', '--list'], { cwd: homedir(), env, encoding: 'utf8', timeout: 5_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
+  const read = spawnSync(programOnPath('git'), ['config', '--file', file, '--no-includes', '--null', '--list'], { cwd: homedir(), env, encoding: 'utf8', timeout: 5_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
   return read.status === 0 ? read.stdout.split('\0').filter(Boolean) : null;
 }
 

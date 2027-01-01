@@ -23,9 +23,9 @@ import { type UseOfArea, UseTeller } from './use.ts'
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
   | { event: 'studio_connected'; runtime: string }
-  | { event: 'studio_away'; code: string; awaySeconds: number }
+  | { event: 'studio_away'; code: string; awaySeconds: number; request?: string }
   | { event: 'studio_back'; awaySeconds: number }
-  | { event: 'studio_refused'; code: string }
+  | { event: 'studio_refused'; code: string; request?: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
   | { event: 'studio_rules'; sets: number; budgets: number; limits: number }
@@ -255,7 +255,7 @@ export class StudioLink {
         if (err instanceof StudioRefused) {
           isThere = false
           restMs = REFUSED_WAIT_MS
-          await this.isRefused(err.code)
+          await this.isRefused(err)
         } else if (err instanceof StudioAway && isLong && ++cuts >= CUTS) {
           cuts = 0
           shortSince = now()
@@ -265,7 +265,7 @@ export class StudioLink {
           restMs = wait
           wait = Math.min(wait * 2, LONGEST_WAIT_MS)
           // the first time a long question can have been cut, and the short one after it says more
-          if (err instanceof StudioAway) isLong || this.isAway(err.code)
+          if (err instanceof StudioAway) isLong || this.isAway(err)
           else this.options.onError(err)
         }
       }
@@ -972,12 +972,12 @@ export class StudioLink {
   }
   private leftOutAt = Number.NEGATIVE_INFINITY
 
-  private isAway(code: string): void {
+  private isAway({ code, request }: StudioAway): void {
     const now = this.options.clock.now()
     const away = (this.said.away ??= { since: now, at: Number.NEGATIVE_INFINITY })
     if (Math.abs(now.getTime() - away.at) < SAY_AGAIN_MS) return
     away.at = now.getTime()
-    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now) })
+    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now), ...(request !== null && { request }) })
   }
 
   private async isBack({ row, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
@@ -995,14 +995,14 @@ export class StudioLink {
     this.said.isClockWrong = isClockWrong
   }
 
-  private async isRefused(code: string): Promise<void> {
+  private async isRefused({ code, request }: StudioRefused): Promise<void> {
     const { say, store } = this.options
     const link = this.known
     if (link) await store.asAdministrator((tx) => noteStudioAnswer(tx, link.row.publicKey, { refused: code, clockBehindMs: link.client.clockBehindMs }), 'studio.refused').catch(this.options.onError)
     this.said.away = null
     if (this.said.refused === code) return
     this.said.refused = code
-    say({ event: 'studio_refused', code })
+    say({ event: 'studio_refused', code, ...(request !== null && { request }) })
     // Studio is turned off there: nobody here can do anything about it
     if (code !== 'studio_off') await this.trouble('studio.refused', `Studio does not hear this Runtime any more (${code}). ${code === 'runtime_unknown' ? 'Its key was taken back there, or it was removed. Agents work on. To connect it again, make a new code in Studio and run "studio pair".' : 'Agents work on. Run "studio status" on the server.'}`)
   }

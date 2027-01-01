@@ -149,7 +149,7 @@ function Goal({ view, file, side, ...props }: GoalPageProps & { view: GoalView; 
   const steps = useMemo(() => stepsOf(file), [file])
   const points = useMemo(() => pointsOf(file, steps), [file, steps])
   const { state: stands } = goal
-  const now = sofar(goal, points)
+  const now = sofar(goal, points, t)
   const target = useTargetWords()(goal)
 
   const end = async () => {
@@ -198,7 +198,7 @@ function Goal({ view, file, side, ...props }: GoalPageProps & { view: GoalView; 
         {file.values.length > 0 && <Values file={file} steps={steps} />}
       </Card>
       {side}
-      <Tried rows={useMemo(() => triedRows(file, steps), [file, steps])} steps={steps} threads={props.threads} onOpenThread={props.onOpenThread} />
+      <Tried rows={useMemo(() => triedRows(file, t, steps), [file, t, steps])} steps={steps} threads={props.threads} onOpenThread={props.onOpenThread} />
       <GoalDialog open={isOpen} onOpenChange={setIsOpen} workspaceId={workspaceId} projectId={projectId} projectSlug={projectSlug} state={state} goal={goal} />
     </>
   )

@@ -4,7 +4,7 @@
  */
 import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, OF_CALLS, OF_LIMIT, OF_TRIES, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
+import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, namesOfIds, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { addressProblems } from '../alert-problems.ts'
 import { hasFeature } from '../features.ts'
@@ -14,7 +14,7 @@ import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import { subjectGone, thereNow, whyGone } from '../names-gone.ts'
-import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
+import { packagesForTitles, titledAs, titlesIn } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import type { AlertAnswer, WrongSecret } from '../saved-alerts.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -323,7 +323,7 @@ export const alertRoutes = [
       state: z.enum(['now', 'over']).optional(),
       /** Only what was told in so many days, and what is not over yet. */
       days: z.coerce.number().int().min(1).max(90).optional(),
-      /** A part of the name of the alert or of what it was about. */
+      /** A part of the name of the alert, or of the name or the title of what it was about. */
       search: Search.optional(),
       after: Cursor.optional(),
       limit: z.coerce.number().int().min(1).max(100).default(PAGE),
@@ -332,7 +332,9 @@ export const alertRoutes = [
     async handle(context) {
       const { runtime, area, query: { after, days, limit, ...query } } = context
       const since = days === undefined ? {} : { since: new Date(runtime.clock.now().getTime() - days * 24 * 60 * 60_000) }
-      const [found, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, limit: limit + 1, ...since, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
+      const packages = await packagesForTitles(runtime, area)
+      const titled = query.search === undefined ? {} : { titled: titledAs(packages, query.search) }
+      const found = await runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, ...titled, limit: limit + 1, ...since, before: after, ...heldTo(context) }), 'alerts.told')
       const titles = titlesIn(packages)
       const { page: rows, last } = pageOf(found, limit)
       return { timeZone: zoneOf(runtime, area), entries: rows.map((row) => shownTold(row, titles)), next: last ? cursorOf(last.openedAt!, last.id) : null }
@@ -371,7 +373,7 @@ export const alertRoutes = [
       assertMayTake(context, row)
       const taken = await runtime.alerts.take(area, id, person)
       if (!taken) throw new HttpError('conflict', 'It is over already, so nobody has to take it.', { reason: 'over' })
-      const name = taken.by === person.id ? person.name : (await runtime.store.inArea(area, (tx) => getPersonInArea(tx, taken.by), 'alerts.taker'))?.name ?? null
+      const name = (await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [taken.by] }), 'alerts.taker')).people[taken.by] ?? null
       if (taken.isNew) runtime.log.info('alert_taken', { area, alert: row.alert, by: person.id })
       return { by: { id: taken.by, name }, isYou: taken.by === person.id }
     },

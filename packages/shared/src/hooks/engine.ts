@@ -28,6 +28,7 @@ import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher
 import { maskTexts, sessionSecretMask } from '../agent/secret-output.ts';
 import { statSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { appendOutputLog } from '../output-logs/store.ts';
 import { HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
 import { matchesAnyGlob } from '../utils/glob-match.ts';
@@ -277,7 +278,7 @@ function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined || child.exitCode !== null) return;
   if (process.platform === 'win32') {
     try {
-      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      spawnSync(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
     } catch {
       child.kill(signal);
     }

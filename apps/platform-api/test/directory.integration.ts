@@ -10,6 +10,7 @@ import { DirectorySettings } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { registerDirectoryHooks } from '../src/modules/directory/service.ts'
+import { cleanupIdentity } from '../src/modules/identity/store.ts'
 import { registerApiTokenHooks } from '../src/modules/api-tokens/hooks.ts'
 import { runTokenExpiry } from '../src/modules/api-tokens/jobs.ts'
 import { orgDeletedHooks, registerSeatsHook } from '../src/modules/orgs/hooks.ts'
@@ -435,6 +436,89 @@ describe('somebody who joins the company', () => {
     await assignPlan({ db: w.t.db, auditSink }, { org: c.org.id, planId: 'sso-test', overrides: {}, operator: 'directory-test' })
     await ssoSignIn(`ann@${c.domain}`)
     expect(await roleOf(c, ann.userId)).toEqual(['viewer', null])
+  })
+})
+
+describe('an address that goes to somebody else (END-5)', () => {
+  /** Signs somebody in through the company who has this number there, and this address today. */
+  async function comes(c: Company, name: string, sub: string): Promise<Person> {
+    idp.tamperIdTokens((claims) => ({ ...claims, sub }))
+    try {
+      return (await ssoSignIn(`${name}@${c.domain}`))!
+    } finally {
+      idp.tamperIdTokens(null)
+    }
+  }
+  const accountIn = async (id: string) => ((await w.t.admin`select user_id::text as id, kept_out from org_directory_people where id = ${id}`) as Array<{ id: string | null; kept_out: boolean }>)[0]
+
+  test('a new colleague is not taken for the one who has left, whether the directory switched that one off or deleted them long ago', async () => {
+    for (const gone of ['off', 'deleted'] as const) {
+      const c = await company()
+      const first = await person(c, 'lena')
+      const before = await comes(c, 'lena', 'number-1')
+      await w.t.admin`update memberships set role = 'admin' where org_id = ${c.org.id} and user_id = ${before.userId}`
+      if (gone === 'off') {
+        expect((await scim(c, 'PATCH', `/Users/${first}`, off)).status).toBe(200)
+        // a directory has one person for one name, so the one before gets another one there
+        expect((await scim(c, 'PATCH', `/Users/${first}`, patch({ op: 'Replace', path: 'userName', value: `lena.left@${c.domain}` }, { op: 'Replace', path: 'emails[type eq "work"].value', value: `lena.left@${c.domain}` }))).status).toBe(200)
+      } else expect((await scim(c, 'DELETE', `/Users/${first}`)).status).toBe(204)
+      expect(await roleOf(c, before.userId)).toBeNull()
+
+      const second = await person(c, 'lena', { externalId: 'the next Lena' })
+      // nobody is a member because of the address alone
+      expect([gone, await roleOf(c, before.userId), (await accountIn(second))!.id]).toEqual([gone, null, null])
+      const next = await comes(c, 'lena', 'number-2')
+      expect([gone, next.userId === before.userId, await roleOf(c, next.userId), await roleOf(c, before.userId)]).toEqual([gone, false, ['viewer', null], null])
+      expect((await accountIn(second))!.id).toBe(next.userId)
+      // the directory takes the right one out
+      expect((await scim(c, 'PATCH', `/Users/${second}`, off)).status).toBe(200)
+      expect(await roleOf(c, next.userId)).toBeNull()
+    }
+  })
+
+  test('a member who has left before the directory was connected: the entry of the new colleague goes to them with their first sign-in', async () => {
+    const c = await company({ jitEnabled: true })
+    const before = await comes(c, 'lena', 'number-1')
+    w.clock.now += 60_000
+    const entry = await person(c, 'lena', { externalId: 'the next Lena' })
+    await w.t.admin`update org_directory_people set created_at = ${new Date(w.clock.now)} where id = ${entry}`
+    expect((await accountIn(entry))!.id).toBe(before.userId)
+    const next = await comes(c, 'lena', 'number-2')
+    expect(next.userId).not.toBe(before.userId)
+    expect([(await accountIn(entry))!.id, await roleOf(c, next.userId)]).toEqual([next.userId, ['viewer', null]])
+  })
+
+  test('somebody gets another name, and the next one comes before the directory has sent it: nobody gets the entry of the other', async () => {
+    const c = await company()
+    const entry = await person(c, 'lena')
+    const bride = await comes(c, 'lena', 'number-1')
+    const next = await comes(c, 'lena', 'number-2')
+    expect([(await accountIn(entry))!.id, await roleOf(c, bride.userId), await roleOf(c, next.userId)]).toEqual([bride.userId, ['viewer', null], null])
+    // now it sends both
+    expect((await scim(c, 'PATCH', `/Users/${entry}`, patch({ op: 'Replace', path: 'userName', value: `berg@${c.domain}` }, { op: 'Replace', path: 'emails[type eq "work"].value', value: `berg@${c.domain}` }))).status).toBe(200)
+    const second = await person(c, 'lena', { externalId: 'the next Lena' })
+    expect((await comes(c, 'lena', 'number-2')).userId).toBe(next.userId)
+    expect((await comes(c, 'berg', 'number-1')).userId).toBe(bride.userId)
+    expect([(await accountIn(entry))!.id, (await accountIn(second))!.id, await roleOf(c, next.userId)]).toEqual([bride.userId, next.userId, ['viewer', null]])
+  })
+
+  test('deleted and added again, the same person is back at once, also with another address; the numbers go when the directory is disconnected', async () => {
+    const c = await company()
+    const numbers = async () => ((await w.t.admin`select subject from user_identities where provider = ${`directory:${c.org.id}`} order by subject`) as Array<{ subject: string }>).map((r) => r.subject)
+    const clean = () => cleanupIdentity(w.t.db, w.clock.now)
+    const number = `oid-lena-${c.org.slug}`
+    const first = await person(c, 'lena')
+    const lena = await comes(c, 'lena', 'number-1')
+    expect((await scim(c, 'DELETE', `/Users/${first}`)).status).toBe(204)
+    await clean()
+    expect([await roleOf(c, lena.userId), await numbers()]).toEqual([null, [number]])
+    const second = await person(c, 'berg', { externalId: number })
+    expect([await roleOf(c, lena.userId), (await accountIn(second))!.id]).toEqual([['viewer', null], lena.userId])
+    expect((await comes(c, 'berg', 'number-1')).userId).toBe(lena.userId)
+
+    expect((await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/directory`, undefined)).status).toBe(204)
+    await clean()
+    expect([await numbers(), await roleOf(c, lena.userId)]).toEqual([[], ['viewer', null]])
   })
 })
 

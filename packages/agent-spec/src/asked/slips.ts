@@ -5,7 +5,7 @@
 import type { Expr } from '../expr/tree.ts'
 import { columnsIn, partsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
-import type { Askable } from './askable.ts'
+import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import type { AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
@@ -67,8 +67,7 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
   const ids = new Map(question.tables.map(({ as, id }) => [as, id]))
   return [...new Set(countedBy(question))].flatMap((path) => {
     const [table, field] = [tables.find(({ id }) => id === ids.get(sideOf(path))), path.slice(path.lastIndexOf('.') + 1)]
-    // a thing has one row for each, whatever number of it is counted
-    if (!table || table.thing) return []
+    if (!table) return []
     for (const { from, to } of links) for (const [own, other] of [[from, to], [to, from]] as const) {
       if (own.table !== table.id || own.fields.length !== 1 || own.fields[0] !== field) continue
       const whole = tables.find(({ id }) => id === other.table)
@@ -79,6 +78,19 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
     }
     return []
   })
+}
+
+/** With this begins the note of amounts of which a query takes those in one currency. */
+export const ONE_CURRENCY = 'Only amounts in'
+interface AddedUp { name: string; used: { table: Pick<AskableTable, 'id' | 'title'> } }
+/** The number of the company that adds up these amounts in all currencies, each changed into the same one. Null: it has none. */
+export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { name: string; title: string; unit: string } | null {
+  const found = overThings?.numbers.find(({ table, number, written }) => table === used.table.id && number?.currency != null && number.parts.some(({ with: changed }) => changed !== null) && written.formula.replace(/\s/g, '') === `sum(${name})`)
+  return found ? { name: found.name, title: found.title, unit: found.number!.currency! } : null
+}
+export function oneCurrency(askable: Askable, added: AddedUp, currency: string): string {
+  const all = changedIn(askable, added)
+  return `${ONE_CURRENCY} ${currency} count here, and what "${added.used.table.title}" has in another currency is left out.${all === null ? '' : ` ${all.name} (${all.title}) has all of them, changed into ${all.unit}.`}`
 }
 
 /** What the answer says of it. `text`: the query as it was written. */

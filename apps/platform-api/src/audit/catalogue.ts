@@ -8229,9 +8229,10 @@ export const AUDIT_ACTIONS = {
       linked: z.boolean(),
       jit: z.enum(['added', 'member', 'off', 'skipped']),
       jit_skipped: z.enum(['removed']).optional(),
+      address_from: Uuid.optional(),
     }),
     description:
-      "A person signed in through the organisation's identity provider: whether the account was made or linked by its verified email, and what just-in-time membership did (PLT-18).",
+      "A person signed in through the organisation's identity provider: whether the account was made or linked by its verified email, and what just-in-time membership did (PLT-18). `address_from`: the account that had this email until now, whose person is somebody else.",
     sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', created: true, linked: false, jit: 'added' },
   },
   'auth.sso.sign_in.failed': {

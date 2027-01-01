@@ -17,6 +17,7 @@ import { LoadFailed } from '../components/LoadFailed'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { usePagedList } from '../components/use-paged-list'
+import { useToldApartInOrg } from '../told-apart-in-org'
 
 const PAGE = 10
 
@@ -25,6 +26,7 @@ export function EnvironmentWorkspaces({ environment }: { environment: Pick<Envir
   const org = useCurrentOrg()
   const [snapshot, list] = usePagedList<Answer['items'][number], Answer>(`environment-workspaces:${environment.id}`, cursor =>
     platform.call('environments.workspaces.list', { params: { orgId: org.orgId, environmentId: environment.id }, query: { limit: PAGE, ...(cursor ? { cursor } : {}) } }), { quiet: true, keyOf: w => w.id })
+  const named = useToldApartInOrg(org.orgId, snapshot.items)
   // The page reads the environments again now and then: one more or one less, and this list reads too
   const seen = useRef(environment.workspaces)
   useEffect(() => {
@@ -39,7 +41,7 @@ export function EnvironmentWorkspaces({ environment }: { environment: Pick<Envir
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="environment-workspaces" />}
       {snapshot.items.length > 0 && (
         <ul className="flex flex-col" aria-label={t('web.settings.environments.usedBy.title')}>
-          {snapshot.items.map(w => (
+          {named.map(w => (
             <li key={w.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border py-2 text-label-sm" data-environment-workspace={w.id}>
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 {w.mayOpen

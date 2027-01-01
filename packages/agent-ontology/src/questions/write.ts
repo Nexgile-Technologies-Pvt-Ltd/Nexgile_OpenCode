@@ -169,9 +169,11 @@ export class RowsWriter {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) throw new Error('A key of a column of days is a day.')
       return this.withDay(column, '==', this.realDay(value))
     }).join(' or ')})`
-    const text = this.sql.text(name, sort)
-    const first = keyIsOneOf(engine, text, keys, put)
-    return this.sql.exactly ? `${first} and ${keyIsOneOf(engine, this.sql.exactly(text), keys, put)}` : first
+    const [text, typed] = [this.sql.text(name, sort), this.ownTypes(sort, keys)]
+    if (typed?.length === 0) return NEVER
+    const first = typed === null ? keyIsOneOf(engine, text, keys, put) : `${name} in (${typed.join(', ')})`
+    if (this.sql.exactly) return `${first} and ${keyIsOneOf(engine, this.sql.exactly(text), keys, put)}`
+    return typed === null ? first : `${first} and ${keyIsOneOf(engine, text, keys, put)}`
   }
 
   /** The same for somebody who reads the query: which column, and how many keys. */
@@ -278,7 +280,7 @@ export class RowsWriter {
     if (left.is === 'number' && right.is === 'number') return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql }) => sql), () => `${left.sql} ${sign} ${right.sql}`)
     if (op === '==' && left.is === 'text column') {
       const { name, sort } = left.column
-      if (right.is === 'text') return this.wanted(wanted, [name], () => this.sql.same(name, sort, () => this.place(right.text)))
+      if (right.is === 'text') return this.wanted(wanted, [name], () => this.sameText(name, sort, right.text))
       if (right.is === 'address') return this.wanted(wanted, [name], () => this.sql.sameAddress(name, sort, () => this.place(right.text)))
       if (right.is === 'text column') {
         const other = right.column
@@ -288,6 +290,23 @@ export class RowsWriter {
     }
     if (op === '==' && (left.is === 'text' || left.is === 'address') && (right.is === 'text' || right.is === 'address')) return (left.text === right.text) === wanted ? ALWAYS : NEVER
     throw new NotWritten('These two cannot be compared in a database.')
+  }
+
+  private sameText(name: string, sort: ColumnSort, text: string): string {
+    const place = () => this.place(text)
+    const own = this.sql.ownType === undefined ? null : this.sql.ownType(sort, text, place)
+    if (own === undefined) return NEVER
+    const exactly = this.sql.same(name, sort, place)
+    return own === null ? exactly : `(${name} = ${own} and ${exactly})`
+  }
+
+  /** The same for many texts, in the order of their places: null when one of them is to be read as a text alone. */
+  private ownTypes(sort: ColumnSort, texts: readonly string[]): string[] | null {
+    const before = this.values.length
+    const own = texts.map((text) => (this.sql.ownType === undefined ? null : this.sql.ownType(sort, text, () => this.place(text))))
+    if (own.every((one) => one !== null)) return own.filter((one) => one !== undefined)
+    this.values.length = before
+    return null
   }
 
   /** A day beside a column. The column stays as it is, so that its index is used: a day is everything from its first moment to the first one of the next day. */

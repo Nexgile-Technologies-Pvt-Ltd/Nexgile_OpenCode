@@ -143,6 +143,10 @@ test('the picture says of each proposal the same as its page: what only the whol
     return Object.fromEntries(entries.filter(({ kind, id }) => all.includes(`${kind}/${id}`)).map(({ kind, id, keeps }) => [`${kind}/${id}`, keeps ?? null]))
   }
   expect(await inGraph('/graph')).toEqual(page)
+  // the list under "Entries" offers nobody what the page then refuses
+  const list = (await m.list('?state=open', m.owner)).entries
+  expect(Object.fromEntries(list.filter(({ kind, id }) => all.includes(`${kind}/${id}`)).map(({ kind, id, keeps }) => [`${kind}/${id}`, keeps]))).toEqual(page)
+  expect((await m.list('?state=open&kind=thing', m.owner)).entries.map(({ id, keeps }) => [id, keeps])).toEqual([['bill', null], ['person', 'against']])
   for (const key of all) expect(await inGraph(`/graph/parts?of=${encodeURIComponent(key)}`)).toMatchObject({ [key]: page[key] })
   // whoever wrote one is told that, and not what else speaks against it
   expect(Object.values(Object.fromEntries((((await m.w.call(m.editor, 'GET', m.url('/graph'))).body as { entries: Array<{ kind: string; id: string; keeps?: string }> }).entries).filter(({ kind }) => kind === 'word').map(({ id, keeps }) => [id, keeps])))).toEqual(['yours', 'yours'])

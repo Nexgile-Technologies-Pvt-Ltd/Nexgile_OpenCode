@@ -33,6 +33,10 @@ bun run admin flags list
 
 It counts within half a minute, without a new start. Each change is kept with who made it, and stands in the audit log.
 
+The second command also tries whether the rows of several sources can be put together on the machine where you run it, and says it when they cannot. Our image for the platform has what it
+needs ([what that is](../agents/questions-across.md)), so this can only happen on a machine with another processor, or where programs may not give up their files and connections. Questions to one source
+are answered there all the same.
+
 **The databases first, the map some days later.** What is asked in chats then shows which tables people need, and the people who look after the databases have said what is hidden before a map names it.
 
 ## In four steps

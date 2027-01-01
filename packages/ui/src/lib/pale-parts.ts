@@ -261,6 +261,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (isOff(one) || !isSeen(one) || (one as HTMLElement).innerText?.trim() || (one instanceof SVGElement && one.querySelector('text'))) continue
     const signs = drawnIn(one)
     if (signs.length === 0) continue
+    // it lies over a drawing, which is what can be pressed, and its sign comes with the mouse, the keyboard or a finger
+    if (getComputedStyle(one).position === 'absolute' && !signs.some((sign) => sign.checkVisibility({ opacityProperty: true })) && [...one.parentElement!.children].some((other) => other !== one && other.querySelector('svg, img, canvas') && isSeen(other))) continue
     const behind = area(one)
     if (!behind) continue
     const best = bestOf(signs, behind)

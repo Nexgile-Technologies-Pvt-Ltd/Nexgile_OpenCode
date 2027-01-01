@@ -204,6 +204,7 @@ FROM customer GROUP BY region
 - **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
 - **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
 - **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
+- **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
 - **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
@@ -363,6 +364,10 @@ What is refused, each time with a sentence that says what to write instead:
    a table with millions of rows, when PostgreSQL, MySQL, MariaDB, SQL Server or Oracle has an index on this column. Without one the database reads the whole table, and a large one is then too much
    (`too_expensive` or `timeout`). So make an index for each column by which people ask for the newest or the largest: the day of the order, its amount. Where nearly no row fits the
    condition of the question, the index is the long way; the Runtime ends it after half of the time and asks without it.
+
+   **So does one row by its number.** "What is with order 4711?" goes to the index of this column, whatever the column is in the table: a text, a whole number that the map calls a text, an id of the type
+   `uuid` or `uniqueidentifier`, a `char(10)` as old systems have it, a `varchar` of SQL Server or of MySQL with one of the older orders of letters. The number has to be written as the database shows it.
+   Words in it that begin with something (`like '47%'`) are looked for in every row, because capitals do not count there.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
    for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
    100, and the person sees them all.

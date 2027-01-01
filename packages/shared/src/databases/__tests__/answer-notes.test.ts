@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { isKnownNote, noteInWords, notesForReaders, onlyOne } from '../answer-notes.ts';
+import { isBesideNote, isKnownNote, neverThere, noteInWords, notesForReaders, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { restsInWords } from '../missing.ts';
 
@@ -36,6 +36,11 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Country" of Firm is the one of "crm" here.', '“Country” of Firm is the one of crm.'],
   ['The person who asks may see only some rows of "Orders": those with region = \'North\'. This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".', "Of “Orders” you may see only the rows with region = 'North', and this answer is about those alone."],
   ['The match "Customers" finds records that have no number in common with the others, and it gives no pairs now. Its tries fail. So these records are not in this answer, or stand in it without a partner. Say so.', 'The match “Customers” cannot be used now, so records that only it finds are missing here, or stand without a partner.'],
+  ['Only amounts in EUR count here, and what "Order lines" has in another currency is left out.', 'Only amounts in EUR count here. What “Order lines” has in another currency is left out.'],
+  ['Only amounts in EUR count here, and what "Orders" has in another currency is left out. turnover (Turnover (net)) has all of them, changed into EUR.', 'Only amounts in EUR count here. What “Orders” has in another currency is left out. The number “Turnover (net)” has all of them, changed into EUR.'],
+  [notOfTime('2025'), 'The question names 2025, and this number is not of that time. It counts what is there now.'],
+  [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
+  [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
   ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
   ["Counted without a number of the company: most of them take only the rows of order with state != 'cancelled' and not customer.is_test, and this question says nothing about that.", "All rows of order count here. Most numbers of the company take only those with state != 'cancelled' and not customer.is_test."],
   ["Looked for among all rows of order: most numbers of the company take only those with state != 'cancelled', and this question says nothing about that.", "Looked for among all rows of order. Most numbers of the company take only those with state != 'cancelled'."],

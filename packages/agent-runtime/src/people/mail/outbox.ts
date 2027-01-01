@@ -21,7 +21,7 @@ import { withoutForeignLinks } from '../outside/words.ts'
 import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
-import { MailRefused, type Mailer } from './mailer.ts'
+import { MailDelayed, MailRefused, type Mailer } from './mailer.ts'
 import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
@@ -132,7 +132,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
-    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, error: codeOf(error) })
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, ...failureOf(error) })
     const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
       if (isRefused) return await endNotices(tx, ids, 'refused', at)
@@ -201,6 +201,9 @@ export const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }
+
+/** What a log says of it: with the words of this program where it knows what a person has to repair. */
+export const failureOf = (error: unknown): { error: string; why?: string } => ({ error: codeOf(error), ...(error instanceof MailDelayed && error.why !== undefined && { why: error.why }) })
 
 /** What the person reads. An answer to what they asked back is about its question, and what still waits for them is the approval. */
 async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {

@@ -20,6 +20,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import {
   resolveScriptRuntime,
   isPathWithinDirectory,
@@ -46,7 +47,7 @@ const SIGKILL_GRACE_MS = 5_000;
 function endWithChildren(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   if (process.platform === 'win32') {
-    const ended = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    const ended = spawnSync(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
     if (ended.status !== 0) child.kill(signal);
     return;
   }

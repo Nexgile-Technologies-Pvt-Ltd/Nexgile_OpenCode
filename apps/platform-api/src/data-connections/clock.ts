@@ -14,7 +14,6 @@ import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { DataAnswerCard, DataAnswerLook, DataNoAnswer } from '@nexgile/platform-client'
 import { memberAllows } from '../authz/policy.ts'
-import { standingIn } from '../authz/own-roles.ts'
 import { enqueueSend } from '../cowork/chat/queue.ts'
 import { privatePlaceOf } from '../cowork/chat/say.ts'
 import { wantMessage } from '../cowork/chat/store.ts'
@@ -108,7 +107,7 @@ async function take(env: DataEnv, orgId: string, runId: string): Promise<Taken |
     const schedule = (await pages.scheduleById(tx, run.scheduleId))!
     // the company map was switched off since somebody looked at the clock: it waits until it is there again
     if (!env.mapIsOn(orgId) && (await pages.isOfMap(tx, schedule.pageId))) return null
-    const standing = await standingIn(tx, schedule.personId)
+    const standing = await memberNow(tx, schedule.personId)
     const manages = standing !== null && memberAllows(standing, 'data.manage')
     const page = standing && memberAllows(standing, 'data.ask') ? await pages.pageById(tx, schedule.pageId, await pageAsker(env, tx, { userId: schedule.personId, manages })) : null
     // new ones for each try: those of a worker that was stopped are in the record, and their rows are lost
@@ -227,7 +226,7 @@ async function placeIn(env: DataEnv, tx: OrgTx, { goesTo, programId, roomId, per
     return chat ? { programId: chat.programId, place: privatePlaceOf(chat.accountId), accountId: chat.accountId } : null
   }
   if (roomId === null) return null
-  const standing = await standingIn(tx, personId)
+  const standing = await memberNow(tx, personId)
   const [room] = await pages.roomsFor(tx, { seesPrivate: standing !== null && memberAllows(standing, 'knowledge.connect'), id: roomId, limit: 1 })
   return room ? { programId: room.programId, place: room.outsideId, accountId: null } : null
 }

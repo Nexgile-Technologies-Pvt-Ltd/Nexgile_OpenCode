@@ -7,7 +7,7 @@
 import type { Socket } from 'node:net'
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, Request } from 'tedious'
-import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
+import { isAlwaysThere, MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { fitting, fittingId } from './fit.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooLarge, untilRoom } from './guard.ts'
@@ -168,10 +168,10 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
         : type === 'float' ? `convert(nvarchar(60), ${quoted(column)}, 3)` : own(column)
     return `${value} as c${index}`
   })
-  /** Alone, a name such as "c0" would mean the column of the answer. An empty value stands at the end in both directions. */
+  /** Alone, a name such as "c0" would mean the column of the answer. An empty value stands at the end in both directions: going down by itself, and an index has this order too. */
   const orderOf = (column: string, down: boolean): string => {
     const name = `${quoted(table.at(-1)!)}.${quoted(column)}`
-    return `${described.get(column)!.canBeEmpty ? `case when ${name} is null then 1 else 0 end, ` : ''}${own(column, name)} ${down ? 'desc' : 'asc'}`
+    return `${described.get(column)!.canBeEmpty && !down && !isAlwaysThere(where, column) ? `case when ${name} is null then 1 else 0 end, ` : ''}${own(column, name)} ${down ? 'desc' : 'asc'}`
   }
   const text = [
     `select top (${limit + 1}) ${selected.join(', ')}`,

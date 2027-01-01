@@ -240,7 +240,7 @@ To keep the chats, name a folder that stays with `NEXGILE_CONFIG_DIR`. The image
 read the file). `nexgile` is a client of it.
 
 - The app is open: `nexgile` uses the app's engine.
-- Nothing runs: `nexgile` starts an engine as a process of its own. It ends 30 seconds after its last client is gone and no chat works.
+- Nothing runs: `nexgile` starts an engine as a process of its own. It ends 30 seconds after its last client is gone and no chat works. First it is no longer found, and a second later it looks once more: whoever was on the way to it keeps it.
 - The app opens while such an engine runs: the engine makes room, and the terminal goes on as a client of the app. When a chat works there, the app asks whether to wait.
 - `nexgile -p` ends its work together with itself; a chat on the screen goes on in the engine.
 

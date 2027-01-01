@@ -54,6 +54,18 @@ describe('the reserve model', () => {
     expect(answer.model?.model).toBe('made-up-reserve')
   })
 
+  test('a vendor that fails is named with its number for this request, so that its people find it, and a key that comes back is none', async () => {
+    const without = { reserveTested: async () => false }
+    const failing = async (headers: Record<string, string>) => {
+      vendors.plan(...times(3, { kind: 'error', status: 503, headers }))
+      return ((await makeClient(vendors, settings(), without).client.call(request())) as Failed).message
+    }
+    expect(await failing({ 'x-request-id': 'req_9f8e7d6c5b4a' })).toEndWith(' Number of this request over there: req_9f8e7d6c5b4a.')
+    expect(await failing({})).not.toContain('over there')
+    const key = `sk-ant-${MARKER}-claude`
+    expect(await failing({ 'x-request-id': key })).not.toContain(key)
+  })
+
   test('is not taken when the release did not pass its tests with it, and the question names all that counts', async () => {
     vendors.plan(...times(3, { kind: 'error', status: 503, headers: { 'retry-after': '9' } }))
     const asked: unknown[] = []

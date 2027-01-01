@@ -38,7 +38,22 @@ const loadWithout = (): void => {
   window.location.reload()
 }
 
-export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { onReload?: () => void; problem?: keyof typeof WORDS }) {
+/** With it, whoever looks after the service finds what broke. Nothing when nobody was told, as on a page of somebody who is not signed in. */
+export function BrokenNumber({ error }: { error: unknown }) {
+  const { t } = useTranslation()
+  const [number, setNumber] = useState<string | null>(null)
+  useEffect(() => {
+    let isOpen = true
+    void import('../host/broken-page').then(({ tellBrokenPage }) => tellBrokenPage(error, { isGone: true })).then((said) => isOpen && setNumber(said), () => {})
+    return () => {
+      isOpen = false
+    }
+  }, [error])
+  return number && <p className="text-label-sm text-foreground/65 wrap-anywhere select-all" data-crash-number="">{t('web.shell.crash.number', { number })}</p>
+}
+
+/** `error`: what broke. */
+export function CrashFallback({ onReload = loadAgain, problem = 'broken', error }: { onReload?: () => void; problem?: keyof typeof WORDS; error?: unknown }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [title, text] = WORDS[problem]
@@ -46,6 +61,7 @@ export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { on
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center font-sans">
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(title)}</h1>
       <p className="text-label-sm text-foreground/65">{t(text)}</p>
+      {error !== undefined && <BrokenNumber error={error} />}
       <button
         type="button"
         onClick={onReload}
@@ -93,12 +109,12 @@ export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
 
 export class ShellErrorBoundary extends Component<
   { children: ReactNode; onError?: (error: unknown, componentStack: string) => void; fallback?: ReactNode },
-  { failed: boolean; notLoaded: boolean; isAgain: boolean }
+  { failed: boolean; notLoaded: boolean; isAgain: boolean; error?: unknown }
 > {
-  override state = { failed: false, notLoaded: false, isAgain: false }
+  override state: { failed: boolean; notLoaded: boolean; isAgain: boolean; error?: unknown } = { failed: false, notLoaded: false, isAgain: false }
 
-  static getDerivedStateFromError(error: unknown): { failed: boolean; notLoaded: boolean } {
-    return { failed: true, notLoaded: isLoadFailure(error) }
+  static getDerivedStateFromError(error: unknown): { failed: boolean; notLoaded: boolean; error: unknown } {
+    return { failed: true, notLoaded: isLoadFailure(error), error }
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
@@ -107,6 +123,6 @@ export class ShellErrorBoundary extends Component<
   }
 
   override render(): ReactNode {
-    return this.state.failed ? (this.props.fallback ?? (this.state.notLoaded ? <NotLoaded /> : <CrashFallback problem={this.state.isAgain ? 'brokenAgain' : 'broken'} />)) : this.props.children
+    return this.state.failed ? (this.props.fallback ?? (this.state.notLoaded ? <NotLoaded /> : <CrashFallback problem={this.state.isAgain ? 'brokenAgain' : 'broken'} error={this.state.error} />)) : this.props.children
   }
 }

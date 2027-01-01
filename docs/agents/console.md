@@ -72,6 +72,18 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
   NEXGILE_E2E_CHROMIUM=/tmp/chromium-1060/chrome-linux/chrome bun run test:e2e --project=chromium
   ```
 
+### The first day of an area
+
+As long as no release is active in an area, its first page begins with **What comes first** (`src/pages/FirstSteps.tsx`). It names the three things that an agent needs before it can work there, says of each whether it is there, and leads whoever may do it to the page for it. Everybody else reads who does it.
+
+| What | It is there when | Who does it |
+| --- | --- | --- |
+| Somebody who installs agents | somebody has the role `operator` in the area. Whoever gets it through a group counts from the first sign-in | An administrator, on the page [People and keys](#people-and-keys) |
+| A model | a role such as `main` has one | An administrator on the page [Models](#models), in an area with the parts `models` and `settings`. Elsewhere the [settings file](runtime.md) names it |
+| A release that is active | the list goes away | An operator, on the page [Releases](#releases), from a file or from Studio |
+
+`GET /api/v1/areas/<area>` says the same under `firstSteps`, and leaves it out once a release is active. Which connections an agent needs depends on its release, so [the page of the release](#releases) says that.
+
 ### Short tours
 
 The first time somebody opens Knowledge bases, Cost, Quality or the pages for employees, a card offers to show the page in a few steps. It comes once, and stands under **Help** at the top of the page afterwards ([Short tours](tours.md)). An area has them with the switch `tours`.
@@ -674,6 +686,8 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 
 **Who had which role, and when** (`areas/<area>/access/roles`) answers "who could approve payments on 3 November?". For each role it says from when until when somebody had it, who gave it and took it back, and with which words. Look for a person by a part of the name or the address, for a role, and for a day: then it lists whoever had the role at some time on that day, by the clock of the area. It is read from the record of the area. What the settings gave stands there since the update that brought this page: for the time before, their roles have the day on which they began, and those that ended before are not there.
 
+**Two people with the same name.** Wherever a page, a file or a message to a colleague names somebody of whom there are two, the address stands behind the name: "Anna Meyer (anna.meyer@acme.com)". It does so for who said yes to a payment, who changed a setting, whose costs these are, and in the files for an auditor. Small and large letters, a second space and the two ways to write an "ü" make no difference. Somebody who has left still counts, because old decisions name them. Two accounts with one address are one person, such as after a move to another sign-in service. Who has no address gets the end of their number instead. A name that only one person has stays as it is, and a greeting, the instructions of a model and a visitor of an open agent never get an address that was not there before.
+
 **Somebody has left.** Administrators have the button **Has left** at everybody but themselves. After a second look it takes every role in the area away at once, also those of a group, and no group gives one back. Close the account at the sign-in service too ([when somebody leaves](runtime.md#when-somebody-leaves)). **Who has left** below the list names them, with who said it, when, and whether they were here again since then. **Is here again** lets the groups count from their next sign-in on. Auditors read the list.
 
 **Make an access key.** Only administrators have the button. They write what the program is called, choose what it may do and the last day, a year from now at the latest. The key works until the end of this day, by the clock of the administrator. Three roles ask for more:
@@ -753,6 +767,7 @@ An answer can get lost, a request may never arrive, and a session can be over at
 - The name of the sentence for "nobody knows" ends in `.unsure`, by which the test finds it.
 - After each button a sentence is read out that says what became of it. The entry of the button in `e2e/support/buttons.ts` has it in `hears`, and the test fails when the page does not say it, says it twice, or moves the keyboard after it.
 - A button that stands there may be pressed. Who may press it is asked of its route, with `maySee({ needs: 'limits.set' }, area.roles)`, and not of a list of roles in the page. Somebody who reads that there is something to do, and may not do it, reads also who can: an administrator sees no memories, so the page says that it takes the role “Operator” or “Auditor” as well. `e2e/each-role.e2e.ts` opens one or two places of each part of the Console as somebody who has another role and no more; `NEXGILE_E2E_EACH_ROLE=all bunx playwright test --config e2e/playwright.config.ts each-role --project=chromium` opens every button with every such role, which takes an hour. A new part gets a line in its `ONE_OF_EACH`.
+- A sentence that says who does something, such as "An operator installs one", names a role that may do it, and in German by the name that the role has on the first page: “Verwaltung” (or *Administrator*), “Betrieb”, “Freigabe”, “Prüfung”, “Entwicklung”. `src/i18n/__tests__/who-does-it.test.ts` holds both. Where a new kind of sentence belongs to one route, add a line to its `DOES`.
 
 ### What stays in its place
 

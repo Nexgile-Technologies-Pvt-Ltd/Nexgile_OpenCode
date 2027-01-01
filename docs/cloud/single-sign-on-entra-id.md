@@ -103,8 +103,10 @@ afterwards.
    attributes named `email` and `name`, which is why these two are added. The Microsoft page says a URI is only
    needed in **Namespace** "if you need" one; it does not say more. The test sign-in below shows the names that
    arrived.
-5. **Unique User Identifier (Name ID)** can stay as it is. If you choose the **Persistent** format, Entra's id for the
-   person links them to their Nexgile account; with any other format the email address does.
+5. Open **Unique User Identifier (Name ID)**, choose the format **Persistent** and the source attribute **user.objectid**. Then
+   Entra's id for the person links them to their Nexgile account, also when they get another address. It is set to the sign-in name
+   otherwise, and then the email address links them: a new colleague with the address of somebody who has left would get
+   that person's account ([why](single-sign-on.md#when-an-address-goes-to-somebody-else)).
 6. Leave the token unencrypted and the assertion signed: Nexgile refuses an encrypted assertion and one without a
    signature. The Microsoft pages above do not describe Entra's signing options or their defaults; if the test
    sign-in later fails because of the signature, look there first.

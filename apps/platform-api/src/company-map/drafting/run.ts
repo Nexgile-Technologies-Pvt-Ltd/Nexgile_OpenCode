@@ -331,8 +331,8 @@ export class DraftWork {
         const own = (this.decisions.inside[question.source!] ??= [])
         own.push(...moved.filter((link) => !own.some((one) => linkName(one) === linkName(link))))
         told.push(said === MAP_DRAFT_UNKNOWN
-          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so you can write it now, and ${other} stays out.`
-          : `A person said that in ${question.source} the table ${counts} counts. You can write it now, and ${not} stays out.`)
+          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so write it now with write_tables, and ${other} stays out.`
+          : `A person said that in ${question.source} the table ${counts} counts. Write it now with write_tables, and ${not} stays out.`)
       } else if (asks === 'agent') told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
     }
     // somebody has to write what was waiting

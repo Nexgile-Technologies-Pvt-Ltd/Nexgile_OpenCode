@@ -316,6 +316,6 @@ test('an area without the part has the page as it was', async ({ browser, bench 
   await expect(main(page).locator('[data-overview]')).toHaveCount(0)
   await expect(main(page).getByRole('link', { name: 'Save as PDF' })).toHaveCount(0)
   await page.goto(`${bench.address}/areas/atelier/changes/print`)
-  await expect(main(page)).toContainText('This does not exist, or you may not see it.')
+  await expect(main(page).getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
   await context.close()
 })

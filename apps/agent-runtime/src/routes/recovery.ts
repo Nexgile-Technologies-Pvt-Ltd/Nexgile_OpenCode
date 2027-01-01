@@ -1,6 +1,6 @@
 /** After a restore from a backup: what waits in an area, and the operator who opens it again. docs/agents/restore.md is the guide. */
 import { openArea, recoveryOf } from '@nexgile/agent-runtime/recovery'
-import { getPerson, readWhereabouts } from '@nexgile/agent-runtime/store'
+import { namesOfIds, readWhereabouts } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason } from '../http/fields.ts'
@@ -64,8 +64,8 @@ export const recoveryRoutes = [
     handle: async ({ runtime: { store, installation, doneSince, isLook, settings }, area, caller }) => {
       const { last, waiting, actions, otherRuns } = await recoveryOf({ store, installation }, area, 50)
       const by = last?.openedBy ?? null
-      const { person, apart } = await store.asAdministrator(
-        async (tx) => ({ person: by === null || by.startsWith('server:') ? null : await getPerson(tx, by), apart: (await readWhereabouts(tx))?.apart ?? null }), 'recovery.person')
+      const apart = (await store.asAdministrator((tx) => readWhereabouts(tx), 'recovery.person'))?.apart ?? null
+      const names = by === null || by.startsWith('server:') ? null : (await store.inArea(area, (tx) => namesOfIds(tx, { people: [by] }), 'recovery.person')).people
       return {
         recovery: last && {
           why: last.why,
@@ -73,7 +73,7 @@ export const recoveryRoutes = [
           backTo: last.backTo?.toISOString() ?? null,
           openedAt: last.openedAt?.toISOString() ?? null,
           openedBy: by,
-          openedByName: person?.name ?? null,
+          openedByName: (by && names?.[by]) ?? null,
           reason: last.reason,
           lookUntil: last.lookUntil?.toISOString() ?? null,
         },

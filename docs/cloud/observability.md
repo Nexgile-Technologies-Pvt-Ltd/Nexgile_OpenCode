@@ -103,6 +103,23 @@ line's own. Queries filter on the shared top-level names; a runner event's value
 The fields every line carries and the access line's fields are `REQUIRED_LOG_FIELDS` and `ACCESS_LOG_FIELDS` in
 `@nexgile/shared/telemetry/log-schema`; `checkLogLine` checks one line against them.
 
+### A page that broke in a browser
+
+When a page of the web app breaks, no request has failed, so no line says so. The page then tells the service itself
+(`me.broken_page`), and the log has one line, level `error`, with the `event` `page_broke`:
+
+| Field | Says |
+|---|---|
+| `request_id` | the number that the person reads on the page ("If it keeps happening, give this reference to support"), and that "Report a problem" in the Help menu puts into the email |
+| `page` | the page as the app calls it, such as `/o/:orgSlug/studio`, never its address |
+| `mistake` | the kind of the error, such as `TypeError`, never its words: they can quote what stands on the page |
+| `at` | the place in the files of the build, and up to two places from where it was called; `release` names the build |
+| `stands` | `true`: the page is still there, and something in it did nothing. Nobody has read a number then |
+
+In an installation of a company's own the line goes always: it stays with that company. In Nexgile's cloud it goes only
+when the person has said yes to reports of crashes. The same mistake is told once by each page that is open, ten different ones at
+most. The Runtime has the same for the pages of its Console ([log.md](../agents/log.md#from-a-number-to-the-line)).
+
 ### Never logged
 
 Email addresses, names, tokens, cookies, API keys, passwords, prompt or response text, tool inputs and outputs, file or

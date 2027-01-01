@@ -15,7 +15,7 @@
  * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
  */
-import { lazy, Suspense, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { KeyRound, Plus, UserRound } from 'lucide-react'
 import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
@@ -34,6 +34,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
+import { useNamesInOrg } from '../told-apart-in-org'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
@@ -42,7 +43,7 @@ import { MapToolsCard } from './MapToolsCard'
 import { ThreadDoorsCard } from './ThreadDoorsCard'
 import { TokenWorkspacesDialog } from './TokenWorkspacesDialog'
 import { WhatATokenCanSet } from './WhatATokenCanSet'
-import { defaultTokenRole, listOrgTokens, namelessKey, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
+import { defaultTokenRole, listOrgTokens, namelessKey, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
 
 /** The numbers that a token may ask (USE-9): loaded when somebody opens them. */
 const TokenNumbersDialog = lazy(() => import('../../account/tokens/TokenNumbersDialog'))
@@ -76,6 +77,9 @@ export default function ApiTokensPage() {
 
   const [service, serviceList] = usePagedList<ApiToken>(`tokens:${org.orgId}:service`, cursor => listOrgTokens(platform, org.orgId, 'service', cursor))
   const [personal, personalList] = usePagedList<ApiToken>(`tokens:${org.orgId}:personal`, cursor => listOrgTokens(platform, org.orgId, 'personal', cursor))
+  const nameInOrg = useNamesInOrg(org.orgId, useMemo(() => [...service.items, ...personal.items].flatMap(({ owner, createdBy }) => [owner, createdBy]), [service.items, personal.items]))
+  // Two of one name are told apart: a token of the wrong one must not be revoked
+  const nameOf = (person: ApiToken['owner'] | ApiToken['createdBy'] | null): string | null => nameInOrg(person)?.trim() || null
   const usage = settingsPath(org.slug, 'usage')
   const now = new Date(serverNow())
 
@@ -137,8 +141,8 @@ export default function ApiTokensPage() {
       cell: token => (
         <span className="break-words">
           <span className="mr-1 text-tertiary xl:hidden">{t('web.settings.apiTokens.createdBy')}</span>
-          {personName(token.createdBy) ?? t(namelessKey(token))}
-          {!token.creatorIsMember && personName(token.createdBy) && <span className="block text-foreground/65">{t('web.settings.apiTokens.creatorLeft')}</span>}
+          {nameOf(token.createdBy) ?? t(namelessKey(token))}
+          {!token.creatorIsMember && nameOf(token.createdBy) && <span className="block text-foreground/65">{t('web.settings.apiTokens.creatorLeft')}</span>}
         </span>
       ),
     },
@@ -147,7 +151,7 @@ export default function ApiTokensPage() {
 
   const personalColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
-    { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{personName(token.owner) ?? t(namelessKey(token))}</span> },
+    { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{nameOf(token.owner) ?? t(namelessKey(token))}</span> },
     { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: 'xl', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
     { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
     { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => <><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.lastUsed')}</span>{day(token.lastUsedAt)}</> },
@@ -248,7 +252,7 @@ export default function ApiTokensPage() {
             columns={personalColumns}
             snapshot={personal}
             rowKey={token => token.id}
-            rowLabel={token => `${token.name}, ${personName(token.owner) ?? t(namelessKey(token))}`}
+            rowLabel={token => `${token.name}, ${nameOf(token.owner) ?? t(namelessKey(token))}`}
             emptyText={<span data-org-tokens-empty="personal"><ListEmpty icon={UserRound} title={t('web.settings.apiTokens.personalEmpty')} /></span>}
             onLoadMore={() => void personalList.loadMore()}
             onRetry={() => void (personal.items.length > 0 ? personalList.loadMore() : personalList.load())}
@@ -293,7 +297,7 @@ export default function ApiTokensPage() {
           name="revoke-org-token"
           danger
           title={t('web.apiTokens.revoke.title', { name: revoking.name })}
-          description={<p>{t(revoking.kind === 'service' ? 'web.apiTokens.revoke.body' : 'web.settings.apiTokens.revokePersonalBody', { owner: personName(revoking.owner) ?? t(namelessKey(revoking)) })}</p>}
+          description={<p>{t(revoking.kind === 'service' ? 'web.apiTokens.revoke.body' : 'web.settings.apiTokens.revokePersonalBody', { owner: nameOf(revoking.owner) ?? t(namelessKey(revoking)) })}</p>}
           confirmLabel={t('web.apiTokens.revoke.confirm')}
           busyLabel={t('web.apiTokens.revoke.busy')}
           onConfirm={async () => {

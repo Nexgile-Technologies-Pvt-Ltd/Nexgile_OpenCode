@@ -133,6 +133,7 @@ export function SkillTree({ client, orgId, orgSlug, project, state, onRetry, cur
           isFiltered={isFiltered}
           onFilter={() => (isFilterOpen ? close() : setFilterOpen(true))}
           addLabel={t('specs.skills.new.dialogTitle')}
+          waits={state.status === 'loading' && projectAllows(project, 'spec.create')}
           adds={mayCreate ? [{ id: 'skill', icon: Plus, label: t('specs.skills.new.dialogTitle'), run: () => setNew(true) }] : []}
         />
       </InFrame>

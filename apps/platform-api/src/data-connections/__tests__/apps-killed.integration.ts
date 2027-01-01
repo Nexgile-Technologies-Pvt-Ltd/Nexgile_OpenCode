@@ -76,6 +76,8 @@ const resultOf = (answer: Response | null): string | null => answer && new URL(a
 const isLater = async (): Promise<void> => {
   await x.w.t.admin`update data_person_accounts set renewing_until = now() - interval '1 second' where renewing_until is not null`
   await x.w.t.admin`update data_questions set seen_at = seen_at - interval '1 minute' where state = 'running'`
+  // it holds its place at the system for as long, and with three of them nobody else would get one
+  await x.w.t.admin`update data_turns set seen_at = seen_at - interval '5 minutes', took_at = took_at - interval '5 minutes'`
 }
 
 beforeAll(async () => {
@@ -127,11 +129,16 @@ test(`${FEWER} kills while somebody comes back from the page of the system: they
     now.kill('SIGKILL')
     const given = resultOf(await answer)
     if (given === null) cut++
+    await isLater()
     const myAccount = await mineNow()
     if (given === 'ok') expect(myAccount).not.toBeNull()
     // the same address once more, by whoever reloads the page: it was good for one time
     expect(['expired', ...(given === null && myAccount === null ? ['ok'] : [])]).toContain(resultOf(await send(await spare, 'GET', back))!)
-    if ((await mineNow()) === null) expect(resultOf(await send(await spare, 'GET', await agreed(await spare)))).toBe('ok')
+    if ((await mineNow()) === null) {
+      const result = resultOf(await send(await spare, 'GET', await agreed(await spare)))
+      // the reason stands in the log of the program alone
+      expect({ result, why: result === 'ok' ? null : (await spare).entries().findLast(({ event }) => event === 'data.own_sign_in') }).toEqual({ result: 'ok', why: null })
+    }
     expect(await ask(await spare, Bun.randomUUIDv7())).toMatchObject({ state: 'ok' })
     expect(((await x.w.t.admin`select 1 from data_person_accounts where connection_id = ${crm.id}`) as unknown[]).length).toBe(1)
   }

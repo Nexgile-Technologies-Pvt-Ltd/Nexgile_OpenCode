@@ -23,6 +23,7 @@ import { containerOf } from './support/killed-runner.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
 import { loadUntilShown } from './support/load.ts'
+import { budgetCounts } from './support/perf.ts'
 import { pictures } from './support/pictures.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -553,7 +554,8 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     const said = `median ${took[9]} ms, p95 ${took[18]} ms, longest ${took[19]} ms`
     testInfo.annotations.push({ type: 'the pane of a thread with 1,000 steps', description: said })
     console.log(`[thread machines] ${said}`)
-    expect(took[18]!).toBeLessThan(1_000)
+    // the development version draws everything twice, which nobody waits for who works with the app
+    if (await budgetCounts(page)) expect(took[18]!).toBeLessThan(1_000)
   })
 
   test('with the switch off the settings, the cards and the pane are as before, and a thread works in the workspace', async ({ page, org, fakeGithub, scriptedModel }) => {

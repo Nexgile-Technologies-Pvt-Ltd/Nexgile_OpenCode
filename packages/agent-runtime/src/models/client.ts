@@ -11,9 +11,10 @@ import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import type { ClassDesk } from '../classes/index.ts'
-import { pause } from '../clock/index.ts'
+import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
+import { numberThere, saidNumberThere } from '../http/number-there.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
 import { alwaysThinks } from './by-maker.ts'
 import { chancesOf } from './chances.ts'
@@ -108,6 +109,16 @@ export interface HeardAnswer {
   piece(piece: unknown): void
   ends(status: number | null): void
 }
+
+/**
+ * Bun has at most so many requests on their way at once, in the whole program (256, and 2,048 in the image of the Runtime), and the others wait in one line without a word. A flood of questions to a slow model would hold up everything that
+ * the program asks outside: the systems of every area, its storage and its sign-in. So some are left for those, and the questions wait here, where each of those for whom they are has its turns. A tenth is for whoever has hardly any on its way.
+ */
+const MOST_REQUESTS = Number(process.env.BUN_CONFIG_MAX_HTTP_REQUESTS) || 256
+/** More at once would not be quicker: one program reads the answers of all of them. */
+export const MOST_QUESTIONS = Math.min(400, Math.max(1, MOST_REQUESTS - 56))
+const FOR_A_FEW = Math.floor(MOST_QUESTIONS / 10)
+const onTheirWay = new AtOnce(MOST_QUESTIONS - FOR_A_FEW, { most: FOR_A_FEW, each: 5 })
 
 const MOST_TRIES = 3
 /** The wait before the second and the third try, when the vendor does not say how long. */
@@ -410,7 +421,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
-      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances })
+      // its time begins with its turn: a question that still stands in the line here says nothing about the vendor
+      const end = await onTheirWay.turn(AbortSignal.any([asking.signal, asking.reader?.enough].filter((one) => one !== undefined)))
+      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances }).finally(end)
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {
@@ -473,11 +486,13 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking, begun: Date, watch: RequestWatch | null): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
-    const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
+    const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null; /** What the vendor calls this request: its people ask for it. */ number: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null, number: null }
     /** `why`: a sentence that says more than the usual one for this code. */
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
-      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), costUsd: usage === null ? '0' : costNow(usage), ...(why !== null && { message: withAnswer(why, said) }) }
-      about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
+      const number = saidNumberThere(seen.number, said)
+      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), costUsd: usage === null ? '0' : costNow(usage) }
+      answer.message = `${why === null ? answer.message : withAnswer(why, said)}${number}`
+      about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.${number}` : answer.message
       // a vendor that does not allow this question may allow the next one, without it
       if (code === 'model_gone' || (code === 'not_allowed' && !withChances) || code === 'not_set_up') {
         await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
@@ -507,6 +522,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
             const response = await parts.network.fetch(input, stays ? { ...init, redirect: 'manual' } : init)
             seen.status = response.status
             seen.retryAfterMs = retryAfterOf(response.headers, parts.clock.now())
+            const number = numberThere(response.headers)
+            // a server can send back what it got, such as the key
+            seen.number = number !== null && [...new Headers(init?.headers).values()].some((sent) => sent.includes(number)) ? null : number
             const most = LEAST_ANSWER_BYTES + mostOf(request, chosen).outputTokens * BYTES_FOR_A_TOKEN
             return cutAfter(response, most, () => (seen.tooLarge = `It has more than ${Math.floor(most / 1_000_000)} MB.`))
           } catch (error) {
@@ -646,6 +664,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
     if (typeof bedrock?.status === 'number' && pieces === 0) seen.status = bedrock.status
+    // the library of Amazon reads its headers itself
+    if (typeof bedrock?.requestId === 'string') seen.number ??= numberThere(new Headers({ 'x-amzn-requestid': bedrock.requestId }))
     heard?.ends(seen.status)
     const code: ModelFailure =
       seen.tooLarge !== null || late === 'next' || (late === 'first' && seen.status !== null)

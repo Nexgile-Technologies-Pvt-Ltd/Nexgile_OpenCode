@@ -2,6 +2,7 @@ import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync, rena
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, startedAnotherTime, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
@@ -171,7 +172,7 @@ const PROCESS_PROBE_OPTS: import('node:child_process').ExecFileSyncOptionsWithSt
 function describeProcessCommand(pid: number): string | null {
   try {
     if (process.platform === 'win32') {
-      const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], PROCESS_PROBE_OPTS)
+      const out = execFileSync(programOnPath('tasklist'), ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], PROCESS_PROBE_OPTS)
       return out.trim() || null
     }
     const out = execFileSync('ps', ['-p', String(pid), '-o', 'command='], PROCESS_PROBE_OPTS)
@@ -190,7 +191,7 @@ function describeProcessCommand(pid: number): string | null {
 function getLiveExecName(pid: number): string | null {
   try {
     if (process.platform === 'win32') {
-      const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], PROCESS_PROBE_OPTS)
+      const out = execFileSync(programOnPath('tasklist'), ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], PROCESS_PROBE_OPTS)
       return parseTasklistImageName(out)
     }
     if (process.platform === 'linux') {

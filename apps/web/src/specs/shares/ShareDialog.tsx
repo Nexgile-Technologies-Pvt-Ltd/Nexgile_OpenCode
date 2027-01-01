@@ -344,7 +344,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
           />
         </div>
         <div className="relative flex min-w-0 flex-col gap-1.5 sm:order-last">
-          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70">
+          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
             {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
           </p>
           <ul

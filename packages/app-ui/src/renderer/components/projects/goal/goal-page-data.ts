@@ -190,28 +190,32 @@ export interface TriedRow {
   files: string[]
 }
 
-/** "−2.0 min", "+11 %": with its sign, and with one place where the values have places. */
-export function changeWords(before: number, after: number, unit: string): string {
+type Translate = (key: 'projectGoal.points', values: { count: number; change: string }) => string
+/**
+ * "−2.0 min": with its sign, and with one place where the values have places. From 95% to 60.4% are 34.6 points less, as the company map says it too: "34.6%" less of 95% would be another number.
+ */
+export function changeWords(before: number, after: number, unit: string, t: Translate): string {
   const by = after - before
   const hasPlaces = !Number.isInteger(before) || !Number.isInteger(after)
   const size = Math.abs(by)
   const number = hasPlaces && size < 1000 ? (size >= 0.05 ? size.toFixed(1) : shownNumber(size)) : shownNumber(size)
-  return `${by < 0 ? '−' : '+'}${number}${unit ? `${unit === '%' ? '' : ' '}${unit}` : ''}`
+  const change = `${by < 0 ? '−' : '+'}${number}`
+  return unit === '%' ? t('projectGoal.points', { count: Number(number.replaceAll(',', '')), change }) : `${change}${unit && ` ${unit}`}`
 }
 
-const effectOf = (one: GoalTry, unit: string): TriedEffect => {
+const effectOf = (one: GoalTry, unit: string, t: Translate): TriedEffect => {
   if (!one.verdict || one.before === undefined || one.after === undefined) return { kind: 'none' }
   if (one.verdict === 'guard') return { kind: 'guard', guard: one.guard ?? '' }
-  if (one.verdict === 'better' || one.verdict === 'worse') return { kind: one.verdict, by: changeWords(one.before, one.after, unit) }
+  if (one.verdict === 'better' || one.verdict === 'worse') return { kind: one.verdict, by: changeWords(one.before, one.after, unit, t) }
   return { kind: one.verdict }
 }
 
 /** The work of which it is known what became of it, the newest first. */
-export function triedRows(file: GoalFile, steps: GoalSteps = stepsOf(file)): TriedRow[] {
+export function triedRows(file: GoalFile, t: Translate, steps: GoalSteps = stepsOf(file)): TriedRow[] {
   const { goal, tries } = file
   return tries.filter(one => !isOpenTry(one)).map(one => ({
     threadId: one.threadId, title: one.title, step: steps.of(one.round), ...(one.pr ? { pr: one.pr } : {}),
-    effect: effectOf(one, goal.unit), takenBack: one.takenBack === true, files: one.files ?? [],
+    effect: effectOf(one, goal.unit, t), takenBack: one.takenBack === true, files: one.files ?? [],
   })).reverse()
 }
 
@@ -265,9 +269,9 @@ export function lastProblem({ rounds }: Pick<GoalFile, 'rounds'>): string | null
 export const isUnderWay = ({ rounds }: Pick<GoalFile, 'rounds'>): boolean => rounds.some(({ doneAt }) => !doneAt)
 
 /** How much better the last value that counts is than the first. */
-export function sofar(goal: Pick<Goal, 'way' | 'unit'>, points: readonly GoalPoint[]): { now: string; by?: string; isBetter: boolean } | null {
+export function sofar(goal: Pick<Goal, 'way' | 'unit'>, points: readonly GoalPoint[], t: Translate): { now: string; by?: string; isBetter: boolean } | null {
   const counted = points.filter(({ not }) => !not)
   const [first, last] = [counted[0], counted.at(-1)]
   if (!first || !last) return null
-  return { now: last.shown, isBetter: betterBy(goal, first.value, last.value) > 0, ...(first.id !== last.id && first.value !== last.value ? { by: changeWords(first.value, last.value, goal.unit) } : {}) }
+  return { now: last.shown, isBetter: betterBy(goal, first.value, last.value) > 0, ...(first.id !== last.id && first.value !== last.value ? { by: changeWords(first.value, last.value, goal.unit, t) } : {}) }
 }

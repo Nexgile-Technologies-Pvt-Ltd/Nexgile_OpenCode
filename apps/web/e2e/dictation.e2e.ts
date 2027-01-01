@@ -212,6 +212,13 @@ test('only in the browser: the owner chooses it, a model is fetched when somebod
   expect(await timesAsked(page), 'and the microphone is off').toBe(0)
   await expectNoSeriousViolations(page, { include: '[data-message-box]' })
   await shot(page, 'which-model')
+  // in a low window the question is higher than the box of the message may be: it scrolls, and its buttons stay in sight
+  const usual = page.viewportSize()!
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(page.locator('[data-dictation-fetch]')).toBeInViewport({ ratio: 1 })
+  await question.getByRole('radio').last().scrollIntoViewIfNeeded()
+  await expect(question.getByRole('radio').last()).toBeInViewport()
+  await page.setViewportSize(usual)
   await page.locator('[data-dictation-fetch]').click()
   await isListening(page)
   await expect(bar(page)).toContainText(en('dictation.note.here'))

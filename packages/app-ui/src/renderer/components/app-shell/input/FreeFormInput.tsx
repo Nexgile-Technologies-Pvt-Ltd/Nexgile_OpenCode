@@ -2290,7 +2290,7 @@ export function FreeFormInput({
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
         <div
           className={detachedToolbar
-            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT, dictation.bar && 'grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]')
+            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT, dictation.bar && 'grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,auto)]')
             : 'contents'}
           data-message-box={detachedToolbar ? '' : undefined}
         >
@@ -2388,7 +2388,8 @@ export function FreeFormInput({
         {detachedToolbar && !dictation.isOn && <div className={cn(COMPOSER_CARD_EDGE, "sticky bottom-0 pr-1.5")}>{sendButton}</div>}
         </div>
         </div>
-        {dictation.bar && <div className="col-span-2 min-w-0 shrink-0" data-composer-dictation="">{dictation.bar}</div>}
+        {/* In a low window it scrolls: what it asks is higher than the box may be */}
+        {dictation.bar && <div className="col-span-2 min-h-0 min-w-0 shrink overflow-y-auto overscroll-contain" data-composer-dictation="">{dictation.bar}</div>}
         </div>
 
         {/* EVR-6: what a first message leaves out. Not in the box that edits a setting (compact, without its

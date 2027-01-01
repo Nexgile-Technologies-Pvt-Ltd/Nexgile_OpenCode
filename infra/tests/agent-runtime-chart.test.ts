@@ -286,6 +286,35 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     }
   })
 
+  test('a way in over the Gateway API: a route to the service, at which the gateway sets no end to an answer', () => {
+    const routes = (gateway: object, ...words: string[]) => render({ ...LEAST, gateway }, ['--set-file', `settings=${SETTINGS}`, ...words])
+    expect(routes({}).resources.filter(({ kind }) => kind === 'HTTPRoute')).toEqual([])
+    const parents = [{ name: 'company', namespace: 'gateways', sectionName: 'https' }]
+    const { resources, problem } = routes({ enabled: true, host: 'agents.example.com', parents, annotations: { own: 'word' } })
+    expect(problem).toBe('')
+    const route = find(resources, 'HTTPRoute')
+    expect(route.metadata.annotations).toEqual({ own: 'word' })
+    expect(route.spec).toEqual({
+      parentRefs: parents, hostnames: ['agents.example.com'],
+      rules: [{ matches: [{ path: { type: 'PathPrefix', value: '/' } }], timeouts: { request: '0s' }, backendRefs: [{ name: 'agents', port: 80 }] }],
+    })
+    expect(find(resources, 'Service').spec.ports).toEqual([{ name: 'http', port: 80, targetPort: 'http' }])
+    expect(resources.some(({ kind }) => kind === 'Ingress')).toBe(false)
+
+    // a gateway that does not know the field, another end, a path, and another port of the service
+    expect(find(routes({ enabled: true, host: 'x.test', parents, timeouts: null }).resources, 'HTTPRoute').spec.rules[0]).not.toHaveProperty('timeouts')
+    const other = find(routes({ enabled: true, host: 'x.test', parents, path: '/agents', timeouts: { request: '11m' } }, '--set', 'service.port=8080').resources, 'HTTPRoute').spec.rules[0]
+    expect([other.timeouts, other.matches[0].path.value, other.backendRefs[0].port]).toEqual([{ request: '11m' }, '/agents', 8080])
+
+    // both at once while an installation moves from one way to the other
+    const both = render({ ...LEAST, ingress: { enabled: true, host: 'x.test' }, gateway: { enabled: true, host: 'x.test', parents } }, ['--set-file', `settings=${SETTINGS}`]).resources
+    expect(both.filter(({ kind }) => ['Ingress', 'HTTPRoute'].includes(kind)).map(({ kind }) => kind).sort()).toEqual(['HTTPRoute', 'Ingress'])
+
+    expect(routes({ enabled: true, host: 'x.test' }).problem).toContain('gateway.parents is missing')
+    expect(routes({ enabled: true, parents }).problem).toContain('gateway.host is missing')
+    expect(routes({ enabled: true, host: 'x.test', parents: [{ namespace: 'gateways' }] }).problem).toContain('name')
+  })
+
   test('the choices of an installation: roles of a cloud, an own registry, own authorities, files, a folder, a way in', () => {
     const { resources, problem } = render({
       ...LEAST,
@@ -329,9 +358,27 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     const chosen = Bun.YAML.parse(example('my-values.yaml')) as object
     const { resources, problem } = render({ ...chosen, image: LEAST.image }, ['--set-file', `settings=${join(files, 'runtime.yaml')}`])
     expect(problem).toBe('')
-    expect(resources.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['Deployment', 'Ingress', 'Job', 'NetworkPolicy', 'ServiceAccount']))
-    // nginx takes 1 MB until it is told otherwise (#1540). Kubernetes takes texts only
-    expect(find(resources, 'Ingress').metadata.annotations).toEqual({ 'nginx.ingress.kubernetes.io/proxy-body-size': `${FORM_LIMITS.fileBytes / 1024 / 1024}m`, 'nginx.ingress.kubernetes.io/proxy-read-timeout': '100' })
+    expect(resources.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['Deployment', 'HTTPRoute', 'Job', 'NetworkPolicy', 'ServiceAccount']))
+    expect(find(resources, 'HTTPRoute').spec).toMatchObject({ hostnames: ['agents.example.com'], rules: [{ timeouts: { request: '0s' } }] })
+
+    // the other ways in of the guide: each comes through the chart, and with the sizes and times that the Runtime needs (#1540). Kubernetes takes texts only
+    const way = (part: string) => {
+      const values = Bun.YAML.parse(blocks.find((block) => block.includes(part))!) as { network?: object }
+      const made = render({ ...LEAST, ...values, network: { ...LEAST.network, ...values.network } }, ['--set-file', `settings=${SETTINGS}`])
+      expect(made.problem).toBe('')
+      return made.resources
+    }
+    const blocks = [...guide.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)].map(([, text]) => text!)
+    const most = `${FORM_LIMITS.fileBytes / 1024 / 1024}m`
+    expect(find(way('nginx.org/proxy-read-timeout: 100s\n  host'), 'Ingress').metadata.annotations).toEqual({ 'nginx.org/client-max-body-size': most, 'nginx.org/proxy-read-timeout': '100s' })
+    expect(guide).toContain(`body: { maxSize: ${most} }`)
+    for (const text of [`\`nginx.ingress.kubernetes.io/proxy-body-size: ${most}\``, '`nginx.ingress.kubernetes.io/proxy-read-timeout: "100"`']) expect(guide).toContain(text)
+    const alb = way('className: alb')
+    expect(find(alb, 'Ingress').spec).toMatchObject({ ingressClassName: 'alb', rules: [{ host: 'agents.example.com' }] })
+    expect(find(alb, 'Ingress').metadata.annotations).toMatchObject({ 'alb.ingress.kubernetes.io/load-balancer-attributes': 'idle_timeout.timeout_seconds=100' })
+    expect(find(alb, 'NetworkPolicy').spec.ingress[0].from.slice(0, 2)).toEqual([{ ipBlock: { cidr: '10.0.0.0/20' } }, { ipBlock: { cidr: '10.0.16.0/20' } }])
+    const google = way('kubernetes.io/ingress.class: gce')
+    expect(find(google, 'Service').metadata.annotations).toEqual({ 'cloud.google.com/backend-config': '{"default": "agents"}' })
   }, 30_000)
 
   /** The settings with the part `grpc` behind them. */

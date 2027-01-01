@@ -28,8 +28,15 @@ export class StudioAway extends Error {
   constructor(
     /** Such as `connection`, `certificate`, `timeout`, `http_503`, or `not_studio` when something else answered. */
     readonly code: string,
+    /** The number of the request, under which Studio has it in its own log when it got there. */
+    readonly request: string | null = null,
   ) {
     super(`Studio did not answer: ${code}`)
+  }
+
+  /** The code, and the number for whoever looks after Studio when it got there. */
+  get saidCode(): string {
+    return this.request !== null && /^(timeout|http_(429|5\d\d))$/.test(this.code) ? `${this.code}, number ${this.request}` : this.code
   }
 }
 
@@ -39,6 +46,7 @@ export class StudioRefused extends Error {
   constructor(
     /** `runtime_unknown`: the key was taken back, or the Runtime or its organisation is gone. `studio_off`, `signature_invalid`, `code_invalid`, `not_found`, or `bad_request`. */
     readonly code: string,
+    readonly request: string | null = null,
   ) {
     super(`Studio refused it: ${code}`)
   }
@@ -81,6 +89,14 @@ interface Refusal {
   details?: { reason?: unknown; time?: unknown } | Array<{ reason?: unknown }>
 }
 
+interface Sent {
+  status: number
+  bytes: Uint8Array
+  refusal: Refusal
+  /** The number that it had. */
+  request: string
+}
+
 interface Sending {
   body?: string
   timeoutMs?: number
@@ -88,44 +104,46 @@ interface Sending {
   signal?: AbortSignal
 }
 
-async function send(options: { fetch: Fetch; address: string }, method: 'GET' | 'POST', path: string, headers: Record<string, string>, { body, timeoutMs = TIMEOUT_MS, most = MOST.short, signal }: Sending): Promise<{ status: number; bytes: Uint8Array; refusal: Refusal }> {
+async function send(options: { fetch: Fetch; address: string }, method: 'GET' | 'POST', path: string, headers: Record<string, string>, { body, timeoutMs = TIMEOUT_MS, most = MOST.short, signal }: Sending): Promise<Sent> {
   const time = AbortSignal.timeout(timeoutMs)
+  // ours and not one that Studio makes, so that there is one also when no answer comes
+  const request = Bun.randomUUIDv7()
   try {
     const response = await options.fetch(`${options.address}${path}`, {
       method,
-      headers: { ...headers, 'user-agent': 'nexgile-agent-runtime', ...(body !== undefined && { 'content-type': 'application/json' }) },
+      headers: { ...headers, 'user-agent': 'nexgile-agent-runtime', 'x-request-id': request, ...(body !== undefined && { 'content-type': 'application/json' }) },
       ...(body !== undefined && { body }),
       redirect: 'manual',
       signal: signal ? AbortSignal.any([signal, time]) : time,
     })
-    if (response.ok) return { status: response.status, bytes: await bytesOf(response, most), refusal: {} }
+    if (response.ok) return { status: response.status, bytes: await bytesOf(response, most), refusal: {}, request }
     // of a refusal the status counts, also when a long page of a proxy comes with it
     const bytes = await bytesOf(response, MOST.short).catch(() => new Uint8Array())
     const error = (json(bytes) as { error?: Refusal } | null | undefined)?.error
-    return { status: response.status, bytes, refusal: typeof error === 'object' && error !== null ? error : {} }
+    return { status: response.status, bytes, refusal: typeof error === 'object' && error !== null ? error : {}, request }
   } catch (err) {
     signal?.throwIfAborted()
-    throw err instanceof StudioAway ? err : new StudioAway(time.aborted ? 'timeout' : codeOf(err))
+    throw new StudioAway(err instanceof StudioAway ? err.code : time.aborted ? 'timeout' : codeOf(err), request)
   }
 }
 
 /** What an answer that is not 2xx means. */
-function problemOf(status: number, { code, details }: Refusal): StudioAway | StudioRefused {
+function problemOf({ status, refusal: { code, details }, request }: Omit<Sent, 'bytes'>): StudioAway | StudioRefused {
   const reason = Array.isArray(details) ? details[0]?.reason : details?.reason
-  if (code === 'feature_disabled') return new StudioRefused('studio_off')
-  if (code === 'unauthenticated' && (reason === 'runtime_unknown' || reason === 'signature_invalid')) return new StudioRefused(reason)
-  if (code === 'validation_failed') return new StudioRefused(reason === 'code_invalid' ? reason : 'bad_request')
-  if (code === 'not_found') return new StudioRefused(code)
+  if (code === 'feature_disabled') return new StudioRefused('studio_off', request)
+  if (code === 'unauthenticated' && (reason === 'runtime_unknown' || reason === 'signature_invalid')) return new StudioRefused(reason, request)
+  if (code === 'validation_failed') return new StudioRefused(reason === 'code_invalid' ? reason : 'bad_request', request)
+  if (code === 'not_found') return new StudioRefused(code, request)
   // a page of a proxy, a server that starts, too many requests: another time it can be another answer
-  return new StudioAway(`http_${status}`)
+  return new StudioAway(`http_${status}`, request)
 }
 
 /** Gives the one-time code for the public key. Nothing is signed yet, and nobody has to be signed in. */
 export async function pairWithStudio(options: { fetch: Fetch; address: string }, pair: StudioLinkPair): Promise<StudioLinkPaired> {
-  const { status, bytes, refusal } = await send(options, 'POST', `${LINK}/pair`, {}, { body: JSON.stringify(pair) })
-  if (status !== 200) throw problemOf(status, refusal)
-  const paired = StudioLinkPaired.safeParse(json(bytes))
-  if (!paired.success) throw new StudioAway('not_studio')
+  const sent = await send(options, 'POST', `${LINK}/pair`, {}, { body: JSON.stringify(pair) })
+  if (sent.status !== 200) throw problemOf(sent)
+  const paired = StudioLinkPaired.safeParse(json(sent.bytes))
+  if (!paired.success) throw new StudioAway('not_studio', sent.request)
   return paired.data
 }
 
@@ -276,9 +294,10 @@ export class StudioClient {
       const at = clock.now().getTime()
       const body = typeof made === 'function' ? made() : made
       const signed = { method, path: `${LINK}${path}`, time: String(at + this.behind), nonce: randomBytes(16).toString('base64url'), digest: createHash('sha256').update(body ?? '').digest('hex') }
-      const { status, bytes, refusal } = await send(this.options, method, signed.path, {
+      const sent = await send(this.options, method, signed.path, {
         [H.id]: runtimeId, [H.time]: signed.time, [H.nonce]: signed.nonce, [H.digest]: signed.digest, [H.signature]: sign(null, Buffer.from(studioLinkSignedText(signed)), this.key).toString('base64url'),
       }, { ...rest, ...(body !== undefined && { body }) })
+      const { status, bytes, refusal } = sent
       if (status >= 200 && status < 300) return bytes
       const details = Array.isArray(refusal.details) ? undefined : refusal.details
       if (!again && refusal.code === 'unauthenticated') {
@@ -291,7 +310,7 @@ export class StudioClient {
         // something on the way sent it twice, and the second one was answered
         if (details?.reason === 'replayed') continue
       }
-      throw problemOf(status, refusal)
+      throw problemOf(sent)
     }
   }
 }

@@ -18,8 +18,10 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } 
 import { N } from '@nexgile/spec-editor'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
 import type { DesignDocumentSummary, RepositoryPath, SpecProjectRepository } from '@nexgile/platform-client'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { keepsItsPlace } from '../../settings/components/dialog-place'
 import { platform } from '../../shell/platform'
 import { NotRead, useChoices } from '../components/choices'
 import { allRepositories } from '../every-page'
@@ -258,7 +260,11 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   useEffect(() => {
     const dialog = ref.current
     showDialog(dialog)
-    return () => dialog?.close()
+    const ends = dialog?.open ? [keepsItsPlace(dialog), fillsFromAbove(dialog)] : []
+    return () => {
+      for (const end of ends) end()
+      dialog?.close()
+    }
   }, [])
 
   const withoutRepository = mode === 'code' && repositoryId === null
@@ -371,7 +377,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
                 }}
               />
               {/* the document's own repository can be searched without the list */}
-              <NotRead choices={listed} />
+              <NotRead choices={listed} waits={listed.isReading} />
               <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{mode === 'code' ? t('specs.designDocs.picker.codeLabel') : t('specs.designDocs.picker.designLabel')}</label>
               <input
                 id={`${id}-q`}

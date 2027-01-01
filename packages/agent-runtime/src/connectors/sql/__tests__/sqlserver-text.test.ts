@@ -18,8 +18,12 @@ const SAME = (a: string, b: string) => `upper(${a} collate Latin1_General_100_CI
 describe('a table', () => {
   test('names in brackets, one row more than the limit, and an order with empty values at the end', () => {
     expect(tableText(table({ table: ['a', 'b]c'], columns: [['x', 'id'], ['y', 'photo'], ['z', 'note'], ['v', 'any']], order: [{ column: 'id', down: false }, { column: 'n', down: true }] }), 5, described, 'UTC').text).toBe(
-      'select top (6) [id] as c0, case when [photo] is null then null else 1 end as c1, cast([note] as nvarchar(max)) as c2, cast([any] as nvarchar(4000)) as c3 from [a].[b]]c] order by [b]]c].[id] asc, case when [b]]c].[n] is null then 1 else 0 end, [b]]c].[n] desc',
+      'select top (6) [id] as c0, case when [photo] is null then null else 1 end as c1, cast([note] as nvarchar(max)) as c2, cast([any] as nvarchar(4000)) as c3 from [a].[b]]c] order by [b]]c].[id] asc, [b]]c].[n] desc',
     )
+    // going down it has them at the end by itself, as an index does
+    const up = (where: Condition[]) => tableText(table({ where, order: [{ column: 'n', down: false }] }), 5, described, 'UTC').text.split(' order by ')[1]
+    expect(up([])).toBe('case when [orders].[n] is null then 1 else 0 end, [orders].[n] asc')
+    expect(up([{ column: 'n', is: 'more', value: 5 }])).toBe('[orders].[n] asc')
     expect(describeText(table({ where: [{ column: 'n', is: 'is_empty' }], order: [{ column: 'id', down: true }, { column: 'due', down: true }] }))).toBe('select [id] as c0, [n] as c1, [due] as c2 from [shop].[orders]')
   })
 

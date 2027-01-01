@@ -3,7 +3,7 @@
  * `Dialect` of each one: how a name is quoted, how a value gets its type, how two texts are compared. What a condition means stands here
  * alone, so that the same read gives the same rows wherever it runs. PostgreSQL and SQL Server were there before and have texts of their own.
  */
-import type { Column, Condition, Question, Scalar } from './driver.ts'
+import { isAlwaysThere, type Column, type Condition, type Question, type Scalar } from './driver.ts'
 import { fitting } from './fit.ts'
 import { SqlFailure } from './failure.ts'
 import { numberText, type SimpleKind } from './values.ts'
@@ -122,7 +122,7 @@ export function tableText(dialect: Dialect, { table, columns, where, order }: Ta
     `select ${columns.map(([, column], index) => `${dialect.given(own(column).column, own(column).name)} as ${dialect.quoted(`c${index}`)}`).join(', ')}`,
     `from ${table.map(dialect.quoted).join('.')}`,
     ...(where.length > 0 ? [`where ${where.map(conditionOf).join(' and ')}`] : []),
-    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => dialect.sorted(described.get(column)!, inTable(column), down)).join(', ')}`] : []),
+    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => dialect.sorted({ ...described.get(column)!, ...(isAlwaysThere(where, column) && { canBeEmpty: false }) }, inTable(column), down)).join(', ')}`] : []),
   ]
   return { text: dialect.limited(text.join(' '), limit + 1), values }
 }

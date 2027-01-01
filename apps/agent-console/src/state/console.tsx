@@ -66,7 +66,8 @@ export function createConsole({ base, build, memory = createMemory(), ...options
       answers.changed()
     }
   }
-  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask : change)(id, ...rest)
+  // that a page broke changes nothing of what the others show
+  const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' || id === 'broken_pages.tell' ? ask : change)(id, ...rest)
   const leaving = new Leaving(options.window ?? (globalThis.window as LeavingWindow | undefined))
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()

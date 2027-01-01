@@ -12,7 +12,7 @@
 
 import type { AgentEventUsage } from '@nexgile/core/types'
 import type { ProjectUsageSession, ProjectUsageSummary } from '@nexgile/shared/projects'
-import { i18n } from '@nexgile/shared/i18n'
+import { i18n } from '@nexgile/shared/i18n/instance'
 import type { ManagedSession } from './managed-session'
 
 /** The project's sessions, as the usage summary needs them. */

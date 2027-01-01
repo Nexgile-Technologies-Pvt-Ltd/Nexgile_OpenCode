@@ -107,6 +107,12 @@ const A_TIME = /(?<!\d)(?:19|20)\d\d(?!\d)|\b(?:last|this|past|previous)\s+(?:\d
 /** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
 export const timeIn = (question: string): string | null => A_TIME.exec(question)?.[0] ?? null
 
+/** The year that a question names, when it is over: "2025" in 2026. What says only how things are now says nothing about it. Null: it names none, or also one that is not over. */
+export function yearOverIn(question: string, today: string): string | null {
+  const years = [...question.matchAll(/(?<![\p{L}\p{N}-])(?:19|20)\d\d(?![\p{L}\p{N}]|[.,]\d)/gu)].map(([year]) => year)
+  return years.length > 0 && years.every((year) => year < today.slice(0, 4)) ? years.join(', ') : null
+}
+
 const THIS_ONE = /\bthis\s+(?:(year)|month)\b|(?<!\p{L})diese[nmrs]?\s+(?:(Jahr)|Monat)[es]{0,2}(?!\p{L})/iu
 /** "This year" or "this month" in a question, and the year or the month of today (`2027-01-01`). Null: the question names none. */
 export function thisOneIn(question: string, today: string): { said: string; is: string } | null {
@@ -144,6 +150,15 @@ const ONE_NUMBER = /^\W*(?:(?:for|with|in) )?(?:how (?:many|much)|what (?:is|was
 const OF_SEVERAL = /(?<!\p{L})(?:by|per|each|every|(?<!for )which|spread|split|compared?|versus|vs|between|and (?:how|what|when|where)|top|largest|smallest|most|least|months|weeks|monthly|weekly|quarterly|yearly|over time|nach|pro|je|jede[mnrs]?|(?<!für )welche[mnrs]?|verteil\p{L}*|vergl\p{L}*|zwischen|und (?:wie|was|wann|wo)|größte[nr]?|kleinste[nr]?|meisten|monate\p{L}*|wochen|monatlich|wöchentlich|jährlich)(?!\p{L})/iu
 /** Whether a question asks for one number of everything: "what are the open opportunities of our key accounts worth". A line for each region is no answer to it. */
 export const asksForOne = (question: string): boolean => ONE_NUMBER.test(question) && !OF_SEVERAL.test(question)
+
+const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|je|pro|nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr])\s+)?((?!how(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
+/** What a question wants a number for each of ("by person in charge"), when nothing in the query is called so. Null: it wants none, or the query has it. Another word for the same is not known here, so this is only asked about. */
+export function splitNotIn(question: string, query: string): string | null {
+  const wanted = SPLIT_BY.exec(question.replace(/\s+/g, ' '))?.[1]?.trim()
+  const words = wanted?.toLowerCase().match(/\p{L}{4,}/gu) ?? []
+  const has = query.toLowerCase()
+  return wanted === undefined || words.length === 0 || words.some((word) => has.includes(word.slice(0, Math.max(4, word.length - 3)))) ? null : wanted
+}
 
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */

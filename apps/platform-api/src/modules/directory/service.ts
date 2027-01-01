@@ -40,7 +40,7 @@ export interface DirectoryEnv {
   notifier: Notifier
   limits: OrgLimits
   now: () => number
-  identities: Pick<IdentityStore, 'personFor' | 'revokeProviderSessions'>
+  identities: Pick<IdentityStore, 'personFor' | 'personOfDirectory' | 'rememberDirectoryNumber' | 'revokeProviderSessions'>
 }
 
 /** The token that called, for the audit rows. */
@@ -62,7 +62,8 @@ const addressesOf = (p: Pick<DirectoryPerson, 'email' | 'userName'>): string[] =
 /**
  * The account of somebody of the directory, looked for before the change begins: a member or guest of the organisation with their address;
  * who signed in through the company's provider under the id the directory gives them; or the account of an address at a domain the
- * organisation confirmed, since its directory speaks for those mailboxes.
+ * organisation confirmed, since its directory speaks for those mailboxes. Not by the address when the directory had this account under
+ * another number: whoever has left gives their address to somebody else.
  */
 export async function accountOf(env: DirectoryEnv, orgId: string, p: Pick<DirectoryPerson, 'email' | 'userName' | 'externalId'>): Promise<Account | null> {
   const addresses = addressesOf(p)
@@ -80,14 +81,15 @@ export async function accountOf(env: DirectoryEnv, orgId: string, p: Pick<Direct
   if (here.known) return { userId: here.known, proven: true }
   if (p.externalId) {
     for (const id of here.providers) {
-      const userId = await env.identities.personFor({ provider: `org:${id}`, subject: p.externalId, email: null }, false)
+      const userId = await env.identities.personFor({ provider: `org:${id}`, subject: p.externalId, email: null }, null)
       if (userId) return { userId, proven: true }
     }
+    const before = await env.identities.personOfDirectory(orgId, { number: p.externalId, address: null })
+    if (before) return { userId: before, proven: true }
   }
   for (const address of addresses) {
     if (!here.confirmed.includes(emailDomainOf(address) ?? '')) continue
-    // no provider and no subject: only the address is asked for
-    const userId = await env.identities.personFor({ provider: '', subject: '', email: address }, true)
+    const userId = await env.identities.personOfDirectory(orgId, { number: p.externalId, address })
     if (userId) return { userId, proven: false }
   }
   return null

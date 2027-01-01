@@ -10,6 +10,8 @@
  *   the shell frame, with focus on its heading, and no uncaught page error;
  * - the error goes to the web crash reporter once, tagged with the route's area, with the
  *   component stack;
+ * - in an installation of a company's own, and with a yes to reports of crashes, the service hears of it once, without the words of the error, and the person
+ *   reads the number of its line in the log; else nothing leaves the browser;
  * - Reload loads the page again;
  * - moving to another route of the shell shows that page: the boundary does not stick;
  * - a page that stops again after Reload, and has read words that the tab keeps, can be opened without them.
@@ -144,6 +146,34 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
       const reports = await reportsOf(page)
       expect(reports).toHaveLength(1)
       expect(reports[0]).toEqual({ message: 'the page failed to render', tags: { area: 'workspace' }, hasComponentStack: true })
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test.each([
+    ['an installation of its own', { isSingleOrg: true }, null, true],
+    ['a yes to reports of crashes', {}, '"granted"', true],
+    ['no answer yet', {}, null, false],
+    ['a no', {}, '"denied"', false],
+  ] as const)('%s: whether the service hears of it, and the person reads the number', async (_, more, consent, isTold) => {
+    const page = await browser!.newPage()
+    const told: unknown[] = []
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { ...SIGNED_IN, ...more } }))
+    await page.route('**/api/v1/me/broken-page', (route) => {
+      told.push(route.request().postDataJSON())
+      return route.fulfill({ json: { number: '0199d2c4-86f2-72d7-a570-02086e4cc8fe' } })
+    })
+    if (consent) await page.addInitScript((answer) => localStorage.setItem('nexgile.web.crashReporting.v1', answer), consent)
+    try {
+      await page.goto(`${origin}${WORKSPACE_PATH}`)
+      const alert = page.getByRole('alert')
+      await alert.waitFor({ timeout: 30_000 })
+      if (isTold) await alert.getByText('If it keeps happening, give this reference to support: 0199d2c4-86f2-72d7-a570-02086e4cc8fe').waitFor({ timeout: 10_000 })
+      else await page.waitForTimeout(500)
+      expect(told).toEqual(isTold ? [{ page: '/o/:orgSlug/agents/w/:workspaceId', error: 'Error', at: null, release: 'dev', isGone: true }] : [])
+      // "Report a problem" in the Help menu takes it along
+      await expect(page.evaluate(() => sessionStorage.getItem('nexgile.web.lastRequestId'))).resolves.toBe(isTold ? '0199d2c4-86f2-72d7-a570-02086e4cc8fe' : null)
     } finally {
       await page.close()
     }

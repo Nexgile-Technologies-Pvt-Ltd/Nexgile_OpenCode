@@ -304,8 +304,8 @@ SETTING_AREAS.moat = '    locked: [checks]\n    checks: { content-safety: { plac
 const RULES_AREA = 'assembly'
 SETTING_AREAS[RULES_AREA] = "    content: { places: { input: { email: hide, birth_date: note } }, own: [{ name: Project names, words: [Bluebird], then: note }], readable: [Rose & Partner, Ada Lovelace], shownToPeople: [birth_date, email] }\n"
 SETTING_AREAS.parish = ''
-// and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, and one for a long list
-const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit']
+// and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, one for a long list, and one with two people of the same name (#2215)
+const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything
 const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation']
@@ -348,6 +348,8 @@ for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown', 'sestertius
 for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
 BUDGET_AREAS.centime = { parts: ['usage'] }
+// in which nobody wrote a sum of this month: on the second day of a month, its first is yesterday
+BUDGET_AREAS.kreuzer = { parts: ['usage'] }
 // the numbers of these open the runs behind them
 for (const id of ['florin', 'batzen']) BUDGET_AREAS[id]!.parts!.push('runs')
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
@@ -400,6 +402,9 @@ TURNED_AREAS.push(BEGINS_WITH_PARTS, FOR_ALL_PARTS)
 /** Every part is on in it, also when the rest of the tests has them as each test says (RDY-2). */
 const EVERY_PART = 'panorama'
 TURNED_AREAS.push(EVERY_PART)
+/** A company turns on one part and looks at it: `onlyParts` says which (one-part-alone.e2e.ts). */
+const ONE_PART = 'solitaire'
+TURNED_AREAS.push(ONE_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
@@ -409,6 +414,8 @@ BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
 for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer', 'hygrometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
 BUDGET_AREAS[NO_MODEL] = { parts: ['files'], settings: '    locked: [parts.web]\n' }
+// nothing is installed there, and nobody has a role: the first day of a customer (#2215)
+BUDGET_AREAS.daybreak = { parts: [] }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -1248,6 +1255,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async tried({ connection }) {
     return { isTried: installation.lines.some(({ event, connection: name }) => event === 'connection_tried' && name === connection) }
   },
+  /** What the log has about pages that broke in a browser. */
+  async brokenPages() {
+    return { lines: installation.lines.filter(({ event }) => event === 'page_broke') }
+  },
   /** An index of the company, with what somebody types to connect it (KBS-7). */
   async index(given: GivenIndex) {
     return indexes.another(given)
@@ -1764,7 +1775,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async design({ name = 'suppliers', number = 1, look = 'green', more = {}, title, isHere = true, fromStudio = false, area, other = false }) {
     const file = await designFile(rulesKey.signer, name, number, { ...(look === 'green' ? GREEN : RED), ...more }, { ...(title && { title }), ...(other && { organization: { id: 'org-globex', name: 'Globex' } }) })
     const { mailDesigns } = program!.runtime
-    const by = { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id }
+    const by = { kind: 'person' as const, id: (await addPerson(program!, 'Dana Design')).id }
     if (isHere) {
       const result = await mailDesigns.take(area ?? 'finance', file, by)
       if (result.kind === 'refused') throw new Error(result.message)
@@ -1792,7 +1803,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** An address that is called, or with `host` one at which a start may name one: `{ area, address, events, workflows, withOutput }`. */
   async hook({ area, address: to, host = false, events = ['run.done', 'run.failed'], workflows = null, withOutput = false }) {
-    const by = { secret: null, reason: 'The ERP books what is paid back.', actor: { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id } }
+    const by = { secret: null, reason: 'The ERP books what is paid back.', actor: { kind: 'person' as const, id: (await addPerson(program!, 'Hanna Hook')).id } }
     const { webhooks } = program!.runtime.programs
     const added = await (host ? webhooks.allowHost(area, { host: to, ...by }) : webhooks.add(area, { address: to, events, workflows, withOutput, ...by }))
     if (added.kind !== 'done') throw new Error(added.message)
@@ -3308,6 +3319,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       asWritten.add(area)
       turn(area, false)
     }
+  },
+  /** From now on exactly these parts are on in the area `solitaire`, also in the mode "all on". What was written with another one stays. */
+  async onlyParts({ area, parts }: { area: string; parts: AreaFeature[] }) {
+    if (area !== ONE_PART) throw new Error(`The parts of "${area}" belong to other tests too`)
+    const { runtime } = program!
+    const features = runtime.settings.areas.find(({ id }) => id === area)!.features as AreaFeature[]
+    const turned = AREA_FEATURES.filter((name) => features.includes(name) !== parts.includes(name))
+    for (const list of [runtime.newParts.inFile(area) as AreaFeature[], features]) list.splice(0, list.length, ...parts)
+    if (turned.length > 0) runtime.areaSettings.renew(area, ...turned.map((name) => `parts.${name}` as 'parts'))
   },
   /** As it is a minute after many runs have come at once: the database knows how many it has, and what is worked out for each of them is there. */
   async runsCounted() {

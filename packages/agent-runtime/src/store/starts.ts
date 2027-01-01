@@ -169,8 +169,8 @@ export interface StartToGive {
   repeats: RepeatOf | null
 }
 
-/** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. */
-export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number }): Promise<StartToGive[]> {
+/** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. `without`: not those of these workflows. */
+export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number; without?: readonly string[] }): Promise<StartToGive[]> {
   interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn' | 'connections' | 'repeats'> {
     kind: StarterKind
     starter: string
@@ -186,12 +186,13 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
     origin_at: Date | null
   }
   const runIds = 'runIds' in which ? JSON.stringify(which.runIds) : null
-  const { before, limit } = 'before' in which ? which : { before: null, limit: null }
+  const { before, limit, without = [] } = 'before' in which ? which : { before: null, limit: null }
   const rows = await sqlOf(tx)<Raw>`
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
       r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.connections::text as connections, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
+      and (${without.length === 0} or r.workflow <> all(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb))))
     order by s.begun_at, s.run_id limit ${limit}`
   return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, connections, repeats_run_id, repeats_from, origin_run_id, origin_at, ...row }) => ({
     ...row, connections: connections === null ? null : (JSON.parse(connections) as RunConnections), repeats: toRepeat({ repeats_run_id, repeats_from, origin_run_id, origin_at }), startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),

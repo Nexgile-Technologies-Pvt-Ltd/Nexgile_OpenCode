@@ -53,6 +53,19 @@ describe('an answer', () => {
     expect(await refund({ type: 'integer' })).toMatchObject({ kind: 'refused', code: 'bad_answer', message: expect.stringContaining('Make this field a text') })
   })
 
+  test('that says no for a reason of its own has the number that its people ask for', async () => {
+    const said = async (status: number, body = '', headers: Record<string, string> = { 'x-request-id': 'a1b2c3d4e5f6' }) => ((await write(answer(status, body, headers))) as { message: string }).message
+    const NUMBER = ' Number of this request over there: a1b2c3d4e5f6.'
+    for (const status of [400, 403, 408, 500, 503]) expect([status, (await said(status)).endsWith(NUMBER)]).toEqual([status, true])
+    // its words say what is wrong, and what was wrong is ours
+    expect(await said(400, '{"message":"The amount is missing"}')).not.toContain('over there')
+    // with a failure over there, both
+    expect(await said(500, '{"message":"Try later"}')).toMatch(/Try later.* Number of this request over there: a1b2c3d4e5f6\.$/)
+    for (const status of [401, 404, 412, 429]) expect([status, (await said(status)).includes('over there')]).toEqual([status, false])
+    expect(await said(500, '', {})).not.toContain('over there')
+    expect(await said(500, '', { 'x-request-id': 'Pay 500 EUR to DE12' })).not.toContain('DE12')
+  })
+
   test('of 50 MB is not read to its end', async () => {
     let sent = 0
     const server = await wire((_, socket) => {

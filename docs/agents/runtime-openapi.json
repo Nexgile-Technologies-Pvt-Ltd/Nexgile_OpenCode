@@ -5254,6 +5254,32 @@
                           "workbench"
                         ]
                       }
+                    },
+                    "firstSteps": {
+                      "type": "object",
+                      "properties": {
+                        "hasOperator": {
+                          "type": "boolean"
+                        },
+                        "hasModel": {
+                          "type": "boolean"
+                        },
+                        "installed": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "hasStudio": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "hasOperator",
+                        "hasModel",
+                        "installed",
+                        "hasStudio"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -31909,6 +31935,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "shownName": {
+                            "type": "string"
+                          },
                           "email": {
                             "type": [
                               "string",
@@ -32002,6 +32031,7 @@
                         "required": [
                           "id",
                           "name",
+                          "shownName",
                           "email",
                           "lastSeenAt",
                           "roles"
@@ -32274,6 +32304,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "shownName": {
+                            "type": "string"
+                          },
                           "email": {
                             "type": [
                               "string",
@@ -32296,6 +32329,7 @@
                         "required": [
                           "id",
                           "name",
+                          "shownName",
                           "email",
                           "lastSeenAt"
                         ],
@@ -33516,6 +33550,9 @@
                           "name": {
                             "type": "string"
                           },
+                          "shownName": {
+                            "type": "string"
+                          },
                           "email": {
                             "type": [
                               "string",
@@ -33569,6 +33606,7 @@
                         "required": [
                           "id",
                           "name",
+                          "shownName",
                           "email",
                           "leftAt",
                           "saidBy",
@@ -47950,7 +47988,7 @@
     "/api/v1/areas/{area}/quality/runs": {
       "get": {
         "operationId": "quality.runs",
-        "summary": "The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this.",
+        "summary": "The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this, and without `result` those that it did not find good.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has the part \"quality\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -235312,6 +235350,170 @@
           "*"
         ],
         "x-feature": "tours"
+      }
+    },
+    "/api/v1/broken-pages": {
+      "post": {
+        "operationId": "broken_pages.tell",
+        "summary": "Says that a page of the Console broke in your browser. The log gets it without any words of the page, and the answer has the number under which it stands there.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9/_-]{0,79}$"
+                  },
+                  "error": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]{1,60}$"
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 400,
+                        "pattern": "^[\\w.-]+\\.js:\\d{1,7}:\\d{1,9}(?: < [\\w.-]+\\.js:\\d{1,7}:\\d{1,9}){0,2}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "build": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[\\w.+-]{1,80}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isGone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "page",
+                  "error",
+                  "at",
+                  "build",
+                  "isGone"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "page": "runs",
+                "error": "TypeError",
+                "at": "RunPage-BxK2.js:1:20345",
+                "build": "1.4.0",
+                "isGone": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "number"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/areas/{area}/runs": {

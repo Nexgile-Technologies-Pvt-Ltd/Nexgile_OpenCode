@@ -16,7 +16,7 @@ import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunError, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, type RunPlaces, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, type RunPlaces, ScheduleDesk, Schedules, signatureOf, StartKeeper, type StartKeeperOptions, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -142,7 +142,7 @@ export class TestArea {
   }
 
   /** `isNewProcess`: it has read no release yet. `isTest`: it is that of a developer. */
-  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS, places }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys; places?: RunPlaces } = {}): TestProgram {
+  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS, places, room }: { room?: StartKeeperOptions['room']; isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys; places?: RunPlaces } = {}): TestProgram {
     const { store } = this.world.t
     const { clock } = this
     const releases = isNewProcess ? this.newReleases() : this.releases
@@ -173,6 +173,7 @@ export class TestArea {
       tryAgain: (areaId) => series.round(areaId),
       openAnswers: () => program.openAnswers,
       places,
+      room,
     })
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)

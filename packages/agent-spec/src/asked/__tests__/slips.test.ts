@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { company } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, LOOKED_IN_MORE } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, LOOKED_IN_MORE, ONE_CURRENCY } from '../index.ts'
 import { asked, ASKABLE, said } from './world.ts'
 
 const COMPANY = company()
@@ -96,6 +96,24 @@ describe('numbers of a source in place of customers', () => {
     for (const query of ['SELECT count(DISTINCT c.account_no) FROM order o JOIN customer c ON c.buyer_no = o.buyer_no', 'SELECT count(DISTINCT c.buyer_no) FROM customer c', 'SELECT o.buyer_no, o.state FROM order o', 'SELECT count(DISTINCT o.channel) FROM order o', 'SELECT count(DISTINCT l.client_ref) FROM letter l', "SELECT count(DISTINCT o.channel) FILTER (WHERE o.buyer_no = '7') FROM order o"]) expect([query, twice(query, moved)]).toEqual([query, []])
     // without a rule for two numbers nobody has two
     expect(twice('SELECT count(DISTINCT o.buyer_no) FROM order o')).toEqual([])
+  })
+})
+
+describe('amounts of one currency', () => {
+  const one = starting(ONE_CURRENCY)
+  const HAS_ALL = ' turnover (Turnover) has all of them, changed into EUR.'
+  test('leave those of every other one out, and the answer says so with the number that has all of them', () => {
+    for (const query of ["SELECT sum(net_amount) FROM order WHERE currency = 'EUR'", "SELECT o.channel, sum(o.net_amount) FROM order o WHERE o.currency = 'EUR' AND o.state <> 'cancelled' GROUP BY o.channel", "SELECT sum(net_amount) FILTER (WHERE currency = 'EUR') AS euros, count(*) FROM order"]) expect([query, one(query)]).toEqual([query, [`Only amounts in EUR count here, and what "Orders" has in another currency is left out.${HAS_ALL}`]])
+    expect(one("SELECT avg(net_amount) FROM order WHERE currency = 'USD'")).toEqual([`Only amounts in USD count here, and what "Orders" has in another currency is left out.${HAS_ALL}`])
+  })
+  test('without such a number only that, and nothing where a line stands for each currency or the number itself is asked', () => {
+    const without = over({ ...COMPANY, numbers: Object.fromEntries(Object.entries(COMPANY.numbers).filter(([id]) => id !== 'turnover')) })
+    expect(one("SELECT sum(net_amount) FROM order WHERE currency = 'EUR'", without)).toEqual(['Only amounts in EUR count here, and what "Orders" has in another currency is left out.'])
+    for (const query of ['SELECT currency, sum(net_amount) FROM order GROUP BY currency', 'SELECT turnover FROM order', "SELECT turnover FROM order WHERE currency = 'EUR'", "SELECT count(*) FROM order WHERE currency = 'EUR'", 'SELECT order_no, net_amount FROM order']) expect([query, one(query)]).toEqual([query, []])
+  })
+  test('are never added up with others, and whoever tries hears of the number first and not of the way to leave some out', () => {
+    const problem = (query: string, askable = ALL): string => { const found = checkQuestion(query, askable, { today: '2026-12-31', limit: 500 }); return found.ok ? '' : found.problems.map(({ message }) => message).join(' ') }
+    expect(problem('SELECT sum(net_amount) FROM order')).toBe('These amounts are in the currency that "currency" names in each row, and two currencies are never added up. When all of them are meant, take turnover, the number of the company that changes them into EUR first. For one currency alone, write WHERE currency = \'EUR\', or GROUP BY currency.')
   })
 })
 

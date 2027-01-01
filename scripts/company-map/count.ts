@@ -69,9 +69,20 @@ const isNobodys = ([name]: Row): boolean => name === null || name === 'unknown'
 /** Its line may be missing in a list, when the answer says that such rows are not in it. Then every other line has to be right. */
 const mayMiss = (rows: Row[][]): Row[][] => rows.flatMap((all) => { const left = all.filter((row) => !isNobodys(row)); return left.length > 0 && left.length < all.length ? [all, left] : [all] })
 
+const A_DAY = /^\d{4}-\d\d-\d\d$/
+const EARLIER = /before|earlier|previous|prior|ago|last_year|vorher|vorjahr/i
+/** "Today, and a year before" can be two columns of one line, which the answer calls `now` and `before` in place of the two days. Then each has to have the number of its day. */
+function inWords(came: CameOut, rows: Row[]): Row[][] {
+  const labels = ('card' in came && came.card?.points?.labels) || []
+  const before = labels.filter((one) => EARLIER.test(one))
+  if (rows.length !== 2 || labels.length !== 2 || before.length !== 1 || !rows.every(([day]) => A_DAY.test(day ?? '')) || labels.some((one) => A_DAY.test(one))) return []
+  const [older, newer] = [...rows].sort(([a], [b]) => (a! < b! ? -1 : 1)) as [Row, Row]
+  return [[[before[0]!, older[1]], [labels.find((one) => one !== before[0])!, newer[1]]]]
+}
+
 export async function resultOf(asked: { id: string; person: string; kind: Kind; trap?: string }, came: CameOut, expected: Expected, wrongs: Wrongs): Promise<Result> {
   const { id, person, kind } = asked
-  const known = 'rows' in expected ? (wrongs.saysMissing ? mayMiss(expected.rows) : expected.rows).map((rows) => knownOf(rows, expected)) : [MapKnownAnswer.parse({ kind: 'none' })]
+  const known = 'rows' in expected ? (wrongs.saysMissing ? mayMiss(expected.rows) : expected.rows).flatMap((rows) => [rows, ...inWords(came, rows)]).map((rows) => knownOf(rows, expected)) : [MapKnownAnswer.parse({ kind: 'none' })]
   const judged = known.map((one) => judge(came, one))
   const best = judged.find(({ verdict }) => verdict === 'right') ?? judged[0]!
   const result = (why: Why | null, trap: string | null = null): Result => ({ id, person, kind, ...best, why, trap })

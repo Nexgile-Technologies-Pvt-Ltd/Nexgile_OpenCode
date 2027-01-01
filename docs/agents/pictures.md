@@ -10,7 +10,7 @@ A chart is something else. It shows numbers, so a program draws it: [An agent th
 
 It needs three things. When one is missing, the tool does not exist for the agent, and it cannot ask for what it does not have.
 
-1. **The area works with files**: `features: [files]` in the [settings of the area](runtime.md).
+1. **The area works with files**: the part **Files** is on, [on the page **New parts**](new-parts.md#turn-a-part-on-and-off) or with `features: [files]` in the [settings of the area](runtime.md).
 2. **The area has a model for the role `picture`**, in the [settings of the models](models.md#settings).
 3. **The agent may make pictures**: `picture` among the kinds of files that it [writes in its own words](written-files.md#files-that-an-agent-writes). In Studio this is the switch **Write a file** in the panel of the agent.
 

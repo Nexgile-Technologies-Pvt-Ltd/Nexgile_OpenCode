@@ -490,6 +490,22 @@ describe('a decision', () => {
     }
   })
 
+  test('two people with the same name are told apart: who said yes, who asked back, who answered, and in what the next one saw', async () => {
+    const role = newRole()
+    const both = [await person('Anna Meyer', 'approver', role), await addPerson(program, 'Anna Meyer', { finance: ['approver', role] }, { isNamesake: true })] as const
+    const [one, two] = both.map(({ id }) => `Anna Meyer (${id}@acme.test)`)
+    const sara = await person('Sara', 'builder')
+    const id = await askApproval(program, { role, twoPeople: true, excluded: [sara.id] })
+    await post(both[0], `/approvals/${id}/ask-back`, { question: 'Was it paid before?' })
+    const [entry] = (await get(sara, '/inbox?for=me')).body.entries
+    expect((await get(sara, `/questions/${entry.id}`)).body.about).toMatchObject({ askedBy: one })
+    await post(sara, `/questions/${entry.id}/answer`, { answer: { text: 'No, never.' } })
+    for (const each of both) await post(each, `/approvals/${id}/decide`, { answer: 'yes' })
+    const { body } = await get(both[0], `/approvals/${id}`)
+    expect(body).toMatchObject({ state: 'given', questions: [{ askedBy: one, answeredBy: 'Sara' }], decisions: [{ person: one, isMine: true }, { person: two, isMine: false }] })
+    expect(body.decisions[1].saw).toContain(`Asked back by ${one}: Was it paid before?`)
+  })
+
   test('a question back goes to who started it, and the answer stands beside the request', async () => {
     const { role, mia } = await approver()
     const sara = await person('Sara', 'builder')

@@ -12,6 +12,7 @@ import { KindsAndSizes } from '../area-files/pages/KindsAndSizes.tsx'
 import { LinkPlaces } from '../area-files/pages/LinkPlaces.tsx'
 import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
+import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { AreaClock } from '../ui/AreaClock.tsx'
@@ -35,6 +36,7 @@ export function Files({ area, me }: ConsolePageProps) {
   const count = space.data?.found?.files ?? space.data?.files ?? 0
   const settings = (refresh: () => void) => (
     <div className="flex h-full flex-col gap-4">
+      <NoSettingsHere area={area} />
       <HowLarge area={area} me={me} known={space} refresh={refresh} />
       <LinkPlaces area={area} me={me} known={space} refresh={refresh} />
       <HowLong area={area} me={me} known={space} refresh={refresh} />

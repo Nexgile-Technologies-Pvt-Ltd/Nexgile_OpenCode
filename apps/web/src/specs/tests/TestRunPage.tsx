@@ -58,6 +58,7 @@ import { useAnswerOrder } from '../hooks/answer-order'
 import { useLastWords } from '../hooks/last-words'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { WithProject } from '../pages/WithProject'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
 import { AGENT_RUN_POLL_MS, AGENT_RUN_SETTLE_MS, agentButtonState, agentRunLive, agentRunProblem, flashThatStands, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
@@ -65,7 +66,7 @@ import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
-import { ExecutionPanel, type Recorded } from './ExecutionPanel'
+import { ExecutionPanel, type Recorded, type ResultForm } from './ExecutionPanel'
 import { roleThatCounts, seesLess } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { spreadsheetQuery } from '../spreadsheet'
@@ -650,6 +651,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   // how often the run was read: the open execution is read again with it
   const [readings, setReadings] = useState(0)
   const [open, setOpen] = useState<string | null>(() => (runViewOf(readSearch()) === 'bugs' ? null : openExecutionOf(readSearch())))
+  /** The results that are begun and not recorded, by their execution: the person looks at the run or at another case meanwhile. */
+  const [begun, setBegun] = useState<Readonly<Record<string, ResultForm>>>({})
+  useUnsaved(Object.keys(begun).length > 0)
   const [filingBug, setFilingBug] = useState(false)
   const [list, setList] = useState<ExecutionsList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -801,6 +805,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     return onEveryMove(onMove)
   }, [])
 
+  const keepBegun = (id: string, form: ResultForm | null) => setBegun(({ [id]: _before, ...others }) => (form ? { ...others, [id]: form } : others))
   const openExecution = (id: string | null, opts: { replace?: boolean } = {}) => {
     const url = `${window.location.pathname}${runPageSearch(filters, id)}${window.location.hash}`
     if (opts.replace) window.history.replaceState(window.history.state, '', url)
@@ -1022,6 +1027,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 people={people}
                 readings={readings}
                 withTestData={!seesLess(project)}
+                begun={begun[open] ?? null}
+                onLeave={(form) => keepBegun(open, form)}
                 flash={flash?.kind === 'recorded' ? <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} /> : null}
                 onClose={() => {
                   setFlash(null)

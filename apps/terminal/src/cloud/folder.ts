@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { git, gitLine, gitSays, nameOf, zeroEnded } from '@nexgile/server-core/chat-moves/git-call'
 import { gitPlaceOf, inFolder, withoutCredentials, type GitPlace } from '@nexgile/server-core/chat-moves/git-look'
 import { isKeyFileName, keyLines, looksLikeText } from '@nexgile/shared/chat-moves/keys'
@@ -189,7 +190,7 @@ export async function push({ place: { root }, branch }: Stand, remote: string, s
   say(`git push ${remote} ${branch}${there === branch ? '' : `:${there}`}`)
   const code = await new Promise<number>((done, failed) => {
     // What Git says goes to the error output: the output of the program is for its answer
-    const child = spawn('git', ['push', ...(isItsRemote ? [] : ['--set-upstream']), remote, `refs/heads/${branch}:refs/heads/${there}`], { cwd: root, stdio: ['inherit', 2, 2] })
+    const child = spawn(programOnPath('git'), ['push', ...(isItsRemote ? [] : ['--set-upstream']), remote, `refs/heads/${branch}:refs/heads/${there}`], { cwd: root, stdio: ['inherit', 2, 2] })
     child.once('error', failed)
     child.once('close', (number) => done(number ?? 1))
   })

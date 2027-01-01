@@ -162,9 +162,12 @@ export interface DurableEngine {
    * - Restart: a run whose start was answered goes on by itself.
    * - Cancel: a canceled run stays canceled, and its `runId` cannot be used again.
    *
+   * `forWhom`: with whom it shares its turns, where there is not enough for all (`workFor`). Thousands of runs with one name do not hold up one with
+   * another. Left out: it shares them with the work that starts it.
+   *
    * Rejects with `UnknownProgram` when no program has this name, and when the input is not JSON.
    */
-  start(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'>
+  start(input: { runId: string; program: string; input: Json; forWhom?: string }): Promise<'started' | 'exists'>
 
   /**
    * Tells a run something, for `waitFor`. It may come before the run waits for it: then it is kept.

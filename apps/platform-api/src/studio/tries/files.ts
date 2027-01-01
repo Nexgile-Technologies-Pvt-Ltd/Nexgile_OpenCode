@@ -3,6 +3,7 @@
  * `studio_try_file` that belongs to the project, and nothing else is written of it: the storage deletes it after 30 days. A try names it, with
  * its size and its digest, and only a Runtime that has such an order fetches it (`fileForRuntime`).
  */
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { OrgTx } from '@nexgile/db'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import type { StudioLinkFile } from '@nexgile/agent-spec/studio-link'
@@ -97,7 +98,7 @@ export async function filesForOrder(tx: OrgTx, projectId: string, files: readonl
   if (!files?.length) return undefined
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
-  if (said?.isTest && !said.files) throw refused('files_not_taken', `The area "${area}" does not take files. Whoever runs the Runtime can add "files" to "features" of the area in its settings, after an update when it is an older one.`)
+  if (said?.isTest && !said.files) throw refused('files_not_taken', `The area "${area}" does not take files. ${howToTurnOn(['files'])}`)
   const kept = files.some(({ file }) => file !== undefined) ? new Map((await rows(tx, projectId)).map((row) => [row.id, row])) : null
   return files.map(({ path, name, text, file }) => {
     if (file === undefined) return { path, name, ...(text !== undefined && { text }) }

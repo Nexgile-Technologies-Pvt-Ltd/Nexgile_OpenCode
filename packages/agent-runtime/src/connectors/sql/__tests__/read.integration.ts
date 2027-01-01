@@ -101,6 +101,31 @@ describe('a table with its columns', () => {
     expect(any).toMatchObject({ kind: 'done', more: true, notes: [expect.stringContaining('names no order')] })
   })
 
+  test('the newest of many rows come from the index that the table has, with the empty ones at the end when there is room for them', async () => {
+    await shop.admin.query(`create table shop.arrivals (id text, at timestamptz, closed_at timestamptz, customer text);
+      insert into shop.arrivals select 't-' || i, timestamptz '2027-01-01' + i * interval '1 minute', case when i % 5000 = 0 then timestamptz '2027-02-01' + i * interval '1 minute' end, 'c-' || i % 400 from generate_series(1, 20000) i;
+      insert into shop.arrivals values ('t-none', null, null, 'c-9999');
+      create index arrivals_at on shop.arrivals (at); create index arrivals_closed on shop.arrivals (closed_at); analyze shop.arrivals; grant select on shop.arrivals to ${shop.reader}`)
+    const newest = (column: string, limit: number, where: JsonObject[] = []) => read({ table: 'shop.arrivals', columns: { id: 'id' }, where, order: [{ column, direction: 'down' }], limit })
+    const used = async (index: string): Promise<number> => Number((await shop.admin.query('select idx_scan from pg_stat_user_indexes where indexrelname = $1', [index])).rows[0].idx_scan)
+    const before = await used('arrivals_at')
+    expect(await newest('at', 3)).toMatchObject({ kind: 'done', more: true, output: [{ id: 't-20000' }, { id: 't-19999' }, { id: 't-19998' }] })
+    // a session tells its numbers at most once a second, at the end of a read
+    for (let at = 0; at < 20 && (await used('arrivals_at')) === before; at++) { await Bun.sleep(300); await newest('at', 3) }
+    expect(await used('arrivals_at')).toBeGreaterThan(before)
+    expect(await newest('closed_at', 3)).toMatchObject({ kind: 'done', more: true, output: [{ id: 't-20000' }, { id: 't-15000' }, { id: 't-10000' }] })
+    const all = (await newest('closed_at', 6)) as Extract<ToolOutcome, { kind: 'done' }>
+    expect([all.more, (all.output as Array<{ id: string }>).slice(0, 4).map(({ id }) => id), (all.output as unknown[]).length]).toEqual([true, ['t-20000', 't-15000', 't-10000', 't-5000'], 6])
+    expect(idsOf(await newest('at', 5, [{ column: 'customer', is: 'equals', value: 'c-9999' }]))).toEqual(['t-none'])
+    expect(idsOf(await newest('at', 2, [{ column: 'at', is: 'less', value: '2027-01-01T00:03:00Z' }]))).toEqual(['t-2', 't-1'])
+
+    // each row that is looked at in this order takes its time, as when nearly none fits
+    await shop.admin.query(`create view shop.slow_arrivals as select * from shop.arrivals where not exists (select 1 from pg_cursors where statement like '%is not null%') or pg_sleep(0.5) is not null; grant select on shop.slow_arrivals to ${shop.reader}`)
+    const began = performance.now()
+    expect(idsOf(await read({ table: 'shop.slow_arrivals', columns: { id: 'id' }, order: [{ column: 'at', direction: 'down' }], limit: 8 }))).toEqual(Array.from({ length: 8 }, (_, at) => `t-${20_000 - at}`))
+    expect(performance.now() - began).toBeGreaterThan(2_400)
+  }, 30_000)
+
   test('a field with the name of another column does not change the order', async () => {
     const crossed = (more: JsonObject = {}) => table({ columns: { id: 'order_no', price: 'lines', lines: 'price' }, order: [{ column: 'lines', direction: 'down' }], limit: 1, ...more })
     expect(await read(crossed(), {}, NATURAL)).toMatchObject({ output: [{ id: 'r-3', price: 7, lines: null }], more: true })

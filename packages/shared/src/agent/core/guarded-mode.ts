@@ -30,6 +30,7 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { isPermissionModeAllowed } from '../../managed-settings/match.ts';
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
@@ -304,7 +305,7 @@ const GIT_CONFIG_TIMEOUT_MS = 3_000;
  */
 function gitConfig(dir: string, args: string[]): string | undefined {
   try {
-    const run = spawnSync('git', ['config', ...args], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    const run = spawnSync(programOnPath('git'), ['config', ...args], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     if (run.error) return undefined;
     if (run.status === 0) return run.stdout;
     return run.status === 1 ? '' : undefined;
@@ -372,7 +373,7 @@ const CD_ALONE = new RegExp(String.raw`^cd\s+(${FOLDER_WORD})$`);
 /** The refs that hold the last commit of `dir`, or undefined when git cannot say. */
 function refsWithHead(dir: string): string[] | undefined {
   try {
-    const run = spawnSync('git', ['for-each-ref', '--contains', 'HEAD', '--format=%(refname)'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    const run = spawnSync(programOnPath('git'), ['for-each-ref', '--contains', 'HEAD', '--format=%(refname)'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     return run.error || run.status !== 0 ? undefined : run.stdout.split('\n').filter(Boolean);
   } catch {
     return undefined;
@@ -466,7 +467,7 @@ export function unnamedOwnBranchPush(command: string, own: ThreadOwnBranches, di
 /** The branch that is checked out in `dir`, or undefined when there is none or git cannot say. */
 function branchIn(dir: string): string | undefined {
   try {
-    const run = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    const run = spawnSync(programOnPath('git'), ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     return run.error || run.status !== 0 ? undefined : run.stdout.trim() || undefined;
   } catch {
     return undefined;

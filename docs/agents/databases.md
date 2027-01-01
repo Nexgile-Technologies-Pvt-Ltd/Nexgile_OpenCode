@@ -188,7 +188,7 @@ The settings are those of PostgreSQL with `system: mysql` or `system: mariadb`, 
 
 - An account that may do more than read is refused with the right that is too much, also when the right comes from a role. `FILE` is such a right, because it writes files of the server. `CREATE TEMPORARY TABLES` is none: nobody else sees them, and no query with `create` is run.
 - With `sign_in: certificate` the account shows a certificate (`require x509` or `require subject '…'`). Then the secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…", "password": "…"}`, and `certificate` holds the certificate and its key as PEM, one below the other. The two parts with a password are left out when there is none.
-- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too.
+- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too. Tables in an older set of letters (`latin1`, `utf8mb3`) are asked in their own letters and their own order of them, so their index is used; a letter that such a table cannot hold is in none of its rows.
 - MySQL and MariaDB have no rules about rows, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
 - `tinyint(1)` and `bit(1)` can be yes and no, because `boolean` becomes the first one there.
 - A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note.
@@ -515,6 +515,21 @@ grant view definition on object::rules.tickets to agent_reader;
 ```
 
 SQL Server compares in its own way in a rule or a query, and can take a letter for a similar one. So a person whose name has other signs than those of English gets such a read refused. With `person: { column: owner }` it works for every name.
+
+## The newest rows of a large table
+
+A read such as "the newest 50 tickets" (`order: [{ column: created_at, direction: down }]`, `limit: 50`) is there in a few thousandths of a second when the table has an index on this column. Without
+one the database sorts the whole table, and after five seconds it ends the read. The same index helps a [question in plain language](questions.md#how-a-question-runs).
+
+Rows with nothing in this column stand at the end of an answer, in both directions. An index has them where its system puts them, so this is what each one needs:
+
+| System | The newest first (`down`) | The oldest first (`up`) |
+| --- | --- | --- |
+| PostgreSQL | An index on the column. Are there fewer rows than the read asks for, it is asked once more with the empty ones | An index on the column |
+| SQL Server, MySQL, MariaDB | An index on the column | An index, and the column is `not null` or the read has a condition on it |
+| Oracle | An index, and the column is `not null` or the read has a condition on it | The same |
+
+A condition on the column is one such as `{ column: created_at, is: at_least, value: 2027-01-01 }`. It leaves out the empty rows, so nobody has to look for them.
 
 ## Times
 

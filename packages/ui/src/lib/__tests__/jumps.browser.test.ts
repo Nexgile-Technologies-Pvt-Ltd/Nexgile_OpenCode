@@ -116,6 +116,15 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_JUMPS', () => {
     expect(moved).not.toContain('section#list')
   })
 
+  test('nothing is written of a notice that the next one pushes back', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<ol data-sonner-toaster style="position:fixed;top:300px;margin:0"><li>Saved</li></ol>') })
+      await page.waitForTimeout(600)
+      await page.evaluate(() => { document.querySelector('ol')!.insertAdjacentHTML('afterbegin', '<li style="height:60px">A new member joined</li>') })
+    })
+    expect(jumps).toEqual([])
+  })
+
   test('what moves to the side is written down only for the part of the page that was asked for', async () => {
     const aside = async (how: Parameters<typeof noteJumps>[0]): Promise<Jump[]> => {
       const page = await (browser as Browser).newPage({ viewport: { width: 800, height: 600 } })

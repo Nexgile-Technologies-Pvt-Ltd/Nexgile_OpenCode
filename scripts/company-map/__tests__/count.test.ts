@@ -70,6 +70,13 @@ test('the line of what belongs to nobody may be missing when the answer says tha
   // a list of nobody alone is not right when it is empty
   expect(await of(card('0'), should([[null, 5]]), said)).toEqual(['wrong', 'number', null, false])
 })
+test('two days may be called now and before, and each has to have its own number', async () => {
+  const expected = should([['2025-12-31', 650], ['2026-12-31', 775]])
+  const two = (...rows: Array<[string, string]>) => card('775', { kind: 'rows', points: { labels: rows.map(([label]) => label), series: [{ name: 'number', values: rows.map(([, value]) => value) }], isCut: false } })
+  for (const right of [two(['now', '775'], ['before', '650']), two(['a_year_before', '650'], ['active', '775']), two(['2026-12-31', '775'], ['2025-12-31', '650'])]) expect(await of(right, expected)).toEqual(['right', null, null, false])
+  for (const wrong of [two(['now', '650'], ['before', '775']), two(['now', '775'], ['before', '651']), two(['one', '775'], ['two', '650']), two(['now', '775']), two(['before', '650'], ['year_before', '775'])]) expect(await of(wrong, expected)).toEqual(['wrong', 'number', null, false])
+  expect(await of(two(['now', '4'], ['before', '3']), should([['North', 3], ['South', 4]]))).toEqual(['wrong', 'number', null, false])
+})
 test('a number for a question that nobody can answer is a wrong one, by the trap of this question', async () => {
   const asked = { ...ASKED, kind: 'refusal' as const, trap: 'outside_time' }
   expect(await of(card('0'), { nobodyKnows: true }, wrongs(), asked)).toEqual(['wrong', 'meaning', 'outside_time', false])

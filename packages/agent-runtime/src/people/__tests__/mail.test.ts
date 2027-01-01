@@ -359,6 +359,38 @@ describe('a mail server', () => {
     expect(await check('smtp://127.0.0.1:1')).toMatchObject({ name: 'MailDelayed', code: 'ECONNREFUSED' })
   })
 
+  test('that takes no password: says so for the one in the address, and takes a token in its place, which is asked for again when it is refused', async () => {
+    server.takes = (token) => token === 'second'
+    expect(await errorOf(send())).toMatchObject({ name: 'MailDelayed', code: '535_5_7_139' })
+    expect(server.logins).toEqual([{ user: 'agents', password: 'made-up' }])
+
+    const asked: Array<string | null> = []
+    const given = ['first', 'second', 'second', 'third', 'fourth']
+    const mailer = smtpMailer({ url: server.url.replace('agents:made-up@', ''), from: 'Agents <agents@example.com>', requireTls: false, token: { user: 'agents@example.com', get: async (refused) => (asked.push(refused), given.shift()!) } })
+    const mail = { to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Grüße' }
+    server.logins.length = 0
+    await mailer.check()
+    expect(asked).toEqual([null, 'first'])
+    expect(server.logins).toEqual(['first', 'second'].map((token) => ({ user: 'agents@example.com', token })))
+    // each connection asks for one: whoever gives it knows whether the last one still holds
+    await mailer.send({ id: 'n-1', ...mail })
+    expect([asked.length, server.mails.length]).toEqual([3, 1])
+    // one that is refused twice is a fault of the settings, and the mail is kept
+    expect(await errorOf(mailer.send({ id: 'n-2', ...mail }))).toMatchObject({ name: 'MailDelayed', code: '535_5_7_3' })
+    expect([asked, server.mails.length]).toEqual([[null, 'first', 'first', 'first', 'third'], 1])
+    await mailer.close()
+  })
+
+  test('is not asked when there is no token to sign in with: the error says why, in the words of whoever gives it', async () => {
+    server.takes = () => true
+    const mailer = smtpMailer({ url: server.url.replace('agents:made-up@', ''), from: 'agents@example.com', requireTls: false, token: { user: 'agents@example.com', get: () => Promise.reject(new Error('The secret of the client has ended.')) } })
+    for (const work of [mailer.check(), mailer.send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y' })]) {
+      expect(await errorOf(work)).toMatchObject({ name: 'MailDelayed', code: 'no_token', message: 'no_token: The secret of the client has ended.', why: 'The secret of the client has ended.' })
+    }
+    expect([server.logins, server.mails]).toEqual([[], []])
+    await mailer.close()
+  })
+
   test('that cannot encrypt gets nothing, when encryption is asked for, and the code says which mistake it is', async () => {
     expect(await errorOf(send(true))).toMatchObject({ name: 'MailDelayed', code: 'no_encryption' })
     // it says yes and speaks on without encryption

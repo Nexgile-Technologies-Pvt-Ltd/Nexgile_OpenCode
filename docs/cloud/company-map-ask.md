@@ -107,6 +107,9 @@ one of its other words. The model hears the same of every other question. When i
 | Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
 | A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |
 | A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
+| `sum(net_amount) … WHERE currency = 'EUR'`, for amounts of which each row names its currency | The model is told once which number of the company has all of them, changed into one currency. Who stays with it gets the number with a sentence beside it: what is in another currency is left out |
+| A number for each sales office, though the question wants one by the person in charge | The model is told once that nothing in its question to the sources is called so, and that it can say that nobody has decided it |
+| A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
 | 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
@@ -117,7 +120,10 @@ Two numbers in one row, such as the turnover of this year and of the year before
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
 
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
-column first. After that 0 is an answer like any other.
+column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
+model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
+
+What can be wrong with one question is said to the model all at once, so that its nine questions are left for the answer.
 
 ## How right it is
 

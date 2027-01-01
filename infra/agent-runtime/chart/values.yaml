@@ -69,7 +69,8 @@ service:
 ingress:
   enabled: false
   className: ""
-  # It has to let requests of 50 MB through, and answers that take 100 seconds. For ingress-nginx, which takes 1 MB and waits 60 seconds:
+  # It has to let requests of 50 MB through, and answers that take 100 seconds. For ingress-nginx, which takes 1 MB and waits 60 seconds (nobody
+  # repairs it since March 2026: take another controller, or a gateway, see below):
   #  nginx.ingress.kubernetes.io/proxy-body-size: 50m
   #  nginx.ingress.kubernetes.io/proxy-read-timeout: "100"
   # On OpenShift the chart writes haproxy.router.openshift.io/timeout: 100s by itself
@@ -78,6 +79,20 @@ ingress:
   path: /
   # A Secret of the type kubernetes.io/tls. On OpenShift it can stay empty: the cluster has a certificate for the names below its own
   tlsSecret: ""
+
+# The same way in as a route of the Gateway API (HTTPRoute), when a gateway leads into your cluster: Envoy Gateway, NGINX Gateway Fabric, Traefik,
+# Istio, Cilium, or one of a cloud. What each of them needs beside it: docs/agents/install.md, "The way into your cluster"
+gateway:
+  enabled: false
+  # The gateway and its listener for https. It has to take routes of this namespace (allowedRoutes), and it has the certificate
+  parents: []
+  #  - { name: company, namespace: gateways, sectionName: https }
+  host: ""
+  path: /
+  annotations: {}
+  # The gateway sets no end to an answer: one may take 100 seconds, and a conversation is written for 10 minutes. The Runtime ends each of them
+  # itself. Without this line Envoy Gateway ends every answer after 15 seconds. null leaves it out, for a gateway that does not know it (Google)
+  timeouts: { request: 0s }
 
 # The gRPC interface for programs (docs/agents/grpc.md). It is there when the settings have the part "grpc", at the port that stands there, with a
 # Service of its own: <release>-grpc

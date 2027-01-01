@@ -7,7 +7,7 @@
  * once, however often it hears of it, so several programs can do this at the same time.
  */
 import type { BudgetDesk } from '../budgets/index.ts'
-import { pause } from '../clock/index.ts'
+import { ByTurns, pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { nameOfError } from '../error-name.ts'
@@ -25,13 +25,31 @@ const LEFT_BEHIND_MS = 5_000
 const PAGE = 100
 /** Runs that are given to the engine at the same time. Each needs a connection. */
 const AT_ONCE = 8
-/** Runs that wait in memory for the engine. What comes above it waits in the database, for the next round. */
+/** So many are given at the same time at the most, with those who have so few runs at work that they do not wait for the others. */
+const MOST_AT_WORK = 50
+/** Runs that wait in memory for the engine. What comes above it waits in the database, for the next round... */
 const MOST_READY = 200
+/** ...but of each workflow so many always find room: a thousand starts of one do not send a single one of another to the database. */
+const MOST_BESIDE = 10
 /** Whoever sends a start waits for its answer, and nobody waits for the first step. With more open answers than this, runs begin later... */
 const MOST_ANSWERS = 4
 /** ...but never by more than this, so that runs go on under any load. */
 const LONGEST_REST_MS = 1_000
 const NO_LIMIT = { atOnce: null, perHour: null } as const
+/** So many runs of each workflow always have room in the memory, however many others are in it. */
+const FEW_OF_ONE = 20
+/** A look behind hundreds of runs for which there is no room goes through all of them. It takes at most this part of the time. */
+const REST_AFTER_LOOK = 20
+/** The runs of one workflow in one area share their turns. */
+const whomOf = (areaId: string, workflow: string): string => `${areaId}/${workflow}`
+
+/** The memory of this program, as its engine counts it. */
+export interface RunRoom {
+  /** So many runs may still begin. */
+  readonly freeRoom: number
+  /** So many are in it for this one. */
+  runsFor(whom: string): number
+}
 
 export interface StartKeeperOptions {
   store: Store
@@ -50,6 +68,8 @@ export interface StartKeeperOptions {
   budgets?: Pick<BudgetDesk, 'isOn' | 'letIn'>
   /** The places of the whole Runtime, over all areas. Left out: it works on as many runs at a time as there are. */
   places?: RunPlaces | undefined
+  /** Without room in the memory, a run waits in the database. Left out: there is always some. */
+  room?: RunRoom
   /** How many starts are asked for at this moment and have no answer yet. */
   openAnswers?(): number
   pauseMs?: number
@@ -65,10 +85,21 @@ export interface StartRound {
 export class StartKeeper {
   private woken = new AbortController()
   private isWoken = false
-  private readonly ready: RunStart[] = []
+  private readonly ready = new ByTurns<RunStart>()
   /** The runs of `ready`, and those that are being given: a round leaves them alone. */
   private readonly mine = new Set<string>()
   private readonly atWork = new Set<Promise<void>>()
+  /** So many of `atWork` take one after the other from `ready`. */
+  private givers = 0
+  /** How many of each workflow are on their way to the engine beside them. */
+  private readonly few = new Map<string, number>()
+  /** Somewhere are more runs that nobody gave than the last round has given. */
+  private hasMore = false
+
+  /** In each area, the workflows of which something had to stay in the database. What comes after it goes there too until all of it has begun, so that nothing is overtaken for ever. */
+  private readonly behind = new Map<string, Set<string>>()
+  /** By the counter of the machine: this is about the load of the database. */
+  private nextLookBehindAt = 0
 
   constructor(private readonly options: StartKeeperOptions) {}
 
@@ -84,7 +115,7 @@ export class StartKeeper {
       } catch (error) {
         log.warn('starts.round_failed', { error: nameOfError(error) })
       }
-      if (this.isWoken) continue
+      if (this.isWoken || this.hasMore) continue
       await pause(clock, waiting > 0 ? Math.min(PAUSE_WITH_LINE_MS, pauseMs) : pauseMs, AbortSignal.any([signal, this.woken.signal])).catch(() => {})
     }
   }
@@ -97,14 +128,37 @@ export class StartKeeper {
 
   /** Gives a run to the engine as soon as there is a place. Its rows are written, so nothing is lost when this fails. */
   give(start: RunStart): void {
-    if (this.ready.length >= MOST_READY) return
     const { runId, areaId } = start.scope
+    const whom = whomOf(areaId, start.workflow)
+    const isFull = this.ready.length >= MOST_READY && this.ready.lengthOf(whom) >= MOST_BESIDE
+    if (isFull || !this.hasRoomFor(areaId, start.workflow) || this.behind.get(areaId)?.has(start.workflow)) {
+      if (!this.needsPlace(areaId)) this.isLeft(areaId, start.workflow)
+      return
+    }
     // without a place it waits in the database, behind those that came before it
     if (this.needsPlace(areaId) && !(this.options.places!.waiting === 0 && this.options.places!.take(runId))) return this.wake()
-    this.ready.push(start)
     this.mine.add(runId)
-    while (this.atWork.size < AT_ONCE && this.ready.length > 0) {
-      const work = this.giveAll().finally(() => this.atWork.delete(work))
+    // one of the few of its workflow does not wait until hundreds of others have their answers
+    const few = this.few.get(whom) ?? 0
+    if (this.options.room && this.atWork.size < MOST_AT_WORK && this.ready.lengthOf(whom) === 0 && this.options.room.runsFor(whom) + few < MOST_BESIDE) {
+      this.few.set(whom, few + 1)
+      const work = this.giveOne(start).then(() => {
+        this.mine.delete(runId)
+        const left = this.few.get(whom)! - 1
+        if (left > 0) this.few.set(whom, left)
+        else this.few.delete(whom)
+        this.atWork.delete(work)
+      })
+      this.atWork.add(work)
+      return
+    }
+    this.ready.push(whom, start)
+    while (this.givers < AT_ONCE && this.ready.length > 0) {
+      this.givers++
+      const work = this.giveAll().finally(() => {
+        this.givers--
+        this.atWork.delete(work)
+      })
       this.atWork.add(work)
     }
   }
@@ -117,6 +171,7 @@ export class StartKeeper {
   async round(signal?: AbortSignal): Promise<StartRound> {
     const { store, clock, log } = this.options
     const done: StartRound = { letIn: 0, given: 0, waiting: 0 }
+    this.hasMore = false
     for (const areaId of await store.asAdministrator((tx) => areasWithStarts(tx, clock.now()), 'starts.areas')) {
       if (signal?.aborted) return done
       // What goes wrong in one area does not stop the others
@@ -150,7 +205,7 @@ export class StartKeeper {
   /** Those that may begin, as many as there are places. */
   private async givePlaces(places: RunPlaces, signal?: AbortSignal): Promise<{ given: number; waiting: number }> {
     const { store, clock } = this.options
-    const free = await places.free()
+    const free = Math.min(await places.free(), this.options.room?.freeRoom ?? Number.POSITIVE_INFINITY)
     // those that `give` got a moment ago have their place, and are on their way
     const { next, over, waiting } = await store.asAdministrator((tx) => startsForPlaces(tx, { free: free + this.mine.size, without: places.without, most: PAGE, now: clock.now() }), 'starts.places')
     const mine = next.filter(({ runId }) => this.mine.has(runId)).length
@@ -194,17 +249,46 @@ export class StartKeeper {
 
   // --- To the engine ----------------------------------------------------------------------------------------------------------------------
 
-  /** What whoever took it did not give to the engine, because its process stopped or the database was away. */
+  private hasRoomFor(areaId: string, workflow: string): boolean {
+    const { room } = this.options
+    if (!room || room.freeRoom > this.mine.size) return true
+    const whom = whomOf(areaId, workflow)
+    return room.runsFor(whom) + this.ready.lengthOf(whom) < FEW_OF_ONE
+  }
+
+  /** Something of it stays in the database. */
+  private isLeft(areaId: string, workflow: string): void {
+    const workflows = this.behind.get(areaId)
+    if (workflows) workflows.add(workflow)
+    else this.behind.set(areaId, new Set([workflow]))
+  }
+
+  /** What whoever took it did not give to the engine, because its process stopped, the database was away or too many came at once. A page of each area, and then the next round begins at once. */
   private async giveLeftBehind(areaId: string, signal?: AbortSignal): Promise<number> {
     const { store, clock } = this.options
-    const before = new Date(clock.now().getTime() - LEFT_BEHIND_MS)
-    let given = 0
-    for (;;) {
-      const found = await store.inArea(areaId, (tx) => listStartsToGive(tx, { before, limit: PAGE }), 'starts.to_give')
-      const done = await this.giveRows(areaId, found.filter(({ runId }) => !this.mine.has(runId)), signal)
-      given += done
-      if (found.length < PAGE || done === 0 || signal?.aborted) return given
+    const behind = this.behind.get(areaId) ?? []
+    // What this program has left there goes on at once. Anything else may be on its way at another one
+    const before = new Date(clock.now().getTime() - (this.behind.has(areaId) ? 0 : LEFT_BEHIND_MS))
+    const list = (without: string[]) => store.inArea(areaId, (tx) => listStartsToGive(tx, { before, limit: PAGE, without }), 'starts.to_give')
+    const give = (rows: readonly StartToGive[]) => this.giveRows(areaId, rows.filter(({ runId }) => !this.mine.has(runId)), signal)
+    const found = await list([])
+    const given = await give(found)
+    const full = [...new Set([...behind, ...found.map(({ workflow }) => workflow)])].filter((workflow) => !this.hasRoomFor(areaId, workflow))
+    if (found.length < PAGE) {
+      if (full.length === 0) this.behind.delete(areaId)
+      return given
     }
+    if (full.length === 0) {
+      if (given > 0) this.hasMore = true
+      return given
+    }
+    // Somebody else may stand behind hundreds for which there is no room
+    if (performance.now() < this.nextLookBehindAt) return given
+    const from = performance.now()
+    const others = await list(full)
+    const now = performance.now()
+    this.nextLookBehindAt = now + REST_AFTER_LOOK * (now - from)
+    return given + (await give(others))
   }
 
   private async giveRows(areaId: string, rows: readonly StartToGive[], signal?: AbortSignal): Promise<number> {
@@ -218,8 +302,13 @@ export class StartKeeper {
   private async giveRow(areaId: string, { input, content, ...start }: StartToGive): Promise<boolean> {
     const { store, clock, cancel, log } = this.options
     const { runId } = start
+    if (!this.needsPlace(areaId) && !this.hasRoomFor(areaId, start.workflow)) {
+      this.isLeft(areaId, start.workflow)
+      return false
+    }
     try {
       const value = (await store.load(areaId, input)) as JsonObject
+      await this.answersFirst()
       return await this.giveOne(runStart({ areaId, ...start, input: value, content: content as unknown as ContentNote | null }))
     } catch (error) {
       this.options.places?.giveBack(runId)
@@ -233,6 +322,7 @@ export class StartKeeper {
 
   private async giveAll(): Promise<void> {
     for (let start = this.ready.shift(); start; start = this.ready.shift()) {
+      await this.answersFirst()
       await this.giveOne(start)
       this.mine.delete(start.scope.runId)
     }
@@ -247,9 +337,8 @@ export class StartKeeper {
   private async giveOne(start: RunStart): Promise<boolean> {
     const { store, engine, clock, log, isTest = false, places } = this.options
     const { areaId, runId } = start.scope
-    await this.answersFirst()
     try {
-      await engine.start({ runId, program: PROGRAM, input: { ...start, ...(!isTest && { waitsForModels: true }) } as unknown as Json })
+      await engine.start({ runId, program: PROGRAM, input: { ...start, ...(!isTest && { waitsForModels: true }) } as unknown as Json, forWhom: whomOf(areaId, start.workflow) })
       const row = await store.inArea(areaId, async (tx) => {
         await markStartsGiven(tx, [runId], clock.now())
         return getRun(tx, runId)

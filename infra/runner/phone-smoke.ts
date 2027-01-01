@@ -155,7 +155,7 @@ const WALK: Step[] = [
   fill('#body', '2 litres, 1.5 % fat'),
   press('#save', /Saved/),
   press('"Milk"', /value="Milk"/),
-  act('back; back', /Your notes/),
+  act('back', /Your notes/),
   act('turn', /Your notes/),
   press('#add', /#title/),
   act('turn', /#title/),
@@ -377,7 +377,8 @@ async function main(): Promise<number> {
         const first = await startOf(system)
         measured[`${system} first start, seconds`] = first.seconds
         shoot(`${system}-start`)
-        const { memoryBytes } = olivia.phone(first.id)!
+        // Counted a few seconds after it runs
+        const memoryBytes = await waitFor('its memory', () => olivia.phone(first.id)?.memoryBytes, 60_000 * patience).catch(() => undefined)
         measured[`${system} memory, MB`] = Math.round((memoryBytes ?? 0) / 1024 / 1024)
         await olivia.call('phone:stop', first.id)
         await waitFor('its end', () => olivia.state?.phones.length === 0, 60_000)

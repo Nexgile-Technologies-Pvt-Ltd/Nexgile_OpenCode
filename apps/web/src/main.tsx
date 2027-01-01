@@ -82,6 +82,7 @@ const cleanupTyping = installFocusWhileTyping()
 const cleanupSilence = silenceBehind()
 // Behind the first page: nobody pastes before it
 const pasting = import('./pasting').then(({ installPasting }) => installPasting(i18n), () => () => {})
+if (!import.meta.env.DEV) void import('./host/broken-page').then(({ hearBrokenPages }) => hearBrokenPages(), () => {})
 const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()

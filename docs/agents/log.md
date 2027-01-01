@@ -15,7 +15,8 @@ One JSON object a line, on the standard output:
 | `level` | `info`: it was done, and nobody has to do anything. `warn`: something did not go as it should, and most of these the Runtime does again. `error`: something stands still or is broken |
 | `event` | Which line it is. This page is sorted by what they are about |
 | `area`, `run`, `connection`, `release`, … | What it is about, by its name or its id. With the id of a run you find it in the Console |
-| `request` | The number of a request. An answer with an error has it too, as `requestId` and in the header `x-request-id` |
+| `request` | The number of a request. An answer with an error has it too, as `requestId` and in the header `x-request-id` ([from a number to the line](#from-a-number-to-the-line)) |
+| `theirs`, `trace` | The number that a program or a gateway in front of the Runtime gave the same request, and the number of its trace |
 | `error`, `code` | The kind of an error and its code ([below](#what-code-says)). Some lines have both in `error` or `problem` |
 | `objectStore` | It was the object store and not the database, and this is why |
 | `at` | The place in our code. Send it along when you ask us for help |
@@ -28,6 +29,38 @@ One JSON object a line, on the standard output:
 **Many different lines at once** have one reason: the database or the object store is away. Look for the first `part_is_down` or `engine_waits_for_the_database`, repair that, and the others end by themselves.
 
 What is wrong in an area also stands on the page of its troubles in the Console, in words for its people ([runtime.md](runtime.md#what-an-operator-has-to-repair)). Your alerts can rest on both: [alerts.md](alerts.md), [telemetry.md](telemetry.md#charts-and-alerts).
+
+### From a number to the line
+
+Somebody says that it did not work. Ask for the number: it is on each page and in each message where something went wrong here, and one tap selects all of it.
+
+| Where it went wrong | The number is | Look for it in |
+| --- | --- | --- |
+| A page of the Console, or a program that asks the Runtime | That of the request, as in `requestId` | `request` |
+| A page of the Console that broke in the browser | That of the line `page_broke` | `request` |
+| An answer of an agent, in the Console or in a chat program | That of the run | `run`. The search of the page "Runs" takes it too |
+| A message or a card in a chat program that was not taken | That of the event | `event` in the lines `channels.…` |
+| The window for visitors | That of the request, or that of the conversation when an answer did not come | `request`, or the search of the page "Runs" |
+| An email, or a page that says nothing | There is none | Ask for the time and the name of the person. Each request has a line `request` with `time` and `callerId` |
+
+Look for the number as it is, without naming the field. Then you find all lines about it:
+
+```sh
+docker compose -f infra/agent-runtime/compose.yaml logs runtime --no-log-prefix --since 24h | grep 0199d2c4-86f2-72d7-a570-02086e4cc8fe
+kubectl logs --selector app.kubernetes.io/component=runtime --since 24h --tail -1 | grep 0199d2c4-86f2-72d7-a570-02086e4cc8fe
+```
+
+**On the phone** the last twelve characters are enough, here `02086e4cc8fe`. The number also has the time in it: the first twelve digits, without the dash between them, are the milliseconds since 1970 as a hexadecimal number. So you know the day before you look:
+
+```sh
+date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
+```
+
+**With several programs in a row** each has a number of its own, and the log puts them beside each other:
+
+- A gateway, a proxy or your own program in front of the Runtime: when it sends `x-request-id`, `x-correlation-id`, `request-id`, `x-amzn-trace-id` or `traceparent`, its number stands in `theirs` or `trace` of each line about the request. Only numbers made of hexadecimal digits are taken, and never a name.
+- A system or a model behind the Runtime: when it refuses something or breaks, the problem in the Console ends with "Number of this request over there". Give it to whoever runs that system. They find it in their log without knowing the Runtime.
+- Studio: `studio_away` and `studio_refused` have the number under which Studio has the same request. A trial in the cloud has Studio's number in `theirs`.
 
 ### What `code` says
 
@@ -52,6 +85,7 @@ What is wrong in an area also stands on the page of its troubles in the Console,
 | `part_is_down` | warn | `/health/ready` has found that a `part` (`database`, `objects` or `engine`) does not answer | Repair that part. The runs wait and go on by themselves |
 | `part_is_full` | warn | The disk of the object store is full | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `part_not_followed` | warn | A change of a switch or a setting was not carried out everywhere yet: `what` | Nothing |
+| `page_broke` | error | A page of the Console broke in somebody's browser, or with `stands` something in it did nothing: `page`, the kind of the `error`, and the place in our files (`at`, `build`) | The person loads the page again. Happens it again, then tell us, with the line |
 | `no_console` | warn | The pages of the Console are not in this program | Only when you build it yourself: build the Console first |
 | `names_not_possible_here` | error | Areas look for names in texts, and there is not enough memory for it. These areas take nothing in | Give the machine 200 MB more free memory ([personal-data.md](personal-data.md#when-they-cannot-run)) |
 | `setting_hardly_meant` | warn | A `field` of the settings file can be read, and is hardly what you mean. `says` tells why | Look at the `line` of the file ([runtime.md](runtime.md#what-can-be-read-and-is-hardly-meant)) |
@@ -223,7 +257,7 @@ What is wrong in an area also stands on the page of its troubles in the Console,
 | `sign_in_check_failed` | error | The look at who may still work here did not work | Nothing |
 | `groups_left_out` | warn | The service has left out the groups of a person because there are too many | [runtime.md](runtime.md#signing-in) |
 | `no_emails` | warn | The setting `mail` is missing, so nobody gets an email | Name your mail server ([runtime.md](runtime.md#settings)) |
-| `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |
+| `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login. `why`: what to repair, where the Runtime knows it | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |
 | `people.mail_failed`, `people.outside_mail_failed` | warn | An email did not go out. `ends`: nobody tries it again | The same |
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
 | `people.no_address` | warn | A person has no email address, so nobody can write to them | Enter it in your sign-in service |
@@ -353,7 +387,7 @@ What is wrong in an area also stands on the page of its troubles in the Console,
 
 | Line | Level | What happened | What to do |
 | --- | --- | --- | --- |
-| `studio_away` | warn | Studio cannot be reached | Agents run without it. Go by the `code` ([connect-studio.md](connect-studio.md#when-something-is-wrong)) |
+| `studio_away` | warn | Studio cannot be reached. With `request` Studio finds it in its own log | Agents run without it. Go by the `code` ([connect-studio.md](connect-studio.md#when-something-is-wrong)) |
 | `studio_refused` | warn | Studio does not know this Runtime any more | [connect-studio.md](connect-studio.md#when-something-is-wrong) |
 | `studio_clock_wrong` | warn | The clock of this server is far from that of Studio | Set it right |
 | `studio_failed` | error | The work with Studio ended with a mistake of ours | Nothing. Goes it on, then tell us |

@@ -579,7 +579,7 @@ export const MOST_VIEWS = 100
 /** The views of a person and those that others share, by name. */
 export async function listRunViews(tx: AreaTx, personId: string): Promise<RunView[]> {
   const rows = await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", shown_name(p) as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by ${byLetters(tx, partOf(tx)`v.name`)}, v.id`
   return rows.map(toView)
 }
@@ -587,7 +587,7 @@ export async function listRunViews(tx: AreaTx, personId: string): Promise<RunVie
 /** Null: there is none, or it is somebody else's who does not share it. */
 export async function getRunView(tx: AreaTx, id: string, personId: string): Promise<RunView | null> {
   const row = one(await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", shown_name(p) as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and v.id = ${id} and (v.person_id = ${personId} or v.is_shared)`)
   return row && toView(row)
 }

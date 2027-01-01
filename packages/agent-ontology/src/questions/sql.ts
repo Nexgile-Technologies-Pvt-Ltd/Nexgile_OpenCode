@@ -27,6 +27,11 @@ export interface QuestionSql {
    * is another word. Capital letters are left to the database, so that this gives the rows that the reports of the company count.
    */
   same(name: string, sort: ColumnSort, text: PlaceText): string
+  /**
+   * The text as a value of the type that the column really has, so that its index finds the row: `same` makes a text of an id for each row of the table. "column = value" stands in front of `same`, which
+   * says to the letter what is the same. Undefined: nothing in such a column is ever written so. Null: `same` asks the index already, or only it can say.
+   */
+  ownType?(sort: ColumnSort, text: string, place: PlaceText): string | null | undefined
   /** The same for two columns, which can have different orders of letters. */
   sameColumns(left: string, right: string): string
   /** The same, and capitals never count: for an address of a person. */
@@ -78,6 +83,17 @@ export interface QuestionSql {
   byIndex?: { empty: 'first' | 'last' | null; filled(name: string, sort: ColumnSort): string; hasZeroDays?: true }
 }
 
+/** A column with whole numbers. Zeros in front and blanks behind are left to `same`, because a column can show them. */
+const wholeIn = (text: string): string | null | undefined => {
+  const digits = /^(-?)0*(\d{1,18}) *$/.exec(text)
+  return digits ? `${digits[1]}${digits[2]}` : /^[-\d ]*$/.test(text) ? null : undefined
+}
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+/** An id with a type of its own. It is put together from its digits, as a number is. */
+const uuidIn = (text: string, type: string): string | null | undefined => (UUID.test(text) ? `cast('${text}' as ${type})` : UUID.test(text.trimEnd()) ? null : undefined)
+/** Signs of a keyboard are the same in every set of letters. */
+const isPlain = (text: string, longest: number): boolean => text.length <= longest && /^[ -~]+$/.test(text)
+
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
 
 const postgres: QuestionSql = {
@@ -86,6 +102,7 @@ const postgres: QuestionSql = {
   text: (name, { type }) => (/^(?:text|character varying)/.test(type) ? name : `${name}::text`),
   hasValue: (name, { kind }) => (kind === 'text' ? `btrim(${name}::text) <> ''` : `${name} is not null`),
   same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : null),
   sameColumns: (left, right) => `${left} collate "C" = ${right} collate "C"`,
   // in a database of the Turkish language the small letter of "I" is "ı". Everywhere else the server leaves the second part out before it begins, and an index is used as ever
   sameAddress: (name, sort, text) => {
@@ -120,13 +137,21 @@ const postgres: QuestionSql = {
 const lettersOfMysql = (made: 'upper' | 'lower', text: string): string => `${made}(convert(${text} using utf8mb4)) collate utf8mb4_bin`
 const sameInMysql = (left: string, right: () => string): string => (['upper', 'lower'] as const).map((made) => `${lettersOfMysql(made, left)} = ${lettersOfMysql(made, right())}`).join(' and ')
 
+/**
+ * A text in the letters of a column that does not have all of Unicode, so that its index is used and no letter is refused. What is lost on the way is found by the look at the letters. Without `cast`,
+ * MySQL takes the value itself as one in these letters.
+ */
+const inLettersOf = ({ set, order }: NonNullable<ColumnSort['signs']>, text: string): string => (/^\w+$/.test(set) && /^\w+$/.test(order) ? `convert(cast(${text} as char) using ${set}) collate ${order}` : text)
+
 const mysql: QuestionSql = {
   quoted: (name) => `\`${name.replaceAll('`', '``')}\``,
   place: () => '?',
   text: (name, { kind }) => (kind === 'text' ? name : `cast(${name} as char)`),
   hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
   // the first part finds it with an index, and the others look at the letters
-  same: (name, sort, text) => `(${mysql.text(name, sort)} = ${text()} and ${sameInMysql(mysql.text(name, sort), text)})`,
+  same: (name, sort, text) => `(${sort.signs ? '' : `${mysql.text(name, sort)} = ${text()} and `}${sameInMysql(mysql.text(name, sort), text)})`,
+  // Only MariaDB has a type for ids. Where a number is shown with zeros in front, MySQL would put the number in the place of the column, and then no text with zeros is the same any more
+  ownType: ({ kind, type, signs }, text, place) => (kind === 'integer' ? (/zerofill/i.test(type) ? null : wholeIn(text)) : kind === 'uuid' ? uuidIn(text, 'uuid') : signs ? inLettersOf(signs, place()) : null),
   sameColumns: (left, right) => `(${sameInMysql(left, () => right)})`,
   sameAddress: (name, sort, text) => `(${sameInMysql(mysql.text(name, sort), text)})`,
   apart: (text) => lettersOfMysql('upper', text),
@@ -163,6 +188,8 @@ const sqlserver: QuestionSql = {
   text: (name, { kind, type }) => (kind === 'text' && !isLongText(type) ? name : `cast(${name} as nvarchar(max))`),
   hasValue: (name, sort) => (sort.kind === 'text' ? `${sqlserver.text(name, sort)} <> ''` : `${name} is not null`),
   same: (name, sort, text) => `(${sqlserver.text(name, sort)} = ${text()} and ${letters(name)} = ${letters(text())})`,
+  // with the older orders of letters, an index of a `varchar` does not find a value in Unicode
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uniqueidentifier') : /^(?:var)?char\b/i.test(type) && isPlain(text, 8000) ? `cast(${place()} as varchar(8000))` : null),
   sameColumns: (left, right) => `${letters(left)} = ${letters(right)}`,
   sameAddress: (name, _, text) => `${letters(name)} = ${letters(text())}`,
   apart: letters,
@@ -198,6 +225,8 @@ const oracle: QuestionSql = {
   text: (name, { type }) => (/^N?CHAR\b/i.test(type) ? `rtrim(${name})` : isClob(type) ? `dbms_lob.substr(${name}, 1000, 1)` : /^N?VARCHAR/i.test(type) ? name : `to_char(${name})`),
   hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${oracle.text(name, sort)}) is not null` : `${name} is not null`),
   same: (name, sort, text) => `${oracle.text(name, sort)} = ${text()}`,
+  // two of the type CHAR are the same without the blanks at their ends, however long each is
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : /^N?CHAR\b/i.test(type) && isPlain(text, 1000) ? `cast(${place()} as ${/^N/i.test(type) ? 'nchar(1000)' : 'char(2000)'})` : null),
   sameColumns: (left, right) => `to_nchar(${left}) collate binary = to_nchar(${right}) collate binary`,
   sameAddress: (name, sort, text) => `lower(${oracle.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,

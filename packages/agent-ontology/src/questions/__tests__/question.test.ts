@@ -119,6 +119,51 @@ describe('the query of a question', () => {
   })
 })
 
+describe('one row by its number', () => {
+  const ID = '00000000-0000-4000-8abc-000000000017'
+  /** What stands in a condition for this text, when the column of the table is of another type than the map says. */
+  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[]) => {
+    const found = checkQuestion(`select order_no from order where region = '${text}'`, ASKABLE, { today: TODAY, limit: 5 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const table = described('order')
+    const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
+    const among = keys && { engine, columns: ['t0.region'], rule: null, keys }
+    const written = writeQuestion(QUESTION_SQL[engine], { ...found.question, ...(keys && { isPart: true as const, where: null }) } as CheckedQuestion, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among }) })
+    return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!, values: written.values }
+  }
+
+  test('is asked in the type of the column first, so that its index finds the row, and then to the letter', () => {
+    expect(condition('postgresql', { kind: 'uuid', type: 'uuid' }, ID)).toEqual({ where: `(t0."ctry_cd" = cast('${ID}' as uuid) and t0."ctry_cd"::text = {0})`, values: [ID] })
+    expect(condition('postgresql', { kind: 'integer', type: 'bigint' }, '0017')).toEqual({ where: '(t0."ctry_cd" = 17 and t0."ctry_cd"::text = {0})', values: ['0017'] })
+    expect(condition('postgresql', { type: 'character(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = {0}::text::bpchar and t0."ctry_cd"::text = {1})')
+    expect(condition('oracle', { type: 'CHAR(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = cast({0} as char(2000)) and rtrim(t0."ctry_cd") = {1})')
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'K-17').where).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and (t0.[ctry_cd] = {1} and ')
+    expect(condition('mysql', { type: 'varchar(40)', signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'Łódź').where).toStartWith('(t0.`ctry_cd` = convert(cast({0} as char) using latin1) collate latin1_german1_ci and (upper(')
+    // what an index finds by itself stays as it was
+    expect(condition('postgresql', {}, 'AT').where).toBe('t0."ctry_cd" = {0}')
+    expect(condition('mysql', { kind: 'integer', type: 'int(8) zerofill' }, '00000017').where).not.toContain('= 17')
+  })
+
+  test('a text that no such column ever holds is no reason to look at the table', () => {
+    for (const engine of ['postgresql', 'mysql', 'sqlserver', 'oracle'] as const) expect([engine, condition(engine, { kind: 'integer', type: 'bigint' }, "17'' or 1 = 1")]).toEqual([engine, { where: '1 = 0', values: [] }])
+    for (const engine of ['postgresql', 'mariadb', 'sqlserver'] as const) for (const text of ['A-17', `${ID}''`, `{${ID}}`, ID.slice(1)]) expect([engine, text, condition(engine, { kind: 'uuid', type: 'uuid' }, text).where]).toEqual([engine, text, '1 = 0'])
+    // who knows how a database writes it is the database
+    for (const text of ['17 ', '9'.repeat(40), '1 7']) expect([text, condition('postgresql', { kind: 'integer', type: 'bigint' }, text).where]).toEqual([text, expect.stringContaining('::text = {0}')])
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'Müller').where).not.toContain('varchar(8000)')
+  })
+
+  test('and so are the numbers that another source gave', () => {
+    const whole = { kind: 'integer', type: 'bigint' } as const
+    expect(condition('postgresql', whole, 'x', ['17', 'K-1', '18'])).toEqual({ where: 't0."ctry_cd" in (17, 18) and t0."ctry_cd"::text in ({0}, {1}, {2})', values: ['17', 'K-1', '18'] })
+    expect(condition('postgresql', whole, 'x', ['K-1'])).toEqual({ where: '1 = 0', values: [] })
+    // one of them that only the database can read: all are read as texts, and no value is left over
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'x', ['A-1', 'Ä-2']).values).toEqual(['A-1', 'Ä-2', 'A-1', 'Ä-2'])
+    // SQL Server takes 2,100 values in one question, and a thousand keys still fit
+    const keys = Array.from({ length: 1000 }, (_, at) => `A-${at}`)
+    expect(condition('sqlserver', { type: 'varchar(40)' }, 'x', keys).values.length).toBe(2000)
+  })
+})
+
 describe('an order that an index of the company has', () => {
   const ofIndex = (text: string, { engine = 'postgresql' as SqlEngine, nullable = true } = {}) => {
     const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })

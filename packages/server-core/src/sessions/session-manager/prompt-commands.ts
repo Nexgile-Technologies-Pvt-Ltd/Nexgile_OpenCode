@@ -11,6 +11,7 @@
 import { execFile } from 'child_process'
 import { readFileSync, statSync } from 'fs'
 import { join } from 'path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import {
   buildPromptCommandMessage,
   formatReviewChangeSet,
@@ -56,7 +57,7 @@ function git(cwd: string, args: string[]): Promise<GitResult> {
   const program = gitProgramOf(cwd, args)
   if (program) return Promise.resolve({ ok: false, stdout: '', stderr: gitRestsText(program) })
   return new Promise(done => {
-    execFile('git', [...PLAIN_NAMES, ...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(programOnPath('git'), [...PLAIN_NAMES, ...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       done({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
     })
   })

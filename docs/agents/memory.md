@@ -110,7 +110,7 @@ With 40 questions in German and English, none of which has a word of the entry, 
 | --- | --- |
 | The text holds what the area [hides](content-checks.md), such as the number of a card, or a sign that stands for it | To write it without the value |
 | Something in the case looks like a hidden order, or the text itself does | That nothing of this case is remembered |
-| The case has read something with the [own access of a person](person-access.md) | That it is not remembered for others |
+| The case has read something with the [own access of a person](person-access.md), or a system has told the agent why it refuses such a read | That it is not remembered for others |
 | There are 200 entries about this subject | To replace one |
 | The entry that it wants to replace is another version by now | How it reads now |
 

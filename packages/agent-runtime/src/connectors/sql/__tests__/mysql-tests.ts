@@ -41,7 +41,7 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
         'datetime(6)': ['2027-07-01T12:00:00.123456', '2027-07-01T12:00:00.123457', '9999-12-30T23:59:59.999999', '1753-01-01T00:00:00'], datetime: ['2027-07-01T12:00:00', '2027-07-01T12:00:01'], 'datetime(3)': ['2027-07-01T12:00:00.123', '2027-07-01T12:00:00.12'],
         'timestamp(6) null': ['2027-07-01T12:00:00.123456', '1970-01-01T00:00:01'], date: ['2027-07-01', '1000-01-01', '9999-12-31', '2028-02-29'], 'time(6)': ['14:00:00.123456', '00:00'], time: ['14:00:01'], year: ['2027', '1999'],
         double: ['0.1', '1e20', '1e-7', '-3.5'], float: ['0.1', '1.1', '16777216'], 'decimal(38,10)': ['1234567890123456789012345678.0123456789', '0.1'], 'decimal(65,0)': ['9'.repeat(65)], bigint: ['9007199254740993', '-1'], 'bigint unsigned': ['18446744073709551615'], boolean: ['1', '0'], 'bit(1)': ['1', '0'], 'bit(12)': ['7', '4095'],
-        'varchar(50)': ['Größe ', 'a%b_[c]', "it's", '你好 🧾', 'ẞ', 'ﬁn', 'a|b', 'a\\b'], 'varchar(50) character set latin1': ['Größe', 'x\ty', 'OPEN'], 'char(9)': ['ab', ' ab'], longtext: ['Text'], "enum('open','paid')": ['open', 'paid'], "set('a','b')": ['a,b', 'b'],
+        'varchar(50)': ['Größe ', 'a%b_[c]', "it's", '你好 🧾', 'ẞ', 'ﬁn', 'a|b', 'a\\b'], 'varchar(50) character set latin1': ['Größe', 'x\ty', 'OPEN'], 'varchar(50) character set latin1 collate latin1_german1_ci': ['Größe', 'OPEN'], 'varchar(50) character set utf8mb3 collate utf8mb3_unicode_ci': ['Größe ', 'Łódź', "it's"], 'char(9)': ['ab', ' ab'], longtext: ['Text'], "enum('open','paid')": ['open', 'paid'], "set('a','b')": ['a,b', 'b'],
         'varchar(20) collate utf8mb4_bin': ['Ab', 'ab'], ...(isMariaDb ? { inet6: ['2001:db8::ff00:42:8329'] } : { 'varchar(20) collate utf8mb4_0900_as_cs': ['Ab', 'ab', 'ab '] }),
       },
       told: {
@@ -213,6 +213,21 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
           await opened.close()
         }
       }, 90_000)
+
+      test('a text with letters that an old table does not have is in none of its rows, and is no failure', async () => {
+        const shop = theShop()
+        await shop.run('create table shop.letters (id int, old varchar(50) character set latin1 collate latin1_german1_ci, wide varchar(50) character set utf8mb3 collate utf8mb3_unicode_ci)')
+        await shop.run("insert into shop.letters values (1, 'Zug?17', 'Zug?17'), (2, 'Zug-17', 'Zug-17')")
+        await shop.grant('shop.letters')
+        const rowsWith = async (column: string, is: string, more: JsonObject) => {
+          const outcome = await shop.connector.read(callOf({ table: 'shop.letters', columns: { id: 'id' }, where: [{ column, is, ...more }], order: [{ column: 'id', direction: 'up' }], limit: 5 }, {}, { outputSchema: null }))
+          return outcome.kind === 'done' ? (outcome.output as Array<{ id: number }>).map(({ id }) => id) : outcome.message
+        }
+        for (const column of ['old', 'wide']) for (const value of ['Zug🧾17', '🧾']) {
+          expect([column, value, await rowsWith(column, 'equals', { value }), await rowsWith(column, 'begins_with', { value }), await rowsWith(column, 'not_equals', { value }), await rowsWith(column, 'one_of', { value: [value, 'Zug-17'] })]).toEqual([column, value, [], [], [1, 2], [2]])
+        }
+        await shop.run('drop table shop.letters')
+      }, 20_000)
 
       test('a table that another program holds is waited for no longer than the read may take', async () => {
         const shop = theShop()

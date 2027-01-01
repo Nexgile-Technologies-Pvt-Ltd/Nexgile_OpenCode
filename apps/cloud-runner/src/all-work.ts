@@ -10,7 +10,7 @@
  * Logs carry numbers only.
  */
 import { randomUUID } from 'node:crypto'
-import { AllWorkEntry } from '@nexgile/platform-client'
+import { AllWorkEntry } from '@nexgile/platform-client/schemas/all-work'
 import { ALL_WORK_PER_CALL, ALL_WORK_ROUTE, AllWorkRunnerAnswer, type AllWorkRunnerTell, RunnerAllWorkAnswer, type RunnerAllWork } from '@nexgile/platform-client/internal'
 import { VOICE_TALK_FEATURE } from '@nexgile/shared/talk'
 import { ALL_WORK_FEATURE, type WorkAnswer, type WorkAnswerResult, type WorkEntry, type WorkKind, type WorkTellResult } from '@nexgile/shared/all-work/types'

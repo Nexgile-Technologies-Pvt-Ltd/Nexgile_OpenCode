@@ -23,7 +23,7 @@ The page of an entry says, from the top:
 1. **What it means**, in the words of a person, and below it how it is counted, with the names that people use and not with those of the tables.
 2. Who is responsible, the area, the source with its table, and in how many places it is used.
 3. **What it builds on:** the other entries that it names. Each one opens with a press.
-4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each.
+4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of two things: another entry has the same name and means something else, or a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused.
 5. **Everything it says, field by field**, and where somebody proposed a change, what stood there before. **As a file** has the same as text, for people who want to copy it or put it in Git.
 6. **Where it comes from**, with the [notes and terms](company-map-notes.md#when-two-say-something-else) that people wrote about it and the number of those that say something else, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
 

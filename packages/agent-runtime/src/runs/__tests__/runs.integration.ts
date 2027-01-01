@@ -253,6 +253,22 @@ describe('a person lets a failed step go again', () => {
     expect(Number((await w.row(runId)).costUsd)).toBeGreaterThan(before)
   }, 30_000)
 
+  test('a workbench and a computer keep what the attempt before has left there, so the next one rests on what that one had read', async () => {
+    const more = { workbench: 'workbench: { image: python, commands: 9, keep: 1d }', computer: 'browser: { connection: portal, sites: [portal.example.com] }' }
+    for (const [kind, place] of Object.entries(more)) {
+      let calls = 0
+      w.outside.models = new ScriptedModel(() => (++calls === 1 ? { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] } : calls <= 4 ? 'no JSON' : '{"amount":"40.00","reason":"late"}'))
+      const runId = await w.start(flow(`- { id: it, title: It, kind: ${kind}, agent: letter-reader, goal: Look., with: { invoiceId: R-1, letter: Please. }, ${place}, timeout: 5m, budget: { money: { amount: "5.00", currency: EUR } } }`))
+      expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { code: 'answer_invalid' } })
+      expect(await w.engine.retryStep({ runId, step: 'it@end', by: 'otto', reason: 'Once more.' })).toBe('started')
+      expect(await w.over(runId)).toMatchObject({ result: 'done' })
+      // the second attempt has read nothing itself
+      expect([kind, calls]).toEqual([kind, 5])
+      const rests = (await w.kept(runId)).flatMap(({ event }) => (event.type === 'step.finished' && event.result === 'done' ? [event.observationIds] : []))
+      expect([kind, rests]).toEqual([kind, [[expect.stringMatching(/^observation-\d+$/)]]])
+    }
+  }, 30_000)
+
   test('a run that a step had started and that failed: a person repairs that one first, then the step', async () => {
     closed.add('look')
     const runId = await w.start(packageWith(workflowFile('flow', '- { id: more, title: More, kind: workflow, workflow: inner }', 'output: { of: "${steps.more.output.of}" }'), workflowFile('inner', `- ${read('look')}`, 'output: { of: "${steps.look.output.invoiceId}" }')))

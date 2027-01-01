@@ -3,6 +3,7 @@
  * goes on. At no moment does a version count that nobody measured, each one is decided once, and whoever may approve hears once of one that answers worse.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { spawnOnDb } from '../../../../test/helpers/platform-db.ts'
 import type { PlatformProcess } from '../../../../test/helpers/process.ts'
 import { acceptLegalDocuments, authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -11,7 +12,8 @@ import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { MEASURE_DUE_JOB } from '../work.ts'
 import { CHECK, COUNT, type QualityWorld, qualityWorld } from './quality-world.ts'
 
-/** `KILLS=30` for the long run. */
+/** `KILLS=30` and `AWAY_SECONDS=30` for the long run. */
+const AWAY_SECONDS = Math.min(60, Math.max(1, Number(process.env.AWAY_SECONDS ?? 2)))
 const KILLS = Math.min(100, Math.max(1, Number(process.env.KILLS ?? 6)))
 const [GOOD, BAD] = ['direct/scripted-0a1b2c3d', 'direct/scripted-0a1b2c3e']
 const QUESTIONS = 4
@@ -20,8 +22,8 @@ const WORSE = 2
 let q: QualityWorld
 let model: ReturnType<typeof Bun.serve>
 let spare: Promise<{ process: PlatformProcess; port: number }>
-const start = async () => {
-  const process = spawnOnDb(q.w.w.t.url, { PLATFORM_PUBLIC_URL: BASE, PLATFORM_RATE_LIMIT_FACTOR: '1000', PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: HERE.join(','), PLATFORM_DIRECT_MODEL_FAKE_URL: `http://127.0.0.1:${model.port}/v1` })
+const start = async (url = q.w.w.t.url) => {
+  const process = spawnOnDb(url, { PLATFORM_PUBLIC_URL: BASE, PLATFORM_RATE_LIMIT_FACTOR: '1000', PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: HERE.join(','), PLATFORM_DIRECT_MODEL_FAKE_URL: `http://127.0.0.1:${model.port}/v1` })
   return { process, port: (await process.waitForListening(60_000)).publicPort }
 }
 /** The same numbers in each run (mulberry32). */
@@ -160,3 +162,59 @@ test(`${KILLS} kills between an approval and the moment in which the new version
   expect((await q.table('company_map_measured')).filter(({ verdict, again }) => verdict === null || again === 1 || again === 2)).toEqual([])
   expect(cut).toBeGreaterThan(KILLS / 4)
 }, 60_000 + KILLS * 60_000)
+
+test(`PostgreSQL of the platform is away for ${AWAY_SECONDS} seconds in the middle of a measurement: it goes on when it is back, and each question has one result`, async () => {
+  const own = new URL(q.w.w.t.url)
+  const proxy = startTcpProxy({ host: own.hostname, port: Number(own.port || 5432) })
+  own.host = `127.0.0.1:${proxy.port}`
+  // what the measurements before have left, so that only the one that is looked at is counted
+  ;(await spare).process.kill('SIGKILL')
+  const program = await start(own.href)
+  const next = numbers(Number(process.env.KILLS_FROM ?? 2477))
+  await useModel(GOOD)
+  const ended = async (id: string, forMs: number): Promise<number> => {
+    const begun = performance.now()
+    for (let n = 0; performance.now() - begun < forMs; n++) {
+      if (((await sql()`select state from company_map_measures where id = ${id}`) as unknown as Array<{ state: string }>)[0]?.state === 'done') return performance.now() - begun
+      await Bun.sleep(25)
+    }
+    throw new Error(`It did not end: ${JSON.stringify((await q.table('company_map_measures')).find((one) => one.id === id))}`)
+  }
+  const order = async (): Promise<string> => {
+    const id = Bun.randomUUIDv7()
+    const answer = await fetch(`http://127.0.0.1:${program.port}${q.at('/measures')}`, { method: 'POST', headers: { ...authHeaders(q.P.admin, BASE), 'content-type': 'application/json' }, body: JSON.stringify({ id }) })
+    expect([answer.status, (await answer.json() as { id: string }).id]).toEqual([200, id])
+    return id
+  }
+  const found = async (id: string) => (await q.table('company_map_measured')).filter((one) => one.measure_id === id && one.verdict !== null)
+  try {
+    const takes = await ended(await order(), 30_000)
+    let cut = 0
+    for (let round = 1; round <= 4; round++) {
+      const id = await order()
+      await Bun.sleep(next() * takes)
+      proxy.down()
+      const done = await found(id)
+      if (done.length < QUESTIONS) cut += 1
+      await Bun.sleep(AWAY_SECONDS * 1000)
+      proxy.up()
+      // the clock of the program, a minute later
+      for (let wait = 0; wait < 20 && ((await q.table('company_map_measures')).find((one) => one.id === id))?.state === 'waiting'; wait++) {
+        await sql()`update company_map_measures set held_until = now() - interval '1 second', next_try_at = now() where id = ${id} and state = 'waiting' and held_until < now() + interval '55 seconds'`
+        await minutesLater()
+        await Bun.sleep(1_000)
+      }
+      await ended(id, 30_000)
+      const results = await found(id)
+      expect([round, results.map(({ verdict }) => verdict)]).toEqual([round, Array.from({ length: QUESTIONS }, () => 'right')])
+      expect(new Set(results.map(({ question_id }) => question_id)).size).toBe(QUESTIONS)
+      // what was counted before it went away was not asked again
+      for (const one of done) expect(results.find(({ question_id }) => question_id === one.question_id)?.measured_at).toEqual(one.measured_at)
+    }
+    expect(cut).toBeGreaterThan(0)
+    expect(await q.table('company_map_asked')).toEqual([])
+  } finally {
+    program.process.kill('SIGKILL')
+    proxy.stop()
+  }
+}, 120_000 + AWAY_SECONDS * 8_000)

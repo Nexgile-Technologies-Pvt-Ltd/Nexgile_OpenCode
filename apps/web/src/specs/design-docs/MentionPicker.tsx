@@ -28,6 +28,7 @@ import { N } from '@nexgile/spec-editor'
 import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { keepsItsPlace } from '../../settings/components/dialog-place'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -305,7 +306,12 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
       const field = dialog?.querySelector<HTMLInputElement>('[data-mention-query]')
       if (field) field.value = typed
     }
-    return () => dialog?.close()
+    // the results change with every letter, and the field stays where somebody types
+    const end = dialog?.open ? keepsItsPlace(dialog) : undefined
+    return () => {
+      end?.()
+      dialog?.close()
+    }
     // once: from here on the keys are the dialog's
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

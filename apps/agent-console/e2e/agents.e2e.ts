@@ -420,7 +420,7 @@ test('how many agents a filter finds is said as soon as it is known, and stays w
 
 test('an area without an agent, and an agent that is not there', async ({ context, bench }) => {
   const page = await open(bench, context, 'island')
-  await expect(main(page).getByText('No active release in this area has an agent yet. An administrator installs and activates one under “Releases”.')).toBeVisible()
+  await expect(main(page).getByText('No active release in this area has an agent yet. An operator installs and activates one under “Releases”.')).toBeVisible()
   await page.goto(`${listAt(bench, 'island')}/bookings/refund-booker`)
   await expect(h1(page)).toHaveText('Agent')
   await expect(main(page).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)

@@ -33,7 +33,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { hashOfCode, isMakerHere } from '../../signed-link/pairing.ts'
+import { codeOrgs, hashOfCode, isMakerHere } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { keepCase, titleOf } from '../case-tests/service.ts'
@@ -169,9 +169,10 @@ export class StudioLinkService {
     const paired = await this.deps.db.system(
       'studio.runtimes',
       async (tx) => {
+        await codeOrgs(tx, await tx.named('studio.link.code_org')<{ orgId: string }>`select org_id as "orgId" from studio_runtimes where code_hash = ${hashOfCode(body.code)}`)
         const [found] = await tx.named('studio.link.by_code')<{ orgId: string; id: string; name: string; organization: string; again: boolean }>`
           select r.org_id as "orgId", r.id, r.name, o.name as organization, r.public_key is not null as again from studio_runtimes r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx, 'studio.runtime.manage')} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
