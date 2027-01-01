@@ -223,6 +223,29 @@ describe('rights', () => {
     for (const [method, rest, body] of routes.slice(2, 6)) expect([method, rest, (await w.send(w.x.outsider, method, `/wrong-answers${rest}`, body, w.x.c.orgB.id)).status]).toEqual([method, rest, 404])
   })
 
+  test('a token reaches none of it, whatever it may do and whosever it is: people who are signed in say it and decide', async () => {
+    await planted()
+    const { id } = await w.ask(OPEN)
+    const { wrongId } = await w.said(id, { right: RIGHT.open })
+    const make = async (who: Person, path: string, body: object): Promise<string> => {
+      const made = await w.app.call(who, 'POST', `/api/v1/orgs/${w.x.A}${path}`, { name: `Made up ${Bun.randomUUIDv7()}`, expiresInDays: 30, ...body })
+      expect(made.status).toBe(201)
+      return (made.body as { token: string }).token
+    }
+    const scopes = ['company_map:read', 'company_map:write']
+    const tokens = [await make(w.editor, '/me/api-tokens', { scopes }), await make(w.owner, '/api-tokens', { scopes, role: 'editor' }), await make(w.editor, '/me/api-tokens', { scopes: ['org:read'] })]
+    for (const token of tokens) {
+      for (const [method, rest, body] of [['POST', '', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }], ['GET', ''], ['GET', '/said'], ['GET', `/${wrongId}`], ['POST', `/${wrongId}/propose`, {}], ['POST', `/${wrongId}/refuse`, {}], ['POST', `/${wrongId}/again`, {}], ['DELETE', `/said/${id}`]] as const) {
+        const answer = await w.app.fetch(`http://platform.test/api/v1/orgs/${w.x.A}/company-map/wrong-answers${rest}`, {
+          method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }),
+        })
+        const said = await answer.text()
+        expect([method, rest, answer.status >= 401 && answer.status <= 403, said.includes(OPEN)]).toEqual([method, rest, true, false])
+      }
+    }
+    expect((await w.wrong(wrongId)).state).toBe('looking')
+  })
+
   test('somebody who may not ask one of its sources sees nothing of it, and nobody tells them', async () => {
     await planted()
     const { wrongId } = await w.said((await w.ask(OPEN, { who: mia })).id, { who: mia, right: RIGHT.open })
