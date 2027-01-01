@@ -1,6 +1,6 @@
 /** The addresses of Ask (USE-10), and what it says of examples, of steps and of questions that have no answer. */
 import type { TFunction } from 'i18next'
-import type { MapAnswer, MapAskExample, MapAskReason } from '@nexgile/platform-client'
+import { MAP_ASK_LIMITS, type MapAnswer, type MapAskExample, type MapAskReason } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { activeLanguage, formatDateTime } from '../../format'
@@ -14,6 +14,15 @@ export const askPath = (orgSlug: string, id: string | null = null): string => ma
 export function askedIn(search: string): { id: string | null; isWrong: boolean } {
   const id = new URLSearchParams(search).get('question')
   return id === null ? { id: null, isWrong: false } : UUID.test(id) ? { id: id.toLowerCase(), isWrong: false } : { id: null, isWrong: true }
+}
+
+/**
+ * The words that a link of the bot in a channel (USE-4) brings along for everybody but whoever asked: `#ask=How%20many…&from=chat`. A fragment goes to no server. They are only shown,
+ * and asked when this person says so; null: there are none that can be a question.
+ */
+export function wordsIn(hash: string): string | null {
+  const words = new URLSearchParams(hash.replace(/^#/, '')).get('ask')?.trim() ?? ''
+  return words === '' || words.length > MAP_ASK_LIMITS.questionChars ? null : words
 }
 
 /** What is asked when somebody presses an example. A page that somebody kept is called as its question. */

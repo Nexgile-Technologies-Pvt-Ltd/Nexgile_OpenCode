@@ -18,6 +18,7 @@ import { setChatPrograms } from './support/chat-programs.ts'
 import { turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { GOAL_FLAG, goalAddress, makeWorkstream } from './support/goals.ts'
+import { THE_CHATS } from './support/made-up-chats.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, startThreadsWithoutAsking } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -26,6 +27,7 @@ import { connectTeams, linkTeamsAccount, teams } from './support/teams.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+test.use({ hasForItself: THE_CHATS })
 
 const ROOM = 'build'
 const NAME = 'Faster builds'

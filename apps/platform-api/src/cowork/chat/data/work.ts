@@ -193,7 +193,7 @@ async function show(w: Work, answer: MapAnswer, part: readonly RowsPart[], o: { 
   const { card } = answer
   const table = card?.tables.map(tableIn).find((one) => one !== null) ?? null
   const source = card && answer.connection && table ? { id: answer.connection.id, table } : undefined
-  const common = { id: m.id, agent: SPEAKER, to: content.to, link: askLink(env.publicUrl, program.orgSlug, m.id), timeZone: w.timeZone, aside: o.aside, isLess: o.isLess }
+  const common = { id: m.id, agent: SPEAKER, to: content.to, link: askLink(env.publicUrl, program.orgSlug, m.id, content.to === 'all' ? answer.question : null), timeZone: w.timeZone, aside: o.aside, isLess: o.isLess }
   const made = (rows: number): Message => (card ? answerShown(card, part, { ...common, rows, hasTable: source !== undefined }) : answer.which ? askedBack(answer.which, common) : noNumber(answer, common))
   // one message: a second one would stand there alone when this one is changed
   const whole = ROWS.map(made).find((one) => channel.parts(one).length === 1) ?? made(0)

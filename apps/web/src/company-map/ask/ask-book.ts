@@ -83,7 +83,8 @@ export function refusalOf(error: unknown): AskProblem {
   if (code === 'feature_disabled') return problemOf('off')
   // the one that it went on from is away
   if (reasonOf(error) === 'before') return { key: 'companyMap.ask.problem.before', isFinal: true }
-  if (code === 'not_found' || status === 404) return problemOf('gone')
+  // it is the question of somebody else, whose words a link brought along
+  if (code === 'not_found' || status === 404 || reasonOf(error) === 'id_taken') return problemOf('gone')
   if (code === 'forbidden' || status === 403) return problemOf('access')
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   return problemOf('unavailable')

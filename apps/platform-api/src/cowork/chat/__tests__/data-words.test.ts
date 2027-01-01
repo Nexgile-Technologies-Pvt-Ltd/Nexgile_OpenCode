@@ -1,7 +1,7 @@
 /** USE-4 (#2468): what the bot says about a question for a number: each sentence, what stands in none of them, and when a chart is drawn. */
 import { describe, expect, test } from 'bun:test'
 import type { DataAnswerCard, MapAnswer } from '@nexgile/platform-client'
-import { type AloneWhy, answerShown, askedBack, askLink, chartIn, type DataContent, dataMessage, noNumber, noteMessage, type NotWhy, partInWords, type Shown, whyAlone } from '../data/words.ts'
+import { type AloneWhy, answerShown, askedBack, askLink, chartIn, type DataContent, dataMessage, holdsAnswer, noNumber, noteMessage, type NotWhy, partInWords, type Shown, whyAlone } from '../data/words.ts'
 
 const ID = '01a2cff0-0e42-7729-948c-402626926955'
 const card = (over: Partial<DataAnswerCard> = {}): DataAnswerCard => ({
@@ -88,7 +88,21 @@ test('the form for what is right says whom it counts for, and ends with who wrot
   expect(noteMessage(note, { id: ID, agent: 'Nexgile' }).card).toMatchObject({ rows: [{ name: 'About', value: 'sales.orders, ERP' }], fields: [{ name: 'right', isLong: true, longest: 600 }] })
   const kept = noteMessage({ ...note, kept: { by: 'Eddie' } }, { id: ID, agent: 'Nexgile' })
   expect([kept.card, plain(kept), labelsOf(kept)]).toEqual([undefined, '**Eddie** wrote down what is right about sales.orders in **ERP**. It counts for everybody who asks it.', ['Ask again']])
-  expect(askLink('https://app.test/', 'acme dev', ID)).toBe(`https://app.test/o/acme%20dev/map/ask?question=${ID}`)
+})
+
+test('the link of a channel brings the question along for the others, behind a sign that no server gets, and never a link that is too long', () => {
+  const link = `https://app.test/o/acme%20dev/map/ask?question=${ID}`
+  expect([askLink('https://app.test/', 'acme dev', ID), askLink('https://app.test', 'acme dev', ID, 'Umsatz & "Köln" #1?')]).toEqual([link, `${link}#ask=Umsatz%20%26%20%22K%C3%B6ln%22%20%231%3F&from=chat`])
+  expect(new URLSearchParams(new URL(askLink('https://app.test', 'x', ID, 'a+b & c')).hash.slice(1)).get('ask')).toBe('a+b & c')
+  expect([askLink('https://app.test/', 'acme dev', ID, 'ü'.repeat(1000)), askLink('https://app.test/', 'acme dev', ID, `half \ud83d`)]).toEqual([link, `${link}#ask=half%20%EF%BF%BD&from=chat`])
+})
+
+test('an answer is known in a message as the chat program gives it back, and nothing else the bot says is one', () => {
+  const link = askLink('https://app.test', 'x', ID)
+  const answers = [answerShown(card(), [], shown({ link })), answerShown(card(), [], shown({ link, to: 'me', hasTable: false })), askedBack({ question: null, options: ['North', 'South'] }, shown({ link }))]
+  for (const message of answers) expect([holdsAnswer(message), holdsAnswer({ attachments: [{ content: JSON.stringify(message) }] })]).toEqual([true, true])
+  const others = [dataMessage(content(), { id: ID, agent: 'Nexgile' }), dataMessage(content({ end: { what: 'not', why: 'off' } }), { id: ID, agent: 'Nexgile' }), dataMessage(content({ end: { what: 'alone', name: 'Mia' } }), { id: ID, agent: 'Nexgile' }), { text: `dw: ${ID}` }, { text: '/map/ask?question=mine' }, undefined]
+  for (const message of others) expect(holdsAnswer(message)).toBe(false)
 })
 
 describe('a chart', () => {

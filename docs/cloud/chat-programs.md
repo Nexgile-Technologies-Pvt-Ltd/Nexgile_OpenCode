@@ -85,6 +85,8 @@ Its owner adds this start on the page of the task: [a message in a channel](star
 workspace: the number, its period, the source and the time, whether two ways of counting said the same, and **Open**, which shows the whole of it in the app.
 Several rows stand there as text, and as a chart that Slack or Teams draws itself: no picture is made or uploaded, and the app needs no right for files. A client that draws none shows the text.
 
+**Open** shows the answer only to whoever asked. Everybody else of a channel finds the question there, and **Ask it again** counts it with their own rights.
+
 **In your own chat with the bot** you get what you may see, as on the page Ask.
 
 **In a channel** an answer is read by everybody there, so it is counted with the rights of all of them:
@@ -101,6 +103,7 @@ The list of the channel is asked at the chat program for each question, before i
 
 - **Who comes later can read it.** A chat program shows what stands in a channel to everybody who joins it, and a public channel to everybody who opens it. The bot cannot hold that back, and the
   setting of the channel says so. Take **Answers about your data** away in a channel where that matters: then each answer goes only to whoever asked.
+- **A thread that somebody saves** in [the knowledge of a project](../specs/knowledge.md#threads-that-you-save-from-slack-or-microsoft-teams) is copied without the answers of the bot: a number is kept nowhere.
 - **Microsoft Teams does not say which other apps are in a team.** An app that the owner of the team let read along reads the answers of the bot too. Slack says it, and the answer stays out of such a channel.
 - **When a question can mean several things** the bot asks back with a button for each. Everybody there can press; the message says who chose what.
 - **This is wrong** below an answer asks what is right. The sentence becomes a [note](company-map-notes.md) about the table, in the name of whoever wrote it, and counts for everybody who asks that source.

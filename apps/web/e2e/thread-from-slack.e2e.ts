@@ -17,6 +17,7 @@ import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { setChatPrograms } from './support/chat-programs.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { THE_CHATS } from './support/made-up-chats.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { landingPush, threadBranchIn } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -26,6 +27,7 @@ import { askedWith, dialogOf, doneAtOnce, makeTask, openTask, overviewOf, row as
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+test.use({ hasForItself: THE_CHATS })
 test.describe.configure({ timeout: 600_000 })
 
 const CHANNEL = 'shop-bugs'

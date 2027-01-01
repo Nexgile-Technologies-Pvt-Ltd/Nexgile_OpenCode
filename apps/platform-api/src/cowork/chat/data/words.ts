@@ -107,7 +107,24 @@ const AGAIN_LABEL = 'Try again'
 export const WRONG_LABEL = 'This is wrong'
 /** The name of the field in which somebody writes what is right. */
 export const RIGHT_FIELD = 'right'
-export const askLink = (publicUrl: string, slug: string, id: string): string => `${publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(slug)}/map/ask?question=${id}`
+/** Slack takes 3,000 characters, and some browsers a little more than 2,000. */
+const LONGEST_LINK = 2000
+/**
+ * To the question in the app. Only whoever asked it finds it there: for the others of a channel, who have read it, its words go along behind the `#`, so that they can ask it
+ * with their own rights. What stands there is sent to no server.
+ * They do not stand at the end: the app takes the signs of a sentence away there, and a question ends with one.
+ */
+export function askLink(publicUrl: string, slug: string, id: string, question: string | null = null): string {
+  const link = `${publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(slug)}/map/ask?question=${id}`
+  const whole = question === null ? link : `${link}#ask=${encodeURIComponent(question.toWellFormed())}&from=chat`
+  return whole.length > LONGEST_LINK ? link : whole
+}
+
+/**
+ * Whether a message, as a chat program gives it, is an answer with something of a source in it: each has the link to the question, or a button that belongs to one. Of a saved
+ * thread (knowledge/threads) such a message is left out: everybody who can read the thread later would have the number, and it would be kept on our side.
+ */
+export const holdsAnswer = (message: unknown): boolean => /\/map\/ask\?question=[0-9a-f-]{36}|\bd(?:me|w|r|x):[0-9a-f]{8}-[0-9a-f-]{27}/.test(JSON.stringify(message) ?? '')
 
 /** A message that can be made again. Null: what stands there is an answer, and nobody here knows it any more. */
 export function dataMessage({ end }: DataContent, { id, agent }: { id: string; agent: string }): Message | null {

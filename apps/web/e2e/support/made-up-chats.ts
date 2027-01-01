@@ -1,11 +1,12 @@
 /**
  * Where the made-up Slack and the made-up Teams of the stack answer (`infra/dev/fake-apps.ts`, port 4145; docs/cloud/local-stack.md, "Fake chat programs"), and the
- * commands of their people. They are one for all tests, so only one test at a time uses them.
+ * commands of their people. They are one for all tests, so only one test at a time uses them: `test.use({ hasForItself: THE_CHATS })` in each file that does.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPO_ROOT } from './people.ts'
 
+export const THE_CHATS = 'made-up-chats'
 const ADDRESS = 'http://127.0.0.1:4145'
 /** From `infra/.env.local`. */
 export const MADE_UP_CHATS: string = (() => {

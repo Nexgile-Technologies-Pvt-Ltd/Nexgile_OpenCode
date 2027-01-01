@@ -196,12 +196,16 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
           expect(alone[0]!.text).toContain(mix.why!)
           expect(alone[0]!.text).toContain(mix.asks === 'dana' ? BOTH : BERLIN)
           expect(labels(alone[0]!)).toEqual(['Open', WRONG])
+          expect(alone[0]!.buttons[0]!.link).not.toContain('#')
         } else {
           expect(alone).toEqual([])
           expect(all).toContain(mix.value)
           if (mix.part) expect(all).toContain(`Only what everybody in this channel may see: ${mix.part}.`)
           else expect(all).not.toContain('Only what everybody')
           expect(labels(there[0]!)).toEqual(mix.part ? [ME, 'Open', WRONG] : ['Open', WRONG])
+          // the others find the words behind the link, and ask for themselves
+          const { hash } = new URL(there[0]!.buttons.find(({ label }) => label === 'Open')!.link!)
+          expect(new URLSearchParams(hash.slice(1)).get('ask')).toMatch(/^How many (customers|orders) do we have\?$/)
         }
         // no other number of it stands there
         expect([...all.matchAll(/[\d,.]+ (?:customers|orders)/g)].map(([one]) => one)).toEqual(mix.value === null ? [] : [mix.value])

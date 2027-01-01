@@ -5965,7 +5965,7 @@
   "companyMap.ask.problem.busy": "The AI provider is busy. Try again in a minute.",
   "companyMap.ask.problem.credentials": "The AI provider refused the key. It can be entered again in the AI settings.",
   "companyMap.ask.problem.filtered": "A filter of the AI provider stopped this question. Ask it in other words.",
-  "companyMap.ask.problem.gone": "This question is not here any more. Questions stay for 90 days.",
+  "companyMap.ask.problem.gone": "This question is not here. Somebody else asked it, or it is older than 90 days.",
   "companyMap.ask.problem.model": "The AI provider did not finish its answer. Your question is still here.",
   "companyMap.ask.problem.noModel": "No AI model answers here yet. It is connected in the AI settings.",
   "companyMap.ask.problem.rules": "The rules for messages could not be checked, so nothing was sent. Try again in a minute.",

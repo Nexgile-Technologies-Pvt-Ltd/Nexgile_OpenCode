@@ -46,6 +46,14 @@ describe('the words', () => {
   })
 })
 
+test('an answer of our bot with a number of a source is not copied; whatever else a program or a person says is (USE-4)', () => {
+  const card = (text: string, url = 'https://app.test/o/acme/map/ask?question=01a2cff0-0e42-7729-948c-402626926955') => ({ contentType: 'application/vnd.microsoft.card.adaptive', content: JSON.stringify({ type: 'AdaptiveCard', body: [{ type: 'TextBlock', text }], actions: [{ type: 'Action.OpenUrl', url }] }) })
+  const bot = { user: null, application: { id: 'a1', displayName: 'Nexgile' } }
+  const messages = [message('said 1'), message('<attachment id="1"></attachment>', { from: bot, attachments: [card('EUR 41,870.20')] }), message('', { from: bot, attachments: [card('said 3', 'https://app.test/o/acme')] }), message('said 4', { attachments: [card('said 5')] })]
+  const { markdown: all } = writeThread(asThread({ url: null, channel: 'sales' }, { messages, cut: false, subject: null }, new Map()))!
+  expect(['41,870', 'said 1', 'said 3', 'said 4'].map((words) => all.includes(words))).toEqual([false, true, true, true])
+})
+
 describe('who is mentioned', () => {
   test('is a part of its own, and the two halves of a name are one', () => {
     const mentions = [mention(0, ADAM, 'Adam Berg', 'Adam'), mention(1, ADAM, 'Adam Berg', 'Berg'), mention(2, MIA, 'Mia Miller')]
