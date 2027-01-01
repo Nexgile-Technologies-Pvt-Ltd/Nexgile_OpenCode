@@ -15,6 +15,7 @@ import { textList } from '../studio/lists.ts'
 import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
+import { countPeople, isYours } from './people.ts'
 import { type MapAt, momentOf, withTried } from './tried.ts'
 import { marksAt, momentsOf, versionAt } from './versions/store.ts'
 import { asEntry, countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, textsFrom, titleOf, type MapRow, type TextRow } from './store.ts'
@@ -204,7 +205,7 @@ export interface SeenEntry extends CompanyMapKey {
   more: boolean
   /** It counts, and somebody wants it out. */
   leaving: boolean
-  /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`). */
+  /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`, or that this person wrote it). */
   proposal?: Proposal
   /** It counts, and a change waits beside it. */
   proposed: boolean
@@ -236,10 +237,16 @@ export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, key
 export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly CompanyMapKey[] | null = null): Promise<SeenEntry[]> {
   const open = await openSources(tx, viewer)
   const { written, texts } = await seenRows(tx, viewer, open, keys)
-  const here = written.filter(({ removed }) => !removed).map(ofRow)
+  const { userId } = viewer
+  const waits = written.some(({ entry, writers }) => entry.state !== 'approved' && userId !== null && writers?.includes(userId))
+  const people = waits ? await countPeople(tx) : null
+  const here = written.filter(({ removed }) => !removed).map((row) => {
+    const { proposal, ...one } = ofRow(row)
+    return { ...one, proposal: proposal && people && isYours(row.writers, viewer, people) ? { ...proposal, keeps: 'yours' as const } : proposal }
+  })
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
   // of a thing that somebody sees in part they are not told how sure the rest of it is
-  const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: 'more' as const } : proposal } : {})
+  const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: proposal.keeps === 'yours' ? proposal.keeps : 'more' as const } : proposal } : {})
   return [...here, ...texts.map(ofText)].map(({ proposal, ...row }, index) => ({ ...row, ...cut[index]!, ...of({ proposal }, cut[index]!), id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 

@@ -28,7 +28,8 @@ export interface ProposalsCardProps {
   open: string | null
   /** So many of them may be approved with one press. */
   sure: number
-  minutes: number
+  /** Null: there is nothing among them that the person may decide. */
+  minutes: number | null
   /** So many wait that the picture does not show, and what shows them. */
   hidden: number
   onShowHidden(): void
@@ -71,7 +72,7 @@ export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hi
         {end}
       </div>
       {done}
-      {count > 0 && <p className="text-label-sm text-secondary" data-proposals-left={minutes}>{t('companyMap.graph.decide.left', { count: minutes, number: formatNumber(minutes) })}</p>}
+      {minutes !== null && count > 0 && <p className="text-label-sm text-secondary" data-proposals-left={minutes}>{t('companyMap.graph.decide.left', { count: minutes, number: formatNumber(minutes) })}</p>}
       {sure > 0 && <PrimaryButton className="self-start" onClick={onTogether} disabled={sending !== null} data-approve-sure={sure}>{t('companyMap.graph.decide.sure', { count: sure, number: formatNumber(sure) })}</PrimaryButton>}
       {count > 0 && (
         <ul
@@ -126,7 +127,8 @@ function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, h
   const { keeps, share } = entry
   const blocks = read && read !== 'failed' ? read.blocks : []
   // what this person wrote somebody else has to approve. They see it before they press
-  const why = keeps !== undefined ? t(`companyMap.graph.decide.keeps.${keeps}`) : blocks.length > 0 ? t(blocks.includes('you_wrote') ? 'companyMap.graph.decide.youWrote' : 'companyMap.graph.decide.notYet') : null
+  const isYours = keeps === 'yours' || blocks.includes('you_wrote')
+  const why = isYours ? t('companyMap.graph.decide.youWrote') : keeps !== undefined ? t(`companyMap.graph.decide.keeps.${keeps}`) : blocks.length > 0 ? t('companyMap.graph.decide.notYet') : null
   return (
     <li className="flex min-w-0 flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0" data-proposal-line={graphKey(entry)}>
       <div className="flex min-w-0 items-start gap-2">
@@ -136,7 +138,7 @@ function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, h
             {said ? <><strong dir="auto" className="font-semibold">{said.from}</strong> <span dir="auto">{said.word}</span> <strong dir="auto" className="font-semibold">{said.to}</strong></> : <strong dir="auto" className="font-semibold">{title}</strong>}
           </ShellLink>
           <p dir="auto" className="text-secondary wrap-anywhere">{restsOn(t, entry, names)}{share !== undefined && <span className="tabular-nums">, {t('companyMap.graph.decide.howSure', { share: shareWord(share) })}</span>}</p>
-          {why !== null && <p className="text-secondary" data-line-why={keeps ?? blocks[0]}>{why}</p>}
+          {why !== null && <p className="text-secondary" data-line-why={isYours ? 'you_wrote' : (keeps ?? blocks[0])}>{why}</p>}
         </div>
         {why === null && (
           <button type="button" className={`${ICON_BUTTON} text-success`} onClick={() => (read === 'failed' ? onLook(entry) : read && onApprove(entry, read))} disabled={isBusy || read === undefined} aria-busy={isSending || undefined} aria-label={t('companyMap.graph.decide.approve', { title: name })} title={t('studio.map.decide.approve')} data-line-approve=""><Check aria-hidden="true" className="size-4" /></button>

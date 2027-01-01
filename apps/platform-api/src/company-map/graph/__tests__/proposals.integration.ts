@@ -80,6 +80,20 @@ describe('several with one press', () => {
     }
     expect(new Set(await states('link/first', ...ALONE.map(([key]) => key)))).toEqual(new Set(['draft']))
   })
+  test('whoever wrote a proposal is told that somebody else approves it, in the list, in the graph and with the entry, whatever else speaks for a look of its own', async () => {
+    await propose([{ key: 'link/by-owner', open: [guess(0.97)] }, { key: 'link/by-owner-asks', open: [asks] }], m.owner)
+    await propose([{ key: 'link/by-editor', open: [guess(0.97)] }])
+    const inList = async (key: string, who: Person) => ((await m.w.call(who, 'GET', m.url('?state=open&limit=100'))).body as { entries: Array<{ kind: string; id: string; keeps: string | null }> }).entries.find(({ kind, id }) => `${kind}/${id}` === key)?.keeps
+    const everywhere = async (key: string, who: Person) => [await inList(key, who), (await inGraph(key, who))?.keeps ?? null, (await m.entry(key, who)).keeps]
+    for (const key of ['link/by-owner', 'link/by-owner-asks']) expect([key, await everywhere(key, m.owner)]).toEqual([key, ['yours', 'yours', 'yours']])
+    expect(await everywhere('link/by-owner', m.admin)).toEqual([null, null, null])
+    expect(await everywhere('link/by-owner-asks', m.admin)).toEqual(['asks', 'asks', 'asks'])
+    expect(await everywhere('link/by-editor', m.owner)).toEqual([null, null, null])
+    // the press itself says no too. And once it counts nothing waits any more
+    expect((await press(['link/by-owner'], { who: m.owner })).status).not.toBe(200)
+    expect((await press(['link/by-owner', 'link/by-editor'])).status).toBe(200)
+    expect([(await inGraph('link/by-owner', m.owner))?.keeps, (await m.entry('link/by-owner', m.owner)).keeps]).toEqual([undefined, null])
+  })
   test('what is asked and what is unsure in the open one is answered by that look, for it alone', async () => {
     expect((await m.refused(press(['link/asks', 'link/unsure'], { lead: 'link/asks' }))).entries).toEqual([{ kind: 'link', id: 'unsure', reason: 'alone' }])
     // one is not several: by itself it goes the way of one

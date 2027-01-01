@@ -182,7 +182,7 @@ export class MapInMemory {
     const mayWork = who.write || who.approve
     return {
       kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
-      keeps: !mayWork || row.state === 'approved' || row.state === 'removed' ? null : keepsAlone({ ...asked, state: row.state }),
+      keeps: !mayWork || row.state === 'approved' || row.state === 'removed' ? null : this.isYours(who, row) ? 'yours' : keepsAlone({ ...asked, state: row.state }),
       owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, proposed: mayWork && countsNow(row) && row.proposals.length > 0, revision, digest: digestOf(content), updatedAt: this.options.now(),
     }
   }
@@ -204,7 +204,7 @@ export class MapInMemory {
     if (!who.approve) blocks.push('no_right')
     if (row.state === 'approved' || row.state === 'removed') blocks.push('nothing_to_approve')
     else if (who.approve) {
-      if (row.writers.includes(who.id) && !this.isAlone()) blocks.push('you_wrote')
+      if (this.isYours(who, row)) blocks.push('you_wrote')
       if (!item.owner) blocks.push('no_owner')
       if (item.sources.length === 0) blocks.push('no_source')
       if (problems.length > 0) blocks.push('not_complete')
@@ -243,6 +243,7 @@ export class MapInMemory {
   }
 
   private isAlone(): boolean { return this.options.isAlone ?? this.people.length === 1 }
+  private isYours(who: Pick<Person, 'id'>, { writers }: Pick<Row, 'writers'>): boolean { return writers.includes(who.id) && !this.isAlone() }
 
   private list(who: Person, query: Query): CompanyMapList {
     const all = [...this.rows.values()].filter((row) => !row.hiddenFrom.includes(who.id) && (who.write || who.approve || row.approved !== null))
@@ -286,8 +287,8 @@ export class MapInMemory {
   private together(who: Person, body: CompanyMapDecideMany): unknown {
     const before = this.version
     const { lead, ...asked } = { lead: undefined, ...body }
-    /** What is asked in the one that the person has open, they have read there. */
-    const isAlone = ({ kind, id, keeps }: CompanyMapItem): boolean => keeps !== null && !(keeps !== 'more' && ANSWERED_BY_A_LOOK.has(keeps) && body.entries.length > 1 && lead?.kind === kind && lead.id === id)
+    /** What is asked in the one that the person has open, they have read there. That they wrote it is said below. */
+    const isAlone = ({ kind, id, keeps }: CompanyMapItem): boolean => keeps !== null && keeps !== 'yours' && !(keeps !== 'more' && ANSWERED_BY_A_LOOK.has(keeps) && body.entries.length > 1 && lead?.kind === kind && lead.id === id)
     const no = body.entries.flatMap(({ kind, id, revision }) => {
       const row = this.rows.get(`${kind}/${id}`)
       const reason: CompanyMapRefusal | null = !row ? 'not_there' : row.revision !== revision ? 'changed' : body.decision !== 'approve' ? null : isAlone(this.itemOf(who, row)) ? 'alone' : (this.entryOf(who, row).blocks[0] ?? null)

@@ -56,6 +56,8 @@ describe('what goes together', () => {
   test('the sure ones are those of which nobody said why they stand alone, and fifty of them go with one press', () => {
     expect(keys(sureOnes(proposals))).not.toContain('number/turnover')
     expect(sureOnes(proposals)).toHaveLength(7)
+    // what this person wrote somebody else approves
+    expect(keys(sureOnes(proposals.map((one) => (one.id === 'buyer' ? { ...one, keeps: 'yours' as const } : one))))).not.toContain('object/buyer')
     expect(firstTogether(Array.from({ length: 200 }, (_, at) => entry(`word/w${at}`)))).toHaveLength(TOGETHER)
   })
   test('a thing takes its objects along, and the links to what counts. A link to another proposal waits for that one', () => {
@@ -65,7 +67,7 @@ describe('what goes together', () => {
   test('what needs a look of its own stays behind, and a thing that is high risk takes nothing along. A question in the thing itself is answered by whoever has it open', () => {
     const unsure = map.map((one) => (one.id === 'buyer' ? { ...one, keeps: 'against' as const } : one))
     expect([keys(belongsTo(customer, unsure).along), keys(belongsTo(customer, unsure).apart)]).toEqual([['object/account', 'link/a-region-of'], ['object/buyer']])
-    for (const keeps of ['risk', 'against', 'money', 'action', 'more'] as const) expect(belongsTo({ ...customer, keeps }, map), keeps).toEqual({ along: [], apart: [] })
+    for (const keeps of ['risk', 'against', 'money', 'action', 'more', 'yours'] as const) expect(belongsTo({ ...customer, keeps }, map), keeps).toEqual({ along: [], apart: [] })
     for (const keeps of ['asks', 'unsure'] as const) expect(belongsTo({ ...customer, keeps }, map).along, keeps).toHaveLength(3)
   })
   test('a word, a number and a link take nothing along, and never more than one press can hold', () => {
@@ -87,7 +89,11 @@ describe('how long the rest takes', () => {
   test('a break is no work, and the sure ones take a line each', () => {
     expect(paceOf([0, 10_000, 3_610_000, 3_620_000])).toBeCloseTo((10_000 + 10_000 + 20_000) / 3)
     expect(minutesLeft(Array.from({ length: 60 }, (_, at) => entry(`word/w${at}`)), 20_000)).toBe(4)
-    expect(minutesLeft([], 20_000)).toBe(1)
+    expect(minutesLeft([], 20_000)).toBeNull()
+  })
+  test('what somebody wrote takes them no time: it waits for another person', () => {
+    const own = Array.from({ length: 30 }, (_, at) => entry(`word/own${at}`, { keeps: 'yours' }))
+    expect([minutesLeft(own, 20_000), minutesLeft([...own, ...ten], 20_000)]).toEqual([null, 3])
   })
 })
 

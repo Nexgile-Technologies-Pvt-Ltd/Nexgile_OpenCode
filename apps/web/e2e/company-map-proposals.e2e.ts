@@ -303,9 +303,14 @@ test('it is changed first, and what is not saved has to be saved before anybody 
   expect([title, state]).toEqual(['Tickets of the help desk', 'approved'])
 })
 
-test('who writes and does not approve sees what it rests on and no decision, and who reads sees no proposal', async ({ page, org, browser, consoleGuard, addMember }) => {
+test('who wrote all of them is offered no press for the sure ones, who does not approve sees no decision, and who reads sees no proposal', async ({ page, org, browser, consoleGuard, addMember }) => {
   consoleGuard.allow(/status of 403/)
   for (const [email, role] of [['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) await addMember(org, email, role)
+  await test.step('the owner brought them in and is not alone any more: each line says who has to approve it', async () => {
+    await openProposals(page, org)
+    await expect(page.locator('[data-line-why="you_wrote"]').first()).toBeVisible()
+    await expect(page.locator('[data-proposal-line]:not(:has([data-line-why="you_wrote"])), [data-approve-sure], [data-proposals-left], [data-line-approve]')).toHaveCount(0)
+  })
   const openAs = async (email: string, use: (page: Page) => Promise<void>): Promise<void> => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     try {

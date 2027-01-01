@@ -33,7 +33,7 @@ import { seenRows } from './counting.ts'
 import { asksOfThings, asNodes, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
-import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
+import { countPeople, isAlone, isYours, memberNamed, type SignedIn } from './people.ts'
 import {
   approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, headThatCounts, idsOf, insertDecisions, isContent, itemJson, keyOfRow, listEntries, lockMap, markOf, namersOf, readEntries, readEntry, readHead, readText, readTexts,
   seenVersion, setArea, setSettings, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
@@ -113,7 +113,7 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const last = rows.length > query.limit ? page.at(-1) : undefined
   const digests = await digestsOfParts(tx, viewer, open, page)
   return {
-    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, row.kind === 'thing' && digests.has(row.id))), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
+    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) })), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
     settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people), otherTools: head.otherTools },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },

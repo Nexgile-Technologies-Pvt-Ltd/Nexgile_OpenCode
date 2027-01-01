@@ -53,7 +53,7 @@ export function inOrder(proposals: readonly GraphEntry[], all: readonly GraphEnt
   return [...order, ...[...open.values()].toSorted(byTitle)]
 }
 
-/** Those that may be approved with one press: nothing speaks against them, and a machine is sure of what it guessed. */
+/** Those that may be approved with one press: nothing speaks against them, a machine is sure of what it guessed, and this person wrote none of them. */
 export const sureOnes = (proposals: readonly GraphEntry[]): GraphEntry[] => proposals.filter(({ keeps }) => keeps === undefined)
 /** Of two hundred that are sure the first fifty go first, in the order of the list. */
 export const firstTogether = (some: readonly GraphEntry[]): GraphEntry[] => some.slice(0, TOGETHER)
@@ -80,7 +80,7 @@ export function belongsTo(entry: GraphEntry, all: readonly GraphEntry[]): Belong
   return { along, apart: own.filter((one) => !along.includes(one)) }
 }
 /** A question and a guess are answered by whoever has the entry open and reads it. */
-export const isAnswered = (keeps: NonNullable<GraphEntry['keeps']>): boolean => keeps !== 'more' && ANSWERED_BY_A_LOOK.has(keeps as Keeps)
+export const isAnswered = (keeps: NonNullable<GraphEntry['keeps']>): boolean => keeps !== 'more' && keeps !== 'yours' && ANSWERED_BY_A_LOOK.has(keeps as Keeps)
 
 /** The one that comes after this one. Those that somebody put off come last, in the order in which they did. Null: nothing else waits. */
 export function nextOf(key: string, order: readonly GraphEntry[], later: readonly string[]): string | null {
@@ -102,8 +102,10 @@ export function paceOf(moments: readonly number[]): number {
   // two presses in a row say little, so what is usual counts as long as there are few
   return gaps.length === 0 ? USUAL_MS : (gaps.reduce((sum, gap) => sum + gap, 0) + USUAL_MS) / (gaps.length + 1)
 }
-/** Minutes for all that is left, and at least one. */
-export function minutesLeft(proposals: readonly GraphEntry[], pace: number): number {
+/** Minutes for all that this person may decide, and at least one. Null: there is nothing of that. */
+export function minutesLeft(proposals: readonly GraphEntry[], pace: number): number | null {
+  const theirs = proposals.filter(({ keeps }) => keeps !== 'yours').length
+  if (theirs === 0) return null
   const sure = sureOnes(proposals).length
-  return Math.max(1, Math.round(((proposals.length - sure) * pace + sure * Math.min(LINE_MS, pace)) / 60_000))
+  return Math.max(1, Math.round(((theirs - sure) * pace + sure * Math.min(LINE_MS, pace)) / 60_000))
 }

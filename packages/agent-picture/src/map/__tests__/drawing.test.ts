@@ -104,6 +104,24 @@ describe('what is seen at the first view', () => {
       }
     }
   })
+  test('a short name lies in the frame of its box: from far away too each box is drawn once, and no text is under its name', () => {
+    const scene = sceneOf({ boxes: [box('a', { title: 'Claim' }), box('b', { title: 'Share of cancelled orders' }), box('c', { title: 'Stock', state: 'draft' })], lines: [line('a', 'b'), line('b', 'c')] })
+    for (const zoom of [0.22, 0.3, 0.36, 0.41]) {
+      const camera = { ...fits(scene), zoom }
+      for (const chosen of [null, 'a']) {
+        const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, chosen }, measure)
+        const frames = shapes.flatMap((shape): (Rect & { stroke?: string })[] => (shape.is === 'rect' && shape.fill === LOOK.box ? [shape] : []))
+        expect(frames).toHaveLength(3)
+        expect(textsIn(shapes).filter(({ text }) => 'Claim'.startsWith(text[0]!)).map(({ text }) => text)).toEqual(['Claim'])
+        for (const key of ['a', 'b', 'c']) {
+          const own = rectOf(scene.box.get(key)!, camera, SIZE)
+          expect(frames.filter((one) => one.x <= own.x + 0.01 && one.y <= own.y + 0.01 && one.x + one.width >= own.x + own.width - 0.01 && one.y + one.height >= own.y + own.height - 0.01)).toHaveLength(1)
+        }
+        // who chose it sees that in the frame
+        expect(frames.filter(({ stroke }) => stroke === LOOK.accent)).toHaveLength(chosen === null ? 0 : 1)
+      }
+    }
+  })
   test('the name of a group lies above its boxes and on no other group, also from far away', () => {
     const { boxes, lines } = large(60)
     const scene = sceneOf({ boxes, lines, groups: [0, 1, 2, 3].map((n) => ({ key: `group/${n}`, title: `Source ${n}`, note: '15 entries', boxes: boxes.slice(n * 15, n * 15 + 15).map(({ key }) => key) })) })

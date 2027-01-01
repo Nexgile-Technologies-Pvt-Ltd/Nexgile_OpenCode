@@ -19,7 +19,7 @@ import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources,
 import { asNodes, columnsIn, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { isHidden, withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
-import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
+import { approverOf, isAlone, isYours, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
 import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type GivenFrom, type MapHead, type MapRow, type TextRow } from './store.ts'
 import { PLACES } from './versions/places.ts'
 import type { VersionAt } from './versions/store.ts'
@@ -111,7 +111,7 @@ export function blocksOf(row: MapRow, looking: Looking, about: { problems: reado
   if (about.problems.some(({ path }) => !SAID_APART.has(String(path[0]))) || (about.problems.length > 0 && !blocks.some((block) => block === 'no_owner' || block === 'no_source'))) blocks.push('not_complete')
   const until = isGroup(content.valid) ? content.valid.until : undefined
   if (typeof until === 'string' && until < earliestToday(now)) blocks.push('last_day_is_over')
-  if (viewer.userId !== null && row.writers?.includes(viewer.userId) && !isAlone(people)) blocks.push('you_wrote')
+  if (isYours(row.writers, viewer, people)) blocks.push('you_wrote')
   if (about.given.some(({ personId }) => personId === viewer.userId)) blocks.push('you_did')
   return blocks
 }
@@ -181,7 +181,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const there = new Map(rows.map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
   const names = namesIn(key.kind, content, known)
   return {
-    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: entry.state === 'approved' || row.removed ? null : more ? 'more' : keepsAlone(asEntry(entry)), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
+    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: entry.state === 'approved' || row.removed ? null : isYours(row.writers, viewer, looking.people) ? 'yours' : more ? 'more' : keepsAlone(asEntry(entry)), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
     revision: row.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : row.digest, updatedAt: row.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, row, closed), more: more || proposals.length < (entry.proposals ?? []).length,
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),

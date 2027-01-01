@@ -96,8 +96,9 @@ const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.
 /**
  * Why an entry is decided by itself and never together with others. `action`, `money`: what it does. `risk`: a mistake in it can do much harm. `against`: something speaks against it, a check
  * failed, or it is not right any more. `asks`: only a person knows something that it needs. `unsure`: a machine guessed, and is not sure enough. `more`: a part of it is not for this person.
+ * `yours`: this person wrote it, or a part of it, so somebody else approves it.
  */
-export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more'] as const
+export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more', 'yours'] as const
 export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
 
 export const CompanyMapItem = CompanyMapKey.extend({
