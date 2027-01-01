@@ -18835,6 +18835,7 @@
   "shell.error.onlyLook": "Das ist eine Kopie zum Ansehen, deshalb lässt sich in ihr nichts ändern.",
   "shell.error.other": "In der Runtime ist etwas schiefgegangen.",
   "shell.error.pageClosed": "Die Stunde dieser Seite war vorbei, darum ist nichts angekommen. Senden Sie es noch einmal.",
+  "shell.error.part": "Ein Teil dieser Seite fehlt, weil etwas schiefgegangen ist.",
   "shell.error.runtimeFull": "Der Speicher dieser Runtime ist voll, deshalb beginnt nichts Neues. Was schon läuft, geht weiter. Die Leute, die sich um die Runtime kümmern, können alte Läufe und Dateien löschen oder mehr Platz bestellen.",
   "shell.error.tooLarge": "Das ist größer, als die Runtime es annimmt. Geändert wurde nichts.",
   "shell.error.tooLargeOnTheWay": "Etwas vor der Runtime, etwa ein Proxy, nimmt keine so große Anfrage an. Geändert wurde nichts. Bitten Sie die Leute, die das hier betreiben, diese Grenze anzuheben.",

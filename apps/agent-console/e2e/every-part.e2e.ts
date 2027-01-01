@@ -242,3 +242,41 @@ test('an employee sees the page for employees and nothing of the parts behind it
   for (const route of ['new_parts.list', 'models.list', 'secrets.list', 'budgets.list', 'webhooks.list', 'box.get'] as const)
     expect((await context.request.get(`${bench.address}${API_ROUTES[route].path.replace('{area}', AREA)}`)).status(), route).toBe(403)
 })
+
+test('after a mistake of the Runtime one press on "Try again" brings the whole page back, and not one part of it', async ({ context, bench }) => {
+  test.setTimeout(180_000)
+  const page = await open(bench, context, ['administrator', 'operator'])
+  const headings = () => main(page).getByRole('heading').allInnerTexts()
+  const isAnswer = (url: URL) => /\/api\/v1\//.test(url.pathname) && !url.pathname.endsWith('/api/v1/me')
+  // each of them asks more than one question, and some of these only once an hour
+  for (const path of ['programs', 'sealed-box', 'access', 'problems', 'changes/print']) {
+    await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+    await isThere(page)
+    await expect.poll(async () => (await headings()).length, path).toBeGreaterThan(path === 'problems' ? 0 : 1)
+    const whole = await headings()
+    await page.route(isAnswer, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong', requestId: 'made-up-1' } } }))
+    await page.reload()
+    const again = main(page).getByRole('button', { name: 'Try again' })
+    await expect(again.first(), path).toBeVisible()
+    await expect(main(page).getByText('Something went wrong in the Runtime.').first()).toBeVisible()
+    await page.unroute(isAnswer)
+    await again.first().click()
+    await expect(again, path).toHaveCount(0)
+    await isThere(page)
+    await expect.poll(headings, path).toEqual(whole)
+  }
+
+  // one question of several fails: the page says that a part is missing, and never that there is none
+  await page.goto(`${bench.address}/areas/${AREA}/programs`)
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toBeVisible()
+  await page.route('**/api/v1/areas/*/grpc', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong', requestId: 'made-up-2' } } }))
+  await page.reload()
+  const missing = main(page).getByRole('alert').filter({ hasText: 'A part of this page is missing, because something went wrong.' })
+  await expect(missing).toBeVisible()
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.unroute('**/api/v1/areas/*/grpc')
+  await missing.getByRole('button', { name: 'Try again' }).click()
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toBeVisible()
+  await expect(missing).toHaveCount(0)
+})

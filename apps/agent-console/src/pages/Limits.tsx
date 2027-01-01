@@ -36,10 +36,11 @@ export function Limits({ area, me }: ConsolePageProps) {
 /** Whoever changes a limit has to name its newest change. */
 function Changeable({ known, ...props }: Props & { known: Known }) {
   const { known: ofSettings, settings, shared } = useSettings(props.area, props.me, () => void known.refresh())
-  return <All {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(({ name }) => name.startsWith('budgets.')), proposals: shared.proposals.filter(({ name }) => name.startsWith('budgets.')) } : null} />
+  return <All {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(({ name }) => name.startsWith('budgets.')), proposals: shared.proposals.filter(({ name }) => name.startsWith('budgets.')) } : null} waits={!ofSettings.data} />
 }
 
-function All({ area, me, known, settings }: Props & { known: Known; settings: BudgetSettings | null }) {
+/** `waits`: this person may make one, and what stands in the settings has not come. */
+function All({ area, me, known, settings, waits = false }: Props & { known: Known; settings: BudgetSettings | null; waits?: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { address } = useConsole()
@@ -130,7 +131,7 @@ function All({ area, me, known, settings }: Props & { known: Known; settings: Bu
             )}
             {budgets.length === 0 ? (
               <Notice title={t('budgets.none')} data-tour-at="no-budgets">
-                <p>{t(mayMake ? 'budgets.none.you' : 'budgets.none.other')}</p>
+                {!waits && <p>{t(mayMake ? 'budgets.none.you' : 'budgets.none.other')}</p>}
               </Notice>
             ) : (
               <BudgetList area={area} budgets={budgets} timeZone={data.timeZone} wanted={asked.open} settings={settings} onPick={mayGive ? (budget, subject) => setPicked({ budget, subject }) : null} />

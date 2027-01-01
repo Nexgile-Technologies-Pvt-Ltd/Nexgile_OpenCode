@@ -28,10 +28,11 @@ export function WhatIsJudged(props: ConsolePageProps) {
 function WithSettings({ known, ...props }: ConsolePageProps & { known: Scores }) {
   const { known: ofSettings, settings, shared } = useSettings(props.area, props.me, () => void known.refresh())
   const isOurs = ({ name }: { name: string }): boolean => name.startsWith('quality.')
-  return <Entries {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(isOurs), proposals: shared.proposals.filter(isOurs) } : null} />
+  return <Entries {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(isOurs), proposals: shared.proposals.filter(isOurs) } : null} waits={!ofSettings.data} />
 }
 
-function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; settings: EntrySettings | null }) {
+/** `waits`: this person may change them, and what stands in the settings has not come. */
+function Entries({ area, known, settings, waits = false }: ConsolePageProps & { known: Scores; settings: EntrySettings | null; waits?: boolean }) {
   const texts = useTexts()
   const { t } = texts
   // what a judge costs is worked out from the words of the package, so it is asked once for the page
@@ -71,7 +72,7 @@ function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; 
           )}
           {judged.length === 0 ? (
             <Notice title={t('quality.none')} data-tour-at={mayChange ? 'first-judged' : 'none-judged'}>
-              <p>{t(mayChange ? 'quality.judged.none.you' : 'quality.judged.none.other')}</p>
+              {!waits && <p>{t(mayChange ? 'quality.judged.none.you' : 'quality.judged.none.other')}</p>}
             </Notice>
           ) : (
             <ul data-tour-at="judged" className="space-y-4">

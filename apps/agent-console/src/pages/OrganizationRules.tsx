@@ -12,6 +12,7 @@ import { Button } from '../ui/Button.tsx'
 import { ErrorNotice, ErrorWords } from '../ui/ErrorNotice.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
+import { Failed } from '../ui/Page.tsx'
 import { ReasonDialog } from '../ui/ReasonDialog.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said } from '../ui/Voice.tsx'
@@ -40,7 +41,7 @@ export function OrganizationRules({ area, refresh }: { area: string; /** Asks wh
       <h2 id="organization-rules" className="mb-2 text-label-lg font-semibold">
         {t('rules.title')}
       </h2>
-      {!rules && error && <ErrorNotice error={error} />}
+      {!rules && <Failed error={error} />}
       {rules && (
         <div className="space-y-4 rounded-lg border bg-paper px-4 py-4">
           <Version rules={rules} />

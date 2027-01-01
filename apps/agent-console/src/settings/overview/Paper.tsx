@@ -4,10 +4,9 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { timesIn } from '../../runs/times.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Page } from '../../ui/Page.tsx'
+import { Failed, Page, Waiting } from '../../ui/Page.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { settingName } from '../words.ts'
 import { askedOf, pathToChanges } from './asked.ts'
@@ -59,7 +58,7 @@ export function Paper({ area, me }: { area: AreaOfMe; me: { name: string } }) {
           <Button look="main" disabled={!isReady} onClick={() => window.print()}>{t('changes.over.paper.print')}</Button>
           <LinkButton to={pathToChanges(area.id, asked)}>{t('changes.over.paper.toPage')}</LinkButton>
         </div>
-        {error ? <ErrorNotice error={error} isPage /> : isReady ? <Sheet area={area} me={me} numbers={numbers.data!} looks={looks.data!} seal={seal.data!} filters={filters.map(({ words }) => words).join(', ')} at={momentIn(language, Date.now(), numbers.data!.timeZone)} /> : <p className="text-secondary">{t('changes.over.paper.waits')}</p>}
+        {error ? <Failed error={error} refresh={numbers.refresh} isPage /> : isReady ? <Sheet area={area} me={me} numbers={numbers.data!} looks={looks.data!} seal={seal.data!} filters={filters.map(({ words }) => words).join(', ')} at={momentIn(language, Date.now(), numbers.data!.timeZone)} /> : <Waiting label={t('changes.over.paper.waits')} isLost={[numbers, looks, seal].some(({ isLost }) => isLost)} />}
       </div>
     </Page>
   )

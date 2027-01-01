@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
@@ -30,7 +30,7 @@ export function MailDesigns({ area, mayChange }: { area: string; mayChange: bool
         <p className="mt-1 max-w-3xl text-label text-secondary">{t('outside.design.what')}</p>
       </div>
       {!data ? (
-        <div className="px-4 pb-4">{known.error ? <ErrorNotice error={known.error} /> : <Waiting />}</div>
+        <div className="px-4 pb-4">{known.error ? <Failed error={known.error} /> : <Waiting />}</div>
       ) : (
         <>
           <Listed area={area} data={data} known={known} mayChange={mayChange} />

@@ -29,7 +29,7 @@ import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
-import { Page } from '../ui/Page.tsx'
+import { Failed, Page } from '../ui/Page.tsx'
 import { SeverityMark } from '../ui/SeverityMark.tsx'
 import { type ConsolePageProps, isHere, mayOpen, maySee, PAGES } from './index.ts'
 
@@ -79,11 +79,13 @@ function AllProblems({ area, me }: ConsolePageProps) {
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
   const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
-  // as old as the oldest of them. One that is refused says so in its own place
+  // as old as the oldest of them. One that is refused says so in its own place, and when all of them are, one sentence is enough
   const known = {
     data: all.every(({ data, error }) => data !== undefined || error !== null) ? true : undefined,
     at: all.some(({ at }) => at === null) ? null : Math.min(...all.map(({ at }) => at!)),
-    error: null,
+    error: all.every(({ error }) => error !== null) ? runs.error : null,
+    refresh: runs.refresh,
+    isLost: all.some(({ data, isLost }) => data === undefined && isLost),
   }
   // the last end first: one that began a month ago can have failed just now
   const failed = (over.data?.runs ?? []).toSorted((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
@@ -174,12 +176,12 @@ function AllProblems({ area, me }: ConsolePageProps) {
 }
 
 /** Only when there is something in it, or when the Runtime refused to say. */
-function Part({ title, known: { error }, count = 0, more, children }: { title: string; known: Pick<Shown<unknown>, 'error'>; count?: number; more?: boolean; children: ReactNode }) {
+function Part({ title, known: { error, refresh }, count = 0, more, children }: { title: string; known: Pick<Shown<unknown>, 'error' | 'refresh'>; count?: number; more?: boolean; children: ReactNode }) {
   const { t } = useTexts()
   if (!error && count === 0) return null
   return (
     <Section title={title}>
-      {error ? <ErrorNotice error={error} /> : children}
+      {error ? <Failed error={error} refresh={refresh} /> : children}
       {!error && more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
     </Section>
   )

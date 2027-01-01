@@ -248,6 +248,18 @@ test('the paper: who made it, when, for which area, time and filters, and every 
   await context.close()
 })
 
+test('the paper says that the Runtime does not answer, and is there as soon as it does', async ({ browser, bench }) => {
+  const context = await browser.newContext(WIDE)
+  const { page } = await open(bench, context, AREA)
+  await page.route(/\/api\/v1\/.*\/changes/, (route) => route.abort('connectionrefused'))
+  await page.goto(`${bench.address}/areas/${AREA}/changes/print`)
+  await expect(main(page)).toContainText('Nothing came yet. It goes on when the Runtime answers.')
+  await expect(main(page).getByRole('button', { name: 'Print or save as PDF' })).toBeDisabled()
+  await page.unroute(/\/api\/v1\/.*\/changes/)
+  await expect(main(page).locator('[data-paper]')).toContainText('Nobody has changed or taken out a line.', { timeout: 45_000 })
+  await context.close()
+})
+
 test('on a phone, in German and in the dark, everything is there and has room', async ({ browser, bench, browserName }) => {
   await fill(bench, SMALL)
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark', reducedMotion: 'reduce' })

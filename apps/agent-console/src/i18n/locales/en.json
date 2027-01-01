@@ -18835,6 +18835,7 @@
   "shell.error.onlyLook": "This is a copy to look at, so nothing in it can be changed.",
   "shell.error.other": "Something went wrong in the Runtime.",
   "shell.error.pageClosed": "The hour of this page was over, so nothing arrived. Send it once more.",
+  "shell.error.part": "A part of this page is missing, because something went wrong.",
   "shell.error.runtimeFull": "The storage of this Runtime is full, so nothing new begins. What is at work goes on. The people who look after the Runtime can delete old runs and files, or order more room.",
   "shell.error.tooLarge": "This is larger than what the Runtime takes. Nothing was changed.",
   "shell.error.tooLargeOnTheWay": "Something in front of the Runtime, such as a proxy, takes no request as large as this. Nothing was changed. Ask the people who run it to raise that limit.",
