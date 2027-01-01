@@ -9,22 +9,21 @@
  */
 import { writeFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import type { ChatHome } from '@nexgile/platform-client'
 import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { doesWhatIsWritten } from '../../cloud-runner/src/__tests__/helpers/does-what-is-written.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { homeOf, letLive, summaryIsNear } from './support/chat-homes.ts'
 import { setChatPrograms } from './support/chat-programs.ts'
 import { turnDoors } from './support/door.ts'
-import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { expect, test } from './support/fixtures.ts'
 import { GOAL_FLAG, goalAddress, makeWorkstream } from './support/goals.ts'
 import { THE_CHATS } from './support/made-up-chats.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, startThreadsWithoutAsking } from './support/scripted.ts'
-import { en } from './support/session-checks.ts'
 import { connectSlack, linkSlackAccount, MADE_UP_SLACK, slack, SLACK_BOT, type SlackMessage } from './support/slack.ts'
 import { connectTeams, linkTeamsAccount, teams } from './support/teams.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.use({ hasForItself: THE_CHATS })
@@ -47,40 +46,6 @@ test.afterEach(async ({ org }) => {
 
 /** The check of Auto mode gives no answer for this one, so a person is asked. */
 const ASKED = 'echo typescript@7 > compiler.txt && git add -A && git commit -q -m compiler'
-/** On the page Chat programs, the workstream gets its channel, whose name the bot has heard of by then; it shows commands and cost. */
-async function letLive(page: Page, org: TestOrg, workspaceId: string, room: string, label: string): Promise<void> {
-  await expect(async () => {
-    await page.goto(`/o/${org.slug}/settings/chat-programs`)
-    await expect(page.getByRole('table', { name: en('web.chatPrograms.rooms.title') }).getByRole('row').filter({ hasText: room })).toBeVisible({ timeout: 5_000 })
-  }).toPass({ timeout: 60_000 })
-  // the channel shows commands, so what a thread asks before it runs one stands there
-  await asOwner(org, async (client) => {
-    const { items } = await client.call('chatPrograms.rooms', { params: { orgId: org.id }, query: { q: room } })
-    await client.call('chatPrograms.updateRoom', { params: { orgId: org.id, roomId: items[0]!.id }, body: { shows: { reports: true, code: true, cost: true }, version: items[0]!.version } })
-  })
-  await page.locator('[data-chat-home-connect]').click()
-  const form = page.locator('[data-settings-dialog="chat-home"]')
-  const pick = (name: string) => form.locator(`[data-chat-home-pick="${name}"]`).getByRole('combobox')
-  await expect(pick('workspace')).toHaveValue(workspaceId)
-  await pick('workstream').selectOption({ label: NAME }, { timeout: 60_000 })
-  await pick('room').selectOption({ label })
-  await expectNoSeriousViolations(page)
-  await keep('connect', page)
-  await form.locator('[data-chat-home-save]').click()
-  await expect(form).toBeHidden({ timeout: 60_000 })
-  const home = page.locator(`[data-chat-home="${NAME}"]`)
-  await expect(home.locator('[data-chat-home-line]')).toContainText('report on Mondays at 9:00')
-  await expect(home).toHaveAttribute('data-held', '')
-  await keep('connected', page)
-}
-const homeOf = (org: TestOrg): Promise<ChatHome> => asOwner(org, async (client) => (await client.call('chatPrograms.homes', { params: { orgId: org.id } })).items[0]!)
-/** Its summary comes in about a minute. */
-async function summaryIsNear(org: TestOrg): Promise<void> {
-  const { id, version } = await homeOf(org)
-  const at = new Date(Date.now() + 75_000).toISOString().slice(11, 16)
-  await asOwner(org, (client) => client.call('chatPrograms.updateHome', { params: { orgId: org.id, homeId: id }, body: { every: 'day', at, timeZone: 'UTC', version } }))
-}
-
 const THREADS = [
   { title: 'Cache the packages', task: `PROPOSE Cache the packages :: echo 11.2 > ci/minutes\nREPORT The packages come from a cache now.` },
   { title: 'Newer compiler', task: `RUN ${ASKED}\nREPORT It builds with the newer compiler too.` },
@@ -120,7 +85,7 @@ test('one week in a channel: the goal, an approval, a pull request, an instructi
   await connectSlack(page, org)
   await slack.does('channel', { name: ROOM, people: ['mia', 'eddie', 'olivia'] })
   await slack.does('invite', { person: 'mia', channel: ROOM })
-  await letLive(page, org, workspace.id, ROOM, `# ${ROOM}`)
+  await letLive(page, org, { workspaceId: workspace.id, name: NAME, room: ROOM, keep })
   await slack.does('say', { person: 'mia', text: 'link' })
   const me = (await slack.state()).channels.find((one) => one.type === 'im')!.members.find((one) => one !== SLACK_BOT)!
   await linkSlackAccount(page, 'mia', me)
@@ -246,7 +211,7 @@ test('in Microsoft Teams: asked and answered there, a thread asks with buttons, 
   await teams.does('join', { person: 'mia', in: PLACE })
   await teams.does('install', { person: 'adam', in: PLACE })
   await teams.waitFor(PLACE, null, 'Hello.')
-  await letLive(page, org, workspace.id, ROOM, `# ${TEAM} / ${ROOM}`)
+  await letLive(page, org, { workspaceId: workspace.id, name: NAME, room: ROOM, label: `# ${TEAM} / ${ROOM}`, keep })
 
   // whoever has no account yet connects it, and then their words go on by themselves
   const { id: root } = await teams.does('say', { person: 'mia', in: PLACE, text: 'use a newer Node' })

@@ -101,6 +101,9 @@ describe('core built-in modes (MSH-02)', () => {
       expect(COORDINATOR_PROMPT).toContain(to);
     }
     expect(text).toBe(COORDINATOR_PROMPT);
+    // In a team of several languages each hears their own, and no question ends without a word (#2355)
+    expect(COORDINATOR_PROMPT).toContain('- In the language of the words that it answers, whatever language others wrote in before');
+    expect(COORDINATOR_PROMPT).toContain("Never for a person's question or request: it always gets an answer");
     // What OpenCode's coordinator is told, as Claude's coordinator works.
     // How many threads an ask makes is the coordinator's judgement of the request (the person's own
     // split wins), never a set count or a fixed example to copy

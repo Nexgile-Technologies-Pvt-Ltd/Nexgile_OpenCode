@@ -45,7 +45,7 @@ Name the bot, as always. In a channel in which a workstream lives, the words go 
 
 | You write | What happens |
 | --- | --- |
-| Anything that begins with the name of the bot | The coordinator reads it and answers below. "Leave the login tests alone this week" is kept in the memory of the workstream |
+| Anything that begins with the name of the bot | The coordinator reads it and answers below, in the language of these words. "Leave the login tests alone this week" is kept in the memory of the workstream |
 | Something below a message of the workstream | The same, without the name of the bot. Below the question or the end of a thread it goes to that thread |
 | `pause`, `go on` | The coordinator starts nothing new, or goes on. The channel hears who did it |
 | `status` | How each workstream of the channel stands |
@@ -98,4 +98,4 @@ The card in the settings says why.
 - **The rights** are asked again for each message, each press and each thing that is said, in the database: nothing is remembered from the time when it was connected.
 - **What people write** is no part of a log or of the [audit log](audit-log.md). That a workstream was connected, changed, taken over, taken out, paused or spoken to is, and so is who was refused there and why.
 - The routes stand in [chat programs](chat-programs.md#the-routes). The tests are `apps/platform-api/test/helpers/chat-workstreams-suite.ts`, run for each chat program, and
-  `apps/web/e2e/workstream-in-chat-journey.e2e.ts`.
+  `apps/web/e2e/workstream-in-chat-journey.e2e.ts`. `apps/web/e2e/workstreams-in-chat-real.nightly.e2e.ts` asks a small real model in three languages.
