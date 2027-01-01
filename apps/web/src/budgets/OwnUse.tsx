@@ -47,7 +47,7 @@ function Sign({ orgId, slug, works, isCompact = false, isWorking = false, classN
   useEffect(() => ownBudgets.watch(orgId), [orgId])
   const wasWorking = useRef(isWorking)
   useEffect(() => {
-    if (wasWorking.current && !isWorking) void ownBudgets.read(orgId)
+    if (wasWorking.current && !isWorking) void ownBudgets.readAfter(orgId)
     wasWorking.current = isWorking
   }, [isWorking, orgId])
   const sign = own && signOf(own, works, isQuiet)

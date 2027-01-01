@@ -32,7 +32,7 @@ export function AskButton({ orgId, own, budgetId, onChanged }: { orgId: string; 
           onAsked={ask => {
             if (ask) setOpen(null)
             onChanged()
-            void ownBudgets.read(orgId)
+            void ownBudgets.readAfter(orgId)
           }}
           onClose={() => setOpen(null)}
         />
