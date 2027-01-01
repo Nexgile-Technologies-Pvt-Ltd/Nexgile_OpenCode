@@ -168,7 +168,7 @@ Owners and Admins can add up to 20 chats and addresses that hear of it too, each
 
 ### For auditors
 
-Whoever has the right to read the [audit log](../cloud/audit-log.md) sees every finding of every project under **For auditors**, also of projects that they may not open: which agent, by its name in the package, how bad, how often, who looks after it, what became of it and when. No sentence of a finding, no note and no word of a case stands there, and none in the file.
+Whoever has the right to read the [audit log](../cloud/audit-log.md) sees every finding of every project under **For auditors**, also of projects that they may not open: which agent, by its name in the package, how bad, how often, who looks after it, what became of it and when. No sentence of a finding, no note and no word of a case stands there, and none in the file. A file has the 50,000 worst and newest at most, and its name says so when there are more: `…-first-50000-of-61234.csv`. Choose a project, a state or how bad they are to get the others.
 
 ## A proposed change
 

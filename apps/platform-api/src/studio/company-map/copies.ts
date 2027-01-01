@@ -7,6 +7,7 @@
  */
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { copyForProject, isSameHere, namesInCopies, type SharedEntry, type SourceNames } from '@nexgile/agent-spec/library'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { OrgTx } from '@nexgile/db'
 import {
   STUDIO_COMPANY_MAP_LIMITS as L, STUDIO_SHARED_KINDS, type CompanyMapVersionMark, type StudioMapCopy, type StudioMapEntriesPage, type StudioMapEntriesQuery, type StudioMapEntryToTake, type StudioMapOffer,
@@ -152,7 +153,7 @@ export async function mapOfProject(tx: OrgTx, viewer: Viewer & { userId: string 
 }
 
 const small = (text: string): string => text.toLocaleLowerCase('en').normalize('NFKC')
-const wordsOf = ({ id, title, content }: MapEntryNow): string => small([title, id, content.description, ...[content.also].flat()].filter((one) => typeof one === 'string').join(' '))
+const wordsOf = ({ id, title, content }: MapEntryNow): string => lookedFor([title, id, content.description, ...[content.also].flat()].filter((one) => typeof one === 'string').join(' '))
 /** The keys of the sources, with the names that they have for this person. */
 export async function sourceNames(tx: OrgTx, viewer: Viewer, keys: Iterable<string>): Promise<Map<string, { key: string; name: string }>> {
   return new Map((await facesOfKeys(tx, askerOf(viewer), [...new Set(keys)])).map(({ key, name }) => [key, { key, name }]))
@@ -163,7 +164,7 @@ export async function entriesForProject(tx: OrgTx, viewer: Viewer, projectId: st
   const project = await openProject(tx, projectId)
   const map = await mapNow(tx, viewer, now)
   const beside = await besideMap(tx, viewer, project, map)
-  const words = small(query.search).split(/\s+/).filter(Boolean)
+  const words = lookedFor(query.search).split(/\s+/).filter(Boolean)
   // somebody can know a source by another key of it
   const faces = query.source === undefined ? null : await facesOfKeys(tx, askerOf(viewer), [...new Set([...map.entries.values()].flatMap(({ sources }) => sources))])
   const keys = faces && new Set(faces.filter(({ key, source }) => key === query.source || source === query.source).map(({ key }) => key))

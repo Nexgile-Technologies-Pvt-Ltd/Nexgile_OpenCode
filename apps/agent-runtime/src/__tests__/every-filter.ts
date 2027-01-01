@@ -3,94 +3,70 @@
  * program, and what it lets through is compared here with what stands in the rows themselves.
  */
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
+import { type AskedList, filtersIn, pickIn, wrongOfList } from '@nexgile/agent-runtime/testing'
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Route } from '../http/routes.ts'
 import { fieldsOf, type FilledLists, type Json, pagesOf, rowsOf } from './filled-lists.ts'
 
-/** Whether a row stays when somebody asks for this value. */
-type Fits = (row: Json, value: string) => boolean
 /** Every n-th row of a table of the area "finance" becomes another one: `n` counts them, by `by`. */
 export const spread = (table: string, by: string, set: string, where = 'true'): string => `update ${table} t set ${set} from (select ctid as row, row_number() over (order by ${by}) as n from ${table} where area_id = 'finance' and ${where}) x where t.ctid = x.row`
-const pick = (values: readonly string[], n = 'n'): string => `(array[${values.map((one) => `'${one}'`).join(', ')}])[1 + (${n}) % ${values.length}]`
 export const VARIED = [
   // alerts: some are over, some are old, and they are about a package, an agent, a workflow or a connection
   spread('alert_times', 'id', `opened_at = date_trunc('second', now()) - (n * 11 % 97) * interval '1 day', since = date_trunc('second', now()) - (n * 11 % 97) * interval '1 day', over_at = case when n % 3 = 0 then date_trunc('second', now()) - (n * 11 % 97) * interval '1 day' + interval '1 hour' end, over_why = case when n % 3 = 0 then 'fine' end, end_told = n % 3 = 0,
     about = (array['{"package": "helpdesk", "agent": "refunds"}', '{"package": "orders"}', '{"connection": "crm"}', '{"package": "letters", "workflow": "letters"}', '{"package": "call._", "workflow": "call:address"}']::jsonb[])[1 + n % 5] || jsonb_build_object('of', n::text)`, 'opened_at is not null'),
-  spread('guard_calls', 'id', `result = ${pick(['go_on', 'changed', 'ask_a_person', 'blocked'])}, kind = ${pick(['prompt', 'tool_call', 'tool_answer', 'reply', 'restore'])}, by_id = case when n % 3 = 0 then 'another-key' else by_id end, by_kind = case when n % 3 = 0 then 'access_key' else by_kind end,
+  spread('guard_calls', 'id', `result = ${pickIn(['go_on', 'changed', 'ask_a_person', 'blocked'])}, kind = ${pickIn(['prompt', 'tool_call', 'tool_answer', 'reply', 'restore'])}, by_id = case when n % 3 = 0 then 'another-key' else by_id end, by_kind = case when n % 3 = 0 then 'access_key' else by_kind end,
     policies = case when n % 2 = 0 then array['shop@1', 'letters@2'] else array['letters@1'] end, found = case when n % 5 < 2 then '[{"what": "value", "kind": "iban", "name": null, "rule": "hide", "severity": "high", "count": 1}]'::jsonb else '[]'::jsonb end`),
   spread('case_tests', 'id', `state = 'sent', sent_at = now(), body = null`, "state = 'agreed'") + ' and n % 2 = 0',
   spread('case_sets', 'id', `state = 'sent', sent_at = now()`, "state = 'agreed'") + ' and n % 2 = 0',
   spread('case_sets', 'id', `state = 'making'`, "state = 'draft'") + ' and n % 3 = 0',
-  spread('case_sets', 'id', `name = ${pick(['Réclamations de mars', 'ﬁnal round', 'Straße', 'Zwölf % von_hundert', 'O’Brien and sons'])}`) + ' and n < 40',
-  spread('case_set_runs', 'set_id, place', `state = ${pick(['waits', 'made', 'double', 'cannot', 'left_out'])}, test_id = case when n % 5 = 1 then coalesce(test_id, gen_random_uuid()) end, same_as = case when n % 5 = 2 then run_id end, reason = case when n % 5 in (3, 4) then 'too_large' end, says = ${pick(['confirmed', 'corrected', 'wrong', 'taken_back', 'open'], 'n / 2')}`),
-  spread('quality_rounds', 'id', `state = ${pick(['done', 'working', 'stopped'])}, ended_at = case when n % 3 <> 1 then now() end, stopped_at = case when n % 3 = 2 then now() end, made_by = case when n % 2 = 0 then 'somebody-else' else made_by end, name = ${pick(['March', 'Straße', 'Réclamations', 'O’Brien'])} || ' ' || n`),
-  spread('troubles', 'id', `severity = ${pick(['low', 'medium', 'high', 'critical'])}, noted_by = case when n % 3 = 0 then 'mia' end, noted_at = case when n % 3 = 0 then now() end`) + ' and n % 5 > 0',
-  spread('person_requests', 'number', `what = ${pick(['know', 'copy', 'correct', 'delete', 'limit', 'no_sale', 'no_automation', 'explain'])}`, "state = 'open'"),
+  spread('case_sets', 'id', `name = ${pickIn(['Réclamations de mars', 'ﬁnal round', 'Straße', 'Zwölf % von_hundert', 'O’Brien and sons'])}`) + ' and n < 40',
+  spread('case_set_runs', 'set_id, place', `state = ${pickIn(['waits', 'made', 'double', 'cannot', 'left_out'])}, test_id = case when n % 5 = 1 then coalesce(test_id, gen_random_uuid()) end, same_as = case when n % 5 = 2 then run_id end, reason = case when n % 5 in (3, 4) then 'too_large' end, says = ${pickIn(['confirmed', 'corrected', 'wrong', 'taken_back', 'open'], 'n / 2')}`),
+  spread('quality_rounds', 'id', `state = ${pickIn(['done', 'working', 'stopped'])}, ended_at = case when n % 3 <> 1 then now() end, stopped_at = case when n % 3 = 2 then now() end, made_by = case when n % 2 = 0 then 'somebody-else' else made_by end, name = ${pickIn(['March', 'Straße', 'Réclamations', 'O’Brien'])} || ' ' || n`),
+  spread('troubles', 'id', `severity = ${pickIn(['low', 'medium', 'high', 'critical'])}, noted_by = case when n % 3 = 0 then 'mia' end, noted_at = case when n % 3 = 0 then now() end`) + ' and n % 5 > 0',
+  spread('person_requests', 'number', `what = ${pickIn(['know', 'copy', 'correct', 'delete', 'limit', 'no_sale', 'no_automation', 'explain'])}`, "state = 'open'"),
   spread('person_requests', 'number', `state = 'over', answered_on = current_date, done_on = current_date - n::int, answer = 'done'`, "state = 'open'") + ' and n % 3 = 0',
-  spread('kept_values', 'id', `value = (array['4', '{"says": "He said \\"no\\" to Zoë"}', '"C:\\\\Reports\\\\2026"']::jsonb[])[1 + n % 3], package = ${pick(['letters', 'orders', 'helpdesk'])}, workflow = ${pick(['one-letter', 'letters'])}, changed_at = date_trunc('second', now()) - n * interval '1 minute'`),
+  spread('kept_values', 'id', `value = (array['4', '{"says": "He said \\"no\\" to Zoë"}', '"C:\\\\Reports\\\\2026"']::jsonb[])[1 + n % 3], package = ${pickIn(['letters', 'orders', 'helpdesk'])}, workflow = ${pickIn(['one-letter', 'letters'])}, changed_at = date_trunc('second', now()) - n * interval '1 minute'`),
   "update areas set created_at = date_trunc('second', now()) - interval '300 days' where id = 'finance'",
   spread('area_settings', 'number', `back_to = case when n % 4 = 0 and value is not null and replaces > 1 then 1 end, at = date_trunc('second', now()) - (n * 7 % 200) * interval '1 day' - n * interval '1 second', approved_by = case when n % 5 = 0 then (select id from people p where p.id <> t.by_id and p.name is not null order by id limit 1) end`, "name ~ '-[0-9]$'"),
   spread('area_setting_proposals', 'id', `state = 'outdated', decided_by = null, decided_reason = null`, "state = 'refused'") + ' and n % 2 = 0',
   spread('area_setting_proposals', 'id', `decided_at = date_trunc('second', now()) - (n * 13 % 120) * interval '1 day'`, "decided_at is not null"),
-  spread('webhook_calls', 'id', `webhook_id = (select id from webhooks w where w.area_id = 'finance' order by id offset n % 3 limit 1), state = ${pick(['waits', 'sent', 'given_up', 'not_needed'])}, next_at = case when n % 4 = 0 then date_trunc('second', now()) + interval '1 day' end, ended_at = case when n % 4 > 0 then now() end`),
-  spread('agent_memory_calls', 'id', `did = ${pick(['read', 'kept', 'changed', 'deleted', 'refused', 'known', 'waits'])}, by = ${pick(['agent', 'program', 'person', 'runtime'])}, who = case when n % 4 in (1, 2) then coalesce(who, 'mia') end, run_id = null, request_key = null`),
-  spread('agent_memory_state', 'memory_id, number', `kind = ${pick(['preference', 'agreement', 'fact'])}, kind_by = 'person'`),
-  spread('access_keys', 'id', `role = ${pick(['builder', 'approver', 'operator', 'auditor', 'administrator', 'costs'])}, revoked_at = case when n % 4 = 0 then now() end, revoked_by = case when n % 4 = 0 then 'mia' end, created_at = date_trunc('second', now()) - interval '40 days', ends_at = case when n % 5 = 0 then date_trunc('second', now()) - interval '1 day' else date_trunc('second', now()) + interval '9 days' end, name = ${pick(['Nightly import', 'Büro', 'O’Brien', 'Straße 7'])} || ' ' || n`, 'worker is null and agent is null and memory is null and guard is null and program is null'),
+  spread('webhook_calls', 'id', `webhook_id = (select id from webhooks w where w.area_id = 'finance' order by id offset n % 3 limit 1), state = ${pickIn(['waits', 'sent', 'given_up', 'not_needed'])}, next_at = case when n % 4 = 0 then date_trunc('second', now()) + interval '1 day' end, ended_at = case when n % 4 > 0 then now() end`),
+  spread('agent_memory_calls', 'id', `did = ${pickIn(['read', 'kept', 'changed', 'deleted', 'refused', 'known', 'waits'])}, by = ${pickIn(['agent', 'program', 'person', 'runtime'])}, who = case when n % 4 in (1, 2) then coalesce(who, 'mia') end, run_id = null, request_key = null`),
+  spread('agent_memory_state', 'memory_id, number', `kind = ${pickIn(['preference', 'agreement', 'fact'])}, kind_by = 'person'`),
+  spread('access_keys', 'id', `role = ${pickIn(['builder', 'approver', 'operator', 'auditor', 'administrator', 'costs'])}, revoked_at = case when n % 4 = 0 then now() end, revoked_by = case when n % 4 = 0 then 'mia' end, created_at = date_trunc('second', now()) - interval '40 days', ends_at = case when n % 5 = 0 then date_trunc('second', now()) - interval '1 day' else date_trunc('second', now()) + interval '9 days' end, name = ${pickIn(['Nightly import', 'Büro', 'O’Brien', 'Straße 7'])} || ' ' || n`, 'worker is null and agent is null and memory is null and guard is null and program is null'),
   // what an agent remembers, and what a program has sent
-  spread('agent_memory_entries', 'memory_id, number', `person = case when n % 3 = 0 then null else t.person end, run_id = case when n % 3 = 0 then null else t.run_id end, request_key = case when n % 3 = 0 then null else t.request_key end, access_key = case when n % 3 = 0 then 'their-key' else t.access_key end, source = case when n % 3 = 0 then ${pick(['CRM', 'Helpdesk'], 'n / 3')} else t.source end`, "memory_id in (select id from agent_memories where package = '')"),
+  spread('agent_memory_entries', 'memory_id, number', `person = case when n % 3 = 0 then null else t.person end, run_id = case when n % 3 = 0 then null else t.run_id end, request_key = case when n % 3 = 0 then null else t.request_key end, access_key = case when n % 3 = 0 then 'their-key' else t.access_key end, source = case when n % 3 = 0 then ${pickIn(['CRM', 'Helpdesk'], 'n / 3')} else t.source end`, "memory_id in (select id from agent_memories where package = '')"),
   spread('area_events', 'number', `at = date_trunc('second', now()) - (n * 7 % 90) * interval '1 day' - n * interval '1 second'`),
   // files of every kind and age, and a case that has to stay
-  spread('files', 'id', `type = ${pick(['application/pdf', 'image/png', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/html', 'text/plain', 'application/json', 'application/x-made-up', 'message/rfc822', 'audio/mpeg', 'text/calendar', 'image/tiff'])}, added_at = date_trunc('second', now()) - (n * 17 % 400) * interval '1 day' - n * interval '1 second',
+  spread('files', 'id', `type = ${pickIn(['application/pdf', 'image/png', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/html', 'text/plain', 'application/json', 'application/x-made-up', 'message/rfc822', 'audio/mpeg', 'text/calendar', 'image/tiff'])}, added_at = date_trunc('second', now()) - (n * 17 % 400) * interval '1 day' - n * interval '1 second',
     personal = (array[null, '{name}', '{iban,name}', null, '{card}'])[1 + n % 5]::text[]`),
   "insert into legal_holds (area_id, id, kind, target, reason, person, at) select 'finance', 'held-' || id, 'case', id, 'A court asks.', 'mia', now() from (select distinct case_id as id from files where area_id = 'finance' and case_id is not null order by 1 limit 4) c on conflict do nothing",
   // somebody has said yes for a later time, and some questions are for people
-  spread('approvals', 'id', `goes_at = case when n % 3 = 0 then date_trunc('second', now()) + n * interval '1 hour' end, role = ${pick(['approver', 'operator'])}, due_at = date_trunc('second', now()) + n * interval '2 hours'`, "state = 'open'"),
+  spread('approvals', 'id', `goes_at = case when n % 3 = 0 then date_trunc('second', now()) + n * interval '1 hour' end, role = ${pickIn(['approver', 'operator'])}, due_at = date_trunc('second', now()) + n * interval '2 hours'`, "state = 'open'"),
   spread('questions', 'id', `due_at = date_trunc('second', now()) + n * interval '3 hours', role = null, to_people = array[(select id from people where name = 'Mia' limit 1)]`, "state = 'open'") + ' and n % 2 = 0',
-  spread('conversations', 'id', `package = ${pick(['helpdesk', 'letters'])}, agent = ${pick(['refunds', 'reader', 'writer'])}`),
-  spread('event_arrivals', 'id', `outcome = ${pick(['started', 'again', 'joined', 'not_wanted', 'hello', 'refused', 'not_proven', 'too_many'])}, run_id = case when n % 8 < 3 then coalesce(run_id, 'run-gone') end, event = ${pick(['order.returned', 'Order.sent', 'hello_100%'])}, at = date_trunc('second', now()) - n * interval '1 minute'`),
+  spread('conversations', 'id', `package = ${pickIn(['helpdesk', 'letters'])}, agent = ${pickIn(['refunds', 'reader', 'writer'])}`),
+  spread('event_arrivals', 'id', `outcome = ${pickIn(['started', 'again', 'joined', 'not_wanted', 'hello', 'refused', 'not_proven', 'too_many'])}, run_id = case when n % 8 < 3 then coalesce(run_id, 'run-gone') end, event = ${pickIn(['order.returned', 'Order.sent', 'hello_100%'])}, at = date_trunc('second', now()) - n * interval '1 minute'`),
   // documents of several kinds, questions without an answer yet, and what a measurement says of them
-  spread('search_documents', 'id', `about = about || jsonb_build_object('type', ${pick(['text/plain', 'application/pdf', 'image/png', 'text/html', 'text/csv', 'application/json', 'text/markdown', 'message/rfc822'])}, 'isInPart', n % 3 = 0, 'source', case when n % 4 = 0 then 'https://help.invalid' end), title = ${pick(['Réclamations', 'Straße', 'limits', 'O’Brien'])} || ' ' || n`),
-  spread('knowledge_questions', 'id', `state = ${pick(['known', 'draft'])}, question = ${pick(['How much do we refund?', 'Wie viel erstatten wir für eine Nacht in München?', 'What is “final”?'])} || ' ' || n`),
-  spread('knowledge_measured', 'number, way, question_id', `place = case when n % 5 < 3 then n % 11 + 1 end, wrong_place = case when n % 4 = 0 then n % 9 + 1 end, why = case when n % 5 = 3 then ${pick(['gone', 'text_gone', 'not_marked'], 'n / 5')} end`),
-  spread('knowledge_source_pages', 'source_id, address', `result = ${pick(['new', 'changed', 'same', 'double', 'moved', 'missing', 'gone', 'closed', 'broken', 'unreadable', 'left_out'])}, marks = case when n % 3 = 0 then '{speaks_to_model}'::text[] else '{}'::text[] end, title = ${pick(['Réclamations', 'Retours', 'FAQ'])} || ' ' || n`),
-  spread('knowledge_thing_pairs', 'one_id, two_id', `state = ${pick(['open', 'same', 'two'])}, decided_by = case when n % 3 > 0 then 'mia' end, decided_at = case when n % 3 > 0 then now() end`),
-  spread('knowledge_facts', 'id', `made_at = date_trunc('second', now()) - (n * 7 % 90) * interval '1 day', by_rule = n % 3 = 0, state = ${pick(['draft', 'approved', 'refused', 'gone'])}, decided_by = case when n % 4 > 0 then coalesce(decided_by, 'mia') end, decided_at = case when n % 4 > 0 then now() end, sure = case when n % 6 > 0 then (n * 7 % 101)::int2 end`),
-  spread('agent_memory_findings', 'id', `what = ${pick(['same', 'against', 'old', 'no_source', 'left'])}, other_memory_id = case when n % 5 < 2 then other_memory_id end, other_number = case when n % 5 < 2 then other_number end, other_version = case when n % 5 < 2 then other_version end`),
-  spread('agent_memory_proposals', 'id', `package = ${pick(['refund', 'helpdesk'])}, agent = ${pick(['letter-reader', 'refunds', 'writer'])}`),
-  spread('quality_runs', 'run_id', `is_low = n % 2 = 0, score = 1 + n % 5, severity = ${pick(['critical', 'high', 'medium', 'low'])}, kind = ${pick(['run', 'answer'])}, day = current_date - (n % 9)::int`),
+  spread('search_documents', 'id', `about = about || jsonb_build_object('type', ${pickIn(['text/plain', 'application/pdf', 'image/png', 'text/html', 'text/csv', 'application/json', 'text/markdown', 'message/rfc822'])}, 'isInPart', n % 3 = 0, 'source', case when n % 4 = 0 then 'https://help.invalid' end), title = ${pickIn(['Réclamations', 'Straße', 'limits', 'O’Brien'])} || ' ' || n`),
+  spread('knowledge_questions', 'id', `state = ${pickIn(['known', 'draft'])}, question = ${pickIn(['How much do we refund?', 'Wie viel erstatten wir für eine Nacht in München?', 'What is “final”?'])} || ' ' || n`),
+  spread('knowledge_measured', 'number, way, question_id', `place = case when n % 5 < 3 then n % 11 + 1 end, wrong_place = case when n % 4 = 0 then n % 9 + 1 end, why = case when n % 5 = 3 then ${pickIn(['gone', 'text_gone', 'not_marked'], 'n / 5')} end`),
+  spread('knowledge_source_pages', 'source_id, address', `result = ${pickIn(['new', 'changed', 'same', 'double', 'moved', 'missing', 'gone', 'closed', 'broken', 'unreadable', 'left_out'])}, marks = case when n % 3 = 0 then '{speaks_to_model}'::text[] else '{}'::text[] end, title = ${pickIn(['Réclamations', 'Retours', 'FAQ'])} || ' ' || n`),
+  spread('knowledge_thing_pairs', 'one_id, two_id', `state = ${pickIn(['open', 'same', 'two'])}, decided_by = case when n % 3 > 0 then 'mia' end, decided_at = case when n % 3 > 0 then now() end`),
+  spread('knowledge_facts', 'id', `made_at = date_trunc('second', now()) - (n * 7 % 90) * interval '1 day', by_rule = n % 3 = 0, state = ${pickIn(['draft', 'approved', 'refused', 'gone'])}, decided_by = case when n % 4 > 0 then coalesce(decided_by, 'mia') end, decided_at = case when n % 4 > 0 then now() end, sure = case when n % 6 > 0 then (n * 7 % 101)::int2 end`),
+  spread('agent_memory_findings', 'id', `what = ${pickIn(['same', 'against', 'old', 'no_source', 'left'])}, other_memory_id = case when n % 5 < 2 then other_memory_id end, other_number = case when n % 5 < 2 then other_number end, other_version = case when n % 5 < 2 then other_version end`),
+  spread('agent_memory_proposals', 'id', `package = ${pickIn(['refund', 'helpdesk'])}, agent = ${pickIn(['letter-reader', 'refunds', 'writer'])}`),
+  spread('quality_runs', 'run_id', `is_low = n % 2 = 0, score = 1 + n % 5, severity = ${pickIn(['critical', 'high', 'medium', 'low'])}, kind = ${pickIn(['run', 'answer'])}, day = current_date - (n % 9)::int`),
   `insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, cost_usd, at)
     select q.area_id, q.run_id, q.agent, j.id, j.id, 1 + (x.n + j.at) % 5, 1, 5, 4, 0, now() from quality_runs q join (select run_id, agent, row_number() over (order by run_id) as n from quality_runs where area_id = 'finance') x using (run_id, agent)
       join (values ('judge:tone', 0), ('judge:facts', 1)) j (id, at) on x.n % 3 <> j.at where q.area_id = 'finance' on conflict do nothing`,
-  spread('quality_round_works', 'round_id, run_id', `is_low = n % 2 = 0, score = 1 + n % 5, severity = ${pick(['critical', 'high', 'medium', 'low'])}`, "state = 'judged'"),
+  spread('quality_round_works', 'round_id, run_id', `is_low = n % 2 = 0, score = 1 + n % 5, severity = ${pickIn(['critical', 'high', 'medium', 'low'])}`, "state = 'judged'"),
 ]
-interface InParts { each: string; values?: readonly string[]; is: Fits }
-export interface Asked {
-  /** What the whole list needs, where a route leaves something out by itself. Several: a route gives one part or the other, and each row of a part has what `is` says. */
-  whole?: Record<string, string> | InParts
-  /** Each filter, by the name of its parameter. `values`: those to ask for, where the route takes any text; without it, each that the route names. */
-  fits: Record<string, Fits | { values: (rows: readonly Json[]) => readonly string[]; fits: Fits }>
-  /** What the search has to find: every text that a person sees in the row and the page says it looks in. `all`: every word, in any order. */
-  finds?: { of: (row: Json) => ReadonlyArray<string | null | undefined>; byWords?: boolean; /** Where a search asks for more than that it stands in one of them. */ is?: (row: Json, search: string) => boolean }
-  /** The number beside the list is that of the whole area, whatever somebody looks for. */
-  countsAll?: boolean
-  /** Parameters that no row can answer for, each with the reason or with the test that looks at it. */
-  not?: Readonly<Record<string, string>>
-}
-
-export const isInParts = (whole: Asked['whole']): whole is InParts => typeof (whole as Partial<InParts> | undefined)?.is === 'function'
-
-const PAGE = new Set(['after', 'before', 'limit', 'language', 'separator', 'format'])
-const valuesOf = (schema: unknown): string[] | null => {
-  let def = (schema as { _zod?: { def: Json } } | undefined)?._zod?.def
-  while (def && (def.innerType ?? def.in)) def = (def.innerType ?? def.in)._zod.def
-  return def?.type === 'enum' ? (Object.values(def.entries) as string[]) : null
-}
-export const filtersOf = (route: Route): string[] => Object.keys(fieldsOf(route.query)).filter((name) => !PAGE.has(name))
+export const filtersOf = (route: Route): string[] => filtersIn(fieldsOf(route.query))
 
 const ago = (days: number): number => Date.now() - days * 24 * 60 * 60_000
 const day = (time: string): string => new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Berlin' }).format(new Date(time))
 /** Which days of the area a list with `from`, `to` and `days` is asked for, and whether the time of a row is in them. */
-const DAYS = (field: string): Asked['fits'] => ({
+const DAYS = (field: string): AskedList['fits'] => ({
   from: { values: (rows) => edges(rows, field), fits: (row, from) => day(row[field]) >= from },
   to: { values: (rows) => edges(rows, field), fits: (row, to) => day(row[field]) <= to },
   days: { values: () => ['1', '7', '60'], fits: (row, days) => day(row[field]) > day(new Date(ago(Number(days))).toISOString()) },
@@ -103,7 +79,7 @@ const own = (field: string) => ({ values: (rows: readonly Json[]) => [...new Set
 /** A copy of a row has a name that no setting has. */
 const SETTING = { values: (rows: readonly Json[]) => own('name').values(rows).filter((name) => /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9._-]+)?$/.test(name)), fits: own('name').fits }
 
-export const ASKED: Record<string, Asked> = {
+export const ASKED: Record<string, AskedList> = {
   'secrets.list': {
     fits: { only: (row, only) => (only === 'soon' ? row.daysLeft !== null && row.daysLeft <= 30 : only === 'old' ? row.value !== null && Date.parse(row.value.at) < ago(365) : row.uses.length === 0 && row.purposes === null) },
     finds: { of: ({ name, title, about, owner, uses }) => [name, title, about, owner, ...uses.flatMap((use: Json) => [use.title, use.page])], byWords: true },
@@ -277,65 +253,17 @@ export const ASKED: Record<string, Asked> = {
 }
 
 /** What goes wrong: a line for each question whose answer is not the rows that fit. `unseen`: values that say nothing here, because no row or each one fits. */
-export async function wrongOf(filled: FilledLists, route: Route): Promise<{ wrong: string[]; asked: number; unseen: string[] }> {
-  const { whole = {}, fits, finds, countsAll } = ASKED[route.id]!
+export function wrongOf(filled: FilledLists, route: Route): ReturnType<typeof wrongOfList> {
   const was = filled.at.get(route.id)!
-  const schema = fieldsOf(route.query)
-  const limit = 'limit' in schema ? (route.id === 'quality.runs' ? 20 : 50) : null
-  const [wrong, unseen]: [string[], string[]] = [[], []]
-  let asked = 0
-  /** All rows of all pages, and the number that each page says there are. */
-  const ask = async (query: Record<string, string>): Promise<Json[] | string> => {
-    asked++
-    const url = new URL(was.path, 'http://x')
-    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
-    filled.at.set(route.id, { ...was, path: url.pathname + url.search })
-    try {
-      const pages = await pagesOf(filled, route, limit)
-      const rows = pages.flatMap((answer) => rowsOf(route, answer))
-      const counted = countsAll ? undefined : pages.find(({ count }) => typeof count === 'number' && count !== rows.length)
-      if (counted) wrong.push(`${url.search}: it says that there are ${counted.count}, and ${rows.length} come.`)
-      return rows
-    } catch (error) { return String(error) } finally { filled.at.set(route.id, was) }
-  }
-  const line = (row: Json): string => JSON.stringify(row)
-  const words = (query: Record<string, string>): string => Object.entries(query).map(([name, value]) => `${name}=${value}`).join(' & ')
-  const parts = isInParts(whole)
-    ? (whole.values ?? valuesOf(schema[whole.each]) ?? []).map((value) => ({ query: { [whole.each]: value } as Record<string, string>, is: (row: Json) => whole.is(row, value) }))
-    : [{ query: whole, is: () => true }]
-  for (const part of parts) {
-    const all = await ask(part.query)
-    if (typeof all === 'string') { wrong.push(`${words(part.query)}: ${all.slice(0, 300)}`); continue }
-    const strange = all.find((row) => !part.is(row))
-    if (strange) wrong.push(`${words(part.query)}: this row does not belong there: ${line(strange).slice(0, 300)}`)
-    if (all.length === 0) { unseen.push(`${words(part.query)}: none`); continue }
-    const look = async (query: Record<string, string>, want: readonly Json[], says = true): Promise<void> => {
-      if (says && (want.length === 0 || want.length === all.length)) unseen.push(`${words({ ...part.query, ...query })}: ${want.length === 0 ? 'none' : 'all'} of ${all.length}`)
-      const got = await ask({ ...part.query, ...query })
-      const name = words({ ...part.query, ...query })
-      if (typeof got === 'string') return void wrong.push(`${name}: ${got.slice(0, 300)}`)
-      const [there, here] = [new Set(got.map(line)), new Set(want.map(line))]
-      const [lost, more] = [want.filter((row) => !there.has(line(row))), got.filter((row) => !here.has(line(row)))]
-      if (lost.length + more.length > 0) wrong.push(`${name}: ${got.length} rows, and ${want.length} fit.${lost.length ? ` Not there: ${line(lost[0]!).slice(0, 300)}` : ''}${more.length ? ` Too much: ${line(more[0]!).slice(0, 300)}` : ''}`)
-      else if (got.length !== want.length || got.some((row, at) => line(row) !== line(want[at]!))) wrong.push(`${name}: the rows stand in another order, or twice.`)
-    }
-    const each = Object.entries(fits).map(([name, one]) => {
-      const [values, is] = typeof one === 'function' ? [valuesOf(schema[name]) ?? [], one] : [one.values(all), one.fits]
-      return { name, values: values.slice(0, 20), fits: is }
-    })
-    for (const { name, values, fits: is } of each) for (const value of values) await look({ [name]: value }, all.filter((row) => is(row, value)))
-    for (const [at, a] of each.entries()) for (const b of each.slice(at + 1)) if (b.name !== 'days') for (const x of a.values.slice(0, 3)) for (const y of b.values.slice(0, 3)) if (!(['from', 'since'].includes(a.name) && ['to', 'until'].includes(b.name) && x > y)) await look({ [a.name]: x, [b.name]: y }, all.filter((row) => a.fits(row, x) && b.fits(row, y)), false)
-    if (finds) {
-      const texts = (row: Json): string[] => finds.of(row).filter((one): one is string => typeof one === 'string' && one.trim() !== '').map(lookedFor)
-      const found = (search: string) => (row: Json): boolean => finds.is?.(row, search) ?? (finds.byWords ? lookedFor(search).split(/\s+/).every((word) => texts(row).join('\n').includes(word)) : texts(row).some((one) => one.includes(lookedFor(search))))
-      const searches = new Set<string>()
-      for (let field = 0; field < 8; field++) {
-        const there = [...new Set(all.map((row) => finds.of(row)[field]).filter((one): one is string => typeof one === 'string' && one.trim().length > 1))]
-        for (const text of new Set([there[0], there.at(-1)])) if (text) for (const one of [text, text.toUpperCase(), text.slice(Math.floor(text.length / 3), Math.floor(text.length / 3) + 5), lookedFor(text).slice(0, 12)]) if (one.trim() !== '') searches.add(one.trim().slice(0, 200))
-      }
-      for (const search of [...searches, 'nobody has this', '%', '_', '.*']) await look({ search }, all.filter(found(search)), false)
-      for (const { name, values, fits: is } of each) for (const value of values.slice(0, 2)) for (const search of [...searches].slice(0, 2)) await look({ [name]: value, search }, all.filter((row) => is(row, value) && found(search)(row)), false)
-    }
-  }
-  return { wrong, asked, unseen }
+  const fields = fieldsOf(route.query)
+  const limit = 'limit' in fields ? (route.id === 'quality.runs' ? 20 : 50) : null
+  return wrongOfList({
+    asked: ASKED[route.id]!, fields,
+    async pages(query) {
+      const url = new URL(was.path, 'http://x')
+      for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
+      filled.at.set(route.id, { ...was, path: url.pathname + url.search })
+      try { return (await pagesOf(filled, route, limit)).map((answer) => ({ rows: rowsOf(route, answer), count: typeof answer.count === 'number' ? answer.count : null })) } finally { filled.at.set(route.id, was) }
+    },
+  })
 }

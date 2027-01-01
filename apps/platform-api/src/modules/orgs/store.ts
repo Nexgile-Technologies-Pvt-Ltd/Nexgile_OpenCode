@@ -31,6 +31,7 @@ import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { tellOpenPages } from '../../notifications/open-pages.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
+import { folded, foldedIn } from '../../text-search/looked-for.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
@@ -211,17 +212,13 @@ const mustDo = (caller: Who, actions: readonly string[], targetId: string): void
 }
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
-/** The marks that people and keyboards write for an apostrophe. */
 /** Whoever acts, as the audit log names them. */
 export const auditedAs = (actor: Actor): Pick<AuditEventInput<AuditAction>, 'actor' | 'requestId' | 'ip' | 'userAgent'> => ({
   actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }), requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent,
 })
-export const APOSTROPHES = "['’‘ʼʹʻ`´′]"
 
 /** Text as the member search compares it: without accents, apostrophes and case ("Élodie" is "elodie", "O’Connor" is "oconnor"), as `listMembers` does in SQL. */
-export function foldedName(text: string): string {
-  return text.trim().replace(new RegExp(APOSTROPHES, 'g'), '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-}
+export const foldedName = (text: string): string => folded(text.trim())
 
 function isUniqueViolation(err: unknown): boolean {
   return sqlState(err) === '23505'
@@ -915,7 +912,7 @@ export class OrgStore {
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${page.role}::text is null or m.role = ${page.role}::text)
-        and (${page.text}::text = '' or position(${page.text}::text in lower(regexp_replace(normalize(regexp_replace(${searched}, ${APOSTROPHES}, '', 'g'), NFKD), '[\\u0300-\\u036f]', '', 'g'))) > 0)
+        and (${page.text}::text = '' or position(${page.text}::text in ${foldedIn(tx, searched)}) > 0)
         and (${after?.us ?? null}::bigint is null
              or (m.created_at, m.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
       order by m.created_at, m.user_id

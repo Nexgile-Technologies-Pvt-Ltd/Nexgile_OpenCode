@@ -30,6 +30,7 @@ import { studioHostedCopiesPath, studioHostedPath } from '../../paths'
 import { FIELD } from '../../release/parts'
 import { TAG } from '../TrialCard'
 import { GOOD, STILL, WAITS } from '../trial-words'
+import { asShown } from '../watch/words'
 import { BAD, foundWords, RESTORE_PROBLEMS, RESTORE_STATES, secondsWords, triedOf, UPDATE_STATES, updateWords } from './words'
 import { useMoreAgain } from '../../kept-place'
 
@@ -118,7 +119,7 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
   const go = (typed: string) => navigateShell(historyPath(orgSlug, of, typed), { replace: true })
   const [words, setWords] = useTypedSearch(find, go)
   const [{ items, status, error, hasMore, loadingMore, page }, list] = usePagedList<One, { items: readonly One[]; nextCursor: string | null; total: number }>(`hosted-history:${orgId}:${of}:${find}`, async (after) => {
-    const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...(after && { after }) } })
+    const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...asShown(), ...(after && { after }) } })
     return { items: listOf(found, of), nextCursor: found.next, total: found.total }
   }, { keyOf: (one) => one.id, quiet: true })
   useMoreAgain(`history.${of}`, status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
