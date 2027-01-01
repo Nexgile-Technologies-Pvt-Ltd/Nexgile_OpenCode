@@ -8,7 +8,7 @@
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
 import { isNever, rightsOf } from '../meanings/index.ts'
-import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
+import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type Match, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { hint } from './names.ts'
@@ -19,6 +19,7 @@ export function checkThings(known: Known, add: Add): void {
     checkKeys(known, thing, add)
     checkShared(known, thing, add)
   }
+  for (const match of Object.values(known.pkg.matches)) checkMatch(known, match, add)
   checkThingLinks(known, add)
   checkWords(known, add)
 }
@@ -32,6 +33,15 @@ const fieldIn = ({ fields }: BusinessObject, name: string): ObjectField | undefi
 function checkPlaces(known: Known, thing: MapThing, add: Add): void {
   const file = filePath('things', thing.id)
   for (const [name, part, object] of partsOf(known, thing)) {
+    const match = part.match !== undefined && Object.hasOwn(known.pkg.matches, part.match) ? known.pkg.matches[part.match] : undefined
+    const other = match && (match.from.object === part.object ? match.to.object : match.to.object === part.object ? match.from.object : undefined)
+    if (match && !partsOf(known, thing).some(([partner, { object }]) => partner !== name && object === other)) {
+      add({
+        code: 'MATCH_ELSEWHERE', file, path: ['in', name, 'match'],
+        message: `The match "${match.id}" goes from "${match.from.object}" to "${match.to.object}", and not from "${part.object}" to another part of "${thing.id}".`,
+        fix: `Name a match ${HERE} that goes from "${part.object}" to the object of another part.`,
+      })
+    }
     const [source, lies] = [sourceOfPart(name, part), object.questions?.connection]
     if (lies === undefined || lies === source || !known.connection(source)) continue
     add({
@@ -87,6 +97,32 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
       code: 'KEYS_NOT_ALIKE', file, path: ['in', name, ...why.at],
       message: `The keys of "${lead[0]}" and "${name}" are not alike: ${why.first} in "${lead[0]}", and ${why.second} in "${name}".`,
       fix: `Write the same ${why.what} ${HERE} as in the part "${lead[0]}", or change it there.`,
+    })
+  }
+}
+
+/** Whether a question gets anything of a match. Its pairs join two tables, so both sides allow it, and a pair names a record by one field. */
+function checkMatch(known: Known, match: Match, add: Add): void {
+  const file = filePath('matches', match.id)
+  for (const side of ['from', 'to'] as const) {
+    const id = match[side].object
+    const object = Object.hasOwn(known.pkg.objects, id) ? known.pkg.objects[id]! : undefined
+    if (object?.questions === undefined) continue
+    const mayJoin = (name: string): boolean => { const field = fieldIn(object, name); return field === undefined || (!isNever(field) && rightsOf(field).includes('join')) }
+    match.compare.forEach((one, index) => one[side].forEach((name, at) => {
+      if (mayJoin(name)) return
+      add({
+        code: 'MATCH_NOT_USED', file, path: ['compare', index, side, at],
+        message: `"${name}" of "${id}" is compared here, and the field does not say "join". No question gets a pair of this match.`,
+        fix: `Add "join" to "agents_may" of "${name}" in ${filePath('objects', id)}, or take "${name}" out ${HERE}.`,
+      })
+    }))
+    const [key, ...more] = object.key
+    if (more.length === 0 && key !== undefined && mayJoin(key)) continue
+    add({
+      code: 'MATCH_NOT_USED', file, path: [side, 'object'],
+      message: more.length > 0 ? `The key of "${id}" has ${object.key.length} fields, and a pair names a record by one.` : `The key "${key}" of "${id}" does not say "join", so no question gets a pair of this match.`,
+      fix: more.length > 0 ? `Name an object ${HERE} whose key is one field.` : `Add "join" to "agents_may" of "${key}" in ${filePath('objects', id)}.`,
     })
   }
 }

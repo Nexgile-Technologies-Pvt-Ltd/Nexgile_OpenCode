@@ -7,6 +7,7 @@ fields:
   account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show, join] }
   company: { type: string, title: Company, agents_may: [show, join] }
   town: { type: string, title: Town, agents_may: [show, group, join] }
+  updated_on: { type: string, format: date, title: Changed on, agents_may: [show] }
 questions:
   connection: crm
   rows:

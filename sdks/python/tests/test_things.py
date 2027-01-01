@@ -11,6 +11,38 @@ def test_a_part_whose_partners_a_match_finds() -> None:
     assert "match" not in things.part("account", "no").value
 
 
+def test_a_match_brings_its_lists_and_the_part_that_names_it_brings_the_match() -> None:
+    said, lead, since = source("person", "The lead"), role("lead"), "2027-01-01"
+    lists = [
+        business_object(id, title=id, key=["no"], fields={"no": data.field(data.text())}, source=said, owner=lead, valid_from=since)
+        for id in ("debtor", "account")
+    ]
+    same = things.match(
+        "debtor-account",
+        title="Debtors and accounts",
+        from_=things.side(lists[0], changed="changed_on"),
+        to=things.side(lists[1]),
+        compare=[things.compared("name", ["first", "last"], ["label"])],
+        sure="0.95",
+        source=said,
+        owner=lead,
+        valid_from=since,
+    )
+    assert same.value["from"] == {"object": "debtor", "changed": "changed_on"}
+    assert same.value["to"] == {"object": "account"}
+    assert same.value["compare"] == [{"as": "name", "from": ["first", "last"], "to": ["label"]}]
+    assert same.value["sure"] == "0.95"
+    assert "look" not in same.value
+    assert same.path == "ontology/matches/debtor-account.yaml"
+    assert list(same.uses) == lists
+    part = things.part(lists[0], "no", match=same)
+    assert dict(part.value) == {"key": "no", "match": "debtor-account"}
+    customer = things.thing(
+        "customer", in_={"crm": things.part(lists[1], "no"), "erp": part}, leading="crm", source=said, owner=lead, valid_from=since
+    )
+    assert same in customer.uses
+
+
 def test_a_part_with_a_new_number_and_several_rows_for_one() -> None:
     found = things.part("letter", "claim_no", moved_to="new_no", first_by="written_at")
     assert dict(found.value) == {"key": "claim_no", "moved_to": "new_no", "first_by": "written_at"}

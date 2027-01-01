@@ -26,7 +26,7 @@ describe('what the line above a project says', () => {
   test('each kind by its own word, one or several, and nothing of a kind that is not there', () => {
     const copies = STUDIO_SHARED_KINDS.flatMap((kind, place) => Array.from({ length: place + 1 }, () => ({ kind }) as StudioMapCopy))
     const of = kindsOf(copies)
-    expect([totalOf(of), kindsInWords(t, of)]).toEqual([15, '1 table, 2 things, 3 links, 4 numbers, and 5 words'])
+    expect([totalOf(of), kindsInWords(t, of)]).toEqual([21, '1 table, 2 things, 3 links, 4 numbers, 5 words, and 6 matches'])
     expect([totalOf({}), kindsInWords(t, kindsOf([]))]).toEqual([0, ''])
     expect(kindsInWords(t, { number: 1_204 })).toBe('1,204 numbers')
   })

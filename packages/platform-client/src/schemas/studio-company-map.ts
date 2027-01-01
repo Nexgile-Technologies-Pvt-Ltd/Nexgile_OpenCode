@@ -22,7 +22,7 @@ import { STUDIO_CONFLICT_KINDS, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, Stud
 import { studioPeople } from './studio-rights.ts'
 
 /** What goes from one to the other. */
-export const STUDIO_SHARED_KINDS = ['object', 'thing', 'link', 'number', 'word'] as const
+export const STUDIO_SHARED_KINDS = ['object', 'thing', 'link', 'number', 'word', 'match'] as const
 export type StudioSharedKind = (typeof STUDIO_SHARED_KINDS)[number]
 
 export const STUDIO_COMPANY_MAP_LIMITS = {

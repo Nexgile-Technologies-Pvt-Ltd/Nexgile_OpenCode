@@ -17,7 +17,7 @@ import type { z } from 'zod'
 import { askableFrom, behindNumbers } from '../../company-map/across/map.ts'
 import type { Viewer } from '../../company-map/access.ts'
 import type { CountingEntry } from '../../company-map/counting.ts'
-import { asNodes, nameOf, namesIn } from '../../company-map/needs.ts'
+import { asNodes, matchesOf, nameOf, namesIn } from '../../company-map/needs.ts'
 import { papersIn } from '../../company-map/papers/hide.ts'
 import { closedPapers } from '../../company-map/papers/store.ts'
 import { personIdIn } from '../../company-map/people.ts'
@@ -61,11 +61,12 @@ function chosenIn(beside: Beside, keys: readonly StudioSharedKey[]): Chosen {
   const { map: { entries }, copies, own } = beside
   const nodes = asNodes([...entries.values()])
   const linksOf = linksOfNumbers(() => entries.values())
+  const matches = [...entries.values()].flatMap(({ kind, content }) => (kind === 'match' ? [content] : []))
   const around = new Map<string, string[]>()
   const namedBy = (name: string, { kind, id, content }: MapEntryNow): string[] => {
     const known = around.get(name)
     if (known) return known
-    const names = [...namesIn(kind, content, nodes).map(nameOf), ...(kind === 'number' && content.thing !== undefined ? linksOf(id) : [])]
+    const names = [...[...namesIn(kind, content, nodes), ...(kind === 'thing' ? matchesOf(content, matches) : [])].map(nameOf), ...(kind === 'number' && content.thing !== undefined ? linksOf(id) : [])]
     around.set(name, names)
     return names
   }

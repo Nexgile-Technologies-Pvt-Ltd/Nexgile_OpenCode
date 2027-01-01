@@ -444,6 +444,13 @@ export const thingPart: Phrase = (value, say) => {
   return match === undefined ? say.t('studio.changes.value.thingPart', { object: raw(object), key: keyOfFields(key, say) }) : say.t('studio.changes.value.thingPartMatched', { object: raw(object), match: raw(match) })
 }
 export const partsOfThing: Phrase = (value) => formatList(Object.keys(fieldsOf(fieldsOf(value).in)).map((name) => raw(name)))
+/** What a match compares in its two lists, field by field. */
+export const compared: Phrase = (value, say) => (!Array.isArray(value) ? raw(value) : value.length === 0 ? names(value, say) : value.map((one) => {
+  const { as, from, to } = fieldsOf(one)
+  const key = `studio.map.match.field.${String(as)}`
+  const what = say.t(key)
+  return say.t('studio.map.match.row.compared', { what: what === key ? raw(as) : what, from: names(from, say), to: names(to, say) })
+}).join('; '))
 /** What a word stands for. */
 export const standsFor: Phrase = (value, say) => {
   const { thing, number } = fieldsOf(value)

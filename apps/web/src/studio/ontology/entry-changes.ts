@@ -9,7 +9,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { filePath, type PartName } from '@nexgile/agent-spec/schema'
 import { variantInFile, wholeRuleOf, withOnly, type VariantPart } from '@nexgile/agent-spec/tables'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
+import type { StudioChange, StudioMapChange } from '@nexgile/platform-client'
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
 import type { StepTitles } from '../words'
@@ -18,8 +18,8 @@ import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>
 
-/** In which folder of a package an entry of this kind stands. A match is in the company map only. */
-export const PART: Readonly<Record<StudioMapKind, PartName> & Partial<Record<MapKind, PartName>>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+/** In which folder of a package an entry of this kind stands. */
+export const PART: Readonly<Record<MapKind, PartName>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', match: 'matches', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 
 export type ChangeLine =
   /** `inside`: which field of the entry the sentence is about, as the comparison of two versions says it. */
@@ -66,9 +66,7 @@ function asInFile(kind: MapKind, content: Content, rule: RuleOfVariant): Content
 function described(kind: MapKind, beforeAsEntry: Content, afterAsEntry: Content, rule: RuleOfVariant): readonly Change[] | null {
   const [before, after] = [asInFile(kind, beforeAsEntry, rule), asInFile(kind, afterAsEntry, rule)]
   if (!before || !after) return null
-  const part = PART[kind]
-  if (!part) return null
-  const path = filePath(part, String(after.id))
+  const path = filePath(PART[kind], String(after.id))
   const unsaid = Object.fromEntries(Object.entries(UNSAID).filter(([field]) => before[field] === undefined && after[field] === undefined))
   const version = (content: Content) => {
     const { package: open } = readPackage(new Map([[path, new TextEncoder().encode(JSON.stringify({ ...content, ...unsaid, ...ALIKE }))]]))

@@ -81,6 +81,13 @@ function readingOf(part: ThingPart): KeyReading {
 export const keyOfPart = (part: PairedPart): CommonKey => part.paired?.isOnly ? { fields: [part.paired.own], rule: {}, paired: part.paired } : ({
   fields: keyFields(part), rule: readingOf(part), ...(part.moved_to !== undefined && { moved: part.moved_to }), ...(part.first_by !== undefined && { firstBy: part.first_by }), ...(part.paired && { paired: part.paired }),
 })
+/** The matches that find the same ones in two parts of a thing, with these parts. A part that names a match takes no other one. */
+export function matchesOfThing<Match extends Pick<MatchOfMap, 'id' | 'from' | 'to'>>(thing: Pick<MapThing, 'in'>, matches: readonly Match[]): Array<{ match: Match; from: string; to: string }> {
+  return matches.flatMap((match) => {
+    const [from, to] = [match.from, match.to].map(({ object }) => Object.entries(thing.in).find(([, part]) => part.object === object && (part.match ?? match.id) === match.id)?.[0])
+    return from === undefined || to === undefined || from === to ? [] : [{ match, from, to }]
+  })
+}
 /**
  * The things of a map with what its matches know: Support has no customer number for every fourth client, and the match of its clients with the accounts of the CRM finds the customer by name and
  * address. A part whose partners are in the one that leads goes first. A record is named by one field, and a question may read it. `objects`: those that the question may ask.
@@ -90,12 +97,8 @@ export function withMatches(things: Readonly<Record<string, MapThing>>, matches:
   return Object.fromEntries(Object.entries(things).map(([id, thing]) => {
     const leads = leadingPart(thing)
     const parts = new Map<string, PairedPart>(Object.entries(thing.in))
-    const ends = matches.flatMap((match) => {
-      const [from, to] = [match.from, match.to].map(({ object }) => [...parts].find(([, part]) => part.object === object && (part.match ?? match.id) === match.id)?.[0])
-      if (from === undefined || to === undefined || from === to) return []
-      // each record of `from` has one partner at most, so they are the ones without a number, unless they say which ones there are
-      return [from === leads ? { match, side: 'to' as const, name: to, other: from } : { match, side: 'from' as const, name: from, other: to }]
-    }).sort((a, b) => Number(b.other === leads) - Number(a.other === leads) || (a.match.id < b.match.id ? -1 : 1))
+    // each record of `from` has one partner at most, so they are the ones without a number, unless they say which ones there are
+    const ends = matchesOfThing(thing, matches).map(({ match, from, to }) => (from === leads ? { match, side: 'to' as const, name: to, other: from } : { match, side: 'from' as const, name: from, other: to })).sort((a, b) => Number(b.other === leads) - Number(a.other === leads) || (a.match.id < b.match.id ? -1 : 1))
     const partners = new Set<string>()
     for (const { match, side, name, other } of ends) {
       const [part, partner] = [parts.get(name)!, parts.get(other)!]

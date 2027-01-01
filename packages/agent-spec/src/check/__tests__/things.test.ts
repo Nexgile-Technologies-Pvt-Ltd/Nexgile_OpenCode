@@ -41,7 +41,6 @@ describe('two keys that can be alike are left alone', () => {
     ['a text without a word about zeros', ', strip: "C-"', ', zeros: 10'],
     ['neither says anything', '', ''],
     ['a table of values makes anything of it', ', zeros: 4, values: [{ from: "0047", to: "0000000047" }]', ', zeros: 10'],
-    ['a match in place of a rule', '', ', match: account-debtor'],
     ['only the digits on one side', ', only: digits', ''],
   ] as const) test(name, () => expect(found(...rule(crm, erp)).filter(({ file }) => file === CUSTOMER)).toEqual([]))
 
@@ -80,6 +79,28 @@ test('nobody is asked to decide about a key, or about what nobody may see', () =
   expect(nobodySaid(...others('[show, join]'))).toHaveLength(1)
   // the key of two parts has one name in both, and it is the same value by its rule
   expect(found(swap(CUSTOMER, ERP, 'kunnr, zeros: none, fields: { account_no: kunnr }')).map(({ code }) => code)).toEqual([])
+})
+
+describe('a match in a package', () => {
+  const [MATCH, CALLER, ACCOUNT] = ['ontology/matches/callers-and-accounts.yaml', 'ontology/objects/caller.yaml', 'ontology/objects/account.yaml']
+  const of = (...changes: [Change, ...Change[]]) => checkPackage(filesWith(good('client-by-name'), { code: 'things', name: 'a try' }, changes)).findings.map(({ code, file, path }) => [code, file, path.join('.')])
+  test('has nothing to hear as it stands, also without a word of the part about it, and when it goes the other way', () => {
+    expect(of(swap(CUSTOMER, ', match: callers-and-accounts', ''))).toEqual([])
+    expect(of(swap(MATCH, 'from: { object: caller, changed: changed_on }\nto: { object: account, changed: updated_on }', 'from: { object: account }\nto: { object: caller }'), swap(MATCH, 'from: [name], to: [company]', 'from: [company], to: [name]'))).toEqual([])
+  })
+  test('says each field that may not join, and where', () => {
+    for (const closed of ['[show]', 'never']) {
+      expect(of(swap(CALLER, 'title: Name, agents_may: [show, join]', `title: Name, agents_may: ${closed}`)).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'compare.0.from.0']])
+      expect(of(swap(ACCOUNT, 'title: Town, agents_may: [show, group, join]', `title: Town, agents_may: ${closed}`)).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'compare.1.to.0']])
+    }
+    expect(of(swap(CALLER, 'alone., agents_may: [show, join]', 'alone., agents_may: [show]')).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'from.object']])
+    // a table that nobody asks about says nothing about a right
+    const questions = 'questions:\n  connection: support\n  rows:\n    - { who: role:sales-head, all: true }\n'
+    expect(of(swap(CALLER, 'title: Name, agents_may: [show, join]', 'title: Name, agents_may: [show]'), swap(CALLER, questions, '')).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([])
+  })
+  test('a list whose key has two fields, or none', () => {
+    for (const key of ['[id, town]', '[]']) expect(of(swap(CALLER, 'key: [id]', `key: ${key}`)).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'from.object']])
+  })
 })
 
 test('a field has to say "join" only where somebody asks its table', () => {

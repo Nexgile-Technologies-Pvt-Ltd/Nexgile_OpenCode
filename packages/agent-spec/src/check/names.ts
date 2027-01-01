@@ -10,9 +10,9 @@ import { BASIS } from '../schema/variants.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'things' | 'numbers' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'things' | 'matches' | 'numbers' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', things: 'thing', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', things: 'thing', matches: 'match', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -244,8 +244,18 @@ export function checkNames(known: Known, add: Add): void {
       inside(from, ['in', name, ...(part.source === undefined ? [] : ['source'])], 'connections', sourceOfPart(name, part))
       file(from, ['in', name, 'object'], 'objects', part.object)
       keyFields(part).forEach((key, index) => field(from, ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])], part.object, key))
+      if (part.match !== undefined) file(from, ['in', name, 'match'], 'matches', part.match)
       for (const word of ['moved_to', 'first_by'] as const) if (part[word] !== undefined) field(from, ['in', name, word], part.object, part[word])
       for (const [common, own] of Object.entries(part.fields ?? {})) field(from, ['in', name, 'fields', common], part.object, own)
+    }
+  }
+  for (const [id, match] of Object.entries(pkg.matches)) {
+    const from = filePath('matches', id)
+    for (const side of ['from', 'to'] as const) {
+      const { object, changed } = match[side]
+      file(from, [side, 'object'], 'objects', object)
+      if (changed !== undefined) field(from, [side, 'changed'], object, changed)
+      match.compare.forEach((one, index) => one[side].forEach((name, at) => field(from, ['compare', index, side, at], object, name)))
     }
   }
   for (const [id, { stands_for }] of Object.entries(pkg.words)) {

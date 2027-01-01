@@ -51,7 +51,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.bases.value connection.label connection.sites.value connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
-  ...all('example.also example.query example.question map_thing.leading map_thing.leads map_word.also map_word.avoid map_word.language number.also number.day number.looks_back number.object number.thing number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
+  ...all('example.also example.query example.question map_match.from.changed map_match.from.object map_match.to.changed map_match.to.object map_thing.leading map_thing.leads map_word.also map_word.avoid map_word.language number.also number.day number.looks_back number.object number.thing number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.from.thing link.to.object link.to.thing key_rule.after key_rule.before key_rule.join key_rule.strip key_rule.strip_end manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column thing_part.fields thing_part.first_by thing_part.match thing_part.moved_to thing_part.object thing_part.source', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.model step.read step.result step.rule step.script step.template step.title', PLAIN),
   ...all('agent.open_to step.connections step.package step.release workflow.open_to', PLAIN),
@@ -87,7 +87,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document.class workflow.case.class', { as: v.informationClass }),
   ...all('entry.valid.until', { as: v.lastDay }),
   // since when the text counts in the company map, which is the version that it is a copy of
-  ...all('test.at object.company_map link.company_map map_thing.company_map map_word.company_map number.company_map', { as: v.moment }),
+  ...all('test.at object.company_map link.company_map map_match.company_map map_thing.company_map map_word.company_map number.company_map', { as: v.moment }),
   ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
@@ -129,6 +129,9 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['key_rule.values', { as: v.keyValues }],
   ['key_rule.zeros', { as: v.keyZeros }],
   ['map_thing', { facts: { parts: v.partsOfThing } }],
+  ['map_match', { facts: { from: inside('from', inside('object', v.plain)), to: inside('to', inside('object', v.plain)) } }],
+  ['map_match.compare', { as: v.compared }],
+  ...all('map_match.look map_match.sure', { as: v.share }),
   ['map_word', { facts: { meaning: inside('description', v.plain) } }],
   ['map_word.stands_for', { as: v.standsFor }],
   ['thing_part', { as: v.thingPart }],

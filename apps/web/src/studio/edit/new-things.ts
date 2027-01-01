@@ -96,8 +96,9 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'numbers':
     case 'examples':
     case 'links':
-    // In which sources a thing lies, and what a word means, is the decision too
+    // In which sources a thing lies, what is compared in two lists, and what a word means, is the decision too
     case 'things':
+    case 'matches':
     case 'words': return { title, ...entry }
     case 'connections': return { title }
     case 'models': return title === id ? {} : { description: title }

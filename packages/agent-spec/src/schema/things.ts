@@ -21,7 +21,7 @@ export const ThingPartSchema = z
     ...keyReadingFields,
     moved_to: FieldNameSchema.describe('Where a row can get another number, such as a customer who was typed in twice: the field that holds the new one, such as merged_into. A row in which it is filled belongs to the thing with that number, and is none of its own.').optional(),
     first_by: FieldNameSchema.describe('Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says.').optional(),
-    match: IdSchema.describe('In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part.').optional(),
+    match: IdSchema.describe('In place of a rule, where this source has no number of the others: the match in ontology/matches/ that finds the same ones by name, address and phone. It goes from this object to the object of another part.').optional(),
     fields: z
       .record(FieldNameSchema, FieldNameSchema)
       .describe('Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object.')

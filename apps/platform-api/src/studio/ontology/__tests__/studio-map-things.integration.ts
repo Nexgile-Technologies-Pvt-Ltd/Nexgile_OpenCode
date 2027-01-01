@@ -53,6 +53,21 @@ test('a thing and a word are found, and approved by who may, one after the other
   expect(JSON.stringify(log)).not.toMatch(/kunnr|C-|zeros|buys from us/)
 })
 
+test('a match is found, approved like every other entry, and a change of what it compares takes the approval away (#2511)', async () => {
+  const MATCH = 'match/callers-and-accounts'
+  const file = 'ontology/matches/callers-and-accounts.yaml'
+  const id = await m.project(example('client-by-name').map((one) => ({ ...one, content: one.content.replace(/^state: approved$/m, 'state: draft').replace(/^approved: .*$/m, '') })))
+  expect((await m.map(id)).facets.kinds).toEqual(expect.arrayContaining([{ value: 'match', count: 1 }]))
+  expect(await m.entry(id, MATCH)).toMatchObject({ title: 'Callers and accounts', file, state: 'draft', problems: [] })
+  await m.approve(id, MATCH)
+  expect(await m.file(id, file)).toContain('state: approved')
+  const log = (await auditRows(m.w.t.admin, m.c.orgA.id, 'studio.entry.approved')).filter((row) => row.target_id === id)
+  expect(log.map(({ details }) => (details as { entry: string }).entry)).toEqual([MATCH])
+  expect(JSON.stringify(log)).not.toMatch(/company|0\.9/)
+  await m.save(id, [{ path: file, content: (await m.file(id, file)).replace('sure: "0.9"', 'sure: "0.7"') }])
+  expect((await m.entry(id, MATCH)).state).not.toBe('approved')
+})
+
 test('another key rule is another meaning: the approval is gone, and so are the results of the checks', async () => {
   const id = await m.project(DRAFTS)
   const entry = await m.entry(id, CUSTOMER)

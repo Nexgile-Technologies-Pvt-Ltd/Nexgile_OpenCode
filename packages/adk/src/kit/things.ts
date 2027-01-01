@@ -1,4 +1,4 @@
-/** What lies in several sources, in code: things with their key rules, and the words of the company (`ontology/things` and `ontology/words`). */
+/** What lies in several sources, in code: things with their key rules, matches of two lists without a common number, and the words of the company (`ontology/things`, `ontology/matches`, `ontology/words`). */
 import type { Shape } from './data.ts'
 import { DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type CopyFields, type Entry, type EntryFields, type Ref } from './entry.ts'
 import type { NumberEntry, ObjectEntry } from './map.ts'
@@ -17,6 +17,9 @@ export const THING_FIELDS = {
   value: ['from', 'to'],
   word: ['also', 'avoid', 'language', 'standsFor', ...ENTRY_FIELDS],
   standsFor: ['thing', 'number'],
+  match: ['from', 'to', 'compare', 'sure', 'look', ...ENTRY_FIELDS],
+  matchSide: ['object', 'changed'],
+  compared: ['as', 'from', 'to'],
 } as const
 
 /** How a key of a source becomes the common one. The steps are done in the order in which they stand here, whatever the order in the code. */
@@ -66,8 +69,8 @@ export interface ThingPart<F extends Shape = Shape> extends KeyReading<keyof F &
   movedTo?: keyof F & string
   /** Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts. */
   firstBy?: keyof F & string
-  /** In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. */
-  match?: string
+  /** In place of a rule, where this source has no number of the others: the match that finds the same ones by name, address and phone. A text is the id of a match that the package has as a file. */
+  match?: Ref<MatchEntry> | string
   /** What an answer does when rows here have no partner in the other sources. */
   missing?: MissingPartners
   /** Fields that have another name here than in the thing: `{ name: 'account_name' }`. */
@@ -149,9 +152,66 @@ export function thing<const Parts extends { readonly [source: string]: Shape }>(
       needs(part, 'object', 'key')
       const { source, object, key, movedTo, firstBy, match, missing, fields } = part
       const { id: of } = compiler.use(object as Ref<ObjectEntry>, `in.${name}.object`, 'objects')
-      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), moved_to: movedTo, first_by: firstBy, match, missing: missingOf(missing, what), fields: fields && { ...fields } })] as const
+      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), moved_to: movedTo, first_by: firstBy, match: match === undefined || typeof match === 'string' ? match : compiler.use(match, `in.${name}.match`, 'matches').id, missing: missingOf(missing, what), fields: fields && { ...fields } })] as const
     })
     return { ...headOf(id, spec), in: Object.fromEntries(parts), ...said({ leading: spec.leading, leads: spec.leads && { ...spec.leads } }), ...fieldsOf(spec) }
+  })
+}
+
+/** What two records are compared by. */
+export type MatchField = 'name' | 'street' | 'postalCode' | 'town' | 'country' | 'phone' | 'mail' | 'born' | 'number'
+export interface MatchSide<F extends Shape = Shape> {
+  object: Ref<ObjectEntry<F>>
+  /** The field that says when a record was changed last. The company map asks by it each night only for what is new, and a Runtime does not need it. */
+  changed?: keyof F & string
+}
+export interface MatchSpec<From extends Shape, To extends Shape> extends EntryFields, CopyFields {
+  title: string
+  /** The list whose records look for a partner. Each of them has one at most. */
+  from: MatchSide<From>
+  /** The list in which the partners are. */
+  to: MatchSide<To>
+  /** What is compared, with the fields of both sides. Several fields are read as one, in this order. At least the name, the phone, the mail address or a number. */
+  compare: readonly { as: MatchField; from: readonly (keyof From & string)[]; to: readonly (keyof To & string)[] }[]
+  /** From here on two records are the same thing, as a text: "0.95". "0.92" when nothing is said. */
+  sure?: string
+  /** From here on somebody should look, and below it they are two things. "0.6" when nothing is said. */
+  look?: string
+}
+export type MatchEntry = Entry<'matches'>
+
+/**
+ * Two lists whose records have no number in common, such as the callers of the support and the accounts of the CRM: which fields are compared, and from where on a pair is sure.
+ * What it finds is found for each question, with the rights of whoever asks.
+ *
+ * @example
+ * export const callersAndAccounts = match('callers-and-accounts', {
+ *   title: 'Callers and accounts', from: { object: caller }, to: { object: account },
+ *   compare: [{ as: 'name', from: ['name'], to: ['company'] }, { as: 'town', from: ['town'], to: ['town'] }],
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of the support' }, owner: role('support-head'), valid: { from: '2027-01-01', until: null },
+ * })
+ */
+export function match<From extends Shape, To extends Shape>(id: string, spec: MatchSpec<From, To>): MatchEntry {
+  return makeEntry('matches', id, {}, (compiler) => {
+    needs(spec, 'title', 'from', 'to', 'compare')
+    only(spec, 'A match', THING_FIELDS.match)
+    if (!Array.isArray(spec.compare)) throw new DescriptionError(`"compare" is a list of what is compared: [{ as: 'name', from: ['name'], to: ['company'] }]. This is ${inWords(spec.compare)}.`)
+    const side = (name: 'from' | 'to') => {
+      only(spec[name], `"${name}" of a match`, THING_FIELDS.matchSide)
+      needs(spec[name], 'object')
+      const { object, changed } = spec[name]
+      return said({ object: compiler.use(object as unknown as Ref<ObjectEntry>, `${name}.object`, 'objects').id, changed })
+    }
+    return {
+      ...headOf(id, spec), from: side('from'), to: side('to'),
+      compare: spec.compare.map((one, at) => {
+        only(one, `compare[${at}] of a match`, THING_FIELDS.compared)
+        needs(one, 'as', 'from', 'to')
+        return { as: one.as, from: [...one.from], to: [...one.to] }
+      }),
+      ...said({ sure: spec.sure, look: spec.look }),
+      ...fieldsOf(spec),
+    }
   })
 }
 

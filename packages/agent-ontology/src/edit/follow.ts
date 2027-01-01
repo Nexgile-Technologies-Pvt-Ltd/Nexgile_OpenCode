@@ -3,14 +3,14 @@ import { withNewNames } from '@nexgile/agent-spec/changes'
 import type { Json } from '@nexgile/agent-spec/schema'
 import { type IdOf, followIds } from '../entry/references.ts'
 import type { EntryContent } from '../entry/entry.ts'
-import type { EntryKind } from '../kinds.ts'
-import { type Content, groupOf, type MapKind, textOf } from './types.ts'
+import type { EntryKind, FileKind } from '../kinds.ts'
+import { type Content, groupOf, textOf } from './types.ts'
 
 const WORD_OF_QUERY = /'(?:[^']|'')*'|[A-Za-z_]\w*/g
 const inQuery = (id: string): string => id.replaceAll('-', '_')
 
 /** The content with the ids that the map gave. `ids`: from `object/order` to `order-2`. The same content when it names none of them. */
-export function withIds({ kind, content }: { kind: MapKind; content: Content }, ids: ReadonlyMap<string, string>): Content {
+export function withIds({ kind, content }: { kind: FileKind; content: Content }, ids: ReadonlyMap<string, string>): Content {
   if (ids.size === 0) return content
   const idOf: IdOf = (to: EntryKind, id) => ids.get(`${to}/${id}`)
   if (kind === 'example') {

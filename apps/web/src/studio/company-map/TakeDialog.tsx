@@ -18,6 +18,7 @@ import type { StudioClient } from '../home-store'
 import { ownerWords } from '../ontology/entry-words'
 import { entryName, kindWord } from '../ontology/entry-name'
 import { FIELD } from '../release/parts'
+import { PART } from '../ontology/entry-changes'
 import { Refused } from '../skills/parts'
 import { Changed, Entry, Lines, useFolded } from './parts'
 import { NOTHING_SAID, saidBody, useTake, type Said } from './use-project-map'
@@ -29,7 +30,7 @@ type Taken = StudioTakeEffect['entries'][number]
 type Place = StudioTakeEffect['conflicts'][number] & { entry: Taken | undefined }
 /** The project has an entry of its own with the same name: one of the two stays as a whole. */
 const isWhole = ({ path }: Pick<Place, 'path'>): boolean => path.length === 0
-const isOf = ({ kind, id }: Pick<Taken, 'kind' | 'id'>, file: string): boolean => file.endsWith(`/${kind}s/${id}.yaml`)
+const isOf = ({ kind, id }: Pick<Taken, 'kind' | 'id'>, file: string): boolean => file.endsWith(`/${PART[kind]}/${id}.yaml`)
 const placeOf = ({ file, path, what, nth }: Pick<Place, 'file' | 'path' | 'what' | 'nth'>): string => JSON.stringify([file, path, what, nth ?? 1])
 
 export interface TakeDialogProps {

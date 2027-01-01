@@ -540,6 +540,13 @@ const MAP_WORD: Shape = copied({
   and: ENTRY,
   fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }) },
 })
+const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
+/** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */
+const MATCH: Shape = copied({
+  name: 'map_match',
+  and: ENTRY,
+  fields: { from: matchSide('from'), to: matchSide('to'), compare: value(unclear, { covers: ['as', 'from', 'to'] }), sure: value(unclear, optional), look: value(neutral, optional) },
+})
 const NUMBER: Shape = copied({
   name: 'number',
   and: HOLDING_ENTRY,
@@ -1430,6 +1437,7 @@ export const FILES = {
   links: { shape: LINK, one: neutral },
   things: { shape: MAP_THING, one: neutral },
   words: { shape: MAP_WORD, one: neutral },
+  matches: { shape: MATCH, one: unclear },
   reads: { shape: READ, one: neutral },
   rules: { shape: RULE, one: neutral },
   actions: { shape: ACTION, one: gives() },

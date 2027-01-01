@@ -60,7 +60,7 @@ describe('the kinds that a project lists', () => {
   test('each switch brings the kinds of its group', () => {
     expect(partsListed(example('refund'), ALL)).toEqual([...LISTED_PARTS])
     const more = (group: NewPartsGroup) => partsListed(example('refund'), new Set([group])).filter((part) => !partsListed(example('refund'), WITHOUT).includes(part))
-    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx'), map: more('map') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'], map: ['things', 'words'] })
+    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx'), map: more('map') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'], map: ['things', 'words', 'matches'] })
     expect(takesSkillFiles(example('refund'), new Set(['lib']))).toBe(true)
   })
   test('a project that has a thing of a kind goes on with it while its switch is off', () => {

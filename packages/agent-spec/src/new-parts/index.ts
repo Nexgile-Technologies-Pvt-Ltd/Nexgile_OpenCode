@@ -18,7 +18,7 @@ export type NewPartsGroup = StudioPartsGroup | 'map'
 
 /** The kinds of files that came with a new part. A kind that is not here was there before. */
 export const GROUP_OF_PART = {
-  python: 'sbx', javascript: 'sbx', skillFiles: 'lib', templates: 'fil', tables: 'dat', numbers: 'dat', examples: 'dat', judges: 'qua', personas: 'qua', wishes: 'qua', notes: 'flw', things: 'map', words: 'map',
+  python: 'sbx', javascript: 'sbx', skillFiles: 'lib', templates: 'fil', tables: 'dat', numbers: 'dat', examples: 'dat', judges: 'qua', personas: 'qua', wishes: 'qua', notes: 'flw', things: 'map', words: 'map', matches: 'map',
 } as const satisfies Partial<Record<PartName, NewPartsGroup>>
 
 /** The same for the kinds of steps. */
