@@ -263,6 +263,37 @@ describe('the rights of a run', () => {
     expect(s.spaces.numbers(ws, 'theirs')).toEqual([1])
     expect((await s.messages(ws, 'theirs'))[0]!.in_name_of).toBe(s.P.owner.userId)
   })
+  test('the company goes by what each person may read at the Git host: a message in the next second waits, before the look of each minute closed their place', async () => {
+    const { ws, url } = await fresh()
+    const [installation, repository, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(s.w.clock.now)]
+    const db = s.w.t.admin
+    await db`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at) values (${installation}, ${s.A}, 'github', ${installation}, 'shop-vault', 'organization', 'selected', ${now}, ${now})`
+    await db`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${s.A}, ${installation}, 'github', ${repository}, 'shop-vault/prices', 'main', true, 'https://github.com/shop-vault/prices', 'https://github.com/shop-vault/prices.git', ${now})`
+    await db`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${ws}, ${s.A}, ${repository}, 0)`
+    // in the database alone: the page that sets the rule asks the hosts for everybody, and may be slower than a message
+    const goesBy = (by: string) => db`insert into org_git_settings (org_id, repositories_by, updated_by, updated_at) values (${s.A}, ${by}, ${s.P.owner.userId}, now()) on conflict (org_id) do update set repositories_by = excluded.repositories_by`
+    await s.flag(true, 'cloud.repository_rights')
+    try {
+      await s.send(url, { n: 1 })
+      await s.jobs()
+      expect(s.spaces.numbers(ws)).toEqual([1])
+      await goesBy('person')
+      await s.send(url, { n: 2 })
+      await s.jobs()
+      expect(s.spaces.numbers(ws)).toEqual([1])
+      expect([(await s.messages(ws, 't1')).map((m) => m.state), (await s.queue(ws))?.reason]).toEqual([['working', 'waiting'], 'rights'])
+      await goesBy('list')
+      await s.app.deps.rights.settle(s.A)
+      later(15 * MINUTE)
+      await s.jobs()
+      expect(s.spaces.numbers(ws)).toEqual([1, 2])
+    } finally {
+      await goesBy('list')
+      await s.flag(false, 'cloud.repository_rights')
+    }
+  })
   test('a budget in money that is used up: its messages wait and wake nobody, the others go, and they go when it is raised', async () => {
     const { ws, urls } = await fresh(['mine', 'theirs'])
     await s.w.t.admin`update cowork_task_starts set made_by = ${s.P.editor.userId} where workspace_id = ${ws} and task_id = 'theirs'`

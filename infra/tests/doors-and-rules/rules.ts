@@ -40,6 +40,8 @@ export interface Ground {
   comesBack(): Promise<void>
   /** The source of the workspace that asks for the account of each person (its short name there), and the person at its page: signs in, or not. */
   source?: { slug: string; signsIn(): Promise<void> }
+  /** The door is open only to whoever may make workspaces: a talk. */
+  mayMake?: boolean
 }
 
 export interface RuleSetter {
@@ -199,6 +201,14 @@ async function placeIn(on: Ground, way: Way, isIn: boolean): Promise<void> {
   else await office.call('DELETE', `/workspaces/${who.workspaceId}/access/${who.userId}`)
 }
 
+/** Each person sees what their own account may read at the Git host, and nothing says so of this one: the place stays theirs, and is closed. They may make no other workspace either, where the door does not ask for that right itself. */
+async function readable(on: Ground, way: Way, by: 'list' | 'person'): Promise<void> {
+  const { office } = on
+  await rightsOf(on, way, WORKS.filter((right) => on.mayMake || right !== 'workspaces.create'))
+  if (way === 'settings') return void (await config(office).set('git', () => true, { repositories: { by } }))
+  await office.call('PUT', '/git/settings', { repositories: { by } })
+}
+
 async function leaves({ office, who }: Ground, way: Way): Promise<void> {
   if (way === 'settings') await config(office).gone('members', ({ id }) => id === who.userId)
   else await office.call('DELETE', `/members/${who.userId}`)
@@ -212,6 +222,7 @@ export const RULES_SET: Partial<Record<RuleId, RuleSetter>> = {
   address: { tighten: (on, way) => addresses(on, way, 'on'), loosen: (on, way) => addresses(on, way, 'watch') },
   budget: { tighten: (on, way) => budget(on, way, 10), loosen: (on, way) => budget(on, way, 10_000) },
   place: { tighten: (on, way) => placeIn(on, way, false), loosen: (on, way) => placeIn(on, way, true) },
+  repository: { tighten: (on, way) => readable(on, way, 'person'), loosen: (on, way) => readable(on, way, 'list') },
   'sign-in': { tighten: (on) => signIn(on, true), loosen: (on) => signIn(on, false) },
   merge: { tighten: (on, way) => rightsOf(on, way, WORKS.filter((right) => right !== 'cowork.merge')), loosen: (on, way) => rightsOf(on, way, WORKS) },
   set: { tighten: (on, way) => strict(on, way, true), loosen: (on, way) => strict(on, way, false) },

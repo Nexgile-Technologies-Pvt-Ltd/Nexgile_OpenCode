@@ -77,6 +77,15 @@ export const BY_HAND: Readonly<Record<RuleId, (at: AtThePages) => Promise<void>>
     await theirs.getByRole('button', { name: en('web.settings.workspaces.remove'), exact: true }).click()
     await expect(theirs).toHaveCount(0)
   },
+  async repository({ page, slug }) {
+    const card = page.locator('[data-repository-rule]')
+    await opens(page, `/o/${slug}/settings/git`, card)
+    if ((await card.getAttribute('data-repository-rule')) === 'person') return
+    await page.locator('[data-choice="repository-rule:person"]').click()
+    await dialog(page, 'repository-rule').getByRole('button', { name: en('web.settings.git.commitNames.takeAway') }).click()
+    await closed(page)
+    await expect(card).toHaveAttribute('data-repository-rule', 'person')
+  },
   async left({ page, slug, who }) {
     const row = page.locator(`[data-settings-table="members"] tr[data-row-key="${who.userId}"]`)
     await opens(page, `/o/${slug}/settings/members`, row)

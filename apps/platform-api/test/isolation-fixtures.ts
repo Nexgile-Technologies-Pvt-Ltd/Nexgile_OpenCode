@@ -11396,9 +11396,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapModels.list': {
     setup: async (ctx) => {
       const { key, ids } = await aCompanySource(ctx)
+      const { repoId, fullName } = await aInstallation(ctx)
       const name = `a secret model of A ${++n}`
-      await ctx.world.t.admin`insert into company_map_models (org_id, name, format, came_from, sources, numbers_taken, numbers_left, taken_by, taken_at) values (${A(ctx)}, ${name}, 'dbt', 'files', ${`{${key}}`}::text[], 3, 1, ${ctx.members.A.editor.userId}, now())`
-      return { input: { params: { orgId: A(ctx) } }, ids: [...ids, name] }
+      await ctx.world.t.admin`
+        insert into company_map_models (org_id, name, format, came_from, repository_id, branch, path, commit_id, sources, numbers_taken, numbers_left, taken_by, taken_at)
+        values (${A(ctx)}, ${name}, 'dbt', 'repository', ${repoId}, 'main', 'models', ${'a'.repeat(40)}, ${`{${key}}`}::text[], 3, 1, ${ctx.members.A.editor.userId}, now())`
+      return { input: { params: { orgId: A(ctx) } }, ids: [...ids, name, fullName] }
     },
   },
   'companyMapModels.tables': companySourcesFixture(({ table }) => ({ tables: [{ name: table }] })),

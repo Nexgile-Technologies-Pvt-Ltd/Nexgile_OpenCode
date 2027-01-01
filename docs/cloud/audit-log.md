@@ -366,7 +366,7 @@ audit rows until retention or OPS-07 removes them.
 | `api_token.expired` | `api_token` | `kind` |  | An API token reached its expiry (recorded by the daily job). |
 | `api_token.workspaces_named` | `api_token` | `added`, `removed`, `total` |  | An administrator named the workspaces in which a service token starts threads (DOR-2). It works there in the name of that administrator, and with their right in the workspace. |
 | `auth.api_token_rejected` | `api_token` | `kind`, `reason` |  | A known API token that is expired or revoked was sent; at most one row per token an hour. |
-| `authz.denied` | varies | `action`, `reason` |  | A request was refused by authorize(), or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, only a viewer there). |
+| `authz.denied` | varies | `action`, `reason` |  | A request was refused by authorize(), or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, a repository that they may not read at its Git host, only a viewer there). |
 | `org.created` | `organization` | `slug`, `personal` | `org.created` (org) | An organisation was created; its creator is its owner. `personal` marks a person's personal space (ADR 0014). |
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |

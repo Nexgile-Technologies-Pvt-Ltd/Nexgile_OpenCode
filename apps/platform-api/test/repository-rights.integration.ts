@@ -240,6 +240,35 @@ describe('a person and their account', () => {
     expect((await x.access(p.max, [main])).no).toEqual({ 'octo-org/alpha': 'not_linked' })
   })
 
+  test('one GitHub account that suspended or removed the App closes what is there, and not what the person may read at the others', async () => {
+    await byPerson()
+    const { main } = at('GitHub')
+    const [installation, vault] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const db = x.g.w.t.admin
+    await db`insert into user_git_identities (user_id, provider, host_user_id, login) values (${p.max.userId}, 'github', 5003, 'octo-rita') on conflict (user_id, provider) do update set host_user_id = excluded.host_user_id, login = excluded.login`
+    // the number is of no installation at the made-up GitHub, which answers that it is not there
+    await db`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+      values (${installation}, ${x.org.id}, 'github', '987654321', 'octo-vault', 'organization', 'selected', now(), now())`
+    await db`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${vault}, ${x.org.id}, ${installation}, 'github', '987654322', 'octo-vault/prices', 'main', true, 'https://github.com/octo-vault/prices', 'https://github.com/octo-vault/prices.git', now())`
+    try {
+      for (const [how, set] of [
+        ['suspended', db`suspended_at = now()`], ['with fewer rights', db`suspended_at = null`], ['removed without a word', db`permissions = '{"metadata":"read","members":"read"}'::jsonb`],
+      ] as const) {
+        await db`update git_installations set ${set} where id = ${installation}`
+        await x.rights.loginLinked(p.max.userId, true)
+        expect([how, await x.access(p.max, [main, vault])]).toEqual([how, { readable: [main], no: { 'octo-vault/prices': 'no_access' } }])
+      }
+    } finally {
+      await db`delete from repositories where id = ${vault}`
+      await db`delete from git_installations where id = ${installation}`
+      await db`delete from user_git_identities`
+      await x.rights.loginLinked(p.max.userId, true)
+    }
+  })
+
   test('an answer for another account takes the place of everything that the account before could read', async () => {
     const { main, pay, baseUrl } = at('GitLab')
     const answer = (account: string, readable: string) => x.g.w.t.db.withOrg(x.org.id, (tx) => writeAnswer(tx, { userId: p.olivia.userId, baseUrl, account, at: new Date(x.g.w.clock.now), asked: [readable], readable: new Set([readable]), isWhole: false }))

@@ -16,6 +16,7 @@ rules that a program set with the [API for settings](../cloud/settings-api.md).
 | [From a foreign address](#from-a-foreign-address) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ | ✓ walk |
 | [Budget is used](#budget-is-used) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ walk | n/a | n/a | n/a |
 | [Repository not readable](#repository-not-readable) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ walk | ✓ | ✓ walk |
+| [Repository not readable at its host](#repository-not-readable-at-its-host) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ | ✓ walk |
 | [Person has left](#person-has-left) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ | ✓ walk |
 | [Without the company's sign-in](#without-the-companys-sign-in) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ | ✓ walk |
 | [A set of rules says no](#a-set-of-rules-says-no) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ | ✓ walk | ✓ walk | ✓ walk |
@@ -23,7 +24,7 @@ rules that a program set with the [API for settings](../cloud/settings-api.md).
 | [Without an own sign-in](#without-an-own-sign-in) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a | n/a |
 | [A plugin that is not allowed](#a-plugin-that-is-not-allowed) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a | n/a |
 
-✓ tried by a test of the platform, 63 fields · ✓ walk: tried in workspaces that run, 91 · n/a cannot happen, 33, with the reason [below](#what-cannot-happen)
+✓ tried by a test of the platform, 76 fields · ✓ walk: tried in workspaces that run, 95 · n/a cannot happen, 33, with the reason [below](#what-cannot-happen)
 
 Run the tests of the platform with `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
 
@@ -62,7 +63,7 @@ Then: add the column to `DOORS` or the row to `RULES` in `infra/tests/doors-and-
 (`apps/platform-api/test/doors-and-rules/doors.ts`, and `KNOCKS` of the long walk where a workspace has to run) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
 `bun infra/tests/doors-and-rules/document.ts`. A reason why something cannot happen needs a second person who agrees with it.
 
-These are being built and get their fields when they are there: Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)).
+These are being built and get their fields when they are there: .
 
 ## The doors
 
@@ -227,6 +228,30 @@ The person has no place in a workspace with the repository, and may make none. S
 | SSH | `You were not added to this workspace` | `authz.denied`, resource |
 | Preview | `"state":"ask"` | Nothing is refused yet: the page lets them ask whoever the app belongs to, who says yes or no. |
 
+### Repository not readable at its host
+
+Each person sees what their own account may read at the Git host. The person has a place in the workspace, and linked no account. In the API for settings: `git`.
+
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Page | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| API | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| Program | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| Tools | `This workspace is closed for you` | `mcp.tool_called`, forbidden |
+| Slack | `I find no repository` | `cowork_thread.refused`, workspace |
+| Teams | `I find no repository` | `cowork_thread.refused`, workspace |
+| Talk | `This repository was not found` | `authz.denied`, repository_rights |
+| Comment | `No workspace of yours holds this repository` | `cowork_thread.refused`, workspace |
+| Ticket | `may start work in no workspace` | `cowork_thread.refused`, workspace |
+| Finding | `404 not_found` | What is in a repository that they may not read is not there for them, and nobody is told that they asked for it. That their places closed is in the record. |
+| Alert | `no_right` | `cowork_thread.refused`, rights |
+| Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Schedule | `they may not start work here now` | `workspace.work_refused`, start |
+| Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
+| Terminal | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| SSH | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| Preview | `This workspace is closed for you` | `authz.denied`, repository_rights |
+
 ### Person has left
 
 The person is no member any more. Their token, their app, their linked account and their open pages are still there. In the API for settings: `members`.
@@ -357,23 +382,23 @@ A plugin lies in the folder of the workspace, and the company does not allow it.
 
 | Fields | Why | Agreed by |
 | --- | --- | --- |
-| Without the right to merge, Shared chat; Without an own sign-in, Shared chat | Whatever their own rights are, the agent only talks for whoever has this one chat, and reads and changes the files that the chat changed: no command and no source. `shared-chat-guard.test.ts` tries every tool. | nobody yet |
-| Without the right to merge, Preview | A preview shows an app that runs. No agent works behind it, and it has no way to a pull request. | nobody yet |
-| From a foreign address, Slack; From a foreign address, Teams; From a foreign address, Comment; From a foreign address, Ticket; From a foreign address, Alert; From a foreign address, Address | The call comes from the other service, with its signature. It does not say where the person is, and the page of the address list says so. | nobody yet |
-| From a foreign address, Schedule | Nobody calls: the platform does it by itself, for the person who set it up. Setting it up is refused from a foreign address. | nobody yet |
-| Budget is used, Terminal | A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | nobody yet |
-| Budget is used, SSH | A shell uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | nobody yet |
-| Budget is used, Preview | A preview uses no model. It shows an app that runs already. | nobody yet |
-| Repository not readable, Talk | A talk is a chat without a workspace, for which a person needs the right to make workspaces. Whoever may make none has no talk, with a place in a workspace or without one: the row about rights tries it. | nobody yet |
-| Repository not readable, Schedule | A schedule belongs to its workspace, and whoever the workspace belongs to always has a place in it. Given to somebody else, it works for them. | nobody yet |
-| Repository not readable, Shared chat | Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`). | nobody yet |
-| Without the company's sign-in, Slack; Without the company's sign-in, Teams; Without the company's sign-in, Comment; Without the company's sign-in, Ticket; Without the company's sign-in, Alert; Without the company's sign-in, Address; Without the company's sign-in, Schedule | Nobody signs in at this door. Whose work it is was settled by somebody who was signed in, and ends when the person leaves. | nobody yet |
-| A message with something forbidden, Terminal | A terminal sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | nobody yet |
-| A message with something forbidden, SSH | A shell sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | nobody yet |
-| A message with something forbidden, Preview | A preview sends nothing to a model. | nobody yet |
-| Without an own sign-in, Terminal | A terminal has no sources: they belong to agents. Whoever types there uses their own programs. | nobody yet |
-| Without an own sign-in, SSH | A shell has no sources: they belong to agents. Whoever types there uses their own programs. | nobody yet |
-| Without an own sign-in, Preview | A preview has no sources. | nobody yet |
+| Without the right to merge, Shared chat; Without an own sign-in, Shared chat | Whatever their own rights are, the agent only talks for whoever has this one chat, and reads and changes the files that the chat changed: no command and no source. `shared-chat-guard.test.ts` tries every tool. | dev18 |
+| Without the right to merge, Preview | A preview shows an app that runs. No agent works behind it, and it has no way to a pull request. | dev18 |
+| From a foreign address, Slack; From a foreign address, Teams; From a foreign address, Comment; From a foreign address, Ticket; From a foreign address, Alert; From a foreign address, Address | The call comes from the other service, with its signature. It does not say where the person is, and the page of the address list says so. | dev18 |
+| From a foreign address, Schedule | Nobody calls: the platform does it by itself, for the person who set it up. Setting it up is refused from a foreign address. | dev18 |
+| Budget is used, Terminal | A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | dev18 |
+| Budget is used, SSH | A shell uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | dev18 |
+| Budget is used, Preview | A preview uses no model. It shows an app that runs already. | dev18 |
+| Repository not readable, Talk | A talk is a chat without a workspace, for which a person needs the right to make workspaces. Whoever may make none has no talk, with a place in a workspace or without one: the row about rights tries it. A yes in a talk names a repository or a workspace, and whether the person may work there is looked at again when it is done (`all-work/service.ts`). | dev18 |
+| Repository not readable, Schedule | A schedule belongs to its workspace, and whoever the workspace belongs to always has a place in it. Given to somebody else, it works for them. | dev18 |
+| Repository not readable, Shared chat | Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`). | dev18 |
+| Without the company's sign-in, Slack; Without the company's sign-in, Teams; Without the company's sign-in, Comment; Without the company's sign-in, Ticket; Without the company's sign-in, Alert; Without the company's sign-in, Address; Without the company's sign-in, Schedule | Nobody signs in at this door. Whose work it is was settled by somebody who was signed in, and ends when the person leaves. | dev18 |
+| A message with something forbidden, Terminal | A terminal sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | dev18 |
+| A message with something forbidden, SSH | A shell sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | dev18 |
+| A message with something forbidden, Preview | A preview sends nothing to a model. | dev18 |
+| Without an own sign-in, Terminal | A terminal has no sources: they belong to agents. Whoever types there uses their own programs. | dev18 |
+| Without an own sign-in, SSH | A shell has no sources: they belong to agents. Whoever types there uses their own programs. | dev18 |
+| Without an own sign-in, Preview | A preview has no sources. | dev18 |
 | A plugin that is not allowed, Shared chat | A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat. | nobody yet |
 | A plugin that is not allowed, Terminal | A terminal has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
 | A plugin that is not allowed, SSH | A shell has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |

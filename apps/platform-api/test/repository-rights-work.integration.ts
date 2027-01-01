@@ -241,8 +241,30 @@ describe('who comes into a workspace', () => {
         later(2)
         const res = await open()
         expect([res.status, res.body.error.details?.reason]).toEqual([403, 'repository_rights'])
+        // administrators read of each try; of a page that is left open and asks again and again, once an hour
+        const refused = async () => ((await x.g.w.t.admin`
+          select actor_id as who, target_type as type, target_id as id from audit_events where org_id = ${x.org.id} and action = 'authz.denied' and details ->> 'reason' = 'repository_rights'
+          order by occurred_at, id`) as Array<Record<string, unknown>>)
+        const before = (await refused()).length
+        expect((await open()).status).toBe(403)
+        expect((await refused()).slice(before)).toEqual([{ who: expect.any(String), type: 'workspace', id: ws }])
+        for (let i = 0; i < 3; i++) expect((await x.call(p.rita, 'GET', url(`/workspaces/${ws}`))).status).toBe(403)
+        expect((await refused()).slice(before + 1)).toEqual([{ who: p.rita.userId, type: 'workspace', id: ws }])
         // what was open before asks for the place of its person (`may`, modules/tunnels/service.ts), which is none now
         expect(await inOrg((tx) => placeFor(tx, ws, p.rita.userId))).toBeNull()
+
+        // the same in the second after the rule was set: that somebody came in just before, while the list held for everybody, says nothing of what they may read
+        expect((await x.choose('list')).status).toBe(200)
+        later(2)
+        expect((await open()).status).toBe(200)
+        // not with `choose`, which waits until the hosts were asked for everybody: this one takes its time
+        x.s.gitlab.set({ latencyMs: 300 })
+        try {
+          expect((await x.call(p.adam, 'PUT', url('/git/settings'), { repositories: { by: 'person' } })).status).toBe(200)
+          expect((await open()).status).toBe(403)
+        } finally {
+          x.s.gitlab.set({ latencyMs: 0 })
+        }
       })
     } finally {
       await x.g.w.t.admin`delete from feature_flags where key = ${TUNNELS_FLAG}`
