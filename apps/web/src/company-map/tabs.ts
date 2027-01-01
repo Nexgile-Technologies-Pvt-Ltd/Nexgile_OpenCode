@@ -12,7 +12,7 @@ export interface MapTab {
   id: string
   /** The key of its name. */
   label: string
-  page: LazyExoticComponent<ComponentType<MapTabProps>>
+  page: LazyExoticComponent<ComponentType<MapTabProps>> | ComponentType<MapTabProps>
 }
 
 export const MAP_TABS: readonly MapTab[] = [

@@ -38,7 +38,7 @@ export const makingInSnowflake = ({ schema, name, columns: all, key }: Table): s
   const type = { int: 'number(10, 0)', money: 'number(15, 2)', rate: 'number(9, 4)', date: 'date', time: 'time', utc: 'timestamp_tz', moment: 'timestamp_ntz', flag: 'boolean' }[word] ?? `varchar(${length})`
   return `${column} ${type}${isNeeded || key.includes(column) ? ' not null' : ''}`
 }).join(', ')})`
-const typeOf = (kind: Kind, dialect: Dialect): string => { const [word = '', length] = kind.split(':'); return TYPES[dialect][word]!(Number(length)) }
+export const typeOf = (kind: Kind, dialect: Dialect): string => { const [word = '', length] = kind.split(':'); return TYPES[dialect][word]!(Number(length)) }
 const QUOTES: Readonly<Record<Dialect, readonly [string, string]>> = { postgresql: ['"', '"'], sqlserver: ['[', ']'], mysql: ['`', '`'] }
 export const quoted = (name: string, dialect: Dialect): string => QUOTES[dialect][0] + name + QUOTES[dialect][1]
 const textIn = (text: string, dialect: Dialect): string => `${dialect === 'sqlserver' ? 'N' : ''}'${text.replaceAll("'", "''")}'`

@@ -31,6 +31,7 @@ import { AsFile } from './AsFile'
 import { Row } from './Chips'
 import { EntryCard, PlainWords } from './EntryCard'
 import { AreaFact } from './AreaFact'
+import { useSayFacts } from './facts'
 import { FiltersBar } from './FiltersBar'
 import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
@@ -49,15 +50,15 @@ export interface EntriesTabProps {
   client: MapClient & EventsClient & StudioClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
-  /** Something was written or decided here. */
-  onChanged?(): void
+  /** The made-up company, whose decisions stand in no audit log. */
+  isExample?: boolean
 }
 
 export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
+function Entries({ org, client, pathOf, isExample = false }: EntriesTabProps) {
   const t = useMapText()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
@@ -83,7 +84,6 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
     onOpen: (next) => navigateShell(pathOf(queryOf({ filters: placeOf(window.location.search).filters, entry: next, page: null, make: null })), { replace: true }),
     // whoever may not approve has nothing to decide next, and looks at what they wrote
     staysAfter: () => about?.may?.approve !== true,
-    onDecided: () => onChanged?.(),
   })
   /** The entry whose form is open. */
   const [writes, setWrites] = useState<string | null>(null)
@@ -108,13 +108,14 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
+  useSayFacts(about && { entries: waiting + about.states.approved, waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   const isBeside = openKey !== null || page !== null || isFinished
   const first = entries.find(({ state }) => state === 'draft' || state === 'tested' || state === 'outdated') ?? entries[0]
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('companyMap.back')}</ShellLink>
   // whoever may decide has to know what their yes does, and whose yes it needs
   const isAlone = about?.settings.alone === true
   const decisionAbout = shown.entry && shown.entry.state !== 'approved' && shown.entry.state !== 'removed' && (
-    <p className="text-label-sm text-secondary wrap-anywhere" data-decision-about="">{[t(isAlone ? 'companyMap.decide.alone' : 'companyMap.decide.needs', { count: shown.entry.approvals.needed - shown.entry.approvals.given.length }), t(shown.entry.counts ? 'companyMap.decide.untilThenOld' : 'companyMap.decide.untilThen')].join(' ')}</p>
+    <p className="text-label-sm text-secondary wrap-anywhere" data-decision-about="">{[isExample ? t('companyMap.example.decide') : t(isAlone ? 'companyMap.decide.alone' : 'companyMap.decide.needs', { count: shown.entry.approvals.needed - shown.entry.approvals.given.length }), t(shown.entry.counts ? 'companyMap.decide.untilThenOld' : 'companyMap.decide.untilThen'), ...(isExample ? [] : [t('companyMap.decide.recorded')])].join(' ')}</p>
   )
   /** The person goes on by themselves: the note about the last decision is read. */
   const go = useRef(() => { move(); setDone(null) })
@@ -185,7 +186,6 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
             onCancel={() => navigateShell(path({}), { replace: true })}
             onMade={(entry, approve) => {
               setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
-              onChanged?.()
               void list.read(list.getSnapshot().filters)
               navigateShell(hrefOf(entry), { replace: true })
               if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })

@@ -1044,6 +1044,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.mailDesigns.own.places.*': 'apps/web/src/studio/mail-designs/words.ts',
   'studio.mailDesigns.own.what.*': 'apps/web/src/studio/mail-designs/Look.tsx',
   'studio.mailDesigns.state.*': 'apps/web/src/studio/mail-designs/Versions.tsx',
+  'companyMap.example.ask.*': 'apps/web/src/company-map/example/ExampleAsk.tsx',
   'companyMap.first.*': 'apps/web/src/company-map/FirstSteps.tsx',
   'companyMap.graph.beside.*': 'apps/web/src/company-map/graph/Beside.tsx',
   'companyMap.graph.legend.*': 'apps/web/src/company-map/graph/GraphView.tsx',

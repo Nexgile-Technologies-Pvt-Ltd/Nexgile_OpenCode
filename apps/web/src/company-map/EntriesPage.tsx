@@ -2,7 +2,6 @@
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { EntriesTab } from './EntriesTab'
-import { useAbout } from './MapAbout'
 import type { EventsClient } from './live'
 import type { MapClient } from './map'
 import { mapPath } from './paths'
@@ -12,6 +11,5 @@ const searchOf = (query: Record<string, string | null>): string => new URLSearch
 
 export default function EntriesPage() {
   const org = useCurrentOrg()
-  const { read } = useAbout()
-  return <EntriesTab onChanged={read} org={org} client={platform as typeof platform & MapClient & EventsClient} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
+  return <EntriesTab org={org} client={platform as typeof platform & MapClient & EventsClient} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
 }

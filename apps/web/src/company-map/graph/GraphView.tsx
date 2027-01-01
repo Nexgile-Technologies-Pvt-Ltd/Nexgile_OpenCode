@@ -58,7 +58,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: Gr
   const [isChoosing, setIsChoosing] = useState(false)
   const [problem, setProblem] = useState<'png' | 'places' | null>(null)
   const waiting = useMemo(() => entries.filter(({ state }) => state !== 'approved').length, [entries])
-  useSayFacts({ entries: entries.length, waiting: mayWrite ? waiting : null })
+  useSayFacts({ entries: entries.length, waiting: mayWrite ? waiting : null, mayWrite })
 
   const change = useCallback((to: Partial<Wanted>, isStep = false): void => go(searchOf({ ...wanted, ...to }), isStep), [wanted, go])
   const hrefOfEntry = useCallback((key: string): string => hrefOf(searchOf({ ...wanted, entry: key })), [wanted, hrefOf])

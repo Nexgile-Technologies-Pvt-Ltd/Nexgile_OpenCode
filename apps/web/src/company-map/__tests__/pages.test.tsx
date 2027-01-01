@@ -18,7 +18,7 @@ import { COMPANY_WORDS } from '../words'
 import { EntryForm } from '../write/EntryForm'
 import { bodyOf, startOf } from '../write/new'
 import { ChooseKind } from '../write/NewEntry'
-import { ADAM, EDDIE, madeUpMap, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
+import { ADAM, EDDIE, madeUpMap, NOW, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapWords.Provider value={COMPANY_WORDS}>{node}</MapWords.Provider></I18nextProvider>)
@@ -77,7 +77,7 @@ describe('an entry of the company map', () => {
     expect(await states(EDDIE)).not.toContain('approve')
     expect(await states(EDDIE)).not.toContain('reject')
     expect(await states(EDDIE)).toEqual(expect.arrayContaining(['change', 'take_out']))
-    Object.assign(rule, { state: 'approved', approved: { by: ADAM.id, content: rule.content, note: null } })
+    Object.assign(rule, { state: 'approved', approved: { by: ADAM.id, at: NOW, content: rule.content, note: null } })
     expect(await states(ADAM)).toEqual(expect.arrayContaining(['stop', 'change', 'take_out']))
     expect(await states(ADAM)).not.toContain('approve')
     expect(await states(EDDIE)).not.toContain('stop')
@@ -89,7 +89,7 @@ describe('an entry of the company map', () => {
   test('somebody who reads sees what counts, and nothing of the change that waits', async () => {
     const server = madeUpMap()
     const rule = server.row('rule', 'refund-allowed')
-    Object.assign(rule, { state: 'draft', approved: { by: ADAM.id, content: rule.content, note: null }, content: { ...rule.content, title: 'The secret new name' } })
+    Object.assign(rule, { state: 'draft', approved: { by: ADAM.id, at: NOW, content: rule.content, note: null }, content: { ...rule.content, title: 'The secret new name' } })
     const text = textOf(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed')))
     expect(text).not.toContain('The secret new name')
     expect(textOf(page(server, EDDIE, await entryOf(server, EDDIE, 'rule', 'refund-allowed')))).toContain('The secret new name')
