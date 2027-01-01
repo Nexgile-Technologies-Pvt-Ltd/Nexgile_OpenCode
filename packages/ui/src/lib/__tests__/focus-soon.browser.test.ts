@@ -114,4 +114,82 @@ describe.skipIf(typeof browser === 'string')('the focus after an answer', () => 
     // and a person who presses another key or place then is still left alone
     expect(await focusedAfter(`${locked('save')} setTimeout(() => focusSoon(() => outcome), 30); setTimeout(() => { outcome.hidden = false }, 300)`, page => page.locator('#search').click())).toBe('search')
   }, 60_000)
+
+  /** The person presses Save, goes on in `#search` with "a", and then the answer moves the focus. What they type afterwards, and where it is. */
+  async function typedOn(answer: string, { field = '<input id="search">', before = async (_page: Page) => {} } = {}): Promise<{ text: string; at: string }> {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE.replace('<input id="search">', field))
+      await page.evaluate('outcome.hidden = false; installFocusWhileTyping()')
+      await page.locator('#search').click()
+      await page.keyboard.type('a')
+      await before(page)
+      // as an answer comes: in a task of its own, which waits until the letter is dealt with
+      await page.evaluate(`setTimeout(() => { ${answer} })`)
+      await page.waitForTimeout(100)
+      await page.keyboard.type('bc')
+      return await page.evaluate(() => {
+        const field = document.getElementById('search') as HTMLInputElement | null
+        return { text: field?.value ?? field?.textContent ?? '', at: document.activeElement!.id || document.activeElement!.tagName }
+      })
+    } finally {
+      await page.close()
+    }
+  }
+
+  test('whoever types on while an answer is on its way keeps the field and the place in it', async () => {
+    expect(await typedOn('outcome.focus()')).toEqual({ text: 'abc', at: 'search' })
+    expect(await typedOn('focusSoon(() => outcome)')).toEqual({ text: 'abc', at: 'search' })
+    expect(await typedOn('save.focus()', { field: '<textarea id="search"></textarea>' })).toEqual({ text: 'abc', at: 'search' })
+    const home = async (page: Page) => page.keyboard.press('Home')
+    expect(await typedOn('outcome.focus()', { field: '<div id="search" contenteditable="true">x</div>', before: home })).toEqual({ text: 'bcxa', at: 'search' })
+    // nor to another field: the letters would go into the wrong one
+    expect(await typedOn(`outcome.innerHTML = '<input id="other">'; document.getElementById('other').focus()`)).toEqual({ text: 'abc', at: 'search' })
+  }, 60_000)
+
+  test('but not once they pressed something, left it, or the field is gone, and not from a dialog that opens', async () => {
+    const answer = 'outcome.focus()'
+    for (const key of ['Enter', 'Escape', 'ArrowDown', 'Control+s']) expect((await typedOn(answer, { before: async page => page.keyboard.press(key) })).at).toBe('outcome')
+    expect((await typedOn(answer, { before: async page => page.locator('#save').click() })).at).toBe('outcome')
+    expect((await typedOn(answer, { before: async page => page.evaluate('document.getElementById("search").blur()') })).at).toBe('outcome')
+    expect((await typedOn(`document.getElementById('search').disabled = true; ${answer}`)).at).toBe('outcome')
+    expect((await typedOn(`document.getElementById('search').hidden = true; ${answer}`)).at).toBe('outcome')
+    expect((await typedOn(`const d = document.createElement('dialog'); d.innerHTML = '<input id="inside">'; document.body.append(d); d.showModal()`)).at).toBe('inside')
+  }, 60_000)
+
+  test('a key that the page knows still leads where it should', async () => {
+    const page = await (browser as Browser).newPage()
+    await page.setContent(PAGE)
+    await page.evaluate(`outcome.hidden = false; installFocusWhileTyping(); document.addEventListener('keydown', event => { if (event.key === 'ArrowDown' || event.key === '?') { event.preventDefault(); outcome.focus() } })`)
+    for (const key of ['ArrowDown', '?']) {
+      await page.locator('#search').click()
+      await page.keyboard.type('words')
+      await page.keyboard.press(key)
+      expect(await page.evaluate(() => document.activeElement!.id), key).toBe('outcome')
+    }
+    await page.close()
+  }, 60_000)
+
+  test('a screen reader and a test move the focus with other means than the page, and nothing holds them back', async () => {
+    const moved = async (page: Page) => page.locator('#outcome').evaluate((element) => {
+      const frame = document.body.appendChild(document.createElement('iframe'))
+      ;(frame.contentWindow as Window & typeof globalThis).HTMLElement.prototype.focus.call(element)
+      frame.remove()
+    })
+    expect((await typedOn('0', { before: moved })).at).toBe('outcome')
+  }, 60_000)
+
+  test('and a letter that leads to the next box of a code still does', async () => {
+    for (const next of ['document.getElementById("two").focus()', 'queueMicrotask(() => document.getElementById("two").focus())', 'focusSoon(() => document.getElementById("two"))']) {
+      const page = await (browser as Browser).newPage()
+      await page.setContent(PAGE.replace('<input id="search">', '<input id="one" maxlength="1"><input id="two" maxlength="1">'))
+      await page.evaluate(`installFocusWhileTyping(); document.getElementById('one').addEventListener('input', () => { ${next} })`)
+      await page.locator('#one').click()
+      await page.keyboard.type('1')
+      await page.waitForTimeout(50)
+      await page.keyboard.type('2')
+      expect(await page.evaluate(() => [...document.querySelectorAll('input')].map(one => one.value)), next).toEqual(['1', '2'])
+      await page.close()
+    }
+  }, 60_000)
 })

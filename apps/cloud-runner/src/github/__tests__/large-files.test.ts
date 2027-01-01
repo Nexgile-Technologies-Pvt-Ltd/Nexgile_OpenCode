@@ -19,8 +19,9 @@ import { batchUrl, downloadOf, LargeFiles, type LargeFilesOptions } from '../lar
 import { moduleName, MODULES_FOLDER } from '../submodules.ts'
 
 const HOST = 'http://127.0.0.1:4110'
+// without the settings of the computer: GitHub’s Mac has Git LFS in them, which would fetch the made-up files itself
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@acme.test', ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
+  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@acme.test', ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
 const sha = (text: string) => createHash('sha256').update(text).digest('hex')
 const pointer = (oid: string, size: number) => `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${size}\n`
 

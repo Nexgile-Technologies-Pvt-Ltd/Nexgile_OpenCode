@@ -10,6 +10,7 @@ import type { MySource, MySourceList } from '@nexgile/platform-client'
 import { IdCard } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsCard } from '../../settings/components/SettingsCard'
+import { SettingsGuide } from '../../settings/components/SettingsGuide'
 import { ListCount, ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { useSettled } from '../../settings/components/use-settled'
@@ -61,7 +62,7 @@ export function OwnSourcesCard({ client }: { client: SourcesClient }) {
         id={`${id}-title`}
         icon={IdCard}
         title={<>{t('web.ownSignIns.title')}{total > 1 && !only && <ListCount count={total} />}</>}
-        subtitle={t('web.ownSignIns.intro')}
+        subtitle={<>{t('web.ownSignIns.intro')} <SettingsGuide guide="company-control" section="your-own-account-at-a-source" /></>}
         toolbar={
           only ? <div className="flex lg:justify-end"><SecondaryButton onClick={() => navigateShell(currentPath().split(/[?#]/)[0]!)} data-own-sources-all="">{t('web.ownSignIns.showAll')}</SecondaryButton></div>
           : typed || total >= SEARCH_FROM ? <ListSearch label={t('web.ownSignIns.search')} value={typed} onChange={setTyped} /> : undefined

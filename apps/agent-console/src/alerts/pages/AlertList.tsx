@@ -1,4 +1,5 @@
 /** The alerts of an area: what each asks, whom it tells and when that was the last time, with the switch of each. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -45,11 +46,11 @@ interface AlertListProps {
 
 export function AlertList({ area, data, open, changing }: AlertListProps) {
   const texts = useTexts()
-  const { t, language } = texts
+  const { t } = texts
   const [search, setSearch] = useState('')
   const { alerts, timeZone } = data
-  const words = search.trim().toLocaleLowerCase(language)
-  const named = alerts.map((one) => ({ one, text: `${one.alert} ${whenTitle(texts, ruleOf(one).when)} ${whenMore(texts, ruleOf(one), one.titles)} ${tellWords(texts, ruleOf(one).tell).join(' ')}`.toLocaleLowerCase(language) }))
+  const words = lookedFor(search.trim())
+  const named = alerts.map((one) => ({ one, text: lookedFor(`${one.alert} ${whenTitle(texts, ruleOf(one).when)} ${whenMore(texts, ruleOf(one), one.titles)} ${tellWords(texts, ruleOf(one).tell).join(' ')}`) }))
   const found = named.filter(({ text }) => text.includes(words)).map(({ one }) => one)
   useHeard(() => (words === '' ? '' : t('alerts.list.found', { count: found.length })), { when: words })
   return (

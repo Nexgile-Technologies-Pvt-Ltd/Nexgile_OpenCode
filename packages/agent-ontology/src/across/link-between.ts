@@ -27,6 +27,8 @@ export interface DrawnEnd {
   title: string
   /** A thing has a key that all its sources share, so a rule can lead to it. Two objects are compared as they are, inside of one source. */
   isThing: boolean
+  /** It becomes a thing with this link, so how its own key becomes the common one is still open. */
+  isNew?: boolean
   /** That of the part that leads stands first. */
   places: readonly DrawnPlace[]
 }
@@ -39,6 +41,8 @@ export interface DrawnLink {
   columns: string[]
   /** How its key becomes that of the other side. Without a step it is compared as it is. */
   rule: SideRule
+  /** How the key of the other side becomes the common one: as it was said, or found for one that becomes a thing. */
+  keyRule: SideRule
   many: (typeof LINK_MANY)[number]
   /** Different keys on the side that holds them, and how many of those that were compared find one row, none or several. */
   count: { keys: number; looked: number; one: number; none: number; several: number; empty: number }
@@ -75,7 +79,7 @@ const OTHERS = 3
 const GOOD = 0.8
 const LEAST = 0.5
 
-interface Try { holds: Side; place: number; from: DrawnPlace; columns: readonly string[]; to: DrawnPlace; rule?: SideRule; toThing: boolean; likely: number }
+interface Try { holds: Side; place: number; from: DrawnPlace; columns: readonly string[]; to: DrawnPlace; rule?: SideRule; toThing: boolean; toNew: boolean; likely: number }
 
 const other = (side: Side): Side => (side === 'from' ? 'to' : 'from')
 const AS_IT_IS: SideRule = {}
@@ -95,7 +99,7 @@ function triesOf(holds: Side, ends: Record<Side, DrawnEnd>): Try[] | NoLink {
   if (!to || to.key.length === 0) return 'no_key'
   const tries = own.places.flatMap((from, place): Try[] => {
     if (!target.isThing && from.source !== to.source) return []
-    const base = { holds, place, from, to, toThing: target.isThing }
+    const base = { holds, place, from, to, toThing: target.isThing, toNew: target.isNew === true }
     const isSame = from.source === to.source && placeOf(from.table) === placeOf(to.table)
     // what the database declares itself is certain
     const declared = from.source !== to.source ? [] : from.table.foreignKeys.filter((one) => placeOf(one.to) === placeOf(to.table) && one.toColumns.join('\0') === to.key.join('\0') && one.columns.every((name) => from.columns.includes(name)))
@@ -118,18 +122,18 @@ const endIn = ({ source, table }: DrawnPlace, columns: readonly string[], rule?:
 function linkOf({ holds, place, columns }: Pick<Try, 'holds' | 'place' | 'columns'>, meeting: Meeting): DrawnLink | null {
   if (!meeting.proof || (!meeting.ok && meeting.proof.lead.same > 0)) return null
   const { other: side, all } = meeting.proof
-  const [rule, byChance] = meeting.ok ? [meeting.other, meeting.byChance] : 'pair' in meeting ? [meeting.pair.other.rule, meeting.pair.byChance] : [AS_IT_IS, 0]
+  const [keyRule, rule, byChance] = meeting.ok ? [meeting.lead, meeting.other, meeting.byChance] : 'pair' in meeting ? [meeting.pair.lead.rule, meeting.pair.other.rule, meeting.pair.byChance] : [AS_IT_IS, AS_IT_IS, 0]
   const [several, back] = [side.rows - side.empty - side.long > side.keys, side.several > 0]
   const many = several && back ? 'both' : several ? holds : back ? other(holds) : 'none'
-  return { holds, place, columns: [...columns], rule, many, count: { keys: side.keys, looked: side.looked, one: side.one, none: side.none, several: side.several, empty: side.empty }, all, byChance }
+  return { holds, place, columns: [...columns], rule, keyRule, many, count: { keys: side.keys, looked: side.looked, one: side.one, none: side.none, several: side.several, empty: side.empty }, all, byChance }
 }
 export const shareOf = ({ count: { looked, one, several } }: Pick<DrawnLink, 'count'>): number => (looked === 0 ? 0 : (one + several) / looked)
 const worth = (link: DrawnLink): number => shareOf(link) - link.byChance / 2
 
 export async function linkBetween(ends: Record<Side, DrawnEnd>, { chosen, atOnce = 2, until = () => false }: DrawnOptions = {}): Promise<Drawn> {
-  const met = async ({ from, columns, to, rule, toThing }: Try): Promise<Meeting> => {
-    const by = (own?: SideRule) => findKeyRule(endIn(to, to.key, to.rule ?? AS_IT_IS), endIn(from, columns, own))
-    const meeting = await by(toThing ? rule : AS_IT_IS)
+  const met = async ({ from, columns, to, rule, toThing, toNew }: Try): Promise<Meeting> => {
+    const by = (own?: SideRule, its: SideRule | undefined = to.rule ?? AS_IT_IS) => findKeyRule(endIn(to, to.key, its), endIn(from, columns, own))
+    const meeting = await (toNew && to.rule === undefined ? findKeyRule(endIn(to, to.key), endIn(from, columns, rule)) : by(toThing ? rule : AS_IT_IS))
     // out of a handful of keys nobody can find a rule. Whether they are the same as they are can be seen in one
     return !meeting.ok && meeting.why === 'few_keys' ? by(AS_IT_IS) : meeting
   }
@@ -139,7 +143,7 @@ export async function linkBetween(ends: Record<Side, DrawnEnd>, { chosen, atOnce
     if (!from || !to || to.key.length === 0) return { ok: false, why: 'no_key' }
     if (!target.isThing && from.source !== to.source) return { ok: false, why: 'two_sources' }
     if (chosen.columns.length === 0 || !chosen.columns.every((name) => columnOf(from.table, name))) return { ok: false, why: 'no_column' }
-    const asked: Try = { ...chosen, from, to, toThing: target.isThing, likely: 0 }
+    const asked: Try = { ...chosen, from, to, toThing: target.isThing, toNew: target.isNew === true, likely: 0 }
     const meeting = await met(asked)
     const link = linkOf(asked, meeting)
     return link ? { ok: true, link, others: [] } : failed([meeting])

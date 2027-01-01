@@ -393,7 +393,7 @@ run "a_small_one_with_a_mail_server_and_a_proxy_of_its_own" {
     error_message = "With a mail server of its own the cloud's is not made; the sign-in of the company stays the only one; without a runner image nothing of runners is set."
   }
   assert {
-    condition     = output.settings["HTTPS_PROXY"] == "http://proxy.bakery.co.uk:3128" && endswith(output.settings["NO_PROXY"], ",10.60.0.0/16,.bakery.co.uk") && output.settings["OTEL_EXPORTER_OTLP_ENDPOINT"] == "https://watch.bakery.co.uk"
+    condition     = output.settings["HTTPS_PROXY"] == "http://proxy.bakery.co.uk:3128" && endswith(output.settings["NO_PROXY"], ",10.60.0.0/16,.bakery.co.uk") && contains(split(",", output.settings["NO_PROXY"]), ".amazonaws.com") && output.settings["OTEL_EXPORTER_OTLP_ENDPOINT"] == "https://watch.bakery.co.uk"
     error_message = "What leaves goes through the company's proxy, and telemetry to the company's own place."
   }
   assert {

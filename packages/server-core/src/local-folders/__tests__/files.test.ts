@@ -16,7 +16,8 @@ let base = ''
 let home = ''
 let folder = ''
 let files: LocalFiles
-const shared = (path: string, write = true): SharedFolder => ({ path, real: realpathSync(path), write })
+// as the app does it when a folder is picked: Windows gives the long name of `C:\\Users\\OLIVIA~1`, and the folder is still shown as it was picked
+const shared = (path: string, write = true): SharedFolder => ({ path, real: realpathSync.native(path), write })
 const make = (folders: SharedFolder[]) => new LocalFiles({ folders, home, places: [join(home, '.ssh')] })
 
 beforeEach(() => {
@@ -144,6 +145,48 @@ describe('ways out over the disk', () => {
     expect(await why(files.read({ do: 'read', path: join(home, '.ssh', 'id_ed25519') }, never))).toBe('outside')
     expect((await files.search({ do: 'search', words: 'id_ed', where: 'names' }, never)).matches).toEqual([])
   })
+
+  test('keys that a link leads to: they are where the link leads, in a picked folder', async () => {
+    const settings = join(home, 'dotfiles')
+    renameSync(join(home, '.ssh'), (mkdirSync(settings), join(settings, 'ssh')))
+    writeFileSync(join(settings, 'npmrc'), 'token=SECRET')
+    writeFileSync(join(settings, 'vimrc'), 'no SECRET here')
+    files = new LocalFiles({ folders: [shared(settings)], home, places: [join(home, '.ssh'), join(home, '.npmrc'), join(home, '.aws')] })
+    // the links are made while the folder is open already
+    expect(await why(files.read({ do: 'read', path: 'ssh/id_ed25519' }, never))).toBe('done')
+    symlinkSync(join(settings, 'ssh'), join(home, '.ssh'), 'junction')
+    if (POSIX) symlinkSync('dotfiles/npmrc', join(home, '.npmrc'))
+    for (const path of ['ssh/id_ed25519', 'ssh/new', ...(POSIX ? ['npmrc'] : [])]) {
+      expect([path, await why(files.read({ do: 'read', path }, never)), await why(write(path, 'x', null))]).toEqual([path, 'outside', 'outside'])
+    }
+    expect([await why(files.list({ do: 'list', path: 'ssh' }, never)), await why(files.folderFor('ssh'))]).toEqual(['outside', 'outside'])
+    const found = (words: string) => files.search({ do: 'search', words, where: 'both' }, never).then(({ matches }) => matches.map((one) => one.path))
+    expect(await found('secret')).toEqual([...(POSIX ? [] : [join(settings, 'npmrc')]), join(settings, 'vimrc')])
+    expect([await found('id_ed'), await found('ssh')]).toEqual([[], []])
+    expect(await why(files.read({ do: 'read', path: 'vimrc' }, never))).toBe('done')
+  })
+
+  test.if(POSIX)('single files of the keys as links into the picked folder, also before the file is there', async () => {
+    writeFileSync(join(folder, 'my-key'), 'SECRET')
+    symlinkSync(join(folder, 'my-key'), join(home, '.ssh', 'id_rsa'))
+    symlinkSync('../Documents/Mybukir/later', join(home, '.ssh', 'authorized_keys'))
+    expect(await why(files.read({ do: 'read', path: 'my-key' }, never))).toBe('outside')
+    expect(await why(write('my-key', 'mine', sha('SECRET')))).toBe('outside')
+    expect((await files.search({ do: 'search', words: 'secret', where: 'both' }, never)).matches).toEqual([])
+    expect(readFileSync(join(folder, 'my-key'), 'utf8')).toBe('SECRET')
+    expect(await why(write('later', 'mine', null))).toBe('outside')
+    expect(existsSync(join(folder, 'later'))).toBe(false)
+  })
+
+  test('a home folder that is a link itself: its keys count at their real place, also those that are not there yet', async () => {
+    const link = join(base, 'olivia')
+    symlinkSync(home, link, 'junction')
+    const places = [join(link, '.ssh'), join(link, '.config', 'gh')]
+    files = new LocalFiles({ folders: [shared(home)], home: link, places })
+    expect(await why(files.read({ do: 'read', path: join(home, '.ssh', 'id_ed25519') }, never))).toBe('outside')
+    expect(await why(write(join(home, '.config', 'gh', 'hosts.yml'), 'x', null))).toBe('outside')
+    expect(existsSync(join(home, '.config'))).toBe(false)
+  })
 })
 
 describe('reading', () => {
@@ -193,7 +236,8 @@ describe('reading', () => {
   })
 
   test('a list: folders first, 1,000 of more, names as they are', async () => {
-    const name = `Müller 🗂 \u202eגיליון <b>x ${'n'.repeat(120)}`
+    // Windows has no name with < or >
+    const name = `Müller 🗂 \u202eגיליון ${POSIX ? '<b>' : ''}x ${'n'.repeat(120)}`
     mkdirSync(join(folder, name))
     for (let at = 0; at < 1_200; at++) writeFileSync(join(folder, `f${String(at).padStart(4, '0')}`), '')
     const said = await files.list({ do: 'list', path: folder }, never)

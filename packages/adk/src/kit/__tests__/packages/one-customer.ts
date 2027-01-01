@@ -39,10 +39,11 @@ const kna1 = object('kna1', {
 const client = object('client', {
   title: 'Clients of the support', description: 'The companies that have asked for help at least once.', table: 'support.clients', key: ['ref'],
   fields: {
-    ref: text({ title: 'Number of the client', description: 'Typed by hand, such as c4711 or C 4711.' }), name: text({ title: 'Name' }), country,
+    ref: text({ title: 'Number of the client', description: 'Typed by hand, such as c4711 or C 4711.' }),
+    new_ref: text({ nullable: true, title: 'New number', description: 'Only of a client who was typed in twice.' }), since: date({ title: 'First asked' }), name: text({ title: 'Name' }), country,
     happy: integer({ title: 'How happy they are', description: 'From 1 to 5.' }),
   },
-  questions: { connection: 'support', rows: ROWS, columns: { ref: { agentsMay: join_ }, name: { agentsMay: group }, country: { agentsMay: group }, happy: { agentsMay: group } } },
+  questions: { connection: 'support', rows: ROWS, columns: { ref: { agentsMay: join_ }, new_ref: { agentsMay: join_ }, since: { agentsMay: group }, name: { agentsMay: group }, country: { agentsMay: group }, happy: { agentsMay: group } } },
   ...from('support', 'support.clients'),
 })
 const invoice = object('invoice', {
@@ -111,7 +112,7 @@ const customer = thing('customer', {
   in: {
     crm: { object: account, key: 'account_no', strip: 'C-', zeros: 'none', fields: { name: 'account_name' } }, // C-004711 becomes 4711
     erp: { object: kna1, key: 'kunnr', zeros: 'none' }, // 0000004711 becomes 4711
-    support: { object: client, key: 'ref', only: 'digits', zeros: 'none' }, // c4711 becomes 4711
+    support: { object: client, key: 'ref', only: 'digits', zeros: 'none', movedTo: 'new_ref', firstBy: 'since' }, // c4711 becomes 4711
   },
   leading: 'crm',
   leads: { name: 'crm', country: 'erp', account_manager: 'crm' },

@@ -133,7 +133,7 @@ test('where both are connected, everything can be checked, and a board is closed
   expect((await inTrello(bench)).boards.find((one) => one.name === name)!.closed).toBe(true)
 })
 
-test('a board with 1,000 cards: they are there on the page in a second after the answer, and the page of the two and those of each open in a second', async ({ page, context, bench }) => {
+test('a board with 1,000 cards: they are there on the page in a second after the answer, and the page of the two and those of each open in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   const name = `Big ${crypto.randomUUID().slice(0, 8)}`
   await bench.tell('inProjects', { system: 'trello', command: 'new_board', input: { name, person: 'olivia', lists: 2, cards: 1_000 } })
   await open(page, bench, context, 'trello', 'find-cards')

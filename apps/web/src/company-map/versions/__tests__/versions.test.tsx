@@ -30,7 +30,7 @@ const RAW = /(?:companyMap|studio)\.[a-z]+\.?[a-zA-Z]*|\{\{|\}\}|undefined|\[obj
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 20, 8, minute)).toISOString()
 const TURNOVER = { kind: 'number' as const, id: 'turnover', title: 'Turnover', became: 'changed' as const }
 const version = (number: number | null, minute: number, over: Partial<CompanyMapVersion> = {}): CompanyMapVersion =>
-  ({ version: { at: at(minute), number }, isNow: false, made: 'approve', note: null, by: { id: OLIVIA.id, name: OLIVIA.name }, entries: [TURNOVER], total: 1, ...over })
+  ({ version: { at: at(minute), number }, isNow: false, counts: over.isNow ?? false, waits: false, made: 'approve', note: null, by: { id: OLIVIA.id, name: OLIVIA.name }, entries: [TURNOVER], total: 1, ...over })
 
 describe('the address', () => {
   test('a version is named by its moment, and what somebody changed by hand is none', () => {
@@ -149,7 +149,7 @@ describe('both values of a number', () => {
   test('only a source that did not say it leaves the one who approves in the dark', () => {
     const unknown = (before: CompanyMapValue, after: CompanyMapValue) => isUnknown({ periods: [{ period: 'all', from: null, until: null, before, after }] })
     for (const why of ['away', 'too_long', 'other'] as const) expect([why, unknown(of('1'), of(null, null, why)), unknown(of(null, null, why), of('1'))]).toEqual([why, true, true])
-    for (const why of ['not_complete', 'several_sources'] as const) expect([why, unknown(of('1'), of(null, null, why))]).toEqual([why, false])
+    expect(unknown(of('1'), of(null, null, 'not_complete'))).toBe(false)
     expect([unknown(of('1'), of('2')), unknown(of(null), of('2')), isUnknown({ periods: [] })]).toEqual([false, false, false])
   })
 })

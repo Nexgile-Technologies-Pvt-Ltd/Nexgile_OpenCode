@@ -1,0 +1,147 @@
+/**
+ * PRV-2 (#2477): a question of Ask that is counted with the names of the company map, over as many sources as it needs (docs/cloud/company-map-ask.md). There is no second way to a source and no
+ * second meaning of a number: what the model hears of the map is `tellMap`, and what it asks goes through `askAcross`, as in a chat. Here is only what Ask makes of it: the card, and the word for
+ * why there is none.
+ */
+import { createHash } from 'node:crypto'
+import { queryName } from '@nexgile/agent-spec/asked'
+import type { OrgTx } from '@nexgile/db'
+import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
+import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
+import { type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
+import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
+import type { DataEnv } from '../../data-connections/env.ts'
+import type { RowsPart } from '../../data-connections/ask.ts'
+import { connectionsFor } from '../../data-connections/store.ts'
+import { type AcrossAnswer, askAcross, type AskedAcross, askerNow, SAY_SO } from '../across/ask.ts'
+import { answerFor } from '../across/runner-routes.ts'
+import { type LooksFor, tellMap, type ToldMap } from '../across/told.ts'
+import { headThatCounts } from '../store.ts'
+import { type Asker, notesMark, type Source } from './sources.ts'
+
+/** What an answer says it came from, in a follow-up: a name for a model. */
+export const THE_MAP = 'the company map'
+
+export interface AskingMap extends Asker {
+  orgId: string
+  /** What counted at this moment, for a measurement of a version that does not count yet. */
+  mapAt?: string | undefined
+}
+/** What this person may hear of the map. Null: there is nothing in it for them, and a question goes to one source in its own SQL. */
+export async function toldOfMap(env: DataEnv, tx: OrgTx, { mapAt, ...asker }: AskingMap, looksFor: LooksFor): Promise<ToldMap | null> {
+  const who = env.mapIsOn(tx.orgId) ? await askerNow(tx, asker) : null
+  return who && tellMap(env, tx, who, looksFor, mapAt)
+}
+/** What a question was counted by: the map as it stands, and what people wrote beside it. With another one it is worked out anew. */
+export async function markOfMap(tx: OrgTx, sources: readonly Source[], mapAt: string | undefined): Promise<string> {
+  const counts = mapAt ?? (await headThatCounts(tx)).version
+  return createHash('sha256').update(JSON.stringify([counts, ...sources.map(({ row, notes }) => [row.id, notesMark(notes)]).sort(([a], [b]) => (a! < b! ? -1 : 1))])).digest('hex')
+}
+
+export interface MapQuestion {
+  title: string
+  /** One SELECT over the names of the map. */
+  query: string
+  /** The same in another way. */
+  checkQuery: string | null
+  look: DataAnswerLook
+  noteIds: readonly string[]
+  /** The number is how many rows come back. */
+  isCount?: boolean | undefined
+  /** What was said of the numbers of before is not said of these. */
+  isAgain: boolean
+}
+/** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
+export type MapAnswered =
+  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string }
+  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true }
+
+const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
+const HOW_MANY = 'how many'
+const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
+const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
+
+/** One small question with the names of the map, whose rows a model looks at. */
+export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { title, query, isCount = false }: Pick<MapQuestion, 'title' | 'query' | 'isCount'>, signal: AbortSignal): Promise<AskedAcross> =>
+  askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, ...(isCount && { lines: DATA_LIMITS.rowsMax }), ...(readers && { readers }) }, signal)
+
+/** Throws `forbidden` when they may not ask any more. */
+export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query, checkQuery, look, noteIds, isCount = false, isAgain }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+  // both end before anything is thrown: a question that goes on alone would be waited for by nobody
+  const [first, second] = await Promise.allSettled([lookInMap(env, asking, { title, query, isCount }, signal), checkQuery === null ? null : lookInMap(env, asking, { title: wayTitle(title), query: checkQuery, isCount }, signal)])
+  if (first.status === 'rejected') throw first.reason
+  if (second.status === 'rejected') throw second.reason
+  const [asked, checked] = [first.value, second.value]
+  for (const one of [asked, checked]) if (one && one.question.state !== 'ok') return noNumber(one)
+  if (asked.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
+
+  // as many rows as the query itself lets through, or as it makes up, are counted by nobody
+  if (isCount && [asked, checked].some((one) => one && (one.answer!.isCut || isWhole(one) || /\bcase\b/i.test(one.question.question)))) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
+  const named = isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const, checkColumn: checked && HOW_MANY } : withNames(look, asked.answer, checked?.answer ?? null)
+  const { notes, stopped } = noteIds.length === 0 ? { notes: [], stopped: null } : await env.db.withOrg(asking.orgId, async (tx) => notesNow(tx, env, { connectionId: (await connectionsFor(tx, asking)).map(({ id }) => id), userId: asking.userId, readers: asking.readers }, noteIds), { name: 'map_ask.notes_of_map' })
+  if (stopped) return { no: stopped, isForModel: false }
+  const made = makeAnswer({ look: named, asked: sourceOf(asked, asking, isCount), checked: checked && sourceOf(checked, asking, isCount), notes, isAgain })
+  if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: made.problem.slice(0, 2_000) }, isForModel: true }
+  const card = { ...made.card, connection: made.card.connection.slice(0, 200) } as DataAnswerCard
+  return { card, part: partOf(asked), numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer) }
+}
+
+/** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */
+function noNumber({ question: { state, reason, message, parts } }: AskedAcross): MapAnswered {
+  const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '' })
+  // CMP-8: it was asked for by its right name, and gives no answer now. The person reads why, and no model looks for another way
+  if (message?.endsWith(SAY_SO)) return { no: { why: 'stopped', message: message.slice(0, -SAY_SO.length) }, isForModel: false }
+  switch (reason) {
+    case 'not_understood': case 'not_possible': return { no: no('other'), isForModel: true }
+    case 'too_much': return { no: no('limit'), isForModel: true, isTooMuch: true }
+    case 'rights': return { no: no('closed'), isForModel: false }
+    case 'map_changed': return { no: no('changed'), isForModel: false, hasChanged: true }
+    case 'part': {
+      const own = parts.map((part) => part.reason).find((one): one is DataReason => DATA_REASONS.includes(one as DataReason)) ?? null
+      // no part was asked at all: a source does not show any more what the map says of it
+      const why = own === null ? (state === 'refused' ? 'changed' : 'away') : own === 'no_column' || own === 'no_table' ? 'changed' : whyNoAnswer(own)
+      return { no: no(why), isForModel: false }
+    }
+    case 'failed': return { no: no('other'), isForModel: false }
+    default: return { no: no('away'), isForModel: false }
+  }
+}
+
+/** "The five largest": whoever asks for five gets all that they asked for, also when there are more. */
+const isWhole = ({ question: { question }, answer }: AskedAcross): boolean => answer!.rows.length >= Number(/\blimit\s+(\d{1,6})\s*;?\s*$/i.exec(question)?.[1] ?? Infinity)
+
+/** The person reads what people call a value, and not how a system writes it: "web" for 10. Where only some of the values have a word, a list of both would be read as two kinds of things. */
+function inWords({ columns, rows }: Pick<AcrossAnswer, 'columns' | 'rows'>): AcrossAnswer['rows'] {
+  const words = columns.map((column, at) => (column.words && rows.every((row) => row[at] === null || Object.hasOwn(column.words!, row[at]!)) ? column.words : null))
+  return rows.map((row) => row.map((value, at) => (value === null ? null : (words[at]?.[value] ?? value))))
+}
+function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, isCount: boolean): AnswerSource {
+  const answer = answerFor(asked, { userId, manages: manages && !readers })
+  const { rows: { rows: lines, isCut, ...rest } } = answer as typeof answer & { rows: NonNullable<typeof answer.rows> }
+  return {
+    id: answer.id, connection: sourcesOf(answer).join(', '), statement: asked.question.question, at: asked.question.at.toISOString(), tables: [], bytes: bytesOf(answer), usd: usdOf(answer), across: { id: answer.id },
+    rows: isCount ? { ...rest, columns: [{ name: HOW_MANY, kind: 'integer', unit: null }], rows: [[String(lines.length)]], isCut: false }
+      : { ...rest, rows: inWords(asked.answer!), isCut: isCut && !isWhole(asked) },
+    uses: answer.uses, mapAt: answer.mapAt,
+  }
+}
+/** What was read of a source that does not give everybody the same rows. Which ones these are, the source knows. */
+const partOf = ({ question: { parts } }: AskedAcross): RowsPart[] => [...new Set(parts.filter(({ ownRows }) => ownRows).map(({ title }) => title))].map((table) => ({ table, column: null, values: null }))
+/** The days that "last month" stood for: words of the program, for the time on the card. */
+const daysOf = ({ facts }: AcrossAnswer): string => facts.filter((fact) => /^"[^"]*" is (?:19|20)\d\d-\d\d-\d\d/.test(fact)).join(' ')
+
+const keyOf = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** The name that a column has in the answer, for what a model calls it: `sales_office` for "Sales office", and a number by its id. What nobody knows stays, so that somebody is told. */
+function nameIn({ columns }: Pick<AcrossAnswer, 'columns'>, said: string | null): string | null {
+  if (said === null) return null
+  const last = said.split('.').at(-1)!
+  const found = columns.find(({ title }) => title === said) ?? columns.find(({ title, number }) => keyOf(title) === keyOf(last) || (number !== null && keyOf(number) === keyOf(last)))
+  return found?.title ?? said
+}
+/** What each row is does not have to be said: these are the columns by which the question groups. Of two, one is the colour. */
+function withNames(look: DataAnswerLook, answer: AcrossAnswer, check: AcrossAnswer | null): DataAnswerLook {
+  const groups = answer.columns.filter(({ from }) => 'key' in from).map(({ title }) => title)
+  const label = nameIn(answer, look.labelColumn) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all') ? groups[0]! : null)
+  const series = nameIn(answer, look.seriesColumn) ?? (look.row === 'all' && groups.length === 2 ? (groups.find((one) => one !== label) ?? null) : null)
+  return { ...look, labelColumn: label, seriesColumn: series === label ? null : series, valueColumn: nameIn(answer, look.valueColumn), checkColumn: check && nameIn(check, look.checkColumn) }
+}

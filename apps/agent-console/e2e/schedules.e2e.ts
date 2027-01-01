@@ -461,7 +461,7 @@ test('an area in which the clock starts nothing says what to do first', async ({
   await expectAccessible(page)
 })
 
-test('a thousand schedules: each page is there within a second, and one is found by its title and by its state', async ({ context, bench }) => {
+test('a thousand schedules: each page is there within a second, and one is found by its title and by its state', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await release(bench, 'almucantar')
   const { page, api } = await open(bench, context, 'almucantar')

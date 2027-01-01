@@ -1,7 +1,7 @@
 /** The form of a table that agents may ask (DAT-4): what its columns are called and mean, what may be done with them, and which rows each role sees. */
 import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { MoreButton } from '../../changes/parts'
@@ -39,9 +39,9 @@ export function ColumnsForm({ content, disabled, aboutColumn = null, onChange, t
   const id = useId()
   const [words, setWords] = useState('')
   const [rows, setRows] = useState(ROWS)
-  const wanted = useDeferredValue(words).normalize('NFC').trim().toLowerCase()
+  const wanted = lookedFor(useDeferredValue(words).trim())
   const columns = useMemo(() => Object.entries(fieldsOf(content.fields)).map(([name, value]) => [name, fieldsOf(value)] as const), [content.fields])
-  const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => `${name}\n${textOf(title)}\n${textOf(column)}`.normalize('NFC').toLowerCase().includes(wanted))
+  const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => lookedFor(`${name}\n${textOf(title)}\n${textOf(column)}`).includes(wanted))
   const drawn = Math.max(rows, wanted === '' && aboutColumn !== null ? found.findIndex(([name]) => name === aboutColumn) + 1 : 0)
   const setColumn = (name: string, next: Fields) => onChange({ ...content, fields: { ...fieldsOf(content.fields), [name]: next } })
   return (

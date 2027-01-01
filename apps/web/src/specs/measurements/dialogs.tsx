@@ -54,7 +54,7 @@ function useSend(onStale: () => void) {
     } catch (error) {
       const found = onError?.(error) ?? measurementsProblem(error)
       if (open.current) setProblem(found)
-      failed(found)
+      failed(found, error)
       if (found.stale) onStale()
     } finally {
       running.current = false

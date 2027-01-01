@@ -83,6 +83,7 @@ import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
+import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
@@ -496,6 +497,8 @@ export class SessionManager implements ISessionManager {
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
     setComputerUsePlace(host.place ?? 'computer')
+    // A cloud workspace has its screen only when its switch is known, and the agent of a thread on a machine of its own (MCH-2) is at work by then
+    for (const managed of this.sessions.values()) if (managed.agent) this.registerComputerUseFns(managed)
     // An app taken off "Always allowed" in Settings asks again in open sessions too.
     this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
       for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)
@@ -1768,6 +1771,14 @@ export class SessionManager implements ISessionManager {
 
   setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
     return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setSessionEditor(sessionId: string, given: editor.ChatEditor): boolean {
+    return editor.setSessionEditor.call(this, sessionId, given)
+  }
+
+  takeSessionEditor(sessionId: string, given: editor.ChatEditor): void {
+    editor.takeSessionEditor.call(this, sessionId, given)
   }
 
   setStepLimit(sessionId: string, steps: number | null): boolean {

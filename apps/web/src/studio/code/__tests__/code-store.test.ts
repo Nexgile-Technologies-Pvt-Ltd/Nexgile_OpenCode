@@ -208,6 +208,38 @@ describe('saving', () => {
     expect(saves.at(-1)!.body).toMatchObject({ base: 3, message: 'Both', files: [{ content: 'x: 3\n' }, { content: 'id: x\r\n' }] })
   })
 
+  test('without a network nothing has left the computer: all that was written meanwhile is one version, and a save that may have arrived before is still asked for first', async () => {
+    const answers: Answer[] = [errorAnswer(500, 'internal'), errorAnswer(500, 'internal'), saved(2), errorAnswer(500, 'internal'), errorAnswer(500, 'internal'), saved(3), saved(4)]
+    const { store, saves, now } = setUp({ save: () => answers.shift()! })
+    const known = Object.getOwnPropertyDescriptor(navigator, 'onLine')
+    const network = (isThere: boolean) => Object.defineProperty(navigator, 'onLine', { value: isThere, configurable: true })
+    try {
+      network(false)
+      store.change(HEAD, 'x: 1\n')
+      expect([await store.save('First'), now().unanswered, now().refused === null]).toEqual([false, null, false])
+      store.change(HEAD, 'x: 2\n')
+      expect([await store.save('Second'), now().unanswered]).toEqual([false, null])
+      network(true)
+      expect([await store.save('All'), now().base.version, now().changes.size]).toEqual([true, 2, 0])
+      expect(saves.map(({ body: { message } }) => message)).toEqual(['First', 'Second', 'All'])
+
+      // the line breaks while it is on its way, and only then the computer knows that there is none
+      store.change(HEAD, 'x: 3\n')
+      await store.save('Third')
+      const { key } = saves.at(-1)!
+      network(false)
+      store.change(HEAD, 'x: 4\n')
+      await store.save('Fourth')
+      expect([saves.at(-1)!.key, now().unanswered?.key]).toEqual([key, key])
+      network(true)
+      expect([await store.save('Fourth'), now().base.version, now().unanswered]).toEqual([true, 4, null])
+      expect(saves.slice(-2).map(({ body: { message } }) => message)).toEqual(['Third', 'Fourth'])
+    } finally {
+      if (known) Object.defineProperty(navigator, 'onLine', known)
+      else delete (navigator as { onLine?: boolean }).onLine
+    }
+  })
+
   test('the same changes with another message are one save with that message, and not the one that got lost', async () => {
     const answers: Answer[] = [errorAnswer(500, 'internal'), saved(2)]
     const { store, saves } = setUp({ save: () => answers.shift()! })

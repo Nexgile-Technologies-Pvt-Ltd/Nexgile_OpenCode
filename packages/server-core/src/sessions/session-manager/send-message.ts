@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { connectEditorServers } from './editor-servers'
 import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
@@ -120,7 +121,7 @@ async function refuseTurn(this: SessionManager, managed: ManagedSession, content
   managed.unheard = undefined
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
+  this.sendEvent({ type: 'error', sessionId: managed.id, error: content, title: errorTitle }, managed.workspace.id)
   this.sendEvent({ type: 'complete', sessionId: managed.id }, managed.workspace.id)
   this.emitSessionComplete({ sessionId: managed.id, workspaceId: managed.workspace.id, reason: 'error', finalText: content, refused: true, tokenUsage: managed.tokenUsage })
 }
@@ -1455,6 +1456,8 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   }
   // The specs of a Cowork workspace's repositories, for the person this turn works for (CWK-1)
   await this.connectCoworkSpecs(managed)
+  // Those that the person entered in the editor that they use the chat from (CLI-3)
+  await connectEditorServers.call(this, managed)
 
   // Continued from another session: the summary this first turn carries may still be generating
   // (the agent above was set up meanwhile)

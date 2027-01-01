@@ -29,7 +29,7 @@ import { NoteField } from '../NoteField'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../page-parts'
 import { PersonalSpaceStarter } from '../personal-space'
 import { TakeFreeSlug } from '../TakeFreeSlug'
-import { firstWay, FirstRun, NO_COMPANY, otherWays, type FirstRunProblem, type Way } from './first-run'
+import { firstWay, FirstRun, NO_COMPANY, otherWays, wayOnceKnown, type FirstRunProblem, type Way } from './first-run'
 import { askLine } from './ask-line'
 import { FirstRunAside } from './FirstRunAside'
 import { TermsBox } from './TermsBox'
@@ -55,6 +55,8 @@ const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.
 
 /** How often the page looks whether an administrator has decided. */
 const LOOK_MS = 30_000
+/** How soon a page that could not ask about the company asks again by itself: a network that changes is back in seconds. After these every `LOOK_MS`. */
+const SOON_MS = [3_000, 10_000]
 
 interface Look { company: Company; failed: boolean }
 
@@ -69,25 +71,36 @@ async function readCompany(): Promise<Look | null> {
 }
 
 export function FirstRunPage(props: FirstRunPageProps) {
-  const [{ company, failed } = { company: null, failed: false }, setLook] = useState<Look | undefined>()
+  const [look, setLook] = useState<Look | undefined>()
+  const { company, failed } = look ?? { company: null, failed: false }
   useEffect(() => {
     let isHere = true
-    void readCompany().then(look => { if (isHere && look) setLook(look) })
+    void readCompany().then(first => { if (isHere && first) setLook(first) })
     return () => { isHere = false }
   }, [])
   const waits = company?.ask?.state === 'waiting'
+  const soon = useRef(0)
   const { onWaits } = props
   useEffect(() => { if (waits) onWaits?.() }, [waits, onWaits])
   const lookAgain = useCallback(async () => {
     // The company first, the session after it: who is let in between the two is then in the session. The other way round the
     // page would know neither, and would stop looking
-    const look = await readCompany()
+    const next = await readCompany()
     await sessionStore.refresh().catch(() => {})
     const [org] = organisationsOf(sessionStore.snapshot().session?.memberships ?? [])
     if (org) navigateShell(orgHomePath(org.slug), { replace: true })
-    else if (look) setLook(look)
+    else if (next) setLook(next)
   }, [])
-  usePeriodicRefresh(() => { if (waits) void lookAgain() }, LOOK_MS)
+  useEffect(() => {
+    const ms = look?.failed ? SOON_MS[soon.current] : undefined
+    if (ms === undefined) return
+    const timer = setTimeout(() => {
+      soon.current += 1
+      void lookAgain()
+    }, ms)
+    return () => clearTimeout(timer)
+  }, [look, lookAgain])
+  usePeriodicRefresh(() => { if (waits || failed) void lookAgain() }, LOOK_MS)
   return company ? <FirstRunForm {...props} company={company} lookFailed={failed} onLookAgain={lookAgain} /> : <LoadingScreen />
 }
 
@@ -95,12 +108,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
   const { t } = useTranslation()
   const [way, setWay] = useState<Way>(() => firstWay(company))
   const [known, setKnown] = useState(company)
-  // The answer changed (asked again, or the organisation is not open any more): the page starts from it. The same answer to
-  // a look by itself changes nothing below somebody's hands
-  if (known !== company) {
-    setKnown(company)
-    if (JSON.stringify(known) !== JSON.stringify(company)) setWay(firstWay(company))
-  }
+  const [hasBegun, setHasBegun] = useState(false)
   const [name, setName] = useState(person.displayName ?? '')
   const [area, setArea] = useState<WorkArea | null>(person.workArea ?? null)
   const [orgName, setOrgName] = useState(company.suggestedName ?? '')
@@ -114,6 +122,18 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<FirstRunProblem | null>(null)
   const [orgProblem, setOrgProblem] = useState<CreateOrgProblem | null>(null)
+  // The answer changed (asked again, or the organisation is not open any more): the page starts from it. The same answer to
+  // a look by itself changes nothing below somebody's hands, and the first answer after none leaves what they have begun
+  if (known !== company) {
+    setKnown(company)
+    if (known === NO_COMPANY) {
+      setWay(wayOnceKnown(company, way, hasBegun))
+      if (orgName === '' && !ownSlug) {
+        setOrgName(company.suggestedName ?? '')
+        setSlug(slugFromName(company.suggestedName ?? ''))
+      }
+    } else if (JSON.stringify(known) !== JSON.stringify(company)) setWay(firstWay(company))
+  }
   const nameRef = useRef<HTMLInputElement>(null)
   const orgRef = useRef<HTMLInputElement>(null)
   const slugRef = useRef<HTMLInputElement>(null)
@@ -130,6 +150,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
 
   const goTo = (next: Way) => {
     setWay(next)
+    setHasBegun(true)
     setAsked(false)
     setProblem(null)
     setOrgProblem(null)
@@ -205,7 +226,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
           <p className="text-label text-secondary">{t('web.company.only.line')}</p>
         </div>
       ) : (
-      <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col gap-5" aria-label={title} data-first-run={way.kind}>
+      <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col gap-5" onInput={() => setHasBegun(true)} aria-label={title} data-first-run={way.kind}>
         {notice}
         {lookFailed && <Notice tone="info">{t('web.firstRun.lookFailed')}</Notice>}
         {company.ask && company.ask.state !== 'open' && <Notice tone="info">{askLine(company.ask, t)}</Notice>}

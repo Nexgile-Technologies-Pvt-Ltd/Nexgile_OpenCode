@@ -3,6 +3,12 @@ import type { ObjectField } from '../schema/objects.ts'
 
 export const fold = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss').trim()
 export const wordsOf = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
+/** `words` of a column of an answer: the word of each value that has one for itself. Of several the first one that somebody wrote counts. */
+export function wordsFor(field: ObjectField): { words?: Record<string, string> } {
+  const own = ('value_words' in field ? (field.value_words ?? []) : []).flatMap(({ word, values }) => (values.length === 1 ? [[String(values[0]), word] as const] : []))
+  return own.length === 0 ? {} : { words: Object.fromEntries(own.reverse()) }
+}
+
 /** The same word in another form: "orders" and "order", "Umsätze" and "Umsatz", and "Quartalsumsatz" with "Umsatz" at its end. */
 export function isWordFor(a: string, b: string): boolean {
   if (a === b) return true
@@ -33,6 +39,12 @@ export class Question {
   has(word: string): boolean {
     const parts = wordsOf(word)
     return parts.length === 1 ? [...this.words].some((one) => isFormOf(one, parts[0]!)) : this.text.includes(` ${parts.join(' ')} `)
+  }
+
+  /** Of one word that is made of several, the last one: "Jahresumsatz" is an "Umsatz", and "Umsatzsteuer" is none. */
+  hasHead(word: string): boolean {
+    const [head, ...others] = wordsOf(word)
+    return head !== undefined && others.length === 0 && head.length >= 5 && [...this.words].some((one) => one.length - head.length > 2 && one.endsWith(head))
   }
 
   /** How well each of them fits. A word that all of them have tells them not apart. `isEnough`: it says all the same that they are about the same thing as the question. */

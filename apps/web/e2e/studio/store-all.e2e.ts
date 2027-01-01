@@ -13,6 +13,7 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { slowAnswer } from './support/lost-answers.ts'
 import { filesOf } from './support/releases.ts'
 import { ALL_ON, expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -64,6 +65,19 @@ test('whoever presses a project right after typing stays there, also when its pa
   await expect(page).toHaveURL(/\/studio\/store\/ready\/leave-request$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Leave request' })).toBeVisible({ timeout: 30_000 })
   await expect(page).toHaveURL(/\/studio\/store\/ready\/leave-request$/)
+})
+
+test('whoever types as soon as there is a search keeps their words: it does not stand there before the platform has said which store it is', async ({ page, org }) => {
+  const switches = await slowAnswer(page, /\/orgs\/[^/]+\/flags$/, { method: 'GET' })
+  await page.goto(storePath(org))
+  await switches.reached
+  await expect(page.getByRole('main').getByText(en('studio.store.loading'))).toBeAttached()
+  await expect(page.getByRole('searchbox')).toHaveCount(0)
+  await switches.arrive()
+  await page.getByRole('searchbox').pressSequentially('claims')
+  await expect(page).toHaveURL(/search=claims/)
+  await expect(page.getByRole('searchbox')).toHaveValue('claims')
+  await expect(page.getByRole('searchbox')).toBeFocused()
 })
 
 test('"claims" is typed, a project is looked at, used, and its limit changed', async ({ page, org }) => {

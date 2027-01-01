@@ -13,6 +13,8 @@ import { newRequestContext } from './platform.ts'
 import { stack } from './stack.ts'
 import { readStagingCookies, type StoredCookie } from './staging-state.ts'
 
+export { orgsGoneElsewhere } from './gone-orgs.ts'
+
 const here = fileURLToPath(new URL('.', import.meta.url))
 export const REPO_ROOT = join(here, '..', '..', '..', '..')
 const AUTH_DIR = join(here, '..', '.auth')
@@ -304,21 +306,6 @@ export const runOrgsFile = (runId = RUN_ID()): string => join(AUTH_DIR, `orgs-${
 export function recordOrg(org: { id: string; slug: string; owner: { email: string } }): void {
   mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
   appendFileSync(runOrgsFile(), `${JSON.stringify({ id: org.id, slug: org.slug, owner: org.owner.email })}\n`, { mode: 0o600 })
-}
-
-const goneOrgsFile = (): string => join(AUTH_DIR, `orgs-gone-${RUN_ID()}.jsonl`)
-
-/** Written just before a test deletes an organisation, for the pages that other tests have open at that moment. */
-export function recordGoneOrg(orgId: string): void {
-  mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
-  appendFileSync(goneOrgsFile(), `${JSON.stringify({ id: orgId, by: process.pid })}\n`, { mode: 0o600 })
-}
-
-/** The organisations that tests in other processes deleted. What this process deleted is not among them: its own pages must have left it. */
-export function orgsGoneElsewhere(): ReadonlySet<string> {
-  if (!existsSync(goneOrgsFile())) return new Set()
-  const gone = readFileSync(goneOrgsFile(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as { id: string; by: number })
-  return new Set(gone.filter(({ by }) => by !== process.pid).map(({ id }) => id))
 }
 
 /** The organisations this run created (an empty list when it made none). */

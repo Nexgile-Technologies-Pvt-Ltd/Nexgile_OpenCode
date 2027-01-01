@@ -7,7 +7,7 @@ import { columnsFor } from '@nexgile/agent-spec/asked'
 import { rowProblemWords } from '@nexgile/agent-spec/check'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { problemsOfRows, textOfRows, typedMadeUp, typedRowsBack, type TypedRows } from '@nexgile/agent-spec/own-tables'
-import { PACKAGE_LIMITS, type MadeUpRows, type RowsBack } from '@nexgile/agent-spec/schema'
+import { connectionsOfRead, PACKAGE_LIMITS, type MadeUpRows, type RowsBack } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import { headOf } from '@nexgile/ui/figures'
 import { formatNumber } from '../../../format'
@@ -37,12 +37,11 @@ export function proposedRows(model: Pick<PackageModel, 'reads'>, tools: readonly
   const { rows, more } = answer
   return { isWanted: rows.length <= MOST_PROPOSED && more !== true, inOrder: rows.length > 1 && /\border\s+by\b/i.test(queryOf(tool)), text: textOfRows(rows.slice(0, PACKAGE_LIMITS.testRows)) }
 }
-/** Whether the test works this question out again: over a table that came as a file, or over rows that it makes up. A database that is not asked gives its old answer to any query, which shows nothing. */
+/** Whether the test works this question out again: over tables that came as files, or over rows that it makes up, in each of its sources. A database that is not asked gives its old answer to any query, which shows nothing. */
 export const isWorkedOut = ({ reads, connections }: Pick<PackageModel, 'reads' | 'connections'>, tools: readonly TryTool[], madeUp: MadeUpTexts): boolean => {
   const tool = questionIn({ reads }, tools)
   if (!tool) return false
-  const { connection } = reads[tool.id]!
-  return madeUp.has(connection) || connections?.connections[connection]?.kind === 'tables'
+  return connectionsOfRead(reads[tool.id]!).every((connection) => madeUp.has(connection) || connections?.connections[connection]?.kind === 'tables')
 }
 /** `Country, Turnover (EUR)` */
 export const headsOf = (model: Pick<PackageModel, 'reads'>, tools: readonly TryTool[]): string[] => {
@@ -58,11 +57,11 @@ export function databasesOf(model: PackageModel, tools: readonly TryTool[]): Ask
   const found = new Map<string, Map<string, Set<string>>>()
   for (const tool of tools) {
     if (!asksTables(model, tool) || !tool.query || tool.state !== 'done') continue
-    const { connection } = model.reads[tool.id]!
-    if (model.connections?.connections[connection]?.kind !== 'sql') continue
+    const databases = new Set(connectionsOfRead(model.reads[tool.id]!).filter((name) => model.connections?.connections[name]?.kind === 'sql'))
     const { tables, numbers } = tool.query
     for (const id of tables) {
-      if (!Object.hasOwn(model.objects, id) || model.objects[id]!.questions?.connection !== connection) continue
+      const connection = Object.hasOwn(model.objects, id) ? model.objects[id]!.questions?.connection : undefined
+      if (connection === undefined || !databases.has(connection)) continue
       const of = found.get(connection) ?? new Map<string, Set<string>>()
       found.set(connection, of.set(id, new Set([...(of.get(id) ?? []), ...columnsFor(model, id, { query: queryOf(tool), numbers, tables })])))
     }

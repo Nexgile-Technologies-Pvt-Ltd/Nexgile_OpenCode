@@ -1822,6 +1822,7 @@ const EnvSchema = z.object({
   PLATFORM_OUTGOING_OFF: z.string().max(1000).optional(),
   PLATFORM_UPDATES_URL: z.string().max(2048).optional(),
   PLATFORM_INSTALLED_VERSION: z.string().max(40).optional(),
+  PLATFORM_PROXY_RESOLVES: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -3415,7 +3416,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
-  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems)
+  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems, e.PLATFORM_SINGLE_ORG === '1')
   if (installation.closed.includes('mail') && identity.emailSignIn && !identity.clientId) problems.push('PLATFORM_OUTGOING_OFF: with mail nobody gets a code to sign in with, and there is no other sign-in: set PLATFORM_OIDC_CLIENT_ID, or leave mail open')
   const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)

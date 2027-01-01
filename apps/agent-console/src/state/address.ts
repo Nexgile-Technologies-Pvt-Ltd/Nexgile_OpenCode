@@ -63,6 +63,12 @@ export function pathAtWork(path: string, area: string): string | null {
   return null
 }
 
+interface Going {
+  replace?: boolean
+  isByPerson?: boolean
+}
+const withoutQuestion = (path: string): string => path.replace(/\?.*$/s, '')
+
 export interface AddressOptions {
   /** The path of the Runtime with a slash at its end. */
   base: string
@@ -74,14 +80,20 @@ export class Address {
   private readonly window: NonNullable<AddressOptions['window']>
   private readonly listeners = new Set<() => void>()
   private place: Place
+  private page: string
   /** The person went from one page to another here. Before that, the focus is where the browser has it, as on every page that opens. */
   hasMoved = false
+  /** Grows each time that the person goes somewhere. With the same number they are still where they were, whatever the page itself wrote into its address. */
+  visits = 0
+  /** Grows with each other page that shows, whoever has led there. Another search or filter of the same page is the same page. */
+  pages = 0
   /** Where the person went from each address the last time. */
   private readonly wentTo = new Map<string, string>()
   /** After the button "back": the address to which they had gone from this page. The link to it is where they were. */
   cameBackFrom: string | null = null
   private readonly moved = (): void => {
     this.hasMoved = true
+    this.visits++
     this.show()
   }
   private readonly popped = (): void => {
@@ -89,7 +101,10 @@ export class Address {
     this.moved()
   }
   private readonly show = (): void => {
+    const before = this.page
     this.place = this.read()
+    this.page = withoutQuestion(this.here())
+    if (this.page !== before) this.pages++
     for (const listener of this.listeners) listener()
   }
 
@@ -97,6 +112,7 @@ export class Address {
     this.base = base
     this.window = window
     this.place = this.read()
+    this.page = withoutQuestion(this.here())
     window.addEventListener('popstate', this.popped)
   }
 
@@ -127,7 +143,7 @@ export class Address {
    * Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. `isByPerson`: it still is the
    * person who goes there, by something that is done now, so the keyboard goes along.
    */
-  go(path: string, { replace = false, isByPerson = !replace }: { replace?: boolean; isByPerson?: boolean } = {}): void {
+  go(path: string, { replace = false, isByPerson = !replace }: Going = {}): void {
     const to = this.leadsTo(path)
     if (to === null) return
     const url = this.base + to
@@ -141,6 +157,31 @@ export class Address {
       this.window.history.pushState(null, '', url)
     }
     this.moved()
+  }
+
+  /**
+   * `go` for what leads on when an answer comes, such as to what was made, or back to the list after a deletion. Taken at the press, it goes only as long as the person is
+   * still there: whoever went on to another page before the answer came stays on that page. Only from what is gone they are led to its list, also when they went away and came
+   * back; from a form for a new one they are not, because they may have begun with the next. It says whether it went.
+   */
+  wayOn(): (path: string, options?: Going) => boolean {
+    const [visits, from] = [this.visits, withoutQuestion(this.here())]
+    return (path, options) => {
+      const isGone = withoutQuestion(this.here()) === from && !from.endsWith('/new') && from.startsWith(`/${withoutQuestion(path)}/`)
+      if (this.visits !== visits && !isGone) return false
+      this.go(path, options)
+      return true
+    }
+  }
+
+  /**
+   * The address as the page that is open has it: its `go` leads on only from there, whoever calls it and however late. So nobody is taken away who is on another page by
+   * then. Where one page shows one of several things, `wayOn` also knows whether the same one is still open.
+   */
+  ofPage(): Address {
+    const [pages, leadOn] = [this.pages, this.wayOn()]
+    const go: Address['go'] = (to, how) => void (this.pages === pages ? this.go(to, how) : leadOn(to, how))
+    return Object.create(this, { go: { value: go } }) as Address
   }
 
   close(): void {

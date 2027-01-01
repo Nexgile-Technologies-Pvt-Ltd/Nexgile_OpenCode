@@ -7,7 +7,7 @@ import { I18nextProvider } from 'react-i18next'
 import { stringify } from 'yaml'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type PackageNote } from '@nexgile/agent-spec/schema'
-import { arrange, pictureOf, type Fields, type Finding, type Picture } from '@nexgile/agent-picture'
+import { arrange, findSteps, pictureOf, type Fields, type Finding, type Picture } from '@nexgile/agent-picture'
 import { shapeOf } from '@nexgile/agent-picture/page'
 import { madeUpWorkflow } from '@nexgile/agent-picture/testing'
 import type { MySetupHandover } from '@nexgile/platform-client'
@@ -467,7 +467,7 @@ describe('the words about a step', () => {
   })
   test('the search looks at what the card says', () => {
     const texts = searchText(refund.context, refund.step('book'))
-    for (const word of ['book the refund', 'finance-lead', 'action', '5,000.00', 'ledgerly']) expect(texts).toContain(word)
+    for (const words of ['book the refund', 'finance-lead', 'action', '5,000.00', 'ledgerly', 'LEDGERLY bóok']) expect([words, findSteps(new Map([['book', texts]]), words)]).toEqual([words, ['book']])
   })
 })
 

@@ -79,6 +79,17 @@ export function onPhone(page: Page, thumb = THUMB): Promise<OnPhone> {
         isCut = (box.bottom + room > at.bottom && up.scrollTop + up.clientHeight < up.scrollHeight - 1) || (box.top - room < at.top && up.scrollTop > 1)
       }
       if (isCut) continue
+      // Half under a bar that stays in the window, and the page can go on in that direction: the same. At the end of the page it is measured
+      const isUnderBar = (to: -1 | 1) => {
+        const over = document.elementFromPoint(x, y + to * (min / 2))
+        let bar: Element | null = over
+        while (bar && !/sticky|fixed/.test(getComputedStyle(bar).position)) bar = bar.parentElement
+        if (!bar || bar.contains(el)) return false
+        let up = el.parentElement
+        while (up && up !== document.scrollingElement && !(up.scrollHeight > up.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(up).overflowY))) up = up.parentElement
+        return !!up && (to < 0 ? up.scrollTop > 1 : up.scrollTop + up.clientHeight < up.scrollHeight - 1)
+      }
+      if (isUnderBar(-1) || isUnderBar(1)) continue
       // How far a finger may be from the middle and still hit it
       const reach = (sx: number, sy: number) => { let n = 0; while (n < min && hits(sx * (n + 1), sy * (n + 1))) n++; return n }
       const w = Math.max(box.width, reach(-1, 0) + reach(1, 0) + 1), h = Math.max(box.height, reach(0, -1) + reach(0, 1) + 1)

@@ -10,6 +10,7 @@ import { dateTimeFormat, formatPercent } from '../../format'
 import { serverNow } from '../../server-clock'
 import { LoadFailed } from '../../settings/components/LoadFailed'
 import { SettingsCard } from '../../settings/components/SettingsCard'
+import { SettingsGuide } from '../../settings/components/SettingsGuide'
 import { SettingsLoading } from '../../settings/components/SettingsLoading'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { useLoaded } from '../../settings/components/use-loaded'
@@ -47,7 +48,7 @@ export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It i
       id="account-usage"
       icon={Gauge}
       title={isAlone ? t('web.account.usage.title') : t('web.account.usage.titleOf', { space: apart(spaceName(space, t)) })}
-      subtitle={t('web.account.usage.subtitle')}
+      subtitle={<>{t('web.account.usage.subtitle')} <SettingsGuide guide="company-control" section="your-own-use" /></>}
       footer={now && limitedOf(now.own).length > 0 ? <SignChoice /> : undefined}
     >
       {state.status === 'loading' && <SettingsLoading />}

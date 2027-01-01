@@ -200,6 +200,8 @@ test('who administers every area brings a design as its signed file and takes it
   await expect(alert).toHaveText('Choose a file first.')
   await expect(block(page).getByLabel('Signed file of the design')).toBeFocused()
   await expectAccessible(page)
+  await bring(Buffer.alloc(0))
+  await expect(alert).toHaveText('This file is empty.')
   await bring(Buffer.from('{"what":"else"}'))
   await expect(alert).toContainText('The file was not taken')
   await expect(alert).toContainText('This is no signed design for emails, or the file is damaged.')

@@ -28,9 +28,13 @@
  *
  * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
-import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { contrastAtEnd } from '@nexgile/ui/contrast-at-end'
+import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { withWideText } from '@nexgile/ui/wide-text'
+import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -42,12 +46,14 @@ import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
+import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
-import { orgsGoneElsewhere, recordGoneOrg, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
+import { withStandsOut } from './stands-out.ts'
 import { withSizeShown } from './window-size.ts'
 
 export { expect }
@@ -236,7 +242,6 @@ async function json<T>(response: Response, what: string): Promise<T> {
 export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
-  recordGoneOrg(org.id)
   try {
     await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
   } catch (error) {
@@ -514,13 +519,14 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
  * by itself now and then, and such an answer that was on its way when the page closed failed a test that had passed.
  */
 export async function pageEnds(page: Page): Promise<void> {
+  await contrastAtEnd([page], base.info().title)
   await page.goto('about:blank').catch(() => {})
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts)
-  browser: [async ({ browser }, use) => use(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing())))))), pressAgain())), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text)
+  browser: [async ({ browser }, use) => use(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {
@@ -539,10 +545,14 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // and so does a tab that the page opens
     const onTab = (tab: Page) => { stops.push(rescueCutLoads(tab)) }
     page.context().on('page', onTab)
+    // the page of an organisation has a button that deletes it
+    const onRequest = (request: Request) => noteGoneOrg(request.method(), request.url())
+    page.context().on('request', onRequest)
     // the second press of something that is done already may be refused; the log of press-again.ts has it
     if (pressAgain() !== null) guard.allow(/status of 4(04|09|12|22)\b/)
     await use(guard)
     page.context().off('page', onTab)
+    page.context().off('request', onRequest)
     for (const stop of stops) stop()
     guard.check()
   }, { auto: true }],
@@ -599,7 +609,18 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
         contexts.push(own.request)
         inviter = platformClient(own.request)
       }
-      const { acceptUrl } = await inviter.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } })
+      const invitation = await inviter.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } }).catch((error: unknown) => {
+        if (isPlatformApiError(error) && (error.details as { reason?: unknown } | undefined)?.reason === 'already_member') return null
+        throw error
+      })
+      // An organisation that several files of one worker share: the person came in with a test before this one
+      if (!invitation) {
+        const known = await signedInRequestContext(email)
+        contexts.push(known.request)
+        await inviter.call('orgs.members.update', { params: { orgId: org.id, userId: known.user.id }, body: { role } })
+        return known.user.id
+      }
+      const { acceptUrl } = invitation
       const token = new URL(acceptUrl).hash.match(/token=([A-Za-z0-9_-]+)/)?.[1]
       if (!token) throw new Error(`the invitation link has no #token=: ${acceptUrl.replace(/token=[^&]+/, 'token=…')}`)
       const invited = await signedInRequestContext(email)

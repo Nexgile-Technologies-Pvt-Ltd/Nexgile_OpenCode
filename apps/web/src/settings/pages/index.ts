@@ -81,18 +81,18 @@ registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.setting
 registerOrgSettingsPage({ id: 'sso', group: 'people', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', load: () => import('./SsoPage') })
 registerOrgSettingsPage({ id: 'activity', group: 'usage', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 // SAG-02: the organisation's own knowledge files; every member reads them, owners and admins change them
-registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, english: true, load: withSpecsStrings(i18n, () => import('../../specs/knowledge/OrgKnowledgePage')) })
+registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, load: withSpecsStrings(i18n, () => import('../../specs/knowledge/OrgKnowledgePage')) })
 // SRC-2: the document systems that knowledge is read through
-registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', english: true, load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
+registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
 // SRC-7: the copies that nobody can read, with the reason
-registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', english: true, load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
+registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
-registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, english: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
+registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
 // DOR-4: the chat programs from which people start threads, their channels, and whose account is whose. Owners and Admins change it
 registerOrgSettingsPage({ id: 'chat-programs', group: 'agents', titleKey: 'web.settings.chatPrograms.title', order: 215, aboutAgents: true, flag: 'cloud.chat_programs', load: withCoworkStrings(i18n, () => import('../../cloud/chat-programs/ChatProgramsPage')) })
 // RDY-1: what is new in Studio and opened for the organisation. Every member sees what is on; owners and admins turn it on and off
-registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, english: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
+registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
 // STP-3: how the emails look in which the organisation asks people. Every member sees the designs; owners and admins change them
-registerOrgSettingsPage({ id: 'mail-designs', group: 'agents', titleKey: 'web.settings.mailDesigns.title', order: 230, ofStudio: true, gap: 'flw', english: true, load: withStudioStrings(i18n, () => import('../../studio/mail-designs/DesignsPage')) })
+registerOrgSettingsPage({ id: 'mail-designs', group: 'agents', titleKey: 'web.settings.mailDesigns.title', order: 230, ofStudio: true, gap: 'flw', load: withStudioStrings(i18n, () => import('../../studio/mail-designs/DesignsPage')) })
 
 export { orgSettingsRegistry }

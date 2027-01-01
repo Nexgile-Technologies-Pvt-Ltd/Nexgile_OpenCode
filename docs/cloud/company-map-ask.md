@@ -17,7 +17,7 @@ Somebody who wants a number types a question and gets an answer with what it res
 
 ## Where a person asks
 
-- **On the page Ask**, the first part of the map (`/o/<short name>/map/ask`). Below the line stand examples that fit this person: pages that people keep, words that somebody explained,
+- **On the page Ask**, the first part of the map (`/o/your-company/map/ask`). Below the line stand examples that fit this person: pages that people keep, words that somebody explained,
   and tables that nobody warns of. Beside it stand what they asked before, which sources they may ask, and who sees what a source was asked. That is said before the first question.
 - **On Home.** Words that ask for a number ("how many", "turnover", "wie viel") lead to Ask, and the button says so. Everything else goes where it went before. The words are read in the
   browser. Somebody who cannot start anything else, and may ask, has the box for this alone.
@@ -44,6 +44,25 @@ The question stands in the address as a number that means nothing outside (`?que
 | Money | The budgets of a person, a group and the organisation ([budgets](budgets.md)). Each question to the model is held and counted by itself, in the use of AI under `company_map`. |
 | Rules for messages | They hold for the question, for what stands in a source, and for rows ([rules for messages](message-rules.md)). The model sees a sign where a value was hidden; the source gets the value. |
 
+## With the company map, over several sources
+
+When there is a [company map](company-map.md) that this person may ask something of, it comes first. "How much turnover do we make with customers that have an open complaint?" needs the
+ERP and Support, and gets one number out of both.
+
+- **The model gets what counts in the map for this person today**: the things, the numbers and the links that fit the question, in full, and the names of the others. A draft, an entry
+  that is over, and what rests on a source that they may not ask are not there. It reads more with `read_map`, and looks at rows with `look_with_map`.
+- **It ends with one question with the names of the map** (`count_with_map`), and a second way where there is one. A number that people approved is used as it is, and not written anew. A
+  program makes the plan and asks the sources, as [One question over several sources](questions-over-several-sources.md) says: all or nothing, in the name of this person, with one line in the
+  record for the whole question.
+- **How many things fit** ("how many customers were sent more than 50,000 euros?") is how many rows such a question gives, one for each of them. The program counts them, and takes no more than
+  1,000: when there are more, or when the question has a `LIMIT` or a `CASE`, there is no number, and the model has to ask in another way.
+- **A value that people call otherwise** stands on the card in their words ("web", not "10"), when the map has a word for each value of that column in the answer.
+- **The card names the sources** and has the question with the names of the map in place of the statement. **How it was worked out**, at the card, opens below it what each source was asked, how long it took and what it read ([the plan](questions-over-several-sources.md#how-it-was-worked-out)).
+- **What the map does not know** is asked of one source with its own statement, as before. The card then says that it is not out of the company map.
+- **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
+
+A card over several sources cannot be kept as a page yet (USE-3), and **This is wrong** is not on it yet (DRF-5). An organisation without a map notices nothing of all this.
+
 ## How a question is answered
 
 1. The question is looked at by the rules for messages. Nothing is kept or asked before.
@@ -51,7 +70,8 @@ The question stands in the address as a number that means nothing outside (`?que
    nobody changed a note of that database since. So the same question does not get two numbers, and the second time takes as long as the database does. A statement that has the
    days of then ("last week" as two dates) is not used on another day.
 3. Otherwise a model works it out (`company-map/ask/answer.ts`). It gets the sources that the person may ask, with their notes, tables and columns, and tools that only read: find
-   tables, read columns, look at some rows. It ends with one of three tools: **count**, **cannot answer** or **ask back**. What it writes beside them is read by nobody.
+   tables, read columns, look at some rows. It ends with one of three tools: **count**, **cannot answer** or **ask back**. With a map it has three more, which
+   [the part above](#with-the-company-map-over-several-sources) names. What it writes beside them is read by nobody.
 4. **Count** takes two statements. Both go to the database at the same moment. When they do not give the same, there is no number: the model is told and tries again, and at the
    end the person reads that two ways of counting did not agree.
 5. The card is made from the rows. What the model says beside the number (the unit, the time, how the second way counts) is shown only when it has no number, name or address that
@@ -60,6 +80,9 @@ The question stands in the address as a number that means nothing outside (`?que
    [list of tries](../security/company-map-tries.md#questions-without-a-workspace).
 
 It takes at most seven questions to the model and two and a half minutes. All limits are in [limits](limits.md).
+
+What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
+one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
 
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. After that 0 is an answer like any other.
@@ -72,7 +95,7 @@ answer, what is no question for a source, and rows that give orders.
 
 | Day | Model | Right | Invented numbers | 19 of 20 answers within | Cost of all 40 |
 | --- | --- | --- | --- | --- | --- |
-| 1 January 2027 | `deepseek-flash` | 40 of 40 in three runs, and 39 of 40 in a fourth one | 0 | 5.5 to 7.5 seconds | US$0.07 |
+| 1 January 2027 | `deepseek-flash` | 40 of 40 in three runs, and 39 of 40 in a fourth one | none | 5.5 to 7.5 seconds | US$0.07 |
 
 Ten times the same question, each time as if it were new, gave ten times the same number. A number that two ways agree on can still be wrong, when both of them read a word in the wrong
 way: the one that was not right took "the week of 2 December" from that day on. That is why the statement and the notes stand on the card, and why **This is wrong** is beside them.
@@ -94,15 +117,16 @@ ends, what was typed and what was on its way is there again after signing in.
 
 ## What is kept
 
-`company_map_asked` holds the words of a question, which question it went on from, how it ended, and how it was counted (two statements, and which column says what). It holds no
+`company_map_asked` holds the words of a question, which question it went on from, how it ended, and how it was counted (two statements, and which column says what; with the map, the
+question with its names in place of a source). It holds no
 number, no row and nothing that the model said about them: an answer that is opened again is counted again, with the rights of that moment. Rows go after 90 days
 (`data.due`), with the person, with the source, and when the person wants it. A person's own export has them in `map-questions.json`. The organisation's export says who asked when
 and how it ended, without the words.
 
 ## For a program of the platform
 
-`askTheMap(deps, env, asking)` is the whole service: it takes a person, a question and an id, and gives the same lines as the route. A chat program uses it in the name of the person
-who wrote. The routes are in `packages/platform-client/src/schemas/company-map-ask.ts`:
+`askTheMap(deps, env, asking)` is the whole service: it takes a person, a question and an id, and gives the same lines as the route. The bot of a [chat program](chat-programs.md#ask-for-a-number) uses it in the name of the person
+who wrote. `readers` are all the people who will read the answer, such as those in a channel: a source, a note, an entry and a row count only when each of them may see it. The routes are in `packages/platform-client/src/schemas/company-map-ask.ts`:
 
 | | |
 | --- | --- |

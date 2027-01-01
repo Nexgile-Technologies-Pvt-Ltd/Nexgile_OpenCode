@@ -105,6 +105,12 @@ test('two programs at once, and a note that changes while a model thinks: each s
   const deletes = { ask: async (request: Parameters<typeof model.ask>[0]) => { await n.sql`delete from data_notes where id = ${gone.id}`; return model.ask(request) } }
   expect(await n.read(deletes)).toMatchObject({ read: 0, again: 1 })
   expect(await n.keys()).not.toContain('word/margin')
+  // the entry that it was compared with says something else by now: it is compared again
+  await n.approve('word/churn')
+  const term = await n.term('churn', 'Whoever has no contract any more.')
+  const changes = { ask: async (request: Parameters<typeof model.ask>[0]) => { const { revision, content } = await n.entry('word/churn'); await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/churn'), { decision: 'change', revision, content: { ...content, description: 'Whoever has no contract any more.' } })); return model.ask(request) } }
+  expect(await n.read(changes)).toMatchObject({ read: 0, again: 1 })
+  expect(await n.became(term)).toBe('unread')
 })
 
 test('a model that is away, or that answers what nobody can read, keeps nothing from being read', async () => {

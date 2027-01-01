@@ -40,7 +40,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { isClosed } from '../installation/gate.ts'
-import { isListWhole, startingHosts } from '../installation/workspaces.ts'
+import { isListWhole, usualHosts } from '../installation/workspaces.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RESOURCE_CLASSES, runnerLabels, type RunnerProvider, type RunnerSpec } from './provider.ts'
 import { endedInstances, getWorkspace, type WorkspaceRow } from './store.ts'
@@ -181,12 +181,15 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}${SOURCE_CALLBACK_PATH}`,
     NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
     NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
-    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map((h) => reachableHost(provider, h)) }, isListWhole(config) ? startingHosts(config).map((h) => reachableHost(provider, h)) : STARTING_EGRESS_HOSTS).join(','),
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map((h) => reachableHost(provider, h)) }, usualHosts(config).map((h) => reachableHost(provider, h))).join(','),
     GITHUB_API_URL: provider.reachableFromRunner(config.github.apiUrl),
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
   if (reachesOnlyItsOwn(ctx.workspace.kind) || isListWhole(config)) env.NEXGILE_EGRESS_ONLY_LISTED = '1'
+  // CTL-10: a machine of the company's own says itself what its proxy is
+  const { proxy } = config.installation.network
+  if (proxy && provider.name !== 'own-machines') Object.assign(env, { NEXGILE_EGRESS_UPSTREAM: proxy.url, NEXGILE_EGRESS_UPSTREAM_DIRECT: proxy.direct })
   // MCH-10: what lies in /dev besides the usual is its graphics card, and commands and terminals see it (cloud-runner's graphics.ts)
   if (ctx.workspace.resourceClass === 'gpu') env.NEXGILE_GRAPHICS_CARD = '1'
   if (ctx.workspace.threadOf) env.NEXGILE_RUNNER_COPY_OF = ctx.workspace.threadOf

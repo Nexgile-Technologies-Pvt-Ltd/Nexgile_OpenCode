@@ -15,6 +15,7 @@ import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import { whatIsMissing } from '../threads/refused.ts'
 import { actingFor, COWORK_DOORS_SERVICE, mayWork, sendMessage } from '../threads/service.ts'
 import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
+import { isDataPress, pressedData } from './data/desk.ts'
 import { callerOf, choose, type Desk, endIn, inOrg, type Linked, noteRefused, nowOf, say, sayHourly, stop } from './desk.ts'
 import { enqueueSend } from './queue.ts'
 import { repositoriesFor } from './repositories.ts'
@@ -52,6 +53,7 @@ export async function pressed(d: Desk, linked: Linked): Promise<void> {
     if (linked.conversation?.id !== id) return inOrg(d, 'unknown_button', (tx) => endIn(tx, d, 'unknown_button'))
     return stop(d, linked)
   }
+  if (isDataPress(what)) return pressedData(d, linked, what, id, which)
   if (isWorkstreamPress(what) && d.env.workstreams(d.orgId)) return pressedWorkstream(d, linked, what, id, which === '' ? -1 : Number(which), messageIn)
   if (what === 'repo') return repository(d, linked, id, Number(which))
   if (what === 'q' || what === 'write' || what === 'answer') return question(d, linked, id, what, which)

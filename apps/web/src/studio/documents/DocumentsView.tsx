@@ -11,7 +11,7 @@ import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { formatNumber } from '../../format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
@@ -47,6 +47,7 @@ function ForEditors({ project, version, files, findings, onReload, history, clie
 }
 
 function Shown({ projectId, files, model, editing, client }: { projectId: string; files: PackageFiles; model: PackageModel; editing: Editing | null; client: StudioClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const hasMeaning = useGap('kbs', org.orgId)
@@ -69,7 +70,7 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
       />
     )
   }
-  if (shown) return <DocumentPage key={shown.id} document={shown} hasClasses={hasClasses} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => navigateShell(hrefOf(null))} />
+  if (shown) return <DocumentPage key={shown.id} document={shown} hasClasses={hasClasses} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => leadOn(hrefOf(null))} />
   return (
     <div className={SCROLLS} data-keeps-place="page" data-documents={documents.length} data-ready="">
       <div className={PAGE_STACK}>

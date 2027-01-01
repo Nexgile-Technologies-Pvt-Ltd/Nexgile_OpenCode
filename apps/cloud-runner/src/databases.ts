@@ -7,12 +7,14 @@
  * - **A question** takes as long as the database needs: the platform sends a line every few seconds, and the answer as the last one. When nothing comes for half
  *   a minute, or the line breaks, the question is over for both sides: the platform stops it, and the chat hears that there are no rows.
  * - **The platform is not there** when a question begins: it is tried again for a minute, with the same id, so that it is asked once whatever arrived.
- * - **Off:** the operator's switch `cloud.data_agent` (the heartbeat names it). A platform that does not know the routes has no databases.
+ * - **The company map** (ACR-3, docs/cloud/questions-over-several-sources.md): `company_map_search`, `company_map_read` and `data_ask` are offered while the same answer says that there is a map
+ *   to ask with. A question over several sources is one line to the platform, as a question to one database is, and ends in the same way.
+ * - **Off:** the operator's switch `cloud.data_agent` (the heartbeat names it), and `cloud.company_map` for the map alone. A platform that does not know the routes has no databases and no map.
  *
  * No name, statement or row goes into a log line.
  */
-import { DATA_ASK_ROUTE, DATA_NOTE_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataLine, RunnerDataProposed } from '@nexgile/platform-client/internal'
-import type { DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from '@nexgile/server-core/sessions'
+import { DATA_ASK_ACROSS_ROUTE, DATA_ASK_ROUTE, DATA_MAP_ROUTE, DATA_NOTE_ROUTE, DATA_ROUTE, DATA_SILENCE_MS, RunnerData, RunnerDataAcrossLine, RunnerDataLine, RunnerDataMap, RunnerDataProposed } from '@nexgile/platform-client/internal'
+import type { AcrossAsked, AcrossQuestion, DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from '@nexgile/server-core/sessions'
 import { setDatabasesHost } from '@nexgile/shared/databases/offered'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
@@ -20,6 +22,7 @@ import { INTERNAL_RUNNER_PREFIX, PlatformApiError, type PlatformApi } from './pl
 
 /** OPS-16's switch. */
 export const DATABASES_FEATURE = 'cloud.data_agent'
+export const COMPANY_MAP_FEATURE = 'cloud.company_map'
 /** So long it is known whether somebody may ask one. */
 export const DATABASES_KNOWN_MS = 60_000
 /** After an answer that did not come, no turn waits for another one this long. */
@@ -29,7 +32,8 @@ export const DATABASES_AGAIN_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
 /** What an answer may have: the platform gives less. */
 const LONGEST_LINE = 64 * 1024 * 1024
 
-const NOTHING: DatabasesSeen = { databases: [], tables: null, named: null, notes: null }
+const NO_MAP: RunnerDataMap = { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: [] }
+const NOTHING: RunnerData = { databases: [], tables: null, named: null, notes: null, map: null }
 
 export interface DatabasesOptions {
   /** Its own one, with a short timeout (`createPlatformApi`): a turn waits for it. */
@@ -46,19 +50,35 @@ export interface RunnerDatabases extends DatabasesHost {
   stop(): void
 }
 
+/** What somebody may ask, as far as the last answer knew. */
+interface Has {
+  database: boolean
+  map: boolean
+}
+const readOne = (text: unknown): DatabaseAsked | null => {
+  const line = RunnerDataLine.parse(text)
+  return line.line === 'answer' ? { answer: line.answer } : line.line === 'estimate' ? { estimate: line.estimate } : line.line === 'no' ? line.why : null
+}
+const readAcross = (text: unknown): AcrossAsked | null => {
+  const line = RunnerDataAcrossLine.parse(text)
+  return line.line === 'answer' ? { answer: line.answer } : line.line === 'no' ? line.why : null
+}
+
 export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (url, init) => fetch(url, init), silenceMs = DATA_SILENCE_MS, againMs = DATABASES_AGAIN_MS }: DatabasesOptions): RunnerDatabases {
   /** Whether each person may ask one, and when that was asked. */
-  const known = new Map<string, { at: number; has: Promise<boolean | null> }>()
-  const has = new Map<string, boolean>()
+  const known = new Map<string, { at: number; has: Promise<Has | null> }>()
+  const has = new Map<string, Has>()
   let silentUntil = 0
 
   const isOff = () => isFeatureDisabled(DATABASES_FEATURE)
-  const isOffered = () => !isOff() && [...has.values()].some(Boolean)
-  const offer = () => setDatabasesHost(isOffered)
-  const know = (person: string, isThere: boolean): void => {
-    const before = isOffered()
-    has.set(person, isThere)
-    if (before !== isOffered()) offer()
+  const isMapOff = () => isOff() || isFeatureDisabled(COMPANY_MAP_FEATURE)
+  const isOffered = () => !isOff() && [...has.values()].some(({ database }) => database)
+  const isMapOffered = () => !isMapOff() && [...has.values()].some(({ map }) => map)
+  const offer = () => setDatabasesHost(isOffered, isMapOffered)
+  const know = (person: string, now: Has): void => {
+    const before = [isOffered(), isMapOffered()]
+    has.set(person, now)
+    if (before[0] !== isOffered() || before[1] !== isMapOffered()) offer()
   }
   offer()
   const stopListening = onDisabledFeaturesChanged(() => {
@@ -66,7 +86,7 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
     offer()
   })
 
-  async function see(question: DatabasesLook): Promise<DatabasesSeen | 'off' | 'unreachable'> {
+  async function see(question: DatabasesLook): Promise<(DatabasesSeen & Pick<RunnerData, 'map'>) | 'off' | 'unreachable'> {
     if (isOff()) return 'off'
     try {
       return await api.call({ method: 'POST', route: DATA_ROUTE, token: token(), body: question, schema: RunnerData })
@@ -78,8 +98,8 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
     }
   }
 
-  /** One try. `again`: nobody was there, and nothing was asked as far as we know. */
-  async function once(question: DatabaseQuestion, signal: AbortSignal): Promise<DatabaseAsked | 'again'> {
+  /** One try. `again`: nobody was there, and nothing was asked as far as we know. `read`: what the last line says; null for a line that is not the last one. */
+  async function once<Question extends Pick<DatabaseQuestion, 'chatId' | 'from'>, Asked>(route: string, question: Question, read: (line: unknown) => Asked | null, signal: AbortSignal): Promise<Asked | 'again' | 'no_connection' | 'failed' | 'lost' | 'stopped'> {
     const silence = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const heard = () => {
@@ -90,7 +110,7 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
     let hasBegun = false
     let body: ReadableStream<Uint8Array> | null = null
     try {
-      const response = await doFetch(`${api.baseUrl}${INTERNAL_RUNNER_PREFIX}${DATA_ASK_ROUTE}`, {
+      const response = await doFetch(`${api.baseUrl}${INTERNAL_RUNNER_PREFIX}${route}`, {
         method: 'POST', headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' }, body: JSON.stringify(question), signal: AbortSignal.any([signal, silence.signal]),
       })
       body = response.body
@@ -99,7 +119,7 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
         if (response.status === 400 && (question.chatId !== undefined || question.from !== undefined)) {
           const { chatId: _chat, from: _from, ...rest } = question
           await body?.cancel().catch(() => undefined)
-          return await once(rest, signal)
+          return await once(route, rest as Question, read, signal)
         }
         return response.status >= 500 || response.status === 429 ? 'again' : response.status === 404 ? 'no_connection' : 'failed'
       }
@@ -119,10 +139,8 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
         parts = [lines.pop()!]
         length = parts[0]!.length
         for (const text of lines) {
-          const line = RunnerDataLine.parse(JSON.parse(text))
-          if (line.line === 'answer') return { answer: line.answer }
-          if (line.line === 'estimate') return { estimate: line.estimate }
-          if (line.line === 'no') return line.why
+          const last = read(JSON.parse(text))
+          if (last !== null) return last
         }
       }
       return hasBegun ? 'lost' : 'again'
@@ -138,19 +156,53 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
     }
   }
 
+  /** Until the platform is there, with the same question, so that it is asked once. */
+  async function patiently<Asked>(isSwitchedOff: () => boolean, ask: () => Promise<Asked | 'again'>, signal: AbortSignal): Promise<Asked | 'off' | 'stopped' | 'unreachable'> {
+    for (let attempt = 0; ; attempt++) {
+      if (isSwitchedOff()) return 'off'
+      if (signal.aborted) return 'stopped'
+      const asked = await ask()
+      if (asked !== 'again') return asked as Exclude<typeof asked, 'again'>
+      const wait = againMs[attempt]
+      if (wait === undefined) return 'unreachable'
+      await new Promise<void>((resolve) => {
+        const go = () => { clearTimeout(timer); signal.removeEventListener('abort', go); resolve() }
+        const timer = setTimeout(go, wait)
+        signal.addEventListener('abort', go)
+      })
+    }
+  }
+
   return {
     see,
     async look(personId) {
       if (isOff() || now() < silentUntil) return
       const before = known.get(personId)
       if (before && now() - before.at < DATABASES_KNOWN_MS) return void (await before.has)
-      const answer = see({ what: 'list', personId }).then((seen) => (typeof seen === 'string' ? null : seen.databases.length > 0))
+      const answer = see({ what: 'list', personId }).then((seen): Has | null => (typeof seen === 'string' ? null : { database: seen.databases.length > 0, map: (seen.map?.tables ?? 0) > 0 }))
       known.set(personId, { at: now(), has: answer })
-      const isThere = await answer
-      if (isThere === null) {
+      const there = await answer
+      if (there === null) {
         silentUntil = now() + DATABASES_UNREACHABLE_MS
         known.delete(personId)
-      } else if (!isOff()) know(personId, isThere)
+      } else if (!isOff()) know(personId, there)
+    },
+    async map(look) {
+      if (isMapOff()) return 'off'
+      try {
+        return await api.call({ method: 'POST', route: DATA_MAP_ROUTE, token: token(), body: look, schema: RunnerDataMap })
+      } catch (error) {
+        // a platform from before ACR-3 has no map
+        return error instanceof PlatformApiError && (error.status === 404 || error.status === 400) ? NO_MAP : 'unreachable'
+      }
+    },
+    async askAcross(question, signal) {
+      const begun = performance.now()
+      const asked = await patiently(isMapOff, () => once(DATA_ASK_ACROSS_ROUTE, question, readAcross, signal), signal)
+      // no such route: a platform that went back to an older release in the middle
+      const end: AcrossAsked = asked === 'no_connection' ? 'off' : asked
+      logEvent('runner.database_asked', { end: typeof end === 'string' ? end : end.answer.state, parts: typeof end === 'string' ? 0 : end.answer.parts.length, ms: Math.round(performance.now() - begun) })
+      return end
     },
     async propose(note) {
       if (isOff()) return 'off'
@@ -164,23 +216,9 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
     },
     async ask(question, signal) {
       const begun = performance.now()
-      const over = (asked: DatabaseAsked): DatabaseAsked => {
-        logEvent('runner.database_asked', { end: typeof asked === 'string' ? asked : 'estimate' in asked ? 'estimate' : asked.answer.state, ms: Math.round(performance.now() - begun) })
-        return asked
-      }
-      for (let attempt = 0; ; attempt++) {
-        if (isOff()) return over('off')
-        if (signal.aborted) return over('stopped')
-        const asked = await once(question, signal)
-        if (asked !== 'again') return over(asked)
-        const wait = againMs[attempt]
-        if (wait === undefined) return over('unreachable')
-        await new Promise<void>((resolve) => {
-          const go = () => { clearTimeout(timer); signal.removeEventListener('abort', go); resolve() }
-          const timer = setTimeout(go, wait)
-          signal.addEventListener('abort', go)
-        })
-      }
+      const asked: DatabaseAsked = await patiently(isOff, () => once(DATA_ASK_ROUTE, question, readOne, signal), signal)
+      logEvent('runner.database_asked', { end: typeof asked === 'string' ? asked : 'estimate' in asked ? 'estimate' : asked.answer.state, ms: Math.round(performance.now() - begun) })
+      return asked
     },
     stop() {
       stopListening()

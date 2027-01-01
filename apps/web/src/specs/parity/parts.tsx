@@ -143,7 +143,7 @@ export function useAction() {
     } catch (error) {
       const found = parityProblem(error)
       if (open.current) setProblem(found)
-      failed(found)
+      failed(found, error)
       return found
     } finally {
       running.current = false

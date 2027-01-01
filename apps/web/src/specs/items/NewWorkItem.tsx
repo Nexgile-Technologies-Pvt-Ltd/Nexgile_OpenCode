@@ -17,7 +17,7 @@ import { WORK_ITEM_LIMITS, type CreateWorkItemBody, type Spec, type SpecProjectD
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { NotRead } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
@@ -187,6 +187,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
   const ready = values.title.trim() !== ''
 
   async function create() {
+    const leadOn = wayFromHere()
     if (submitter.busy || !ready) return
     setBusy(true)
     setProblem(null)
@@ -194,7 +195,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
     if (outcome.kind === 'done') {
       onClose()
       if (onCreated) onCreated(outcome.value)
-      else navigateShell(workItemPath(org.slug, project.key, outcome.value.key))
+      else leadOn(workItemPath(org.slug, project.key, outcome.value.key))
     } else if (outcome.kind === 'failed') {
       setProblem(workItemProblem(outcome.error))
       setBusy(false)

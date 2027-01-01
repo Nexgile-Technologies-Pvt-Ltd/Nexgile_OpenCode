@@ -4,7 +4,7 @@
  */
 import { Fragment, useId, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KeyRound, UserRound, X } from 'lucide-react'
+import { KeyRound, Route, UserRound, X } from 'lucide-react'
 import { type Graph, type GraphEntry, graphKey, GRAPH_KINDS, type GraphLine, graphOf, linesAt } from '@nexgile/agent-ontology/graph'
 import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -24,6 +24,8 @@ export interface BesideProps {
   onFollow(): void
   /** Takes the filters away that hide it. */
   onShow(): void
+  /** Somebody looks for the way from it to another one. */
+  onWay?: () => void
   /** In the list: shows it in the graph. */
   onGraph?: () => void
   headingRef?: Ref<HTMLHeadingElement>
@@ -38,7 +40,7 @@ const FIRST_FIELDS = 8
 const FIRST_LINES = 8
 const LINK = 'font-medium text-accent hover:text-foreground wrap-anywhere'
 
-export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onGraph, headingRef, acts, form, children }: BesideProps) {
+export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onWay, onGraph, headingRef, acts, form, children }: BesideProps) {
   const { t } = useTranslation()
   const heading = useId()
   const title = at ? nameOf(at.entry) : ''
@@ -69,7 +71,12 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
       {at && form}
       {at && !form && (
         <>
-          {acts && <div className="flex min-w-0 flex-wrap gap-2">{acts}</div>}
+          {(acts || onWay) && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {acts}
+              {onWay && <SecondaryButton className="gap-1.5" onClick={onWay} data-find-way=""><Route aria-hidden="true" className="size-4" />{t('companyMap.graph.way.find')}</SecondaryButton>}
+            </div>
+          )}
           {at.key === null && (
             <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg bg-sunken p-3 text-label-sm" data-entry-hidden="">
               <p>{t('companyMap.graph.beside.hidden')}</p>
@@ -115,7 +122,7 @@ function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly
     ['share', entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
   ]
   return (
-    <dl className="grid min-w-0 grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label-sm">
+    <dl className="grid min-w-0 gap-x-3 gap-y-1.5 text-label-sm" style={{ gridTemplateColumns: 'minmax(5rem, auto) minmax(0, 1fr)' }}>
       {facts.map(([name, value]) => value && (
         <Fragment key={name}>
           <dt className="text-secondary">{t(`companyMap.graph.beside.${name}`)}</dt>

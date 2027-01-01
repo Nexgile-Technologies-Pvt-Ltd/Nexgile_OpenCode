@@ -30,6 +30,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ownUseOfHost } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
+import { useInOrder } from '@/hooks/useInOrder'
 
 /** Rows a breakdown shows before "Show all". */
 const FIRST_ROWS = 5
@@ -66,15 +67,18 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
   }, [i18n.resolvedLanguage])
   const count = React.useCallback((value: number) => value.toLocaleString(i18n.resolvedLanguage), [i18n.resolvedLanguage])
 
+  const begin = useInOrder(`${workspaceId}/${project.config.id}`)
   const load = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setUsage(await window.electronAPI.getProjectUsage(workspaceId, project.config.id))
+      const next = await window.electronAPI.getProjectUsage(workspaceId, project.config.id)
+      if (isToShow()) setUsage(next)
     } catch (err) {
       console.error('[ProjectUsage] Failed to load usage:', err)
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, project.config.id])
+  }, [workspaceId, project.config.id, begin])
 
   // Again when the limit changes (the project reloads), and when the window comes back into focus.
   React.useEffect(() => { void load() }, [load, savedLimit])

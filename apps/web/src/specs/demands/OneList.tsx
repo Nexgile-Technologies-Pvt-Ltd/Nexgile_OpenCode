@@ -16,7 +16,7 @@ import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useWayFromHere, useShellSearch } from '../../shell/router'
 import { AtFoot, ChosenBar, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { NotRead, useChoices, type Choices } from '../components/choices'
 import type { OwnInBar } from '../components/FrameBar'
@@ -116,6 +116,7 @@ export interface OneListProps {
 
 export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, mayManage, mayLimit, isControls, reload, frame }: OneListProps) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const isOrgPage = at.projectKey === null
   const members = usePeople(client, org.orgId, at)
@@ -524,7 +525,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           onSaved={(saved) => {
             if (saved) return changed(t(saved.people === null ? 'specs.demands.people.savedOpen' : 'specs.demands.people.saved'))
             // the person took themself off
-            navigateShell(at.path, { isGone: true })
+            leadOn(at.path, { isGone: true })
             void reload()
           }}
         />
@@ -535,7 +536,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           list={list}
           isOrganisations={isOrgPage}
           onDeleted={() => {
-            navigateShell(at.path, { isGone: true })
+            leadOn(at.path, { isGone: true })
             void reload()
           }}
         />
@@ -545,7 +546,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           {...common}
           list={list}
           onLeft={() => {
-            navigateShell(at.path, { isGone: true })
+            leadOn(at.path, { isGone: true })
             void reload()
           }}
         />

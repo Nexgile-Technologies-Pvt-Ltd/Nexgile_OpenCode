@@ -1,5 +1,6 @@
 /** Whose signature under a release counts here: the keys of the settings file, those to which two people have agreed on this page, those that wait for the second one, and those of Studio that count for nothing yet. */
 import { type MutableRefObject, useRef } from 'react'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
@@ -104,7 +105,12 @@ function Waits({ request: { request, id, name, by, until }, isMine, newest, area
           </ReasonDialog>
         </div>
       )}
-      {isMine && <p className="pt-1 text-label text-secondary">{t('studio.key.notYou')}</p>}
+      {isMine && (
+        <div className="space-y-2 pt-1">
+          <p className="text-label text-secondary">{t('studio.key.notYou')}</p>
+          <NobodyElse area={area} role="everywhere" />
+        </div>
+      )}
     </>
   )
 }

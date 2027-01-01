@@ -10,7 +10,7 @@ import { addMember } from '../../../../test/helpers/two-orgs.ts'
 import { setSuspension } from '../../../admin/suspension.ts'
 import { disableUser } from '../../../modules/identity/disable.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
-import { HOLD_MS, SILENT_MS } from '../dispatcher.ts'
+import { HOLD_MS, SILENT_MS, SWITCH_HEARD_MS } from '../dispatcher.ts'
 import { PERSON_OFF_JOB } from '../person-off.ts'
 import { HELD_MAX_MS, readThread, RESYNC_JOB, RESYNC_WAITING_MS, RESYNC_WORKING_MS, sendMessage, startDeadlineMs, STOP_JOB, stopThread, threadStates, TRUSTED_JOB, WATCHDOG_JOB, WORK_ATTEMPTS, WORK_JOB } from '../service.ts'
 import { ROOM_JOB } from '../store.ts'
@@ -107,18 +107,21 @@ describe('a start that fails on its way', () => {
     expect(ended.error!.message).not.toContain('made-up')
   })
 
-  test('the runner heard of the switch later than the platform: it is asked again', async () => {
+  test('the runner heard of the switch later than the platform: it is asked again every few seconds, without using up its attempts', async () => {
     const { thread } = await T.start(T.P.dana)
     T.instead.start = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
-    expect((await T.jobs(WORK_JOB, thread.id))[0]).toBeInstanceOf(Error)
-    expect((await T.row(thread.id)).state).toBe('starting')
+    for (let i = 0; i < 10; i++) expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(await T.row(thread.id)).toMatchObject({ state: 'starting', workJob: null })
     T.instead.start = null
     await T.jobs(WORK_JOB, thread.id)
     expect((await T.row(thread.id)).state).toBe('working')
     // and one that never hears of it ends
     const { thread: never } = await T.start(T.P.dana)
     T.instead.start = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
-    for (let i = 0; i < WORK_ATTEMPTS; i++) await T.jobs(WORK_JOB, never.id)
+    await T.jobs(WORK_JOB, never.id)
+    expect((await T.row(never.id)).state).toBe('starting')
+    await T.w.t.admin`update cowork_threads set created_at = ${new Date(T.w.clock.now - SWITCH_HEARD_MS)} where id = ${never.id}`
+    expect(await T.jobs(WORK_JOB, never.id)).toEqual([null])
     expect(await T.row(never.id)).toMatchObject({ state: 'failed', errorCode: 'feature_disabled' })
   })
 
@@ -321,6 +324,18 @@ describe('messages that do not arrive', () => {
     expect((await T.row(thread.id)).state).toBe('finished')
   })
 
+  test('the runner heard of the switch later than the platform: the message waits, and arrives some seconds later', async () => {
+    const thread = await T.working(T.P.dana)
+    await sendMessage(me(), thread.id, { key: 'x', text: 'More.' })
+    T.instead.send = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
+    for (let i = 0; i < WORK_ATTEMPTS + 2; i++) expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(T.at.get(thread.id)!.told).not.toContain('More.')
+    T.instead.send = null
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told).toContain('More.')
+    expect((await T.row(thread.id)).state).toBe('working')
+  })
+
   test('it ends after a message was sent and before it arrived: it goes on with the message', async () => {
     for (const end of [T.report('finished', 'Done.'), T.report('failed', 'It broke.'), { running: false, stopped: { reason: 'app_closed' as const, at: new Date(T.w.clock.now).toISOString() } }]) {
       const thread = await T.working(T.P.dana)
@@ -338,6 +353,49 @@ describe('messages that do not arrive', () => {
       await T.jobs(WORK_JOB, thread.id)
       expect(T.at.get(thread.id)!.told).toHaveLength(2)
     }
+  })
+
+  test('many messages and its end while the program of the jobs is away: one job waits for the thread, not one each, and it gets all of them in their order', async () => {
+    const thread = await T.working(T.P.dana)
+    const said = ['one', 'two', 'three', 'four', 'five']
+    for (const text of said) await sendMessage(me(), thread.id, { key: text, text })
+    await T.say(thread.id, T.report('finished', 'Done.'))
+    const waits = async () => (await T.waitingJobs(thread.id)).filter((kind) => kind === WORK_JOB)
+    expect(await waits()).toEqual([WORK_JOB])
+    // one more arrives while that job is at the runner: it may have looked already, so this one has a job of its own, which has nothing left to do in the end
+    T.instead.send = async (req) => {
+      if (req.text === 'five') {
+        await sendMessage(me(), thread.id, { key: 'six', text: 'six' })
+        expect(await waits()).toEqual([WORK_JOB])
+      }
+      return null
+    }
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told.slice(1)).toEqual([...said, 'six'])
+    expect(await waits()).toEqual([])
+    expect((await T.w.t.admin<{ state: string }[]>`select distinct state from cowork_thread_messages where thread_id = ${thread.id}`).map((row) => row.state)).toEqual(['taken'])
+    // and the next one begins at once again
+    await sendMessage(me(), thread.id, { key: 'seven', text: 'seven' })
+    expect(await waits()).toEqual([WORK_JOB])
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told.at(-1)).toBe('seven')
+  })
+
+  test('messages and the jobs of four workers at the same time: each message arrives once, and none is left behind', async () => {
+    const thread = await T.working(T.P.dana)
+    const isOver = { now: false }
+    const workers = Array.from({ length: 4 }, async () => {
+      while (!isOver.now || (await T.waitingJobs(thread.id)).includes(WORK_JOB)) await T.jobs(WORK_JOB)
+    })
+    const texts = Array.from({ length: 40 }, (_, n) => `message ${n}`)
+    for (const text of texts) await sendMessage(me(), thread.id, { key: text, text }).catch(async (error) => {
+      expect(error.details.reason).toBe('too_many_waiting')
+      await Bun.sleep(100)
+      await sendMessage(me(), thread.id, { key: text, text })
+    })
+    isOver.now = true
+    await Promise.all(workers)
+    expect(T.at.get(thread.id)!.told.slice(1)).toEqual(texts)
   })
 
   test('a person stops it in the app before a message arrived: it stays stopped, and the message is given back', async () => {

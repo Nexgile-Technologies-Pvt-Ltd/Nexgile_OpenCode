@@ -17,6 +17,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
+import { PullRequestGuide } from '../PullRequestGuide'
 import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
 import { useStep } from '../use-step'
@@ -189,6 +190,7 @@ export function PullRequestList({ client, isWrongAddress, onOff }: { client: Pul
         {about && about.look.repositories > 0 && <HowNew look={about.look} busy={step.busy} onRead={() => step.run(async () => { await client.call('pullRequests.look', { params: { orgId } }); again() })} />}
         {step.error !== null && !pullRequestRefusal(step.error).silent && <p role="alert" className={`px-4 pb-3 text-label-sm text-destructive ${FOCUS}`}>{t(pullRequestRefusal(step.error).key, pullRequestRefusal(step.error).values)}</p>}
       </section>
+      <PullRequestGuide part="page" />
     </>
   )
 }

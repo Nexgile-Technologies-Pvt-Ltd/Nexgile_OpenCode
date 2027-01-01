@@ -58,7 +58,7 @@ export interface TunnelsDeps {
   config: PlatformConfig
   db: Db
   auditSink: AuditSink
-  keys: Pick<KeyServices, 'signing'>
+  keys: Pick<KeyServices, 'signing' | 'runnerClock'>
   now(): number
   enabled(orgId: string): boolean
   isOutside(principal: Principal, orgId: string): boolean

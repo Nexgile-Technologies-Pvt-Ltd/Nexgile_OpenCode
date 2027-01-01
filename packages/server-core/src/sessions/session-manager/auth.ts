@@ -95,7 +95,7 @@ export function formatAuthResultMessage(this: SessionManager, result: AuthResult
     return msg
   }
   if (result.cancelled) {
-    return `Authentication cancelled for ${result.sourceSlug}.`
+    return result.takenBack ?? `Authentication cancelled for ${result.sourceSlug}.`
   }
   return `Authentication failed for ${result.sourceSlug}: ${result.error || 'Unknown error'}`
 }

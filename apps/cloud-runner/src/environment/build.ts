@@ -78,7 +78,7 @@ export interface BuildHost {
   configDir: string
   homeDir: string
   workspaceRoot: string
-  /** Resolves when the first sync of the checkouts has ended. */
+  /** Resolves when the first sync of the checkouts has ended, and the systems of the company's network are known that the repositories reach. */
   synced(): Promise<void>
   checkouts(): BuildCheckout[]
   /** The runner's own environment, which each command begins with. */

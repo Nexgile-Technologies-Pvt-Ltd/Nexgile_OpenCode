@@ -267,12 +267,18 @@ const redshift = usual({
   number: (name, { kind, type }) => `collate(${kind === 'integer' ? `${name}::varchar` : isFloat(type) ? wholeOnly(name, `${name}::bigint::varchar`) : withoutZeros(name, `${name}::decimal(38, 0)::varchar`, `${name}::varchar`)}, 'cs')`,
   length: 'len', trim: 'btrim',
 })
-const duckdb = usual({
+const inDuckdb = usual({
   // a column for which capitals do not count says so to each step that reads it
   text: (name, { kind }) => (kind === 'date' ? `strftime(${name}, '%Y-%m-%d')` : `(cast(${name} as varchar) collate "binary")`),
   number: (name, { kind, type }) => (kind === 'integer' ? `cast(${name} as varchar)` : isFloat(type) ? wholeOnly(name, `cast(cast(${name} as bigint) as varchar)`) : withoutZeros(name, `cast(cast(${name} as decimal(38, 0)) as varchar)`, `cast(${name} as varchar)`)),
   digits: "'', 'g'", withNothing: true,
 })
+const duckdb: KeyDialect = {
+  ...inDuckdb,
+  // `translate` reads its two lists anew for each row. Nearly each key is made of the signs of a keyboard, and for them there is nothing to do
+  read: (one, capitals, put) => inDuckdb.trim(`case when regexp_full_match(${one}, '[ -~]*') then ${capitals ? `upper(${one})` : one} else ${inDuckdb.read(one, capitals, put)} end`),
+  noZeros: (one) => `regexp_replace(${one}, '^0+(.)', '\\1')`,
+}
 
 const DIALECTS: Readonly<Record<KeyEngine, KeyDialect>> = { postgresql, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, duckdb, salesforce: duckdb, sap: duckdb, servicenow: duckdb, dynamics: duckdb }
 
@@ -303,10 +309,11 @@ function fieldSql(engine: KeyEngine, { field, name, sort }: KeyColumn, rule: Key
 /**
  * The common key of a row, as an expression of this database. `put` gives a text of the rule its place beside the query. It is called once for each
  * time that the text stands in the expression, from the beginning to the end, because some systems count the places. Where they have numbers, it may
- * give the same place to the same text.
+ * give the same place to the same text. `moved`: the column with the new number of a row that got one. Where a key stands in it, that is the key of the row.
  */
-export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, put: (value: string) => string): string {
+export function commonKeySql(engine: KeyEngine, columns: readonly KeyColumn[], reading: KeyReading, put: (value: string) => string, moved?: KeyColumn): string {
   if (columns.length === 0) throw new Error('A key has at least one column.')
+  if (moved !== undefined) { const first = commonKeySql(engine, [moved], reading, put); return `coalesce(${first}, ${commonKeySql(engine, columns, reading, put)})` }
   const [sql, texts] = [DIALECTS[engine], [] as string[]]
   // no name of a column has this sign in it, in no database
   const later: Text = (value) => `\0${texts.push(value) - 1}\0`

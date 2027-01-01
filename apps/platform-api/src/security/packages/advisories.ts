@@ -5,9 +5,9 @@
  * A file counts only as a whole. It is loaded onto the disk, its own sums are checked, and only then what changed is written. One that is broken, or that
  * suddenly holds much less, changes nothing: what was known yesterday stays, and the page says how old it is.
  */
-import { open, mkdtemp, rm, type FileHandle } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { open, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
+import { folderForNow } from '@nexgile/file-readers/folders'
 import type { Db } from '@nexgile/db'
 import type { PackageEcosystem } from '@nexgile/shared/lock-packages'
 import type { Logger } from '../../observability/logger.ts'
@@ -67,11 +67,11 @@ export async function readAdvisories({ db, logger, now, advisoriesUrl, fetch }: 
   }, { name: 'security.advisories_hold' })
   if (!held) return 'none'
   if ('heldUntil' in held) return held
-  const folder = await mkdtemp(join(tmpdir(), 'nexgile-advisories-'))
+  const folder = folderForNow('advisories')
   let file: FileHandle | null = null
   try {
     const time = AbortSignal.any([AbortSignal.timeout(ADVISORY_LIMITS.readMs - 60_000), ...(signal ? [signal] : [])])
-    const path = join(folder, 'all.zip')
+    const path = join(folder.path, 'all.zip')
     file = await open(path, 'w+')
     const loaded = await load(fetch, `${advisoriesUrl}/${encodeURIComponent(ecosystem)}/all.zip`, held.etag, file, time)
     const next = new Date(now() + ADVISORY_LIMITS.everyMs)
@@ -105,7 +105,7 @@ export async function readAdvisories({ db, logger, now, advisoriesUrl, fetch }: 
     return 'trouble'
   } finally {
     await file?.close()
-    await rm(folder, { recursive: true, force: true })
+    await folder.away()
     await db.system('security.findings', (tx) => tx.named('security.advisories_release')`update advisory_reads set reading_until = null where ecosystem = ${ecosystem} and reading_until = ${until}`, { name: 'security.advisories_release' })
   }
 }

@@ -1,7 +1,7 @@
 /**
  * What changes in the company map while somebody looks at it (CMP-4): `companyMap.events`, one stream for a page, however many parts of it listen. An event
  * says which entry changed and nothing of what it says, so whoever shows it reads it again with the rights of this person. After every gap the listeners hear
- * `map`, because nobody knows what they missed. A page in the background lets go of its stream: a browser keeps six connections to a server, for all its tabs.
+ * `map`, because nobody knows what they missed. Each stream has a name (`window`), with which the graph says that its person looks at it (graph/lookers.ts). A page in the background lets go of its stream: a browser keeps six connections to a server, for all its tabs.
  */
 import { useEffect, useRef } from 'react'
 import { CompanyMapEvent, type COMPANY_MAP_ROUTES, type PlatformClient } from '@nexgile/platform-client'
@@ -9,7 +9,14 @@ import { onComesBack } from '@nexgile/spec-editor/collab/comes-back'
 import { readSse } from '../notifications/sse'
 
 export type EventsClient = Pick<PlatformClient<typeof COMPANY_MAP_ROUTES>, 'events'>
-type Listener = (event: CompanyMapEvent) => void
+/** What changed in the map. Who looks at it hears only whoever asks for it (`hearLine`). */
+export type MapChange = Exclude<CompanyMapEvent, { type: 'people' }>
+type Listener = (event: MapChange) => void
+export interface LineListener {
+  /** What the stream is called, when it is open. Null: it has ended, and nobody knows who looks. */
+  onLine(window: string | null): void
+  onPeople(people: Extract<CompanyMapEvent, { type: 'people' }>): void
+}
 
 const RETRY_MS = 3_000
 const MOST_RETRY_MS = 60_000
@@ -20,6 +27,9 @@ const isOver = (error: unknown): boolean => { const { status } = (error ?? {}) a
 
 export class MapLive {
   private readonly listeners = new Set<Listener>()
+  private readonly onLine = new Set<LineListener>()
+  /** The name of the stream that is open. */
+  private window: string | null = null
   private stream: AbortController | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private hidden: ReturnType<typeof setTimeout> | null = null
@@ -29,7 +39,7 @@ export class MapLive {
   private hasGap = false
   private ends: (() => void)[] = []
 
-  constructor(private readonly open: (lastEventId: string | null, signal: AbortSignal) => Promise<Response>) {}
+  constructor(private readonly open: (of: { lastEventId: string | null; window: string }, signal: AbortSignal) => Promise<Response>) {}
 
   /** The stream is there from the first listener on, until the last one is gone. */
   subscribe(listener: Listener): () => void {
@@ -41,6 +51,18 @@ export class MapLive {
     }
   }
 
+  /** It does not open a stream by itself: whoever wants to know who looks also hears what changes. */
+  hearLine(listener: LineListener): () => void {
+    this.onLine.add(listener)
+    if (this.window !== null) listener.onLine(this.window)
+    return () => void this.onLine.delete(listener)
+  }
+  private named(window: string | null): void {
+    if (this.window === window) return
+    this.window = window
+    for (const listener of [...this.onLine]) listener.onLine(window)
+  }
+
   private start(): void {
     const onVisible = () => {
       if (this.hidden) clearTimeout(this.hidden)
@@ -49,7 +71,11 @@ export class MapLive {
       else if (!this.stream) this.follow()
     }
     document.addEventListener('visibilitychange', onVisible)
-    this.ends = [() => document.removeEventListener('visibilitychange', onVisible), onComesBack(() => { this.letGo(); this.follow() })]
+    this.ends = [() => document.removeEventListener('visibilitychange', onVisible), onComesBack(() => {
+      this.letGo()
+      // a computer that wakes up, or is online again, with this tab in the background: nobody looks yet
+      if (document.visibilityState !== 'hidden') this.follow()
+    })]
     this.follow()
   }
 
@@ -70,6 +96,7 @@ export class MapLive {
     this.stream?.abort()
     this.stream = null
     this.hasGap = true
+    this.named(null)
   }
 
   private follow(): void {
@@ -81,6 +108,7 @@ export class MapLive {
       if (this.stream !== mine) return
       this.stream = null
       this.hasGap = true
+      this.named(null)
       if (isLost) return
       this.timer = setTimeout(() => this.follow(), this.wait)
       this.wait = Math.min(this.wait * 2, MOST_RETRY_MS)
@@ -90,8 +118,11 @@ export class MapLive {
   /** True: there is no use in asking again. */
   private async read(mine: AbortController): Promise<boolean> {
     try {
-      const { body } = await this.open(this.lastEventId, mine.signal)
+      // a new name for each: what the service still hears of an old one says nothing about this one
+      const window = crypto.randomUUID()
+      const { body } = await this.open({ lastEventId: this.lastEventId, window }, mine.signal)
       if (this.stream !== mine) return true
+      this.named(window)
       this.wait = RETRY_MS
       if (this.hasGap && this.lastEventId === null) this.tell({ type: 'map' })
       this.hasGap = false
@@ -101,7 +132,8 @@ export class MapLive {
             if (this.stream !== mine) return
             if (id) this.lastEventId = id
             const event = eventIn(data)
-            if (event) this.tell(event)
+            if (event?.type === 'people') for (const listener of [...this.onLine]) listener.onPeople(event)
+            else if (event) this.tell(event)
           },
         }, mine.signal)
       }
@@ -111,7 +143,7 @@ export class MapLive {
     }
   }
 
-  private tell(event: CompanyMapEvent): void {
+  private tell(event: MapChange): void {
     for (const listener of [...this.listeners]) listener(event)
   }
 }
@@ -129,15 +161,16 @@ const streams = new WeakMap<object, Map<string, MapLive>>()
 function liveOf(client: EventsClient, orgId: string): MapLive {
   const ofClient = streams.get(client) ?? new Map<string, MapLive>()
   streams.set(client, ofClient)
-  const live = ofClient.get(orgId) ?? new MapLive((lastEventId, signal) => client.events('companyMap.events', { params: { orgId }, query: lastEventId === null ? {} : { lastEventId } }, { signal }))
+  const live = ofClient.get(orgId) ?? new MapLive(({ lastEventId, window }, signal) => client.events('companyMap.events', { params: { orgId }, query: { window, ...(lastEventId !== null && { lastEventId }) } }, { signal }))
   ofClient.set(orgId, live)
   return live
 }
 
 /** The same for what is no component. Gives back the way to stop. */
 export const hearMap = (client: EventsClient, orgId: string, listener: Listener): (() => void) => liveOf(client, orgId).subscribe(listener)
+export const hearLine = (client: EventsClient, orgId: string, listener: LineListener): (() => void) => liveOf(client, orgId).hearLine(listener)
 /** Calls `onEvent` for what changes in the map of this organisation, for as long as the page is there. */
-export function useMapEvents(client: EventsClient, orgId: string, onEvent: (event: CompanyMapEvent) => void): void {
+export function useMapEvents(client: EventsClient, orgId: string, onEvent: (event: MapChange) => void): void {
   const hear = useRef(onEvent)
   useEffect(() => { hear.current = onEvent })
   useEffect(() => hearMap(client, orgId, (event) => hear.current(event)), [client, orgId])

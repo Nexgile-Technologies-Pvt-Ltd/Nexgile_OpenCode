@@ -41,6 +41,10 @@ export function Sentence({ said, places }: { said: PullRequestSaid; places: Plac
 
 export const isEmpty = (explanation: PullRequestExplanation | null): boolean => !explanation || (explanation.what.length === 0 && explanation.order.length === 0 && explanation.risks.length === 0 && explanation.untested.length === 0)
 
+/** It was about an older commit, and a newer one took away every line that its sentences name: then it says nothing, and the change is explained anew (#2296). */
+export const isGone = (explanation: PullRequestExplanation | null, head: string | null): boolean =>
+  explanation !== null && explanation.head !== null && head !== null && explanation.head !== head && explanation.what.length === 0
+
 export interface ExplanationProps {
   read: Read<PullRequestExplanation>
   head: string
@@ -81,7 +85,7 @@ export function Explanation({ read, head, mayExplain, busy, refused, places, onW
       {(again || !none) && !isWriting && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-label-sm text-secondary">
           {!none && explanation!.model && explanation!.writtenAt && <span className="wrap-anywhere" title={formatDateTime(explanation!.writtenAt)}>{t('web.pullRequests.explain.by', { model: written(explanation!.model), when: formatRelative(explanation!.writtenAt) })}</span>}
-          {isOld && <span className="text-info" data-of-older="">{t('web.pullRequests.explain.older', { commit: explanation!.head!.slice(0, 7) })}</span>}
+          {isOld && <span className="text-info" data-of-older="">{t(isGone(explanation, head) ? 'web.pullRequests.explain.gone' : 'web.pullRequests.explain.older', { commit: explanation!.head!.slice(0, 7) })}</span>}
           {!none && explanation!.leftOut > 0 && <span data-left-out="">{t('web.pullRequests.explain.leftOut', { count: explanation!.leftOut, number: formatNumber(explanation!.leftOut) })}</span>}
           {again}
         </div>

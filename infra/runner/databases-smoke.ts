@@ -27,6 +27,8 @@ import { Checks, docker, haveImages, IMAGE, now, option, sleep, startWorkspace, 
 const PORTS = { rpc: 9160, health: 9161 }
 const FEATURE = 'cloud.side_services'
 const kills = Number(option('--kills') ?? 3)
+/** What this host needs besides for a workspace, such as its AppArmor profile. */
+const hostArgs = process.env.DATABASES_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? []
 const keep = process.argv.includes('--keep')
 
 const TABLES = Array.from({ length: 40 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`)
@@ -131,7 +133,7 @@ async function main(): Promise<number> {
   const { check, measured } = checks
   let workspace: Workspace | null = null
   try {
-    workspace = await startWorkspace({ name: 'databases-smoke', ports: PORTS, offer: null, dockerArgs: process.env.DATABASES_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [] })
+    workspace = await startWorkspace({ name: 'databases-smoke', ports: PORTS, offer: null, dockerArgs: hostArgs })
     const { container, connect, log, ready, platform } = workspace
     workspace.run()
     await ready()
@@ -406,7 +408,7 @@ async function write(me: Member, terminal: string, path: string, text: string): 
 /** The disk has 1.2 GB in all. */
 async function smallDisk({ check }: Checks): Promise<void> {
   console.log('9. a small disk')
-  const small = await startWorkspace({ name: 'databases-smoke-disk', ports: PORTS, offer: null, disk: '1200m' })
+  const small = await startWorkspace({ name: 'databases-smoke-disk', ports: PORTS, offer: null, disk: '1200m', dockerArgs: hostArgs })
   try {
     small.platform.setHeartbeatAnswer({ enabledFeatures: [FEATURE] })
     small.run()

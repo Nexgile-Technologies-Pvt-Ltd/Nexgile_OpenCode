@@ -2,7 +2,7 @@ import { createPortal } from "react-dom"
 import { Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 
 interface FabNewChatProps {
   onClick: () => void
@@ -22,7 +22,7 @@ interface FabNewChatProps {
  */
 export function FabNewChat({ onClick, className }: FabNewChatProps) {
   const { t } = useTranslation()
-  const mayStart = useRightsAllow('sessions:create')
+  const mayStart = useRoleAllows('sessions:create')
   if (typeof document === 'undefined' || !mayStart) return null
   return createPortal(
     <button

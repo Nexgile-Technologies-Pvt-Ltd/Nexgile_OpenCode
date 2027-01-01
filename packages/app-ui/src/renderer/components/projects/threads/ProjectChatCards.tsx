@@ -32,7 +32,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsCheck } from '@/host'
+import { useRoleCheck } from '@/host'
 import { cn } from '@/lib/utils'
 import {
   cardOutcome,
@@ -57,6 +57,7 @@ import type { ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import { TextWithCode } from './TextWithCode'
 import { PlannedWorksOn } from './ThreadOwnMachine'
 import { PartNumber, StackHeading, StackSizeText, StackSource } from './StackCard'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface CardProps<C> {
   card: C
@@ -80,7 +81,7 @@ function useWhen(): (at: string) => string {
 /** Runs a card action, at most one at a time per card, with the error it ended with (shown on the card); and whether the person's own roles allow it. */
 function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction']) {
   const [busy, setBusy] = useState(false)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   const may = (action: CardAction['action']): boolean => allows('threads:cardAction', [undefined, undefined, cardId, { action }])
   const run = async (action: CardAction): Promise<boolean> => {
     if (busy) return false
@@ -184,13 +185,15 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
   const shown = stack ? editedStack(card, now) : now
   const startable = shown.length < least ? undefined : startablePlan(shown)
   /** **Done editing**: the edited plan is kept on the card; one that cannot start stays in edit. */
+  const draftSince = useUnchangedSince(draft)
   const doneEditing = async () => {
     if (!draft) {
       setEditing(false)
       return
     }
     if (!startable) return
-    if (await run({ action: 'edit_plan', threads: startable })) {
+    const isDraftOfThen = draftSince()
+    if (await run({ action: 'edit_plan', threads: startable }) && isDraftOfThen()) {
       setDraft(null)
       setEditing(false)
     }

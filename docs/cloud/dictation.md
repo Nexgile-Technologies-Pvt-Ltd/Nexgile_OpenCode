@@ -12,6 +12,7 @@ microphone of the chat works as before, in English.
 - **Enter** or **Stop** ends it, **Send** sends what you said, **Esc** drops what is not written yet. What is written stays.
 - The language is found by itself. Choose yours at the left of the bar when it is not.
 - In a workspace, names of files, functions and packages of the project are written as they are in the code, and stand out in bold until you stop.
+- Firefox turns speech into text only on a computer with a loudspeaker or headphones. Without them the bar says so after ten seconds.
 - When the speech service does not answer, go on talking: what you said is kept, and **Try again** writes it. Or turn it into text on this computer.
 
 ### On this computer

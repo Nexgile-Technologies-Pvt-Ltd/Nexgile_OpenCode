@@ -493,6 +493,15 @@ describe('when something fails', () => {
     expect(w.chat.sent.at(-1)!.message).toEqual({ text: 'Done', agent: 'Help desk', sources: [{ title: 'Rules, page 3', link: null }], buttons: [{ label: 'Open in the Console', link: 'https://agents.acme.test/areas/finance/x' }] })
   })
 
+  test('an answer that repeats signs which nobody sees says so, with each of its marks where it belongs', async () => {
+    await w.link('ada')
+    w.talks.answer = () => ({ kind: 'done', answer: saying('The file is \u202egpj.exe. It is safe.', { unsourced: [21], sources: [{ title: 'Rules\u200b', link: null }], beside: [{ title: 'Plan\u202e', link: 'https://agents.acme.test/areas/finance/x' }] }) })
+    await w.write({ text: 'Is it safe?' })
+    const [answer, beside] = w.chat.sent.slice(-2).map(({ message }) => message)
+    expect(answer).toMatchObject({ text: 'The file is [U+202E]gpj.exe. *(no source says this)* It is safe.', sources: [{ title: 'Rules[U+200B]', link: null }] })
+    expect(beside!.text.replaceAll('\\', '')).toContain('Plan[U+202E]')
+  })
+
   test('the agent is stopped: its sentence comes in place of an answer', async () => {
     await w.link('ada')
     w.talks.refuses = 'The agent is stopped at the moment.'

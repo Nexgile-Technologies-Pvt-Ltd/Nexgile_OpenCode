@@ -234,6 +234,7 @@ export function checkNames(known: Known, add: Add): void {
       inside(from, ['in', name, ...(part.source === undefined ? [] : ['source'])], 'connections', sourceOfPart(name, part))
       file(from, ['in', name, 'object'], 'objects', part.object)
       keyFields(part).forEach((key, index) => field(from, ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])], part.object, key))
+      for (const word of ['moved_to', 'first_by'] as const) if (part[word] !== undefined) field(from, ['in', name, word], part.object, part[word])
       for (const [common, own] of Object.entries(part.fields ?? {})) field(from, ['in', name, 'fields', common], part.object, own)
     }
   }

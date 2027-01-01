@@ -6,6 +6,7 @@
 import { type RequestAnswer, type RequestKind, type RequestLaw, type RequestsOfDay, type RequestWhy, TOLD_REQUESTS_OF_A_DAY, type ToldRequest } from '@nexgile/agent-spec/content-rules'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { Encrypted, TakeOptions } from './encrypted.ts'
+import type { EventMessageRow } from './event-addresses.ts'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
 
 export const CAME_BY = ['letter', 'email', 'phone', 'page', 'in_person', 'agent'] as const
@@ -13,7 +14,7 @@ export type CameBy = (typeof CAME_BY)[number]
 export const PROVEN_HOW = ['signed_in', 'known_contact', 'paper', 'in_person', 'agent_paper'] as const
 export type ProvenHow = (typeof PROVEN_HOW)[number]
 /** The places in which the program looks and deletes by itself. */
-export const FIND_PLACES = ['cases', 'memory', 'kept', 'bases', 'channels'] as const
+export const FIND_PLACES = ['cases', 'memory', 'kept', 'bases', 'channels', 'messages'] as const
 export type FindPlace = (typeof FIND_PLACES)[number]
 export const FIND_STATES = ['found', 'delete', 'gone', 'right', 'stays', 'not_them'] as const
 export type FindState = (typeof FIND_STATES)[number]
@@ -313,6 +314,13 @@ export async function pageBaseTexts(tx: AreaTx, after: { document: string; numbe
     where d.area_id = ${tx.area} and (${after?.document ?? null}::text is null or (d.id, coalesce(p.number, 0)) > (${after?.document ?? null}::text::uuid, ${after?.number ?? null}::int))
     order by d.id, coalesce(p.number, 0) limit ${limit}`).map(({ about, ...row }) => ({ ...row, about: JSON.parse(about) as Json }))
 }
+/** Documents that stand in no version, by their name and what came with them: one that is not read yet, and one that nobody could read. Nobody knows what stands in it. */
+export async function pageUnreadTexts(tx: AreaTx, after: string | null, limit: number): Promise<Array<Omit<BaseText, 'document' | 'number' | 'place' | 'text'> & { id: string }>> {
+  return all(await sqlOf(tx)<{ id: string; base: string; baseTitle: string; name: string; title: string; about: string }>`
+    select i.id::text as id, i.base_id as base, b.title as "baseTitle", i.name, coalesce(i.title, '') as title, jsonb_build_array(i.address, i.fields, i.about)::text as about
+    from knowledge_items i join knowledge_bases b on b.area_id = i.area_id and b.id = i.base_id
+    where i.area_id = ${tx.area} and i.what = 'put' and (${after}::text is null or i.id > ${after}::text::uuid) order by i.id limit ${limit}`).map(({ about, ...row }) => ({ ...row, about: JSON.parse(about) as Json }))
+}
 export interface QuestionText { id: string; base: string; baseTitle: string; question: string; draft: string; marks: string[] }
 /** The questions by which a knowledge base is measured, what a model has made up as their answer, and what somebody has marked as the right place: its words stay when the document goes. */
 export async function pageQuestionTexts(tx: AreaTx, after: string | null, limit: number): Promise<QuestionText[]> {
@@ -340,6 +348,28 @@ export async function pageChannelPeople(tx: AreaTx, after: string | null, limit:
 /** With the messages that wait there for them. Whoever writes again is new. */
 export async function deleteChannelPerson(tx: AreaTx, id: string): Promise<{ kind: string } | null> {
   return one(await sqlOf(tx)<{ kind: string }>`delete from channel_people where area_id = ${tx.area} and id = ${id} returning kind`)
+}
+
+/** `arrival`: its line in what arrived at the address. */
+type MessageAt = EventMessageRow & { address: string; arrival: string | null }
+/** What other systems have sent to the addresses of this area, as it came. A case takes some of its fields, and some begin none. A page of them: they may be large. */
+export async function pageEventMessages(tx: AreaTx, after: string | null, limit: number): Promise<MessageAt[]> {
+  return all(await sqlOf(tx)<MessageAt>`
+    select m.id, m.trigger_id as address, (select a.id from event_arrivals a where a.area_id = m.area_id and a.message_id = m.id order by a.at, a.part, a.id limit 1) as arrival, m.at, m.size, m.body, m.ciphertext, m.key_id as "keyId"
+    from event_messages m where m.area_id = ${tx.area} and m.id > ${after ?? ''} order by m.id limit ${limit}`)
+    .map((row) => ({ ...row, body: new Uint8Array(row.body), ciphertext: new Uint8Array(row.ciphertext) }))
+}
+/** Whether a case that it has begun, or belongs to, has to stay for a legal case. */
+export async function isEventMessageHeld(tx: AreaTx, id: string): Promise<boolean> {
+  return (await sqlOf(tx)`
+    select from event_arrivals a join runs r on r.area_id = a.area_id and r.id = a.run_id join legal_holds h on h.area_id = r.area_id and h.kind = 'case' and h.target = r.case_id and h.ended_at is null
+    where a.area_id = ${tx.area} and a.message_id = ${id} limit 1`).length > 0
+}
+/** The message, and what the other system called it. That something came, and what became of it, stays for its 30 days. */
+export async function deleteEventMessage(tx: AreaTx, id: string): Promise<{ address: string } | null> {
+  const sql = sqlOf(tx)
+  await sql`update event_arrivals set event_id = null where area_id = ${tx.area} and message_id = ${id} and event_id is not null`
+  return one(await sql<{ address: string }>`delete from event_messages where area_id = ${tx.area} and id = ${id} returning trigger_id as address`)
 }
 
 /** The conversation behind a case. Null: it is none. */

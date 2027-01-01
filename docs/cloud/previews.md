@@ -153,8 +153,9 @@ flowchart LR
    the SHA-256 of both is in the database. The pass belongs to the person's session: signed out, it ends too. For somebody with a password, `POST /api/v1/previews/unlock`
    does the same without a session; its answer is the same for a wrong password and for a name that never was.
 3. **Each request** is checked again: the session, the place in the organisation, the workspace's access list, the preview, the rules of the organisation and the switch. An
-   answer counts for five seconds. What stays open, such as a WebSocket, is asked about every ten seconds and cut when the answer is no. A change of an address reaches every
-   copy of platform-api at once (PostgreSQL's `NOTIFY`, channel `preview_changed`); where that is lost, those seconds count.
+   answer counts for five seconds. What stays open, such as a WebSocket, is asked about every ten seconds and cut when the answer is no. A change of an address, and of
+   somebody's place in the workspace, reaches every copy of platform-api at once (PostgreSQL's `NOTIFY`, channels `preview_changed` and `workspace_access`); where that is
+   lost, those seconds count.
 4. **To the runner.** platform-api calls the workspace's runner over the connection that the gateway uses too, at `/preview/…`, with a token that only names this one app
    (`nexgile-preview-call+jwt`, five minutes). The runner checks the signature, asks its own port router for the app's port, and connects through the sandbox's socket.
    It never opens a port of its own process, and no address of the runner is told to anybody. The app of a thread on a machine of its own runs on that machine, so its runner

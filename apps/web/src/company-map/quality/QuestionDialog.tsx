@@ -70,7 +70,7 @@ export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld 
     >
       <div className="flex min-w-0 flex-col gap-4">
         <TextField
-          id={`${place}-question`} label={t('companyMap.quality.dialog.question')} hint={t('companyMap.quality.dialog.questionHint')} value={question} maxLength={L.questionChars} autoComplete="off" required={false}
+          id={`${place}-question`} className="max-sm:h-11" label={t('companyMap.quality.dialog.question')} hint={t('companyMap.quality.dialog.questionHint')} value={question} maxLength={L.questionChars} autoComplete="off" required={false}
           error={faultOf(question.trim() === '', 'companyMap.quality.dialog.noQuestion')} onChange={({ target }) => setQuestion(target.value)} data-question-text=""
         />
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
@@ -85,14 +85,14 @@ export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld 
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <span className="flex min-w-0 flex-col gap-1.5">
               <TextField
-                id={`${place}-number`} label={t('companyMap.quality.dialog.number')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} inputMode="decimal" autoComplete="off" dir="ltr"
+                id={`${place}-number`} className="max-sm:h-11" label={t('companyMap.quality.dialog.number')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} inputMode="decimal" autoComplete="off" dir="ltr"
                 error={faultOf(is === null, 'companyMap.quality.dialog.noNumber')} onChange={({ target }) => setNumber(target.value)} data-known-number=""
               />
               {is !== null && <Understood>{numberWords(is)}</Understood>}
             </span>
             <span className="flex min-w-0 flex-col gap-1.5">
               <TextField
-                id={`${place}-also`} label={t('companyMap.quality.dialog.also')} hint={t('companyMap.quality.dialog.alsoHint', { count: L.also, number: formatNumber(L.also) })} value={also} maxLength={240} autoComplete="off" dir="ltr"
+                id={`${place}-also`} className="max-sm:h-11" label={t('companyMap.quality.dialog.also')} hint={t('companyMap.quality.dialog.alsoHint', { count: L.also, number: formatNumber(L.also) })} value={also} maxLength={240} autoComplete="off" dir="ltr"
                 error={faultOf(others.includes(null) || others.length > L.also, 'companyMap.quality.dialog.noAlso', { count: L.also, number: formatNumber(L.also) })} onChange={({ target }) => setAlso(target.value)} data-known-also=""
               />
               {others.length > 0 && !others.includes(null) && <Understood>{(others as string[]).map((one) => numberWords(one)).join('; ')}</Understood>}
@@ -109,7 +109,7 @@ export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld 
             <span id={`${place}-rows-hint`} className="text-label-sm text-secondary">{t('companyMap.quality.dialog.rowsHint', { count: L.rows, number: formatNumber(L.rows) })}</span>
             {rows.trim() !== '' && (read.wrong !== null
               ? <span className="text-label-sm text-destructive" role={isTried ? 'alert' : undefined} data-wrong-line={read.wrong}>{read.rows.length === L.rows ? t('companyMap.quality.dialog.tooManyRows', { count: L.rows, number: formatNumber(L.rows) }) : t('companyMap.quality.dialog.wrongLine', { line: formatNumber(read.wrong) })}</span>
-              : <Understood>{read.rows.map(({ label, is }) => `${label || '–'} ${numberWords(is)}`).join('; ')}</Understood>)}
+              : <Understood isLong={read.rows.length > 3}>{read.rows.map(({ label, is }) => `${label || '–'} ${numberWords(is)}`).join('; ')}</Understood>)}
             {isTried && rows.trim() === '' && <span className="text-label-sm text-destructive" role="alert">{t('companyMap.quality.dialog.noRows')}</span>}
             <label className="flex cursor-pointer items-center gap-2 text-label max-sm:min-h-11"><input type="checkbox" checked={ranked} onChange={({ target }) => setRanked(target.checked)} className="size-4 shrink-0 accent-[var(--accent)]" data-ranked="" />{t('companyMap.quality.dialog.ranked')}</label>
           </span>
@@ -123,9 +123,10 @@ export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld 
   )
 }
 
-function Understood({ children }: { children: ReactNode }) {
+/** `isLong`: it scrolls, so that the keyboard has to come to it. */
+function Understood({ children, isLong = false }: { children: ReactNode; isLong?: boolean }) {
   const { t } = useTranslation()
-  return <span className="max-h-24 overflow-y-auto text-label-sm text-secondary wrap-anywhere" role="status" data-understood="">{t('companyMap.quality.dialog.understood')} <bdi className="font-medium text-foreground tabular-nums">{children}</bdi></span>
+  return <span tabIndex={isLong ? 0 : undefined} className="max-h-24 overflow-y-auto rounded-sm text-label-sm text-secondary outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" role="status" data-understood="">{t('companyMap.quality.dialog.understood')} <bdi className="font-medium text-foreground tabular-nums">{children}</bdi></span>
 }
 
 /** Who may see the question and its known answer comes out of the sources, so they are said and not guessed. */
@@ -172,7 +173,7 @@ function PageField({ client, orgId, place, page, onPage, error }: { client: WhyC
   const shown = page && !items.some(({ id }) => id === page.id) ? [page, ...items] : items
   return (
     <div className="flex min-w-0 flex-col gap-2" data-known-page={page?.id ?? ''}>
-      <TextField id={`${place}-page`} label={t('companyMap.quality.dialog.page')} hint={t('companyMap.quality.dialog.pageHint')} value={text} maxLength={200} type="search" autoComplete="off" error={error} onChange={({ target }) => setText(target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
+      <TextField id={`${place}-page`} className="max-sm:h-11" label={t('companyMap.quality.dialog.page')} hint={t('companyMap.quality.dialog.pageHint')} value={text} maxLength={200} type="search" autoComplete="off" error={error} onChange={({ target }) => setText(target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
       {found.error !== null && <RequestError problem={qualityProblem(found.error)} />}
       {found.value && shown.length === 0 && <p role="status" className="text-label-sm text-secondary">{t(words ? 'companyMap.quality.dialog.noPageFound' : 'companyMap.quality.dialog.noPages')}</p>}
       <div role="radiogroup" aria-labelledby={`${place}-page`} className="flex max-h-44 min-w-0 flex-col overflow-y-auto empty:hidden">

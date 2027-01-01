@@ -573,6 +573,11 @@ export const CODES = codes({
     says: 'A field of the key of a thing may not be used to join.',
     why: 'A question that goes across the sources is refused, although the map shows how they belong together.',
   },
+  NO_FIRST_ROW: {
+    group: 'things', severity: 'error',
+    says: 'Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it.',
+    why: 'Another row could count each time, and with it another month, another number of stars and another answer.',
+  },
   FIELD_TWO_KINDS: {
     group: 'things', severity: 'warning',
     says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day.',

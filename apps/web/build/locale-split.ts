@@ -16,7 +16,7 @@
  * - `locale-en-specs-<hash>.js`: every other key a module of the Specs area names. The area's page and these strings load
  *   together (`shell/routes.tsx`, `loadSpecsStrings` of `src/app-strings.ts`).
  * - `locale-en-studio-<hash>.js`: the same for the Studio area (STU-1, `loadStudioStrings`).
- * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1), the wikis of repositories (WIS-3), chat programs (DOR-4), the card that shares an app (SHW-2), the question of a chat that goes on at the person's computer (CLI-6), the panel that shares a chat (SHW-4), the panel of the editor (SHW-6) and a person's own sign-in at a source (CTL-7; `withCoworkStrings`).
+ * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1), the wikis of repositories (WIS-3), chat programs (DOR-4), the card that shares an app (SHW-2), the question of a chat that goes on at the person's computer (CLI-6), the panel that shares a chat (SHW-4), the panel of the editor (SHW-6) a person's own sign-in at a source (CTL-7) and the tour of Cowork (LST-6; `withCoworkStrings`).
  * - `locale-en-map-<hash>.js`: the same for the company map (GRF-1, `withMapStrings`).
  * - `locale-en-settings-<hash>.js`: the same for the settings of an organisation and the account, a quarter of the shell's strings
  *   on 31 Dec 2026 (`withSettingsStrings`).
@@ -81,20 +81,23 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
   '/apps/web/src/dev/PiecesPage.tsx',
 ]
-/** The Studio area (STU-1), and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
+/** The Studio area (STU-1), the page of a project, which comes with it, and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
 export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/routes.tsx',
+  '/apps/web/src/studio/project/ProjectPage.tsx',
   '/apps/web/src/studio/parts/PartsPage.tsx',
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
 /** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the alerts and incidents (AUT-6), the searches (SCN-2) with the checks of public code (SCN-7), the attack tests (SCN-6), and the wikis (WIS-3) of repositories, their pull requests (PRQ-4), the list of all work (CLI-8), a talk with the agent (EVR-4), the databases that a chat can ask (WIS-4) and the answers that people keep (WIS-5), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/attack-tests/AttackTestsPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/talk/TalkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/computers/ComputersPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/shared/SharedChatsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx', '/apps/web/src/cloud/shared/SharePanel.tsx', '/apps/web/src/cloud/shared/ReadingAlong.tsx', '/apps/web/src/cloud/computers/SourceRows.tsx', '/apps/web/src/cloud/tunnels/OnYourComputer.tsx']
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/attack-tests/AttackTestsPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/talk/TalkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/computers/ComputersPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/shared/SharedChatsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx', '/apps/web/src/cloud/shared/SharePanel.tsx', '/apps/web/src/cloud/shared/ReadingAlong.tsx', '/apps/web/src/cloud/computers/SourceRows.tsx', '/apps/web/src/cloud/tunnels/OnYourComputer.tsx', '/apps/web/src/cloud/tours/CoworkTours.tsx', '/apps/web/src/cloud/tours/NewInCowork.tsx']
 /** The company map (#2424): its page, and what other pages open of it, with everything they open (`withMapStrings`). Its texts begin with `companyMap.`. */
 export const MAP_BOUNDARIES: readonly string[] = [
   '/apps/web/src/company-map/MapPage.tsx',
   '/apps/web/src/dev/MapPage.tsx',
   '/apps/web/src/company-map/ask/AskedInChat.tsx',
+  '/apps/web/src/company-map/chat/FromTheMap.tsx',
   '/apps/web/src/company-map/versions/WorkedOutWith.tsx',
+  '/apps/web/src/company-map/notes/BesideText.tsx',
 ]
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of

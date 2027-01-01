@@ -24,6 +24,7 @@ import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '..
 import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, othersAreDeleted, studioPaths } from './support/studio.ts'
@@ -688,6 +689,26 @@ test('a key that stays with the customer signs a file, and a private key does no
   await expect(state(page)).toHaveAttribute('data-state', 'published')
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-release-file]').click()])
   expect((await verifyRelease(new Uint8Array(await bytesOf(file)), { keys: [{ name: 'Acme', public_key: publicText, state: 'active' }] })).ok).toBe(true)
+})
+
+test('the answer to a request gets lost: its page opens all the same, and its words are not offered for the next one', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  const project = await readyProject(page, org, addMember)
+  await addReport(page.request, org, project)
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    await loseAnswers(theirs, /\/releases$/, 3)
+    await words(theirs, 'ask').fill('Refunds up to 5,000.')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await expect(done(theirs)).toContainText('waiting for a second person')
+    await expect(theirs.getByRole('heading', { name: 'refund 1.0.0' })).toBeFocused()
+    expect((await platformClient(theirs.request).call('studio.releases.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).releases).toHaveLength(1)
+    // the same form, as soon as the request is taken back
+    await theirs.locator('[data-withdraw]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'withdrawn')
+    await theirs.goto(releasesPath(org, project))
+    await expect(words(theirs, 'ask')).toHaveValue('')
+  })
 })
 
 test('two people at once, a lost connection, and a new sign-in in the middle', async ({ page, org, addMember, browser, consoleGuard }) => {

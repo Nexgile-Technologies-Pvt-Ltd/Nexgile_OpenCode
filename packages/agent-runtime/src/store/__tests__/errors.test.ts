@@ -34,6 +34,11 @@ describe('a first connection that does not begin', () => {
 
 describe('what PostgreSQL says about itself and not about the statement', () => {
   const said = (code: string) => storeError(Object.assign(new Error('of a row with 4111'), { code }), 'save') as StoreError
+  test('tells a database that only reads from one that is away', () => {
+    expect(said('25006')).toMatchObject({ code: 'unreachable', takesNoChanges: true })
+    for (const code of ['57P01', '53100', '53300', '28P01']) expect(said(code)).toMatchObject({ takesNoChanges: false })
+    expect(storeError(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }), 'save')).toMatchObject({ code: 'unreachable', takesNoChanges: false })
+  })
   test.each([
     ['53000', 'busy', 'not enough memory or another resource'],
     ['53100', 'full', 'disk of the database is full'],

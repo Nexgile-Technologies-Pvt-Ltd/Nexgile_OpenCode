@@ -125,6 +125,9 @@ test.skip(!localStack(), NEEDS_LOCAL_STACK)
 test.use({ actionTimeout: 30_000 })
 test.afterEach(closeGuests)
 
+/** A day so many days from today: a request takes no new date that is over. */
+const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
 test('the whole way: a reopen is stopped, the request says what it touches, it is accepted, the phase opens for it, and it is done once that is approved again', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }])
@@ -288,7 +291,7 @@ test('a suggestion on an approved document leads to the form with it; the refuse
   await field(owner, 'why').fill('Their law changed.')
   await field(owner, 'effortDays').fill('1')
   await owner.locator('[data-change-date="new"]').check()
-  await owner.locator('[data-change-new-date]').fill('2027-03-01')
+  await owner.locator('[data-change-new-date]').fill(day(60))
   await owner.locator('[data-change-save]').click()
   await expect(requestPage(owner, 'CR-1', 'draft')).toBeVisible()
   // a suggestion says what changes: nothing is missing
@@ -414,7 +417,6 @@ test('a deputy decides while the person who decides is away: they read for whom,
     { idempotencyKey: randomUUID() },
   )
   await clientOf(team).call('specs.changeRequests.settings', { params: at, body: { required: true, templateId: template.id } })
-  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
   await clientOf(team, team.people[ADMIN]).call('specs.deputies.set', { params: { orgId }, body: { deputyUserId: userIdOf(team, EDITOR), from: day(0), until: day(6), timeZone: 'UTC', projectIds: null } }, { idempotencyKey: randomUUID() })
   const { request } = await draft(team, made, 'Refunds in two days')
   await clientOf(team).call('specs.changeRequests.send', { params: { ...at, number: 1 }, body: { version: request.version } })

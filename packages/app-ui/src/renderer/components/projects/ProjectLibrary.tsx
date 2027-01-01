@@ -31,6 +31,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPane'
 import { LibraryVersionBadge, LibraryVersions } from '@/components/projects/LibraryVersions'
+import { useInOrder } from '@/hooks/useInOrder'
 
 /** The limits the Add buttons explain (LIBRARY_FILE_LIMITS / LIBRARY_FOLDER_LIMITS in shared). */
 const LIMITS = { pickFiles: 100, fileGb: 1, folderFiles: 100, folderMb: 200, folderFileMb: 30 } as const
@@ -66,18 +67,20 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   const [loaded, setLoaded] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
 
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const load = React.useCallback(async (reload = false) => {
+    const isToShow = begin()
     try {
       const list = await window.electronAPI.listProjectLibrary(workspaceId, projectSlug)
-      setEntries(Array.isArray(list) ? list : [])
+      if (isToShow()) setEntries(Array.isArray(list) ? list : [])
     } catch (err) {
       console.error('[ProjectLibrary] Failed to load files:', err)
       // A reload nobody asked for keeps what is shown: the change may be that this workstream was deleted
-      if (!reload) toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
+      if (!reload && isToShow()) toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setLoaded(true)
+      if (isToShow()) setLoaded(true)
     }
-  }, [workspaceId, projectSlug, t])
+  }, [workspaceId, projectSlug, begin, t])
 
   React.useEffect(() => {
     void load()

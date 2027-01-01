@@ -145,9 +145,9 @@ export const STUDIO_CLASS_ROUTES = {
   'studio.classes.get': defineRoute({ ...studioRead, id: 'studio.classes.get', method: 'GET', path: STEP, params: ofStep, response: StudioClassCases }),
   'studio.classes.add': defineRoute({ ...studioPeople('marks'), id: 'studio.classes.add', method: 'POST', path: `${STEP}/cases`, params: ofStep, body: StudioClassCasesNew, response: StudioClassCases, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes }),
   'studio.classes.case': defineRoute({ ...studioRead, id: 'studio.classes.case', method: 'GET', path: `${STEP}/cases/:caseId`, params: ofCase, response: StudioClassCaseText }),
-  'studio.classes.mark': defineRoute({ ...studioPeople('marks'), id: 'studio.classes.mark', method: 'PATCH', path: `${STEP}/cases/:caseId`, params: ofCase, body: StudioClassMark, response: StudioClassCaseText }),
-  'studio.classes.delete': defineRoute({ ...studioWrite, id: 'studio.classes.delete', method: 'POST', path: `${STEP}/cases/delete`, params: ofStep, body: StudioClassDelete, response: StudioClassCases }),
+  'studio.classes.mark': defineRoute({ ...studioPeople('marks'), id: 'studio.classes.mark', method: 'PATCH', repeatable: true, path: `${STEP}/cases/:caseId`, params: ofCase, body: StudioClassMark, response: StudioClassCaseText }),
+  'studio.classes.delete': defineRoute({ ...studioWrite, id: 'studio.classes.delete', method: 'POST', repeatable: true, path: `${STEP}/cases/delete`, params: ofStep, body: StudioClassDelete, response: StudioClassCases }),
   'studio.classes.take': defineRoute({ ...studioWrite, id: 'studio.classes.take', method: 'POST', path: `${STEP}/take`, params: ofStep, body: StudioClassTake, response: StudioClassCases, idempotency: 'supported' }),
   'studio.classes.measure': defineRoute({ ...studioWrite, id: 'studio.classes.measure', method: 'POST', path: `${STEP}/measure`, params: ofStep, body: StudioClassMeasure, response: StudioClassMeasurement, status: 201, idempotency: 'supported' }),
-  'studio.classes.stop': defineRoute({ ...studioWrite, id: 'studio.classes.stop', method: 'POST', path: `${STEP}/measure/:id/stop`, params: z.strictObject({ ...step, id: Id }), response: StudioClassMeasurement }),
+  'studio.classes.stop': defineRoute({ ...studioWrite, id: 'studio.classes.stop', method: 'POST', repeatable: true, path: `${STEP}/measure/:id/stop`, params: z.strictObject({ ...step, id: Id }), response: StudioClassMeasurement }),
 } as const

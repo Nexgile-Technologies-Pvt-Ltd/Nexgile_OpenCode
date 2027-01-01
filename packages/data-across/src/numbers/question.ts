@@ -5,9 +5,9 @@
  * Each row of its table counts once. Everything else only adds to it, so each way to another table is a LEFT JOIN to one row.
  */
 import type { PartKey, PartQuestion, RatesQuestion } from '@nexgile/agent-ontology/numbers'
-import { type AskableTable, type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, type ColumnKind, type CommonKey, evenly, FIRST_MONDAY, keyOfPart } from '@nexgile/agent-spec/asked'
+import { type AskableTable, type CheckedChoice, type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, type ColumnKind, type CommonKey, evenly, everyTableOf, FIRST_MONDAY, keyOfPart } from '@nexgile/agent-spec/asked'
 import type { Expr, LiteralType } from '@nexgile/agent-spec/expr'
-import { type FieldAt, fieldOfThing, isObjectPlace, mapColumns, type MapForReach, placeId, type Step } from '@nexgile/agent-spec/meanings'
+import { type DaySpan, type FieldAt, fieldOfThing, isObjectPlace, mapColumns, type MapForReach, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import type { Link, LinkEnd, ObjectField } from '@nexgile/agent-spec/schema'
 import { call, ref, together } from '../plan/trees.ts'
 
@@ -35,9 +35,9 @@ class Tables {
   private readonly reached = new Map<string, At>()
   private readonly map: MapForReach
 
-  constructor(map: MapForReach, object: string) {
+  constructor(map: MapForReach, object: string, once?: string) {
     this.map = map
-    this.all = [{ as: 't0', id: object, isOptional: false, on: null }]
+    this.all = [{ as: 't0', id: object, isOptional: false, on: null, ...(once !== undefined && { once: keyOfPart(this.partOf(once, object)) }) }]
     this.names.set(object, 't0')
     this.reached.set('', { as: 't0', object, key: null })
   }
@@ -100,25 +100,41 @@ const kindOf = (field: ObjectField): ColumnKind => (field.type === 'integer' ? '
 const EVERY_DIGIT = 30
 const column = (kind: ColumnKind, from: CheckedColumn['from'], digits: number | null = null): CheckedColumn => ({ title: 'value', isOwnTitle: false, how: null, kind, unit: null, digits, isPersonal: false, number: null, from })
 
-const asked = (tables: CheckedTable[], { tables: known, today, limit }: Around, more: Pick<CheckedQuestion, 'where' | 'keys' | 'columns' | 'isGrouped'>): CheckedQuestion => ({
+const asked = (tables: CheckedTable[], { tables: known, today, limit }: Around, more: Pick<CheckedQuestion, 'where' | 'keys' | 'columns' | 'isGrouped' | 'chosen'>): CheckedQuestion => ({
   tables, having: null, order: [], limit, today, notes: [], ...more,
-  used: { numbers: [], links: [], periods: [], partly: [...new Set(tables.map(({ id }) => id))].filter((id) => known.get(id)?.seen?.where) },
+  used: { numbers: [], links: [], periods: [], partly: [...new Set(everyTableOf({ tables, ...more }).map(({ id }) => id))].filter((id) => known.get(id)?.seen?.where) },
 })
 /** Of a day or a time by its day, the first and the last one among them. */
 const between = (path: string, from: string | null, to: string): Expr[] => [...(from === null ? [] : [compare('>=', ref(path), literal('date', from))]), compare('<=', ref(path), literal('date', to))]
 
+const inSpans = (path: string, spans: readonly DaySpan[]): Expr =>
+  spans.map(({ from, to }) => together(between(path, from, to))!).reduce((left, right): Expr => ({ kind: 'logic', op: 'or', left, right, from: 0, to: 0 }))
+
+/** The rows that choose, beside these tables: each table gets a name behind theirs, and the first one belongs to the row of its object. */
+function besides(tables: Tables, chosen: NonNullable<PartQuestion['chosen']>): CheckedChoice[] {
+  const names = new Map(chosen.flatMap(({ choice }) => choice.tables).map(({ as }, at) => [as, `t${tables.all.length + at}`]))
+  return chosen.map(({ at: { object }, choice: { isNot, where, tables: inside } }) => {
+    // a name without a table in front is a field of the object
+    const named = (path: string): string => { const at = path.indexOf('.'); return at < 0 ? `${tables.names.get(object)!}.${path}` : `${names.get(path.slice(0, at))!}${path.slice(at)}` }
+    const inNames = (expr: Expr | null): Expr | null => expr && mapColumns(expr, ([path]) => [named(path!)])
+    return { isNot, where: inNames(where), tables: inside.map(({ as, on, ...table }) => ({ ...table, as: names.get(as)!, on: on && { ...on, only: inNames(on.only), pairs: on.pairs.map(([own, other]) => [named(own), named(other)] as const) } })) }
+  })
+}
+
 /** Its columns: one for each key, and then one for each call. */
 export function questionOf(part: PartQuestion, around: Around): CheckedQuestion {
-  const tables = new Tables(around.map, part.object)
+  const tables = new Tables(around.map, part.object, part.once)
   for (const [object, way] of part.ways) tables.follow(object, way)
   const pathOf = ({ object, field }: Pick<FieldAt, 'object' | 'field'>): string => `${tables.names.get(object)!}.${field}`
   const inTables = (expr: Expr): Expr => mapColumns(expr, ([object, field]) => [pathOf({ object: object!, field: field! })])
-  const keys = part.keys.map(({ by, field }: PartKey): CheckedKey => (by === 'field' ? { kind: 'field', field: pathOf(field) } : { kind: 'part', part: by, field: pathOf(field) }))
+  // a field that is a day, or a time, has one group for each day
+  const keys = part.keys.map(({ by, field }: PartKey): PartKey => (by === 'field' && ['day', 'time'].includes(kindOf(around.tables.get(field.object)!.fields[field.field]!)) ? { by: 'day', field } : { by, field }))
   return asked(tables.all, around, {
-    where: together([...(part.where === null ? [] : [inTables(part.where)]), ...(part.days === null ? [] : between(pathOf(part.days.of), part.days.from, part.days.to))]),
-    keys, isGrouped: true,
+    where: together([...(part.where === null ? [] : [inTables(part.where)]), ...(part.days === null ? [] : [inSpans(pathOf(part.days.of), part.days.spans)])]),
+    ...(part.chosen && { chosen: besides(tables, part.chosen) }),
+    keys: keys.map(({ by, field }): CheckedKey => (by === 'field' ? { kind: 'field', field: pathOf(field) } : { kind: 'part', part: by, field: pathOf(field) })), isGrouped: true,
     columns: [
-      ...part.keys.map(({ by, field }, at) => column(by === 'field' ? kindOf(around.tables.get(field.object)!.fields[field.field]!) : by, { key: at })),
+      ...keys.map(({ by, field }, at) => column(by === 'field' ? kindOf(around.tables.get(field.object)!.fields[field.field]!) : by, { key: at })),
       ...part.calls.map(({ name, args }) => column(name.startsWith('count') ? 'whole' : 'number', { formula: call(name, args.map(inTables)) }, name.startsWith('count') ? 0 : EVERY_DIGIT)),
     ],
   })

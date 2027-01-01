@@ -2,6 +2,7 @@
  * What agents may see of a graph that is there already (KNW-4, docs/agents/knowledge-facts.md, "A graph that is there already"): the labels and relations that an administrator
  * opens, by the names that people know, with the properties that agents read. Nothing of it is ever changed.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useId, useState } from 'react'
 import { FormGrid, WHOLE_ROW } from '../../http-services/pages/Fields.tsx'
 import { useTexts } from '../../state/console.tsx'
@@ -39,7 +40,7 @@ export function TheirGraph({ reads, there, ours, prefix, tested, wrong, set }: T
   const kinds = Object.entries(reads?.kinds ?? {})
   const between = reads ? betweenChosen(reads, there) : []
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
-  const wanted = words.trim().toLocaleLowerCase()
+  const wanted = lookedFor(words.trim())
   const labels = (there?.labels ?? []).filter(({ label }) => prefix === null || prefix === '' || !label.startsWith(prefix))
   const chosenAs = (label: string): string | undefined => kinds.find(([, one]) => one.label === label)?.[0]
   const choose = (label: Label, isOn: boolean): void => {
@@ -56,7 +57,7 @@ export function TheirGraph({ reads, there, ours, prefix, tested, wrong, set }: T
           {labels.length > MANY && <input type="search" value={words} aria-label={t('bases.graph.labels.find')} placeholder={t('bases.graph.labels.find')} onChange={(event) => setWords(event.target.value)} className={FIELD} />}
           <ul className="max-h-72 divide-y divide-subtle overflow-y-auto rounded-lg border empty:hidden">
             {labels
-              .filter(({ label }) => label.toLocaleLowerCase().includes(wanted))
+              .filter(({ label }) => lookedFor(label).includes(wanted))
               .map((one) => (
                 <li key={one.label} data-label={one.label} className="px-3 py-1.5">
                   <label className="flex min-h-8 cursor-pointer items-center gap-2 text-label pointer-coarse:min-h-11">
@@ -115,9 +116,9 @@ function OneKind({ id, reads, label, ours, tested, wrong, set }: PartProps & { i
   return (
     <li aria-labelledby={heading} data-kind={id} className="space-y-3 rounded-lg border border-subtle p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h5 id={heading} className="min-w-0 text-label font-semibold wrap-anywhere">
+        <h4 id={heading} className="min-w-0 text-label font-semibold wrap-anywhere">
           {visible(kind.label)}
-        </h5>
+        </h4>
         <Button aria-label={t('bases.graph.close.named', { label: visible(kind.label) })} onClick={() => set('reads', withoutKind(reads, id))}>
           {t('bases.graph.close')}
         </Button>

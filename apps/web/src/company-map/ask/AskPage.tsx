@@ -21,7 +21,7 @@ import { flagsStore } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import type { MapTabProps } from '../tabs'
@@ -29,13 +29,14 @@ import { AskedAnswer } from './AskedAnswer'
 import { AskedBefore } from './AskedBefore'
 import { AskLine } from './AskLine'
 import { askBookFor } from './ask-books'
-import { askedIn, askPath, exampleLabel, exampleQuestion, numberWords } from './ask-words'
+import { askedIn, askPath, exampleLabel, exampleQuestion, numberWords, wordsIn } from './ask-words'
 import { askInCowork, goOnInCowork } from './go-on'
 
 const REREAD_MS = 60_000
 const CHIP = 'inline-flex min-h-8 max-w-full items-center rounded-full border border-border bg-raised px-3 py-1 text-start text-label-sm outline-none wrap-anywhere hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
 
 export default function AskPage({ rest }: MapTabProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -44,6 +45,7 @@ export default function AskPage({ rest }: MapTabProps) {
   const book = askBookFor(userId, orgId)
   const asked = useSyncExternalStore(book.subscribe, book.snapshot)
   const { id, isWrong } = askedIn(useShellSearch())
+  const [linked] = useState(() => ({ id, words: wordsIn(window.location.hash) }))
   const [isOff, setOff] = useState(false)
   const line = useRef<HTMLTextAreaElement>(null)
   const thread = useRef<HTMLDivElement>(null)
@@ -64,13 +66,15 @@ export default function AskPage({ rest }: MapTabProps) {
     const draft = takeDraft('map', slug)
     if (draft !== null && draft.text.trim() !== '') return navigateShell(askPath(slug, book.ask(draft.text)), { replace: true })
     if (id === null && !isWrong && book.last !== null) navigateShell(askPath(slug, book.last), { replace: true })
-  }, [id, isWrong, book, slug])
+    // its words are read, and stay in no history
+    else if (linked.words !== null) navigateShell(`${window.location.pathname}${window.location.search}`, { replace: true })
+  }, [id, isWrong, book, slug, linked])
   const mayAsk = start.value !== null && start.value.waits !== 'right' && start.value.waits !== 'off'
   useEffect(() => {
     if (id === null) return
     book.last = id
-    if (mayAsk) book.open(id)
-  }, [id, book, mayAsk])
+    if (mayAsk) book.open(id, id === linked.id ? linked.words : null)
+  }, [id, book, mayAsk, linked])
 
   const chain = book.chain(id)
   const last = chain.at(-1)
@@ -121,7 +125,7 @@ export default function AskPage({ rest }: MapTabProps) {
               onForgotten={(ids) => {
                 const isShown = id !== null && (ids === 'all' || ids.includes(id))
                 book.forget(ids)
-                if (isShown) navigateShell(askPath(slug), { replace: true })
+                if (isShown) leadOn(askPath(slug), { replace: true })
               }}
             />
           )}

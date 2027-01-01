@@ -2,7 +2,7 @@
 import { takeSettingAway } from '../../area-settings/taken.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  type AreaActor, type AreaTx, beginMemoryService, beginTalksOutside, type CarriedCounts, clearMemoryOutside, clearTalksOutside, countLeftOutside, countMemoryOutside, countOpenMemory, countTalksOutside, deleteMemoryEntry, deleteTrouble, endMemoryService, getMemory, getMemoryService, getMemoryServices, getNewestSetting, leaveMemoryService, leaveTalksOutside, listMemoryDifferences, replacedMemoryService,
+  type AreaActor, type AreaTx, beginMemoryService, beginTalksOutside, type CarriedCounts, clearMemoryOutside, clearTalksOutside, countLeftOutside, countMemoryOutside, countOpenMemory, countTalksOutside, deleteMemoryEntry, deleteTrouble, endMemoryService, getMemory, getMemoryService, getMemoryServices, holdSettings, getNewestSetting, leaveMemoryService, leaveTalksOutside, listMemoryDifferences, replacedMemoryService,
   type MemoryEntryKey, type MemoryRow, type MemoryServiceRow, sendMemoryAgain, type TalksCounts, setMemoryService, type Store,
 } from '../../store/index.ts'
 import { callerOf, callsOf, noteCalls } from '../calls.ts'
@@ -133,7 +133,7 @@ export class MemoryServiceDesk {
         return { done: again.length, held: 0 }
       }
       let [done, held] = [0, 0]
-      const gone: Array<{ did: 'deleted'; why: string; memory: MemoryRow }> = []
+      const gone: Array<{ did: 'deleted'; why: string; memory: MemoryRow; number: number }> = []
       const known = new Set((await listMemoryDifferences(tx, row.id, { limit: 10_000 })).map(({ memory, number }) => `${memory}/${number}`))
       for (const { memory: id, number } of sorted.filter((one) => known.has(`${one.memory}/${one.number}`))) {
         const memory = await getMemory(tx, id)
@@ -141,10 +141,11 @@ export class MemoryServiceDesk {
         if (!(await deleteMemoryEntry(tx, id, number))) held++
         else {
           done++
-          gone.push({ did: 'deleted', why: 'service', memory })
-          await addAreaEvent(tx, clock, { type: 'memory.entry_deleted', v: 1, actor, details: { memory: id, package: memory.package, agent: memory.agent, entry: String(number), reason } })
+          gone.push({ did: 'deleted', why: 'service', memory, number })
         }
       }
+      // after the last memory: whoever works in one of them writes into the record of the area too, and holds the memory first
+      for (const { memory, number } of gone) await addAreaEvent(tx, clock, { type: 'memory.entry_deleted', v: 1, actor, details: { memory: memory.id, package: memory.package, agent: memory.agent, entry: String(number), reason } })
       const calls = [...Map.groupBy(gone, ({ memory }) => `${memory.package}/${memory.agent}`).values()].flatMap((some) => callsOf(some, { ...callerOf(actor), package: some[0]!.memory.package, agent: some[0]!.memory.agent }))
       await noteCalls(this.parts, tx, calls)
       return { done, held }
@@ -157,6 +158,8 @@ export class MemoryServiceDesk {
   async giveUp(areaId: string, kind: string | null, reason: string, actor: AreaActor & { id: string }): Promise<{ left: number; conversations: number } | null> {
     const { store, clock } = this.parts
     const over = await store.inArea(areaId, async (tx) => {
+      // before the service and its key, as whoever changes the setting of it
+      await holdSettings(tx)
       const [row, ...more] = (await getMemoryServices(tx)).filter((one) => one.state === 'leaving' && (kind === null || one.kind === kind))
       if (!row || more.length > 0) return null
       const left = await countLeftOutside(tx, row.id)

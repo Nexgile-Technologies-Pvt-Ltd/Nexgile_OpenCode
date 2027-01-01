@@ -258,7 +258,7 @@ export async function shownAgents(tx: OrgTx, env: Pick<IncidentsEnv, 'now' | 'ch
 export const repositoriesToChoose = async (tx: OrgTx): Promise<Array<{ id: string; name: string }>> =>
   tx.named('incidents.repositories_to_choose')<{ id: string; name: string }>`select id, full_name as name from repositories where org_id = ${tx.orgId} and removed_at is null and provider <> 'import' order by lower(full_name), id limit 1000`
 
-export async function choices(tx: OrgTx, env: Pick<IncidentsEnv, 'chatOn' | 'now'>, reader: AgentsReader & { userId: string }, repositories: ReadonlyArray<{ id: string; name: string }>): Promise<IncidentAgentChoices> {
+export async function choices(tx: OrgTx, env: Pick<IncidentsEnv, 'chatOn' | 'mostUsd' | 'now'>, reader: AgentsReader & { userId: string }, repositories: ReadonlyArray<{ id: string; name: string }>): Promise<IncidentAgentChoices> {
   const projects = await tx.named('incidents.projects_to_choose')<{ id: string; key: string; name: string; hasAddress: boolean }>`
     select v.id, v.key, v.name, exists (select 1 from feedback_alarm_addresses a where a.org_id = ${tx.orgId} and a.project_id = v.id and a.enabled) as "hasAddress" from (select p.id, p.key, p.name, p.archived_at from ${viewable(tx, reader)}) v
     where v.archived_at is null order by lower(v.name), v.id limit 500`
@@ -271,6 +271,6 @@ export async function choices(tx: OrgTx, env: Pick<IncidentsEnv, 'chatOn' | 'now
   const of = (kind: string) => words.filter((one) => one.kind === kind).map(({ word }) => word)
   return {
     projects: [...projects], repositories: open, workspaces: workspaces.map(({ id, name, repositories: held }) => ({ id, name, repositoryIds: held })), channels: await channels(tx, env),
-    secrets: (await secretNames(tx, workspaces.map(({ id }) => id))).filter((name) => /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(name)), severities: of('severity'), services: of('service'), environments: of('environment'),
+    secrets: (await secretNames(tx, workspaces.map(({ id }) => id))).filter((name) => /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(name)), severities: of('severity'), services: of('service'), environments: of('environment'), mostUsd: await env.mostUsd(tx),
   }
 }

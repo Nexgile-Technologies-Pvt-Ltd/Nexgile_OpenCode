@@ -207,7 +207,7 @@ test('a maker without a list, and a model with a slash that somebody types', asy
   }
 })
 
-test('a maker with more than a thousand models: under a second, with a search', async ({ context, bench }) => {
+test('a maker with more than a thousand models: under a second, with a search', { tag: '@speed' }, async ({ context, bench }) => {
   const { key } = await bench.tell('maker', { maker: 'openrouter', list: { more: 1000 } })
   try {
     const { page } = await open(bench, context, 'assaying', { at: 'models/add?maker=openrouter' })

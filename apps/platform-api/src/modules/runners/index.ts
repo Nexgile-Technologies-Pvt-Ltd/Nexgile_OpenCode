@@ -162,9 +162,9 @@ export interface RunnerServices {
   /**
    * The endpoint of a running runner, starting a stopped workspace first and waiting up to the start timeout. A start
    * it asks for writes `workspace.started` with the reason (actor: `opts.actor`, by default the system). While all workspaces are busy it rejects with
-   * `quota` or `capacity` at once.
+   * `quota` or `capacity` at once. `unlessStopped`: one that a person stopped stays as it is (`not_running`), also when they did so this moment.
    */
-  ensureRunning(orgId: string, workspaceId: string, reason: StartReason, opts?: { actor?: StartActor }): Promise<RunningRunner>
+  ensureRunning(orgId: string, workspaceId: string, reason: StartReason, opts?: { actor?: StartActor; unlessStopped?: boolean }): Promise<RunningRunner>
   /**
    * Ask a workspace to run without waiting for it (PLT-15's wakes on GitHub events): the same request, limits and
    * `workspace.started` row as `ensureRunning`, then a reconcile. `woken` when it changed, `already` when it already
@@ -283,6 +283,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         security: loadRunnerPodSecurity(config.runners.docker.securityDir),
         tls,
         runnerDomain: k.runnerDomain,
+        ...(config.installation.network.authorities && { authorities: config.installation.network.authorities }),
         ...(logger ? { logger } : {}),
       })
     }
@@ -431,14 +432,20 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     return err
   }
 
+  /** A person stopped it, and it rests until a person starts it again or something begins that they asked for. */
+  const leaveStopped = (ws: WorkspaceRow | null): void => {
+    if (ws?.desiredState === 'stopped' && ws.desiredReason === 'api_stop') throw new WorkspaceUnavailableError('not_running')
+  }
+
   /** `requestRunning` under the workspace's lock, with its `workspace.started` row: whether it changed, and whether it ran already. */
-  const askToRun = (orgId: string, workspaceId: string, reason: StartReason, actor: StartActor): Promise<{ changed: boolean; runs: boolean }> =>
+  const askToRun = (orgId: string, workspaceId: string, reason: StartReason, actor: StartActor, unlessStopped = false): Promise<{ changed: boolean; runs: boolean }> =>
     db.withOrg(
       orgId,
       async (tx) => {
         await lockWorkspace(tx, workspaceId)
         const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
         if (!ws || ws.state === 'deleted') throw new WorkspaceUnavailableError('not_found')
+        if (unlessStopped) leaveStopped(ws)
         let changed: boolean
         try {
           changed = await services.requestRunning(tx, ws, reason)
@@ -606,10 +613,11 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       const deadline = Date.now() + config.runners.startTimeoutSeconds * 1000
       const actor = opts.actor ?? ENSURE_RUNNING_ACTOR
       if (await startsInLine(orgId, workspaceId)) {
+        if (opts.unlessStopped) leaveStopped(await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'runners.ensure_running_poll' }))
         const answer = await inLine(orgId, workspaceId, { reason, actor })
         // Whoever comes here waits for a runner now. Work that can wait has asked for its place before.
         if (answer.state === 'waiting') throw busyError(answer, config.runners.maxRunningRunners)
-      } else await askToRun(orgId, workspaceId, reason, actor)
+      } else await askToRun(orgId, workspaceId, reason, actor, opts.unlessStopped)
       for (let isKicked = false; ;) {
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'runners.ensure_running_poll' })
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting') throw new WorkspaceUnavailableError('deleted')

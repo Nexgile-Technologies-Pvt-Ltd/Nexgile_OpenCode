@@ -1,5 +1,6 @@
 /** What a new entry begins with, and what is sent of it (CMP-4). */
 import type { CompanyMapKind } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import type { Fields } from '../../studio/ontology/questions/form-parts'
 import { isGroup, keepUnsent, unsentOf } from '../../studio/unsent'
 
@@ -11,7 +12,7 @@ const START: Readonly<Record<CompanyMapKind, Fields>> = {
 const dayOf = (now: Date): string => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 
 /** It holds from today on. The person may say another day. */
-export const startOf = (kind: CompanyMapKind, now = new Date()): Fields => ({ ...START[kind], valid: { from: dayOf(now), until: null } })
+export const startOf = (kind: CompanyMapKind, now = new Date(serverNow())): Fields => ({ ...START[kind], valid: { from: dayOf(now), until: null } })
 
 /** `source`: of an object, the source whose table it is. */
 export interface SaidBeside { owner: string | null; area: string; source: string }

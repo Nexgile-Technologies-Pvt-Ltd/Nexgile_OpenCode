@@ -20,6 +20,8 @@ export interface ValueWord {
 export interface TableMeaning {
   title?: string
   description?: string
+  /** It stands in the map in place of the comment of the table. Otherwise it only helps where there is no comment. */
+  isBetter?: boolean
   also?: string[]
   columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
@@ -97,8 +99,10 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   key: FoundKey | null; linked: ReadonlySet<string>; questions?: readonly OpenQuestion[]; meaning?: TableMeaning; at: string
   /** The connection through which agents shall answer questions out of this table. Without it, the draft says nothing about questions. */
   ask?: string
+  /** Who sees which rows is said at the source, as it is for the map of a company. An agent of Studio has roles of its own, so the entry has to say it. */
+  rowsAtSource?: boolean
 }): Find {
-  const { key, linked, meaning, at, ask } = options
+  const { key, linked, meaning, at, ask, rowsAtSource = false } = options
   const table = asUsual(described)
   const { fields, names: fieldNames, leftOut } = fieldsOf(table, new Set([...(key?.columns ?? []), ...linked]))
   const place = placeOf(table)
@@ -130,7 +134,10 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
   const noticed = noticedIn(table, fieldNames)
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
-  if (ask !== undefined) open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
+  if (ask !== undefined) {
+    open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
+    if (!rowsAtSource) open.push({ kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' })
+  }
   const words = table.list ? names.tableWords(table).map(singular) : names.tableWords(table)
   const said = table.list ? { description: `One row for each item of "${table.list.path.replaceAll('[]', '')}" in the documents of "${table.list.of}".` } : descriptionFrom(table.comment)
   return {
@@ -138,7 +145,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     content: {
       id: idWish(words, table),
       title: meaning?.title ?? titleFrom(words, table.name),
-      ...(said.description !== undefined && !(table.list && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
+      ...(said.description !== undefined && !((table.list || meaning?.isBetter) && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
       table: place,
       ...(hasKey ? { key: keyFields } : {}),
       fields,
@@ -192,7 +199,6 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
   return [
     ...(unsaid.length === 0 ? [] : [{ kind: 'question' as const, code: 'agents_may', field: 'fields', risk: 'middle' as const, text: `What may agents do with ${listed(unsaid.map((name) => `"${name}"`))}? People may write anything there, also about others, so no question touches ${unsaid.length === 1 ? 'it' : 'them'} until you say so.` }]),
     ...(times.length === 0 ? [] : [{ kind: 'question' as const, code: 'time_zone', field: 'questions.time_zone', risk: 'middle' as const, text: `By which clock does a day begin, for ${listed(times.map((name) => `"${name}"`))}? Until you say it, it is UTC, and what happens in the first hours of a month can count for the month before.` }]),
-    { kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' },
   ]
 }
 

@@ -1,7 +1,10 @@
-/** What can be done with an answer in a chat (WIS-5, docs/cloud/data-questions.md): keep it as a page, have it asked by the clock, and ask it again. Ask (USE-10) has the first of them. */
+/**
+ * What can be done with an answer in a chat (WIS-5, docs/cloud/data-questions.md): keep it as a page, have it asked by the clock, and ask it again. Ask (USE-10) has the
+ * first of them. An answer over several sources (ACR-3) says how it was worked out.
+ */
 import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, ExternalLink, FileChartColumn, RotateCw } from 'lucide-react'
+import { CalendarClock, ExternalLink, FileChartColumn, ListOrdered, RotateCw } from 'lucide-react'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG } from '@nexgile/ui/data-answer'
 import type { DataPage } from '@nexgile/platform-client'
@@ -22,9 +25,11 @@ type Props = ComponentProps<HostDatabases['AnswerActions']> & {
   place: Omit<DataPlace, 'workspaceId'> & { workspaceId: string | null }
   /** Only to keep it, with these words on the button: its page has the clock, and is asked again when it is opened. */
   onlyKeep?: string
+  /** Where how it was worked out opens below the answer, and not beside it. */
+  isWorkedOutOpen?: boolean
 }
 
-export default function AnswerActions({ place, card, first, onCard, chat, onKept, onlyKeep }: Props) {
+export default function AnswerActions({ place, card, first, onCard, chat, onKept, onWorkedOut, onlyKeep, isWorkedOutOpen }: Props) {
   const { t } = useTranslation()
   const { client, orgId, slug, workspaceId } = place
   // beside Ask, the line to ask is the strong one
@@ -38,7 +43,12 @@ export default function AnswerActions({ place, card, first, onCard, chat, onKept
   const [ordered, setOrdered] = useState<string | null>(null)
   const [wasAsked, setWasAsked] = useState<string | null>(null)
   const asked = askedOf(card)
-  if (asked === null) return null
+  if (asked === null) {
+    const across = card.across?.id
+    return across !== undefined && onWorkedOut
+      ? <button type="button" className={ANSWER_BUTTON} aria-expanded={isWorkedOutOpen} onClick={() => onWorkedOut(across)} data-worked-out-of={across}><ListOrdered aria-hidden="true" />{t('web.data.plan.title')}</button>
+      : null
+  }
   // one answer in a chat is one page of a person, also when it was asked again before it was kept
   const id = pageIdOf(first.asked ?? asked.asked, userId)
   const page = kept?.id === id ? kept : null

@@ -254,7 +254,7 @@ test('an answer that a person stops goes nowhere, and the run says why', async (
 })
 
 for (const [what, kind, about, name, role] of [['with a source', '', 'approval', 'Lea Lead', 'finance-lead'], ['without one', ' numbered', 'question', 'Anna Approver', 'approver']] as const)
-  test(`an answer of a thousand sentences ${what} is there in less than a second`, async ({ bench, browser }) => {
+  test(`an answer of a thousand sentences ${what} is there in less than a second`, { tag: '@speed' }, async ({ bench, browser }) => {
     test.setTimeout(240_000)
     const letter = await letterIn(bench, 'cited-long', () => browser.newContext(), `My order 4711 did not come. Please answer in 1000${kind} sentences.`)
     const page = await letter.open(name, role, `inbox/${await letter.waits(about)}`)

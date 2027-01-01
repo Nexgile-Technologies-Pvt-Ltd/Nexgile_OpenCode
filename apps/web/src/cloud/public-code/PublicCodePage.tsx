@@ -27,6 +27,7 @@ import { RightsNote } from '../repository-rights/RightsNote'
 import { searchesPath } from '../searches/address'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { askedOf, checksPath, filterOf, isFiltered, type AskedChecks } from './asked'
 import { ActionMark, HitView, NotRead, OutcomeMark, Refused } from './parts'
 import { publicCodeProblem } from './problems'
@@ -233,6 +234,7 @@ export function PublicCodePage({ client, isOwnPage }: { client: PublicCodeClient
         </div>
       )}
       {(overview !== null || error !== null) && <Checks client={client} orgId={orgId} asked={asked} onAsked={(next) => navigateShell(checksPath(slug, next), { replace: true })} onOff={onOff} />}
+      <WeakCodeGuide part="publicCode" />
       {dialog === 'settings' && overview && <PublicCodeSettings {...common} settings={overview.settings} />}
       {dialog === 'service' && overview && <ServiceDialog {...common} settings={overview.settings} />}
       {dialog === 'remove' && overview?.settings.service && <RemoveServiceDialog {...common} host={written(new URL(overview.settings.service.address).host)} />}

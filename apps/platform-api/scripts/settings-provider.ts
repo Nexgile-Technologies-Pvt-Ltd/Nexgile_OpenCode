@@ -22,6 +22,8 @@ type Json = Record<string, any>
 export interface Shape {
   /** `any`: a value whose fields depend on another one, such as the settings of a database. */
   type: 'string' | 'bool' | 'int' | 'number' | 'list' | 'set' | 'map' | 'object' | 'any'
+  /** With `any`: a field that is null says something, as in a file of the company map. */
+  nulls?: true
   of?: Shape
   fields?: Field[]
   enum?: string[]
@@ -178,6 +180,8 @@ class Reader {
       return { type: schema.type === 'integer' ? 'int' : 'number', ...(small(schema.minimum) && { min: schema.minimum }), ...(small(schema.maximum) && { max: schema.maximum }) }
     }
     if (schema.type === 'boolean') return { type: 'bool' }
+    // whatever somebody writes, such as the whole file of an entry of the company map
+    if (schema.type === undefined && schema.enum === undefined && schema.const === undefined) return { type: 'any', nulls: true }
     const words = schema.enum ?? (schema.const !== undefined ? [schema.const] : undefined)
     const isId = schema.format === 'uuid'
     return {
@@ -300,7 +304,7 @@ const BESIDE = {
   ids: 'The id of each, by its `{key}`. A name that several have is left out.',
 } as const
 
-const AREAS: Readonly<Record<SettingsArea, string>> = { general: 'Organisation', people: 'People', git: 'Git', secrets: 'Secrets', network: 'Network', tools: 'AI, sources and systems', budgets: 'Budgets and limits', rules: 'Rules', workspaces: 'Workspaces and automations' }
+const AREAS: Readonly<Record<SettingsArea, string>> = { general: 'Organisation', people: 'People', git: 'Git', secrets: 'Secrets', network: 'Network', tools: 'AI, sources and systems', budgets: 'Budgets and limits', rules: 'Rules', workspaces: 'Workspaces and automations', company_map: 'Company map' }
 const NAMES_OF_TYPES: Readonly<Record<Shape['type'], string>> = { string: 'String', bool: 'Boolean', int: 'Number', number: 'Number', list: 'List', set: 'Set', map: 'Map', object: 'Object', any: 'Any' }
 const typeOf = (s: Shape): string => (s.of ? `${NAMES_OF_TYPES[s.type]} of ${typeOf(s.of)}` : NAMES_OF_TYPES[s.type])
 const fill = (words: string, by: Record<string, string>): string => words.replace(/\{(\w+)\}/g, (_, name: string) => by[name]!)

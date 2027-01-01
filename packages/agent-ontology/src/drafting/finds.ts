@@ -72,7 +72,7 @@ export function findsInside(drafts: DatabaseDrafts, { connection, map, at, only,
     const key = tableKey(table)
     const meaning = meanings.get(key)
     const find = objectDraft(source, names, table, {
-      key: drafts.keys.get(key) ?? null, linked: linkedColumns(links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === key), at, ask: connection, ...(meaning && { meaning }),
+      key: drafts.keys.get(key) ?? null, linked: linkedColumns(links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === key), at, ask: connection, rowsAtSource: true, ...(meaning && { meaning }),
     })
     if (origins.has(originOf('object', find.content) ?? '')) continue
     const content = { ...find.content, id: wish('object', find.content.id!) } as EntryContent

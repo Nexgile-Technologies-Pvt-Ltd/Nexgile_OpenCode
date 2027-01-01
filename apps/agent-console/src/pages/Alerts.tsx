@@ -14,7 +14,7 @@ import { type AlertsOfArea, ruleOf, whenTitle } from '../alerts/words.ts'
 import type { TextKey, TextValues } from '../i18n/index.ts'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
@@ -58,6 +58,14 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
   const here = pathTo(area.id, open)
   const said = done?.at === here ? done : null
   const go = (to: Open): void => address.go(pathTo(area.id, to))
+  const leadOn = useWayOn()
+  const nowAt = useRef(here)
+  nowAt.current = here
+  /** After an answer: whoever has opened another one by then stays with it, and reads there what was done. */
+  const goOn = (to: Open, text: TextKey): void => {
+    const path = pathTo(area.id, to)
+    setDone({ text, at: leadOn(path) ? path : nowAt.current })
+  }
   const waiting = data && changing ? changing.proposals.filter(({ name }) => !data.alerts.some(({ alert }) => name === `alerts.${alert}`)).length : 0
   /** The proposals that somebody turns on at this moment. */
   const turning = useRef<readonly string[] | null>(null)
@@ -76,10 +84,11 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     turnedOn({ made: those.length - waits, waits })
   }, [hasProposals])
   const one = open.kind === 'alert' ? data?.alerts.find(({ alert }) => alert === open.alert) : undefined
-  const removed = (): void => {
-    seen.current = null
-    setDone({ text: 'alerts.said.removed', at: pathTo(area.id, { kind: 'nothing' }) })
-    go({ kind: 'nothing' })
+  const removed = (alert: string): void => {
+    // the list knew it before the answer came, and has said it
+    if (seen.current === null) return
+    if (seen.current === alert) seen.current = null
+    goOn({ kind: 'nothing' }, 'alerts.said.removed')
   }
   // when the answer was lost, the list can know that it is gone before the dialog does, and the dialog goes away with the form
   const seen = useRef<string | null>(null)
@@ -89,7 +98,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     if (one) seen.current = one.alert
   }, [one?.alert])
   useEffect(() => {
-    if (isMine) removed()
+    if (isMine) removed(seen.current!)
   }, [isMine])
   return (
     <Page
@@ -108,7 +117,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
       {data && (
         <div className={open.kind === 'nothing' ? 'max-w-5xl space-y-6' : 'grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-rows-[auto_1fr]'}>
           {data.seesAll && (
-            <section aria-label={t('alerts.title')} className="min-w-0 space-y-4">
+            <div className="min-w-0 space-y-4">
               <Said when={said} className="empty:hidden">
                 {said && <Notice kind="good">{t(said.text, said.values)}</Notice>}
               </Said>
@@ -137,7 +146,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                   onDone={({ made, waits }) => turnedOn({ made: made.length, waits: waits.length })}
                 />
               )}
-            </section>
+            </div>
           )}
           {open.kind !== 'nothing' && (
             <Box
@@ -154,10 +163,10 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                   changing={changing}
                   onSaved={(text, alert) => {
                     const next: Open = open.kind !== 'new' ? open : text === 'alerts.said.waits' ? { kind: 'nothing' } : { kind: 'alert', alert }
-                    setDone({ text, at: pathTo(area.id, next) })
-                    if (open.kind === 'new') go(next)
+                    if (open.kind === 'new') goOn(next, text)
+                    else setDone({ text, at: pathTo(area.id, next) })
                   }}
-                  onRemoved={removed}
+                  onRemoved={() => removed(one!.alert)}
                 />
               ) : (
                 one && <AlertFacts area={area} one={one} />

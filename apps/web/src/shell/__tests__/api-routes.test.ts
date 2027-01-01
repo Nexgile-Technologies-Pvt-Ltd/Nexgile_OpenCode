@@ -5,9 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
-import { GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
+import { dirname, join, relative, resolve } from 'node:path'
+import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SKILLS_LIBRARY_ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
+import { STUDIO_PROGRESS_ROUTES } from '@nexgile/platform-client/schemas/studio-progress'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
 import { SHELL_API_ROUTES } from '../api-routes'
 import { addRouteParts, createWebPlatformClient } from '../platform'
@@ -70,6 +71,33 @@ describe('the routes the shell starts with', () => {
     })
   }
 
+  test('no page of a project waits for the list of all ready connections, which has 800 KB and grows with each of them', () => {
+    for (const entry of ['studio/routes.tsx', 'studio/project/ProjectPage.tsx', 'studio/ontology/MapView.tsx', 'studio/code/check-worker.ts', 'studio/as-file/reading-worker.ts']) {
+      const listed = [...loadedWith(entry)].filter(([, code]) => /^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-connectors\/(?:catalogue|all)'/m.test(code))
+      expect(listed.map(([name]) => name), entry).toEqual([])
+    }
+  })
+
+  test('the one window that finds an action has the list of all ready connections, and it comes when somebody opens it: the systems by name have 22 of its 810 KB', () => {
+    const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((name) => name.replace(/\\/g, '/')).filter((name) => /\.tsx?$/.test(name) && !name.includes('__tests__/'))
+    const bringing = (source: string) => files.filter((name) => new RegExp(`^import\\s+(?!type\\b)(?!\\{(?:\\s*type [^,}]*,?)*\\})[^'";]*\\sfrom\\s+'${source}'`, 'm').test(readFileSync(resolve(SRC, name), 'utf8')))
+    expect(bringing('@nexgile/agent-connectors/(?:catalogue|all)')).toEqual(['studio/ready/ReadyDialog.tsx'])
+    expect(bringing('[./]*/ReadyDialog')).toEqual([])
+  })
+
+  test('Studio starts without the checker of its projects: 1.8 MB, which one small function brought before every page', () => {
+    const brought = [...loadedWith('studio/routes.tsx')].flatMap(([name, text]) => [...text.matchAll(/^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-spec(?:\/([\w-]+))?'/gm)].map(([, part = 'all of it']) => `${part} in ${name}`))
+    // the marks around a word that somebody wrote, and nothing that reads a file
+    expect(brought.filter((one) => !one.startsWith('signs in '))).toEqual([])
+    expect(brought).not.toEqual([])
+  })
+
+  test('a note shows its text without the templates of Specs, which bring a reader of YAML: 240 KB to count the bytes of a drawing', () => {
+    const brought = [...loadedWith('studio/notes/NoteText.tsx')].flatMap(([, text]) => [...text.matchAll(/^import\s+(?!type\b)[^'";]*\sfrom\s+'(@nexgile\/spec-[^']+)'/gm)].map(([, source]) => source))
+    expect(brought).toContain('@nexgile/spec-editor/utf8-length')
+    expect(brought.filter((one) => /^@nexgile\/spec-(?:editor(?:\/kinds)?|model(?:\/project-docs)?)$/.test(one!))).toEqual([])
+  })
+
   test('their schemas bring few others: one import between two areas put those of everything a requirement is connected with before every page', () => {
     const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
     expect(groups).toContain('GUEST_ORGS_ROUTES')
@@ -123,6 +151,28 @@ describe('the routes the shell starts with', () => {
     expect(client.routes['specs.projects.menuCounts']).toBe(SPECS_MENU_ROUTES['specs.projects.menuCounts'])
   })
 
+  test('a part whose beginning is longer stands before one that was there: a page of Studio loads one file and not all of Studio', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    addRouteParts({ 'studio.progress.': async () => STUDIO_PROGRESS_ROUTES })
+    const [id] = Object.keys(STUDIO_PROGRESS_ROUTES).filter((one) => one.startsWith('studio.progress.'))
+    await client.call(id as 'me.get', {} as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(STUDIO_PROGRESS_ROUTES)])].toSorted())
+  })
+
+  test('no page of the company map asks for a route that only the whole table has: its schemas hold the browser for a quarter of a second', async () => {
+    const files = readdirSync(join(SRC, 'company-map'), { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name) && !name.includes('__tests__'))
+    const ids = new Set(files.flatMap((name) => [...readFileSync(join(SRC, 'company-map', name), 'utf8').matchAll(/\.(?:call|download)\(\s*'([\w.]+)'/g)].map((match) => match[1]!)))
+    expect(ids).toContain('data.list')
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    for (const id of ids) {
+      await client.call(id as 'me.get', {} as never).catch(() => undefined)
+      expect(Object.hasOwn(client.routes, id), id).toBe(true)
+      expect(Object.hasOwn(client.routes, 'orgs.create'), `${id} loads the whole table`).toBe(false)
+    }
+  })
+
   test('the questions of the bell load their routes alone', async () => {
     const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
     const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
@@ -130,6 +180,22 @@ describe('the routes the shell starts with', () => {
     await client.call('me.notificationPreferences.get', {} as never).catch(() => undefined)
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(NOTIFICATION_ROUTES)])].toSorted())
     expect(Object.keys(ROUTES).filter((id) => id.startsWith('me.notification') && !Object.hasOwn(NOTIFICATION_ROUTES, id))).toEqual([])
+  })
+
+  test('the pages of the skill library load their routes alone: their file is not among the schemas, where the parts of Specs are looked up', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('skills.library.list', { params: { orgId: '0' }, query: {} } as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(SKILLS_LIBRARY_ROUTES)])].toSorted())
+    expect(Object.keys(ROUTES).filter((id) => id.startsWith('skills.library.') && !Object.hasOwn(SKILLS_LIBRARY_ROUTES, id))).toEqual([])
+  })
+
+  test('the sources of the company map load their routes alone: each of its pages names them', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('companySources.list', { params: { orgId: '0' }, query: {} } as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(COMPANY_SOURCE_ROUTES)])].toSorted())
+    expect(Object.keys(ROUTES).filter((id) => id.startsWith('companySources.') && !Object.hasOwn(COMPANY_SOURCE_ROUTES, id))).toEqual([])
   })
 
   test("a guest's page loads the routes of guests alone: the shell itself asks only for a guest's organisations", async () => {
@@ -155,6 +221,15 @@ describe('the routes the shell starts with', () => {
     expect(client.routes).toBe(ROUTES)
   })
 
+  test('the schemas of Studio bring hardly any of Specs: the questions of its assistant once brought half of them, before each page of Studio', () => {
+    const own = [...readFileSync(resolve(SCHEMAS, '../studio-routes.ts'), 'utf8').matchAll(/ from '\.\/schemas\/([\w-]+\.ts)'/g)].map(([, name]) => name!)
+    expect(own.length).toBeGreaterThan(50)
+    const others = [...withTheirs(own)].filter((name) => !name.startsWith('studio')).sort()
+    // 13 on 1 January 2027, and 76 the day before: of 2.2 MB nobody needed 1.1
+    expect(others.length, others.join(' ')).toBeLessThanOrEqual(18)
+    expect(others.filter((name) => name.startsWith('specs')), 'what both need stands in a small file of its own').toEqual(['specs-agent-questions.ts', 'specs-agent-readiness.ts', 'specs-taken.ts'])
+  })
+
   test("a call of the company map loads the map's routes alone", async () => {
     const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
     const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
@@ -162,5 +237,16 @@ describe('the routes the shell starts with', () => {
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(COMPANY_MAP_AREA_ROUTES)])].toSorted())
     // whoever gives the map another route writes it into company-map-routes.ts
     expect(Object.keys(ROUTES).filter((id) => id.startsWith('companyMap') && !Object.hasOwn(COMPANY_MAP_AREA_ROUTES, id))).toEqual([])
+  })
+
+  test('a page of the company map that loads all routes is known by name', async () => {
+    const root = join(import.meta.dir, '../../company-map')
+    const others: string[] = []
+    for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan(root)) {
+      if (file.includes('__tests__')) continue
+      const known = (id: string) => Object.hasOwn(SHELL_API_ROUTES, id) || Object.hasOwn(COMPANY_MAP_AREA_ROUTES, id) || Object.hasOwn(COMPANY_SOURCE_ROUTES, id) || Object.hasOwn(STUDIO_AREA_ROUTES, id)
+      for (const [, id] of (await Bun.file(join(root, file)).text()).matchAll(/\.(?:call|download)\('([\w.]+)'/g)) if (!known(id!)) others.push(`${file.replaceAll('\\', '/')} ${id}`)
+    }
+    expect(others.toSorted()).toEqual(['quality/QuestionDialog.tsx data.pages', 'sources/SourceRows.tsx data.list', 'sources/SourceRows.tsx data.update'])
   })
 })

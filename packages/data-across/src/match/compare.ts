@@ -154,10 +154,8 @@ function compareDays(a: string | null, b: string | null): number {
 
 /** `c4971` and `4971` are one number: somebody left the letters in front out. */
 const isWithout = (short: string, long: string): boolean => long.length > short.length && long.endsWith(short) && /^\d+$/.test(short) && /^[a-z]+$/.test(long.slice(0, -short.length))
-function compareNumbers(a: string | null, b: string | null): number {
-  if (a === null || b === null) return NUMBER.none
-  return a === b || isWithout(a, b) || isWithout(b, a) ? NUMBER.same : NUMBER.other
-}
+export const isSameNumber = (a: string, b: string): boolean => a === b || isWithout(a, b) || isWithout(b, a)
+const compareNumbers = (a: string | null, b: string | null): number => (a === null || b === null ? NUMBER.none : isSameNumber(a, b) ? NUMBER.same : NUMBER.other)
 
 const levels: number[] = []
 /** How two records came out, as one number (`fields.ts`). */

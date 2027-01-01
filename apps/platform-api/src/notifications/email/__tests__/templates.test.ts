@@ -58,6 +58,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 1, 12]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], what, more }, ctx)
   for (const actorName of [null, 'Olivia Owner']) for (const more of [0, 1, 12]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], actorName, more }, ctx)
   for (const type of ['company_map.source_changed', 'company_map.source_repaired'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // DRF-3: the same of a document of Knowledge, with its name for who may open it and without one for who may not
+  for (const [source, name] of [[null, 'Sales handbook.docx'], [null, null]] as const) {
+    for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 3]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], source, name, what, more }, ctx)
+    for (const more of [0, 3]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], source, name, more }, ctx)
+  }
   // CTL-9: a key that was taken away, and one that does not answer
   one('customer_key.locked', { ...SAMPLE_PAYLOADS['customer_key.locked'], reason: 'no_answer' }, ctx)
   // MCH-10: one machine and several
@@ -296,6 +301,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const became of COMPANY_MAP_BECAME) one('company_map.changed', { ...changed, became }, { ...ctx, detail })
     for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
   }
+  // PRV-2: a new version of the company map, or a new model, that answers worse
+  for (const what of ['version', 'model'] as const) for (const worse of [1, 2]) one('company_map.worse', { what, worse }, ctx)
   // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
   for (const detail of ['full', 'minimal'] as const) {
     const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
@@ -589,6 +596,16 @@ describe('a change of the company map (CMP-7)', () => {
   })
 })
 
+describe('what answers worse than before (PRV-2)', () => {
+  test('says how many questions, what answers until then, and where to decide', () => {
+    const { ctx } = ctxRecording()
+    const { subject, text } = renderEmail('company_map.worse', { what: 'version', worse: 2 }, { ...ctx, detail: 'full' })
+    expect(subject).toBe('A new version of the company map answers worse than before')
+    for (const words of ['2 questions that were right before', 'Answers go on coming out of the version before', `/o/${SAMPLE_ORG.slug}/map/quality?only=worse`]) expect(text).toContain(words)
+    expect(renderEmail('company_map.worse', { what: 'model', worse: 1 }, { ...ctx, detail: 'minimal' }).text).toContain('The model of before goes on answering')
+  })
+})
+
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
     expect(Object.keys(EMAIL_TEMPLATES).sort()).toEqual([...TYPES].sort())
@@ -774,6 +791,23 @@ describe('escaping and header values', () => {
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
     expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
+  })
+
+  test('a name that somebody gave leads nowhere: no mail program finds an address in it, and no sign in it turns the text', () => {
+    const { ctx } = ctxRecording({ preferencesPath: null })
+    const names = { orgName: 'Claim at shop.example/pay', inviterName: 'www.evil.test \u202eadA' }
+    const { subject, text, html: page } = renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], ...names }, ctx)
+    for (const words of [text, page.replace(/<title>.*<\/title>/, '')]) {
+      expect(words).not.toMatch(/shop\.example|evil\.test|\u202e/)
+      expect(words).toContain('shop\u200c.example/pay')
+      expect(words).toContain('www\u200c.evil\u200c.test adA')
+    }
+    // nothing makes a link in a subject, and many filters for spam count such a sign there
+    expect(subject).toContain('www.evil.test adA')
+    // a domain that somebody has shown to be theirs is there to be copied
+    const domains = TYPES.filter((type) => 'domain' in SAMPLE_PAYLOADS[type]).map((type) => renderEmail(type, SAMPLE_PAYLOADS[type], ctx).text)
+    expect(domains.length).toBeGreaterThan(0)
+    for (const words of domains) expect(words).not.toContain('\u200c')
   })
 
   test('a subject is at most 120 characters', () => {

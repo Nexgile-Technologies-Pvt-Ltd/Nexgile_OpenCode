@@ -11,7 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
 import { SaidHere } from '../changes/parts'
-import { placeName } from './Frame'
+import { placeName, useSeenRules } from './Frame'
 import { RuleDialog } from './RuleDialogs'
 import { FIELDS, rowOf, type RuleRow, type Said } from './rules-words'
 
@@ -44,6 +44,7 @@ export function RulesCard({ client, orgId, orgName, rules, isAtTop, onChanged, o
   const id = useId()
   const [open, setOpen] = useState<RuleRow | null>(null)
   const [said, setSaid] = useState<RuleRow | null>(null)
+  const seen = useSeenRules(rules, open !== null)
   const { unit, writes, sets, runtimes } = rules
   const name = placeName(rules, orgName)
   // what the content checks do in the whole organisation is not written here
@@ -99,7 +100,7 @@ export function RulesCard({ client, orgId, orgName, rules, isAtTop, onChanged, o
       </div>
       {open && (
         <RuleDialog
-          field={open} client={client} orgId={orgId} orgName={orgName} now={rules} onClose={() => setOpen(null)} onRefused={onRefused}
+          field={open} client={client} orgId={orgId} orgName={orgName} {...seen} onClose={() => setOpen(null)} onRefused={onRefused}
           onDone={(next) => { setOpen(null); setSaid(open); onChanged(next) }}
         />
       )}

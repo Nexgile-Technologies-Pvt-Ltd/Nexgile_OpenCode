@@ -4,11 +4,12 @@
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type ConsolePageProps } from '../../pages/index.ts'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import { CARD } from '../../ui/card.ts'
 import { filterOf } from '../../runs/filter.ts'
 import { tagOf } from '../../runs/lengths.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -38,14 +39,18 @@ export function SetPage({ area, me, rest }: ConsolePageProps) {
   const set = rest[1]!
   const { t } = useTexts()
   const { address, voice } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   /** The name of the set that somebody is deleting: when the answer gets lost, the Runtime knows it no more. */
   const leaving = useRef<string | null>(null)
   const known = useAnswer('case_sets.get', { params: { area: area.id, set } }, { every: (last) => (last?.set.state === 'making' ? MAKING_MS : EVERY_MS) })
+  const hasLeft = useRef(false)
   const onGone = (name: string): void => {
-    leaving.current = null
+    // the page knew it before the answer came, and has said it
+    if (hasLeft.current) return
+    hasLeft.current = true
     voice.say(t('caseSets.heard.deleted', { name: visible(name) }))
-    address.go(setsPath(area.id), { replace: true, isByPerson: true })
+    leadOn(setsPath(area.id), { replace: true, isByPerson: true })
   }
   const isGone = known.error?.status === 404
   useEffect(() => {
@@ -175,6 +180,7 @@ function Where({ page: { set, may }, times, isMine, area }: { page: SetPageOf; t
         <div className="space-y-1">
           <p className="text-label">{t('caseSets.link')}</p>
           <CopyText text={new URL(address.base + setPath(area, set.id), globalThis.location.origin).href} name={t('caseSets.link.name')} label={t('caseTests.link.copy')} copied="caseTests.link.copied" notCopied="caseTests.link.copied.not" />
+          <NobodyElse area={area} role="operator" />
         </div>
       )}
     </div>

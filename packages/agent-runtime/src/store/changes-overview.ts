@@ -1,4 +1,5 @@
 /** What the list of the changes has in a time, in numbers, and what the record of the area knows for "Worth a look" (SEE-6, docs/agents/audit-overview.md). */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/index.ts'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
@@ -43,9 +44,9 @@ function endedWhere(tx: AreaTx, { from, to, search, name, person, result }: Whic
 function searchWhere(tx: AreaTx, search: string | undefined, second: SqlFragment): SqlFragment {
   const part = partOf(tx)
   if (search === undefined) return part``
-  const like = `%${search.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`
-  return part`and (lower(s.name) like ${like} or lower(s.reason) like ${like}
-    or exists (select 1 from people p where p.id in (s.by_id, ${second}) and (lower(p.name) like ${like} or lower(p.email) like ${like})))`
+  const pattern = lookedForIn(search)
+  return part`and (s.name ~ ${pattern} or s.reason ~ ${pattern}
+    or exists (select 1 from people p where p.id in (s.by_id, ${second}) and (p.name ~ ${pattern} or p.email ~ ${pattern})))`
 }
 
 export interface EndedProposal {

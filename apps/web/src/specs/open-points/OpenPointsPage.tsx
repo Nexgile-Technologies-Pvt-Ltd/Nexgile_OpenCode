@@ -21,7 +21,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -257,6 +257,7 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
 }
 
 export function Points({ org, project, client, view = null }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; view?: PointView }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
@@ -317,7 +318,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
         <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void reads.loadMore()} onRetry={() => void reads.load()} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (
-        <AddOddityDialog client={client} at={at} projectId={project.id} isGuest={project.guest === true} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />
+        <AddOddityDialog client={client} at={at} projectId={project.id} isGuest={project.guest === true} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => leadOn(openPointPath(org.slug, project.key, point.number))} />
       )}
       {adding && view === null && (
         <AddPointDialog
@@ -331,7 +332,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
           specId={filters.spec}
           kind={filters.kind}
           onClose={() => setAdding(false)}
-          onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))}
+          onAdded={(point) => leadOn(openPointPath(org.slug, project.key, point.number))}
         />
       )}
     </ProjectFrame>

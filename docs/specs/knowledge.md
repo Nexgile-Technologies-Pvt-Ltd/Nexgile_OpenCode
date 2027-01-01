@@ -1085,6 +1085,8 @@ there to a project. Nothing comes by itself: no channel is copied, and only the 
 
 - **What the file holds**: every message in order with its time, and a link back to the thread. People are named by their initials, also
   where somebody mentions them. Files in a message are named and not copied. A quote that only repeats another message is left out.
+  So is an answer of the bot with [a number out of a database](../cloud/chat-programs.md#ask-for-a-number): who saves the thread, and who reads the
+  file, may not have the right to see it. Ask for the number again instead.
 - **It counts as a conversation** ([how much a source counts](#how-much-a-source-counts)): what somebody said that day. Agents quote it
   as that, with its date, never as a rule. When it holds a decision that counts, write the decision down in a document, or give the
   source another level.

@@ -149,7 +149,7 @@ test('an auditor sees everything and changes nothing', async ({ page, context, b
   await expect(region(page, ALL).getByRole('button')).toHaveCount(0)
 })
 
-test('among a thousand people, somebody is found by name and by state, in less than a second', async ({ page, context, bench }) => {
+test('among a thousand people, somebody is found by name and by state, in less than a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.tell('crowd', { area: 'atoll', people: 60 })
   await bench.tell('channelCrowd', { area: 'atoll', kind: 'teams', count: 1000, linked: 60 })
   await bench.signInAs(context, 'Adam Admin', { atoll: ['administrator'] })

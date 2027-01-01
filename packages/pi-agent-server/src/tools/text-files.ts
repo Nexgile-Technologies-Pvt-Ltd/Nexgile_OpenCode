@@ -17,6 +17,7 @@ import {
   createWriteToolDefinition,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
+import { isWrittenByEditor } from '../through-editor.ts';
 import { formLabel, missingCharacters, readTextBytes, writeTextBytes, type TextFileRead } from '../../../shared/src/utils/text-file.ts';
 
 /** `read` looks into files up to this size for their character set; larger ones are read as Pi reads them. */
@@ -52,7 +53,7 @@ async function writeKeepingForm(path: string, text: string): Promise<string[]> {
   }
   const next = kept(text, before);
   if (isPlainUtf8(before)) {
-    await writeFile(path, next.content, 'utf-8');
+    if (!await isWrittenByEditor(path, next.content)) await writeFile(path, next.content, 'utf-8');
     return next.kept;
   }
   const missing = missingCharacters(next.content, before.form);

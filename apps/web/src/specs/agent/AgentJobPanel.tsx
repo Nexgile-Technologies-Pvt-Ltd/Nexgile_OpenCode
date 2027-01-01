@@ -490,7 +490,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   const setup =
     canStart && needsSetup(readiness) && readiness.readiness ? (
       // nothing starts here either way, and what the platform refuses for it is not said again
-      isInChat ? <></> : <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).load()} />
+      isInChat ? <></> : <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).reload()} />
     ) : null
 
   const asked = job !== null && job.requestedBy === userId

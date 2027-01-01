@@ -500,7 +500,8 @@ test('a value is there as it was typed, in a workspace that slept too, and work 
 
 test('the platform is away: commands go on without the value and name it, and have it again afterwards', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
   test.setTimeout(600_000)
-  consoleGuard.allow(/WebSocket|status of (?:409|502|503)/)
+  // what the page had asked just before the network went has no answer after half a minute
+  consoleGuard.allow(/WebSocket|status of (?:409|502|503)|Request timeout/)
   await turnOwnSecretsOn(org)
   const shell = new AgentShell()
   await shell.start(scriptedModel)

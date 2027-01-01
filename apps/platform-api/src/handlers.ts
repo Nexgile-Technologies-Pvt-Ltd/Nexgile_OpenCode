@@ -46,6 +46,7 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
+import { draftRunHandlers } from './company-map/drafting/handlers.ts'
 import { matchHandlers } from './company-map/matches/handlers.ts'
 import { companyModelHandlers } from './company-map/models/handlers.ts'
 import { qualityHandlers } from './company-map/quality/handlers.ts'
@@ -215,7 +216,12 @@ import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { companyMapHandlers } from './company-map/routes.ts'
 import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
+import { companyMapTourHandlers } from './company-map/tours.ts'
+import { companyMapFileHandlers } from './company-map/files/routes.ts'
+import { coworkTourHandlers } from './cowork/tours.ts'
+import { companyMapNumberHandlers } from './company-map/numbers/routes.ts'
 import { companyMapValueHandlers, companyMapVersionHandlers } from './company-map/versions/routes.ts'
+import { mapPaperChangeHandlers } from './company-map/papers/changes/handlers.ts'
 import { mapChangeHandlers } from './company-map/watch/handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { sourceHandlers } from './company-map/sources/handlers.ts'
@@ -225,6 +231,8 @@ import { wikiHandlers } from './wiki/handlers.ts'
 import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
+import { acrossHandlers } from './company-map/across/handlers.ts'
+import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
@@ -321,6 +329,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
     ...dataRunnerHandlers(deps),
+    ...acrossRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),
@@ -339,6 +348,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...allWorkHandlers(deps),
     ...talkHandlers(deps),
     ...mapAskHandlers(deps),
+    ...draftRunHandlers(deps),
     ...matchHandlers(deps),
     ...qualityHandlers(deps),
     ...sharedChatHandlers(deps),
@@ -377,13 +387,19 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...tunnelHandlers(deps),
     ...tunnelRunnerHandlers(deps),
     ...dataHandlers(deps),
+    ...acrossHandlers(deps),
     ...sourceHandlers(deps),
     ...companyMapHandlers(deps),
     ...companyMapGraphHandlers(deps),
     ...companyMapVersionHandlers(deps),
+    ...companyMapTourHandlers(),
+    ...coworkTourHandlers(),
     ...companyMapValueHandlers(deps),
+    ...companyMapFileHandlers(deps),
+    ...companyMapNumberHandlers(deps),
     ...companyModelHandlers(deps),
     ...mapChangeHandlers(deps),
+    ...mapPaperChangeHandlers(deps),
     ...companyNoteHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {

@@ -11,7 +11,7 @@ import { ChevronDown, ChevronUp, List, Maximize, Search, StickyNote, Workflow, Z
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { arrange, findSteps, fitZoom, nameOfStep, nextZoom, pictureOf, pixel, startZoom, ZOOMS, type Finding, type Picture, type PictureStep, type StepMarks } from '@nexgile/agent-picture'
-import { formatPercent, lowerCase } from '../../format'
+import { formatPercent } from '../../format'
 import { usePrinting } from '../../printing'
 import { SaidHere } from '../changes/parts'
 import { PANEL_BUTTON } from '../edit/panel'
@@ -216,7 +216,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     return said === null ? [] : [[step.key, said] as const]
   })), [picture, marks, context])
   const [query, setQuery] = useState('')
-  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${lowerCase(words.get(step.key) ?? '')}`])), [picture, context, words])
+  const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${words.get(step.key) ?? ''}`])), [picture, context, words])
   const found = useMemo(() => findSteps(texts, query), [texts, query])
   const foundSet = useMemo(() => new Set(found), [found])
   const at = active === null ? -1 : found.indexOf(active)

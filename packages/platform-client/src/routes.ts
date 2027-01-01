@@ -26,6 +26,7 @@ import { PREVIEW_ROUTES } from './schemas/previews.ts'
 import { PUBLICATION_ROUTES } from './schemas/publications.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
+import { COWORK_TOUR_ROUTES } from './schemas/cowork-tours.ts'
 import { SHARED_CHAT_ROUTES } from './schemas/shared-chats.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { COMPUTER_ROUTES } from './schemas/computers.ts'
@@ -82,6 +83,7 @@ import { CUSTOMER_KEY_ROUTES } from './schemas/customer-key.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { COMPANY_SOURCE_ROUTES } from './schemas/company-map-sources.ts'
 import { COMPANY_MAP_AREA_ROUTES } from './company-map-routes.ts'
+import { DATA_ACROSS_ROUTES } from './schemas/data-across.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
@@ -320,6 +322,7 @@ export const ROUTES = {
   ...HOSTED_CODE_ROUTES,
   ...COMPANY_SOURCE_ROUTES,
   ...COMPANY_MAP_AREA_ROUTES,
+  ...DATA_ACROSS_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,
@@ -350,6 +353,7 @@ export const ROUTES = {
   ...PUBLICATION_ROUTES,
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
+  ...COWORK_TOUR_ROUTES,
   ...SHARED_CHAT_ROUTES,
   ...REPOSITORY_RIGHTS_ROUTES,
   ...CHAT_MOVE_ROUTES,

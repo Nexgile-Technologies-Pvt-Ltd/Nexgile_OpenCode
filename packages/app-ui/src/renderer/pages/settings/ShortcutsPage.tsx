@@ -62,7 +62,7 @@ function useComponentSpecificSections(): ShortcutSection[] {
       shortcuts: [
         { keys: ['Enter'], description: t('shortcuts.focusChatInput') },
         { keys: ['Right-click'], description: t('shortcuts.openContextMenu') },
-        { keys: [isMac ? '⌥' : 'Alt', 'Click'], description: t('shortcuts.addFilterExcluded') },
+        { keys: [isMac ? '⌥' : 'Alt', t('shortcuts.click')], description: t('shortcuts.addFilterExcluded') },
       ],
     },
     {
@@ -87,7 +87,8 @@ function Keycaps({ keys }: { keys: string[] }) {
   return (
     <KbdGroup>
       {keys.map((key, keyIndex) => (
-        <Kbd key={keyIndex}>{key}</Kbd>
+        // the names that stand on the keys
+        <Kbd key={keyIndex} translate="no">{key}</Kbd>
       ))}
     </KbdGroup>
   )

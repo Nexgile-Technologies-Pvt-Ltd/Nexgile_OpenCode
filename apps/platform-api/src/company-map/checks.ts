@@ -12,12 +12,12 @@ import type { z } from 'zod'
 import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { askerOf, type OpenSources } from './access.ts'
-import { asNodes, isGroup, nameOf, namesIn } from './needs.ts'
+import { isGroup, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { lookingFor, MapRefused, onlyOpen, record, type Decider, type Doer, type MapEnv } from './service.ts'
 import { tablesOf } from './sources/contents.ts'
 import type { Asker } from './sources/store.ts'
-import { asEntry, beginWrite, endWrite, fromEntry, lockMap, readEntries, readEntry, writeAbout, writeEntries, type CompanyEntry, type NewRow } from './store.ts'
+import { asEntry, beginWrite, endWrite, fromEntry, lockMap, readEntries, readEntry, readNamed, writeAbout, writeEntries, type CompanyEntry, type NewRow } from './store.ts'
 import { entryFor, notThere, problemsOf } from './view.ts'
 
 /** The names of the results: the page has a sentence for each. */
@@ -65,8 +65,9 @@ const isPlace = (table: TableSeen, wanted: { source: string; table: string }): b
 export async function lookAt(tx: OrgTx, { open, asker, now }: { open: OpenSources; asker: Asker; now: number }, entry: Pick<CompanyEntry, 'kind' | 'content'>): Promise<{ problems: CompanyMapTried['problems']; results: CompanyMapCheckResult[] }> {
   const problems = await problemsOf(tx, open, entry)
   const results: CompanyMapCheckResult[] = [problems.length === 0 ? { name: CHECKS.complete, outcome: 'passed', note: null } : { name: CHECKS.complete, outcome: 'failed', note: problems.slice(0, 5).map(({ path, message }) => `${path.join('.')}: ${message}`).join('\n').slice(0, L.checkNote) }]
-  const there = asNodes((await readEntries(tx, namesIn(entry.kind, entry.content), open)).flatMap((row) => (row.removed ? [] : [row.entry])))
-  const names = namesIn(entry.kind, entry.content, there)
+  const { rows, known } = await readNamed(tx, entry.kind, entry.content, open)
+  const there = new Set(rows.flatMap(({ removed, entry: { kind, content } }) => (removed ? [] : [nameOf({ kind, id: content.id })])))
+  const names = namesIn(entry.kind, entry.content, known)
   if (names.length > 0) {
     const missing = names.map(nameOf).filter((name) => !there.has(name))
     results.push({ name: CHECKS.names, outcome: missing.length === 0 ? 'passed' : 'failed', note: missing.length === 0 ? null : `Not in the map, or taken out: ${missing.join(', ')}.`.slice(0, L.checkNote) })

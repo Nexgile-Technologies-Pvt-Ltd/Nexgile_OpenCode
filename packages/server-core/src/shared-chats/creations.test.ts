@@ -40,7 +40,7 @@ it('draws one at a time, each version once, and says when it is there', async ()
   expect(last).toMatchObject({ key: expect.stringMatching(/^[0-9a-f]{64}$/), size: Buffer.byteLength('<h1>a 2</h1>'), found: [] })
   const { path } = last as { path: string }
   expect(readFileSync(path, 'utf8')).toBe('<h1>a 2</h1>')
-  expect(statSync(path).mode & 0o077).toBe(0)
+  if (process.platform !== 'win32') expect(statSync(path).mode & 0o077).toBe(0)
   expect({ drawn, most, heard }).toEqual({ drawn: ['a/1', 'b/1', 'a/2'], most: 1, heard: ['one', 'one', 'one'] })
 })
 

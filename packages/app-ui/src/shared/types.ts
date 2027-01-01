@@ -1547,22 +1547,27 @@ export interface ElectronAPI {
   /**
    * The screen of a cloud workspace for programs that are no web page (MCH-7), which the web app's Screen panel draws.
    * The desktop's main process answers none of these: its agent uses the person's own screen.
+   * `sessionId` is the chat beside which it is looked at. Of a thread that works on a machine of its own (MCH-2) it is the screen of that machine.
    */
   screen: {
-    state(): Promise<import('@nexgile/shared/protocol').ScreenState>
-    start(): Promise<import('@nexgile/shared/protocol').ScreenState>
+    state(sessionId?: string): Promise<import('@nexgile/shared/protocol').ScreenState>
+    start(sessionId?: string): Promise<import('@nexgile/shared/protocol').ScreenState>
     /** Ends the screen and the programs on it */
-    stop(): Promise<import('@nexgile/shared/protocol').ScreenState>
-    takeover(action: import('@nexgile/shared/protocol').ScreenTakeoverAction): Promise<void>
-    setSize(size: import('@nexgile/shared/protocol').ScreenSize): Promise<import('@nexgile/shared/protocol').ScreenState>
+    stop(sessionId?: string): Promise<import('@nexgile/shared/protocol').ScreenState>
+    takeover(action: import('@nexgile/shared/protocol').ScreenTakeoverAction, sessionId?: string): Promise<void>
+    setSize(size: import('@nexgile/shared/protocol').ScreenSize, sessionId?: string): Promise<import('@nexgile/shared/protocol').ScreenState>
     /** The text that was copied or marked last on the screen; null without any */
-    copy(): Promise<string | null>
-    watch(options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
-    unwatch(): Promise<void>
-    frameAck(seq: number): Promise<void>
-    input(events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    copy(sessionId?: string): Promise<string | null>
+    watch(options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions, sessionId?: string): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(sessionId?: string): Promise<void>
+    frameAck(seq: number, sessionId?: string): Promise<void>
+    input(events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[], sessionId?: string): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    /** The workspace's own */
     onStateChanged(callback: (state: import('@nexgile/shared/protocol').ScreenState) => void): () => void
-    onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
+    /** The screen of a thread's own machine, with the chats of that thread */
+    onThreadStateChanged(callback: (state: import('@nexgile/shared/protocol').ScreenState, sessionIds: string[]) => void): () => void
+    /** `threadId`: of a thread's own machine */
+    onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame, threadId?: string) => void): () => void
   }
 
   /** The phones of a cloud workspace for the apps that it builds (MCH-8), by their id. The desktop's main process answers none of these. */

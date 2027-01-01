@@ -61,6 +61,7 @@ import type {
   SkillsMarketplacePage as MarketplacePage,
   SkillsMarketplaceTab,
 } from '@nexgile/shared/skills/marketplace/types'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -285,7 +286,7 @@ function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => v
     try {
       const result = await window.electronAPI.resolveSkillGithubUrl(url.trim())
       if (result.ok) {
-        setUrl('')
+        setUrl(unlessTypedOn(url, ''))
         onResolved(result.skill)
       } else {
         setError(result.error)
@@ -413,7 +414,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
     setBusy(true)
     try {
       const result = await window.electronAPI.setSkillsMarketplaceGithubToken(token)
-      setValue('')
+      if (token !== null) setValue(unlessTypedOn(token, ''))
       onChanged(result.githubToken)
       toast.success(result.githubToken ? t('skillsMarketplace.github.saved') : t('skillsMarketplace.github.removed'))
     } catch (error) {

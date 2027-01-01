@@ -7,6 +7,7 @@
  */
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
 import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
+import { noteGoneOrg } from './gone-orgs.ts'
 import { stack } from './stack.ts'
 
 /** A `fetch` that sends through `context`, so its cookies go with every call and come back from it. */
@@ -22,6 +23,7 @@ export function requestContextFetch(context: APIRequestContext): typeof fetch {
     // JSON as text, or a route's raw bytes (SAG-03's skill bundle, `call(id, input, { rawBody: { bytes } })`)
     const body = init.body
     if (body !== undefined && body !== null && typeof body !== 'string' && !(body instanceof Uint8Array)) throw new TypeError('requestContextFetch sends text or bytes only (the platform client sends JSON or a raw body)')
+    noteGoneOrg(method, url)
     const response = await context.fetch(url, {
       method,
       headers,

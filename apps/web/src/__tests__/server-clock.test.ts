@@ -59,6 +59,14 @@ describe("the server's clock", () => {
     expect(serverNow()).toBe(SERVER + 100)
   })
 
+  it('does not go back by the half second that two answers differ, because then what came first would be the later one', () => {
+    computerAt(SERVER - 72 * 60 * MINUTE)
+    const first = serverNow()
+    // The header of the next answer was cut off by more, and it was longer on its way
+    noteServerDate(header(SERVER - 1000), Date.now() + 900)
+    expect(serverNow()).toBe(first)
+  })
+
   it('a link that a colleague got for a step of the setup is not over because this computer is two days ahead', () => {
     const handover = { id: '00000000-0000-4000-8000-000000000070', step: 'git' as const, email: 'it@acme.test', createdAt: '2026-12-25T10:00:00.000Z', expiresAt: '2026-12-27T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
     computerAt(SERVER + 48 * 60 * MINUTE)
@@ -109,6 +117,15 @@ describe("the server's clock", () => {
     const found = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
       .filter(file => !file.split(/[\\/]/).includes('__tests__'))
       .flatMap(file => readFileSync(join(src, file), 'utf8').split('\n').filter(line => !own.test(line) && wrong.some(w => w.test(line))).map(line => `${file}: ${line.trim()}`))
+    expect(found).toEqual([])
+  })
+
+  it('is the only one in Studio: what a page there counts, keeps or sends is never this computer\'s own time', () => {
+    const src = join(import.meta.dir, '../studio')
+    // How far the person is from UTC is asked of their computer
+    const found = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .filter(file => !file.split(/[\\/]/).includes('__tests__'))
+      .flatMap(file => readFileSync(join(src, file), 'utf8').split('\n').filter(line => /\bDate\.now\b|\bnew Date\(\)(?!\.getTimezoneOffset)/.test(line)).map(line => `${file}: ${line.trim()}`))
     expect(found).toEqual([])
   })
 })

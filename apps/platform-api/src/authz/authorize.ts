@@ -96,8 +96,8 @@ export interface Denied {
   ownKey?: OwnKeyRefusedDetails
   /** `address_refused`: what the caller is told. */
   address?: AddressRefusedDetails
-  /** The audit log has the same refusal from less than an hour ago. */
-  isRepeat?: true
+  /** Whether the audit log has the same refusal from less than an hour ago. Only for whoever writes it there: the next one who asks hears yes. */
+  isRepeat?: () => boolean
 }
 
 /** What a break-glass use is recorded with: the enforced provider, and the session or token that bypassed it. */
@@ -233,6 +233,20 @@ const PERSONAL_SPACE_BLOCKED: ReadonlySet<string> = new Set(PERSONAL_SPACE_BLOCK
  * allow (ORG-1), else 403.
  */
 export function deniedError(decision: Denied, forbiddenMessage?: string): ApiError {
+  const error = errorOf(decision, forbiddenMessage)
+  const asked = ASKED.get(decision)
+  if (asked) REFUSALS.set(error, { ...asked, decision })
+  return error
+}
+
+/** What `Authorizer.inOrg` was asked when it refused: a route that is about no organisation by its address learns only in its handler which one it is. */
+const ASKED = new WeakMap<Denied, { orgId: string; action: Action }>()
+const REFUSALS = new WeakMap<Error, { orgId: string; action: Action; decision: Denied }>()
+
+/** The refusal behind an error of `deniedError`, for the audit log; undefined where the organisation was not asked with `inOrg`. */
+export const refusalBehind = (error: unknown): { orgId: string; action: Action; decision: Denied } | undefined => (error instanceof Error ? REFUSALS.get(error) : undefined)
+
+function errorOf(decision: Denied, forbiddenMessage?: string): ApiError {
   if (decision.status === 404) return new ApiError('not_found')
   if (decision.reason === 'suspended') return new ApiError('org_suspended')
   if (decision.reason === 'own_key') return new ApiError('own_key_refused', undefined, { details: { ...decision.ownKey } })
@@ -301,7 +315,7 @@ async function refusedAddress(tx: OrgTx, principal: Principal, { addresses }: De
   const refused = await addresses?.refuses(tx, principal, role !== undefined && isOwner(role))
   if (!refused) return null
   const { isRepeat, ...refusal } = refused
-  return { allow: false, reason: 'address_refused', status: 403, address: { ...refusal, wayBack: principal.kind === 'user' && role !== undefined && isOwner(role) }, ...(isRepeat && { isRepeat }) }
+  return { allow: false, reason: 'address_refused', status: 403, address: { ...refusal, wayBack: principal.kind === 'user' && role !== undefined && isOwner(role) }, isRepeat }
 }
 
 /** CTL-9: what is done with an organisation whose own key was taken away: looking at the key, checking it, and deleting the organisation. */
@@ -574,8 +588,13 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
   }
   return {
     async inOrg(principal, action, target, fn, opts) {
+      const no = (refused: Denied): { allowed: false; decision: Denied } => {
+        const decision = { ...refused }
+        ASKED.set(decision, { orgId: target.orgId, action })
+        return { allowed: false, decision }
+      }
       const userId = memberIdOf(principal)
-      if (!userId) return { allowed: false, decision: seen(action, NOT_MEMBER) as Denied }
+      if (!userId) return no(seen(action, NOT_MEMBER) as Denied)
       let refusal: Denied | null = null
       const run = async (tx: OrgTx, scope: OrgScope & { tx: OrgTx }) => {
         try {
@@ -628,11 +647,11 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         // one who is a guest of single documents only, or of this one beside a project, is asked about below
         if ((decided as Decision).allow || !opts.guests) {
           seen(action, decided)
-          return (decided as Decision).allow ? { allowed: true, value: theirs as Awaited<ReturnType<typeof fn>> } : { allowed: false, decision: decided as Denied }
+          return (decided as Decision).allow ? { allowed: true, value: theirs as Awaited<ReturnType<typeof fn>> } : no(decided as Denied)
         }
       }
       const guests = opts?.guests
-      if (!guests || (refusal as Denied).reason !== 'not_member' || principal.kind !== 'user' || options.guestsOn?.(target.orgId, userId) === false) return { allowed: false, decision: refusal }
+      if (!guests || (refusal as Denied).reason !== 'not_member' || principal.kind !== 'user' || options.guestsOn?.(target.orgId, userId) === false) return no(refusal)
       const visits: GuestVisit[] = []
       const asGuest = async (tx: OrgTx) => {
         const { decision: asked, stay } = await decideGuest(tx, userId, action, target, grants)
@@ -648,7 +667,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       }
       const name = opts?.name ?? `authz.${action}`
       const guestValue = guests === 'read' ? await db.withGuest(target.orgId, userId, asGuest, { name }) : await db.withOrg(target.orgId, asGuest, { userId, files: 'nobody', name })
-      if (refusal) return { allowed: false, decision: refusal }
+      if (refusal) return no(refusal)
       // before the answer leaves: a read that cannot be recorded is not given
       for (const visit of visits) await options.onGuest?.(visit)
       return { allowed: true, value: guestValue as Awaited<ReturnType<typeof fn>> }

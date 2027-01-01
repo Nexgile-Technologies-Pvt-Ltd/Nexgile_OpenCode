@@ -7,11 +7,13 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../format'
+import { guidePath } from '../guides/guides'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { useCurrentOrg, type CurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ShellLink } from '../shell/ShellLink'
+import { LINK } from '../studio/ontology/parts'
 import { CHIP } from './Chips'
 import { firstSteps, type FirstStepId, type StepFacts } from './first-steps'
 import { EXAMPLE, EXAMPLE_NAME, mapPath } from './paths'
@@ -51,7 +53,7 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
   /** The place of a step, and what its button says. Null: that page is not there yet. */
   const place: Readonly<Record<FirstStepId, { href: string; label: string } | null>> = {
     sources: { href: to('sources') ?? settingsPath(org.slug, 'databases'), label: t('companyMap.first.sources.do') },
-    draft: (() => { const [drafts, byHand] = [to('drafts'), to('entries', 'page=new')]; return drafts !== null ? { href: drafts, label: t('companyMap.first.draft.do') } : byHand !== null ? { href: byHand, label: t('companyMap.first.draft.byHand') } : null })(),
+    draft: (() => { const [drafts, byHand] = [to('drafts'), to('entries', 'page=new')]; return drafts !== null ? { href: isTheirs.ask ? `${drafts}/new` : drafts, label: t('companyMap.first.draft.do') } : byHand !== null ? { href: byHand, label: t('companyMap.first.draft.byHand') } : null })(),
     decide: (() => { const href = to('entries', 'state=open'); return href === null ? null : { href, label: t('companyMap.first.decide.do') } })(),
     ask: (() => { const href = to('ask'); return href === null ? null : { href, label: t('companyMap.first.ask.do') } })(),
   }
@@ -66,6 +68,7 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
       <header className="mx-auto flex max-w-xl flex-col gap-1.5 text-center">
         <h2 id={id} className="text-display font-semibold text-balance">{t('companyMap.first.title')}</h2>
         <p className="text-label text-secondary text-pretty">{t('companyMap.first.text')}</p>
+        <p className="text-label-sm"><a href={guidePath('company-map')} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex min-h-7 items-center pointer-coarse:min-h-11`} data-first-guide="">{t('companyMap.first.guide')}</a></p>
       </header>
       <ol role="list" className="grid min-w-0 gap-3 sm:grid-cols-2 min-[64rem]:grid-cols-4">
         {steps.map(({ id: step, state }, index) => {

@@ -13,7 +13,7 @@ import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
-import { usePagedList } from '../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { apart, nameProps } from '../shell/display'
@@ -28,7 +28,6 @@ const REFRESH_MS = 30_000
 const SEARCH_FROM = 8
 const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-type Head = Pick<GroupBudgetList, 'total' | 'several' | 'timeZone'>
 type Open = { kind: 'form'; budget: GroupBudget | null } | { kind: 'remove'; budget: GroupBudget }
 
 /** `onChanged`: a budget of a group changed what holds for people, which other parts of the page show too. `version`: it changed elsewhere on the page. */
@@ -36,18 +35,14 @@ export function GroupsCard({ orgId, mayManage, version, onChanged }: { orgId: st
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
-  const [head, setHead] = useState<Head | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   const q = useSettled(search.trim(), 250)
-  const [snapshot, list] = usePagedList<GroupBudget>(
+  const [snapshot, list] = usePagedList<GroupBudget, GroupBudgetList>(
     `group-budgets:${orgId}:${q}`,
-    async cursor => {
-      const page = await platform.call('budgets.groups', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-      setHead({ total: page.total, several: page.several, timeZone: page.timeZone })
-      return page
-    },
+    cursor => platform.call('budgets.groups', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: budget => budget.id, quiet: true },
   )
+  const head = useSaidBeside(snapshot)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const seen = useRef(version)
   useEffect(() => {

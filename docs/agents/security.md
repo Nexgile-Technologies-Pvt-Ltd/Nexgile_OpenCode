@@ -194,6 +194,7 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | [Public agents](public-agents.md) | Everybody can write to an agent (N14) | A budget of its own, and tools that read little and change nothing without a proof |
 | [Quality](quality.md) | A model reads runs again to judge them, and may be wrong (S3) | Choose a judge at a vendor that may see the cases |
 | [Questions](questions.md) | An agent reads tables of a database (R3, S3) | Approve only tables whose rows everybody may see who may ask, or let each person ask with their own account |
+| [Questions across sources](questions-across.md) | One question reads several systems, and the Runtime puts their rows together for a moment in a closed process. Who may ask all of them sees what no single system shows (R3, S3) | Give an agent only the sources that it needs, and let each person ask with their own account where a system knows who may see which rows |
 | [Questions over several documents](knowledge-facts.md) | A model writes down what the documents say about things and people, and agents believe it (O7, S3) | Let somebody look at the facts before they count. Choose only documents that this model may see |
 | [Questions about runs](run-questions.md) | A model gets the question and the numbers, and never the text of a case (S3) | Nothing |
 | [Reports of the use of agents](usage.md) | Finance sees who used how much (S4) | Where nobody is to see what one person has used, write `byPerson: false` before the first day |

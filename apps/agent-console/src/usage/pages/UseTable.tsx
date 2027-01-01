@@ -2,6 +2,7 @@
  * The report as a table: a line for each cost centre, agent or whatever somebody chose, which opens and shows what is in it by the second one. Where there
  * is no room for columns, such as on a phone, the lines stand below each other. The roles say that it is a table all the same.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useDeferredValue, useLayoutEffect, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -60,11 +61,11 @@ export function UseTable({ area, asked, columns, report }: UseTableProps) {
   const { box, hasColumns, isWider } = useRoom()
   const [isAll, setAll] = useState(false)
   const [wanted, setWanted] = useState('')
-  const looked = useDeferredValue(wanted).trim().toLocaleLowerCase(language)
+  const looked = lookedFor(useDeferredValue(wanted).trim())
   const across = useAcross(area.id, asked, report)
   const has = ({ about }: { about: Key }): boolean => {
     const { name, of } = nameOf(texts, about)
-    return `${name} ${of} ${about.by === 'person' ? (about.email ?? '') : ''}`.toLocaleLowerCase(language).includes(looked)
+    return lookedFor(`${name} ${of} ${about.by === 'person' ? (about.email ?? '') : ''}`).includes(looked)
   }
   const lines = report.lines.filter(isUsed)
   // what somebody looks for can be the line, or something in it

@@ -133,7 +133,7 @@ interface Child {
   leave(): void
 }
 
-/** `holds` false: nothing is written to it, and its input ends with this program. */
+/** Nothing but `first` is written to it, and its input ends with this program. */
 function start(command: Started, output: Output): Child {
   const child = Bun.spawn(command.argv, {
     cwd: command.cwd,

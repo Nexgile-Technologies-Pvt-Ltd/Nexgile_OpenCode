@@ -73,6 +73,6 @@ const ofProposal = ofProject.extend({ proposalId: Id })
 export const STUDIO_CASE_TEST_ROUTES = {
   'studio.caseTests.list': defineRoute({ ...studioRead, id: 'studio.caseTests.list', method: 'GET', path: PROPOSALS, params: ofProject, response: StudioCaseTests }),
   'studio.caseTests.get': defineRoute({ ...studioRead, id: 'studio.caseTests.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROPOSALS}/:proposalId`, params: ofProposal, response: StudioCaseTest }),
-  'studio.caseTests.take': defineRoute({ ...studioWrite, id: 'studio.caseTests.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROPOSALS}/:proposalId/take`, params: ofProposal, response: StudioCaseTestInfo }),
-  'studio.caseTests.decline': defineRoute({ ...studioWrite, id: 'studio.caseTests.decline', method: 'POST', path: `${PROPOSALS}/:proposalId/decline`, params: ofProposal, response: StudioCaseTestInfo }),
+  'studio.caseTests.take': defineRoute({ ...studioWrite, id: 'studio.caseTests.take', ...STUDIO_PACKAGE_WORK, method: 'POST', repeatable: true, path: `${PROPOSALS}/:proposalId/take`, params: ofProposal, response: StudioCaseTestInfo }),
+  'studio.caseTests.decline': defineRoute({ ...studioWrite, id: 'studio.caseTests.decline', method: 'POST', repeatable: true, path: `${PROPOSALS}/:proposalId/decline`, params: ofProposal, response: StudioCaseTestInfo }),
 } as const

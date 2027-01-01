@@ -68,20 +68,6 @@ export function useFileDesk(area: string, rules: FileRules | null, classOf?: Fil
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [isBusy])
-  const isOn = rules !== null
-  useEffect(() => {
-    if (!isOn) return
-    // a file that falls beside its field would open in the place of the page, and everything that was written would be gone
-    const stay = (event: globalThis.DragEvent): void => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
-    }
-    window.addEventListener('dragover', stay)
-    window.addEventListener('drop', stay)
-    return () => {
-      window.removeEventListener('dragover', stay)
-      window.removeEventListener('drop', stay)
-    }
-  }, [isOn])
   return rules && { area, rules, files, known, Field: FileField }
 }
 

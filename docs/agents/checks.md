@@ -1958,7 +1958,7 @@ A part of a thing lies in one source, and the table of its object in another one
  # 0000004711 becomes 4711
 -erp: { source: support, object: kna1, key: kunnr, zeros: none }
 +erp: { object: kna1, key: kunnr, zeros: none }
- # c4711 becomes 4711
+ # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
 ```
 
 - **The check says:** The part "erp" lies in the connection "support", and the table of its object "kna1" lies in "erp".
@@ -1990,7 +1990,7 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
  # 0000004711 becomes 4711
 -erp: { object: kna1, key: kunnr, zeros: 10 }
 +erp: { object: kna1, key: kunnr, zeros: none }
- # c4711 becomes 4711
+ # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
 ```
 
 - **The check says:** The keys of "crm" and "erp" are not alike: the number 47 becomes "47" in "crm", and it becomes "0000000047" in "erp".
@@ -2012,6 +2012,22 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
 - **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
 - **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
 
+### NO_FIRST_ROW
+
+Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it. Another row could count each time, and with it another month, another number of stars and another answer.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+-  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: name }
++  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
+ leading: crm
+```
+
+- **The check says:** "name" of "client" is a text, and by that no row is the first.
+- **Repair:** Name a field in line 10 of ontology/things/customer.yaml with "format: date" or "format: date-time".
+
 ### FIELD_TWO_KINDS
 
 **A warning.** Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day. They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.
@@ -2019,7 +2035,7 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
 `ontology/objects/client.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
- ref: { type: string, title: Number of the client, description: 'Typed by hand, such as c4711 or C 4711.', agents_may: [show, join] }
+ since: { type: string, format: date, title: First asked, agents_may: [show, group] }
 -name: { type: integer, title: Name, agents_may: [show, group] }
 +name: { type: string, title: Name, agents_may: [show, group] }
  country: { type: string, title: Country, agents_may: [show, group] }

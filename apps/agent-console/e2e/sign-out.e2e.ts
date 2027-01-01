@@ -1,0 +1,80 @@
+/**
+ * What is left in a browser after somebody has signed out. A browser keeps a page in memory when it is left, and shows it again on Back as it was, without asking the
+ * server. Playwright switches that off, and its small Chromium cannot do it, so these tests use the whole one with this memory on.
+ */
+import type { BrowserContext, Page } from '@playwright/test'
+import { expect, test, type Bench } from './support/bench.ts'
+
+test.use({ channel: 'chromium', launchOptions: { ignoreDefaultArgs: ['--disable-back-forward-cache'] } })
+test.skip(({ browserName }) => browserName !== 'chromium', 'only in Chromium can a test have this memory of the browser switched on')
+
+/** Says in the window that its page came back from the memory, and whether something of it was to be seen then. */
+const watchBack = (context: BrowserContext) =>
+  context.addInitScript(() =>
+    window.addEventListener('pageshow', ({ persisted }) => {
+      if (persisted) sessionStorage.setItem('came back', document.documentElement.checkVisibility() ? 'seen' : 'hidden')
+    }),
+  )
+const cameBack = (page: Page) => page.evaluate(() => sessionStorage.getItem('came back'))
+
+async function open(page: Page, bench: Bench, path: string, heading: string): Promise<void> {
+  await page.goto(`${bench.address}/${path}`)
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+}
+const signOut = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click()
+const signIn = (bench: Bench, context: BrowserContext) => bench.signInAs(context, 'Olivia Sign-Out', { finance: ['administrator'], tongs: ['administrator'] })
+async function expectNobody(page: Page): Promise<void> {
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/Olivia|Finance/)
+}
+
+test('Back after the sign-out shows nothing of the page that was left', async ({ page, context, bench }) => {
+  await watchBack(context)
+  await signIn(bench, context)
+  await open(page, bench, 'areas/finance/access', 'People and keys')
+  await page.getByRole('link', { name: 'Runs', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
+  await signOut(page)
+  await expectNobody(page)
+  await page.goBack({ waitUntil: 'commit' })
+  await expectNobody(page)
+  expect(await cameBack(page)).toBe('hidden')
+  await page.goBack({ waitUntil: 'commit' })
+  await expectNobody(page)
+})
+
+test('the other tabs are signed out with it, also one that had been left; one with something that nobody has saved asks first', async ({ page, context, bench }) => {
+  await watchBack(context)
+  await signIn(bench, context)
+  await open(page, bench, 'areas/finance/access', 'People and keys')
+  const [reads, left, writes] = [await context.newPage(), await context.newPage(), await context.newPage()]
+  await open(reads, bench, 'areas/finance/runs', 'Runs')
+  await open(left, bench, 'areas/finance/runs', 'Runs')
+  await left.goto('about:blank')
+  await open(writes, bench, 'areas/tongs/models', 'Models')
+  const models = writes.getByRole('region', { name: 'Role “main”', exact: true }).getByRole('list', { name: /^Models of the role/ }).locator(':scope > li')
+  await models.first().getByRole('button').press('ArrowDown')
+  await expect(models.first()).toContainText('bedrock')
+  const asked = writes.waitForEvent('dialog')
+  await signOut(page)
+  await expectNobody(page)
+  await expectNobody(reads)
+  await left.goBack({ waitUntil: 'commit' })
+  await expectNobody(left)
+  // what they changed stays, behind the window that says that they are signed out
+  const dialog = await asked
+  expect(dialog.type()).toBe('beforeunload')
+  await dialog.dismiss()
+  await expect(writes.getByRole('dialog', { name: 'You are signed out' })).toBeVisible({ timeout: 70_000 })
+  await expect(models.first()).toContainText('bedrock')
+})
+
+test('without a sign-out, Back shows the page at once as it was', async ({ page, context, bench }) => {
+  await watchBack(context)
+  await signIn(bench, context)
+  await open(page, bench, 'areas/finance/access', 'People and keys')
+  await page.goto('about:blank')
+  await page.goBack({ waitUntil: 'commit' })
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  expect(await cameBack(page)).toBe('seen')
+})

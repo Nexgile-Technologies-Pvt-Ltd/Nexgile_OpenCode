@@ -18,6 +18,7 @@ export function planQuestion(given: ToPlan): PlanResult {
 }
 
 function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, limits: changed = {} }: ToPlan): Plan {
+  if (question.across) throw new NoPlan('not_possible', 'This question asks for numbers that are made of several sources. Each of their sums has a plan of its own, and `answerNumbers` of packages/data-across/src/numbers puts them together.')
   const limits: PlanLimits = { ...PLAN_LIMITS, ...changed }
   const expanded = expand(question, tables, isOnce)
   const notes = [...question.notes, ...expanded.notes]
@@ -29,22 +30,29 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   const { last, parts, once, needs } = divided(expanded.question, grouped)
   const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf)]))
   const first = firstLines(expanded.question, grouped, last)
-  const { keys, steps } = ordered(groups, sizes, limits, first !== null)
-  tooLarge(parts, keys, sizes, limits)
   const pairsOf = (id: string) => everyTableOf(last).find((one) => one.id === id)!.on!.pairs
+  /** What is the same in this part and in the one from which it gets keys. Whoever gives the keys is the one by which this part is found, or the other way round. */
+  const between = (to: Group, from: string): ReadonlyArray<readonly [own: string, other: string]> => {
+    const all = from === to.other ? pairsOf(to.id).map(([own, other]) => [own, other] as const) : pairsOf(from).map(([own, other]) => [other, own] as const)
+    // where one of several rows counts, all of them have to come, and they have nothing in common but this key
+    const only = once.find(({ path, first }) => first !== null && tableOf(path) === to.id)
+    return only === undefined ? all : all.filter(([own]) => own === only.path)
+  }
+  const { keys, steps } = ordered(groups, sizes, limits, first !== null, (from, to) => between(to, from.id).length > 0)
+  tooLarge(parts, keys, sizes, limits)
   return {
     parts: parts.map((part): PlanPart => {
       const { group } = part
       const from = keys.get(group.id)
-      // whoever gives the keys is the one by which this part is found, or the other way round
-      const given = from === undefined ? null : from === group.other ? pairsOf(group.id).map(([own, other]) => [own, other] as const) : pairsOf(from).map(([own, other]) => [other, own] as const)
+      const given = from === undefined ? null : between(group, from)
+      const which = once.find(({ path }) => tableOf(path) === group.id)
       const size = sizes.get(group.id)!
       return {
         id: group.id, connection: group.connection, title: titleOf(group), tables: tablesOf(group),
         asks: part.asks(question, limits.rows, first?.part === group.id ? { order: first.order(part), limit: question.limit + 1 } : undefined),
         keys: given === null ? null : lookedFor(part, from!, given, size.rows, limits),
         fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made,
-        once: once.filter((path) => tableOf(path) === group.id).map(fieldOf)[0] ?? null, isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
+        once: which ? fieldOf(which.path) : null, ...(which?.first && { first: which.first }), isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
       }
     }),
     steps, needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, columns: question.columns, limits, notes,
@@ -113,10 +121,11 @@ const ROWS_OF_A_KEY = 10
  * Who is asked first, and who waits for whose keys. The smallest part begins, and each one that hangs on it gets its keys: so a table with millions of rows is asked for those that belong to a
  * few. A part that only adds something to a line (LEFT JOIN) never takes rows away from the others, so its keys are not used. Who has too many keys gives none, and then both are asked at once.
  */
-function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, limits: PlanLimits, isFirstLines: boolean): { keys: Map<string, string>; steps: string[][] } {
+function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, limits: PlanLimits, isFirstLines: boolean, canGive: (from: Group, to: Group) => boolean): { keys: Map<string, string>; steps: string[][] } {
   const rows = ({ id }: Group): number => sizes.get(id)!.rows ?? Number.POSITIVE_INFINITY
   const byId = new Map(groups.map((group) => [group.id, group]))
-  const mayGive = (from: Group, to: Group): boolean => to.other === from.id || (from.other === to.id && !from.isOptional)
+  // one that only adds to a line is reached from that line alone, so it never gives a key to it
+  const mayGive = (from: Group, to: Group): boolean => to.other === from.id || from.other === to.id
   // those that every line has
   const core = new Set<Group>([groups[0]!])
   for (const group of groups) if (group.other !== null && !group.isOptional && core.has(byId.get(group.other)!)) core.add(group)
@@ -126,9 +135,10 @@ function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, lim
   /** Who is asked for a few keys gives a few rows. */
   const expected = (group: Group): number => (keys.has(group.id) ? Math.min(rows(group), ROWS_OF_A_KEY * expected(byId.get(keys.get(group.id)!)!)) : rows(group))
   for (const from of level.keys()) {
-    const hasFew = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || expected(from) <= limits.keys
+    const hasFewKeys = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || expected(from) <= limits.keys
     for (const to of groups) {
       if (level.has(to) || !mayGive(from, to)) continue
+      const hasFew = hasFewKeys && canGive(from, to)
       if (hasFew) keys.set(to.id, from.id)
       level.set(to, hasFew ? level.get(from)! + 1 : 0)
     }
@@ -146,7 +156,7 @@ function lookedFor(part: Part, from: string, pairs: ReadonlyArray<readonly [own:
     part: from, atMost: canBeAll && rows !== null ? Math.min(limits.keys, Math.ceil(rows * SHARE_OF_KEYS)) : limits.keys, tooMany: canBeAll ? 'all' : 'refuse',
     pairs: pairs.map(([own, other]) => {
       const made = part.made.find(({ field }) => field === fieldOf(own))
-      return { field: fieldOf(other), columns: (made?.of ?? [fieldOf(own)]).map((name) => part.pathOfField(name)), rule: made?.rule ?? null }
+      return { field: fieldOf(other), columns: (made?.of ?? [fieldOf(own)]).map((name) => part.pathOfField(name)), rule: made?.rule ?? null, ...(made?.moved !== undefined && { moved: part.pathOfField(made.moved) }) }
     }),
   }
 }

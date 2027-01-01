@@ -6,11 +6,14 @@ import type { OtherWords } from '../studio/ontology/map-text'
 import { roleWord } from './graph/words'
 
 export const COMPANY_WORDS: OtherWords = {
+  'studio.errors.notAllowed': 'companyMap.quality.refused.notAllowed',
   'studio.changes.value.role': ({ name }) => roleWord(String(name)),
   'studio.changes.word.source.person': ({ name }) => String(name),
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',
+  'studio.map.field.title': 'companyMap.write.nameField',
+  'studio.map.field.description': 'companyMap.write.meaningField',
   'studio.map.field.object': 'companyMap.kind.object',
   'studio.map.field.connection': 'studio.map.field.source',
   'studio.map.say.asked': 'companyMap.say.asked',

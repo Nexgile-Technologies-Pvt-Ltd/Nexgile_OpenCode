@@ -13,7 +13,7 @@ const folder = join(import.meta.dir, '../../../../../../packages/agent-spec/fixt
 const texts = (name: string): Texts =>
   readdirSync(join(folder, name), { recursive: true, withFileTypes: true })
     .filter((item) => item.isFile())
-    .map((item): [string, string] => [join(item.parentPath, item.name).slice(join(folder, name).length + 1), readFileSync(join(item.parentPath, item.name), 'utf8')])
+    .map((item): [string, string] => [join(item.parentPath, item.name).slice(join(folder, name).length + 1).replaceAll('\\', '/'), readFileSync(join(item.parentPath, item.name), 'utf8')])
     .sort(([a], [b]) => (a < b ? -1 : 1))
 
 const REFUND = texts('refund')

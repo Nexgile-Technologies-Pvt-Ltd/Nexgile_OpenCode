@@ -10,6 +10,7 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import type { TransactionSQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   AnsweredRuleCheck,
@@ -25,7 +26,7 @@ import {
   type OpenPoint,
 } from '@nexgile/platform-client'
 import { guestRows } from '../../../test/helpers/guests.ts'
-import { answeredOrWaiting, whileHeld } from '../../../test/helpers/at-once.ts'
+import { answeredOrWaiting, oneAfterTheOther, whileHeld } from '../../../test/helpers/at-once.ts'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -851,6 +852,35 @@ describe('whoever writes the page of the rule at the same moment', () => {
     const p = await raised(f)
     const res = await whileHeld(w, other.id, () => w.call(P.editor, 'POST', `${base()}/${p.number}/links`, { documentId: other.id, anchor: REF }), (theirs) => theirs`update open_points set rule_text = rule_text where id = ${p.id}`)
     expect([res.status, res.body.links?.length ?? res.body.point?.links.length]).toEqual([200, 2])
+  })
+
+  /** Somebody has the project and goes on to the page of the point, as they do who add or take back a page. */
+  const whileInProject = <T>(f: Feature, mine: () => Promise<T>, has?: (theirs: TransactionSQL) => Promise<unknown>): Promise<T> =>
+    oneAfterTheOther(
+      w,
+      has ?? ((theirs) => theirs`select 1 from spec_projects where id = ${project.id} for no key update`),
+      mine,
+      (theirs) => theirs`select 1 from spec_documents where id = ${f.id} for no key update`,
+    )
+
+  test('as a release that is frozen does, does not wait for whoever writes the decision to the log', async () => {
+    const f = await aFeature()
+    const p = await decided(await raised(f), { outcome: 'keep', reason: 'As it is' })
+    const res = await whileInProject(
+      f,
+      () => w.call(P.editor, 'POST', `${base()}/${p.number}/decision-log`, { updatedAt: p.updatedAt }),
+      (theirs) => theirs`select pg_advisory_xact_lock(hashtextextended(${`specs.freeze:${project.id}`}, 0))`,
+    )
+    expect(answer(res)).toEqual([201, null])
+    expect(OpenPointDetail.parse(res.body).log).not.toBeNull()
+  })
+
+  test('nor for whoever asks for a test of what is kept', async () => {
+    const f = await aFeature()
+    const p = await decided(await raised(f), { outcome: 'keep', reason: 'As it is' })
+    const res = await whileInProject(f, () => w.call(P.editor, 'POST', `${base()}/${p.number}/test`, { updatedAt: p.updatedAt }))
+    expect(answer(res)).toEqual([201, null])
+    expect(OpenPointDetail.parse(res.body).point.test).not.toBeNull()
   })
 
   test('what only names a point does not keep a decision waiting', async () => {

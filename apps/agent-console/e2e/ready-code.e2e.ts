@@ -125,6 +125,7 @@ test('a try goes out as the person who is signed in, and shows what a program se
   const { path } = await own(bench, parcel(), { area: 'lexicon' })
   const page = await open(bench, context, path, { area: 'lexicon', query: '?way=wait', roles: ['operator'], name: 'Olga Operator' })
   await expect(main(page)).toContainText('Goes out as Olga Operator. It starts a real run with these values.')
+  await expect(page).toHaveTitle(/^(?!Use it).+ · Use it from a program$/)
   await press(page, 'Try it here')
   await expect(answer(page)).toContainText('201 Created')
   await expect(answer(page)).toContainText('event: run.finished')
@@ -397,7 +398,7 @@ test('in German, on a phone', async ({ browser, browserName, bench }) => {
   }
 })
 
-test('among a thousand workflows, the page stands there within a second', async ({ context, bench }) => {
+test('among a thousand workflows, the page stands there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(240_000)
   const files = Object.assign({}, ...Array.from({ length: 100 }, (_, at) => flow(`flow-${at}`, `Flow ${at}`, parcel()))) as Record<string, string>
   for (let at = 0; at < 10; at++) await bench.tell('flows', { area: 'thesaurus', name: `many-${at}`, files })

@@ -75,6 +75,12 @@ describe('people', () => {
     expect(await find('ADA')).toEqual(['p-0', 'p-1', 'p-2'])
     expect(await find('ada', '&limit=1')).toEqual(['p-0', 'p-1', 'p-2'])
     expect(await find(' äNNe ')).toEqual(['p-5'])
+    // a directory that writes "Ä" in two signs, as a Mac does, and somebody without that letter on their keyboard
+    for (const form of ['NFC', 'NFD']) {
+      await t.owner`update people set name = ${NAMES[5]!.normalize(form)} where id = 'p-5'`
+      for (const typed of ['änne', 'a\u0308nne', 'ANNE']) expect([form, typed, await find(typed)]).toEqual([form, typed, ['p-5']])
+    }
+    await t.owner`update people set name = ${NAMES[5]!} where id = 'p-5'`
     expect(await find('مرحبا')).toEqual(['p-6'])
     expect(await find("o'h")).toEqual(['p-7'])
     expect(await find('p-3@ACME')).toEqual(['p-3'])
@@ -139,6 +145,8 @@ describe('access keys', () => {
     expect(await find('search=SHOP')).toEqual(['k-3', 'k-1'])
     expect(await find('search=SHOP&only=working')).toEqual(['k-1'])
     expect(await find('search=b%C3%9Cro')).toEqual(['k-4'])
+    expect(await find(`search=${encodeURIComponent('bu\u0308ro')}`)).toEqual(['k-4'])
+    expect(await find('search=BURO')).toEqual(['k-4'])
     expect(await find('search=nxo_4')).toEqual(['k-4'])
     expect(await find('search=xo_4')).toEqual([])
     expect(await find('search=%25')).toEqual(['k-1'])

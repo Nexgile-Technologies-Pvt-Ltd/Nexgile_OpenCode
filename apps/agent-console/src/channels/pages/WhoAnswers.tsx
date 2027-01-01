@@ -1,4 +1,5 @@
 /** Which agents answer in a chat program: those that can answer in the area, and those that the settings name and that are not active any more. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -30,7 +31,7 @@ export function WhoAnswers({ held, chosen, isLocked, error, set }: WhoAnswersPro
   const all = [...held.agents.map(({ id, title }) => ({ id, title: visible(title) })), ...away.map((id) => ({ id, title: t('channels.agents.away', { agent: visible(id) }) }))]
   // in a long list those that answer already stand first, so that nobody has to look for them
   const inOrder = all.length > MOST_SHOWN ? all.toSorted((a, b) => Number(before.has(b.id)) - Number(before.has(a.id))) : all
-  const found = inOrder.filter(({ id, title }) => [id, title].some((text) => text.toLowerCase().includes(part.trim().toLowerCase())))
+  const found = inOrder.filter(({ id, title }) => [id, title].some((text) => lookedFor(text).includes(lookedFor(part.trim()))))
   const shown = found.slice(0, MOST_SHOWN)
   if (isLocked) {
     return (

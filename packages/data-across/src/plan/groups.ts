@@ -2,7 +2,7 @@
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { isAlone, type UsedTable } from './expand.ts'
+import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import { everyOf, tableOf } from './trees.ts'
 
 /** The tables that are asked with one question to one source. */
@@ -83,7 +83,7 @@ export function groupsOf(tables: readonly UsedTable[], question: CheckedQuestion
   const place = (expr: Expr, choice: number | null = null): void => {
     const [only, ...others] = placesOf(expr)
     // a row that is meant to have no partner looks at those that fit, and so their source can choose them
-    if (only !== undefined && others.length === 0 && (!only.isOptional || only.isNot)) only.where.push(expr)
+    if (only !== undefined && others.length === 0 && (!only.isOptional || only.isNot) && !isChosen(only.tables[0]!)) only.where.push(expr)
     else (choice === null ? where : ofChoice[choice]!).push(expr)
   }
   const ofLink = (expr: Expr, choice: number | null): void => place(expr, placesOf(expr).some((one) => one.choice !== null) ? choice : null)
@@ -93,7 +93,7 @@ export function groupsOf(tables: readonly UsedTable[], question: CheckedQuestion
     for (const expr of on?.only ?? []) {
       const places = placesOf(expr)
       // of its own rows alone: a row that does not fit is no partner, whatever becomes of the line
-      if (places.length === 1 && places[0] === group) group.where.push(expr)
+      if (places.length === 1 && places[0] === group && !isChosen(group.tables[0]!)) group.where.push(expr)
       else if (!group.isOptional) ofLink(expr, group.choice)
       else group.only.push(expr)
     }

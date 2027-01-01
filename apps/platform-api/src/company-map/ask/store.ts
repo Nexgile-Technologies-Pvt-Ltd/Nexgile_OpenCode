@@ -11,6 +11,12 @@ export interface Plan {
   checkStatement: string | null
   look: DataAnswerLook
   noteIds: string[]
+  /** The statement is one SELECT over the names of the company map, and goes to as many sources as it needs: the question has no connection of its own. */
+  isMap?: true
+  /** With `isMap`: the days that the words of its time stood for ("last month"), as the program took them. What was said about the time holds only for these. */
+  days?: string
+  /** With `isMap`: the number is how many rows come back, such as the customers with more than one site. */
+  isCount?: true
 }
 export interface AskedRow {
   id: string
@@ -43,12 +49,12 @@ export async function askedById(tx: OrgTx, id: string): Promise<AskedRow | null>
   return row ? { ...row } : null
 }
 
-/** Somebody's question and those before it that it went on from, the oldest first. */
-export async function chainOf(tx: OrgTx, personId: string, id: string): Promise<AskedRow[]> {
+/** Somebody's question and those before it that it went on from, the oldest first. `personId` null: whoever asked them, for a place where everybody has read all of them. */
+export async function chainOf(tx: OrgTx, personId: string | null, id: string): Promise<AskedRow[]> {
   const rows = await tx.named('map_ask.chain')<AskedRow>`
     with recursive up as (
-      select a.*, 1 as n from company_map_asked a where a.org_id = ${tx.orgId} and a.id = ${id} and a.person_id = ${personId}
-      union all select b.*, up.n + 1 from company_map_asked b join up on b.org_id = up.org_id and b.id = up.follows where b.person_id = ${personId} and up.n < ${MAP_ASK_LIMITS.follows}
+      select a.*, 1 as n from company_map_asked a where a.org_id = ${tx.orgId} and a.id = ${id} and (${personId}::uuid is null or a.person_id = ${personId}::uuid)
+      union all select b.*, up.n + 1 from company_map_asked b join up on b.org_id = up.org_id and b.id = up.follows where (${personId}::uuid is null or b.person_id = ${personId}::uuid) and up.n < ${MAP_ASK_LIMITS.follows}
     ) select ${columns(tx)} from up a order by a.n desc`
   return rows.map((row) => ({ ...row }))
 }
@@ -86,7 +92,8 @@ export async function reopen(tx: OrgTx, id: string, by: string, until: Date): Pr
 }
 
 export interface PlanOf {
-  connectionId: string
+  /** Null: it is one of the map. */
+  connectionId: string | null
   plan: Plan
   notes: string
 }

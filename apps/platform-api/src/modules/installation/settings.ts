@@ -1,8 +1,9 @@
 /** What an installation for one organisation is told about itself (CTL-10, docs/cloud/single-customer.md). Read by `config.ts`. */
 import { InstallationVersionName, type OutgoingKind } from '@nexgile/platform-client'
+import { NO_COMPANY_NETWORK, parseCompanyNetwork, type CompanyNetwork } from './company-network.ts'
 
 /** In the order of the documentation. */
-export const INSTALLATION_VARIABLES = ['PLATFORM_OUTGOING_OFF', 'PLATFORM_UPDATES_URL', 'PLATFORM_INSTALLED_VERSION'] as const
+export const INSTALLATION_VARIABLES = ['PLATFORM_OUTGOING_OFF', 'PLATFORM_UPDATES_URL', 'PLATFORM_INSTALLED_VERSION', 'PLATFORM_PROXY_RESOLVES'] as const
 
 /** A file of our own web app (apps/web/build/installation-versions.ts). Nobody asks it before an administrator switches it on. */
 export const OUR_UPDATES_URL = 'https://app.nexgileaidynamics.com/installation-versions.json'
@@ -18,18 +19,20 @@ export interface InstallationConfig {
   errorReportsUrl: string | null
   /** OTEL_EXPORTER_OTLP_ENDPOINT, when NEXGILE_OTEL_ENABLED is on. */
   telemetryUrl: string | null
+  /** What the network around an installation for one organisation asks of everything that goes out. */
+  network: CompanyNetwork
 }
 
-export const NO_INSTALLATION: InstallationConfig = { closed: [], updatesUrl: null, version: null, errorReportsUrl: null, telemetryUrl: null }
+export const NO_INSTALLATION: InstallationConfig = { closed: [], updatesUrl: null, version: null, errorReportsUrl: null, telemetryUrl: null, network: NO_COMPANY_NETWORK }
 
 const originOf = (text: string | undefined): string | null => {
   const url = URL.parse(text?.trim() ?? '')
   return url && /^https?:$/.test(url.protocol) ? url.origin : null
 }
 
-/** `switched`: the kinds that can be closed at all. It comes from the list (outgoing.ts), which reads the configuration itself. */
+/** `switched`: the kinds that can be closed at all. It comes from the list (outgoing.ts), which reads the configuration itself. `isOwn`: PLATFORM_SINGLE_ORG. */
 export function parseInstallation(
-  e: Partial<Record<(typeof INSTALLATION_VARIABLES)[number], string | undefined>>, all: Record<string, string | undefined>, switched: readonly OutgoingKind[], isLax: boolean, problems: string[],
+  e: Partial<Record<(typeof INSTALLATION_VARIABLES)[number], string | undefined>>, all: Record<string, string | undefined>, switched: readonly OutgoingKind[], isLax: boolean, problems: string[], isOwn = false,
 ): InstallationConfig {
   const closed = new Set<OutgoingKind>()
   for (const name of (e.PLATFORM_OUTGOING_OFF ?? '').split(',').map((one) => one.trim()).filter(Boolean)) {
@@ -48,5 +51,5 @@ export function parseInstallation(
   const version = e.PLATFORM_INSTALLED_VERSION?.trim() || null
   if (version !== null && !InstallationVersionName.safeParse(version).success) problems.push('PLATFORM_INSTALLED_VERSION: must be the name of a version, such as 2027.1.0')
   const isMeasured = ['1', 'true', 'yes', 'on'].includes((all.NEXGILE_OTEL_ENABLED ?? '').trim().toLowerCase())
-  return { closed: Object.freeze([...closed]), updatesUrl, version, errorReportsUrl: originOf(all.SENTRY_DSN), telemetryUrl: isMeasured ? originOf(all.OTEL_EXPORTER_OTLP_ENDPOINT) : null }
+  return { closed: Object.freeze([...closed]), updatesUrl, version, errorReportsUrl: originOf(all.SENTRY_DSN), telemetryUrl: isMeasured ? originOf(all.OTEL_EXPORTER_OTLP_ENDPOINT) : null, network: parseCompanyNetwork(e.PLATFORM_PROXY_RESOLVES, all, isOwn, problems) }
 }

@@ -209,7 +209,7 @@ test('as files of the package: each test is a file of a new version, and the run
 
 test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken in again, and becomes a new set elsewhere', async ({ page, org, consoleGuard }) => {
   test.slow()
-  consoleGuard.allow(/status of 400/)
+  consoleGuard.allow(/status of (?:400|502)/)
   const { project, set, path } = await withSet(page.request, org, TEN)
   await page.goto(path())
   const save = async (as: 'csv' | 'lines') => {
@@ -224,6 +224,14 @@ test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken i
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. Everything in it is in the set already.')
   await expect(page.locator('[data-keep]')).toHaveCount(0)
+  // nobody answers: the file is still there, and one press reads it again
+  const away = await serverAway(page, /\/tests\/saved\/look$/)
+  await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
+  await expect(page.locator('[data-studio-problem="cloud.errors.unavailable"]')).toBeVisible()
+  await away.back()
+  await page.locator('[data-studio-problem]').getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('[data-nothing-changes]')).toBeVisible()
+  await expect(page.locator('[data-studio-problem]')).toHaveCount(0)
   // it changes nothing because nobody can use what it says, and that is something else
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text.replace(',open,', ',perhaps,')))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. What it says and nobody can use is below.')

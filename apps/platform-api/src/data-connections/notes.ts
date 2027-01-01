@@ -4,7 +4,7 @@
  */
 import { isSameWord, wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { DataNoteAbout, DataNoteState, DataTableName } from '@nexgile/platform-client'
+import type { DataNoteAbout, DataNoteState, DataTableName, OnCompanyMap } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
 
 export interface NoteRow {
@@ -23,6 +23,8 @@ export interface NoteRow {
   version: number
   createdAt: Date
   updatedAt: Date
+  /** CMP-6: what became of it in the company map, for whoever asks. */
+  map?: OnCompanyMap | undefined
 }
 
 export const aboutOf = ({ schema, table, term }: Pick<NoteRow, 'schema' | 'table' | 'term'>): DataNoteAbout => (term === null ? { schema: schema!, table: table! } : { term })
@@ -120,11 +122,23 @@ export interface KeptNote extends DataNoteParts {
   note: string
   person: string | null
   at: Date
+  /** CMP-6: it stands in the company map, as this entry (`word/active-customer`), for which `person` is responsible. */
+  entry?: string
+  /** The notes that it is given for, by their ids. */
+  of?: string[]
+  /** Somebody wrote something else about the same, and its text says so. */
+  isDisputed?: true
+  /** CMP-8: it was approved and gives no answer now. This is why, and its text says it too. */
+  stopped?: string
 }
 interface DataNoteParts {
   schema: string | null
   table: string | null
   term: string | null
+  /** Other words for the same. */
+  also?: readonly string[]
+  /** It is not about this database: about the whole company, or about another source that the person may ask. */
+  scope?: 'company' | 'elsewhere' | undefined
 }
 /** What people have kept about the tables that may be asked and about words. A proposed note is given to nobody's agent. */
 export async function keptNotes(tx: OrgTx, connectionId: string): Promise<KeptNote[]> {
@@ -142,19 +156,24 @@ const holds = (words: readonly string[], word: string): boolean => words.some((o
  * Whether a note belongs to a question. A word does when all of its parts are in the question, in any order: "how many customers are active" is about "active
  * customer". A table does when the question is asked of it, or when a word of its name is in the question, so "never use orders_old" comes to a question about orders.
  */
-export function fits({ schema, table, term }: DataNoteParts, { words, tables }: { words: readonly string[]; tables: readonly DataTableName[] }): boolean {
+export function fits({ schema, table, term, also = [] }: DataNoteParts, { words, tables }: { words: readonly string[]; tables: readonly DataTableName[] }): boolean {
   if (term !== null) {
-    const parts = wordsOf(term)
-    return parts.length > 0 && parts.every((part) => holds(words, part))
+    return [term, ...also].some((one) => { const parts = wordsOf(one); return parts.length > 0 && parts.every((part) => holds(words, part)) })
   }
   if (tables.some((one) => one.schema === schema && one.name === table)) return true
   const parts = wordsOf(table!)
   return parts.some((part) => (part.length >= 4 || parts.length === 1) && holds(words, part))
 }
 
-/** The notes for a question, those that fit first. The others follow as long as there is room: a question may name the same thing with another word, or in another language. */
-export function notesFor<T extends DataNoteParts>(notes: readonly T[], { question = '', tables = [], most }: { question?: string; tables?: readonly DataTableName[]; most: number }): Array<T & { fits: boolean }> {
-  const words = wordsOf(question)
+/** More words of the whole company than these are given only to a question that has them. */
+const FEW = 20
+/**
+ * The notes for a question, those that fit first. The others follow as long as there is room: a question may name the same thing with another word, or in another language. What the company map
+ * says about the whole company comes last of these, and only when it is little; what it says about another source comes only when it fits.
+ */
+export function notesFor<T extends DataNoteParts>(notes: readonly T[], { question = '', tables = [], words = wordsOf(question), most = Number.POSITIVE_INFINITY }: { question?: string; words?: readonly string[]; tables?: readonly DataTableName[]; most?: number }): Array<T & { fits: boolean }> {
   const marked = notes.map((note) => ({ ...note, fits: fits(note, { words, tables }) }))
-  return [...marked.filter((note) => note.fits), ...marked.filter((note) => !note.fits)].slice(0, most)
+  const others = marked.filter((note) => !note.fits)
+  const isFew = notes.filter(({ scope }) => scope === 'company').length <= FEW
+  return [...marked.filter((note) => note.fits), ...others.filter(({ scope }) => scope === undefined), ...others.filter(({ scope }) => isFew && scope === 'company')].slice(0, most)
 }

@@ -2,8 +2,8 @@
  * Asks the sources for a number that lies in several of them (#2462, docs/agents/questions-across.md). What is added up at which table, and how the sums come together, is the matter of
  * `@nexgile/agent-ontology/numbers`. Here each of its questions becomes one of the map, and whoever calls this answers it as every other one: with the rights of the person, the limits and the record.
  */
-import { type Ask, NoNumber } from '@nexgile/agent-ontology/numbers'
-import type { AskableTable, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type AcrossQuestion, answerOf, type Ask, NoNumber, type NumbersAnswer, workOut } from '@nexgile/agent-ontology/numbers'
+import { type Askable, type AskableTable, type CheckedQuestion, objectsOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import type { AcrossNumber, MapForReach } from '@nexgile/agent-spec/meanings'
 import type { Row } from '../join/index.ts'
 import { type Around, questionOf, questionOfFirstDay, questionOfRates } from './question.ts'
@@ -18,15 +18,12 @@ export interface NumbersAsked {
   today: string
   /**
    * Answers a question: plans it, asks the sources in the name of the person, and gives at most `limit` lines, and whether there are `more`. Several are asked at the same time, and all of them are one question
-   * of a person: one time, one line in the record. It rejects when a source does not answer, with an error whose words are for whoever asked. `tables`: the objects that the question names.
-   * A thing can have the id of one of them, and is not meant.
+   * of a person: one time, one line in the record. It rejects when a source does not answer, with an error whose words are for whoever asked. `tables`: what the question may name, as
+   * `tablesOfSums` gives it. A thing can have the id of an object, and has another one there.
    */
   run(question: CheckedQuestion, tables: readonly AskableTable[]): Promise<{ rows: readonly Row[]; more: boolean }>
   limit?: number
 }
-
-/** The objects of the tables and of the parts of things, by their ids. */
-export const objectsOf = (tables: readonly AskableTable[]): Map<string, AskableTable> => new Map(tables.flatMap((table) => (table.thing ? table.thing.parts.map((part) => part.table) : [table])).map((table) => [table.id, table]))
 
 /**
  * Refuses a number of which a part lies where this person may not ask, before anything is asked anywhere. It names the number and not the source, because that there is one is nobody's business
@@ -34,17 +31,47 @@ export const objectsOf = (tables: readonly AskableTable[]): Map<string, AskableT
  */
 export function mayAsk(numbers: readonly AcrossNumber[], tables: ReadonlyMap<string, AskableTable>, titleOf: (id: string) => string): void {
   for (const number of numbers) {
-    const needed = number.parts.flatMap((part) => [part.object, ...part.ways.keys(), ...(part.with ? [part.with.object] : [])])
-    if (needed.some((object) => !tables.get(object)?.seen)) throw new NoNumber(`"${titleOf(number.id)}" is made of several sources, and you may not ask all of them. So there is no number for you: a part of it would look like the whole.`)
+    if (objectsOfNumber(number).some((object) => !tables.get(object)?.seen)) throw new NoNumber(`"${titleOf(number.id)}" is made of several sources, and you may not ask all of them. So there is no number for you: a part of it would look like the whole.`)
   }
+}
+
+/** Whether a question asks for numbers that are made of several sources. Then `answerNumbers` answers it, and no plan does. */
+export const isAcross = (question: CheckedQuestion): question is AcrossQuestion => question.across !== undefined
+
+/**
+ * Answers a question about numbers over several sources, as `checkQuestion` gives it, with the lines and the notes that every other question has. `run` answers each of the questions that it takes,
+ * the way in which one of a person is answered: with their rights, their limits and one line in the record for all of them together. It fails with a `NoNumber` whose words are for whoever asked,
+ * and never gives a part of a number.
+ */
+export async function answerNumbers(question: AcrossQuestion, { tables, overThings }: Pick<Askable, 'tables' | 'overThings'>, run: NumbersAsked['run'], { letters = null, limit }: { letters?: string | null; limit?: number } = {}): Promise<NumbersAnswer> {
+  const { asked, objects } = question.across
+  const { map } = overThings!
+  const titles = { number: (id: string) => map.numbers[id]?.title ?? id, object: (id: string) => map.objects[id]?.title ?? id }
+  const known = objectsOf(tables)
+  mayAsk(asked.map(({ number }) => number), known, titles.number)
+  // what a split needs on its way is asked too
+  if (objects.some((object) => !known.get(object)?.seen)) throw new NoNumber('This question goes over a source that you may not ask. So there is no number for you.')
+  const worked = await workOut(asked.map(({ number }) => number), asked.map(({ wanted }) => wanted), asking({ map, tables, today: question.today, run, ...(limit !== undefined && { limit }) }), titles.number)
+  const answer = answerOf(question, worked, titles, letters)
+  return { ...answer, notes: [...question.notes, ...answer.notes] }
+}
+
+/**
+ * What a question will ask of the sources as far as it is known before the first of them has answered, so that whoever asks can look at all of it first. What it asks then hangs on the answers:
+ * an amount is asked for by its currency and month only where there is more than one currency.
+ */
+export async function firstQuestions(question: AcrossQuestion, askable: Pick<Askable, 'tables' | 'overThings'>): Promise<CheckedQuestion[]> {
+  const all = new Map<string, CheckedQuestion>()
+  await answerNumbers(question, askable, async (one) => { all.set(JSON.stringify(one), one); return { rows: [], more: false } })
+  return [...all.values()]
 }
 
 export function asking({ map, tables, today, run, limit = MOST_GROUPS }: NumbersAsked): Ask {
   const around: Around = { map, tables: objectsOf(tables), today, limit }
-  const objects = [...around.tables.values()]
+  const named = tablesOfSums(tables)
   const all = async (question: CheckedQuestion, what: string): Promise<readonly Row[]> => {
-    const { rows, more } = await run(question, objects)
-    if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`)
+    const { rows, more } = await run(question, named)
+    if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`, 'too_much')
     return rows
   }
   return {

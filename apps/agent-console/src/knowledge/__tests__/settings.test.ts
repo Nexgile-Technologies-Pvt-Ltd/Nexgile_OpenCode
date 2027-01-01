@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { FIELD_LIMITS, isFieldName as takesName } from '@nexgile/agent-spec/documents'
 import { fieldsOf, isFieldName, LONGEST_NAME, listOf, MOST_FIELDS, saidFields, valuesIn } from '../fields.ts'
-import { letInPath, newBasePath } from '../address.ts'
-import { askedBase, changedIn, differentIn, firstWritten, idOf, rolesIn, settingsOf, type Written, wrongIn, writtenOf } from '../settings.ts'
+import { basesPath, letInPath, newBasePath } from '../address.ts'
+import { askedBase, changedIn, differentIn, firstWritten, idOf, rolesIn, settingsOf, stillAsked, type Written, wrongIn, writtenOf } from '../settings.ts'
 import { forgetWanted, noteWanted, wantedBy } from '../wanted-by.ts'
 import type { Base } from '../words.ts'
 
@@ -41,6 +41,12 @@ describe('a page that knows what is missing leads to the form (#2087)', () => {
     expect(askedBase(queryOf(newBasePath('it-service', 'help-desk', ['employee', 'it-on-call'])))).toEqual({ id: 'help-desk', title: 'Help desk', searchers: ['employee', 'it-on-call'], release: null })
     expect(newBasePath('it-service', 'rules')).toBe('areas/it-service/knowledge-bases?new=rules')
     expect(askedBase(queryOf(newBasePath('it-service', 'rules')))).toEqual({ id: 'rules', title: 'Rules', searchers: [], release: null })
+  })
+  test('the list leaves those words in the address until the base is there, so that the form opens again after a new load', () => {
+    const query = queryOf(newBasePath('it-service', 'help-desk', ['employee', 'visitor'], '01a2cd57-6ca9'))
+    expect(stillAsked(query, [{ id: 'other' }])).toEqual({ new: 'help-desk', let: 'employee,visitor', for: '01a2cd57-6ca9' })
+    expect(basesPath('it-service', { search: '', ...stillAsked(query, []) })).toBe(newBasePath('it-service', 'help-desk', ['employee', 'visitor'], '01a2cd57-6ca9'))
+    expect([stillAsked(query, [{ id: 'help-desk' }]), stillAsked(queryOf('?search=desk'), []), stillAsked(queryOf('?new=Not%20a%20name'), [])]).toEqual([{}, {}, {}])
   })
   test('and the page of the base leads back to that release, in this tab and to no other place (#2211)', () => {
     const path = newBasePath('it-service', 'rules', [], '01a2cd57-6ca9')

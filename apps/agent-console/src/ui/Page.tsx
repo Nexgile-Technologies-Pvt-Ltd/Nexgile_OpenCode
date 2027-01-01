@@ -45,7 +45,7 @@ export function Page({ title, of: own, open = null, part, known, above, actions,
     const link = address.cameBackFrom === null ? null : document.querySelector<HTMLElement>(`main a[href="${CSS.escape(address.cameBackFrom)}"]`)
     if (link) link.focus({ preventScroll: true })
     else heading.current?.focus()
-  }, [address])
+  }, [])
   const wasPart = useRef(part)
   useEffect(() => {
     if (wasPart.current === part) return
@@ -55,7 +55,7 @@ export function Page({ title, of: own, open = null, part, known, above, actions,
     if (![null, document.body, heading.current].includes(document.activeElement as HTMLElement | null)) return
     heading.current?.focus({ preventScroll: true })
     if (address.cameBackFrom === null) window.scrollTo(0, 0)
-  }, [address, part])
+  }, [part])
   return (
     <>
       {above}

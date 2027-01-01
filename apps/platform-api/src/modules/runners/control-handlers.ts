@@ -21,6 +21,8 @@
  * POST /internal/v1/runner/data              runner.data            session token  1200 per hour per instance (WIS-4, data-connections/runner-routes.ts)
  * POST /internal/v1/runner/data/ask          runner.dataAsk         session token   600 per hour per instance (the same)
  * POST /internal/v1/runner/data/note         runner.dataNote        session token   120 per hour per instance (WIS-5, the same)
+ * POST /internal/v1/runner/data/map          runner.dataMap         session token  1200 per hour per instance (ACR-3, company-map/across/runner-routes.ts)
+ * POST /internal/v1/runner/data/ask-across   runner.dataAskAcross   session token   600 per hour per instance (ACR-3, the same)
  * POST /internal/v1/runner/tunnels           runner.tunnels         session token   60 per minute per instance (CLI-4, tunnels/handlers.ts)
  *
  * The binder authenticates with `deps.runnerControl.authenticator` (bind-routes.ts) and counts the limits per runner

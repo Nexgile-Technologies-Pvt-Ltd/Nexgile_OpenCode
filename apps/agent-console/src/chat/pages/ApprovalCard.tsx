@@ -3,6 +3,7 @@
  * inbox. Everybody else sees who is asked. Before a yes goes out, the business system is asked once more: when something is different
  * from what stands on the card, the person looks at it first.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useId, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
@@ -164,7 +165,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
     })
   }
   const yes = (): void => {
-    const read = readWhen(when, view, Date.now(), times.timeZone)
+    const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
     void tell(async () => {

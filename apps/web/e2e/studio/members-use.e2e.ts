@@ -16,6 +16,7 @@ import { PEOPLE_COLUMNS, type PeoplePage } from '@nexgile/platform-client'
 import { savedAt } from '../support/downloads.ts'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expectNoBarOver } from '../support/bars.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
 import { mailTo } from '../support/notifications.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -168,6 +169,10 @@ test('who was not here for 90 days, three reminded, one taken out, the list save
     await expectNoSeriousViolations(page)
     await shot(page, `members-${width}`)
   }
+  // the bar for those who are ticked stays at the foot, and never over what the keyboard is on
+  await page.locator('[data-people-tick-all], [data-people-tick]').first().focus()
+  await expectNoBarOver(page, 'Tab', 30)
+  await expectNoBarOver(page, 'Shift+Tab', 25)
   // on a phone: what to do with those who are ticked is behind one button, and the order has a field
   await page.locator('[data-people-chosen]').getByRole('button', { name: en('web.settings.people.chosen.do') }).click()
   await page.locator('[data-people-action="role"]').click()

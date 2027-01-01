@@ -477,6 +477,8 @@ export const wordOfValues: Phrase = (value, say) => {
 /** The right answer of a number, for one time. */
 export const known: Phrase = (value, say) => {
   const { from, to, is, where: only } = fieldsOf(value)
+  // a number whose rows have no day has an answer for all of them
+  if (!has(from) && !has(to)) return has(only) ? say.t('studio.changes.value.knownAllWhere', { is: number(is, say), condition: rowsCondition(only, say) }) : say.t('studio.changes.value.knownAll', { is: number(is, say) })
   const said = { is: number(is, say), from: day(from, say), to: day(to, say) }
   return has(only) ? say.t('studio.changes.value.knownWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.known', said)
 }

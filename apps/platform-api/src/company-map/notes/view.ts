@@ -21,7 +21,7 @@ export function noteView(row: SeenRow, viewer: Viewer, entry: SeenEntry | null, 
     place: row.placeId === null ? null : { id: row.placeId, name: row.placeName ?? '', key: row.placeKey }, writer: row.writer && { id: row.writer.id, name: row.writer.name ?? '' } as StudioPerson, writtenAt: row.saidAt.toISOString(),
     state: row.state, why: row.why, entry: entry && entryView(entry), differsBy: row.state === 'differs' ? row.by : null, isCompared: belongs && (row.by !== null || row.byModel !== null),
     decided: belongs && row.decidedAt ? { by: person(row.decidedBy), at: row.decidedAt.toISOString() } : null, asked: belongs && row.askedAt ? { by: person(row.askedBy), at: row.askedAt.toISOString() } : null,
-    version: belongs ? row.version : null, may: { decide: belongs && entry !== null && !entry.more && mayApprove(viewer), ask: asks },
+    version: belongs ? row.version : null, may: { decide: belongs && entry !== null && mayApprove(viewer), ask: asks },
   }
 }
 

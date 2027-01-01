@@ -181,6 +181,24 @@ describe('background task completion surfacing (idle keep-alive)', () => {
     expect(listed.find(t => t.taskId === 'b_unseen')?.untracked).toBe(true)
   })
 
+  it('says nothing of a command that its call waited for: a Stop does not wake the chat, and it is no background task', async () => {
+    const sessionId = 'foreground'
+    const managed = buildSession(sessionId, { keepAlive: true, processing: false })
+    const calls = spyOnSendMessage()
+    const ended = (more: Record<string, unknown>) => (sm as unknown as { processEvent: (m: unknown, e: unknown) => Promise<void> })
+      .processEvent(managed, { type: 'task_completed', taskId: 'b_wait', toolUseId: 'toolu_wait', launchedHere: true, inForeground: true, ...more })
+
+    await ended({ status: 'stopped' })
+    await ended({ status: 'completed' })
+    expect(calls).toEqual([])
+    expect((sm as unknown as { listBackgroundTasks: (id: string) => unknown[] }).listBackgroundTasks(sessionId)).toEqual([])
+
+    // One that the chat knows as a background task is told, whatever the event says
+    registerRunningTask(sessionId, 'b_wait', 'Wait')
+    await ended({ status: 'completed' })
+    expect(calls.length).toBe(1)
+  })
+
   it('wakes the session for its own task even when the launch was not seen', async () => {
     const sessionId = 'own-unseen'
     const managed = buildSession(sessionId, { keepAlive: true, processing: false })

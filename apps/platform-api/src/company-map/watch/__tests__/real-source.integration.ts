@@ -3,12 +3,13 @@
  * up. Nobody waits for the next look by the clock: a question that finds something gone has the database read, and the map looks at it at once.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { CompanyMapDecided, CompanyMapEntry, type CompanyMapSourceChanges, type DataConnection } from '@nexgile/platform-client'
+import { CompanyMapDecided, CompanyMapEntry, type CompanyMapSourceChanges, type DataConnection, type DataPage } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { type AskWorld, askWorld, count, COUNT, first } from '../../ask/__tests__/ask-world.ts'
 import { sourcesEnv } from '../../sources/env.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
 import { watchEnv } from '../env.ts'
+import { idOfMeaning } from '../../notes/meanings.ts'
 import { lookAfterRead } from '../jobs.ts'
 
 let x: AskWorld
@@ -58,7 +59,9 @@ async function shopInTheMap(name: string): Promise<{ shop: DataConnection; order
 describe('a column with another name in a database that answers', () => {
   let at: Awaited<ReturnType<typeof shopInTheMap>>
   let n = 0
-  beforeEach(async () => { at = await shopInTheMap(`shop-${++n}`) }, 60_000)
+  const pause = async (id: string) => x.call(x.P.admin, 'PATCH', x.x.at(id), { expectedVersion: (await x.get(id)).version, isPaused: true }, 200)
+  // the turnover of the test before is one too, and would be asked beside this one
+  beforeEach(async () => { if (n > 0) await pause(at.shop.id); at = await shopInTheMap(`shop-${++n}`) }, 60_000)
   const rename = (from: string, to: string) => x.shop.admin.query(`alter table sales.orders rename column "${from}" to "${to}"`)
 
   test('a typed question says that the column is gone, the database is read at once, and the entries over it give no answer from then on', async () => {
@@ -93,7 +96,7 @@ describe('a column with another name in a database that answers', () => {
   }, 60_000)
 
   test('a question to the map waits until the source was read again, and the same question says what is gone', async () => {
-    await x.call(x.P.admin, 'PATCH', x.x.at(x.sales.id), { expectedVersion: (await x.get(x.sales.id)).version, isPaused: true }, 200)
+    await pause(x.sales.id)
     const sql = 'select sum(total) as n from sales.orders'
     const asks = [count({ source: at.shop.name, sql, check_sql: 'select sum(part) as n from (select customer_id, sum(total) as part from sales.orders group by customer_id) parts', unit: 'EUR' })]
     await rename('total', 'gross')
@@ -110,6 +113,64 @@ describe('a column with another name in a database that answers', () => {
       expect(await entry(at.turnover)).toMatchObject({ state: 'outdated' })
     } finally { await rename('gross', 'total') }
   }, 60_000)
+
+  test('what is stopped gives no answer on the page Ask, on a page that somebody keeps and in a chat, and each of them says why', async () => {
+    await pause(x.sales.id)
+    const sql = 'select sum(total) as n from sales.orders'
+    const asks = count({ source: at.shop.name, sql, check_sql: 'select sum(part) as n from (select customer_id, sum(total) as part from sales.orders group by customer_id) parts', unit: 'EUR' })
+    const meaning = idOfMeaning(x.A, at.turnover)
+    const pages = `/api/v1/orgs/${x.A}/data-pages`
+    const look = { question: 'What is our turnover?', unit: 'EUR', period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: 'one table' }
+    x.w.clock.now += 11_000
+    x.model.reset(first([asks]))
+    const before = (await withWorker(() => x.ask('What is our turnover?'))).answer!
+    expect(before).toMatchObject({ result: 'card', card: { kind: 'number' } })
+    const asked = await x.x.ask(at.shop.id, sql)
+    const kept = ((await x.app.call(x.P.editor, 'POST', pages, { id: Bun.randomUUIDv7(), title: 'Turnover', asked: asked.id, checked: null, look, notes: [meaning] })).body as { page: DataPage }).page
+    const open = async () => (await x.app.call(x.P.editor, 'POST', `${pages}/${kept.id}/answers`, {})).body as { card: unknown; no: { why: string; message: string } | null }
+    expect((await open()).no).toBeNull()
+    expect(kept.stopped).toBeUndefined()
+
+    await rename('total', 'gross')
+    try {
+      x.w.clock.now += 11_000
+      await withWorker(() => x.x.ask(at.shop.id, sql))
+      expect(await entry(at.turnover)).toMatchObject({ state: 'outdated' })
+      const no = { why: 'stopped', message: '“Turnover”: The column "total" of the table "sales.orders" is gone.' }
+      const questions = await x.asked()
+      // no model is paid for it, and the source is not asked
+      x.model.reset(first([asks]))
+      for (const question of ['What is our turnover?', 'turnover by month', 'How high was the turnover of Berlin in 2026?']) {
+        const { answer } = await x.ask(question)
+        expect(answer).toMatchObject({ result: 'no', card: null, no, connection: { name: at.shop.name } })
+      }
+      expect(x.model.asked).toHaveLength(0)
+      // a question that goes on from one of them, and one in other words: the model is told, and whatever it does there is no number
+      x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table', whole_question: 'What is our turnover in Berlin?' })]))
+      expect((await x.ask('And in Berlin?', { follows: before.id })).answer).toMatchObject({ result: 'no', no })
+      x.model.reset(first([['cannot_answer', { reasons: [{ why: 'missing' }], closest: [], stopped: meaning.slice(-12) }]]))
+      expect((await x.ask('How much did we sell?')).answer).toMatchObject({ result: 'no', no })
+      expect(x.model.asked[0]!.instructions).toContain('"Turnover": There is no answer for this now, and no number: The column "total" of the table "sales.orders" is gone.')
+      x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table', notes: [meaning.slice(-12)] })]))
+      expect((await x.ask('How much did we sell?')).answer).toMatchObject({ result: 'no', no })
+      // the page says it without a press, shows the number of then as one of then, and counts none
+      expect((await x.app.call(x.P.editor, 'GET', `${pages}/${kept.id}`)).body).toMatchObject({ page: { stopped: no, kept: { value: kept.kept!.value } } })
+      expect(await open()).toMatchObject({ card: null, no })
+      expect(await x.asked()).toBe(questions)
+      // what has nothing to do with it is counted
+      x.model.reset(first([count({ source: at.shop.name, sql: COUNT })]))
+      expect((await x.ask('How many customers do we have?')).answer).toMatchObject({ result: 'card' })
+
+      // it is the same: everything has its number again
+      const source = await changesOf(at.shop.name)
+      await call(x.P.admin, 'POST', `/source-changes/${source.source}`, { mark: source.mark, answers: [{ id: source.changes[0]!.id, is: 'same', fit: 0 }] })
+      x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table' })]))
+      expect((await x.ask('What is our turnover?')).answer).toMatchObject({ result: 'card', card: { value: before.card!.value } })
+      expect((await x.app.call(x.P.editor, 'GET', `${pages}/${kept.id}`)).body).not.toHaveProperty('page.stopped')
+      // its own statement still names the old column, and the source says so
+      expect(await open()).toMatchObject({ card: null, no: { why: 'changed' } })
+    } finally { await rename('gross', 'total') }
+  }, 90_000)
 
   test('a mistake of the model alone is told to it, and nothing is said about a change', async () => {
     x.w.clock.now += 11_000

@@ -17,6 +17,7 @@ import { resolve } from 'path'
 export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'infra/dr/__tests__/tables-list.test.ts', keeps: 'infra/dr/tables.json lists every table a migration makes' },
   { path: 'packages/db/src/__tests__', keeps: 'migration files: numbers without a gap, names, additive changes' },
+  { path: 'scripts/__tests__/looked-for.test.ts', keeps: 'every search field of the Runtime, the Console and Studio finds a text with and without its marks' },
   { path: 'scripts/__tests__/data-inventory.test.ts', keeps: 'docs/privacy/data-inventory.md names every table and column with personal data' },
   { path: 'apps/platform-api/src/privacy/__tests__/export.test.ts', keeps: 'the personal export covers the tables that hold a person' },
   { path: 'apps/platform-api/src/__tests__', keeps: 'each use of the system database is on the allowed list' },
@@ -38,6 +39,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'apps/web/src/studio/runtimes/__tests__/runtimes.test.tsx', keeps: 'what has to be repaired in a Runtime (problems.about.* of its Console) is said in Studio in the same words' },
   { path: 'apps/web/src/specs/agent/__tests__/action-ids.test.ts', keeps: 'the ids of the agent\'s actions' },
   { path: 'apps/web/src/__tests__/format.test.ts', keeps: 'dates and numbers go through the one formatter' },
+  { path: 'apps/web/src/settings/__tests__/list-readers.test.ts', keeps: 'a reader of a list stores nothing by itself: the answer for the filter of before can come last (useSaidBeside)' },
   { path: 'apps/web/src/privacy/__tests__/privacy-pages.test.ts', keeps: 'the privacy pages' },
   { path: 'scripts/__tests__/knowledge-file-readers.test.ts', keeps: 'the code that sees knowledge files of every reader is listed with its reason' },
   { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },
@@ -60,6 +62,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/metric-catalogue.test.ts', keeps: 'the catalogue of metrics' },
   { path: 'scripts/__tests__/cloud-features-doc.test.ts', keeps: 'docs/cloud-features.md names every channel' },
   { path: 'scripts/__tests__/runbook-index.test.ts', keeps: 'docs/runbooks/README.md lists every runbook' },
+  { path: 'scripts/__tests__/guide-examples.test.ts', keeps: 'every YAML example of a guide can be read by a program, because people copy it as it stands' },
   { path: 'scripts/__tests__/runbook-links.test.ts', keeps: 'each alert has its runbook, and links lead somewhere' },
   { path: 'scripts/__tests__/adr-index.test.ts', keeps: 'docs/adr/README.md lists every record' },
   { path: 'scripts/__tests__/subprocessors.test.ts', keeps: 'the list of companies that process data' },

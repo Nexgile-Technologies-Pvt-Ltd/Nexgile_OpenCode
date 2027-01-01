@@ -76,6 +76,31 @@ focus to a button that is still locked or not there yet, the focus is lost, and 
 the top of the page again. Run a changed page once with it when its code moves the focus after an answer. A test that
 measures time fails with it, and that says nothing.
 
+### Over a slow line
+
+```bash
+NEXGILE_E2E_LATE_ANSWERS=900 bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
+```
+
+The answer to each question of a page then comes up to 900 ms later (`packages/ui/src/lib/late-answers.ts`). How much later hangs on its
+address, so the answers of one page come in another order than on your computer, and in the same one in each run. It shows
+what somebody meets who types, chooses or presses while a page still loads: a word that an answer throws away, a list in
+which something else is chosen, a button that says too early that there is nothing. The same works for the tests of the Console
+(`apps/agent-console/e2e`). A test that measures time fails with it, and so does one that says itself what an answer is and when it comes.
+
+### With a wrong clock
+
+```bash
+NEXGILE_E2E_WRONG_CLOCK=120 bun run test:e2e:web -- studio/hosted.e2e.ts --project=chromium
+NEXGILE_E2E_WRONG_CLOCK=-4320 bun run test:e2e:web -- studio/hosted.e2e.ts --project=chromium
+```
+
+The computer of the person is then two hours ahead, or three days behind (`packages/ui/src/lib/wrong-clock.ts`). Both are common: somebody
+has set the hour by hand where the time zone was wrong, or the battery was empty. The server keeps the right time, and a page takes it from
+there (`serverNow()` of `packages/ui/src/lib/server-clock.ts`) for everything that it counts or sends: "5 minutes ago", when it asks again,
+and the last day of a key. The same works for the tests of the Console. A test that works out a day or a time with its own clock and types it into
+the browser's own field is right all the same; one that stops the page's clock itself (`page.clock`) has that clock.
+
 ### Every press once more
 
 ```bash
@@ -91,10 +116,38 @@ whether it was sent with a key, and what the second press did. `locked`, `gone` 
 `says` is what the page told after the lost answer, and `saysThen` what it told after the second press was refused: nobody else was
 there, so a page that blames somebody else is wrong.
 
-The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). Requests that only ask
+The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). A switch, a checkbox and a
+button that stays pressed are not pressed again either: they would be as they were before. The client asks by itself twice more where a request has a key or its
+route is `repeatable`; with `lost` these get no answer either, as with a network that is away for some seconds. Requests that only ask
 something are left alone.
 
 A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
+
+### What stands out
+
+```bash
+NEXGILE_E2E_STANDS_OUT=/tmp/out.jsonl bun run test:e2e:web -- roles.e2e.ts --project=chromium
+```
+
+A page that does not scroll sideways can still have a field that is wider than its card (`support/stands-out.ts`). With this switch
+each page looks at itself twice a second, in every state and width that the tests bring it to, and writes what it saw twice
+in a row, once for each width: `over` (a field or a button reaches over the border of the box around it, `by` so many pixels), `text` (a text does) and
+`on` (two things that can be pressed lie on each other). Look at each line in the app: a field that belongs over the border is no mistake.
+It works in every browser, and it is not for the tests that measure a time.
+
+### Wider spaces, and a contrast theme
+
+```bash
+NEXGILE_E2E_WIDE_TEXT=/tmp/wide.jsonl NEXGILE_E2E_CONTRAST_THEME=/tmp/contrast.jsonl bun run test:e2e:web -- roles.e2e.ts --project=chromium
+```
+
+Some people set wider spaces between lines, letters and words, and nothing may get lost then (WCAG 1.4.12). With the first switch
+(`@nexgile/ui/wide-text`) each page puts these spaces in once a second, measures, and takes them out before anything is drawn. What was right
+before and is wrong with them, twice in a row, is a line of the file: `cut` (a box hides a part of its text), `short` (the same, and it ends in "…"),
+`out` (a text reaches out of its button), `on` (two texts or two controls lie on each other) and `sideways` (the whole page scrolls sideways).
+With the second one each page that a test leaves is looked at with a contrast theme of Windows, where the browser leaves out backgrounds and shadows
+(`@nexgile/ui/high-contrast`), in the state to which the test has brought it. Both work for the tests of the Console too
+(`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
 
 ## Fixtures
 
@@ -280,7 +333,7 @@ ZAP's baseline scan of the sign-in page (`ghcr.io/zaproxy/zaproxy:2.17.1`, pinne
 `apps/web/security/zap-accepted.json` does not accept (each accepted alert has a reason and a date at
 most 90 days ahead). The ZAP report is uploaded with the job's results, kept 30 days.
 
-The three `speed` jobs run the budgets of time (`@perf` and `@speed`) in Chromium on the built app, one test at a time.
+The five `speed` jobs run the budgets of time (`@perf` and `@speed`) in Chromium on the built app, one test at a time.
 Until 1 January 2027 they were a step of `security`, behind its tests, so nobody saw a budget while one of those was red.
 
 ### Nightly run
@@ -318,6 +371,10 @@ Without the key they skip. Each run makes its own organisation and repository on
 `cowork-databases-real.nightly.e2e.ts` runs the same way (two minutes and about 5 cents with DeepSeek): the model asks a made-up shop's
 database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
 the workspace's screen, repairs the wrong label it finds there and shows a film of it.
+
+`guides-alone.nightly.e2e.ts` runs the same way, without a runner (three minutes and about 12 cents with DeepSeek): the model has ten wishes of a person, the
+guides of `docs/cloud` and the page as a screen reader has it, and nothing else. A program looks afterwards whether what was wished for is there. Where a guide
+and the page do not agree, it writes that down, and the run prints it. `WISH=budget,role` tries some of them, `STEPS=1` prints each step.
 
 `docker-real.nightly.e2e.ts` also runs the same way (about two minutes and two cents with DeepSeek): the model repairs a function
 whose test needs PostgreSQL, which it starts with `docker` in the workspace. The test then runs the repaired function with other

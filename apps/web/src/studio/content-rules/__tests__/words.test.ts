@@ -239,7 +239,7 @@ describe('what somebody changed, in one sentence', () => {
 
 describe('where a version works', () => {
   const NOW = Date.parse('2026-12-28T16:00:00.000Z')
-  const runtime = (more: Partial<StudioContentRulesRuntime> = {}): StudioContentRulesRuntime => ({ id: 'a', name: 'Production', state: 'connected', lastSeenAt: '2026-12-28T02:10:00.000Z', areas: ['finance'], number: 8, reach: 'holds', problem: null, notHeld: [], ...more } as StudioContentRulesRuntime)
+  const runtime = (more: Partial<StudioContentRulesRuntime> = {}): StudioContentRulesRuntime => ({ id: 'a', name: 'Production', state: 'connected', lastSeenAt: '2026-12-28T10:10:00.000Z', areas: ['finance'], number: 8, reach: 'holds', problem: null, notHeld: [], ...more } as StudioContentRulesRuntime)
   const newest = { version: { number: 8 } } as Parameters<typeof everywhereWords>[1]['newest']
   test('the badge: everywhere, in some, and nowhere', () => {
     expect(everywhereWords(t, { newest: null, runtimes: [runtime()] })).toBeNull()
@@ -251,12 +251,12 @@ describe('where a version works', () => {
   test('each other state says why, and since when nobody heard of it', () => {
     expect(reachWords(t, runtime(), NOW)).toBeNull()
     expect(reachWords(t, runtime({ reach: 'silent' }), NOW)).toMatch(/^not reached since \d\d?:\d\d/)
-    expect(reachWords(t, runtime({ reach: 'silent', lastSeenAt: '2026-12-21T02:10:00.000Z' }), NOW)).toContain('2026')
+    expect(reachWords(t, runtime({ reach: 'silent', lastSeenAt: '2026-12-21T10:10:00.000Z' }), NOW)).toContain('2026')
     expect(reachWords(t, runtime({ reach: 'silent', lastSeenAt: null }), NOW)).toBe('not reached yet')
     for (const problem of ['bad_signature', 'older_number', 'other_organization', 'unknown_key', 'key_revoked', 'key_expired', 'format_too_new', 'not_found', 'not_rules']) expect(reachWords(t, runtime({ reach: 'refused', problem }), NOW), problem).toMatch(/^refused: [a-z ]+/)
     expect(reachWords(t, runtime({ reach: 'refused', problem: 'made_up' }), NOW)).toBe('refused: made_up')
     for (const reach of STUDIO_CONTENT_RULES_REACH) expect(reachWords(t, runtime({ reach }), NOW) ?? '', reach).not.toContain('studio.')
-    expect(momentWord('2026-12-21T02:10:00.000Z', NOW).length).toBeGreaterThan(8)
+    expect(momentWord('2026-12-21T10:10:00.000Z', NOW).length).toBeGreaterThan(8)
   })
   test('what does not hold there is called by its name', () => {
     const line = (what: string, why: string) => notHeldWords(t, { what, why } as StudioContentRulesRuntime['notHeld'][number])

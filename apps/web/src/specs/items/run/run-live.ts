@@ -142,7 +142,7 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
     } catch (error) {
       const found = specsProblem(error)
       // it goes on and costs money: also said to somebody who went on to another page
-      failed(found)
+      failed(found, error)
       if (isThere.current && !found.silent) setProblem(found)
     } finally {
       if (isThere.current) setIsStopping(false)

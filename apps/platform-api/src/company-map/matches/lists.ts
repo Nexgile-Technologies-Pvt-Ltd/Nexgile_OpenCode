@@ -13,11 +13,13 @@ import type { Field, MatchRow, RowsForMatch } from '@nexgile/data-across/match'
 import { FIELDS } from '@nexgile/data-across/match'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
+import { writtenType } from '@nexgile/agent-ontology/from-sql'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask, estimate } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { ofApps, WRITING } from '../../data-connections/statement/systems.ts'
+import { valueOf } from '../../data-connections/statement/values.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { NoMatch } from './why.ts'
@@ -52,6 +54,8 @@ export interface OpenList {
   dayBytes: number
   from: string
   keys: string[]
+  /** What the source calls the type of each of them. */
+  keyTypes: string[]
   /** What is asked for behind the keys, in the order of `FIELDS`. */
   columns: string[]
   /** For each of `FIELDS`, the places of its columns in a row of the answer. */
@@ -111,7 +115,8 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
     if (Object.hasOwn(table.hidden, found.name)) throw new NoMatch('hidden_column', { list: list.title, column: name })
     return found
   }
-  const keys = list.key.map((name) => quoted(column(name).name))
+  const keyColumns = list.key.map(column)
+  const keys = keyColumns.map(({ name }) => quoted(name))
   const columns: string[] = []
   const places = FIELDS.map((field) => ({
     between: SEVERAL.has(field) ? ', ' : ' ',
@@ -123,7 +128,7 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
   }))
   const changed = list.changed === null ? null : column(list.changed)
   return {
-    list, source: row.name, system: row.system, portion: row.limits.rows, dayBytes: row.limits.personDayBytes, from: `${quoted(table.schema)}.${quoted(table.name)}`, keys, columns, places,
+    list, source: row.name, system: row.system, portion: row.limits.rows, dayBytes: row.limits.personDayBytes, from: `${quoted(table.schema)}.${quoted(table.name)}`, keys, keyTypes: keyColumns.map(({ type }) => type), columns, places,
     changed: changed && { column: quoted(changed.name), type: changed.type },
   }
 }
@@ -133,11 +138,11 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
 const AGAIN_SMALLER: ReadonlySet<DataReason> = new Set(['too_large'])
 
 /** Null: the answer was too large. */
-async function askFor(env: DataEnv, reader: Reader, { list, source }: OpenList, what: string, statement: string, signal: AbortSignal): Promise<Array<Array<string | null>> | null> {
+async function askFor(env: DataEnv, reader: Reader, { list, source }: OpenList, what: string, statement: string, signal: AbortSignal, { recorded, waitsMs = PLACE_MS }: { recorded?: string; waitsMs?: number } = {}): Promise<Array<Array<string | null>> | null> {
   const title = `Match: ${list.title.slice(0, DATA_LIMITS.titleChars - what.length - 10)}, ${what}`
   let asked
   try {
-    asked = await ask(env, { ...reader, connectionId: list.connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title, statement, waitsForPlaceMs: PLACE_MS }, signal)
+    asked = await ask(env, { ...reader, connectionId: list.connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title, statement, ...(recorded !== undefined && { recorded }), waitsForPlaceMs: waitsMs }, signal)
   } catch (error) {
     if (error instanceof ApiError && error.code === 'not_found') throw new NoMatch('no_source', { list: list.title })
     throw error
@@ -276,4 +281,40 @@ async function readOnce(env: DataEnv, reader: Reader, open: OpenList, into: Rows
     if (rows.length < portion) return true
     last = keyParts(rows.at(-1))
   }
+}
+
+// ── a few records, for somebody who looks (ONE-4) ────────────────────────────
+
+/** Somebody sits in front of the page, so a question waits no longer for its place. */
+const LOOK_WAITS_MS = 10_000
+
+/** A part of a key as the source compares it: a number is a number, a text is a text, and everything else is compared by what the source writes for it. Null: no record has such a key. */
+function isKeyPart({ system }: OpenList, column: string, type: string, value: string): string | null {
+  const { kind } = writtenType(type, system)
+  if (kind === 'integer') return /^-?\d{1,40}$/.test(value) ? `${column} = ${value}` : null
+  return `${kind === 'text' ? column : WRITING[system].asText(column)} = ${valueOf(system, value)}`
+}
+/**
+ * These records, as they are in their source now, by their keys; one that is not there any more is not in the answer. The keys go to the source and not into the record of questions, where
+ * the statement stands without them. Throws `NoMatch`.
+ */
+export async function readRecords(env: DataEnv, reader: Reader, open: OpenList, keys: readonly string[], signal: AbortSignal): Promise<Map<string, MatchRow>> {
+  const wanted = [...new Set(keys)].flatMap((key) => {
+    const parts = partsOfKey(key, open.keys.length).map((value, at) => isKeyPart(open, open.keys[at]!, open.keyTypes[at]!, value))
+    return parts.length === open.keys.length && parts.every((part) => part !== null) ? [`(${parts.join(' and ')})`] : []
+  })
+  const found = new Map<string, MatchRow>()
+  // one row more for each key, because two records with one key are no record that a pair could mean
+  const most = Math.max(1, Math.floor(open.portion / 2))
+  for (let from = 0; from < wanted.length; from += most) {
+    const some = wanted.slice(from, from + most)
+    const statement = (where: string): string => `select ${[...open.keys, ...open.columns].join(', ')} from ${open.from} where ${where}`
+    const recorded = `${statement(`${open.keys.join(', ')} in (…)`)}\n-- The keys of ${some.length === 1 ? 'one record were' : `${some.length} records were`} asked with it and are not written down here.`
+    const rows = await askFor(env, reader, open, `${some.length} records to look at`, statement(some.join(' or ')), signal, { recorded, waitsMs: LOOK_WAITS_MS })
+    if (rows === null) throw new NoMatch('not_asked', { list: open.list.title, source: open.source, said: 'These records are too long to be shown.' })
+    const double = new Set<string>()
+    for (const row of rows.map((one) => rowOf(open, one))) { if (found.has(row[0])) double.add(row[0]); found.set(row[0], row) }
+    for (const key of double) found.delete(key)
+  }
+  return found
 }

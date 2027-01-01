@@ -1,6 +1,7 @@
 /**
  * The company map in exports (CMP-1). An organisation gets the whole of it: every entry as it is written, every text that counted and in which versions, which place works with it, what was decided by whom, and what changed in a source for it. A
- * person gets what they decided themselves, in `company-map-decisions.json`, by the id of the entry: its name can be one that they may not see any more.
+ * person gets what they decided themselves, in `company-map-decisions.json`, by the id of the entry: its name can be one that they may not see any more. In `company-map-tokens.json` are the numbers
+ * that they chose for API tokens, which ask them in this person's name (USE-9).
  *
  * What is worked out of the texts for the lists (words, names, which sources somebody has to be allowed to ask) is in no export. Nothing of a source is in the map, and so nothing in here.
  */
@@ -10,6 +11,7 @@ import { COMPANY_MAP_ORG_COLUMNS as COLUMNS } from './export-columns.ts'
 
 export const COMPANY_MAP_EXPORT_PART = 'company_map'
 const DECISIONS_FILE = 'company-map-decisions.json'
+const TOKENS_FILE = 'company-map-tokens.json'
 
 type Row = Record<string, unknown>
 const at = (after: Row | null, key: string) => (after ? (after[key] as string) : null)
@@ -60,6 +62,13 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
       select id, org_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version
       from company_map_decisions where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // DRF-3: on which documents of Knowledge the entries rest
+  company_map_papers: {
+    columns: COLUMNS.company_map_papers,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_papers')<Row>`
+      select org_id, ref, file_id, read_version, looked_at, dated::text as dated from company_map_papers where org_id = ${tx.orgId}
+        and (${at(after, 'file_id')}::uuid is null or (file_id, ref) > (${at(after, 'file_id')}::uuid, ${at(after, 'ref')}::text)) order by file_id, ref limit ${limit}`,
+  },
   // CMP-8: of an entry that is right there is nothing to tell but when somebody looked
   company_map_watched: {
     columns: COLUMNS.company_map_watched,
@@ -68,6 +77,21 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
       from company_map_watched where org_id = ${tx.orgId}
         and (${at(after, 'kind')}::text is null or (kind, entry_id, source) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C", ${at(after, 'source')}::text))
       order by kind, entry_id, source limit ${limit}`,
+  },
+  // and how many keys of an entry find their partner in another source: numbers, and the names of tables
+  company_map_key_counts: {
+    columns: COLUMNS.company_map_key_counts,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_key_counts')<Row>`
+      select org_id, kind, entry_id, digest, pairs, counted_at from company_map_key_counts where org_id = ${tx.orgId}
+        and (${at(after, 'kind')}::text is null or (kind, entry_id) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C"))
+      order by kind, entry_id limit ${limit}`,
+  },
+  api_token_numbers: {
+    columns: COLUMNS.api_token_numbers,
+    page: (tx, after, limit) => tx.named('privacy.export_t_api_token_numbers')<Row>`
+      select org_id, token_id, number_id, to_jsonb(split_by) as split_by, named_by, named_at from api_token_numbers
+      where org_id = ${tx.orgId} and (${at(after, 'token_id')}::uuid is null or (token_id, number_id) > (${at(after, 'token_id')}::uuid, ${at(after, 'number_id')}::text collate "C"))
+      order by token_id, number_id limit ${limit}`,
   },
 }
 
@@ -92,6 +116,7 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
     { name: 'company_map.export_orgs' },
   )
   const mine: object[] = []
+  const ofTokens: object[] = []
   for (const { id: orgId } of orgs) {
     const rows = await ctx.db.withOrg(
       orgId,
@@ -100,9 +125,18 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
       { name: 'company_map.export_mine' },
     )
     mine.push(...rows.map(({ at: when, ...decided }) => ({ orgId, ...decided, at: when.toISOString() })))
+    const chosen = await ctx.db.withOrg(
+      orgId,
+      (tx) => tx.named('company_map.export_token_numbers')<{ token: string; number: string; by: string[]; at: Date }>`
+        select token_id as token, number_id as number, to_jsonb(split_by) as by, named_at as at from api_token_numbers where org_id = ${tx.orgId} and named_by = ${ctx.userId} order by token_id, number_id`,
+      { name: 'company_map.export_token_numbers' },
+    )
+    ofTokens.push(...chosen.map(({ at: when, ...one }) => ({ orgId, ...one, at: when.toISOString() })))
   }
   ctx.archive.addRedactedJson(DECISIONS_FILE, mine)
   ctx.count('companyMapDecisions', mine.length)
+  ctx.archive.addRedactedJson(TOKENS_FILE, ofTokens)
+  ctx.count('companyMapTokenNumbers', ofTokens.length)
 }
 
 let isRegistered = false

@@ -130,6 +130,17 @@ export async function getCard(tx: AreaTx, id: string, { hold = false }: { hold?:
   return one(await sql<CardRow>`select ${COLUMNS(tx)} from channel_cards c where c.area_id = ${tx.area} and c.id = ${id}`)
 }
 
+/**
+ * Everybody holds the person first, and then what belongs to them: whoever deletes the person takes all of it along. So each change of an event or a card
+ * asks for its person before the row, because the message that goes out with it names them. `of`: the person, or the row that says who it is.
+ */
+export async function keepChannelPerson(tx: AreaTx, of: { person: string } | { event: string } | { card: string }): Promise<void> {
+  const { person = null, event = null, card = null } = of as { person?: string; event?: string; card?: string }
+  await sqlOf(tx)`
+    select 1 from channel_people where area_id = ${tx.area} and id = coalesce(${person}::text,
+      (select channel_person_id from channel_events where area_id = ${tx.area} and id = ${event}::text), (select channel_person_id from channel_cards where area_id = ${tx.area} and id = ${card}::text)) for key share`
+}
+
 /** How a card is after somebody has looked at it. `closed`: why, as a word. */
 export type CardNow = { round: number; version: number; mark: string | null; shown: string | null; hasLooked: boolean } & ({ closed: string } | { lookAgainAt: Date })
 
@@ -140,6 +151,7 @@ export type CardNow = { round: number; version: number; mark: string | null; sho
 export async function putCard(tx: AreaTx, { id, takes, version, touches, wanted }: Pick<CardRow, 'id' | 'takes' | 'version' | 'touches' | 'wanted'>, now: CardNow, at: Date): Promise<boolean> {
   const closed = 'closed' in now ? now.closed : null
   const lookAt = 'closed' in now ? null : now.lookAgainAt
+  await keepChannelPerson(tx, { card: id })
   return (await sqlOf(tx)`
     update channel_cards set takes = takes + 1, round = ${now.round}, version = ${now.version}, mark = ${now.mark}, shown = ${now.shown}, has_looked = ${now.hasLooked}, tries = 0,
       wanted = greatest(wanted, ${now.round}), sent_at = case when ${now.round} > round then ${at}::timestamptz else sent_at end,

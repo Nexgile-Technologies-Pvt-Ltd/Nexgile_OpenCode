@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { memberAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../../format'
+import { PullRequestGuide } from '../../../cloud/PullRequestGuide'
 import { Notice } from '../../../pages/page-parts'
 import { useSetFlag } from '../../../shell/flags'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -135,6 +136,7 @@ export default function ReviewPage() {
             </label>
           )}
         </div>
+        <PullRequestGuide part="review" />
       </div>
 
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="review" />}

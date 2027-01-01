@@ -11,6 +11,8 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { setClosed } from '../installation/gate.ts'
+import { usualHosts } from '../installation/workspaces.ts'
+import { takenHosts } from '../../relay/systems/rules.ts'
 import {
   egressAllowList,
   egressHostsOf,
@@ -295,6 +297,27 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
       expect(listOf({ ...own({ app }), singleOrg: false })).toEqual(['1', 'npm.acme.example,models.acme.example'])
       setClosed(['mail'])
       expect(listOf({ ...own({ app }), singleOrg: false })[0]).toBeUndefined()
+    })
+
+    test('what every workspace reaches is the same list wherever it is told: to rules, to the setup of a workspace, and to a relay, which takes no name of it', () => {
+      const ghe = own({ app, webUrl: 'https://ghe.acme.example', apiUrl: 'https://ghe.acme.example/api/v3' })
+      expect(usualHosts(ghe)).toEqual([...PACKAGE_HOSTS, 'ghe.acme.example'])
+      expect(usualHosts({ ...ghe, singleOrg: false })).toEqual(STARTING_EGRESS_HOSTS)
+      const isTaken = takenHosts(ghe)
+      expect(['ghe.acme.example', 'github.com', 'registry.npmjs.org', 'packages.acme.example'].map(isTaken)).toEqual([true, true, true, false])
+    })
+
+    test("the company's proxy is the way out of a workspace in its cluster; a machine of its own has its own settings, and our own proxy is no business of a workspace", () => {
+      const proxy = { url: 'http://proxy.acme.example:3128', direct: '.acme.example' }
+      const config = own()
+      const whole = { ...config, installation: { ...config.installation, network: { ...config.installation.network, proxy } } }
+      const of = (c: PlatformConfig, name?: string): Array<string | null> => {
+        const env = runnerEnv(c, name ? Object.assign(new FakeRunnerProvider(), { name }) : new FakeRunnerProvider(), ctx())
+        return [env.NEXGILE_EGRESS_UPSTREAM ?? null, env.NEXGILE_EGRESS_UPSTREAM_DIRECT ?? null]
+      }
+      expect(of(whole)).toEqual([proxy.url, proxy.direct])
+      expect(of(whole, 'own-machines')).toEqual([null, null])
+      expect(of(config)).toEqual([null, null])
     })
 
     test('without a search page of the internet no workspace gets the reader of public pages; without monitoring none reports', () => {

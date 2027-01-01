@@ -99,7 +99,7 @@ test('every request that takes something away', async () => {
       const id = call[1]!
       // the beginning of the statement, where the answer may be one of two requests: `unlessGone(a ? client.call(…) : client.call(…))`
       if (!takes.has(id) || /unlessGone\([^;]{0,260}$/.test(text.slice(0, call.index))) continue
-      const place = `${file}: ${id}`
+      const place = `${file.replaceAll('\\', '/')}: ${id}`
       if (place in OWN) own.add(place)
       else without.push(place)
     }

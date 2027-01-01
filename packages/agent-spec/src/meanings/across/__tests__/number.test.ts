@@ -15,7 +15,7 @@ const said = (expr: Expr): string => {
 }
 const at = (field: FieldAt | string | null): string | null => (field === null || typeof field === 'string' ? field : `${field.object}.${field.field}`)
 const shown = ({ parts, values }: AcrossNumber) => ({
-  parts: parts.map(({ name, object, calls, where, day, changed, with: rates }) => [name, object, calls.map(said).join('; '), where && said(where), at(day), ...(rates ? [`${changed.map(at).join('; ')} into ${rates.rates.into} on ${at(rates.day)}`] : [])]),
+  parts: parts.map(({ name, object, once, calls, where, day, changed, with: rates }) => [name, once === undefined ? object : `${object}, each ${once} once`, calls.map(said).join('; '), where && said(where), at(day), ...(rates ? [`${changed.map(at).join('; ')} into ${rates.rates.into} on ${at(rates.day)}`] : [])]),
   values: values.map(({ name, formula }) => `${name} = ${said(formula)}`),
 })
 type Numbers = ReturnType<typeof number>[]
@@ -47,6 +47,25 @@ describe('a number over a thing', () => {
   test('counts a thing once that has several rows in its table', () => {
     expect(right(over('claim', 'count(reason == "broken")')).parts).toEqual([['p0', 'letter', 'count_different(letter.claim_no, (letter.reason == "broken"))', null, null]])
     expect(right(over('order', 'count()')).parts).toEqual([['p0', 'order', 'count()', null, null]])
+  })
+  test('goes through the one row that counts for a thing, where the map says which one that is', () => {
+    const map = (...numbers: Numbers) => { const own = mapWith(...numbers); own.things.claim = thing('claim', { support: { object: 'letter', key: 'claim_no', first_by: 'written_at' } }); return own }
+    const parts = (formula: string, more: Parameters<typeof number>[1] = {}) => { const { number: one, problems } = checkAcross('mine', map(over('claim', formula, more))); expect(problems).toEqual([]); return shown(one!).parts }
+    // a letter without a number of a claim is no claim
+    expect(parts('count()')).toEqual([['p0', 'letter, each claim once', 'count(not is_missing(letter.claim_no))', null, null]])
+    expect(parts('average(stars) * count(reason == "late")', { where: 'not is_missing(stars)', day: 'written_at' })).toEqual([
+      ['p0', 'letter, each claim once', 'average(letter.stars); count(((letter.reason == "late") and not is_missing(letter.claim_no)))', 'not is_missing(letter.stars)', 'letter.written_at'],
+    ])
+    // whoever goes over the letters themselves counts letters, and a number over an object does too
+    expect(shown(checkAcross('mine', map(over('customer', 'count_different(letter.id)'))).number!).parts).toEqual([['p0', 'letter', 'count_different(letter.id)', null, null]])
+    expect(shown(checkAcross('mine', map(over('customer', 'letters'), number('letters', { object: 'letter' }))).number!).parts).toEqual([['p0', 'letter', 'count()', null, null]])
+  })
+  test('counts a thing by a key of several fields too, where the map says which of its rows counts', () => {
+    const map = mapWith(over('pair', 'count()'))
+    map.things.pair = thing('pair', { erp: { object: 'letter', key: ['claim_no', 'client_ref'], first_by: 'written_at' } })
+    const { number: one, problems } = checkAcross('mine', map)
+    expect(problems).toEqual([])
+    expect(shown(one!).parts).toEqual([['p0', 'letter, each pair once', 'count((not is_missing(letter.claim_no) and not is_missing(letter.client_ref)))', null, null]])
   })
   test('cannot count a thing whose key has several fields and several rows', () => {
     const map = mapWith(over('pair', 'count()'))
@@ -170,7 +189,7 @@ describe('two ways', () => {
   test('to the same table are no way until somebody says which', () => {
     const map = mapWith(over('claim', 'count(buyer.country == "DE")'))
     map.links['letter-customer']!.to = { thing: 'customer' }
-    map.objects.letter = object('letter', 'support', ['id'], { id: { type: 'integer' }, claim_no: { type: 'integer' }, one: { type: 'string' }, other: { type: 'string' } })
+    map.objects.letter = object('letter', 'support', ['id'], { id: { type: 'integer' }, claim_no: { type: 'integer' }, one: { type: 'string', agents_may: ['join'] }, other: { type: 'string', agents_may: ['join'] } })
     map.links = { one: link('one', 'letter', 'one', { thing: 'customer' }), other: link('other', 'letter', 'other', { thing: 'customer' }) }
     expect(checkAcross('mine', map).problems.map(({ message }) => message)).toEqual(['There are two ways from "Letters" to "Buyers", and nobody has said which one is meant. Draw a link that leads there directly.'])
   })

@@ -9,6 +9,8 @@
  * With `cloud.data_agent` off for an organisation none of its databases is called.
  */
 import { DATA_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS } from '@nexgile/platform-client'
+import { tell as tellAcross } from '../company-map/across/ask.ts'
+import { acrossById, dropOldAcross, endForgottenAcross, forgottenAcross } from '../company-map/across/asked.ts'
 import { dropOldAsked } from '../company-map/ask/store.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { beginCheck, CHECK_JOB, check } from './check.ts'
@@ -28,12 +30,15 @@ const DAY_MS = 86_400_000
 export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise<{ checks: number; stopped: number; dropped: number; asked: number }> {
   const at = new Date(env.now())
   const before = new Date(at.getTime() - FORGOTTEN_MS)
-  const { due, forgotten, dropped } = await env.db.system('data.due', async (tx) => {
+  const { due, forgotten, lost, dropped } = await env.db.system('data.due', async (tx) => {
     const orgs = (await organisationsWithConnections(tx)).filter(env.isOn)
     return {
       due: orgs.length === 0 ? [] : await dueConnections(tx, { all: orgs, apps: orgs.filter(env.mapIsOn) }, at, IN_A_LOOK),
       forgotten: await forgottenQuestions(tx, before, IN_A_LOOK),
-      dropped: (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)) +
+      // ACR-3: a question over several sources, of which each part stands among those above
+      lost: await forgottenAcross(tx, before, IN_A_LOOK),
+      // the whole first: its parts go with it
+      dropped: (await dropOldAcross(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 1_000)) + (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)) +
         // USE-10: what people asked the company map
         (await dropOldAsked(tx, new Date(at.getTime() - MAP_ASK_LIMITS.keptDays * DAY_MS), 5_000)),
     }
@@ -47,6 +52,15 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
         stopped += 1
       }
     }, { name: 'data.forgotten' })
+  }
+  for (const [orgId, questions] of Map.groupBy(lost, ({ orgId }) => orgId)) {
+    await env.db.withOrg(orgId, async (tx) => {
+      for (const { id } of questions) {
+        if (!(await endForgottenAcross(tx, id, before, 'The question was lost, because the platform was started anew while it ran. Ask it once more.'))) continue
+        await tellAcross(env, tx, (await acrossById(tx, id))!)
+        stopped += 1
+      }
+    }, { name: 'data_across.forgotten' })
   }
   let checks = 0
   for (const { orgId, id } of due) {

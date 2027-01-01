@@ -560,4 +560,4 @@ const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** What the search looks at. */
 export const searchText = (context: Context, step: PictureStep): string =>
-  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n').toLowerCase()
+  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n')

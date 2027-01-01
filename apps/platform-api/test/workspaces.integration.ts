@@ -517,6 +517,16 @@ describe('stop, start and crashes', () => {
     expect((await instances(other.id)).length).toBe(1)
   })
 
+  test('a runner that is killed while it starts is replaced at once: who wrote from outside waits for it, and nobody presses Start', async () => {
+    const ws = await newWorkspace()
+    fake.unhealthyNext()
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    fake.kill((await row(ws.id)).provider_ref, 137)
+    w.clock.now += 1_000
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('settled')
+    expect([(await row(ws.id)).state, (await row(ws.id)).restart_count, (await instances(ws.id)).length]).toEqual(['running', 1, 2])
+  })
+
   test('a runner that never becomes healthy ends failed with start_timeout', async () => {
     const ws = await newWorkspace()
     fake.unhealthyNext()
@@ -822,6 +832,22 @@ describe('ensureRunning', () => {
     fake.kill((await row(ws.id)).provider_ref)
     w.clock.now += 1_000
     expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).not.toBe(answer.runnerInstanceId)
+    await driven.idle()
+  })
+
+  test('`unlessStopped`: one that a person stops stays stopped, from the moment of the stop; one that fell asleep wakes', async () => {
+    const driven = runnerServices(cfg, fake, { inProcess: true })
+    const ws = await newWorkspace()
+    await settle(ws.id)
+    const reports = () => driven.ensureRunning(A(), ws.id, 'platform_call', { unlessStopped: true })
+    const running = await reports()
+    await app.call(ctx.members.A.owner, 'POST', wsPath(A(), ws.id, '/stop'))
+    await expect(reports()).rejects.toMatchObject({ reason: 'not_running' })
+    await settle(ws.id)
+    await expect(reports()).rejects.toMatchObject({ reason: 'not_running' })
+    expect([(await row(ws.id)).state, (await auditOf(A(), 'workspace.started', ws.id)).length]).toEqual(['stopped', 0])
+    await w.t.admin`update workspaces set desired_reason = 'idle', state_reason = 'idle' where id = ${ws.id}`
+    expect((await reports()).runnerInstanceId).not.toBe(running.runnerInstanceId)
     await driven.idle()
   })
 })

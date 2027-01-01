@@ -14,7 +14,7 @@ import { checkAsk } from '../dialogs'
 import { askedList } from '../HistoryPage'
 import { MoveView } from '../MovePage'
 import { UpdatesCard } from '../UpdatesCard'
-import { copiesProblem, dayNames, farOf, hourName, lookAgainAfter, reachOf, RESTORE_PROBLEMS, RESTORE_STATES, UPDATE_STATES, windowWords } from '../words'
+import { copiesProblem, dayNames, farOf, foundWords, hourName, lookAgainAfter, reachOf, RESTORE_PROBLEMS, RESTORE_STATES, UPDATE_STATES, windowWords } from '../words'
 
 setupI18n()
 const t = i18n.getFixedT('en')
@@ -64,7 +64,7 @@ describe('backups and restore', () => {
     const page = backups({})
     expect(rows(page)).toEqual(['last', 'moments', 'tried'])
     const text = textOf(page)
-    for (const part of ['Last backup 4 minutes ago', 'Back to each moment of the last 7 days', 'And to one moment of each day since', 'the same counts', 'Restore …', 'Needs a second person']) expect(text).toContain(part)
+    for (const part of ['Last backup 4 minutes ago', 'Back to each moment of the last 7 days', 'And to one moment of each day since', 'the same counts', foundWords(t, TRIED), 'Restore …', 'Needs a second person']) expect(text).toContain(part)
     expect(actions(page)).toEqual(['restore'])
     expect(page).toContain('href="/o/acme-dev/studio/runtimes/hosted/copies"')
     // everybody else reads it

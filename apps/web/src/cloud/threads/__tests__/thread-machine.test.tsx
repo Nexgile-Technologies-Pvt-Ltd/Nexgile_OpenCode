@@ -11,7 +11,9 @@ import { line, load, machine } from './fixtures'
 const { client } = lineClient({})
 const store = createMachinesStore({ client, orgId: ORG, workspaceId: ORG })
 const plain = (s: string) => textOf(s).replace(/[\u2066-\u2069]/g, '').replace(/\u202f|\u00a0/g, ' ').replace(/ :/g, ':')
-const card = (now: Partial<ThreadMachineNow>, onWho?: () => void) => render(createElement(MachineCard, { now: { machine: null, load: null, ...now }, store, ...(onWho ? { onWho } : {}) }))
+const card = (now: Partial<ThreadMachineNow>, onWho?: () => void, isShown?: boolean) => render(createElement(MachineCard, {
+  now: { machine: null, load: null, ...now }, store, ...(onWho ? { onWho } : {}), ...(isShown === undefined ? {} : { screen: { isShown, toggle() {} } }),
+}))
 const end = (over: Parameters<typeof machine>[0] = {}) => render(createElement(MachineEnd, { now: { machine: machine(over), load: null }, store }))
 
 describe('the card', () => {
@@ -44,6 +46,13 @@ describe('the card', () => {
     expect(card({ machine: machine({ ...failed, canChange: false }) })).not.toContain('data-thread-machine-again')
     expect(card({ machine: machine({ ...failed, overAt: '2026-12-30T10:00:00.000Z' }) })).not.toContain('data-thread-machine-again')
     expect(card({ machine: machine({ state: 'stopped' }) })).not.toContain('data-thread-machine-again')
+  })
+
+  test('its screen is shown and hidden from here, also by a person who may only read', () => {
+    const readOnly = { machine: machine({ canChange: false }) }
+    expect(card(readOnly, undefined, false)).toMatch(/<button[^>]*aria-pressed="false"[^>]*data-thread-machine-screen=""/)
+    expect(plain(card(readOnly, undefined, true))).toContain('2 processors, 4 GB, 20 GB Screen')
+    expect(card(readOnly, undefined, true)).toContain('aria-pressed="true"')
   })
 
   test('a thread without a machine has no card', () => {

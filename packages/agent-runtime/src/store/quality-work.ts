@@ -156,13 +156,16 @@ export async function takeTalks(tx: AreaTx, of: AgentOfPackage, day: string, siz
       where not exists (select 1 from quality_pieces p where p.area_id = ${tx.area} and p.id = over.piece)
     ), taken as (
       select *, number <= ${wanted(tx, size)} as is_taken from lot
+    ), held as materialized (
+      -- a piece names its run and then its conversation, and whoever deletes the data of the case holds the conversation first
+      select id from conversations where area_id = ${tx.area} and id in (select id from taken where is_taken or is_again) order by id for key share
     ), days as (
       insert into quality_kind_days as d (area_id, day, package, agent, version, kind, there, chosen)
       select ${tx.area}, ${day}::text::date, ${of.package}, ${of.agent}, version, 'talk', count(*), count(*) filter (where is_taken) from taken group by version order by version
       on conflict (area_id, day, package, agent, version, kind, tool) do update set there = excluded.there, chosen = excluded.chosen
     ), rows as (
       insert into quality_pieces (area_id, id, kind, package, agent, day, version, run_id, conversation_id, turns, why, place, chosen_at)
-      select ${tx.area}, piece, 'talk', ${of.package}, ${of.agent}, ${day}::text::date, version, run_id, id, turns, case when is_taken then 'sample' else 'again' end, place, ${at} from taken where is_taken or is_again
+      select ${tx.area}, piece, 'talk', ${of.package}, ${of.agent}, ${day}::text::date, version, run_id, id, turns, case when is_taken then 'sample' else 'again' end, place, ${at} from taken where id in (select id from held)
       on conflict (area_id, id) do nothing
     )
     select count(*)::int as runs, (count(*) filter (where is_taken))::int as chosen, (count(*) filter (where is_again and not is_taken))::int as again from taken`

@@ -1030,7 +1030,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-pane:interacted': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a member used a browser.' },
   'browser-pane:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of a runner browser.' },
 
-  // screen (12): The workspace's screen for programs that are no web page (MCH-7), behind the switch cloud.desktop_screen.
+  // screen (13): The workspace's screen for programs that are no web page (MCH-7), behind the switch cloud.desktop_screen. Each call's last argument is the chat beside which it is looked at: of a thread on a machine of its own (MCH-2) it goes there.
   'screen:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has a screen, whether it runs, its size, the programs on it and who drives it.' },
   'screen:start': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Starts the screen; a program that opens a window starts it as well.' },
   'screen:stop': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Ends the screen and the programs on it; not while another member has it.' },
@@ -1042,6 +1042,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'screen:frame-ack': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks for the next frame of the screen.' },
   'screen:input': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
   'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
+  'screen:thread-state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the same of the screen of a thread\'s own machine, with the chats of that thread; asleep when its machine sleeps.' },
   'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
   // phone (11): The phones of the workspace for the apps that it builds (MCH-8), behind the switch cloud.phone_emulator.
   'phone:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace can have phones and why not, which run, and what each shows, has and is held by.' },

@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { CHAT_LAYOUT } from '@/config/layout'
-import { useRoleAllows } from '@/host'
+import { peekAppHost, useRoleAllows } from '@/host'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { GoalChannels } from './GoalChannels'
@@ -50,6 +50,7 @@ export function GoalPage({ side, ...props }: GoalPageProps & { side: ReactNode }
   const { t } = useTranslation()
   const { state } = props
   const { view, error } = state
+  const goalGuide = peekAppHost()?.goalGuide
   return (
     <div className="@container/goal relative min-h-0 flex-1 overflow-y-auto" data-testid="goal-page">
       <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex min-h-full w-full min-w-0 flex-col gap-4 px-4 py-4 @min-[600px]/goal:px-6 @min-[600px]/goal:py-6')}>
@@ -61,6 +62,7 @@ export function GoalPage({ side, ...props }: GoalPageProps & { side: ReactNode }
             {error !== null && <NotRead error={error} onAgain={state.refresh} />}
             {view.file ? <Goal key={view.file.goal.id} {...props} view={view} file={view.file} side={side} /> : <NoGoal {...props} view={view} />}
             <Past view={view} />
+            {goalGuide && <a href={goalGuide} target="_blank" rel="noreferrer noopener" className="w-fit rounded-sm text-label text-accent underline underline-offset-2" data-goal-guide="">{t('projectGoal.guide')}</a>}
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center gap-2 text-label text-tertiary" role="status">
@@ -386,7 +388,7 @@ export function GoalSide({ view, isTitled, ...props }: GoalPageProps & { view: G
 
 function Week({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & { file: GoalFile }; isTitled: boolean }) {
   const { t } = useTranslation()
-  const { file, spentUsd, weekEndsAt, nextAt } = view
+  const { file, spentUsd, withoutPrice, weekEndsAt, nextAt } = view
   const { goal } = file
   const mayAct = useRoleAllows(RPC_CHANNELS.threads.ACT_ON_GOAL)
   const { busy, act } = useGoalAction(props, goal.version)
@@ -394,15 +396,18 @@ function Week({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & {
   const used = Math.min(1, spentUsd / goal.weeklyUsd)
   const isUsedUp = spentUsd >= goal.weeklyUsd * 0.995
   const runs = isUnderWay(file) || view.isMeasuring
-  const spent = t('projectGoal.week.spent', { spent: spentUsd.toFixed(2), most: Number.isInteger(goal.weeklyUsd) ? goal.weeklyUsd : goal.weeklyUsd.toFixed(2) })
+  const most = Number.isInteger(goal.weeklyUsd) ? String(goal.weeklyUsd) : goal.weeklyUsd.toFixed(2)
+  const spent = t('projectGoal.week.spent', { spent: spentUsd.toFixed(2), most })
+  const isNotKnown = withoutPrice && spentUsd === 0
   return (
     <Card data-testid="goal-week" {...(isTitled ? { 'aria-labelledby': 'goal-week' } : { 'aria-label': t('projectGoal.week.title') })} className="space-y-3">
       {isTitled && <h3 id="goal-week" className="text-label-lg font-semibold text-foreground">{t('projectGoal.week.title')}</h3>}
       <div className="space-y-1.5">
-        <div className="text-label text-foreground" data-testid="goal-spent">{spent}</div>
-        <div className="h-2 overflow-hidden rounded-full bg-fill-pressed" role="progressbar" aria-label={t('projectGoal.week.money')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-valuetext={spent}>
+        <div className="text-label text-foreground" data-testid="goal-spent">{isNotKnown ? t('projectGoal.week.notKnown') : spent}</div>
+        {!isNotKnown && <div className="h-2 overflow-hidden rounded-full bg-fill-pressed" role="progressbar" aria-label={t('projectGoal.week.money')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-valuetext={spent}>
           <div className={cn('h-full rounded-full', isUsedUp ? 'bg-info-solid' : 'bg-accent-solid')} style={{ width: `${used * 100}%` }} />
-        </div>
+        </div>}
+        {withoutPrice && <p className="text-label-sm text-secondary" data-testid="goal-without-price">{t('projectGoal.week.withoutPrice', { most })}</p>}
       </div>
       {isUsedUp && goal.state === 'active' && weekEndsAt && <p className="text-label-sm text-info">{t('projectGoal.week.usedUp', { time: time(weekEndsAt) })}</p>}
       {goal.state === 'active' && (runs ? (

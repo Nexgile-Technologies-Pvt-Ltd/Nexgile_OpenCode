@@ -205,6 +205,18 @@ describe('whom it refuses', () => {
     expect((await denied()).length).toBe(4)
   })
 
+  test('a tool that was refused first, and wrote its own row, takes the hour from nobody: the next route writes one', async () => {
+    await a.save()
+    const ip = '203.0.113.173'
+    const own = await a.token(people().editor, ['org:read', 'specs:read'])
+    const away = { fetch: (url: string, init?: RequestInit) => { const headers = new Headers(init?.headers); headers.set('x-test-ip', ip); return a.app.fetch(url, { ...init, headers }) } } as typeof a.app
+    const denied = async () => ((await a.w.t.admin`select details from audit_events where org_id = ${a.ctx.orgA.id} and action = 'authz.denied' and host(ip) = ${ip}`) as Array<{ details: { reason: string } }>).map(({ details }) => details.reason)
+    for (let i = 0; i < 2; i++) expect((await agentWith(own.token, away).call('list_projects', { organisation: a.ctx.orgA.slug })).isError).toBe(true)
+    expect(await denied()).toEqual([])
+    for (let i = 0; i < 2; i++) expect((await callWith(a.app, own, 'GET', orgPath(), undefined, { 'x-test-ip': ip })).status).toBe(403)
+    expect(await denied()).toEqual(['address_refused'])
+  })
+
   test('"only watch" refuses nobody, and writes down who would have been: once for each caller, address and program, counted', async () => {
     await a.save({ mode: 'watch' })
     const token = await a.token(people().editor, ['org:read'])

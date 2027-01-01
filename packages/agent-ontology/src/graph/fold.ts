@@ -8,7 +8,8 @@ export interface FoldedLine extends GraphLine {
 export interface Folded {
   /** Those that are in no folded group. */
   boxes: GraphBox[]
-  groups: Array<GraphGroup & { key: string; isFolded: boolean }>
+  /** `count`: the entries in it, with what stands in its boxes and the links that go out from them. */
+  groups: Array<GraphGroup & { key: string; isFolded: boolean; count: number }>
   /** An end of a line is a box, or the key of a folded group. */
   lines: FoldedLine[]
 }
@@ -17,7 +18,9 @@ export const groupKey = (name: string): string => `group/${name}`
 
 export function foldedOf({ boxes, lines }: Graph, groups: readonly GraphGroup[], folded: readonly string[]): Folded {
   const closed = new Set(folded)
-  const all = groups.map((group) => ({ ...group, key: groupKey(group.name), isFolded: closed.has(group.name) }))
+  const out = new Map<string, number>()
+  for (const { from, entry } of groups.length > 0 ? lines : []) if (entry) out.set(from, (out.get(from) ?? 0) + 1)
+  const all = groups.map((group) => ({ ...group, key: groupKey(group.name), isFolded: closed.has(group.name), count: group.boxes.reduce((sum, { key, parts }) => sum + 1 + parts.length + (out.get(key) ?? 0), 0) }))
   const inside = new Map(all.flatMap(({ key, isFolded, boxes: own }) => (isFolded ? own.map((box) => [box.key, key] as const) : [])))
   if (inside.size === 0) return { boxes, groups: all, lines: lines.map((line) => ({ ...line, count: 1 })) }
   const own: FoldedLine[] = []

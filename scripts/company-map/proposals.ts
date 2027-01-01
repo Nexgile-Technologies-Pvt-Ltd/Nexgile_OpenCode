@@ -21,10 +21,13 @@ export type Proposed = (typeof PROPOSED)[number]
 export interface ProposalCount { proposed: number; right: number; /** Of the right map, so many are there. */ found: number; of: number; wrong: string[]; missing: string[] }
 export interface ProposalCounts { counts: Record<Proposed, ProposalCount>; /** Of all entries that a person gets to see, without the pairs of records. */ right: number; proposed: number; seconds: number }
 
+/** All keys of a place, as its system writes them. */
+export type KeysOf = (place: Place) => Promise<Array<Array<string | null>>>
 /** One side of a link, or a part of a thing: `crm.accounts(account_no)` of the CRM. */
 export interface Place { system: SystemName; table: string; columns: string[] }
 export interface DraftedLink { from: Place; to: Place }
-export interface DraftedThing { parts: Array<Place & { rule: SideRule }> }
+/** `rule`: as the programs find it, or `reading`: as an entry of the map has it. */
+export interface DraftedThing { parts: Array<Place & ({ rule: SideRule } | { reading: KeyReading })> }
 export interface Drafted {
   tables: Array<Omit<Place, 'columns'>>
   links: DraftedLink[]
@@ -58,7 +61,7 @@ function theRightOne(objects = entriesOf('objects'), things = entriesOf('things'
 const short = (table: string): string => table.replaceAll('"', '').split('.').at(-1)!
 
 /** `keysOf`: all keys of a place, for the question whether two rules put the same records together. */
-export async function countProposals(drafted: Drafted, company: Company, keysOf: (place: Place) => Promise<Array<Array<string | null>>>): Promise<Omit<ProposalCounts, 'seconds'>> {
+export async function countProposals(drafted: Drafted, company: Company, keysOf: KeysOf): Promise<Omit<ProposalCounts, 'seconds'>> {
   const right = theRightOne()
   const counts = {} as Record<Proposed, ProposalCount>
 
@@ -105,8 +108,9 @@ export async function countProposals(drafted: Drafted, company: Company, keysOf:
       // with the columns of the right map: another column is another key
       const isSameColumn = say(first!) === say(lead.place) && say(part) === say(other.place)
       const [leadKeys, otherKeys] = [await keysOf(lead.place), await keysOf(other.place)]
+      const common = (one: DraftedThing['parts'][number]) => ('rule' in one ? (key: Array<string | null>) => keyBy(one.rule, key) : commonKeyMaker(one.columns, one.reading))
       const byRight = (one: typeof lead) => commonKeyMaker(one.fields, one.reading)
-      if (isSameColumn && meet(leadKeys.map((key) => keyBy(first!.rule, key)), otherKeys.map((key) => keyBy(part.rule, key))) === meet(leadKeys.map(byRight(lead)), otherKeys.map(byRight(other)))) keys.right += 1
+      if (isSameColumn && meet(leadKeys.map(common(first!)), otherKeys.map(common(part))) === meet(leadKeys.map(byRight(lead)), otherKeys.map(byRight(other)))) keys.right += 1
       else keys.wrong.push(`${say(first!)} and ${say(part)}`)
     }
     if (!thing) keys.missing.push(id)

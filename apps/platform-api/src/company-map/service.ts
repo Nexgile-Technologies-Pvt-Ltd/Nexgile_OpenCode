@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  approve, contentText, dropDraft, dropProposal, freeId, idFrom, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, type EntryContent, type MapEntry,
+  approve, contentText, dropDraft, freeId, idFrom, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -28,13 +28,14 @@ import { ApiError } from '../http/errors.ts'
 import { writtenAs } from '../studio/ontology/catch-up.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
-import { mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
+import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
-import { asksOfNumber, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsOfNumber } from './needs.ts'
+import { asksOfThings, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsBehind } from './needs.ts'
+import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
 import {
-  approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, idsOf, insertDecisions, isContent, itemJson, keyOfRow, listEntries, lockMap, markOf, namersOf, readEntries, readEntry, readHead, readText, readTexts,
+  approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, headThatCounts, idsOf, insertDecisions, isContent, itemJson, keyOfRow, listEntries, lockMap, markOf, namersOf, readEntries, readEntry, readHead, readText, readTexts,
   seenVersion, setArea, setPeopleForFinal, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
 import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
@@ -106,7 +107,7 @@ export async function lookingFor(env: MapEnv, tx: OrgTx, viewer: Viewer): Promis
 export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.output<typeof CompanyMapQuery>): Promise<CompanyMapList> {
   const place = placeOf(query.after)
   const { open, people, head } = await lookingFor(env, tx, viewer)
-  const filter: ListFilter = { states: statesOf(query.state), leaving: query.state === 'open' && seesDrafts(viewer), kind: query.kind ?? null, risk: query.risk ?? null, owner: query.owner ?? null, source: query.source ?? null, area: query.area ?? null, search: query.search }
+  const filter: ListFilter = { states: statesOf(query.state), leaving: query.state === 'open' && seesDrafts(viewer), kind: query.kind ?? null, risk: query.risk ?? null, owner: query.owner ?? null, source: query.source ?? null, area: query.area ?? null, draft: query.draft === undefined ? null : { id: query.draft, group: query.group ?? null }, search: query.search }
   const { page: rows, facets: { total, states, leaving, ...facets } } = await listEntries(tx, viewer, open, filter, place, query.limit + 1)
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined
@@ -252,14 +253,13 @@ export async function onlyOpen({ tx, open }: Pick<Looking, 'open'> & { tx: OrgTx
   const had = new Set(before ? ownNeeds(kind, before, known).flatMap((condition) => condition.split('|')) : [])
   if (!open.all) for (const source of ownNeeds(kind, content, known).flatMap((condition) => condition.split('|'))) if (!open.keys.has(source) && !had.has(source)) throw invalid('content', `There is no source "${source}" that you can ask.`)
   const named = new Set(before ? namesIn(kind, before).map(nameOf) : [])
-  for (const key of namesIn(kind, content, known)) if (!known.has(nameOf(key)) && !named.has(nameOf(key))) throw invalid('content', `The map has no ${WORDS[key.kind]} "${key.id}".`)
-  if (kind !== 'number' || open.all) return
   // a thing is there for whoever may ask one of its sources, and its fields are not
-  const names = partsOfNumber(content, known)
-  const parts = asNodes((await readEntries(tx, names.map(keyOfName), open)).map(({ entry }) => entry))
+  const parts = asNodes((await readEntries(tx, kind === 'example' || (kind === 'number' && !open.all) ? partsBehind(kind, content, known).map(keyOfName) : [], open)).map(({ entry }) => entry))
   const all = new Map([...known, ...parts])
-  for (const ask of asksOfNumber(content)) {
-    if (objectsFor(ask, all).every((id) => parts.has(`object/${id}`))) continue
+  for (const key of namesIn(kind, content, kind === 'example' ? all : known)) if (!known.has(nameOf(key)) && !named.has(nameOf(key))) throw invalid('content', `The map has no ${WORDS[key.kind]} "${key.id}".`)
+  if (open.all) return
+  for (const ask of asksOfThings(kind, content, all)) {
+    if (objectsFor(ask, all).every((id) => all.has(`object/${id}`))) continue
     throw invalid('content', ask.field === null ? `How many there are of the thing "${ask.id}" is in a source that you cannot ask.` : `The thing "${ask.id}" has no field "${ask.field}" that you can ask.`)
   }
 }
@@ -378,7 +378,7 @@ async function given(now: Situation, row: MapRow, owner: string, note: string): 
 }
 
 /** Whether taking it out is a decision about what counts. What nobody approved counts for nobody, and whoever writes could have written something else over it. */
-const isApproved = ({ entry }: MapRow): boolean => entry.inUse !== undefined || entry.approved !== undefined
+export const isApproved = ({ entry }: Pick<MapRow, 'entry'>): boolean => entry.inUse !== undefined || entry.approved !== undefined
 
 /** Somebody wants it out who does not decide about what counts. It waits for somebody who does, and counts as before. */
 function wantedOut(now: Situation, row: MapRow, note: string): Outcome {
@@ -438,7 +438,7 @@ export async function outdate(env: MapEnv, tx: OrgTx, act: Doer, { from, entries
   const write = beginWrite(head, env.now())
   const now = { tx, at: write.at, write }
   const rows = new Map((await readEntries(tx, entries.map(({ key }) => key))).map((row) => [nameOf({ kind: row.entry.kind, id: row.entry.content.id }), row]))
-  const texts = new Map((await readTexts(tx, { all: true, keys: new Set() }, { keys: entries.map(({ key }) => key) })).map((text) => [nameOf({ kind: text.kind, id: text.content.id }), text]))
+  const texts = new Map((await readTexts(tx, EVERYTHING, { keys: entries.map(({ key }) => key) })).map((text) => [nameOf({ kind: text.kind, id: text.content.id }), text]))
   const outcomes: Outcome[] = []
   for (const { key, digest, reason } of entries) {
     const row = rows.get(nameOf(key))
@@ -546,11 +546,11 @@ async function broughtBack(now: Situation, row: MapRow): Promise<Outcome> {
 }
 
 /** The whole content that somebody writes over an entry. Null: it says this already. */
-async function contentAfter({ tx }: Situation, { entry }: MapRow, sent: Record<string, unknown>): Promise<EntryContent | null> {
+async function contentAfter({ tx, open }: Situation, { entry }: MapRow, sent: Record<string, unknown>): Promise<EntryContent | null> {
   const before = entry.content
   if (sent.id !== undefined && sent.id !== before.id) throw invalid('content.id', `The id of an entry stays "${before.id}". Change its name instead.`)
-  // where it comes from stays when the page does not say it
-  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: before.source }), ...sent }, before.id), before.owner)
+  // where it comes from stays when the page does not say it, and so do words of a document that are not shown to this person
+  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: before.source }), ...wordsHidden(before, open.closed), ...sent }, before.id), before.owner)
   return contentText(content) === contentText(before) ? null : content
 }
 
@@ -597,7 +597,7 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
       const proposal = (await entryFor(tx, now, key))?.proposals.find(({ digest }) => digest === body.proposal)
       if (!proposal) refuse('no_such_proposal')
       if (body.decision === 'turn_down') {
-        return { key, before: row, digestAfter: row.digest, note: body.note, area: row.area, row: { ...bare(row), entry: fromEntry(dropProposal(asEntry(row.entry), body.proposal)) }, audit: auditOf(now, key, 'company_map.proposal_turned_down', row.digest, row.digest) }
+        return { key, before: row, digestAfter: row.digest, note: body.note, area: row.area, row: { ...bare(row), entry: fromEntry(turnDown(asEntry(row.entry), body.proposal)) }, audit: auditOf(now, key, 'company_map.proposal_turned_down', row.digest, row.digest) }
       }
       const taken = takeProposal(asEntry(row.entry), body.proposal, me(now), at.toISOString())
       if (!taken) return refuse('no_such_proposal')
@@ -619,6 +619,14 @@ async function toArea(now: Situation, rows: readonly MapRow[], area: string | nu
   await insertDecisions(tx, write, others.map((row, index) => ({ key: keys[index]!, decision: 'area', digest: row.digest, revision: row.revision, personId: act.person.userId, note: area ?? '' })), null)
   await endWrite(tx, write, { by: act.person.userId, decision: 'area', entries: keys.length, note: '' })
   for (const key of keys) await record(env, tx, act, 'company_map.entry_area_changed', { entry: nameOf(key) })
+}
+
+/** Entries that go to other areas, for somebody who brought in files that say so (files/bring-in.ts). */
+export async function putInAreas(env: MapEnv, tx: OrgTx, act: Decider, areas: ReadonlyMap<string, readonly CompanyMapKey[]>): Promise<void> {
+  for (const [area, keys] of areas) {
+    const now = await begin(env, tx, act)
+    await toArea(now, await readEntries(tx, keys, now.open), area)
+  }
 }
 
 /** Marks the moment in which somebody has approved very many entries in a very short time. Each burst is marked once. */
@@ -834,7 +842,7 @@ export async function saveTogether(env: MapEnv, tx: OrgTx, act: Decider, { entri
   const version = await countTogether(now, { keys: atOnce ? first.map(({ key }) => key) : [], going: going.map(keyIn), isOne: entries.length === 1, note }, became)
   const after = new Map((await readEntries(tx, [...became.keys()].map(keyOfName))).map((row) => [nameOf(keyOfRow(row)), row.revision]))
   return {
-    version,
+    version, waits: (await headThatCounts(tx)).waits,
     entries: placed.map((one) => {
       const key = { kind: one.kind, id: ids.get(nameOf(one)) ?? one.id }
       return { ...key, was: key.id === one.id ? null : one.id, ...became.get(nameOf(key))!, revision: after.get(nameOf(key))! }

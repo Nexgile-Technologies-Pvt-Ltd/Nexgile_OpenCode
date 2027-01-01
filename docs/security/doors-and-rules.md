@@ -247,11 +247,11 @@ Each person sees what their own account may read at the Git host. The person has
 | Finding | `404 not_found` | What is in a repository that they may not read is not there for them, and nobody is told that they asked for it. That their places closed is in the record. |
 | Alert | `no_right` | `cowork_thread.refused`, rights |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
-| Schedule | `they may not start work here now` | `workspace.work_refused`, start |
+| Schedule | `they may not start work here now` | `workspace.work_refused`, threads |
 | Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
 | Terminal | `This workspace is closed for you` | `authz.denied`, repository_rights |
 | SSH | `This workspace is closed for you` | `authz.denied`, repository_rights |
-| Preview | `This workspace is closed for you` | `authz.denied`, repository_rights |
+| Preview | `"state":"ask"` | Nothing is refused yet: the page lets them ask whoever the app belongs to, who says yes or no. |
 
 ### Person has left
 
@@ -400,7 +400,7 @@ A plugin lies in the folder of the workspace, and the company does not allow it.
 | Without an own sign-in, Terminal | A terminal has no sources: they belong to agents. Whoever types there uses their own programs. | dev18 |
 | Without an own sign-in, SSH | A shell has no sources: they belong to agents. Whoever types there uses their own programs. | dev18 |
 | Without an own sign-in, Preview | A preview has no sources. | dev18 |
-| A plugin that is not allowed, Shared chat | A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat. | nobody yet |
-| A plugin that is not allowed, Terminal | A terminal has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
-| A plugin that is not allowed, SSH | A shell has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
-| A plugin that is not allowed, Preview | A preview has no plugins. | nobody yet |
+| A plugin that is not allowed, Shared chat | A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat. | dev200 |
+| A plugin that is not allowed, Terminal | A terminal has no plugins: they belong to agents. Whoever types there uses their own programs. | dev200 |
+| A plugin that is not allowed, SSH | A shell has no plugins: they belong to agents. Whoever types there uses their own programs. | dev200 |
+| A plugin that is not allowed, Preview | A preview has no plugins. | dev200 |

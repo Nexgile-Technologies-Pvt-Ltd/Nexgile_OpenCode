@@ -47,6 +47,9 @@ const FIND_TYPE: Readonly<Partial<Record<TriggerType, string>>> = {
   issue_labeled: 'cloud.taskStarts.triggers.find.issues',
 }
 
+/** Something that was not there before: people look for "new comment", and not for "a comment is written". */
+const IS_NEW: ReadonlySet<TriggerType> = new Set(['document_created', 'work_item_created', 'knowledge_file_added', 'feedback_created', 'test_case_created', 'bug_reported', 'pr_opened', 'comment_written', 'release_published', 'issue_opened'])
+
 const isReady = ({ state }: Offer): boolean => state !== 'connect' && state !== 'ask' && state !== 'link'
 
 /** Every word that was typed must stand somewhere in the name, the group, its other words or a tool of a start. */
@@ -55,7 +58,7 @@ export function offersFor(all: readonly Omit<Offer, 'system'>[], q: string, t: T
   const found = all.flatMap((offer): Offer[] => {
     const { group, systems } = TRIGGER_CATALOGUE[offer.type]
     const named = systems.find((system) => wanted.some((word) => word.length > 2 && SYSTEM_NAMES[system].toLowerCase().includes(word))) ?? null
-    const text = [t(TRIGGER_NAMES[offer.type]), t(TRIGGER_GROUP_NAMES[group]), t(FIND[group]), ...(FIND_TYPE[offer.type] ? [t(FIND_TYPE[offer.type]!)] : []), ...systems.map((system) => SYSTEM_NAMES[system])].join(' ').toLowerCase()
+    const text = [t(TRIGGER_NAMES[offer.type]), t(TRIGGER_GROUP_NAMES[group]), t(FIND[group]), ...(FIND_TYPE[offer.type] ? [t(FIND_TYPE[offer.type]!)] : []), ...(IS_NEW.has(offer.type) ? [t('cloud.taskStarts.triggers.find.isNew')] : []), ...systems.map((system) => SYSTEM_NAMES[system])].join(' ').toLowerCase()
     return wanted.every((word) => text.includes(word)) ? [{ ...offer, system: named }] : []
   })
   const groups = TRIGGER_GROUPS.map((group) => {

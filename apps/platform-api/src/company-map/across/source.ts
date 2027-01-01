@@ -4,13 +4,17 @@
  * There is one way to a source, `ask` (data-connections/ask.ts), and each question of these programs goes through it in the name of this person, as if they had typed it: their right to
  * the connection, closed tables, hidden columns, the limits for rows, bytes and the day, and the record of questions. Without a person nothing is asked.
  *
+ * Of a table whose rows depend on the person (ACR-5) they get theirs, and what is worked out of them says what holds for those. So nothing that others read may have a count of them, only shares.
+ *
  * A question can have keys of customers as its values. They go to the source and not into the record, where the statement stands without them.
  */
-import { keyQuestions, type Source } from '@nexgile/agent-ontology/across'
+import type { Source } from '@nexgile/agent-ontology/across'
+import { commonKeyQuestions, type CommonKeyQuestions } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, type DatabaseReader, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import { ask } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { isAskedState } from '../../data-connections/seen.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -24,8 +28,11 @@ export interface Reader {
 }
 export interface PersonSource extends Source {
   connectionId: string
+  ask: CommonKeyQuestions
   /** For the drafts of its tables (DRF-1): what the catalogue says, and questions about values, which go the same way. */
   reader: DatabaseReader
+  /** So many of its tables give this person only some of their rows. */
+  ownRows: number
 }
 
 /** So long a question waits for a place while others of this person run. */
@@ -39,13 +46,18 @@ const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'c
 const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped'])
 /** As PostgreSQL says it, which everybody here knows. */
 const NO_LOGIN = '28000'
+/** Null: nobody gets in any more, so nothing else has to be asked. Whatever our own check refuses it would refuse once more, so the question stays without an answer and the next one is asked. */
+const whyOf = <O extends string>(code: string, over: O) => (OVER.has(code as DataReason) ? over : WHY[code as DataReason] ?? (code === NO_LOGIN ? null : 'failed'))
 
 /** Throws `not_found` for a source that is not there and for one that this person may not ask: nobody learns which of the two it is. */
-export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal, onAsked }: { title: string; signal: AbortSignal; onAsked?: () => void }): Promise<PersonSource> {
+export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId: string, { title, signal, onAsked, onRefused }: { title: string; signal: AbortSignal; onAsked?: () => void; /** There is no answer. `isAway`: the source is not reached now, and every further question would end the same. */ onRefused?: (why: DataReason | null, isAway: boolean) => void }): Promise<PersonSource> {
   if (!reader?.orgId || !reader.userId) throw new ApiError('forbidden', 'A source is asked in the name of a person. Nobody was named, so nothing was asked.')
   const found = await env.db.withOrg(reader.orgId, async (tx) => {
     const row = await store.connectionFor(tx, connectionId, reader)
-    return row && { row, tables: (await store.allTables(tx, row.id)).filter(({ state }) => state === 'seen') }
+    return row && { row, tables: (await store.allTables(tx, row.id))
+      .filter(({ state }) => isAskedState(state))
+      // how many rows a table has is a number about the rows of others too
+      .map((table) => (table.state === 'own_rows' && !reader.manages ? { ...table, rows: null } : table)) }
   }, { name: 'company_map.source_of_person' })
   if (!found) throw new ApiError('not_found')
   const { row, tables } = found
@@ -61,24 +73,32 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
         throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
       })
       signal.throwIfAborted()
-      if (answer === null) throw failureOf(question.reason, question.message)
+      if (answer === null) {
+        const failure = failureOf(question.reason, question.message)
+        onRefused?.(question.reason, isAway(failure))
+        throw failure
+      }
       // a part of an answer would be counted as if it were all of it
       if (answer.isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
       return answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null])))
     },
   }
-  const isHidden = new Set(tables.filter(({ hidden, others }) => Object.keys(hidden).length > 0 || others.length > 0).map(tableKey))
+  // one that is given in part is read as it is now, without a sample: the first rows take its place
+  const inPart = new Set(tables.filter(({ hidden, others, state }) => state === 'own_rows' || Object.keys(hidden).length > 0 || others.length > 0).map(tableKey))
   const described = tables.flatMap((table) => describeTable(table, row.system) ?? [])
-  const firstRows = (table: TableName) => isHidden.has(tableKey(table))
+  const firstRows = (table: TableName) => inPart.has(tableKey(table))
   return {
-    connectionId, name: row.name, tables: described, firstRows, ask: keyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
+    connectionId, name: row.name, tables: described, ownRows: tables.filter(({ state }) => state === 'own_rows').length, firstRows, ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
     reader: storedReader(connection, {
-      name: row.name, engine: row.system, tables: described, firstRows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_slow' : WHY[code as DataReason] ?? null),
+      name: row.name, engine: row.system, tables: described, firstRows, whyOf: ({ code }) => whyOf(code, 'too_slow'),
       // what the database itself said stays with it: two columns that it cannot compare as they are is one of the things that it can be
       areDifferent: (error) => error instanceof SqlFailed && error.code === ('database' satisfies DataReason),
     }),
   }
 }
+
+/** The source is not reached now, or lets nobody in. Every further question would end the same, until somebody has repaired it. */
+export const isAway = (error: unknown): boolean => error instanceof ConnectionLost || (error instanceof SqlFailed && error.code === NO_LOGIN)
 
 function failureOf(reason: DataReason | null, message: string | null): Error {
   if (reason === null || AWAY.has(reason)) return new ConnectionLost(message ?? 'The question was asked, and its answer was lost on the way.')

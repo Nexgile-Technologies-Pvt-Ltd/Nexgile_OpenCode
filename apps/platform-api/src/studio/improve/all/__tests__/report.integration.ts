@@ -89,6 +89,22 @@ test('a look that began by itself, a unit, one project, and none of a project th
   expect(await report()).toMatchObject({ sums: { found: 0, lookUsd: '0' }, open: { critical: 0, high: 0, medium: 0, low: 0 } })
 })
 
+test('on the evening of the last day of a month, west and east of UTC, what was found an hour ago is counted', async () => {
+  const at = new Date(w.j.m.w.clock.now)
+  const first = Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1)
+  // In UTC the next month has begun; in California it is the last evening of this one
+  await w.after(first + 4 * 3_600_000 - w.j.m.w.clock.now)
+  await runsFor(-3, 0)
+  await w.look([w.group('One', [1], refunds)])
+  const west = await report('months=2&timeZone=America/Los_Angeles')
+  expect([west.to, west.sums.found, west.sums.lookUsd]).toEqual([month(first), 1, (await report('months=2')).sums.lookUsd])
+  // In Auckland it is the next month already; in UTC it is still the last day of this one
+  const next = Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 2, 1)
+  await w.after(next - 2 * 3_600_000 - w.j.m.w.clock.now)
+  const east = await report('months=2&timeZone=Pacific/Auckland')
+  expect([east.to, east.months.map(({ found }) => found)]).toEqual([month(next), [1, 0]])
+})
+
 test('as a file, for a program and for a spreadsheet', async () => {
   await w.look([w.group('One', [2, 4], refunds)])
   const file = await w.j.call(w.A.viewer, 'GET', '/findings/report/csv?months=2')

@@ -324,7 +324,7 @@ test('an address that it may not reach stands there as refused, and whoever sees
 })
 const openWorkbenchOf = (page: Page, address: string) => page.goto(`${address}/workbench`)
 
-test('a thousand acts: the page is there in a second, the earlier ones come when they are asked for, and in German too', async ({ bench, context }) => {
+test('a thousand acts: the page is there in a second, the earlier ones come when they are asked for, and in German too', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const { address, area, run } = await deliver(bench, context, { area: 'deliveries-many', waitsFrom: 2 })
   const page = await context.newPage()

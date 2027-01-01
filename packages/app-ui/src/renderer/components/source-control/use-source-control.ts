@@ -8,6 +8,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { SourceControlStatusResult } from '@nexgile/shared/protocol'
+import { useInOrder } from '@/hooks/useInOrder'
 import { gitErrorKey, readingTime } from './git-error'
 
 /** The notice of the last action git refused: one at a time. */
@@ -65,26 +66,30 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
   const [busy, setBusy] = React.useState<SourceControlOperation | null>(null)
   const dirRef = React.useRef(dir)
   dirRef.current = dir
-  const inFlight = React.useRef(false)
+  /** How many readings are on their way. */
+  const waiting = React.useRef(0)
+  const begin = useInOrder(dir ?? '')
   const onInside = React.useRef(onRepositoriesInside)
   onInside.current = onRepositoriesInside
 
+  // Each call reads: after a commit or in another folder, the reading that is on its way tells what was before
   const refresh = React.useCallback(async () => {
     const current = dirRef.current
-    if (!current || inFlight.current) return
-    inFlight.current = true
+    if (!current) return
+    const isToShow = begin()
+    waiting.current++
     try {
       const next = await window.electronAPI.sourceControlStatus(current)
-      if (dirRef.current === current) {
+      if (isToShow()) {
         setResult(next)
         if (next.kind === 'not-a-repo') onInside.current?.(current, next.repositories ?? [])
       }
     } catch (error) {
-      if (dirRef.current === current) setResult({ kind: 'unavailable', reason: errorMessage(error) })
+      if (isToShow()) setResult({ kind: 'unavailable', reason: errorMessage(error) })
     } finally {
-      inFlight.current = false
+      waiting.current--
     }
-  }, [])
+  }, [begin])
 
   // New folder: forget the old status and load the new one
   React.useEffect(() => {
@@ -96,7 +101,7 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
   React.useEffect(() => {
     if (!dir) return
     const tick = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) void refresh()
+      if (waiting.current === 0 && document.visibilityState === 'visible' && document.hasFocus()) void refresh()
     }
     const timer = window.setInterval(tick, STATUS_POLL_MS)
     window.addEventListener('focus', tick)

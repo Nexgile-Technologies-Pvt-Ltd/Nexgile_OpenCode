@@ -20,7 +20,7 @@ beforeEach(() => {
     mkdirSync(dirname(join(root, file)), { recursive: true })
     copyFileSync(join(REPO, file), join(root, file))
   }
-  cpSync(join(REPO, 'docs/specs/assets'), join(root, 'docs/specs/assets'), { recursive: true })
+  for (const assets of new Set(Object.values(GUIDE_FILES).map((file) => join(dirname(file), 'assets')))) if (existsSync(join(REPO, assets))) cpSync(join(REPO, assets), join(root, assets), { recursive: true })
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -106,7 +106,7 @@ describe("the guides' plugin", () => {
     const plugged = run('serve')
     plugged.start()
     expect(plugged.warnings).toHaveLength(1)
-    expect(Object.keys(plugged.load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-notion', 'connect-relay', 'connect-jira', 'connect-azure-boards', 'connect-github-issues', 'connect-gitlab-issues', 'connect-linear', 'connect-figma', 'connect-slack', 'connect-teams', 'connect-mcp', 'connect-teams-meetings', 'connect-zoom', 'connect-google-meet', 'meetings-arrive', 'connect-azure-devops', 'connect-bitbucket', 'connect-bitbucket-server', 'connect-gitlab', 'connect-git-server', 'connect-git-relay', 'signed-commits', 'repository-rights', 'inner-systems', 'allowed-addresses', 'message-rules', 'plugin-rules', 'cloud-sign-in', 'benefit', 'knowledge', 'api-threads', 'settings-api', 'terminal-cloud', 'workspace-ssh', 'settings-as-code', 'cowork-slack', 'cowork-teams', 'show-others', 'ticket-agents', 'comment-commands', 'threads-from-tools', 'api-logs', 'test-accounts', 'good-examples', 'feedback-button', 'whats-new'])
+    expect(Object.keys(plugged.load())).toEqual(GUIDES.filter(id => id !== 'connect-confluence'))
   })
 
   test('a picture that is missing, is no WebP file or is too large is named; the development server shows the text without it', () => {

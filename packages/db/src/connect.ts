@@ -23,7 +23,7 @@ import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { letGoPart, staySilent } from './let-go.ts'
 import { createListener } from './listen.ts'
 import { KeptPlans } from './kept-plans.ts'
-import { inTransaction } from './open.ts'
+import { inTransaction, openTransaction } from './open.ts'
 import { asPatientAsAsked } from './outage.ts'
 import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
@@ -140,8 +140,8 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const pingPool = new ReplaceablePool(appUrl, { max: 1, idleTimeout: 60, connectionTimeout: 2 }, (why) => observer?.onPoolReplaced?.('ping', why))
   ReplaceablePool.together(appPool, systemPool, pingPool)
   const listener = createListener(appUrl, { ...options.listenCheck, onReplaced: () => observer?.onPoolReplaced?.('listen', 'silent') })
-  const appGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('app', inUse, waiting))
-  const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting))
+  const appGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('app', inUse, waiting), undefined, true)
+  const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting), undefined, true)
   let closed = false
 
   const plans = new KeptPlans()
@@ -319,7 +319,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   async function runOnce<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, repositories, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
-    const release = await gate.acquire(name, orgId)
+    const release = await gate.acquire(name, orgId, openTransaction() !== null)
     let committing = false
     try {
       const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {
@@ -364,7 +364,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   /** One question without a transaction around it (`SystemTxOptions.isOneQuestion`). */
   async function askOne<T>(pool: ReplaceablePool, gate: PoolGate, name: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
-    const release = await gate.acquire(name)
+    const release = await gate.acquire(name, '', openTransaction() !== null)
     let isAsked = false
     try {
       const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {

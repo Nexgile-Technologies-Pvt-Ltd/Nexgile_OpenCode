@@ -6,6 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   buildWakeLink,
   parseWakeLink,
+  plainDateTime,
   sameToken,
   scheduleInEnglish,
   scheduleToolTiming,
@@ -75,6 +76,23 @@ describe('a schedule in words (THR-20)', () => {
     expect(scheduleInEnglish(undefined, '2026-12-25T05:00:00Z', 'America/New_York')).toBe('Once, on Fri 25 Dec 2026, 00:00 (America/New_York)')
     // The same in every zone
     expect(scheduleInEnglish('*/15 * * * *', undefined, 'Asia/Kolkata')).toBe('Every 15 minutes')
+  })
+
+  it("tells it also where this machine's clock leaves the hour out or has it twice", () => {
+    const before = process.env.TZ
+    process.env.TZ = 'Europe/Berlin'
+    try {
+      // 02:30 on 28 March 2027 does not exist in Berlin, in Kolkata it does
+      expect(plainDateTime(Date.parse('2027-03-27T21:00:00Z'), 'Asia/Kolkata')).toBe('Sun 28 Mar 2027, 02:30')
+      expect(plainDateTime(Date.parse('2027-03-28T01:30:00Z'))).toBe('Sun 28 Mar 2027, 03:30')
+      expect(plainDateTime(Date.parse('2027-10-31T00:30:00Z'))).toBe('Sun 31 Oct 2027, 02:30')
+      expect(plainDateTime(Date.parse('2027-10-31T01:30:00Z'))).toBe('Sun 31 Oct 2027, 02:30')
+      // A name that is no zone: this machine's clock
+      expect(plainDateTime(Date.parse('2027-06-01T10:00:00Z'), 'Berlin')).toBe('Tue 1 Jun 2027, 12:00')
+    } finally {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
   })
 })
 

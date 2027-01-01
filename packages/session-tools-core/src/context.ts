@@ -435,7 +435,7 @@ export interface SessionToolContext {
 
   /**
    * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
-   * `database_answer`). Gives the
+   * `database_answer`), also with the company map (`company_map_search`, `company_map_read`, `data_ask`). Gives the
    * text for the model, also when it refuses. Injected by backend (SessionManager).
    */
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;
@@ -451,6 +451,9 @@ export interface SessionToolContext {
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
   fetchLargeFile?(path: string): Promise<string>;
+
+  /** The person's editor saves a file as they typed it (`save_in_editor`). Gives the text for the model. Injected by backend (SessionManager). */
+  saveInEditor?(path: string): Promise<string>;
 
   /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
   lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;

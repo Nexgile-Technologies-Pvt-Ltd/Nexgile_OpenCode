@@ -45,7 +45,7 @@ export function FilterFold({ count, onClear, children, after, fields }: FilterFo
         {onClear && count > 0 && <SecondaryButton className="min-h-9 !px-2.5 text-label-sm" onClick={clear} data-filters-clear="">{t('specs.feedback.filters.clear')}</SecondaryButton>}
         {after}
       </div>
-      <div id={id} hidden={!isOpen} role="group" aria-label={t('specs.search.filters.label')} className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-3 rounded-xl border border-border bg-raised p-3 [&_select]:h-9 [&_select]:min-w-0 [&_select]:max-w-full" data-filter-fields="">
+      <div id={id} hidden={!isOpen} role="group" aria-label={t('specs.search.filters.label')} className="grid min-w-0 gap-3 rounded-xl border border-border bg-raised p-3 [&_select]:h-9 [&_select]:min-w-0 [&_select]:max-w-full" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr))' }} data-filter-fields="">
         {fields}
       </div>
     </div>

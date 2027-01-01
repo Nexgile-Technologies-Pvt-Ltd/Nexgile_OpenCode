@@ -315,6 +315,7 @@ async function stopAll(place: Place, state: State | null, say: (line: string) =>
 
 export async function main(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env, say: (line: string) => void = console.log): Promise<number> {
   const args = parseArgs(argv)
+  if (args.command === 'reset' && !args.yes) throw new WrongUse('This deletes the databases of Lumina Lamps on this machine: `bun run company:dev reset --yes`')
   const place = placeFor(env)
   const state = readState(place)
   const started = (): State => { if (!state) throw new WrongUse('Lumina Lamps was not started here yet: `bun run company:dev`'); return state }
@@ -334,7 +335,6 @@ export async function main(argv: readonly string[], env: Readonly<Record<string,
       else { await stopOne(place, started(), args.system); say(`${TITLES[args.system]} is away. \`bun run company:dev start ${args.system}\` brings it back.`) }
       return 0
     case 'reset':
-      if (!args.yes) throw new WrongUse('This deletes the databases of Lumina Lamps on this machine: `bun run company:dev reset --yes`')
       refuseOthers(place.cluster.dir)
       await withLock(place, async () => {
         await stopAll(place, state, () => {})

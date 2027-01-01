@@ -21,6 +21,8 @@ export interface MapBox {
   holds?: number
   /** The person who looks at it has changed it, and nobody else sees that yet. */
   isMine?: boolean
+  /** Which of the colours of `MapLook.hues` it has at its side, such as that of its area. The colour says nothing that no word says. */
+  hue?: number
 }
 export interface MapLine {
   key: string
@@ -33,6 +35,8 @@ export interface MapLine {
   isQuiet?: boolean
   nth: number
   of: number
+  /** It stands for so many lines, and is as strong. */
+  count?: number
 }
 /** Boxes that stand together, in a frame with a name. */
 export interface MapGroup {
@@ -41,6 +45,14 @@ export interface MapGroup {
   /** Beside its name: how many are in it. */
   note?: string
   boxes: readonly string[]
+  hue?: number
+}
+/** What is said of many at once, in the language of the reader. */
+export interface ManyWords {
+  /** "and 41 more" */
+  more(count: number): string
+  /** "41 links" */
+  lines(count: number): string
 }
 export interface MapInput {
   boxes: readonly MapBox[]
@@ -50,6 +62,7 @@ export interface MapInput {
   /** Where the boxes stood before: the middle of each, in a group counted from a corner of its own. Of a group (`x`): the how manieth it is, so that no group jumps when one becomes larger. */
   places?: ReadonlyMap<string, Place>
   wide?: number
+  words?: ManyWords
 }
 
 export interface SceneBox extends MapBox, Point {
@@ -82,13 +95,16 @@ export interface Scene {
   box: ReadonlyMap<string, SceneBox>
   /** The places as they are to be kept: `MapInput.places` with everything that is new. */
   places: Map<string, Place>
+  words?: ManyWords | undefined
+  /** Each box stands for many others: somebody looks at it from far away (`far.ts`). */
+  isFar?: boolean
 }
 
 /** What a box may grow to, and what stays free between two of them then. */
 const MOST = 96
 const FREE = 14
 /** Inside the frame of a group, and its name above. */
-const PAD = 36
+export const PAD = 36
 const NAME = 34
 export const BETWEEN = 72
 /** A group with one box in a row still has room for its name. */
@@ -97,12 +113,14 @@ const LEAST = 336
 const ALONE = { width: CELL.width - BETWEEN, height: CELL.height - BETWEEN }
 /** What is free above the boxes of a group, for its name. */
 export const ABOVE = PAD + NAME
+/** With more boxes than this a picture is large: each group is put together quickly, and from far away only a part of it is drawn (`far.ts`). */
+export const LARGE = 1_000
 /** So many ways to put groups in rows are tried. */
 const WAYS = 24
 
 export const NOTHING: Scene = { boxes: [], lines: [], groups: [], edges: { left: 0, top: 0, right: 0, bottom: 0 }, box: new Map(), places: new Map() }
 
-export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 1.6 }: MapInput): Scene {
+export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 1.6, words }: MapInput): Scene {
   if (boxes.length === 0) return NOTHING
   const own = new Map(boxes.map((box) => [box.key, box]))
   const grouped = new Map(groups.flatMap(({ key, boxes: inside }) => inside.flatMap((box) => (own.has(box) ? [[box, key] as const] : []))))
@@ -111,8 +129,9 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
   const spots = new Map<string, Place>()
   const origins = new Map<string, Point>()
   const frames: SceneGroup[] = []
+  const isLarge = boxes.length > LARGE
   if (groups.length === 0) {
-    for (const [key, place] of arrange([...own.keys()], joins, { kept: of(own.keys(), places), wide })) {
+    for (const [key, place] of arrange([...own.keys()], joins, { kept: of(own.keys(), places), wide, isLarge })) {
       kept.set(key, place)
       spots.set(key, place)
     }
@@ -121,7 +140,7 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
       const inside = group.boxes.filter((box) => own.has(box))
       if (inside.length === 0) return []
       const here = new Set(inside)
-      const local = arrange(inside, joins.filter(({ from, to }) => here.has(from) && here.has(to)), { kept: of(inside, places), wide })
+      const local = arrange(inside, joins.filter(({ from, to }) => here.has(from) && here.has(to)), { kept: of(inside, places), wide, isLarge })
       for (const [key, place] of local) kept.set(key, place)
       const { left, top, right, bottom } = around([...local.values()])
       const more = Math.max(LEAST - (right - left + 2 * PAD), 0)
@@ -144,7 +163,7 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
   const box = new Map(placed.map((one) => [one.key, one]))
   const edges = around(placed)
   for (const { left, top, width, height } of frames) Object.assign(edges, { left: Math.min(edges.left, left), top: Math.min(edges.top, top), right: Math.max(edges.right, left + width), bottom: Math.max(edges.bottom, top + height) })
-  return { boxes: placed, lines: lines.flatMap((line) => (box.has(line.from) && box.has(line.to) ? [{ ...line, a: box.get(line.from)!, b: box.get(line.to)! }] : [])), groups: frames, edges, box, places: kept }
+  return { boxes: placed, lines: lines.flatMap((line) => (box.has(line.from) && box.has(line.to) ? [{ ...line, a: box.get(line.from)!, b: box.get(line.to)! }] : [])), groups: frames, edges, box, places: kept, words }
 }
 
 const of = (keys: Iterable<string>, places: ReadonlyMap<string, Place>): Map<string, Place> => new Map([...keys].flatMap((key) => (places.has(key) ? [[key, places.get(key)!] as const] : [])))

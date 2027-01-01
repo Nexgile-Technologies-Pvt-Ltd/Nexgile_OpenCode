@@ -13,7 +13,7 @@ import { entryName, kindWord, rowsOf } from '../studio/ontology/entry-words'
 import type { MapCalls } from '../studio/ontology/map-calls'
 import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
 import { useMapText } from '../studio/ontology/map-text'
-import { LINK } from '../studio/ontology/parts'
+import { LINK_ALONE } from '../studio/ontology/parts'
 import { keyText } from '../studio/ontology/place'
 import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
@@ -52,7 +52,7 @@ function useWrittenBy(entry: MapEntry): string {
 function useOthers(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
   // what the map does not have is not asked for
   const notThere = new Set(entry.names.filter(({ state }) => state === null).map(keyText))
-  const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content).filter((key) => !notThere.has(key)))
+  const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content, entry.names).filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   return { read, named: useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf]) }
 }
@@ -136,14 +136,15 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       {entry.counts && entry.state !== 'approved' && entry.state !== 'outdated' && <p className="text-label-sm text-secondary" data-entry-counts="">{t('companyMap.card.stillCounts')}</p>}
       {entry.leave && (
         <Notice tone="info">
-          <span data-entry-leaving="">{t(entry.leave.by ? 'companyMap.decide.leaving' : 'companyMap.decide.leavingSomebody', { name: entry.leave.by?.name, time: formatDate(entry.leave.at) })}</span>
+          <span data-entry-leaving="">{t(entry.leave.by ? 'companyMap.decide.leaving' : entry.leave.byCode ? 'companyMap.decide.leavingCode' : 'companyMap.decide.leavingSomebody', { name: entry.leave.by?.name, time: formatDate(entry.leave.at) })}</span>
           {entry.leave.note !== '' && <span dir="auto" className="mt-1 block whitespace-pre-line wrap-anywhere">{written(entry.leave.note)}</span>}
         </Notice>
       )}
+      {entry.inCode && <p className="text-label-sm text-secondary" data-entry-in-code="">{t('companyMap.card.inCode', { day: formatDate(entry.inCode) })}</p>}
       {waitsFor.length > 0 && <Notice tone="info"><span data-entry-waits-for="">{t('companyMap.card.waitsFor', { count: waitsFor.length, names: formatList(waitsFor.map((one) => entryName(one))) })}</span></Notice>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
-      {/* where each part lies, and its rule, stands in the table below */}
-      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : sentences} />
+      {/* where each part lies, and its rule, stands in the table below. A word that stands for nothing else means what its description says, which is above */}
+      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : kind === 'word' && description !== null && content.stands_for === undefined ? [] : sentences} />
       {formula !== null && (
         <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
       )}
@@ -162,9 +163,9 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       {entry.more === true && <p className="text-label-sm text-secondary" data-entry-more="">{t('companyMap.card.more')}</p>}
       {kind === 'object' && Object.keys((content.fields ?? {}) as object).length > 0 && <Columns entry={entry} asked={null} hrefOf={hrefOf} onAnswer={onAnswer} />}
       {kind !== 'object' && entry.names.length > 0 && (
-        <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-label-sm" data-entry-builds-on="">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-entry-builds-on="">
           <span className="text-secondary">{t('studio.map.part.names')}</span>
-          {entry.names.filter(({ state }) => state !== null).map((one) => <ShellLink key={keyText(one)} href={hrefOf(one)} dir="auto" className={`${LINK} min-w-0 wrap-anywhere`}>{entryName(one)}</ShellLink>)}
+          {entry.names.filter(({ state }) => state !== null).map((one) => <ShellLink key={keyText(one)} href={hrefOf(one)} dir="auto" className={`${LINK_ALONE} min-w-0 wrap-anywhere`}>{entryName(one)}</ShellLink>)}
         </p>
       )}
     </section>

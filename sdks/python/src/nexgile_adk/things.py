@@ -74,16 +74,28 @@ def part(
     rule: KeyRule | None = None,
     *,
     source: str | None = None,
+    moved_to: str | None = None,
+    first_by: str | None = None,
     match: str | None = None,
     fields: Mapping[str, str] | None = None,
 ) -> ThingPart:
     """What a thing is in one source, and the field that holds its key there: ``part(account, "account_no", key_rule(strip="C-"))``.
 
-    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``match``
+    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``moved_to``
+    is the field with the new number of a row that got another one: such a row belongs to the thing with that number, and is none of its own.
+    ``first_by`` is the field with the day or the time by which one of several rows of a thing is the first, and only that one counts. ``match``
     stands in place of a rule where this source has no number of the others: the match of the company map that finds the same ones by name, address
     and phone. ``fields`` is for fields that have another name here than in the thing: ``{"name": "account_name"}``.
     """
-    return ThingPart(source, object, {**written(key=key), **({} if rule is None else rule.value), **written(match=match, fields=fields)})
+    return ThingPart(
+        source,
+        object,
+        {
+            **written(key=key),
+            **({} if rule is None else rule.value),
+            **written(moved_to=moved_to, first_by=first_by, match=match, fields=fields),
+        },
+    )
 
 
 def thing(

@@ -107,7 +107,7 @@ Owners and Admins open **Access to projects** and look under **One person** for 
 
 A private project is named here with its title, also when it is shut to the Owner or Admin who looks, as in the list of the projects that are shut to them. Nothing in it can be read, and to go in they still have to give a reason.
 
-**When somebody leaves**, the page has the steps in their order: give what needs somebody else to another person, then take them out of the organisation under Settings, Members. That ends their keys and every right in Studio at once, and nobody answers any more for what is still theirs. A role in a Runtime is not one of Studio: in the Console of each Runtime an administrator presses [Has left](console.md#people-and-keys).
+**When somebody leaves**, the page has the steps in their order: give what needs somebody else to another person, then take them out of the organisation under Settings, Members. What they answer for (agents, agents of other platforms, skills, decision tables and sets of settled cases) can go to somebody else in one step: **Pass on** beside their name there, or **Remove**, which shows the same list first ([handover](../specs/handover.md)). That also gives on what is in projects that are shut to whoever does it. Private projects that nobody else manages and units without another administrator are given on one by one. That ends their keys and every right in Studio at once, and nobody answers any more for what is still theirs. A role in a Runtime is not one of Studio: in the Console of each Runtime an administrator presses [Has left](console.md#people-and-keys).
 
 ## The routes
 

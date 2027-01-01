@@ -48,6 +48,9 @@ export class FileModelStore {
   private loads = new Map<string, Promise<FileEntry>>()
   private listeners = new Set<() => void>()
   private version = 0
+  private readings = 0
+  /** The newest reading of each file that has answered. */
+  private answered = new WeakMap<FileEntry, number>()
 
   constructor(private readonly read: Loader, private readonly write: Writer) {}
 
@@ -104,7 +107,7 @@ export class FileModelStore {
     this.emit()
     const load = this.read(path).then(
       (file) => {
-        this.applyFile(entry, file)
+        if (this.entries.get(path) === entry) this.applyFile(entry, file)
         return entry
       },
       (error: unknown) => {
@@ -113,7 +116,7 @@ export class FileModelStore {
         this.emit()
         return entry
       },
-    ).finally(() => this.loads.delete(path))
+    ).finally(() => { if (this.loads.get(path) === load) this.loads.delete(path) })
     this.loads.set(path, load)
     return load
   }
@@ -163,25 +166,36 @@ export class FileModelStore {
     if (changed) this.emit()
   }
 
+  /** Reads a file again: 'late' when a reading that began after this one has answered before it, which knows more. */
+  private async readAgain(entry: FileEntry): Promise<{ file: WorkbenchTextFile } | { error: unknown } | 'late'> {
+    const reading = ++this.readings
+    const answer = await this.read(entry.path).then((file) => ({ file }), (error: unknown) => ({ error }))
+    if ((this.answered.get(entry) ?? 0) > reading) return 'late'
+    if ('file' in answer || !isConnectionLoss(answer.error)) this.answered.set(entry, reading)
+    return answer
+  }
+
   /** Re-read from disk, discarding unsaved edits. Without a connection the text stays: `readChangedFiles` reads it after. */
   async reload(path: string): Promise<void> {
     const entry = this.entries.get(path)
     if (!entry) return
-    try {
-      this.applyFile(entry, await this.read(path))
-    } catch (error) {
-      if (entry.status === 'ready' && isConnectionLoss(error)) return
-      entry.status = 'error'
-      entry.error = error instanceof Error ? error.message : String(error)
-      this.emit()
-    }
+    const answer = await this.readAgain(entry)
+    if (this.entries.get(path) !== entry) return
+    if (answer === 'late') return this.reload(path)
+    if ('file' in answer) return this.applyFile(entry, answer.file)
+    if (entry.status === 'ready' && isConnectionLoss(answer.error)) return
+    entry.status = 'error'
+    entry.error = answer.error instanceof Error ? answer.error.message : String(answer.error)
+    this.emit()
   }
 
   /** The watcher said that these files changed on disk: read clean ones again, flag dirty ones so the user decides. */
   async handleDiskChanges(paths: string[]): Promise<void> {
     for (const path of paths) {
       const entry = this.entries.get(path)
-      if (!entry || entry.status === 'loading') continue
+      if (!entry) continue
+      // What is on its way can be the text from before the change
+      if (entry.status === 'loading') await this.loads.get(path)
       if (entry.status === 'ready') await this.compareWithDisk(entry)
       else await this.reload(path)
     }
@@ -204,14 +218,17 @@ export class FileModelStore {
    */
   private async compareWithDisk(entry: FileEntry): Promise<void> {
     const { mtimeMs } = entry
-    const file = await this.read(entry.path).catch((error: unknown) => (isConnectionLoss(error) ? null : 'unreadable' as const))
-    // No longer open, or read or saved by somebody else in the meantime
-    if (!file || this.entries.get(entry.path) !== entry || entry.mtimeMs !== mtimeMs) return
+    const answer = await this.readAgain(entry)
+    if (answer === 'late' || this.entries.get(entry.path) !== entry) return
+    const file = 'file' in answer ? answer.file : null
+    if (!file && 'error' in answer && isConnectionLoss(answer.error)) return
+    // Another reading or a save came first: this text can be the one from before it, or the one after it
+    if (entry.mtimeMs !== mtimeMs) return this.compareWithDisk(entry)
     if (this.isDirty(entry.path)) {
-      if (file !== 'unreadable' && file.mtimeMs === mtimeMs) return
+      if (file?.mtimeMs === mtimeMs) return
       entry.changedOnDisk = true
       this.emit()
-    } else if (file === 'unreadable') {
+    } else if (!file) {
       await this.reload(entry.path)
     } else {
       this.applyFile(entry, file)
@@ -248,6 +265,7 @@ export class FileModelStore {
     untrackModel(path)
     entry.model?.dispose()
     this.entries.delete(path)
+    this.loads.delete(path)
     setFileProblems(path, [])
     this.emit()
   }

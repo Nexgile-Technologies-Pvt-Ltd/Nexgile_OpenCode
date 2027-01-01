@@ -10,6 +10,7 @@ import type { StudioGroup, StudioGroupPerson } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
@@ -20,7 +21,7 @@ import { settingsPath } from '../settings/registry'
 import { apart, nameProps } from '../shell/display'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { currentPath, navigateShell, useShellSearch } from '../shell/router'
+import { currentPath, useShellSearch, useWayFromHere } from '../shell/router'
 import { GroupCard } from './GroupCard'
 import { AddPeople, DeleteGroup, GroupForm, TakeOut } from './GroupDialogs'
 import { GROUP_QUERY } from './model'
@@ -37,6 +38,7 @@ export default function GroupsPage() {
 }
 
 function Loaded() {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -78,7 +80,7 @@ function Loaded() {
     const query = new URLSearchParams(window.location.search)
     if (id === null) query.delete(GROUP_QUERY)
     else query.set(GROUP_QUERY, id)
-    navigateShell(currentPath() + (query.size > 0 ? `?${query}` : ''))
+    leadOn(currentPath() + (query.size > 0 ? `?${query}` : ''))
   }
   /** With `where`: the button that opened the dialog is gone with what it did, and the keyboard goes on at the words. */
   function done(words: string, where?: 'atTheWords') {
@@ -97,7 +99,7 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.groups.title')}>{t('web.groups.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.groups.title')}>{t('web.groups.description')} <SettingsGuide guide="company-control" section="groups" /></SettingsPageHeading>
         {snapshot.status === 'ready' && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setOpen({ kind: 'new' })} data-group-new=""><Plus aria-hidden="true" className="size-4" />{t('web.groups.new')}</PrimaryButton>
         )}
@@ -150,7 +152,7 @@ function Loaded() {
       )}
       {open?.kind === 'take' && group && <TakeOut orgId={org.orgId} group={group} person={open.person} onClose={() => setOpen(null)} onDone={() => done(t('web.groups.said.taken', { name: apart(open.person.name || open.person.email) }), 'atTheWords')} />}
       {open?.kind === 'delete' && group && (
-        <DeleteGroup orgId={org.orgId} group={group} onClose={() => setOpen(null)} onGone={() => isGone(group.id)} onDone={() => {
+        <DeleteGroup orgId={org.orgId} group={group} onClose={() => setOpen(null)} onDone={() => {
           setGone(group.id)
           show(null)
           setRead(null)

@@ -56,6 +56,12 @@ describe('the search', () => {
     expect(found('release azure')).toEqual([])
     expect(found('work item')).toEqual(expect.arrayContaining(['issue_opened', 'issue_labeled', 'work_item_created']))
   })
+  test('finds what is new by that word', () => {
+    expect(found('new work item')).toEqual(['issue_opened', 'work_item_created', 'feedback_created'])
+    expect(found('new comment')).toEqual(['comment_written'])
+    expect(found('new pull request')).toEqual(['pr_opened', 'pr_updated', 'comment_written'])
+    expect(found('new release')).toEqual(['release_published'])
+  })
   test('the example words of the empty answer find something', () => {
     for (const word of ['alarm', 'ticket', 'push', 'message']) expect(found(word).length).toBeGreaterThan(0)
   })

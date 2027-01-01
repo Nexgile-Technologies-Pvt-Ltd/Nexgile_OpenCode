@@ -10,7 +10,7 @@ import type { z } from 'zod'
 import { globListProblem, linesOf, linesText } from '../settings/ai-settings-org-model'
 import { BUILT_IN_HOSTS } from '../settings/pages/network-model'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
-import { codeOf, invalidPaths, reasonOf } from '../shell/errors'
+import { codeOf, detailsOf, invalidPaths, reasonOf } from '../shell/errors'
 
 export const RULE_SETS_FLAG = 'cloud.rule_sets'
 /** What is looked for before a message goes to a model (CTL-13). */
@@ -248,6 +248,8 @@ export function ruleSetProblem(error: unknown): RuleSetProblem {
   if (reason === 'name_taken') return { key: 'web.settings.ruleSets.problem.nameTaken', isName: true }
   if (reason === 'place_not_found') return { key: 'web.settings.ruleSets.problem.placeGone', gone: true }
   if (reason === 'place_gone') return { key: 'web.settings.ruleSets.problem.takenAlready', gone: true }
+  // what comes with the set besides its rules is for whoever may open that
+  if (reason === 'right_missing') return { key: (detailsOf(error).rights as unknown[] | undefined)?.includes('secrets.manage') ? 'web.settings.ruleSets.problem.opensAccounts' : 'web.settings.ruleSets.problem.opensSystems' }
   if (codeOf(error) === 'limit_reached') return { key: 'web.settings.ruleSets.full', values: { max: RULE_SET_LIMITS.sets } }
   if (codeOf(error) === 'feature_disabled') return { key: 'web.settings.ruleSets.switchedOff' }
   const problem = settingsProblem(error)

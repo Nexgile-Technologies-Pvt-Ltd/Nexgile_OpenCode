@@ -3,6 +3,7 @@ import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-ru
 import { checkIn } from '@nexgile/agent-spec/content'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
 import type { Times } from './times.ts'
 import { nameIn, type RunNames } from './types.ts'
 
@@ -86,7 +87,7 @@ export class Words {
   }
 
   quoted(text: string): string {
-    return this.t('runs.quoted', { text: text.replace(/\s+/g, ' ').trim() })
+    return this.t('runs.quoted', { text: visible(text.replace(/\s+/g, ' ').trim()) })
   }
 
   /** `of`: the other package that has it. */

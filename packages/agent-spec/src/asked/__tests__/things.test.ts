@@ -62,12 +62,16 @@ describe('a thing as a table', () => {
 })
 
 describe('what a model is told', () => {
-  test('a thing brings several systems together, and a question over several sources has two rules more', () => {
+  test('a thing brings several systems together, and a question over several sources has rules of its own', () => {
     const { text } = tellTables(world(), ['how much did our customers buy'], 1_000_000)
     expect(text).toContain('## customer: Customer\nA company that buys from us. Each system has its own number for it, and all of them mean the same one. One row for each account_no. It brings together what crm, erp and support say about it.')
     expect(text).toContain('- invoice JOIN customer ON invoice.customer_no = customer.account_no: several rows of invoice for one of customer')
     expect(rulesFor(world())).toContain('except behind EXISTS')
-    expect(rulesFor(world()).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 2)
+    // two of them, and three about numbers of several systems where the company has one
+    const { numbers } = COMPANY
+    expect(rulesFor(world({ numbers: {} })).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 2)
+    expect(Object.values(numbers).some((number) => number.thing !== undefined)).toBe(true)
+    expect(rulesFor(world()).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 5)
     expect(rulesFor(askableOf(COMPANY, ALL, NOW, ROLES))).toBe(QUERY_RULES)
     expect(tellNamed(world(), ['plant']).text).toContain('It brings together what erp and freight say about it.')
   })
@@ -127,6 +131,20 @@ describe('the links of a thing', () => {
     expect(linkTo(customers(object('account-parcel', { object: 'account', fields: ['account_no'] }, { object: 'parcel', fields: ['ref'] })), 'account-parcel')[1]).toMatchObject({ from: { table: 'customer', fields: ['account_no'] }, to: { table: 'parcel' } })
     // the condition of a link names a field of the object, and not one of the thing
     expect(linkTo(customers(object('account-parcel', { object: 'account', fields: ['account_no'] }, { object: 'parcel', fields: ['ref'] }, { when: { field: 'country', equals: 'DE' } })), 'account-parcel')).toHaveLength(1)
+  })
+  test('of two things whose parts are linked, the one leads to the other', () => {
+    const both = (to: object, more: object = {}) => linkTo(world(object('parcel-of', { object: 'parcel', fields: ['ref'] }, to, more), { ...ACROSS, things: ['customer', 'order-line'] }), 'parcel-of').filter((link) => link.from.table === 'order-line' && link.to.table === 'customer')
+    // by the key of a part of the customer: the common one, made by its rule out of what stands in the parcel
+    expect(both({ object: 'kna1', fields: ['kunnr'] })).toEqual([{
+      id: 'parcel-of', from: { table: 'order-line', fields: ['ref'] }, to: { table: 'customer', fields: ['account_no'] }, many: 'from', when: null,
+      keys: { from: { fields: ['ref'], rule: { zeros: 'none' } }, to: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } } },
+    }])
+    // by the key of the part that leads: as it stands there
+    expect(both({ object: 'account', fields: ['account_no'] })).toEqual([{ id: 'parcel-of', from: { table: 'order-line', fields: ['ref'] }, to: { table: 'customer', fields: ['account_no'] }, many: 'from', when: null }])
+    // the condition of a link names a field of the parcel, and not one of the line
+    expect(both({ object: 'kna1', fields: ['kunnr'] }, { when: { field: 'country', equals: 'DE' } })).toEqual([])
+    // two parts of one thing are one thing
+    expect(linkTo(world(object('account-kna1', { object: 'account', fields: ['account_no'] }, { object: 'kna1', fields: ['kunnr'] })), 'account-kna1').filter((link) => link.from.table === link.to.table)).toEqual([])
   })
   test('by a number that this part alone has, which the thing then has too', () => {
     const askable = customers(object('parcel-client', { object: 'parcel', fields: ['ref'] }, { object: 'client', fields: ['name'] }))

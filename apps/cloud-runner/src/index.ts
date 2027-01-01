@@ -83,7 +83,7 @@ import { typistOf } from '@nexgile/server-core/services/code-completion/agent-na
 import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type UsageMeterOptions, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
-import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { AGENT_OOM_SCORE_ADJ, commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
@@ -329,7 +329,7 @@ const sharedUids = sharesHostUids()
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
-  const agentWrapper = commandWrapper({ ...limits, nproc: limits.agentNproc })
+  const agentWrapper = commandWrapper({ ...limits, nproc: limits.agentNproc }, { oom: AGENT_OOM_SCORE_ADJ })
   const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
   setChildCommandWrapper(wrapper.argv, agentWrapper.argv ?? wrapper.argv)
   process.env[SANDBOX_NPROC_ENV] = String(limits.nproc)
@@ -1159,7 +1159,7 @@ if (environment) setPlainCommandEnv(() => environment.variables)
 const environmentBuilds = building && github && workspaceSecrets
   ? new EnvironmentBuilds({
     newDisk: volume?.firstStart ?? false,
-    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices }),
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices, systemsKnown: async () => { await innerSystems?.known() } }),
   })
   : null
 if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
@@ -1267,8 +1267,8 @@ if (sandboxForced) {
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
     ...(building || cfg.system ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
-  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11)
-  if (platformApi && session && !building && !cfg.system) {
+  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11). A build has those that are open for its repositories
+  if (platformApi && session && !cfg.system) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
     paths.systemsFolder = innerSystemsFolder(cfg)
     innerSystems = new InnerSystems({
@@ -1311,8 +1311,8 @@ if (sandboxForced) {
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
     ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
-    // What the runner keeps for the commands of one person or one chat (MCH-12, MCH-13, CTL-8): no agent reads it for another one
-    ...[paths.systemsFolder, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
+    // What the runner keeps for the commands of one person or one chat (MCH-12, PRQ-6, MCH-13, CTL-8): no agent reads it for another one
+    ...[paths.systemsFolder, paths.sessionGitDir, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
     { path: ownHistoryFolder(cfg.homeDir), pathClass: 'home', kind: 'tree' },
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
@@ -2128,6 +2128,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             isBusy: (withinMs = THREAD_USED_MS) => Date.now() - usedAt < Math.min(withinMs, THREAD_USED_MS) * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
+            screen,
             describeApp: args => previews.describe(args),
             used,
             orgId: session!.registration.workspace.orgId,

@@ -109,11 +109,16 @@ test('from nothing to an agent that is set up, tried, changed, turned off and re
   await expect(page.locator('[data-agent-form="change"]')).toBeVisible()
   await expect(field(page, 'address')).toHaveValue('')
   await expect(field(page, 'commands')).toHaveValue('kubectl logs\nkubectl get')
+  // more than the organisation allows for one thread: the form says what counts
+  const budget = page.getByLabel(words('form.budget'))
+  await expect(page.getByText(words('form.budgetHint'))).toBeVisible()
+  await budget.fill('80')
+  await expect(page.getByText(words('form.budgetLess', { amount: '$50.00' }))).toBeVisible()
   await field(page, 'per-day').fill('5')
   await save(page).click()
   await expect(page.locator('[data-page-said]')).toHaveText(words('form.saved', { name: 'Night watch <b>ü 🚨' }))
   const [agent] = (await platformClient(page.request).call('incidents.agents.list', { params: { orgId: org.id } })).items
-  expect(agent).toMatchObject({ perDay: 5, tell: 'webhook', tells: 'hooks.slack.com', services: ['checkout'], readCommands: ['kubectl logs', 'kubectl get'] })
+  expect(agent).toMatchObject({ perDay: 5, budgetUsd: 80, tell: 'webhook', tells: 'hooks.slack.com', services: ['checkout'], readCommands: ['kubectl logs', 'kubectl get'] })
   await card.locator('[data-turn-agent]').click()
   await expect(card.locator('[data-agent-on="false"]')).toBeVisible()
 
@@ -283,10 +288,20 @@ test('two people at once, an answer that is lost, a sign-in that ends, and the s
   await save(page).dblclick()
   await expect(page.locator('[data-incident-agent]')).toHaveCount(2)
 
+  // somebody else turned it off: the card says so, shows how it is now, and the next press works
+  const other = await client.call('incidents.agents.change', { params: { orgId: org.id, agentId: agent.id }, body: { version: agent.version, isOn: false } })
+  const card = page.locator(`[data-incident-agent="${agent.id}"]`)
+  await card.locator('[data-turn-agent]').click()
+  await expect(card.locator('[data-refused]')).toContainText(words('problem.changed'))
+  await expect(card.locator('[data-agent-on="false"]')).toBeVisible()
+  await card.locator('[data-turn-agent]').click()
+  await expect(card.locator('[data-agent-on="true"]')).toBeVisible()
+  await expect(card.locator('[data-refused]')).toHaveCount(0)
+
   // somebody else changed the agent while its form is open
   await open(page, org, `/set-up/${agent.id}`)
   await field(page, 'note').fill('The database takes 100 connections.')
-  await client.call('incidents.agents.change', { params: { orgId: org.id, agentId: agent.id }, body: { version: agent.version, perDay: 7 } })
+  await client.call('incidents.agents.change', { params: { orgId: org.id, agentId: agent.id }, body: { version: other.version + 1, perDay: 7 } })
   await save(page).click()
   await expect(page.locator('[data-refused]')).toContainText(words('problem.changed'))
   await expect(field(page, 'note')).toHaveValue('The database takes 100 connections.')

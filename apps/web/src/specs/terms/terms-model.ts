@@ -4,7 +4,7 @@
  */
 import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecTerm, type SpecTermLanguage, type SpecTermList, type SpecTermState, type SpecTermWord } from '@nexgile/platform-client'
 import { hasWords, termKey, termLanguageOf } from '@nexgile/spec-model/terms'
-import { codeOf, invalidFields } from '../../shell/errors'
+import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** Whose list the tab shows: this project's (with the organisation's under it), or the organisation's own. */
@@ -107,6 +107,8 @@ export function termProblem(error: unknown): TermProblem {
   const code = codeOf(error)
   if (code === 'name_taken') return { key: 'specs.terms.errors.taken', term: 'term' }
   if (code === 'stale_revision') return { key: 'specs.terms.errors.stale', stale: true }
+  // somebody took its meaning over into the company map while the form was open
+  if (reasonOf(error) === 'in_company_map') return { key: 'specs.terms.errors.inMap', term: 'meaning', stale: true }
   if (code === 'limit_reached') return { key: 'specs.terms.errors.full', values: { max: SPEC_TERM_LIMITS.perList } }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
@@ -124,7 +126,7 @@ export const sameWord = (a: Pick<SpecTerm, 'term' | 'language'>, b: Pick<SpecTer
 
 /** Whether a list read again says the same: nobody changed, added or deleted a term. */
 export function sameList(a: SpecTermList, b: SpecTermList): boolean {
-  const said = (list: SpecTermList) => list.items.map((item) => `${item.id}:${item.revision}:${item.ownerName ?? ''}`).join('\n')
+  const said = (list: SpecTermList) => list.items.map((item) => `${item.id}:${item.revision}:${item.ownerName ?? ''}:${item.map ? JSON.stringify(item.map) : ''}`).join('\n')
   return a.enabled === b.enabled && said(a) === said(b)
 }
 

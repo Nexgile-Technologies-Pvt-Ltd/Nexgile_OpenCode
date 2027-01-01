@@ -42,6 +42,8 @@ import { RUNNER_SERVICES_FOLDER, servicesDataFolder } from './side-services/fold
 export const RUNNER_SYSTEMS_FOLDER = '/tmp/.nexgile-systems'
 /** MCH-13: the tokens of each chat and thread. Not below `/run/nexgile` either: its 1 MB would be full with 35 chats, or with five that have 50 sign-ins. */
 export const RUNNER_CLOUD_FOLDER = '/tmp/.nexgile-cloud'
+/** PRQ-6: each session's Git settings and sockets, 16 KB of them. Below `/run/nexgile` they filled its 1 MB with the 63rd chat, and then no terminal opened any more. */
+export const RUNNER_SESSION_GIT_FOLDER = '/tmp/.nexgile-git'
 /** CTL-8: the own secrets of the people who work, each for their commands alone. In the memory of the container, never on the volume. */
 export const RUNNER_OWN_SECRETS_FOLDER = '/tmp/.nexgile-own'
 /** CTL-8: what each person typed in their own terminals, which only those see. */
@@ -56,7 +58,7 @@ export interface RunnerSandboxPaths {
   gitCredentialSocket?: string
   /** The one that the runner's own Git has in its place (`ownGitSocketOf`). */
   ownGitSocket?: string
-  /** Where the sessions have a Git access of their own (PRQ-6): beside that socket, so in a folder that no command sees. */
+  /** Where the sessions have a Git access of their own (PRQ-6), in a folder that no command sees. */
   sessionGitDir?: string
   /** Where the sessions have their sign-in to the organisation's cloud accounts (MCH-13), beside that one. */
   sessionIdentityDir?: string
@@ -88,11 +90,11 @@ export interface RunnerSandboxPaths {
  */
 export const ownGitSocketOf = (gitCredentialSocket: string): string => `${gitCredentialSocket}.own`
 
-export const sessionGitDirOf = (gitCredentialSocket: string): string => posix.join(posix.dirname(gitCredentialSocket), 'git')
 const besideOr = (gitCredentialSocket: string, folder: string, name: string): string => {
   const beside = posix.dirname(gitCredentialSocket)
   return beside === '/run/nexgile' ? folder : posix.join(beside, name)
 }
+export const sessionGitDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_SESSION_GIT_FOLDER, 'git')
 export const sessionIdentityDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_CLOUD_FOLDER, 'cloud')
 export const ownSecretsDirOf = (gitCredentialSocket: string): string => besideOr(gitCredentialSocket, RUNNER_OWN_SECRETS_FOLDER, 'own')
 
@@ -112,6 +114,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     RUNNER_SYSTEMS_FOLDER,
     // MCH-13: a command sees the tokens of its own chat alone, which are bound back in
     RUNNER_CLOUD_FOLDER,
+    // PRQ-6: a command sees the Git access of its own chat alone, which is bound back in
+    RUNNER_SESSION_GIT_FOLDER,
     // CTL-8: a command sees the secrets of its own person alone, which are bound back in
     RUNNER_OWN_SECRETS_FOLDER,
     // CTL-8: what the Claude engine wrote of the commands of each chat, which gets its own folder back

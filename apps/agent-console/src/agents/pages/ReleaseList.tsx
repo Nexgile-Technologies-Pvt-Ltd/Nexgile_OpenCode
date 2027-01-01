@@ -247,27 +247,28 @@ function Install({ area, me, refresh }: { area: string; me: { id: string }; refr
       refresh()
     },
   )
-  const [isMissing, setMissing] = useState(false)
+  const [lacks, setLacks] = useState<'agents.install.missing' | 'agents.install.empty' | null>(null)
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const file = new FormData(event.currentTarget).get('file')
     const isThere = file instanceof File && file.size > 0
-    setMissing(!isThere)
+    // no file chosen is one without a name
+    setLacks(isThere ? null : file instanceof File && file.name !== '' ? 'agents.install.empty' : 'agents.install.missing')
     if (isThere) void install(newest.data?.releases.map(({ id }) => id) ?? null, () => client('releases.install', { params: { area }, body: file }, { timeoutMs: LONGEST_MS }))
   }
   return (
     <Section title={t('agents.install')}>
-      <form onSubmit={submit} onChange={() => setMissing(false)} className="mb-3 flex flex-wrap items-end gap-3">
+      <form onSubmit={submit} onChange={() => setLacks(null)} className="mb-3 flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('agents.install.file')}</span>
-          <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={isMissing} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
+          <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={lacks !== null} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
         </label>
         <Button type="submit" disabled={outcome.isBusy}>
           {t('agents.install.now')}
         </Button>
-        {isMissing && (
+        {lacks && (
           <p role="alert" className="text-label font-medium text-destructive">
-            {t('agents.install.missing')}
+            {t(lacks)}
           </p>
         )}
       </form>

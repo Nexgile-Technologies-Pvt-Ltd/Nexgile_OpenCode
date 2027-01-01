@@ -20,7 +20,7 @@ export type MapDecision = Omit<StudioMapDecision, 'decision' | 'version'> & { de
 export interface MapHistory { decisions: MapDecision[]; more: boolean }
 
 type OfProjectEntry = Pick<StudioMapEntry, 'file' | 'approvalNotKnown' | 'rule'>
-type OfCompanyEntry = Pick<CompanyMapEntry, 'more' | 'may' | 'leave'>
+type OfCompanyEntry = Pick<CompanyMapEntry, 'more' | 'may' | 'leave' | 'inCode'>
 type Same = Omit<StudioMapEntry, keyof StudioMapItem | keyof OfProjectEntry | 'names' | 'blocks' | 'history' | 'decides'>
 export interface MapEntry extends MapItem, Same, Partial<OfProjectEntry>, Partial<OfCompanyEntry> {
   names: MapName[]

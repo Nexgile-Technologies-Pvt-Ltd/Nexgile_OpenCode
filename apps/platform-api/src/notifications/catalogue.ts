@@ -1992,14 +1992,15 @@ export const NOTIFICATION_TYPES = {
     push: 'waits',
     category: 'agents',
     owner: 'CMP-8',
-    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
+    // without a source it is a document of Knowledge, and its name is there for whoever may open it
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
     defaults: { inApp: true, email: true },
   },
   // CMP-8: somebody has put it right, to the same people without the one who did it
   'company_map.source_repaired': {
     category: 'agents',
     owner: 'CMP-8',
-    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, title: Display, more: Counted, actorName: Display.nullable() }),
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), title: Display, more: Counted, actorName: Display.nullable() }),
     defaults: { inApp: true, email: false },
   },
   // CMP-6: whoever wrote a note on a database or a term of Specs is asked whether it is still right, because the company map says something else. `entry`: where that stands, for those who may see it.
@@ -2015,6 +2016,15 @@ export const NOTIFICATION_TYPES = {
     owner: 'CMP-6',
     payload: z.strictObject({ word: Display, actorName: Display.nullable(), right: z.enum(COMPANY_NOTE_CHOICES), isYours: z.boolean(), entry: EntryOfMap }),
     defaults: { inApp: true, email: false },
+  },
+  // PRV-2: a new version of the company map, or another model, answers questions wrong that were right before, so it does not count (docs/cloud/company-map-quality.md). `worse`: how many of those that
+  // this person sees. No question is named: what it asks and what comes out stand in no message.
+  'company_map.worse': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'PRV-2',
+    payload: z.strictObject({ what: z.enum(['version', 'model']), worse: Counted }),
+    defaults: { inApp: true, email: true },
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {

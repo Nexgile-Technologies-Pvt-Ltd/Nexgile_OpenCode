@@ -11,10 +11,15 @@ import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherA
 import type { Plan, PlanPart } from '../plan/types.ts'
 export { inPortions, type Portioned } from './portions.ts'
 
+/** In these `Open` and `open` are one text: SQL Server as its databases are made when nobody says otherwise, and the systems that are no database, as their readers say it (`ignoresCase`). */
+export const ANY_CAPITALS: ReadonlySet<string> = new Set(['sqlserver', 'salesforce', 'servicenow', 'dynamics'])
+
 /** Only the rows that belong to these keys, and each of them once. */
 export interface AmongKeys {
   columns: readonly string[]
   rule: KeyReading | null
+  /** The column with the new number of a row that got one. Where a key stands in it, that is the key of the row. */
+  moved?: string
   keys: readonly string[]
 }
 export interface Source {
@@ -25,6 +30,8 @@ export interface Source {
   ask(part: PlanPart, among: AmongKeys | null, signal: AbortSignal): AsyncIterable<readonly Row[]>
   /** The most keys that go into one question to this connection. With more of them it is asked several times, one after the other. */
   mostKeys(connection: string): number
+  /** Whether each question reads the whole table, whatever it asks for, as a warehouse without an index does. Not there: it finds the rows of a key. */
+  readsWhole?(connection: string): boolean
   /**
    * Whether big and small letters are the same for the database behind this connection, as they are for most that run on MySQL or SQL Server. Then they are so in the last step too: `Open` and
    * `open` are one state wherever a condition is looked at. What goes from one source to another is a key, and for that the key rules of the map count. Not there: each letter counts.
@@ -67,9 +74,12 @@ function readerOf(part: PlanPart, field: string): (row: Row) => string | null {
   const made = part.made.find((one) => one.field === field)
   if (!made) { const at = names.indexOf(field); return (row) => row[at] ?? null }
   const places = made.of.map((name) => names.indexOf(name))
-  const numbers = new Set(made.of.filter((name) => { const one = part.fields[name]!; return one.type === 'integer' || (one.type === 'string' && one.format === 'decimal') }))
+  const own = [...made.of, ...(made.moved === undefined ? [] : [made.moved])]
+  const numbers = new Set(own.filter((name) => { const one = part.fields[name]!; return one.type === 'integer' || (one.type === 'string' && one.format === 'decimal') }))
   const make = commonKeyMaker(made.of, made.rule, numbers)
-  return (row) => make(places.map((at) => row[at] ?? null))
+  if (made.moved === undefined) return (row) => make(places.map((at) => row[at] ?? null))
+  const [moved, makeMoved] = [names.indexOf(made.moved), commonKeyMaker([made.moved], made.rule, numbers)]
+  return (row) => makeMoved([row[moved] ?? null]) ?? make(places.map((at) => row[at] ?? null))
 }
 
 /** Keys that a database may take as one, because it does not look at blanks at the end or at the size of letters, go into one question: so no row comes twice. */
@@ -86,9 +96,11 @@ export function portionsOf(keys: readonly string[], most: number): string[][] {
 }
 
 /**
- * A key that is made by a rule has no index, so each portion of keys reads the whole table. Of one that is not large it is less work to give all of its rows than to be read this often.
+ * A key that is made by a rule has no index, so each portion of keys reads the whole table. Of one that is not large it is less work to give all of its rows than to be read this often, and a
+ * large one is not read more often than that for one question.
  */
 const PORTIONS_LIKE_ALL = 4
+const MOST_PORTIONS = 20
 const NOT_LARGE = 500_000
 
 /** `plan.last` is there: a question to one source is asked as it always was. */
@@ -117,11 +129,12 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     if (keys === null) return null
     const values = await given.get(keys.part)!.promise
     const isSmall = keys.tooMany === 'all' && part.expected !== null && part.expected <= NOT_LARGE
-    const most = (rule: KeyReading | null): number => (rule !== null && isSmall ? Math.min(keys.atMost, PORTIONS_LIKE_ALL * source.mostKeys(part.connection)) : keys.atMost)
+    const readsWhole = source.readsWhole?.(part.connection) === true
+    const most = (rule: KeyReading | null): number => (rule !== null || readsWhole ? Math.min(keys.atMost, (isSmall ? PORTIONS_LIKE_ALL : MOST_PORTIONS) * source.mostKeys(part.connection)) : keys.atMost)
     const [first] = keys.pairs.map((pair) => ({ pair, values: values?.get(pair.field) ?? null })).filter((one) => one.values !== null && one.values.length <= most(one.pair.rule)).sort((a, b) => b.values!.length - a.values!.length)
-    if (first) return { columns: first.pair.columns, rule: first.pair.rule, keys: first.values! }
+    if (first) return { columns: first.pair.columns, rule: first.pair.rule, ...(first.pair.moved !== undefined && { moved: first.pair.moved }), keys: first.values! }
     if (keys.tooMany === 'all') return null
-    throw new Ended('too_many_keys', `"${byId.get(keys.part)!.title}" gives more than ${limits.keys.toLocaleString('en-US')} keys, and "${part.title}" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
+    throw new Ended('too_many_keys', `"${byId.get(keys.part)!.title}" gives more than ${Math.min(...keys.pairs.map(({ rule }) => most(rule))).toLocaleString('en-US')} keys, and "${part.title}" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
   }
 
   async function* rowsOf(part: PlanPart): AsyncGenerator<readonly Row[]> {
@@ -165,12 +178,13 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   try {
     const answer = await putTogether({
       // which rows of a part the one who asks may see, its source has looked at already
-      parts: parts.map((part) => ({ id: part.id, name: `"${part.title}"`, fields: part.fields, zone: 'UTC', seen: null, rows: rowsOf(part), keys: part.made, ...anyCapitals(part), ...(part.once !== null && { once: part.once }) })),
+      parts: parts.map((part) => ({ id: part.id, name: `"${part.title}"`, fields: part.fields, zone: 'UTC', seen: null, rows: rowsOf(part), keys: part.made, ...anyCapitals(part), ...(part.once !== null && { once: part.once }), ...(part.first && { first: part.first }) })),
       needs: plan.needs, asks: [last], asker, ...(letters && { letters }),
     }, { signal, ...(closed && { ask: closed }) })
     if (!answer.ok) return { ok: false, why: answer.why, message: answer.message, ...(answer.part !== undefined && { part: answer.part }), parts: say() }
     const { twice, rows: _rows, ...used } = answer.used
-    const notes = parts.flatMap(({ id, title }) => (twice[id] ? [`${twice[id].toLocaleString('en-US')} ${twice[id] === 1 ? 'row of' : 'rows of'} "${title}" ${twice[id] === 1 ? 'has' : 'have'} a key that another row there has too, and only one row of each key counts here. Say so.`] : []))
+    // where the map says which row counts, nobody has to be told
+    const notes = parts.flatMap(({ id, title, first }) => (twice[id] && !first ? [`${twice[id].toLocaleString('en-US')} ${twice[id] === 1 ? 'row of' : 'rows of'} "${title}" ${twice[id] === 1 ? 'has' : 'have'} a key that another row there has too, and only one row of each key counts here. Say so.`] : []))
     return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes }
   } catch (error) {
     if (error instanceof Ended) return { ok: false, why: error.why, message: error.message, part: error.part, parts: say() }

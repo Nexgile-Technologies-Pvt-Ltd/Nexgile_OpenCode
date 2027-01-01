@@ -144,6 +144,20 @@ describe('a part of a question over several sources', () => {
     // none: nobody would ask, and if somebody does, no row comes
     expect(where(part('select order_no from order', { among: { columns: ['t0.region'], rule: null, keys: [] } }))).toBe('1 = 0')
   })
+  test('whoever reads the query sees the column and how many keys there were, and none of them', () => {
+    for (const engine of SQL_ENGINES) {
+      for (const [columns, rule] of [[['t0.region'], null], [['t0.region', 't0.state'], { strip: 'C-', join: '-' }]] as const) {
+        const { shown, values, parts } = part("select order_no from order where region <> 'AT'", { engine, among: { columns: [...columns], rule: rule as never, keys: ["A'T-1", 'Secret GmbH', '4711'] } })
+        const text = shown!.parts.map((one) => (typeof one === 'string' ? one : `{${one}}`)).join('')
+        expect([engine, text]).toEqual([engine, expect.stringMatching(/\/\* 3 keys \*\//)])
+        expect([engine, JSON.stringify(shown).match(/Secret|4711|A'T/)]).toEqual([engine, null])
+        // what the question itself says is still there, at its own places
+        expect([engine, shown!.parts.filter((one) => typeof one === 'number')]).toEqual([engine, shown!.values.map((_, at) => at)])
+        expect([engine, shown!.values.includes('AT'), values.length > shown!.values.length, parts.length >= shown!.parts.length]).toEqual([engine, true, true, true])
+      }
+    }
+    expect(part('select order_no from order').shown).toBeUndefined()
+  })
   test('where two texts are one for a database, its index finds them and a second look keeps the right ones', () => {
     for (const engine of ['mysql', 'sqlserver'] as const) {
       const written = part('select order_no from order', { engine, among: { columns: ['t0.region'], rule: null, keys: ['DE'] } })

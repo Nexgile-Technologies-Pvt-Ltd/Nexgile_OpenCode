@@ -22,10 +22,10 @@ const PILLS: Record<Tone, string> = {
   bad: 'bg-destructive-tint text-destructive',
 }
 
-export function Card({ title, standing, isMine, children }: { title: string; standing: Standing; /** It waits for the person who reads. */ isMine: boolean; children?: ReactNode }) {
+export function Card({ title, standing, isMine, of, children }: { title: string; standing: Standing; /** It waits for the person who reads. */ isMine: boolean; /** The id of what tells it apart from another one with the same title. */ of?: string; children?: ReactNode }) {
   const id = useId()
   return (
-    <section data-card aria-labelledby={id} className={`flex max-w-2xl min-w-0 flex-col gap-3 rounded-xl border bg-paper px-4 py-3 ${isMine ? 'border-info/60' : 'border-subtle'}`}>
+    <section data-card aria-labelledby={id} aria-describedby={of} className={`flex max-w-2xl min-w-0 flex-col gap-3 rounded-xl border bg-paper px-4 py-3 ${isMine ? 'border-info/60' : 'border-subtle'}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id={id} tabIndex={-1} className="flex min-w-0 items-start gap-2 text-label-lg font-semibold">
           <Icon name="shield" className="mt-0.5 text-accent" />

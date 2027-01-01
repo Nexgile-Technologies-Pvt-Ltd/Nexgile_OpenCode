@@ -38,8 +38,7 @@ const hearing = (rows: readonly Hears[]): Map<string, readonly string[]> => new 
 
 /** A project of Studio that took entries over. Row-level security shows a person only projects that are not shut to them. */
 const studio: PlacesOf = {
-  async seen(tx, { standing }, ids) {
-    if (!memberAllows(standing, 'studio.project.view')) return new Map()
+  async seen(tx, _viewer, ids) {
     const rows = await tx.named('company_map.places.studio')<{ id: string; title: string }>`select p.id, p.title from studio_projects p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and p.deleted_at is null`
     return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: `/studio/projects/${id}/map` }]))
   },

@@ -8,7 +8,7 @@ import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overHttpsProxy, whereItLeads } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type AreaSecrets, nameIn, rowOfNamed, sealSecret, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { agreeToChannel, type AreaTx, dropChannelSecret, listChannelAgreements, listChannels, listChannelSecrets, listSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
+import { agreeToChannel, type AreaTx, dropChannelSecret, holdArea, listChannelAgreements, listChannels, listChannelSecrets, listSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { writeChannel } from './area-settings/channels.ts'
 import { type AppAbout, type ChannelProgram, type ChannelSettings, eventsAddress, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
@@ -219,6 +219,7 @@ export class SavedChannels {
   async dropSecret(areaId: string, kind: string, name: string, by: string): Promise<boolean> {
     const { channels, clock, store } = this.options
     const isGone = await store.inArea(areaId, async (tx) => {
+      await holdArea(tx)
       if (!(await dropChannelSecret(tx, kind, name))) return false
       await addAreaEvent(tx, clock, { type: 'channel.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, name } })
       return true
@@ -241,7 +242,9 @@ export class SavedChannels {
 
   private async keepAgreement(tx: AreaTx, kind: string, agrees: boolean, reason: string, by: string): Promise<void> {
     const { clock } = this.options
-    if (!programOf(kind)!.needsYes || !(await agreeToChannel(tx, kind, agrees ? by : null, clock.now()))) return
+    if (!programOf(kind)!.needsYes) return
+    await holdArea(tx)
+    if (!(await agreeToChannel(tx, kind, agrees ? by : null, clock.now()))) return
     await addAreaEvent(tx, clock, { type: agrees ? 'channel.agreed' : 'channel.agreement_ended', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, reason } })
   }
 
@@ -269,6 +272,8 @@ export class SavedChannels {
 
   private async keep(tx: AreaTx, areaId: string, kind: string, name: string, value: string, by: string): Promise<void> {
     const { clock, settings } = this.options
+    // before the secret, as the change of the settings does that takes the channel away
+    await holdArea(tx)
     await putChannelSecret(tx, { kind, name, sealed: sealSecret(settings.encryptionKeys, ['channel_secret', areaId, kind, name], value), by, at: clock.now() })
     await addAreaEvent(tx, clock, { type: 'channel.secret_stored', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, name } })
   }

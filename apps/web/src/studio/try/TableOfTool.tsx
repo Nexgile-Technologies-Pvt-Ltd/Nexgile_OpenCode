@@ -1,5 +1,5 @@
 /** What a database answered to a question of an agent (#2007): a chart, the lines, the file, and how it was asked (docs/agents/questions.md). */
-import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, type TableAnswer, TableAnswerCard, wayText } from '@nexgile/ui/figures'
+import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, SourcesAsked, type SourcesWords, type TableAnswer, TableAnswerCard, wayText } from '@nexgile/ui/figures'
 import { useMemo } from 'react'
 import { type TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,13 @@ const wordsOf = (t: TFunction, language: string): AnswerWords => ({
   table: t('studio.try.table.table'), chart: t('studio.try.table.chart'), csv: t('studio.try.table.csv'), noLine: t('studio.try.table.noLine'),
   unit: (title, unit) => t('studio.try.table.unit', { title, unit }), firstOf: (shown, all) => t('studio.try.table.firstOf', { shown, all }), all: (count) => t('studio.try.table.all', { count }),
   more: (count) => t('studio.try.table.more', { count }),
+})
+
+const sourcesWords = (t: TFunction, language: string): SourcesWords => ({
+  language, source: t('studio.try.table.how.sources.source'), askedFor: t('studio.try.table.how.sources.askedFor'), rows: t('studio.try.table.how.sources.rows'), rowsOf: (count) => t('studio.try.table.how.sources.rowsOf', { count }),
+  read: t('studio.try.table.how.sources.read'), time: t('studio.try.table.how.sources.time'), statement: t('studio.try.table.how.sources.statement'), statementOf: (source) => t('studio.try.table.how.sources.statementOf', { source }),
+  values: t('studio.try.table.how.values'), here: t('studio.try.table.how.sources.here'), together: t('studio.try.table.how.sources.together'), text: written, length: (ms) => ranWords(t, ms),
+  ofKeys: (title, count, source) => t('studio.try.table.how.sources.ofKeys', { title, count, source }), notAsked: (title, source) => t('studio.try.table.how.sources.notAsked', { title, source }),
 })
 
 /** Whether a model writes what this read asks. */
@@ -47,6 +54,7 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
         <HowItWasAsked
           title={t('studio.try.table.how')} about={about!} way={query.way && wayText(query.way, answer.columns, { ...words, say: (key, values) => t(`studio.try.table.way.${key}`, values) })} brief={query.brief === undefined ? undefined : written(query.brief)}
           sql={written(query.sql)} values={query.values.map((value) => written(value))} valuesLabel={t('studio.try.table.how.values')}
+          {...(query.sources && { sources: <SourcesAsked label={t('studio.try.table.how.sources.label')} sources={query.sources} together={query.together ?? null} count={answer.rows.length} words={sourcesWords(t, language)} /> })}
           numbers={(query.meanings ?? []).map(({ id, about, formula, where }) => ({
             title: named([id], model.numbers), about: about === null ? null : written(about),
             formula: where === null ? t('studio.try.table.how.formula', { formula: written(formula) }) : t('studio.try.table.how.formulaWhere', { formula: written(formula), where: written(where) }),
@@ -54,7 +62,7 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
           facts={[...(answer.facts ?? []), ...(query.notes ?? [])].map((fact) => written(fact))} factsLabel={t('studio.try.table.how.facts')}
         >
           <p className="text-label-sm text-secondary">
-            {t('studio.try.table.how.who')} {query.numbers.length > 0 && `${t('studio.try.table.how.numbers', { numbers: named(query.numbers, model.numbers) })} `}{query.example !== undefined && `${t('studio.try.table.how.example', { example: named([query.example], model.examples) })} `}{t('studio.try.table.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}{query.at !== undefined && ` ${t('studio.try.table.how.at', { at: formatDateTime(query.at) })}`}
+            {t(query.sources ? 'studio.try.table.how.whoAcross' : 'studio.try.table.how.who')} {query.numbers.length > 0 && `${t('studio.try.table.how.numbers', { numbers: named(query.numbers, model.numbers) })} `}{query.example !== undefined && `${t('studio.try.table.how.example', { example: named([query.example], model.examples) })} `}{t('studio.try.table.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}{query.at !== undefined && ` ${t('studio.try.table.how.at', { at: formatDateTime(query.at) })}`}
           </p>
         </HowItWasAsked>
       )}

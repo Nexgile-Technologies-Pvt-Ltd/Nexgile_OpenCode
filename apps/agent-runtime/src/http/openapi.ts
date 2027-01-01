@@ -54,7 +54,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'worker') return 'Only for the access key of an action worker, of the role worker.'
   if (who.kind === 'outside_agent') return 'Only for the access key of an agent of another kit, of the role agent.'
   if (who.kind === 'memory') return `Only for the access key of a program of the role memory that may ${who.does} what agents remember.`
-  if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key.'
+  if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
   return `Needs ${needs}.${who.people ? ` Not with ${who.programKey ? 'any other' : 'an'} access key.` : ''}${who.kind === 'roles' && who.costsKey ? ' Also with the access key of the role costs, which can do nothing else.' : ''}${who.kind === 'roles' && who.guardKey ? ' Also with the access key of the role guard, which can do nothing else.' : ''}${who.programKey ? ` Also with an access key of the role program that has the right ${who.programKey.join(' or ')}, for its own workflow or agent.` : ''}`
 }
@@ -74,6 +74,20 @@ function errorsOf(route: Route): HttpErrorCode[] {
   // a Runtime that somebody runs for others takes so many requests of programs in a minute, and no more (whole-part.ts)
   if (who.kind === 'outside_agent' || who.kind === 'memory' || ((who.kind === 'signed_in' || who.kind === 'roles' || who.kind === 'any_role') && (!who.people || takesProgramKey(who)))) codes.push('too_many')
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
+}
+
+/** Every status that a route can answer with, as the description of the API says it. */
+function statusesOf(route: Route): ReadonlySet<number> {
+  const { answer } = route
+  const done = answer === null ? [204] : !('own' in answer) ? [route.status ?? 200] : [...(answer.json ? Object.keys(answer.json) : [answer.status ?? 200]), ...Object.keys(answer.or ?? {})]
+  return new Set([...done.map(Number), ...errorsOf(route).map((code) => HTTP_ERRORS[code])])
+}
+const described = new WeakMap<Route, ReadonlySet<number>>()
+/** Whether the description says that a route can answer so. People write programs after it, and a library that is made from it knows no other status. */
+export function isDescribed(route: Route, status: number): boolean {
+  let of = described.get(route)
+  if (!of) described.set(route, (of = statusesOf(route)))
+  return of.has(status)
 }
 
 /** The example of a route is its first answer. Another status with another answer, such as "it is being made", has none. */

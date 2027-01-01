@@ -97,8 +97,8 @@ export async function mapUses(db: Db, tx: OrgTx, viewer: Viewer, keys: readonly 
   const names = (await seenEntries(tx, viewer, keys)).map(nameOf)
   const rows = await usesOf(tx, names)
   const map = await inTheMap(tx, viewer, open, names)
-  // a program without a person sees no place of anybody
-  const seen = viewer.userId === null ? new Map<UseRow, Place>() : await seenPlaces(tx, { ...viewer, userId: viewer.userId }, rows)
+  // a program that may read the map may not read the names of projects, answers and documents by that, whoever it works for
+  const seen = viewer.userId === null || !viewer.isPerson ? new Map<UseRow, Place>() : await seenPlaces(tx, { ...viewer, userId: viewer.userId }, rows)
   const unseen = rows.filter((row) => !seen.has(row))
   // for nobody: it only counts those that are there
   const hidden = map.hidden + (unseen.length === 0 ? 0 : (await asPlatform(() => db.withOrg(tx.orgId, (system) => thereAre(system, unseen), { name: 'company_map.uses.there' }))).size)

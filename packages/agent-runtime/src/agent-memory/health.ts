@@ -203,8 +203,9 @@ export class MemoryHealth {
       const done = some.flatMap(({ memory, entries }) => entries.filter((entry) => entry.memory === memory.id && !entry.isCompared && (entry.vector !== null || entry.isWithoutVector)))
       after = some.at(-1)!.memory.id
       await this.step(areaId, look, { step: 'compare', afterMemory: after }, async (tx) => {
-        await putMemoryPairs(tx, look.number, pairs, newFindingId, now)
+        // it holds the memories, and a pair names entries of them
         await noteMemoryCompared(tx, done, now)
+        await putMemoryPairs(tx, look.number, pairs, newFindingId, now)
       })
       if (some.length < MEMORIES) break
     }

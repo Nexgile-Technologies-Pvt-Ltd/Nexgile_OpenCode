@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { from } from '../../__tests__/company-world.ts'
+import { putDrafts } from '../../drafts.ts'
 import { versionsWorld, type VersionsWorld } from './versions-world.ts'
 
 describe('versions and what is different between them', () => {
@@ -76,7 +77,7 @@ describe('versions and what is different between them', () => {
   test('what is asked in the wrong words is said by the name of the field', async () => {
     for (const [path, field] of [
       ['/versions?before=yesterday', 'query.before'], ['/versions?entry=turnover', 'query.entry'], ['/versions?entry=report/turnover', 'query.entry'], ['/versions?limit=0', 'query.limit'], ['/versions?limit=51', 'query.limit'],
-      ['/versions/changes?from=31', 'query.from'], ['/versions/changes?after=nowhere', 'query.after'], ['/versions/entry?entry=number/turnover', 'query.at'], [`/versions/entry?at=${at[0]}`, 'query.entry'], ['/uses', 'query.entries'], ['/uses?entries=', 'query.entries'], ['/uses?entries=number/a,b', 'query.entries'],
+      ['/versions/changes?from=31', 'query.from'], ['/versions/changes?after=nowhere', 'query.after'], ...[['yes', 'Turnover', 'number', 'turnover'], [true, 7, 'number', 'turnover'], [true, 'Turn\0over', 'number', 'turnover'], [true, 'Turnover', 'number'], { length: 4 }].map((place) => [`/versions/changes?after=${Buffer.from(JSON.stringify(place)).toString('base64url')}`, 'query.after'] as const), ['/versions/entry?entry=number/turnover', 'query.at'], [`/versions/entry?at=${at[0]}`, 'query.entry'], ['/uses', 'query.entries'], ['/uses?entries=', 'query.entries'], ['/uses?entries=number/a,b', 'query.entries'],
     ] as const) {
       const answer = await m.w.call(m.owner, 'GET', m.url(path))
       expect([path, answer.status, JSON.stringify(answer.body.error?.details ?? '').includes(field)]).toEqual([path, 400, true])
@@ -117,6 +118,26 @@ describe('versions and what is different between them', () => {
     expect([second.version?.at, second.entries.map(({ id, content }) => [id, content.formula ?? null]).sort()]).toEqual([at[1]!, [['invoice', null], ['turnover', 'sum(amount)']]])
     expect((await then(at[2]!)).entries.find(({ id }) => id === 'turnover')?.content.formula).toBe('sum(amount) * 2')
     expect(await then('2020-01-01T00:00:00.000Z')).toEqual({ version: null, entries: [] })
+  })
+
+  test('words of a document are in no comparison for somebody who may not open it, and neither for a program of nobody', async () => {
+    const file = await m.place('document', 'Handbook of the board', { private: true })
+    const source = (quote: string) => ({ kind: 'document' as const, ref: 'handbook.md', quote })
+    const [env, act] = [{ audit: m.w.deps.auditSink, now: m.w.deps.now }, { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }]
+    const finds = [{ kind: 'word' as const, content: { id: 'rest', title: 'Rest', description: 'What is left.', source: source('All that the board keeps') } }]
+    await m.inA((tx) => putDrafts(env, tx, act, { userId: m.editor.userId, standing: { role: 'owner' }, isPerson: false }, { from: 'map-agent', finds, documents: { 'handbook.md': file }, standing: { owner: 'role:sales-lead', valid: { from: '2027-01-01', until: null } }, writer: null }))
+    await m.approve('word/rest')
+    await m.alter('word/rest', { description: 'What is left over.', source: source('All that the board hides') }, { by: m.owner })
+    const mine = await m.changes('?entry=word/rest')
+    expect(JSON.stringify(mine.entries[0]!.changes)).toContain('All that the board hides')
+    for (const who of [m.editor, m.viewer]) {
+      const theirs = await m.changes('?entry=word/rest', who)
+      expect([theirs.entries[0]!.changes.map(({ path }) => path.join('.')), JSON.stringify(theirs).match(/board/)]).toEqual([['description'], null])
+    }
+    const made = new Date(m.w.clock.now)
+    const { token } = await m.inA((tx) => insertToken(tx, { kind: 'service', userId: null, name: 'of nobody', scopes: ['company_map:read'], serviceRole: 'viewer', createdBy: m.owner.userId, createdAt: made, expiresAt: new Date(made.getTime() + 86_400_000) }))
+    const nobody = await m.w.call(null, 'GET', m.url('/versions/changes?entry=word/rest'), undefined, { authorization: `Bearer ${token}` })
+    expect([nobody.status, nobody.body.entries[0].changes.length, nobody.text.match(/board/)]).toEqual([200, 1, null])
   })
 })
 
@@ -195,5 +216,20 @@ describe('somebody who may not ask one of the sources', () => {
     }
     // a token decides nothing, whoever it belongs to
     expect([401, 403]).toContain((await mine('POST', '/versions/back', { to: at.open, seen: at.last })).status)
+  })
+
+  test('the note of a version in which more changed than they see is not for them: it can be about the rest', async () => {
+    const note = 'As the board wants it'
+    const last = async (who = m.editor) => (await m.versions('?limit=1', who)).versions[0]!
+    // one entry of a closed source changed with it
+    await m.back({ to: at.both!, seen: await m.now(), note, entries: [{ kind: 'object', id: 'customer' }] }, m.admin)
+    expect([(await last()).note, (await last()).total]).toEqual([note, 1])
+    await m.back({ to: at.last!, seen: await m.now() }, m.admin)
+    await m.back({ to: at.cut!, seen: await m.now(), note, entries: [{ kind: 'object', id: 'customer' }, { kind: 'object', id: 'wages' }] }, m.admin)
+    expect([await last(), (await last(m.owner)).note, (await last(m.owner)).total]).toEqual([expect.objectContaining({ note: null, total: 1 }), note, 2])
+    await m.back({ to: at.last!, seen: await m.now() }, m.admin)
+    // and so with a thing of which they see one part, while the other part changed
+    await m.back({ to: at.thing!, seen: await m.now(), note, entries: [{ kind: 'object', id: 'customer' }, { kind: 'thing', id: 'customer' }] }, m.admin)
+    expect([await last(), (await last(m.owner)).note, (await last(m.owner)).total]).toEqual([expect.objectContaining({ note: null, total: 1 }), note, 2])
   })
 })

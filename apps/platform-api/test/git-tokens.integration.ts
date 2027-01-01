@@ -39,6 +39,8 @@ const fakes: Array<{ stop(): void }> = []
 /** Every app of this file, for their log lines. */
 const apps: WorldApp[] = []
 const workers: WorkerHandle[] = []
+/** Last days of tokens, as GitLab names them: both are to come whenever this runs. */
+const [IN_HALF_A_YEAR, IN_A_YEAR] = [180, 330].map((days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)) as [string, string]
 
 beforeAll(async () => {
   w = await orgsWorld()
@@ -135,7 +137,7 @@ function aProject(s: Setup, scopes = ['read_api', 'read_repository', 'write_repo
   s.gitlab.addGroup({ id: 77, fullPath: 'acme' })
   s.gitlab.addProject({ id: projectId, path: `app-${projectId}`, groupId: 77, defaultBranch: 'main' })
   const token = newToken()
-  s.gitlab.addToken(token, { kind: 'project', targetId: projectId, scopes, expiresAt: o.expiresAt === undefined ? '2027-11-30' : o.expiresAt, ...(o.bot === false ? { bot: false } : {}) })
+  s.gitlab.addToken(token, { kind: 'project', targetId: projectId, scopes, expiresAt: o.expiresAt === undefined ? IN_A_YEAR : o.expiresAt, ...(o.bot === false ? { bot: false } : {}) })
   return { token, projectId }
 }
 
@@ -154,7 +156,7 @@ describe('GitLab connections', () => {
       provider: 'gitlab',
       accountLogin: `acme/app-${projectId}`,
       accountType: 'project',
-      connection: { baseUrl: 'https://gitlab.test', host: 'gitlab.test', label: 'Acme GitLab', scopes: ['read_api', 'read_repository', 'write_repository'], canPush: true, credentialState: 'valid', tokenExpiresAt: '2027-11-30T23:59:59.999Z', lastError: null, webhook: false },
+      connection: { baseUrl: 'https://gitlab.test', host: 'gitlab.test', label: 'Acme GitLab', scopes: ['read_api', 'read_repository', 'write_repository'], canPush: true, credentialState: 'valid', tokenExpiresAt: `${IN_A_YEAR}T23:59:59.999Z`, lastError: null, webhook: false },
     })
     expect(r.body.repositories).toHaveLength(1)
     expect(r.body.repositories[0]).toMatchObject({ provider: 'gitlab', fullName: `acme/app-${projectId}`, host: 'gitlab.test', canPush: true, credentialState: 'valid', defaultBranch: 'main', cloneUrl: `https://gitlab.test/acme/app-${projectId}.git`, htmlUrl: `https://gitlab.test/acme/app-${projectId}` })
@@ -579,11 +581,11 @@ describe('rotation', () => {
     expect(await stored()).toBe(token)
 
     const next = newToken()
-    s.gitlab.addToken(next, { kind: 'project', targetId: projectId, scopes: ['read_api', 'read_repository'], expiresAt: '2027-06-30' })
+    s.gitlab.addToken(next, { kind: 'project', targetId: projectId, scopes: ['read_api', 'read_repository'], expiresAt: IN_HALF_A_YEAR })
     w.clock.now += 60_000
     const rotated = await call(s, s.admin, 'PUT', connections(s, `/${id}/token`), { token: next })
     expect(rotated.status).toBe(200)
-    expect(rotated.body.installation.connection).toMatchObject({ scopes: ['read_api', 'read_repository'], canPush: false, tokenExpiresAt: '2027-06-30T23:59:59.999Z' })
+    expect(rotated.body.installation.connection).toMatchObject({ scopes: ['read_api', 'read_repository'], canPush: false, tokenExpiresAt: `${IN_HALF_A_YEAR}T23:59:59.999Z` })
     expect(rotated.body.warnings).toEqual(['cannot_push'])
     expect(await stored()).toBe(next)
     const [row] = (await w.t.admin`select rotated_at from git_token_credentials where installation_id = ${id}`) as Array<{ rotated_at: Date | null }>

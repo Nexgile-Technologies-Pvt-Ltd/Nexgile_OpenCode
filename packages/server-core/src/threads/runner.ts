@@ -44,7 +44,7 @@
 
 import type { BudgetEndNotice, MessageAuthor } from '@nexgile/core/types'
 import { budgetEndText } from '../sessions/session-manager/budget-end'
-import { BudgetTimers, endOfBudget } from './budget-waits'
+import { BudgetTimers, endOfBudget, THREAD_LOOKS_MS } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -135,7 +135,7 @@ import {
 } from '@nexgile/shared/threads/pull-requests'
 import { DESCRIPTION_ROOM } from '@nexgile/shared/threads/pr-template'
 import { withCodeCheck, type CodeCheck } from '@nexgile/shared/threads/code-check'
-import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
+import { insightsReason, isPersonsWords, REPORTS_OF_THE_APP } from '@nexgile/shared/threads/pane'
 import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
@@ -589,22 +589,22 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
   // stopped by the app at the time limit of one turn: that is no person's Stop
   if (evt.errorText && !stoppedByPerson && evt.reason !== 'error') return { ...base, outcome: 'failed', summary: cutText(evt.errorText, SUMMARY_MAX), did: text ? cutText(text, SUMMARY_MAX) : '' }
   if (evt.reason === 'interrupted' || stoppedByPerson) {
-    return { ...base, outcome: 'stopped', summary: 'Stopped before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
+    return { ...base, outcome: 'stopped', summary: REPORTS_OF_THE_APP.stopped, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
   // Refused before it began (the project's cost limit): the reason is the report
   if (evt.refused && text) return { ...base, outcome: 'failed', summary: cutText(text, SUMMARY_MAX), did: '' }
   if (evt.reason === 'error' || evt.reason === 'timeout') {
-    const failed = evt.reason === 'timeout' ? 'Its turn timed out before it reported.'
-      : cutText(['Its turn failed before it reported.', evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
+    const failed = evt.reason === 'timeout' ? REPORTS_OF_THE_APP.timedOut
+      : cutText([REPORTS_OF_THE_APP.failed, evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
     return { ...base, outcome: 'failed', summary: failed, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
   // It said why it stopped, and goes on by itself
   if (evt.waitsFor) return { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : evt.waitsFor, did: '', waitsOn: evt.waitsFor }
   if (thread.lastReport?.report.outcome === 'finished') {
-    return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
+    return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : REPORTS_OF_THE_APP.withoutSummary, did: '' }
   }
   return withAppCheck(
-    { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : 'Ended without a report or a last message.', did: '' },
+    { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : REPORTS_OF_THE_APP.withoutWords, did: '' },
     { kind: 'no_report', note: NO_REPORT_CHECK_NOTE },
   )
 }
@@ -749,7 +749,7 @@ export class ThreadRunner {
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
-  private readonly budgetWaits = new BudgetTimers<{ workspaceId: string; projectId: string; threadId: string; sessionId: string }>((_key, wait) => void this.schedule(wait.workspaceId, wait.projectId))
+  private readonly budgetWaits = new BudgetTimers<{ workspaceId: string; projectId: string; threadId: string; sessionId: string }>((_key, wait) => void this.schedule(wait.workspaceId, wait.projectId), THREAD_LOOKS_MS)
   /** THR-24: the sessions whose failed request was sent again and has no answer yet. */
   private readonly sentAgain = new Set<string>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
@@ -1714,6 +1714,11 @@ export class ThreadRunner {
     return this.spentOf(thread) ?? thread.budget?.spentUsd ?? 0
   }
 
+  /** It used tokens and cost nothing: the price of its model is not known. */
+  isWithoutPrice(thread: ThreadRecord): boolean {
+    return this.spentOf(thread) === 0 && this.modelsUsed(thread).some(({ tokens }) => tokens > 0)
+  }
+
   /** CWK-7: which model of the thread's chats used what, as the agents of its run: who reads, who tries it out, and who builds. */
   private modelsUsed(thread: ThreadRecord): RunModelUse[] {
     return (thread.sessionId ? this.host.sessions.modelsUsedBy?.(thread.sessionId) ?? [] : []).map(({ id, mode, ...used }) => ({ key: id, role: (mode && RUN_ROLE_OF_MODE[mode]) || 'builder', ...used }))
@@ -1833,7 +1838,7 @@ export class ThreadRunner {
     if (!thread.budget || !thread.sessionId) return thread
     const spent = this.spentOf(thread)
     if (spent === undefined) return thread
-    const withoutPrice = spent === 0 && this.modelsUsed(thread).some(({ tokens }) => tokens > 0)
+    const withoutPrice = this.isWithoutPrice(thread)
     if (spent === (thread.budget.spentUsd ?? 0) && withoutPrice === !!thread.budget.withoutPrice) return thread
     return this.patch(project, thread.id, th => {
       if (th.budget) th.budget = { ...th.budget, spentUsd: Math.round(spent * 10_000) / 10_000, withoutPrice: withoutPrice || undefined }
@@ -2982,7 +2987,7 @@ export class ThreadRunner {
       th.inbox = undefined
       th.lastActivityAt = at
     })
-    this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} "${thread.title}" started in ${modeSlug} mode (session ${sessionId})`)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} started in ${modeSlug} mode (session ${sessionId})`)
     this.host.changed(workspaceId, config.id)
     // Its first message needs the repository's host and a snapshot of its folder: meanwhile its agent starts
     const warm = this.host.sessions.warmAgent?.(sessionId)
@@ -3134,15 +3139,20 @@ export class ThreadRunner {
   /**
    * #341: what a thread was started for, as auto mode's reviewer reads it: the person's message it
    * was started for (from the project chat, or passed on by another thread), its task in the
-   * coordinator's words, what the person added before its chat started, and how the person set
+   * coordinator's words, their Start on the card that proposed it, what the person added before its chat started, and how the person set
    * that threads land their work (not for an attempt or a run without a pull request).
    */
   private reviewRequestOf(project: LoadedProject, thread: ThreadRecord, current: ThreadRecord): ThreadReviewRequest {
     const { workspaceRootPath: root, config } = project
     let person: string | undefined
+    let started: ThreadReviewRequest['started']
     try {
-      const entry = thread.fromEntryId ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId) : undefined
+      const chat = thread.fromEntryId ? readProjectChat(root, config.slug) : []
+      const entry = chat.find(e => e.id === thread.fromEntryId)
       if (entry?.kind === 'user_message' && !entry.deletedAt) person = personMessageText(entry, 'thread')
+      // DOR-1: a yes from outside the app allows nothing
+      const go = !this.comesFrom(thread).some(one => one.startsWith('door:')) && chat.find(e => e.kind === 'decision' && (e.action === 'start' || e.action === 'start_plan' || e.action === 'start_attempts') && !!e.threadIds?.includes(thread.id))
+      if (go && go.kind === 'decision') started = go.text?.trim() || true
     } catch {
       // An unreadable chat leaves the reviewer the task and the thread's own messages.
     }
@@ -3152,6 +3162,7 @@ export class ThreadRunner {
     return {
       task: thread.task,
       ...(person ? { person } : {}),
+      ...(started ? { started } : {}),
       ...(saidInApp?.length ? { personSaid: saidInApp.map(said => said.text) } : {}),
       ...(current.branch && current.base && !thread.attempt && !thread.noPullRequest
         ? { landing: landingForReviewer({ ...landingOfThread(config, current), branch: current.branch, base: current.base }) }
@@ -4255,7 +4266,10 @@ export class ThreadRunner {
     const sessionId = thread.sessionId
     if (thread.running && this.bySession.has(sessionId)) {
       void Promise.resolve().then(() => from ? this.host.sessions.sendMessage(sessionId, text, undefined, undefined, from) : this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
-        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+        const why = error instanceof Error ? error.message : String(error)
+        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${why}`)
+        // CTL-7: its turn had ended, and this was to begin the next one: nobody else would say that it does not work any more
+        if (this.host.sessions.getSessionSnapshot?.(sessionId)?.isProcessing === false) this.ended({ sessionId, workspaceId, reason: 'error', finalText: why })
       })
       return 'sent'
     }

@@ -33,6 +33,9 @@ D2 ([ADR 0002](../adr/0002-runner-hosting.md)) supports AWS, Google Cloud, Azure
 `us-west-2` (OPS-06). GCP, Azure and OCI each keep a conformance environment that a workflow applies, tests and destroys
 (OPS-17).
 
+A customer who wants everything for itself gets an installation in an account of its own, on AWS or Azure, built from the
+same modules with one file of values: [An installation for one customer](single-customer.md) is its guide.
+
 Each environment has its own account (AWS), project (GCP), subscription (Azure) or compartment (OCI):
 
 | Account | Holds |
@@ -474,7 +477,7 @@ shell's history, and delete the file afterwards. On Azure the vault's firewall a
 
 | Secret | Set by | Value | Rotate |
 |---|---|---|---|
-| `DATABASE_URL`, `DATABASE_SYSTEM_URL` | Engineer | `postgres://nexgile_app:…@<endpoint>:5432/nexgile?sslmode=verify-full`, and the same for `nexgile_system` | [Database passwords](#database-passwords) |
+| `DATABASE_URL`, `DATABASE_SYSTEM_URL` | Engineer | `postgres://nexgile_app:…@<endpoint>:5432/nexgile?sslmode=verify-full`, and the same for `nexgile_system`. On AWS the database shows a certificate of Amazon's own authorities: the image brings them along (`infra/db/aws-database-authorities.pem`), and `NODE_EXTRA_CA_CERTS` names the file. An authority of your own is added to them, never put in their place | [Database passwords](#database-passwords) |
 | `DATABASE_MIGRATOR_URL` | Engineer | The same for `nexgile_migrator`; only OPS-03's migration task reads it | [Database passwords](#database-passwords) |
 | `PLATFORM_MASTER_KEY` | Engineer | `openssl rand -base64 32` | [secrets-and-keys.md](secrets-and-keys.md#rotating-the-master-key) |
 | `PLATFORM_OIDC_CLIENT_SECRET` | Aryan, from the account server's owner | The account server's client secret for this environment | [Restart rotation](#a-restart-rotation), after the owner issues a new one; the owner revokes the old one afterwards |
@@ -483,7 +486,7 @@ shell's history, and delete the file afterwards. On Azure the vault's firewall a
 | `PLATFORM_SMTP_URL` | Engineer, from the email provider | `smtps://<user>:<password>@<host>:465` | New credentials at the provider, [restart rotation](#a-restart-rotation), then revoke the old ones there |
 | `PLATFORM_METRICS_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation), then restart the collector (`kubectl rollout restart daemonset/nexgile-otel-collector -n nexgile-observability`), which reads the same secret |
 | `PLATFORM_OPERATOR_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation) |
-| `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11); the certificate file with its chain up to that CA | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate; the collector trusts the certificates in `INTERNAL_TLS_CERT` (OPS-04), so restart it too |
+| `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11); the certificate file with its chain up to that CA. In [an installation for one customer](single-customer.md#6-the-secrets) one command makes the CA and the pair | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate; the collector trusts the certificates in `INTERNAL_TLS_CERT` (OPS-04), so restart it too |
 | `RUNNER_TLS_CA`, `RUNNER_TLS_CA_KEY` (only with `api.runner_image`) | Engineer | The environment's internal CA, the one that issued `INTERNAL_TLS_CERT`: its certificate (PEM), and its private key (PEM, unencrypted). platform-api signs each runner's certificate with the key, and runners trust the internal listener through the certificate ([runner-hosting.md](runner-hosting.md#the-runner-ca)). Only platform-api's role reads them | A new CA as [runner-hosting.md](runner-hosting.md#the-runner-ca) says: the certificate entry holds the new and the old certificate until the runners of the old one are gone, the key entry the new key; then a new `INTERNAL_TLS_CERT` pair from it. No restart: platform-api reads the files again when they change |
 | `OKE_IMAGE_PULL_TOKEN` (OCI only; `runner-hosts` makes the entry, and nothing reads it but the person who writes the cluster's pull secret) | Engineer | The auth token of `nexgile-<env>-image-pull` ([One-time steps by cloud](#one-time-steps-by-cloud)) | Every 90 days: create a second token for the user (OCI allows two), set it here and write the Secret again in both namespaces as in the one-time step, check that a new runner starts, then delete the old token (`oci iam auth-token delete`) |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | Aryan, from the environment's Grafana Cloud stack (#580 D) | An access policy token with `metrics:write`, `logs:write` and `traces:write` only; only the collector reads it | A second token on the same policy, set it, restart the collector, then delete the old token in Grafana Cloud |

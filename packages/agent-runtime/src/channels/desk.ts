@@ -12,6 +12,7 @@
  *
  * Any number of programs may do this at the same time, and one that is stopped in the middle leaves nothing behind that the next one does not find.
  */
+import { nameOfSign, withoutStrange } from '@nexgile/agent-spec/signs'
 import { pause } from '../clock/index.ts'
 import { inboxLink } from '../people/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
@@ -837,16 +838,16 @@ export class ChannelDesk {
   }
 
   private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, beside = [], link, caseId, seenBy }: TalkAnswer): Message[] {
-    const text = withWords(bare, unsourced, `*(${say(language, 'no_source')})*`)
+    const text = seen(withWords(bare, unsourced, `*(${say(language, 'no_source')})*`))
     const takesFiles = channel.files === 'everywhere' || (channel.files === 'privately' && (place.isPrivate || seenBy === 'asker'))
-    const messages = [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
+    const messages = [{ text, agent, sources: sources.map((one) => ({ ...one, title: seen(one.title) })), ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
     return caseId === undefined ? messages : messages.map((one) => ({ ...one, ofCase: { id: caseId, toAll: seenBy === 'everyone' && !place.isPrivate } }))
   }
 
   /** Shows an answer while it is written. False: there is nothing to show yet. A chat program that shows no other sign gets a sentence first. */
   private async grow(areaId: string, { row, event: { place, language }, of: { channel } }: AtWork, answer: TalkAnswer): Promise<boolean> {
     const { store } = this.deps
-    const [key, text] = [`grows:${row.id}`, answer.text.trim()]
+    const [key, text] = [`grows:${row.id}`, seen(answer.text.trim())]
     const isShort = [...text].length < GROWS_FROM
     const message: Message = { ...(isShort ? { text: say(language, 'looking') } : { text: `${text} …`, agent: answer.agent, ...(answer.caseId !== undefined && { ofCase: { id: answer.caseId, toAll: !place.isPrivate } }) }), grows: true, buttons: [{ label: say(language, 'stop'), choice: `${STOP}${row.id}` }] }
     const now = this.deps.clock.now().getTime()
@@ -993,14 +994,16 @@ const choiceOf = (agent: string): string => (agent.length <= 50 ? `agent:${agent
 const partsOf = (channel: Channel, message: Message): Message[] =>
   message.file ? [message] : channel.parts(message).map((part) => ({ ...part, ...(message.ofCase && { ofCase: message.ofCase }) }))
 const opens = (language: Language, link: string | null): Pick<Message, 'buttons'> => (link === null ? {} : { buttons: [{ label: say(language, 'open'), link }] })
+/** An answer can repeat what somebody has sent, and a chat program shows nothing of a sign that turns the direction of a text: it is written out, as in the Console. */
+const seen = (text: string): string => withoutStrange(text, (sign) => `[${nameOfSign(sign)}]`)
 /** Teams takes six buttons. What is more stands in the Console beside the others. */
 const MOST_BESIDE = 6
 /** Where the person sees what stands beside an answer, in one message for all of it. */
 function besideIt(language: Language, beside: NonNullable<TalkAnswer['beside']>): Message[] {
-  const [first, ...others] = beside
+  const [first, ...others] = beside.map((one) => ({ ...one, title: one.title === null ? null : seen(one.title) }))
   if (!first) return []
   if (others.length === 0) return [{ text: first.title === null ? say(language, 'beside_unnamed') : say(language, 'beside_one', { title: first.title }), ...opens(language, first.link) }]
-  const named = beside.map(({ title, link }) => ({ label: title ?? say(language, 'beside_no_name'), link }))
+  const named = [first, ...others].map(({ title, link }) => ({ label: title ?? say(language, 'beside_no_name'), link }))
   return [{ text: say(language, 'beside_many', { titles: named.map(({ label }) => label).join(', ') }), buttons: named.slice(0, MOST_BESIDE).map(({ label, link }) => ({ label: [...label].slice(0, 40).join(''), link })) }]
 }
 /** A name of the bot, and nothing behind it. */

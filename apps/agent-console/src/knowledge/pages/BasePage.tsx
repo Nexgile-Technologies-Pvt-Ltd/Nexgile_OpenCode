@@ -84,7 +84,7 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   const state = base && stateOf(texts, base, adding)
   const of = base && { area, me, base, known, kept, part }
   return (
-    <Page part={`${tab}/${part}`} title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Actions area={area.id} base={base} tab={tab} part={part} state={state} />}>
+    <Page part={`${tab}/${part}`} title={visible(base?.title ?? id)} of={t('bases.title')} open={tab === '' ? null : t(NAMES[tab])} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Actions area={area.id} base={base} tab={tab} part={part} state={state} />}>
       {of && (
         <>
           <p className="-mt-3 mb-1 text-label text-secondary sm:-mt-5">

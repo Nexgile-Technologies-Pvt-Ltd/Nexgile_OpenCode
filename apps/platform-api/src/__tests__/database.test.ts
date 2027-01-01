@@ -147,14 +147,14 @@ describe('database errors in requests', () => {
     expect(files.logs().find((e) => e.event === 'storage_unavailable')).toMatchObject({ level: 'warn', op: 'put', code: 'ENOSPC' })
   })
 
-  test('a text with U+0000, which PostgreSQL cannot keep, is a 400 of the request and not a 500 (#1123)', async () => {
-    for (const errno of ['22021', '22P05']) {
-      const refused = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), { errno })
+  test('a text with U+0000 and a day in the year 0, which PostgreSQL cannot keep, are a 400 of the request and not a 500 (#1123, #2215)', async () => {
+    for (const [errno, message] of [['22021', 'invalid byte sequence for encoding "UTF8": 0x00'], ['22P05', 'unsupported Unicode escape sequence'], ['22008', 'date/time field value out of range: "0000-01-01"'], ['22007', 'invalid input syntax for type date: "x"'], ['22009', 'time zone displacement out of range: "+275760-09-13T00:00:00.000Z"']] as const) {
+      const refused = Object.assign(new Error(message), { errno })
       const app = appThrowing(refused)
       const res = await post(app)
       expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([400, 'validation_failed'])
       expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
-      expect(app.logs().find((e) => e.event === 'text_not_storable')).toMatchObject({ level: 'warn', route: 'things.create' })
+      expect(app.logs().find((e) => e.event === 'value_not_storable')).toMatchObject({ level: 'warn', route: 'things.create', state: errno })
       expect(toolErrorOf(refused)?.structuredContent).toMatchObject({ code: 'invalid_input' })
     }
   })

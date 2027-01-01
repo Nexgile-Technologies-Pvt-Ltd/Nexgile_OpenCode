@@ -58,15 +58,13 @@ export class ByHand {
     if (name === 'region.name') { const region = this.customer(this.company.orders.customer[order]!, 'customer.region'); return region === null ? null : IN_GERMAN[region as keyof typeof IN_GERMAN] }
     return name.startsWith('customer.') ? this.customer(this.company.orders.customer[order]!, name) : this.order(order, name)
   }
-  /** What an order says, and its customer. An order under the old number of a customer leads to nobody in the CRM. */
+  /** What an order says, and its customer. Under the old number of a customer it is the same customer. */
   private order(n: number | null, name: string): Key {
     if (n === null) return null
     const { orders, customers } = this.company
     if (name === 'order.channel') return ['10', '20', '30'][orders.channel[n]!]!
     if (name === 'order.currency') return orders.dollars[n] ? 'USD' : 'EUR'
-    const { town, country } = customers[orders.customer[n]!]!
-    if (name === 'region.name') return IN_GERMAN[town.region]
-    if (orders.underOldNo[n]) return name === 'customer.country' ? country : null
+    if (name === 'region.name') return IN_GERMAN[customers[orders.customer[n]!]!.town.region]
     return this.customer(orders.customer[n]!, name)
   }
   private dayOfOrder(n: number): number { return Math.floor(this.company.orders.at[n]! / DAY_MINUTES) }
@@ -102,7 +100,7 @@ export class ByHand {
     return this.sums((put) => this.ofOrders(splits, (n, to, keys) => {
       if (!ByHand.counts(orders.state[n]!)) return
       // one with two numbers stands there twice
-      const one = JSON.stringify([keys, orders.customer[n], orders.underOldNo[n]])
+      const one = JSON.stringify([keys, orders.customer[n]])
       if (!seen.has(one)) { seen.add(one); to(keys, 1n) }
     }, undefined, put))
   }
@@ -146,14 +144,14 @@ export class ByHand {
     return this.invoices(splits, (at) => issued[at]!, (at) => (paid[at]! < 0 ? null : isDays ? BigInt(paid[at]! - issued[at]!) : 1n))
   }
 
-  /** Each claim once in every group in which a letter of it lies. */
+  /** Each claim once, with the day of its first letter. */
   claims(splits: readonly string[]): Map<string, bigint> {
     const { claims, clients, products } = this.company
     const keysOf = (claim: Claim, letter: number): Key[] => {
       const customer = customerOf(this.company, clients[claim.client]!, 'number')
       return this.keys(splits, { day: dayInBerlin(letter), fields: (name) => (name === 'claim.reason' ? claim.reason : name === 'product.group' ? (claim.product === null ? null : GROUP_CODES[GROUPS.indexOf(products[claim.product]!.group)]!) : name.startsWith('customer.') ? this.customer(customer, name) : this.order(claim.order, name)) })
     }
-    return this.sums((put) => { for (const claim of claims) for (const one of new Set(claim.letters.map((letter) => JSON.stringify(keysOf(claim, letter))))) put(JSON.parse(one) as Key[], 1n) })
+    return this.sums((put) => { for (const claim of claims) put(keysOf(claim, claim.letters[0]!), 1n) })
   }
   /** What they cost, in cents, or how many there are. */
   parcels(splits: readonly string[], isCost: boolean): Map<string, bigint> {

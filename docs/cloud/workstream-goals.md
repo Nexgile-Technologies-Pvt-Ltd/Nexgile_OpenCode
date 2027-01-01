@@ -45,6 +45,9 @@ while the workspace slept is made up for once. A workspace that sleeps is woken 
 
 A workstream that [lives in a channel](workstreams-in-chat.md) says there each day or week how its goal stands.
 
+**A model without a known price** costs 0 for Nexgile, so the money of the week does not hold it. The page says **Cost not known**, and the coordinator is told. What
+still holds is the rhythm of the rounds and that each of them starts at most two pieces of work. Enter the price under **Settings**, **AI**.
+
 ## What does not count
 
 The agents that work for the goal can change the files that measure it. So a value counts only while

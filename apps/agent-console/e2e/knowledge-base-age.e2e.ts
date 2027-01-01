@@ -324,7 +324,7 @@ for (const [name, open] of Object.entries(LOOKS)) {
   })
 }
 
-test('with 1,000 documents without a day, the page says that none has one, and stands there within a second', async ({ page, context, bench }) => {
+test('with 1,000 documents without a day, the page says that none has one, and stands there within a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   const id = `r${crypto.randomUUID().slice(0, 8)}`
   await bench.tell('largeBase', { area: BASE_AREA, id, count: 1000 })
   await bench.signInAs(context, 'Ada Admin', { [BASE_AREA]: ['administrator'] })

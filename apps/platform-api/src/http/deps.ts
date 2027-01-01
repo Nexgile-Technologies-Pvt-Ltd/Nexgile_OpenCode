@@ -677,7 +677,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const runnerCalls = withBudgets(
     overrides.runnerCalls ??
-      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now, clock: keys.runnerClock }),
     { db: ownDb, budgets: usage.budgets },
   )
   const lifecycle = overrides.lifecycle ?? new Lifecycle()

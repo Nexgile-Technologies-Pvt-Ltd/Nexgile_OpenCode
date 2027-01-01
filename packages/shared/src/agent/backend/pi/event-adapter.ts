@@ -41,6 +41,9 @@ const SHOWN_EVENT_TYPES: ReadonlySet<string> = new Set(['text_delta', 'text_comp
  */
 const SDK_AUTOCOMPACT_RACE_SIGNATURE = /_autoCompactionAbortController\.signal/;
 
+const FILE_TOOLS: ReadonlySet<string> = new Set(['Read', 'Write', 'Edit'])
+const SEARCH_TOOLS: ReadonlySet<string> = new Set(['Grep', 'Glob', 'Find', 'Ls'])
+
 /** How long to wait after a held overflow `agent_end` for a `compaction_start`
  *  before giving up and surfacing the original error. The SDK fires
  *  `_checkCompaction` on the same event-queue tick, so the only delay is event
@@ -1099,13 +1102,14 @@ export class PiEventAdapter extends BaseEventAdapter {
       const { _command, ...rest } = args;
       return { ...rest, command: _command };
     }
+    if (!FILE_TOOLS.has(toolName) && !SEARCH_TOOLS.has(toolName)) return args;
+    // `path` is the file that the tool works on. A model that writes `file_path` beside it, or `old_string` beside `edits`, changes nothing by that,
+    // and the chat must not show it
+    const { path, file_path: other, ...normalized } = args;
+    if (toolName === 'Find' || toolName === 'Ls') return path === undefined ? normalized : { ...normalized, path };
+    const file = path ?? (FILE_TOOLS.has(toolName) ? other : undefined);
+    if (file !== undefined) normalized.file_path = file;
     if (toolName === 'Edit') {
-      const normalized = { ...args };
-      if ('path' in normalized && !('file_path' in normalized)) {
-        normalized.file_path = normalized.path;
-        delete normalized.path;
-      }
-
       // Pi SDK >= 0.63.2 uses edits[] array instead of top-level oldText/newText.
       // Preserve the full edits[] payload so the renderer can expand and display
       // every replacement block. Also derive the first edit into flat old/new
@@ -1113,12 +1117,8 @@ export class PiEventAdapter extends BaseEventAdapter {
       const edits = normalized.edits as Array<{ oldText?: string; newText?: string }> | undefined;
       if (Array.isArray(edits) && edits.length > 0 && edits[0]) {
         const first = edits[0];
-        if (first.oldText != null && !('old_string' in normalized)) {
-          normalized.old_string = first.oldText;
-        }
-        if (first.newText != null && !('new_string' in normalized)) {
-          normalized.new_string = first.newText;
-        }
+        if (first.oldText != null) normalized.old_string = first.oldText;
+        if (first.newText != null) normalized.new_string = first.newText;
       }
 
       // Legacy path: top-level oldText/newText (Pi SDK < 0.63.2 or resumed sessions)
@@ -1130,28 +1130,8 @@ export class PiEventAdapter extends BaseEventAdapter {
         normalized.new_string = normalized.newText;
         delete normalized.newText;
       }
-      return normalized;
     }
-
-    if (toolName === 'Write') {
-      const normalized = { ...args };
-      if ('path' in normalized && !('file_path' in normalized)) {
-        normalized.file_path = normalized.path;
-        delete normalized.path;
-      }
-      return normalized;
-    }
-
-    if (toolName === 'Read' || toolName === 'Glob' || toolName === 'Grep') {
-      const normalized = { ...args };
-      if ('path' in normalized && !('file_path' in normalized)) {
-        normalized.file_path = normalized.path;
-        delete normalized.path;
-      }
-      return normalized;
-    }
-
-    return args;
+    return normalized;
   }
 
   /**

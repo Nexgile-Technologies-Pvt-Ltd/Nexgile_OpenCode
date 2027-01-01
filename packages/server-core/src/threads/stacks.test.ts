@@ -203,6 +203,19 @@ describe('a lower one changes', () => {
     expect(w.file(w.thread('c').branch!, 'a.txt')).toBe('a\nmore')
   })
 
+  it('one that begins to work while its stack is looked at keeps its branch', async () => {
+    await three()
+    const before = w.onServer(w.thread('b').branch!)
+    w.merge('a', 'squash')
+    w.cut = where => { if (where === 'record') w.busy.add('b') }
+    await w.settle()
+    expect([w.onServer(w.thread('b').branch!), w.of('b').into]).toEqual([before, w.thread('a').branch!])
+    w.cut = undefined
+    w.busy.clear()
+    await w.settle()
+    expect([w.of('b').into, w.shows('b')]).toEqual(['main', own('b', 10)])
+  })
+
   it('work that the thread did not push stays its own, and work that it did not commit is not touched', async () => {
     await three()
     w.work('b', { 'later.txt': 'not pushed\n' }, { push: false })
@@ -249,6 +262,32 @@ describe('who may', () => {
     w.noWrite = undefined
     await w.settle()
     expect([w.of('b').into, w.shows('b'), w.thread('b').stack!.problem]).toEqual(['main', own('b', 10), undefined])
+  })
+
+  it('and lost the right between two steps: the request is not moved either', async () => {
+    await three()
+    w.bases = false
+    w.merge('a', 'squash')
+    await w.settle()
+    w.bases = true
+    w.noWrite = 'Olivia may not write to acme/shop.'
+    await w.settle()
+    expect([w.of('b').into, w.thread('b').stack!.problem]).toEqual([w.thread('a').branch!, w.noWrite])
+    w.noWrite = undefined
+    await w.settle()
+    expect([w.of('b').into, w.shows('b')]).toEqual(['main', own('b', 10)])
+  })
+
+  it('nor is a closed one opened again, or the branch below it put back', async () => {
+    w.onDelete = 'closes'
+    await three()
+    w.deleteBranch(w.thread('a').branch!)
+    await w.settle()
+    w.noWrite = 'Olivia may not write to acme/shop.'
+    await w.stacks.letGo('ws', project, 'b', 'without').catch(() => {})
+    await w.settle()
+    expect([w.of('b').state, w.thread('b').stack!.problem, w.onServer(w.thread('a').branch!)]).toEqual(['closed', w.noWrite, undefined])
+    expect(w.calls.filter(call => call.startsWith('reopen'))).toEqual([])
   })
 
   it('a request that somebody let go into another branch is left alone, and said once', async () => {

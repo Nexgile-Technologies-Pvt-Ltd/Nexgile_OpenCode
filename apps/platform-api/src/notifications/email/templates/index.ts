@@ -118,7 +118,7 @@ function longDate(iso: string): string {
 
 /** WIS-5: the page of a kept answer. */
 /** CMP-8: the sources of the company map, at the box of this one. */
-const mapSourcesPath = (ctx: PathContext, source: string) => `${orgPath(ctx)}/map/sources/${enc(source)}`
+const mapSourcesPath = (ctx: PathContext, source: string | null) => `${orgPath(ctx)}/map/sources${source === null ? '' : `/${enc(source)}`}`
 const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
 /** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
 function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
@@ -739,8 +739,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.source_changed': (data, ctx) => {
     const isShort = ctx.detail === 'minimal'
     const base = `${P}.company_map.source_changed`
-    const params = { source: data.name, title: data.title, count: data.more }
-    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.subject`, params }
+    const params = { source: data.name ?? '', title: data.title, count: data.more }
+    // a document that the reader may not open stands there without its name
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.${data.name === null ? 'paper' : 'subject'}`, params }
     return {
       subject,
       heading: subject,
@@ -755,18 +756,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.source_repaired': (data, ctx) => {
     const isShort = ctx.detail === 'minimal'
     const base = `${P}.company_map.source_repaired`
-    const params = { source: data.name, title: data.title, count: data.more, name: data.actorName ?? '' }
+    const params = { source: data.name ?? '', title: data.title, count: data.more, name: data.actorName ?? '' }
     const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.subject`, params }
     return {
       subject,
       heading: subject,
-      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
+      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.name === null ? 'paper.' : ''}${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
       action: { label: { key: `${P}.company_map.source_changed.action` }, href: mapSourcesPath(ctx, data.source) },
       reason: reason(ctx),
     }
   },
   'company_map.note_asked': mapNoteAskedEmail,
   'company_map.note_decided': mapNoteDecidedEmail,
+  'company_map.worse': mapWorseEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -2150,6 +2152,13 @@ function mapNoteDecidedEmail({ word, right, isYours, entry }: NotificationPayloa
   const base = `${P}.company_map.note_decided`
   const subject: Msg = ctx.detail === 'full' ? { key: `${base}.${right}.subject`, params: { word } } : { key: `${base}.minimal.subject` }
   return { subject, heading: subject, paragraphs: [{ key: `${base}.${right}.${isYours ? 'note' : 'entry'}` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry(entry)}` }, reason: reason(ctx) }
+}
+
+/** PRV-2: what is new in the company map answers worse than what counted before. */
+function mapWorseEmail({ what, worse }: NotificationPayload<'company_map.worse'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.worse`
+  const subject: Msg = { key: `${base}.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.body`, params: { count: worse } }, { key: `${base}.${what}.until` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?only=worse` }, reason: reason(ctx) }
 }
 
 /** SAG-03 (#1308): that a version of a library skill waits for a review, or what became of it. */

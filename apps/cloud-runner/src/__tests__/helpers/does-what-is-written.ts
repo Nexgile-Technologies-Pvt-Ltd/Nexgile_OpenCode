@@ -29,7 +29,8 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
     const tool = offeredToolName(body, name)
     return tool ? lines(word).map(line => ({ name: tool, arguments: args(line) })) : []
   }
-  const taskOf = (line: string) => { const [title, task] = line.split(' :: '); return { title, task: task!.replaceAll(' // ', '\n') } }
+  // The task may have a ` :: ` of its own: what stands before the first one is the title
+  const taskOf = (line: string) => { const [title, ...task] = line.split(' :: '); return { title, task: task.join(' :: ').replaceAll(' // ', '\n') } }
   const offers = offeredToolName(body, /propose_threads$/) ? lines('OFFER').map((line, i) => ({ key: `t${i + 1}`, ...taskOf(line) })) : []
   const first = [
     ...call(/start_thread$/, taskOf, 'START'),

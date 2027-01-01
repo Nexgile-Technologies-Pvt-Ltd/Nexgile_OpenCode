@@ -30,7 +30,7 @@ test('the clock counts the time at work, and goes on only while it works', () =>
 
 test('it shows the site, the last lines of the page, what is pressed next and why, and the files', () => {
   const markup = box(worked(), <button type="button">Watch</button>)
-  expect(words(markup)).toBe('Fetch prices from the portal Works, 2:14 parts.example.test Prices, page 2 of 5 P-19 · 12.40 EUR · 3 days P-20 · 320.00 EUR · 14 days Next page There are more prices on the next page. Watch Files: prices.csv')
+  expect(words(markup)).toBe('Fetch prices from the portal Works, 2:14 parts.example.test https://parts.example.test/prices?page=2 Prices, page 2 of 5 P-19 · 12.40 EUR · 3 days P-20 · 320.00 EUR · 14 days Next page There are more prices on the next page. Watch Files: prices.csv')
   expect(markup).toContain('data-computer-control="">Next page<')
   // only the step of a computer has one
   expect(box(step({ key: 'a', kind: 'agent' }))).toBe('')

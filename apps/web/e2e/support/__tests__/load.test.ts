@@ -433,6 +433,17 @@ describe('rescueCutLoads', () => {
     emitter.emit('request', request(seen.url, { type: 'document' }))
     await cut(3)
     expect(seen.reloads).toBe(2)
+    // a file of the app without which it cannot even ask: as often, and only while the page says so
+    const part = 'http://localhost:5180/assets/all-routes-a.js'
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    await cut(2, { type: 'script' }, part)
+    expect(seen.reloads).toBe(2)
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
+    expect(lines.at(-1)).toBe(`[web-e2e] ${seen.url}: the app got no answer, ${part} failed 3 times with ${NETWORK_CHANGED}, so it loads again`)
+    state.offline = false
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
     stop()
     expect(['request', 'response', 'requestfailed'].map((name) => emitter.listenerCount(name))).toEqual([0, 0, 0])
   })

@@ -6,6 +6,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
 import { PLACE_DAY } from '@nexgile/spec-model/places'
+import { serverNow } from '../../server-clock'
 import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -51,7 +52,7 @@ export function useSend(onStale: () => void) {
     } catch (error) {
       const found = placesProblem(error, names)
       if (open.current) setProblem(found)
-      failed(found)
+      failed(found, error)
       if (found.stale) onStale()
     } finally {
       running.current = false
@@ -81,7 +82,7 @@ export function StateDialog({ client, params, chosen, columns, state: now, since
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [today] = useState(() => todayOf(new Date()))
+  const [today] = useState(() => todayOf(new Date(serverNow())))
   // the state they have, to change its day; from "not yet" the next one is live
   const [state, setState] = useState<PlaceState>(now === null || now === 'not_yet' ? 'live' : now)
   const [day, setDay] = useState(since ?? today)

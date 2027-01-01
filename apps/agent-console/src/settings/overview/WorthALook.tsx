@@ -1,4 +1,5 @@
 /** "Worth a look" (SEE-6): what is unusual in the record of the area, each with why, and who has seen it. It never says that somebody did wrong. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useRef, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -36,7 +37,7 @@ export function WorthALook({ area, me, asked, known, onList }: { area: AreaOfMe;
   const heading = useRef<HTMLHeadingElement>(null)
   const { data } = known
   const looks = data?.looks ?? []
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, data?.timeZone ?? 'UTC', looks.reduce((first, { at }) => (at < first ? at : first), now), now)
   const isCut = data !== undefined && asked.from === '' && asked.days !== '7' && asked.days !== '30' && asked.days !== '90'
   return (
@@ -142,8 +143,9 @@ function OneLook({ area, me, asked, look, times, known, onList, toHeading }: One
           </ReasonDialog>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 rounded-lg bg-fill-selected px-2.5 py-1 text-label wrap-anywhere" title={times.moment(seen.at)}>
+            <p className="min-w-0 rounded-lg bg-fill-selected px-2.5 py-1 text-label wrap-anywhere">
               {t('changes.over.look.seenBy', { name: seen.by ? actorIn(texts, seen.by) : t('shell.somebody'), note: visible(seen.note) })}
+              <span className="block text-label-sm text-secondary">{times.moment(seen.at)}</span>
             </p>
             {mayUnsee && (
               <Button

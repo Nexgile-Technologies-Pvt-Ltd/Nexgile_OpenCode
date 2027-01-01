@@ -49,7 +49,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   }
   const mayChange = mayChangeReleases(area.roles)
   const toList = (): void => address.go(areaPath(area.id, 'releases'))
-  // this person has deleted it, and only the answer got lost
+  // this person deletes it, and the news comes before the answer, or instead of it
   const [deleting, setDeleting] = useState<string | null>(null)
   const wasDeleted = deleting !== null && known.error?.code === 'not_found'
   useEffect(() => {
@@ -60,7 +60,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   return (
     <Page
       title={release ? called : t('agents.release.one')}
-      known={known}
+      known={wasDeleted ? undefined : known}
       actions={
         release && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
       }
@@ -84,7 +84,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
                 <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain at={known.at} refresh={refresh} />
               )}
               {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} at={known.at} refresh={refresh} />}
-              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(called)} onDone={toList} />}
+              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLeave={(is) => setDeleting(is ? called : null)} onDone={toList} />}
             </div>
           )}
           <Section title={t(isActive ? 'agents.changes.ofActive' : 'agents.changes')}>

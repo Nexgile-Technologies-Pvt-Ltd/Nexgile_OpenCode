@@ -2,8 +2,9 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PersonSignIn } from '@nexgile/platform-client'
-import { formatDateTime, formatLongDay, formatRelative } from '../../format'
+import { dayHere, formatDateTime, formatLongDay, formatRelative } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SettingsProblem } from '../../settings/settings-errors'
@@ -12,7 +13,7 @@ import { ENDINGS } from './message'
 import { isSecretPart, partLabel, sourceProblem } from './model'
 import type { OwnSignInSaid } from './use-own-sign-in'
 
-const day = (at: string): string => formatLongDay(at, new Date().toISOString())
+const day = (at: string): string => formatLongDay(at, dayHere(serverNow()))
 
 /** Not while the page waits for the address of the window, or signs out. */
 export const isBusy = (said: OwnSignInSaid | null): boolean => said?.at === 'opening' || said?.at === 'leaving'

@@ -431,6 +431,25 @@ test('two people answer one demand: nothing is overwritten without asking', asyn
   await expect(dialog(editor)).toHaveCount(0)
 })
 
+test('what somebody else changes of an open demand stands in it by itself, and who saves something else is asked nothing', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const at = await setUp(team, { [EDITOR]: 'editor' })
+  const editor = team.people[EDITOR]!.page
+  const query = `&demand=${at.demands[0]!.id}`
+  await openList(page, team, at, query)
+  await openList(editor, team, at, query)
+  await field(editor, 'answer').fill('From Eddie')
+  await field(page, 'due').fill('2027-06-30')
+  await dialog(page).locator('[data-demand-save]').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(field(editor, 'due')).toHaveValue('2027-06-30')
+  await expect(field(editor, 'answer')).toHaveValue('From Eddie')
+  await dialog(editor).locator('[data-demand-save]').click()
+  await expect(dialog(editor)).toHaveCount(0)
+  expect((await listed(team, at.target.project.id, at.list.id))[0]).toMatchObject({ answer: 'From Eddie', dueOn: '2027-06-30' })
+})
+
 test('a Viewer reads and exports, another project does not have the list, and the switch off leaves it readable', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])

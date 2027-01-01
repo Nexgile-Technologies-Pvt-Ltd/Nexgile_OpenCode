@@ -60,6 +60,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'outside-actions': { title: 'What an automation may do outside of the organisation' },
   'publish-targets': { title: 'Places outside where specifications are published', why: 'only its credential changes: for another place delete it and make another one' },
   'data-connections': { title: 'Databases that can be asked, and for whom they are open' },
+  'company-map-entries': { title: 'The entries of the company map, as they stand in its files. What a token writes waits until a person approves it', why: 'only people approve an entry, and only a person takes out what counts' },
   'chat-programs': { title: 'Chat programs that are connected', why: 'a chat program asks the person who connects it, in the browser' },
   'chat-rooms': { title: 'What a channel of a chat program is for, and who may start a thread there', why: 'a channel stands here as soon as somebody writes to the agent there' },
   'ticket-answers': { title: 'What is written back to a ticket' },
@@ -197,6 +198,12 @@ export const NOT: readonly NotByCode[] = [
     page: null,
     why: 'whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them',
     routes: ['companyMap.match.keep'],
+  },
+  {
+    name: 'What people say about doubtful pairs of a match',
+    page: null,
+    why: 'somebody has looked at both records and answers for what they say: a program that could write it would teach the match its own mistakes',
+    routes: ['companyMap.match.look', 'companyMap.match.answer', 'companyMap.match.back'],
   },
   {
     name: 'Who sees which rows of a database that can be asked',

@@ -74,7 +74,7 @@ export async function tryLink(env: DataEnv, reader: Reader, { from, to, chosen }
     // the part that leads says which ones there are, so without it there is nothing to hold a key against
     const seen = places.filter((place) => typeof place !== 'string')
     const first = places[0]!
-    return seen.length === 0 || (end.isThing && typeof first === 'string') ? no(typeof first === 'string' ? first : 'no_table', end.places[0]!.source) : { title: end.title, isThing: end.isThing, places: seen }
+    return seen.length === 0 || (end.isThing && typeof first === 'string') ? no(typeof first === 'string' ? first : 'no_table', end.places[0]!.source) : { title: end.title, isThing: end.isThing, ...(end.isNew && { isNew: true }), places: seen }
   }
   const ends: Partial<Record<Side, DrawnEnd>> = {}
   for (const [side, end] of [['from', from], ['to', to]] as const) {
@@ -89,7 +89,8 @@ export async function tryLink(env: DataEnv, reader: Reader, { from, to, chosen }
   const drawn: Drawn = await linkBetween(ends as Record<Side, DrawnEnd>, { ...(wanted && { chosen: { ...wanted, place: placeOf(wanted.holds, wanted.place) } }), until: () => stop.aborted || env.now() - began > ASKS_MS })
   const shown = (link: DrawnLink): CompanyMapTriedLink => {
     const { key, reading } = readingOf(link.rule, link.columns)
-    return { ...link, place: backTo(link.holds, link.place), columns: typeof key === 'string' ? [key] : key, rule: reading as KeyReading & Record<string, unknown> }
+    const its = ends[link.holds === 'from' ? 'to' : 'from']!.places[0]!
+    return { ...link, place: backTo(link.holds, link.place), columns: typeof key === 'string' ? [key] : key, rule: { ...reading }, keyRule: { ...readingOf(link.keyRule, its.key).reading } }
   }
   return drawn.ok ? { ok: true, link: shown(drawn.link), others: drawn.others.map(shown) } : drawn.why === 'not_asked' ? no('not_asked', drawn.source, drawn.because) : no(drawn.why)
 }

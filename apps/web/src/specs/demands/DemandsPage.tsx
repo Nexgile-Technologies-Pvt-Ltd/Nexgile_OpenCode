@@ -24,7 +24,7 @@ import { Notice } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useWayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { asRead } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -55,6 +55,7 @@ interface PageProps {
 
 function Demands({ org, project, client }: PageProps) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const { list: listId, outside, type } = placeOf(useShellSearch())
   const user = useSession().session?.user
@@ -149,7 +150,7 @@ function Demands({ org, project, client }: PageProps) {
           onUsed={async (taken) => {
             await reload(true)
             setChoosing(false)
-            navigateShell(demandsHref(org.slug, project.key, { list: taken.id, view: 'matrix' }))
+            leadOn(demandsHref(org.slug, project.key, { list: taken.id, view: 'matrix' }))
           }}
         />
       )}
@@ -164,7 +165,7 @@ function Demands({ org, project, client }: PageProps) {
             // read first, so that the address of the new list finds it
             await reload(true)
             setMaking(false)
-            navigateShell(demandsHref(org.slug, project.key, { list: made.id }))
+            leadOn(demandsHref(org.slug, project.key, { list: made.id }))
           }}
         />
       )}

@@ -1,9 +1,10 @@
 /** Kept answers and their schedules (WIS-5): addresses, the id of a page, the words of a schedule, and why something was refused. */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
+import { makeAnswer } from '@nexgile/shared/databases/answer'
 import i18next from 'i18next'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
-import { dayName, keptPagesPath, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords } from '../kept'
+import { canBeAsked, dayName, keptPagesPath, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords } from '../kept'
 import { tableFrom } from '../NotesCard'
 import { titleOf } from '../AnswerActions'
 
@@ -76,7 +77,7 @@ describe('words', () => {
   test('why there is no number: what the database said stands beside it only where it helps', () => {
     expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t).more).toBeNull()
     expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t)).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
-    for (const why of ['away', 'limit', 'closed', 'changed', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
+    for (const why of ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
   })
 })
 
@@ -90,4 +91,13 @@ describe('what was refused', () => {
     expect(refused(400, 'validation_failed', [{ path: 'body.goesTo.roomId', message: 'gone' }])).toBe('web.data.clock.where.lost')
     expect(refused(400, 'validation_failed', [{ path: 'body.about.table', message: 'gone' }])).toBe('web.data.notes.noTable')
   })
+})
+
+test('a card can be kept and asked again when its questions went to one database, and not yet when they went over several sources (ACR-3, USE-3)', () => {
+  const card = makeAnswer({
+    look: { question: 'q', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: 'one way' },
+    asked: { id: '01890000-0000-7000-8000-00000000abcd', connection: 'sales', statement: 'select 1', at: '2027-01-01T08:00:00.000Z', tables: [], bytes: null, usd: null, rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['1']], isCut: false } }, checked: null, notes: [],
+  })
+  if ('problem' in card) throw new Error(card.problem)
+  expect([canBeAsked(card.card), canBeAsked({ ...card.card, across: { id: 'x' } }), canBeAsked({ ...card.card, look: null })]).toEqual([true, false, false])
 })

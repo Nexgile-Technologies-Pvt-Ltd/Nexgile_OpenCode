@@ -102,6 +102,8 @@ test('what says more than cases keeps the form of the format, and nothing of it 
   const rule = delivery()
   for (const more of [{ expressions: { a: '1' } }, { decided_by: 'role:sales-head' }, { table: { fits: 'list', rows: [] } }, { table: { rows: [], variants: {} } }, { input: { type: 'object', properties: { a: { type: 'array', items: { type: 'string' } } } } }, { input: { type: 'object', properties: { a: { type: 'string', nullable: true } } } }]) expect([more, casesOf({ ...rule, ...more })]).toEqual([more, null])
   expect(withCases(rule, casesOf(rule)!)).toEqual(rule)
+  // what somebody noted at a case stays with it, and a case without a note says nothing
+  expect((rule.table as { rows: Array<{ id: string; note?: string }> }).rows.map(({ id, note }) => [id, note])).toEqual([['row-1', undefined], ['row-2', 'Since 2026.']])
   expect(casesOf({})).toEqual({ rows: [], otherwise: null, fits: 'one' })
   expect(casesInWords(t, { ...rule, expressions: { a: '1' } })).toBeNull()
 })

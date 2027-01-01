@@ -75,6 +75,7 @@ an agent said or a credential.
 | `company_map.changed` | agents | CMP-7 | who uses the entry, or one that rests on it | on | off | An entry of the [company map](company-map-versions.md#who-hears-of-a-change) gives other numbers now, or none: what became of it, where this person uses it, and the two versions. Once for all changes since they were told last, two minutes after the last one or a quarter of an hour after the first; not to whoever decided it, and not about an entry or a place that the person may not see. |
 | `company_map.note_asked` | agents | CMP-6 | whoever wrote the note or the term | on | on | Somebody asks whether a [note on a database or a term of Specs](company-map-notes.md#when-two-say-something-else) is still right, because the company map says something else. The same note once a day. The link leads to the entry, for whoever may see it |
 | `company_map.note_decided` | agents | CMP-6 | whoever wrote the note or the term, and whoever wrote the entry or is responsible for it | on | off | Somebody decided which of the two is right, or that both are. Nobody hears of an entry that they may not see, and not whoever decided |
+| `company_map.worse` | agents | PRV-2 | who may approve in the company map, and sees one of the questions | on | on | A new version of the company map, or a new model, answers questions wrong that were right before, so it [does not count](company-map-quality.md#before-something-new-counts): how many of those that the person sees, and no question by its words. Once for each measurement that ends so |
 | `company_map.source_changed` | agents | CMP-8 | who is responsible for the entry; without such a person who approved it; without one of them who may approve | on | on | A source of the company map has changed: entries give no answer any more, wait for a word, or can count again ([the source changed](company-map-changes.md)). One for each person and look at a source, however many entries it is about, and only about entries that the person may see. |
 | `company_map.source_repaired` | agents | CMP-8 | the same, without who did it | on | off | Entries that gave no answer after their source had changed give answers again. |
 | `machine.away` | agents | MCH-10 | who may look after the organisation's machines | on | on | Nothing was heard of an own machine for ten minutes; once for each absence and at most once an hour, from `machines.watch` every minute. Not of a paused one. What several machines have at the same time is one notice ([own-machines.md](own-machines.md#when-something-is-wrong)). |
@@ -292,6 +293,10 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
+  organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
+  puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
+  sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the

@@ -8,6 +8,7 @@ import { API_ROUTES } from '../../api/routes.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { isGone } from '../../state/lost.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -16,7 +17,7 @@ import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { aboutText, begunText, whoseText } from '../words.ts'
-import { EntryCard, isGone, NotDone } from './entry.tsx'
+import { EntryCard, NotDone } from './entry.tsx'
 
 type OneMemory = Answer<'memory.get'>
 
@@ -30,10 +31,9 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
   const hasMore = mayChange && isHere({ feature: 'memory' }, { features })
   const refresh = (): void => void known.refresh()
   const toList = (): void => address.go(areaPath(area, 'memory'))
-  const [isUnsure, setUnsure] = useState(false)
-  const onLost = (): void => setUnsure(true)
-  // the answer to a deletion got lost, and nothing is there any more: it was done
-  const wasDeleted = isUnsure && known.error?.code === 'not_found'
+  const [isLeaving, setLeaving] = useState(false)
+  // this person deletes it, and the news comes before the answer, or instead of it
+  const wasDeleted = isLeaving && known.error?.code === 'not_found'
   useEffect(() => {
     if (wasDeleted) toList()
   }, [wasDeleted])
@@ -41,12 +41,12 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
   return (
     <Page
       title={data ? aboutText(texts, data.about, data.agent === '') : t('memory.title')}
-      known={known}
+      known={wasDeleted ? undefined : known}
       actions={
         data && mayChange ? (
           <div className="flex flex-wrap gap-3">
             {hasMore && data.hold === null && <Hold area={area} id={id} at={known.at} refresh={refresh} />}
-            {hasMore && data.others.length > 0 && <DeleteSubject area={area} id={id} memory={data} at={known.at} refresh={refresh} onLost={onLost} onDone={allHeld ? refresh : toList} />}
+            {hasMore && data.others.length > 0 && <DeleteSubject area={area} id={id} memory={data} at={known.at} refresh={refresh} onLeave={setLeaving} onDone={allHeld ? refresh : toList} />}
             {!allHeld && (
               <ReasonDialog
                 label={t('memory.deleteAll')}
@@ -54,7 +54,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
                 title={t('memory.deleteAll.title')}
                 confirm={t('memory.deleteAll.now')}
                 reasonLabel={t('memory.reason')}
-                send={(reason) => isGone(client('memory.delete', { params: { area, memory: id }, body: { reason } }), onLost)}
+                send={(reason) => isGone(client('memory.delete', { params: { area, memory: id }, body: { reason } }), setLeaving)}
                 failed={(failure) => <NotDone failure={failure} />}
                 refresh={refresh}
                 at={known.at}
@@ -84,7 +84,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
               const params = { area, memory: id, number: String(number) }
               return (
                 <EntryCard
-                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} weight={weight} at={known.at} refresh={refresh} onLost={onLost}
+                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} weight={weight} at={known.at} refresh={refresh} onLeave={setLeaving}
                   onDeleted={data.entries.length === 1 ? toList : refresh}
                   change={
                     mayChange
@@ -139,7 +139,7 @@ interface DeedProps {
 const notDone = (failure: Failure): ReactNode => <NotDone failure={failure} />
 
 /** With every agent, also those that this person has not looked at. */
-function DeleteSubject({ area, id, memory, at, refresh, onLost, onDone }: DeedProps & { memory: OneMemory; onLost(): void; onDone(): void }) {
+function DeleteSubject({ area, id, memory, at, refresh, onLeave, onDone }: DeedProps & { memory: OneMemory; onLeave(isLeaving: boolean): void; onDone(): void }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -152,7 +152,7 @@ function DeleteSubject({ area, id, memory, at, refresh, onLost, onDone }: DeedPr
       title={t('memories.subject.title', { about })}
       confirm={t('memories.subject.now')}
       reasonLabel={t('memory.reason')}
-      send={(reason) => isGone(client('memory.delete_subject', { params: { area, memory: id }, body: { reason } }).then((answer) => (begun.current = answer)), onLost)}
+      send={(reason) => isGone(client('memory.delete_subject', { params: { area, memory: id }, body: { reason } }).then((answer) => (begun.current = answer)), onLeave)}
       failed={notDone}
       refresh={refresh}
       at={at}

@@ -58,6 +58,9 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   five minutes. Now the database's clock counts.
 - **GitHub refuses a sign-in with a wrong time**, and the platform read that as "the access is lost" and disconnected the repositories. Now it signs in again
   with the time that GitHub's answer gives.
+- **A runner refuses a sign-in with a wrong time as well**, and does not say why. The platform read that as "this workspace runs an older version", and a thread that was
+  to start in this minute ended as failed. Now a program that a runner refused asks the database what time it is, and signs with that time from then on: for its own
+  calls, for the pages of people, for visitors of a shared app and for lines from a person's computer.
 - **A webhook that never arrived**, because the database was away, brought its review after 15 minutes. Now after three.
 - **A call that waits for a change** was cut after 40 seconds, and counted as a slow answer in the numbers of our service level.
 - **An object storage that is away** took every instance out of rotation, also for work that needs no file, and an instance that started meanwhile ended
@@ -97,9 +100,16 @@ Each of these came out of the walk, was repaired, and has a test that fails with
 - **A request stood in the line of the database again for each of its questions.** After an outage thousands waited, each got one answer and went to the
   end: all of them reached their time limit, and the work that was done for them was lost. Now a request that had its turn keeps its place, so the first
   ones are ready first.
+- **The line got no shorter after an outage.** Whoever could not be served in time heard "come again in a second", so 7,500 messages that waited at their
+  senders came 1,300 times a second, and the platform was busy with saying no: after six minutes it still was. Now a request whose turn would come too
+  late hears it at once, and `Retry-After` grows up to 20 seconds while it is too much. Those who are in the line are served.
 - **News of a runner that the full disk of the database refused** were counted as taken, and the answer of a model was missing in the chat. Now the
   platform asks the runner for them again when the disk has room.
 - **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.
+- **Each message and each end of a thread made a job of its own**, although the first of them works through all that waits. At three times the threads five
+  jobs waited for each one, four of them for nothing, and the platform had not caught up after five minutes. Now one job waits for a thread.
+- **The platform's own jobs shared one turn**, as if they were one organisation. While threads and tasks began by the hundred, a look at designs that is due every
+  15 seconds waited for more than two minutes. Now each kind of them takes its turn.
 - **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
   4 of the 6 milliseconds of the question that each page begins with.
 

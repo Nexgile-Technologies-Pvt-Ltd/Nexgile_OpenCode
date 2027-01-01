@@ -3,11 +3,13 @@
  * question. A company has more columns than a model reads, so the others stand there by their names, and the model can look one of them up. Everything here
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
-import { rightsOf } from '../meanings/index.ts'
+import { rightsOf, splitsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
-import { openColumns, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import type { Meaning, Meant } from './meant.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
 import { PERIOD_HELP } from './periods.ts'
+import { placeOf } from './things.ts'
 import { fold, Question, wordsOf, type Term } from './words.ts'
 
 /** So many letters of meanings go to a model at once, about 5,000 tokens. What is more than that is chosen by the words of the question. */
@@ -18,6 +20,8 @@ const MOST_OF_TABLE = 8_000
 const LEAST_FIT = 0.15
 /** The most columns that stand there by their names alone. */
 const MOST_NAMES = 200
+/** So many numbers that belong to no table are told. */
+const MOST_OF_NO_TABLE = 20
 
 export const QUERY_RULES = [
   'You ask with one SELECT over the names below. A program holds it against the map of the company, puts in the rows that the person may see, and writes the query of the database. Nothing else can be asked, and what you write never changes anything.',
@@ -40,35 +44,49 @@ const ACROSS_RULES = [
   '- The tables lie in several systems, and one query may bring them together along the links. A program asks each system for its part. Where a table says that it brings several systems together, take it and not the table of one of them.',
   "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It is the only SELECT that may stand inside of the query, and it stands alone or with AND.",
 ].join('\n')
-export const rulesFor = ({ isAcross }: Pick<Askable, 'isAcross'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}` : QUERY_RULES)
+/** Only where the company has numbers that are made of several sources, or numbers of several tables. */
+const OVER_THINGS_RULES = [
+  '- Numbers of the company may stand beside each other, also when they are of different tables or systems, or are made of several, as their lines say: SELECT region, claims_per_order, turnover FROM customer GROUP BY region. FROM and JOIN only name the tables by whose columns you split or choose: each number brings its own rows, and no row counts twice. EXISTS chooses which of these rows count, in WHERE and in FILTER: SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = \'open\'). Beside them there is no sum, count or average of your own.',
+  "- Each of these numbers has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth.",
+  '- A line without a name holds what belongs to none of the others, such as the orders of a customer whom the other system does not know. Leave it in the answer, and say what it is.',
+].join('\n')
+export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcross' | 'overThings' | 'numbers'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}${overThings && (overThings.numbers.some(({ number }) => number !== null) || new Set(numbers.map(({ table }) => table)).size > 1) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
 
 /** What stands in the instructions. */
 export interface TablesTold {
   text: string
+  /** The tables that are told in full. */
+  inFull: string[]
   /** The tables that are told by their names alone. */
   onlyNamed: string[]
   /** The ids of the examples that are told. */
   examples: string[]
 }
 
-/** `words`: what the person has said, the newest first. */
-export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD): TablesTold {
+/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. `several`: the words that mean several things, where somebody has looked at them already (`meantBy`). */
+export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity, several?: Meant['several']): TablesTold {
   const question = new Question(words)
   const examples = fittingExamples(askable, question)
   const named = new Set(examples.flatMap(({ query }) => [...namedIn(query)]))
   const all = askable.tables.map((table) => ({ table, text: tellTable(askable, table, question, named) }))
   const isAll = all.reduce((sum, { text }) => sum + text.length, 0) <= most
-  const told = isAll ? all : chosen(askable, all, question, most, examples)
-  const onlyNamed = askable.tables.filter(({ id }) => !told.some(({ table }) => table.id === id))
+  const scores = isAll ? new Map<string, number>() : scoresOf(askable, question)
+  const told = isAll ? all : chosen(askable, all, scores, most, examples)
+  const isTold = new Set(told.map(({ table }) => table.id))
+  const others = askable.tables.filter(({ id }) => !isTold.has(id))
+  const nearest = others.length <= mostNamed ? null : new Set(others.toSorted((a, b) => scores.get(b.id)! - scores.get(a.id)!).slice(0, mostNamed))
+  const onlyNamed = nearest === null ? others : others.filter((table) => nearest.has(table))
   const links = askable.links.filter(({ from, to }) => told.some(({ table }) => table.id === from.table || table.id === to.table))
   return {
     text: [
       ...told.map(({ text }) => text),
       ...(links.length > 0 ? [`Links, the only ways to JOIN:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
-      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}`] : []),
+      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others that fit less. Search with other words to see them.`}`] : []),
+      ...ofNoTable(askable, question),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
-      ...doubts(askable, question),
+      ...(several ? askBack(several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) }))) : doubts(askable, question)),
     ].join('\n\n'),
+    inFull: told.map(({ table }) => table.name),
     onlyNamed: onlyNamed.map(({ name }) => name),
     examples: examples.map(({ id }) => id),
   }
@@ -83,9 +101,13 @@ export function tellNamed(askable: Askable, names: readonly string[]): { text: s
   return { text, unknown: names.filter((_, index) => found[index] === undefined) }
 }
 
-function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], question: Question, most: number, examples: readonly FittingExample[]): T[] {
+/** How well each table fits the question, by its id. */
+function scoresOf(askable: Askable, question: Question): Map<string, number> {
   const fits = question.fits(askable.tables.map((table) => termsOf(askable, table)))
-  const scores = new Map(all.map(({ table }, index) => [table.id, fits[index]!]))
+  return new Map(askable.tables.map(({ id }, index) => [id, fits[index]!]))
+}
+
+function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], scores: ReadonlyMap<string, number>, most: number, examples: readonly FittingExample[]): T[] {
   const told: T[] = []
   let left = most
   const take = (one: T): void => {
@@ -132,6 +154,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
+    ...acrossLines(askable, acrossOf(askable, table.id)),
   ].join('\n')
 }
 const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
@@ -159,6 +182,45 @@ function columnLine(name: string, field: ObjectField): string {
 const numberLine = ({ name, title, description, unit, day, also: words, written: { formula, where } }: AskableNumber): string =>
   `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}${day === null ? ', and it has no day of its own.' : `, by ${day}.`}`
 
+/** The numbers of a thing that are made of several sources. */
+const acrossOf = ({ overThings }: Askable, table: string | null): AskableAcross[] => (overThings?.numbers ?? []).filter((one) => one.table === table)
+function acrossLines(askable: Askable, numbers: readonly AskableAcross[]): string[] {
+  const open = numbers.filter(({ number }) => number !== null).map((one) => ({ one, splits: splitsLine(askable, one) }))
+  const closed = numbers.filter(({ number }) => number === null)
+  // most numbers of a thing can be split by the same, so that is said once
+  const counts = Map.groupBy(open, ({ splits }) => splits)
+  const usual = [...counts].filter(([, all]) => all.length > 1).sort(([, a], [, b]) => b.length - a.length)[0]?.[0]
+  return [
+    ...(open.length > 0 ? [`Numbers of the company that are made of several systems${usual === undefined ? ':' : `. ${usual}${open.some(({ splits }) => splits !== usual) ? ' Where a line says something else, that counts.' : ''}`}`, ...open.map(({ one, splits }) => `${acrossLine(one)}${splits === usual ? '' : ` ${splits}`}`)] : []),
+    ...(closed.length > 0 ? [`Numbers of which the person who asks may not see every part, so that there is none for them: ${closed.map(({ name, title }) => `${name} (${title})`).join(', ')}. Say so when they ask for one, and give no part of it.`] : []),
+  ]
+}
+/** Those that belong to a thing that nobody can ask for here, or to none. */
+function ofNoTable(askable: Askable, question: Question): string[] {
+  const numbers = acrossOf(askable, null)
+  const fits = question.fits(numbers.map(termsOfNumber))
+  const lines = acrossLines(askable, numbers.length <= MOST_OF_NO_TABLE ? numbers : numbers.filter((_, at) => fits[at]! > 0).slice(0, MOST_OF_NO_TABLE))
+  return lines.length === 0 ? [] : [lines.join('\n')]
+}
+
+const acrossLine = ({ name, title, description, unit, also: words, written: { formula, where } }: AskableAcross): string =>
+  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.`
+
+/** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */
+function splitsLine({ tables, overThings }: Askable, { number }: AskableAcross): string {
+  const { fields, days } = splitsOf(overThings!.map, number!, overThings!.reach)
+  const possible = new Set(fields.map(({ object, field }) => `${object}.${field}`))
+  const inThings = new Set(tables.flatMap(({ thing }) => thing?.parts.map(({ table }) => table.id) ?? []))
+  const found = tables.filter(({ id }) => !inThings.has(id)).flatMap((table) => {
+    const all = openColumns(table).filter((name) => rightsOf(table.fields[name]).includes('group'))
+    const own = all.filter((name) => { const { object, field } = placeOf(table, name); return possible.has(`${object}.${field}`) })
+    return own.length === 0 ? [] : own.length === all.length ? [table.name] : own.map((name) => `${table.name}.${name}`)
+  })
+  // what somebody has to write into the map is no matter of whoever asks
+  const why = days.isPossible ? '' : days.why.slice(0, days.why.lastIndexOf(' Write ') >>> 0)
+  return `${found.length === 0 ? 'Nothing splits it' : `Split by the columns of ${found.length === 1 ? found[0]! : andOf(found)}`}, ${days.isPossible ? 'and by months and days.' : `and not by months and days. ${why}`}`
+}
+
 const MANY: Readonly<Record<AskableLink['many'], (from: string, to: string) => string>> = {
   from: (from, to) => `several rows of ${from} for one of ${to}`,
   to: (from, to) => `several rows of ${to} for one of ${from}`,
@@ -172,7 +234,7 @@ function tellLink({ tables }: Askable, { from, to, many, when }: AskableLink): s
 
 /** What is known of a table that is not told in full. */
 function nameLine(askable: Askable, { id, name, title, description, also: words }: AskableTable): string {
-  const numbers = askable.numbers.filter((one) => one.table === id).map((one) => one.title)
+  const numbers = [...askable.numbers.filter((one) => one.table === id), ...acrossOf(askable, id)].map((one) => one.title)
   const short = description === null ? '' : ` ${description.length > 160 ? `${description.slice(0, 157)}...` : description}`
   return `${name}: ${title}.${short}${also(words)}${numbers.length > 0 ? ` Numbers: ${numbers.join(', ')}.` : ''}`
 }
@@ -186,7 +248,7 @@ function doubts(askable: Askable, question: Question): string[] {
     known.means.add(means)
     meanings.set(key, known)
   }
-  for (const { name, title, also: words } of askable.numbers) for (const word of new Set([title, ...words].map(fold))) add(word, `the number ${name} (${title})`)
+  for (const { name, title, also: words } of [...askable.numbers, ...(askable.overThings?.numbers ?? [])]) for (const word of new Set([title, ...words].map(fold))) add(word, `the number ${name} (${title})`)
   for (const table of askable.tables) {
     for (const column of openColumns(table)) {
       const field = table.fields[column]!
@@ -194,9 +256,15 @@ function doubts(askable: Askable, question: Question): string[] {
       for (const word of new Set([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])].map(fold))) if (rightsOf(field).includes('add_up') || meanings.has(word)) add(word, `the column ${table.name}.${column} (${field.title ?? column})`)
     }
   }
-  const found = [...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word))
-  return found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${[...means].join(' or ')}`).join('\n')}`]
+  return askBack([...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word)).map(({ word, means }) => ({ word, means: [...means] })))
 }
+const askBack = (found: ReadonlyArray<{ word: string; means: readonly string[] }>): string[] =>
+  found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${means.join(' or ')}`).join('\n')}`]
+export const meaningInWords = ({ kind, field, name, title }: Pick<Meaning, 'kind' | 'field' | 'name' | 'title'>): string => `the ${field !== null ? 'column' : kind === 'number' ? 'number' : 'table'} ${name} (${title})`
+
+const termsOfNumber = ({ title, also: words, description }: Pick<AskableNumber, 'title' | 'also' | 'description'>): Term[] => [
+  ...[title, ...words].map((text) => ({ words: wordsOf(text), weight: 6 })), ...(description ? [{ words: wordsOf(description), weight: 1 }] : []),
+]
 
 /** What a table is found by: how it and its numbers are called weighs more than a column, and a description least. */
 function termsOf(askable: Askable, table: AskableTable): Term[] {
@@ -204,7 +272,7 @@ function termsOf(askable: Askable, table: AskableTable): Term[] {
   const add = (weight: number, ...texts: ReadonlyArray<string | null | undefined>): void => void terms.push(...texts.flatMap((text) => (text ? [{ words: wordsOf(text), weight }] : [])))
   add(6, table.name.replaceAll('_', ' '), table.title, ...table.also)
   add(1, table.description)
-  for (const { title, also: words, description } of askable.numbers.filter((one) => one.table === table.id)) { add(6, title, ...words); add(1, description) }
+  for (const number of [...askable.numbers.filter((one) => one.table === table.id), ...acrossOf(askable, table.id)]) terms.push(...termsOfNumber(number))
   for (const name of openColumns(table)) {
     const field = table.fields[name]!
     add(3, name.replaceAll('_', ' '), field.title, ...(field.also ?? []), ...(field.value_words ?? []).map(({ word }) => word), ...(field.type === 'string' ? [...(field.enum ?? []), ...(field.examples ?? [])].map(String) : []))

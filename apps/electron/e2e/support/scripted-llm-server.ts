@@ -21,6 +21,8 @@ export type ScriptedToolCall = {
 } | {
   /** Ends the turn with this reply; the script goes on with the user's next message. Requests without tools skip it. */
   reply: string
+  /** Milliseconds between its words, as a real model writes them; else it comes whole. */
+  wordEvery?: number
 }
 
 export interface ScriptedLlmServer {
@@ -104,7 +106,11 @@ export async function startScriptedLlmServer(options: {
       }
       send({ role: 'assistant', content: '' }, null)
       if (reply !== undefined) {
-        send({ content: reply }, null)
+        const pause = step && 'reply' in step ? step.wordEvery : undefined
+        for (const word of pause === undefined ? [reply] : reply.split(/(?<= )/)) {
+          send({ content: word }, null)
+          if (pause !== undefined) await new Promise(done => setTimeout(done, pause))
+        }
         send({}, 'stop', { usage })
         nextStep++
       } else if (step && 'toolPattern' in step && tool) {

@@ -18,6 +18,9 @@
  *   (SRC-4: files of a document system) an answer with a 2xx status keeps its body as a stream for the caller, who caps
  *   it; `timeoutMs` then ends with the headers, and the caller's `signal` ends the body.
  *
+ * In an installation whose network knows no name outside (`PLATFORM_PROXY_RESOLVES`, CTL-10) a name that is not found goes to the company's proxy as it is,
+ * which looks it up. A name that is found is checked as always.
+ *
  * Each call says to whom it goes (`out`), and is refused while the installation keeps that kind closed (CTL-10).
  *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
@@ -28,7 +31,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import type { OutgoingKind } from '@nexgile/platform-client'
-import { isClosed } from '../modules/installation/gate.ts'
+import { isClosed, proxyResolves } from '../modules/installation/gate.ts'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
@@ -227,6 +230,8 @@ async function checkedTarget(input: string | URL, opts: TargetOptions): Promise<
     try {
       addresses = await (opts.resolve ?? systemResolve)(host)
     } catch {
+      // In a network that knows no name outside, the company's proxy looks it up, and refuses what it must not lead to
+      if (!opts.resolve && hasProxy() && proxyResolves()) return { url, addresses: [] }
       throw new SafeFetchError('dns_failed', 'the host name does not resolve')
     }
     if (addresses.length === 0) throw new SafeFetchError('dns_failed', 'the host name does not resolve')

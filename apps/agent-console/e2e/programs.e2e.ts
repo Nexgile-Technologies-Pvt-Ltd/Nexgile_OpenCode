@@ -311,7 +311,7 @@ for (const { locale, colorScheme } of [{ locale: 'en-GB', colorScheme: 'dark' },
     })
   })
 
-test('a hundred addresses and a thousand calls: each page is there in less than a second, and one of them is found', async ({ page, context, bench }) => {
+test('a hundred addresses and a thousand calls: each page is there in less than a second, and one of them is found', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { lantern: ['administrator'] })
   const ids: string[] = []
   for (let n = 0; n < 100; n++) ids.push((await bench.tell('hook', { area: 'lantern', address: `https://p${n}.acme.test/hook`, events: n === 42 ? ['run.waits'] : ['run.failed'] })).id)

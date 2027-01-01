@@ -301,16 +301,10 @@ export function isPowerShellAvailable(): boolean {
 }
 
 /**
- * Get the path to the PowerShell parser script.
- * Requires setPowerShellValidatorRoot() to have been called at startup.
+ * Get the path to the PowerShell parser script, or null in a program that never called setPowerShellValidatorRoot().
  */
-function getParserScriptPath(): string {
-  if (!_validatorRoot) {
-    throw new Error(
-      'PowerShell validator root not set. Call setPowerShellValidatorRoot() at startup.'
-    );
-  }
-  return join(_validatorRoot, 'powershell-parser.ps1');
+function getParserScriptPath(): string | null {
+  return _validatorRoot ? join(_validatorRoot, 'powershell-parser.ps1') : null;
 }
 
 /**
@@ -322,7 +316,11 @@ function parseCommand(command: string): ParseResult {
     return { success: false, error: 'PowerShell not available' };
   }
 
+  // A command that cannot be read is refused or asked about, as any other of which the parser makes nothing; it does not end the turn
   const scriptPath = getParserScriptPath();
+  if (!scriptPath) {
+    return { success: false, error: 'The reader of PowerShell commands is not set up in this program' };
+  }
 
   try {
     const result = spawnSync(

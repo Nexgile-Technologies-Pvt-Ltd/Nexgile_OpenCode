@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapKey, CompanyMapUses } from '@nexgile/platform-client'
+import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { from } from '../../__tests__/company-world.ts'
 import { endUse, reportUse, type UsingPart } from '../uses.ts'
 import { usedVersions } from '../store.ts'
@@ -109,6 +110,11 @@ describe('the places that use an entry', () => {
     await m.w.t.admin`delete from data_pages where id = ${page}`
     await m.w.t.admin`delete from spec_terms where id = ${term}`
     expect(ofUses(await m.uses('number/turnover'))).toEqual({ uses: [], more: 0, hasOthers: false, others: 0 })
+    const program = await m.place('program', 'A till')
+    await report('program', program, ['number/turnover'])
+    expect(named(await m.uses('number/turnover')).map(({ title }) => title)).toEqual(['A till'])
+    await m.w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${program}`
+    expect(ofUses(await m.uses('number/turnover'))).toEqual({ uses: [], more: 0, hasOthers: false, others: 0 })
   })
 
   test('a part whose places nobody can name yet cannot report one', async () => {
@@ -141,6 +147,31 @@ describe('places that somebody may not see', () => {
     await m.inA(async (tx) => { for (const [part, id] of Object.entries(mine)) await endUse(tx, part as UsingPart, id) })
     expect(await m.uses('number/turnover', m.viewer)).toMatchObject({ hasOthers: false, others: null })
     await m.inA((tx) => endUse(tx, 'answer', open))
+  })
+
+  test('an answer is not named for somebody who may not ask databases, also where the word that it uses is for everybody', async () => {
+    await m.addApproved('word/customer', { title: 'Customer', stands_for: undefined, source: { kind: 'person', ref: 'Adam' } })
+    const page = await m.place('answer', 'Who buys most')
+    await report('answer', page, ['word/customer'])
+    expect(named(await m.uses('word/customer', m.viewer)).map(({ title }) => title)).toEqual(['Who buys most'])
+    await m.takeRights(m.viewer)
+    try {
+      expect(ofUses(await m.uses('word/customer', m.viewer))).toEqual({ uses: [], more: 0, hasOthers: true, others: null })
+    } finally {
+      await m.give(m.viewer, ['data.ask'])
+      await m.inA((tx) => endUse(tx, 'answer', page))
+    }
+  })
+
+  test('a token that may read the map reads no name of a place outside of it, whoever it works for', async () => {
+    const places = await Promise.all((['studio', 'answer', 'schedule', 'automation', 'term', 'document', 'program'] as const).map(async (part) => ({ part, id: await m.place(part, `Secret ${part}`) })))
+    for (const { part, id } of places) await report(part, id, ['object/invoice'])
+    expect((await m.uses('object/invoice')).uses.filter(({ part }) => part !== 'map').length).toBe(7)
+    const at = new Date(m.w.clock.now)
+    const { token } = await m.inA((tx) => insertToken(tx, { kind: 'personal', userId: m.owner.userId, name: 'reads', scopes: ['company_map:read'], serviceRole: null, createdBy: m.owner.userId, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000) }))
+    const answer = await m.w.call(null, 'GET', m.url('/uses?entries=object/invoice'), undefined, { authorization: `Bearer ${token}` })
+    expect([answer.status, ofUses(answer.body), answer.text.match(/secret/i)]).toEqual([200, { uses: ['map Orders', 'map Turnover'], more: 0, hasOthers: true, others: null }, null])
+    await m.inA(async (tx) => { for (const { part, id } of places) await endUse(tx, part, id) })
   })
 
   test('an entry of the map that is not for them is one of the others', async () => {

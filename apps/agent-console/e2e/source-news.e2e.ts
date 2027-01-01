@@ -274,7 +274,7 @@ test('long and strange names stay whole, also on a phone, in German and in the d
   }
 })
 
-test('with 1,000 changes that came in, the page of the source is there within a second', async ({ page, context, bench }) => {
+test('with 1,000 changes that came in, the page of the source is there within a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   await asAdministrator(bench, context)
   const base = await documentBase(bench, context)

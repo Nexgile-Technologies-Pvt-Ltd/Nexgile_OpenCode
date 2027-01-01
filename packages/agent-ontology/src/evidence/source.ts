@@ -14,6 +14,7 @@ import { writtenType } from '../from-sql/written.ts'
 import { changesFor, sumOf, UNKNOWN, upper, type Change, type Evidence } from './change.ts'
 import { databaseEvidence, tablesNeeded, type DatabaseNow } from './database.ts'
 import type { DatabaseNeed, TableNeed } from './needs.ts'
+import type { Renamed } from './renamed.ts'
 
 export interface SourceColumn {
   name: string
@@ -39,6 +40,8 @@ export interface SourceBefore extends SourceNow {
   wasThere?(table: TableName): boolean
   /** Somebody approved the entry after the source had changed. So what the source had before says nothing against it, and only helps to find what is missing under another name. */
   isPast?: boolean
+  /** What somebody has said before about other names, the last one at the end. An entry can come back with an older text, and nobody is asked to find the new name once more. */
+  names?: readonly Renamed[]
 }
 
 /** What could have taken the place of something that is gone. */
@@ -51,6 +54,9 @@ export interface Fit {
   /** Its type is written as the other one's was. */
   isSameType: boolean
 }
+/** `to`: the source as the map calls it, over which connection it was asked, and the table in it. `from`: the connection of the own one. */
+export interface PartnerShare { was: number; is: number; keys: number; from: { connectionId: string }; to: { source: string; connectionId: string; table: TableName } }
+
 export interface SourceChange extends Change {
   /** What happened, without a guess at a new name. `text` has both. */
   fact: string
@@ -64,10 +70,12 @@ export interface SourceChange extends Change {
   isLikely: boolean
   /** It is there, and the account may not read it. */
   isForbidden?: true
+  /** For `partners`: which share of its keys had and has a partner, from 0 to 1, of how many that were looked at, and where the others are. */
+  partners?: PartnerShare
 }
 
 /** More of them are a guess and no help. */
-const MOST_FITS = 5
+export const MOST_FITS = 5
 
 /** What an entry needs, and how it was when the entry was right. Without `before` only what is missing now is told: whatever else is odd was so when somebody approved it, and is no change. */
 export function sourceChanges(need: DatabaseNeed, before: SourceBefore | null, now: SourceNow, title: string): SourceChange[] {
@@ -76,7 +84,7 @@ export function sourceChanges(need: DatabaseNeed, before: SourceBefore | null, n
   // a limit that is another one, and words about a table, change no answer
   const changes = changesFor(then && before.isPast !== true ? evidenceOf(need, then, title).facts : null, evidenceOf(need, today, title)).filter(({ effect, code, isWhole }) => (effect === 'broken' || code === 'other_sort' || code === 'type') && !(isWhole && now.isCut))
   const old = before?.isPast === true ? null : then
-  return changes.map((change) => (change.isWhole ? tableGone(change, need, before, now) : columnChanged(change, then?.tables ?? null, today.tables, now.engine))).filter(({ code, was, is }) => code !== 'other_sort' || (old !== null && was !== null && was !== is))
+  return changes.map((change) => (change.isWhole ? tableGone(change, need, before, now) : columnChanged(change, then?.tables ?? null, today.tables, now, before?.names ?? []))).filter(({ code, was, is }) => code !== 'other_sort' || (old !== null && was !== null && was !== is))
 }
 
 function evidenceOf(need: DatabaseNeed, { database }: Looked, title: string): Evidence {
@@ -136,9 +144,9 @@ function columnOf({ name, type }: SourceColumn, engine: DatabaseEngine): ColumnD
 const told = (change: Omit<SourceChange, 'fact'>, fact: string, guess = ''): SourceChange => ({ ...change, fact, text: `${fact}${guess}` })
 const whatOf = ({ kind }: Pick<SourceTable, 'kind'>, place: string, column: string): string => `the column "${column}" of the ${kind} "${place}"`
 
-function columnChanged(change: Change, then: ReadonlyMap<string, SourceTable> | null, now: ReadonlyMap<string, SourceTable>, engine: DatabaseEngine): SourceChange {
+function columnChanged(change: Change, then: ReadonlyMap<string, SourceTable> | null, tables: ReadonlyMap<string, SourceTable>, now: SourceNow, names: readonly Renamed[]): SourceChange {
   // the longest one: a name can have a point in it
-  const [place, table] = [...now].filter(([one]) => change.place.startsWith(`${one}.`)).sort(([a], [b]) => b.length - a.length)[0]!
+  const [place, table] = [...tables].filter(([one]) => change.place.startsWith(`${one}.`)).sort(([a], [b]) => b.length - a.length)[0]!
   const column = change.place.slice(place.length + 1)
   const old = then?.get(place) ?? null
   const [was, is] = [typeIn(old, column), typeIn(table, column)]
@@ -149,16 +157,29 @@ function columnChanged(change: Change, then: ReadonlyMap<string, SourceTable> | 
     return told({ ...change, ...base }, change.text)
   }
   if (table.others?.some((name) => name === column)) return told({ ...change, ...base, isForbidden: true }, `The account of the connection may not read ${whatOf(table, place, column)} any more.`)
-  const { fits, isLikely } = old && was !== null ? fitsFor(column, old, table, engine) : { fits: [], isLikely: false }
+  const { fits, isLikely } = old && was !== null ? fitsFor(column, old, table, now.engine) : toldBefore({ table: nameOf(table), column }, names, now)
   return told({ ...change, ...base, fits, isLikely }, `${upper(whatOf(table, place, column))} is gone.`, inWords(fits.map((one) => one.column!), isLikely))
 }
 
 function tableGone(change: Change, need: DatabaseNeed, before: SourceBefore | null, now: SourceNow): SourceChange {
-  const old = before && tableAt(need.tables.find(({ table }) => table === change.place)!, before)
-  const fits = old ? tablesLike(old, before!, now) : []
-  const isLikely = fits.length === 1 && fits[0]!.isAtSamePlace
+  const needed = need.tables.find(({ table }) => table === change.place)!
+  const old = before && tableAt(needed, before)
+  // an older text names a table that had another name already when the entry was right last
+  const earlier = old === null && before?.names ? tableAt(needed, { engine: now.engine, tables: before.names.flatMap(({ from }) => (from.column === null ? [{ ...from.table, kind: 'table' as const, columns: [] }] : [])) }) : null
+  const { fits, isLikely } = old ? likely(tablesLike(old, before!, now)) : toldBefore(earlier && { table: nameOf(earlier), column: null }, before?.names ?? [], now)
   const fact = `The ${old?.kind ?? 'table'} "${old ? placeOf(old) : change.place}" is gone, or the account of the connection may not see it any more.`
-  return told({ ...change, table: old ? nameOf(old) : { schema: '', name: change.place }, column: null, was: null, is: null, fits, isLikely }, fact, inWords(fits.map((one) => placeOf(one.table)), isLikely))
+  return told({ ...change, table: old || earlier ? nameOf((old ?? earlier)!) : { schema: '', name: change.place }, column: null, was: null, is: null, fits, isLikely }, fact, inWords(fits.map((one) => placeOf(one.table)), isLikely))
+}
+
+const likely = (fits: Fit[]): Pick<SourceChange, 'fits' | 'isLikely'> => ({ fits, isLikely: fits.length === 1 && fits[0]!.isAtSamePlace })
+
+/** The name that somebody has given to it before, through as many names as it has had since, when that one is there. */
+function toldBefore(gone: Renamed['from'] | null, names: readonly Renamed[], now: SourceNow): Pick<SourceChange, 'fits' | 'isLikely'> {
+  let at = gone
+  for (const { from, to } of at ? names : []) if (from.column === at!.column && tableKey(from.table) === tableKey(at!.table)) at = to
+  const table = at && at !== gone ? indexOf(now).byKey.get(tableKey(at.table)) : undefined
+  if (!table || (at!.column !== null && typeIn(table, at!.column) === null)) return { fits: [], isLikely: false }
+  return { fits: [{ table: nameOf(table), column: at!.column, isAtSamePlace: true, isSameType: true }], isLikely: true }
 }
 
 const nameOf = ({ schema, name }: TableName): TableName => ({ schema, name })
@@ -186,6 +207,9 @@ function fitsFor(column: string, old: SourceTable, now: SourceTable, engine: Dat
   const fits = here.length > 0 ? here.map((one) => fit(one, true)) : added.filter(({ type }) => type === own.type).map((one) => fit(one, false))
   return { fits: fits.sort((a, b) => Number(b.isSameType) - Number(a.isSameType)).slice(0, MOST_FITS), isLikely: false }
 }
+
+/** Two types as a database writes them that hold the same sort of value: `varchar(3)` and `nvarchar(80)`. */
+export const isSameSort = (one: string, other: string, engine: DatabaseEngine): boolean => JSON.stringify(writtenType(one, engine)) === JSON.stringify(writtenType(other, engine))
 
 /** Between which two columns one stands that are in both lists. */
 function gapOf({ columns }: SourceTable, column: string, others: ReadonlySet<string>): string {

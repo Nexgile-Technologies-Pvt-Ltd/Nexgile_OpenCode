@@ -1,4 +1,5 @@
 /** Who turned parts on and off, when and why: of all of them, or of one. The address has the place in the list. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useRef } from 'react'
 import { timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
@@ -28,7 +29,7 @@ export function History({ area, part = null, path, timeZone, newest }: { area: s
     void known.refresh()
   }, [newest])
   const changes = known.data?.changes ?? []
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, timeZone, changes.at(-1)?.at ?? now, now)
   const go = (from: string): void => {
     const query = address.query()

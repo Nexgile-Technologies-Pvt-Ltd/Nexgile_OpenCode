@@ -582,12 +582,12 @@ export const STUDIO_RELEASE_ROUTES = {
     /** `version`: the version of the project that the person saw. */
     body: z.strictObject({ version: ProjectVersion, runtimeId: Id, area: z.string().min(1).max(63) }), response: StudioTestRun, status: 201, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...studioWrite }),
+  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', repeatable: true, path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...studioWrite }),
   'studio.releases.allow': defineRoute({
     id: 'studio.releases.allow', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/test-reports/:reportId/exceptions`, params: ReportParams,
     body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...studioPeople('approve_release'),
   }),
   'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...studioRead }),
   'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, idempotency: 'supported', ...studioPeople('signing_key') }),
-  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...studioPeople('signing_key') }),
+  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', repeatable: true, path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...studioPeople('signing_key') }),
 } as const

@@ -130,6 +130,12 @@ export function formatLongDay(at: string, today: string, options: FormatOptions 
   return dateTimeFormat(locale, zoned({ day: 'numeric', month: 'long', ...(isThisYear ? {} : { year: 'numeric' }) }, zone)).format(day)
 }
 
+/** The day of a moment where the person is, `YYYY-MM-DD`. In UTC it can be another one, and on New Year's Eve another year. */
+export function dayHere(at: number): string {
+  const day = new Date(at)
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
+}
+
 /** The same time of the day before, where the person is. A day has 23 or 25 hours when the clocks change. */
 export function dayBefore(now: number): number {
   const at = new Date(now)

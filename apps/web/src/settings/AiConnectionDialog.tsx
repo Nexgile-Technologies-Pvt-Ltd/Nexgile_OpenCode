@@ -31,6 +31,7 @@ import { BUDGETS_FLAG } from '../budgets/model'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { useGap } from '../studio/gaps'
 import { devEndpointHosts } from '../host/dev-endpoint-hosts'
 import { AiContractPrices, AiModelDetailsFields } from './AiModelDetailsFields'
@@ -238,7 +239,8 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   }
 
   const slug = mode === 'add' ? slugFromName(form.name, takenSlugs) : stored?.slug ?? ''
-  const baseUrlKeys = baseUrlKeysOf(form.presetId)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
+  const baseUrlKeys = baseUrlKeysOf(form.presetId, isOwnInstallation)
   const errors = useErrorSummary([
     { id: `${id}-name`, label: t('web.settings.ai.name'), message: words(shown('name')) },
     { id: `${id}-preset`, label: t('web.settings.ai.provider'), message: words(shown('presetId')) },

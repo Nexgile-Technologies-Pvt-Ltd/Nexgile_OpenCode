@@ -66,7 +66,7 @@ describe('rows', () => {
 })
 
 describe('in words', () => {
-  const last = (over: Partial<NonNullable<MapQuestion['last']>>): MapQuestion['last'] => ({ verdict: 'right', isWarned: false, why: null, at: '2027-01-01T10:00:00.000Z', isOld: false, hasAnswer: true, ...over })
+  const last = (over: Partial<NonNullable<MapQuestion['last']>>): MapQuestion['last'] => ({ verdict: 'right', isWarned: false, why: null, at: '2027-01-01T10:00:00.000Z', isOld: false, hasAnswer: true, isWorse: false, ...over })
   const number = { kind: 'number', is: '4.10', also: ['5'] } as const
   const none = { kind: 'none' } as const
 
@@ -87,7 +87,7 @@ describe('in words', () => {
     expect(cameWords({ known: number as never, last: last({ verdict: 'open' }) }, t)).toBe('no answer')
   })
   test('every reason has a sentence', () => {
-    for (const why of ['which', 'meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure', 'no_right', 'known', 'away', 'limit'] as const) {
+    for (const why of ['which', 'meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure', 'stopped', 'no_right', 'known', 'away', 'limit'] as const) {
       expect(whyWords({ known: number as never, last: last({ verdict: 'open', why }) }, t)).not.toContain('companyMap.')
     }
     expect(whyWords({ known: number as never, last: last({ verdict: 'open' }) }, t)).toBe(t('companyMap.quality.why.none'))

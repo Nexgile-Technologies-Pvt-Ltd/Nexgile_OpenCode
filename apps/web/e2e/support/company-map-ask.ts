@@ -16,16 +16,24 @@ import { asOwner } from './workspace.ts'
 export const words = (key: string, values?: Record<string, string | number>): string => en(`companyMap.ask.${key}`, values)
 export const pathOf = (org: Pick<TestOrg, 'slug'>, id?: string): string => `/o/${org.slug}/map/ask${id ? `?question=${id}` : ''}`
 
+/** The tours of the map come to nobody by themselves: a card would lie on a page that the test is not about. `company-map-tours.e2e.ts` walks them, with people who are new. */
+export const noMapTours = (page: Page, org: Pick<TestOrg, 'id'>): Promise<void> =>
+  platformClient(page.request).call('companyMapTours.keep', { params: { orgId: org.id, tour: 'map_graph' }, body: { step: null, address: null, quiet: true } })
+
 export async function setCompanyMap(page: Page, org: TestOrg, on: boolean): Promise<void> {
   await setFlag('cloud.company_map', on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(page.request).call('flags.org', { params: { orgId: org.id } })).flags['cloud.company_map'], { timeout: 30_000 }).toBe(on)
+  if (on) await noMapTours(page, org)
 }
 
-/** The switches are on, and the company is connected with what its people wrote about it. */
-export async function askable(page: Page, org: TestOrg): Promise<{ shop: Shop; connectionId: string }> {
+/**
+ * The switches are on, and the company is connected with what its people wrote about it. Out of that the platform makes drafts by itself, a little later (CMP-6), so a test
+ * that says exactly what is in the map takes the company without it (`notes: false`).
+ */
+export async function askable(page: Page, org: TestOrg, { notes = true }: { notes?: boolean } = {}): Promise<{ shop: Shop; connectionId: string }> {
   await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
   const shop = await openShop(`ask_${randomUUID().slice(0, 8)}`)
-  return { shop, connectionId: (await openCompanyFor(page, org, shop)).connectionId }
+  return { shop, connectionId: (await openCompanyFor(page, org, shop, { notes })).connectionId }
 }
 /** The model of the organisation, as the platform asks it. */
 export async function useModel(org: TestOrg, { model }: Pick<ScriptedModel, 'model'>): Promise<void> {
@@ -74,7 +82,7 @@ export async function ask(page: Page, question: string): Promise<Locator> {
   await expect(one).toBeVisible()
   return one
 }
-export const ended = (one: Locator, how: 'card' | 'none' | 'which' | 'failed' | 'stopped' | 'rule') => expect(one).toHaveAttribute('data-asked-state', how, { timeout: 30_000 })
+export const ended = (one: Locator, how: 'card' | 'none' | 'no' | 'which' | 'failed' | 'stopped' | 'rule') => expect(one).toHaveAttribute('data-asked-state', how, { timeout: 30_000 })
 
 /** What the model says, by the words of the question; for anything else, that it is no question for a source. In the chat of Cowork the same model hands a question for a number over. */
 export const answersWith = (answers: ReadonlyArray<readonly [string, FakeTurn]>): FakeResponder => (body) => {

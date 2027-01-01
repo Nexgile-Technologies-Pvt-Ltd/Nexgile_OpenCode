@@ -38,6 +38,9 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope } from '../../../shared/types'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
+import { useInOrder } from '@/hooks/useInOrder'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
 
@@ -67,16 +70,19 @@ export function useSteeringList(workspaceId: string | null | undefined, workingD
   const [result, setResult] = React.useState<SteeringListResult | null>(null)
   const [error, setError] = React.useState<string | null>(null)
 
+  const begin = useInOrder(`${workspaceId}/${workingDirectory}`)
   const reload = React.useCallback(async () => {
     if (!workspaceId) return
+    const isToShow = begin()
     try {
       const loaded = await window.electronAPI.listSteering(workspaceId, workingDirectory ?? null)
+      if (!isToShow()) return
       setResult(loaded)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     }
-  }, [workspaceId, workingDirectory])
+  }, [workspaceId, workingDirectory, begin])
 
   React.useEffect(() => {
     void reload()
@@ -220,6 +226,7 @@ function NewSteeringFileDialog({
     setPattern('')
     setDescription('')
     setBody('')
+    setSaving(false)
   }, [open])
 
   const trimmedName = name.trim()
@@ -230,9 +237,11 @@ function NewSteeringFileDialog({
   const nameDevice = isWindowsDeviceName(trimmedName)
   const canCreate = !!trimmedName && !nameInvalid && !nameDevice && !missingPattern && !missingDescription && !saving
 
+  const sameOpening = useSameOpening(open)
   const handleCreate = async () => {
     if (!canCreate) return
     setSaving(true)
+    const isThisOne = sameOpening()
     const goFromHere = navigateFromHere()
     try {
       const created = await window.electronAPI.createSteering(workspaceId, workingDirectory ?? null, scope, {
@@ -242,13 +251,13 @@ function NewSteeringFileDialog({
         ...(description.trim() ? { description: description.trim() } : {}),
         body,
       })
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       toast.success(t('steering.created', { name: created.name }))
       goFromHere(routes.view.steering({ scope: created.scope, name: created.name }))
     } catch (err) {
       toast.error(t('steering.createFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setSaving(false)
+      if (isThisOne()) setSaving(false)
     }
   }
 
@@ -258,7 +267,7 @@ function NewSteeringFileDialog({
         <DialogHeader>
           <DialogTitle>{t('steering.newFile')}</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <SavingFields saving={saving} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('steering.field.scope')}
             <Select value={scope} onValueChange={(v) => setScope(v as Exclude<SteeringScope, 'team'>)}>
@@ -326,7 +335,7 @@ function NewSteeringFileDialog({
               aria-label={t('steering.field.content')}
             />
           </label>
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={handleCreate} disabled={!canCreate}>{t('steering.create')}</Button>
@@ -400,12 +409,14 @@ function GenerateSteeringDocsDialog({
     .filter(f => f.scope === 'workspace' && (FOUNDATION_STEERING_NAMES as readonly string[]).includes(f.name.toLowerCase()))
     .map(f => `${f.name}.md`)
 
+  const sameOpening = useSameOpening(open)
   const handleGenerate = async () => {
     setBusy(true)
+    const isThisOne = sameOpening()
     const goFromHere = navigateFromHere()
     try {
       const generated = await window.electronAPI.generateSteeringDocs(workspaceId, workingDirectory ?? undefined, { overwrite })
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       const files = generated.written.map(p => p.split(/[\\/]/).pop()).join(', ')
       if (generated.written.length > 0) {
         toast.success(t('steering.generate.written', { count: generated.written.length, files }))

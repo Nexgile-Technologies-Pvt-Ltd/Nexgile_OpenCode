@@ -151,7 +151,7 @@ digest of each rule: how many texts were right, how long it took, and what the m
 - **An alert** "A rule finds something in a text" tells somebody at once, once for each rule within an hour ([alerts.md](alerts.md)).
 - **The story of a run** says which rule, how long the model took and what it cost.
 
-**No sentence of a text stands in a list, in an alert or in an email.** It stands in the record of its run, and in the question to the person who decides, for those who may read the values.
+**No sentence of a text stands in a list, in an alert or in an email.** It stands in the record of its run, and in the question to the person who decides, for those who may read the values. With the [personal data of its case](record.md#delete-the-personal-data-of-one-case) it is deleted; which rule it was, how bad it is and what followed stays.
 
 Over the interface: `GET /api/v1/areas/{area}/rule-finds`, `GET` and `POST /api/v1/areas/{area}/rule-measures` ([runtime-openapi.json](runtime-openapi.json)).
 

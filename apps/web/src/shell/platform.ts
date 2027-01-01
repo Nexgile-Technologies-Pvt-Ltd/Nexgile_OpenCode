@@ -130,13 +130,28 @@ export interface WebPlatformClientOptions {
 /** What a page needs without the rest: the schemas of all routes take a browser nearly half a second. The bell is on every page. */
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
 const mapRoutes = async () => (await import('@nexgile/platform-client/company-map-routes')).COMPANY_MAP_AREA_ROUTES
+const sourceRoutes = async () => (await import('@nexgile/platform-client/schemas/company-map-sources')).COMPANY_SOURCE_ROUTES
+/** The sources of Settings, Data and what hangs on them: the map's page of one source asks for them. */
+const dataRoutes = async () => {
+  const [connections, notes, pages, rows, across] = await Promise.all([
+    import('@nexgile/platform-client/schemas/data-connections'), import('@nexgile/platform-client/schemas/data-notes'),
+    import('@nexgile/platform-client/schemas/data-pages'), import('@nexgile/platform-client/schemas/data-rows'), import('@nexgile/platform-client/schemas/data-across'),
+  ])
+  return { ...connections.DATA_CONNECTION_ROUTES, ...notes.DATA_NOTE_ROUTES, ...pages.DATA_PAGE_ROUTES, ...rows.DATA_ROWS_ROUTES, ...across.DATA_ACROSS_ROUTES }
+}
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
+const skillRoutes = async () => (await import('@nexgile/platform-client/skills-library')).SKILLS_LIBRARY_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes, 'skills.library.': skillRoutes }
 
-/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+/**
+ * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the
+ * whole table. They stand before what is there: the client takes the first beginning that fits, and `studio.` fits every route of Studio.
+ */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
-  Object.assign(ROUTES_OF, parts)
+  const before = { ...ROUTES_OF }
+  for (const start of Object.keys(before)) delete ROUTES_OF[start]
+  Object.assign(ROUTES_OF, parts, { ...before, ...parts })
 }
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */

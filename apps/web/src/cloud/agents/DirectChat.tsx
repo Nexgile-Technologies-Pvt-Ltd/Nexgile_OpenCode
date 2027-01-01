@@ -44,6 +44,7 @@ import { DirectChatHeader } from './DirectChatHeader'
 import { useTalkSwitch } from '../../talk/host'
 import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
+import { NewInCowork } from '../tours'
 import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
@@ -51,7 +52,7 @@ import './home-chat.css'
 const AskedInChat = lazy(withMapStrings(i18n, () => import('../../company-map/ask/AskedInChat')))
 const suggestions = pickNewChatSuggestions([])
 
-export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
+export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, mayConnect }: Props) {
   const { t } = useTranslation()
   const { active, pending, error, asks, draft, repository, lost, look, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
   const store = workspacesStoreFor(orgId)
@@ -266,11 +267,14 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
         {!thread && !busy && <div className="relative h-full min-h-52">
           <NewChatEmptyState>
-            <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
-              edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
-              if (!repository) setPanel('repository')
-              input.current?.focus()
-            }} />
+            <div className="flex flex-col items-center gap-4">
+              <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
+                edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
+                if (!repository) setPanel('repository')
+                input.current?.focus()
+              }} />
+              <NewInCowork org={org} userId={userId} onClosed={() => input.current?.focus()} />
+            </div>
           </NewChatEmptyState>
         </div>}
         {(thread || pending) && <div className="home-chat-turn">

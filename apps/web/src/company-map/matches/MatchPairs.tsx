@@ -6,14 +6,12 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { useMapText } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
 import type { ListNames } from './MatchParts'
-import { pairWords } from './match-words'
+import { keyWords, pairWords } from './match-words'
 import type { MatchState } from './use-match'
 
 const RESULTS = ['same', 'look'] as const
 type Result = (typeof RESULTS)[number]
 interface Shown { of: Result; pairs: MapMatchPairs['pairs']; total: number; next: number | null }
-
-const keyWords = (key: readonly string[]): string => key.join(' · ')
 
 /** `look`: from there on somebody has to look. One pair alone is never below it: it is the best of several that fit, and those take from each other. */
 export function MatchPairs({ state, names, look }: { state: Pick<MatchState, 'pairs'>; names: ListNames; look: number }) {
@@ -60,12 +58,12 @@ export function MatchPairs({ state, names, look }: { state: Pick<MatchState, 'pa
                   </tr>
                 </thead>
                 <tbody>
-                  {list.pairs.map(({ from, to, sure, outcomes }) => (
+                  {list.pairs.map(({ from, to, sure, outcomes, isSaid }) => (
                     <tr key={`${keyWords(from)} ${keyWords(to)}`} className="border-b border-border align-top">
                       <td dir="auto" className="py-1.5 pe-4 font-mono wrap-anywhere">{keyWords(from)}</td>
                       <td dir="auto" className="py-1.5 pe-4 font-mono wrap-anywhere">{keyWords(to)}</td>
                       <td className="py-1.5 pe-4 tabular-nums">{formatPercent(Math.min(99, Math.floor(sure * 100)))}</td>
-                      <td className="min-w-48 py-1.5">{pairWords(t, outcomes, sure < look)}</td>
+                      <td className="min-w-48 py-1.5">{[isSaid && t('companyMap.match.said.byPerson'), pairWords(t, outcomes, sure < look)].filter(Boolean).join(' ')}</td>
                     </tr>
                   ))}
                 </tbody>

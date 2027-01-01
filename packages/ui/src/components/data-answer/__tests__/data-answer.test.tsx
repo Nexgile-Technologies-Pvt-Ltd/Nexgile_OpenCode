@@ -8,6 +8,7 @@ import { chartTable } from '../../charts/chart-spec'
 import { renderChartSvg } from '../../charts/chart-svg'
 import { Markdown } from '../../markdown/Markdown'
 import { changeOf, formOf, isInTime, numberInWords, priceInWords, sizeInWords, unitBeside } from '../answer-format'
+import { DataAnswerEntryContext, type DataAnswerEntryProps } from '../actions'
 import { DataAnswerCard, rowsForFile } from '../DataAnswerCard'
 
 const LOOK: AnswerLook = { question: 'How many <b>customers</b> bought something?', unit: 'customers', period: '28 December to 3 January', dataUntil: 'today 6:00', why: 'Two shops were closed.', valueColumn: null, labelColumn: 'week', seriesColumn: null, row: 'last', checkColumn: null, checkedHow: 'from the payments', because: null }
@@ -71,13 +72,56 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('says that it was counted as the company map says it (CMP-6)', () => {
+    const notes = [{ about: 'active customer', note: 'has paid', by: 'Olivia Owner', entry: 'word/active-customer' }, { about: 'margin', note: 'without tax', by: null, entry: 'word/margin' }, { about: 'bundle', note: 'in one box', by: null }]
+    expect(html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes })).match(/dataAnswer\.note\w*/g)).toEqual(['dataAnswer.noteOfMap', 'dataAnswer.noteOfMap', 'dataAnswer.noteOfNobody'])
+  })
   it('has the number, whether it was counted in two ways, why, both statements, what it read, and the note with its writer', () => {
     const text = html(made())
     expect([text, html({ ...made(), ownRows: true })].map((one) => one.includes('dataAnswer.ownRows'))).toEqual([false, true])
     for (const part of ['data-answer-number="2914"', '2,914 customers', 'data-answer-check="same"', '28 December to 3 January, dataAnswer.asOf · dataAnswer.change.less', 'Two shops were closed.', 'SELECT 1', 'SELECT 2', 'sales.orders', '$0.008', 'dataAnswer.note', 'dataAnswer.asFile']) expect(text).toContain(part)
+    const says = html({ ...made(), differs: ['Name: CRM says "<b>Lind</b>", and ERP says "Lind & Co". CRM counts.'] })
+    expect([says.includes('data-answer-systems'), says.includes('CRM says &quot;&lt;b&gt;Lind&lt;/b&gt;&quot;'), text.includes('data-answer-systems')]).toEqual([true, true, false])
     // what was typed is shown as it was typed
     expect(text).toContain('How many &lt;b&gt;customers&lt;/b&gt;')
     expect(text).not.toContain('<b>')
+  })
+  it('says what is not out of the company map, and calls a question by its name (ACR-3)', () => {
+    const [own, across] = [html({ ...made(), outsideMap: true }), html({ ...made(), across: { id: 'x' } })]
+    expect([html(made()), own, across].map((one) => one.includes('dataAnswer.outsideMap'))).toEqual([false, true, false])
+    expect([html(made()), own, across].map((one) => [one.includes('dataAnswer.statement'), one.includes('dataAnswer.question')])).toEqual([[true, false], [true, false], [false, true]])
+  })
+  describe('with the company map (USE-1)', () => {
+    const counted = [{ kind: 'number', id: 'turnover', title: 'Turnover <b>net</b>', approvedAt: '2026-12-01T08:00:00.000Z', sources: 1 }, { kind: 'thing', id: 'customer', title: 'Customer', sources: 3, isNew: true as const }, { kind: 'word', id: 'open-complaint', title: 'Open complaint' }]
+    const Entry = ({ entry, at }: DataAnswerEntryProps) => <p data-reads={entry.id}>{at}</p>
+    const read = (card: AnswerCard) => renderToStaticMarkup(<DataAnswerEntryContext.Provider value={Entry}><DataAnswerCard card={card} /></DataAnswerEntryContext.Provider>)
+    const ofMap = (): AnswerCard => ({ ...made(), across: { id: 'x' }, counted, notes: [{ about: 'Open complaint', note: 'not closed', by: null, entry: 'word/open-complaint' }] })
+    it('says what counted, each to press on where the map can be read, and what was approved anew', () => {
+      const [pressed, told] = [read(ofMap()), html(ofMap())]
+      for (const text of [pressed, told]) {
+        expect(text.match(/data-counted="[^"]+"/g)).toEqual(['data-counted="number/turnover"', 'data-counted="thing/customer"', 'data-counted="word/open-complaint"'])
+        expect(text.match(/dataAnswer\.(?:countedApproved|countedIn)/g)).toEqual(['dataAnswer.countedApproved', 'dataAnswer.countedIn', 'dataAnswer.countedApproved'])
+        expect(text).toContain('data-answer-new')
+        // what an entry is called was written by people
+        expect(text).not.toContain('<b>')
+      }
+      expect([pressed, told].map((text) => text.match(/aria-expanded="false"/g)?.length ?? 0)).toEqual([4, 1])
+      // what the word says is behind its name, or below the card where nobody can press on it
+      expect([pressed, told].map((text) => text.includes('dataAnswer.noteOfMap'))).toEqual([false, true])
+      expect(html(made())).not.toContain('data-answer-counted')
+    })
+    it('calls a number checked only when the program says so, and then not "in one way"', () => {
+      const one = made({ because: 'one way' }, WEEKS, null)
+      const [checked, plain] = [html({ ...one, checkedNumber: 'turnover' }), html(one)]
+      expect([checked, plain].map((text) => [text.includes('dataAnswer.checkedNumber'), text.includes('data-answer-check="none"')])).toEqual([[true, false], [false, true]])
+      expect(html({ ...made(), checkedNumber: 'turnover' })).toContain('data-answer-check="same"')
+    })
+    it('says that an approved number was not taken, with the reason of the agent as text', () => {
+      const text = html({ ...made(), outsideMap: true, notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: '<i>It is without tax</i>' } })
+      for (const part of ['data-answer-outside-map', 'data-answer-not-taken="turnover"', 'dataAnswer.notTakenWhy']) expect(text).toContain(part)
+      expect(text).not.toContain('<i>')
+      expect(html({ ...made(), notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: null } })).not.toContain('dataAnswer.notTakenWhy')
+    })
   })
   it('says that two counts differ, with the other number and the reason', () => {
     const text = html(made({ because: 'It has the orders of tests.' }, WEEKS, '3001'))

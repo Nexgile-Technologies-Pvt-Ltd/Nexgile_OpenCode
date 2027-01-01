@@ -16,7 +16,8 @@ export function Head({ design: { colours, logo, header } }: { design: Design }) 
     <header style={{ background: colours.header, color: colours.headerWords }}>
       <div className="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4">
         {/* its words stand beside it, or are the only ones that a screen reader has */}
-        {logo && <img src={logo.address} alt={logo.alt === header ? '' : logo.alt} width={logo.width} className="h-auto max-h-24 max-w-full object-contain" />}
+        {/* with a contrast theme the ground of the bar goes, and a white logo would stand on white: it keeps its own */}
+        {logo && <img src={logo.address} alt={logo.alt === header ? '' : logo.alt} width={logo.width} className="h-auto max-h-24 max-w-full object-contain forced-color-adjust-none" style={{ background: colours.header }} />}
         {header !== '' && (
           <p dir="auto" className="min-w-0 font-semibold break-words">
             {visible(header)}

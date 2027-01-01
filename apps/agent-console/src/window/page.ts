@@ -6,6 +6,7 @@
  * What the agent says is text from outside, also here: it is drawn as text, and a link in it is only its letters.
  */
 import { lettersOn, type TalkSettings, type WindowMessage } from '@nexgile/agent-spec/public-window'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { follow } from '../api/follow-stream.ts'
 import { type Face, type LiveEvent, type Message, type Proof, Refusal, type Talk, VisitorApi } from './api.ts'
 import { drawn, icon, type Inside, make, typed } from './draw.ts'
@@ -149,7 +150,7 @@ function arrange(): void {
   const sorted = [...all.entries()].sort(([one], [other]) => (one || Infinity) - (other || Infinity))
   all.clear()
   for (const [turn, one] of sorted) all.set(turn, one)
-  let before = day.format(new Date())
+  let before = day.format(new Date(serverNow()))
   turns.replaceChildren(...sorted.flatMap(([, { part, message }]) => {
     const on = day.format(new Date(message.at))
     const isNew = on !== before
@@ -239,7 +240,7 @@ async function send(text: string): Promise<void> {
   const isTyped = field.value === text
   if (isTyped) setField('')
   keepAtEnd(() => {
-    show({ turn: 0, at: new Date().toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
+    show({ turn: 0, at: new Date(serverNow()).toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
     arrange()
     settle()
   }, true)

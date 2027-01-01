@@ -5,6 +5,7 @@
 @import "tailwindcss" source(none);
 @import "@nexgile/ui/styles/tokens.css";
 @import "@nexgile/ui/styles/forced-colors.css";
+@import "@nexgile/ui/styles/copied.css";
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/sheets/*.tsx";
@@ -84,7 +85,8 @@
   }
 
   /* An area that scrolls takes the focus too, in Firefox each of them, and what lies around it would cut off a line outside */
-  :where(nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible {
+  :where(nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible,
+  iframe[data-focus] {
     outline-offset: -2px;
   }
 

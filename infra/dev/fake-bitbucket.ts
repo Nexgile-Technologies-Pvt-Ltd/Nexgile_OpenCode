@@ -115,6 +115,13 @@ function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
         dataCenter.token(value, { kind, target: need(i.target, 'target'), permission: i.permission === 'read' ? 'read' : 'write', ...(kind === 'person' ? { user: dataCenter.user(i.person ?? 'ada') } : {}), ...(i.expiresAt === undefined ? {} : { expiresAt: Number(new Date(i.expiresAt)) }) })
       },
     },
+    server_sign_in: {
+      takes: '{ clientId, secret, redirect: <where Nexgile takes people back> } an application link with which people sign in, and { project: <key>, user, name?, permission?: "read" | "write" } a person who can (the page: `login=<user>` is who is signed in at the browser)',
+      run(i) {
+        if (i.clientId) dataCenter.oauth.register({ clientId: i.clientId, secret: need(i.secret, 'secret'), redirectUris: [need(i.redirect, 'redirect')], scopes: ['REPO_WRITE', 'REPO_READ'] })
+        if (i.user) dataCenter.signsIn(dataCenter.user(i.user, i.name), { [need(i.project, 'project') as string]: i.permission === 'read' ? 'read' : 'write' })
+      },
+    },
     server_commit: {
       takes: '{ project, name, files: { <path>: <text> | null }, branch?, from?, message? }: one commit on a branch of the server\'s repository, as `commit` makes one',
       run(i) {
@@ -224,6 +231,15 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
         const kind = (i.kind ?? 'workspace') as FakeTokenKind
         if (!['workspace', 'project', 'repository', 'person'].includes(kind)) throw new BadCommand('kind is workspace, project, repository or person')
         bitbucket.token(value, { kind, target: need(i.target, 'target'), scopes: i.scopes ?? WRITES, ...(i.expiresAt === undefined ? {} : { expiresAt: Number(new Date(i.expiresAt)) }) })
+      },
+    },
+    sign_in: {
+      takes: '{ clientId, secret, redirect: <where Nexgile takes people back> } an OAuth consumer with which people sign in, and { workspace, user, name?, permission?: "read" | "write" } a person who can (the page: `login=<user>` is who is signed in at the browser)',
+      run(i) {
+        if (i.clientId) bitbucket.oauth.register({ clientId: i.clientId, secret: need(i.secret, 'secret'), redirectUris: [need(i.redirect, 'redirect')], scopes: ['account', 'email', 'pullrequest:write'] })
+        if (!i.user) return
+        workspaceOf(i)
+        bitbucket.signsIn({ name: i.name ?? i.user, nickname: i.user, emails: [{ email: `${i.user}@people.test`, is_primary: true, is_confirmed: true }], workspaces: { [i.workspace]: i.permission === 'read' ? 'read' : 'write' } })
       },
     },
     commit: {

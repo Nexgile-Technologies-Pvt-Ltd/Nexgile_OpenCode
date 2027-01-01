@@ -302,7 +302,7 @@ test('what the settings file sets up is shown and not changed, and where no page
   }
 })
 
-test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the box is there within a second', async ({ context, bench }) => {
+test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the box is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'gangway', { path: 'channels?open=teams' })
   await added(page)
   await page.getByLabel('Language').selectOption('de')

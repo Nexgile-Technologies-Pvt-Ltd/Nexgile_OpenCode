@@ -157,7 +157,7 @@ export const commentForModel = (comment: string | undefined): string | undefined
 const withComment = (comment: string | undefined): { comment?: string } => { const said = commentForModel(comment); return said ? { comment: said } : {} }
 
 /** What the model sees of a table. Examples are there only when the reader was allowed to read them. */
-function shown(table: TableDescription, links: readonly TableLink[]): object {
+export function tableForModel(table: TableDescription, links: readonly TableLink[]): object {
   const own = links.filter((link) => link.from.schema === table.schema && link.from.name === table.name)
   return {
     table: placeOf(table),
@@ -177,13 +177,15 @@ function shown(table: TableDescription, links: readonly TableLink[]): object {
 
 const LANGUAGES = { de: 'German', en: 'English' } as const
 
+/** The language of all comments of these tables together. Null when they do not say it. */
+export const languageOfComments = (tables: readonly TableDescription[]): 'de' | 'en' | null =>
+  languageOf(tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(commentForModel).filter((comment) => comment !== undefined).join('\n'))
 /**
  * Two real models wrote German titles for a database with English comments, because two of its twenty tables had German names. So the
  * comments decide, all of them together: the parts of one database get the same words. Without comments the model goes by the names.
  */
 export function languageRule(tables: readonly TableDescription[]): string {
-  const comments = tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(commentForModel)
-  const language = languageOf(comments.filter((comment) => comment !== undefined).join('\n'))
+  const language = languageOfComments(tables)
   return language === null ? '' : `\n\nThe comments are in ${LANGUAGES[language]}. Write every "title" and every "meaning" in ${LANGUAGES[language]}, also of a table whose names are in another language.`
 }
 
@@ -197,7 +199,7 @@ export function modelParts(tables: readonly TableDescription[], links: readonly 
   let size = 0
   let columns = 0
   for (const table of tables) {
-    const one = { table, text: JSON.stringify(shown(table, links)) }
+    const one = { table, text: JSON.stringify(tableForModel(table, links)) }
     const group = groups.at(-1)
     const isFull = !group || group.length >= PART_TABLES || size + one.text.length > PART_CHARACTERS || (questions && columns + table.columns.length > PART_COLUMNS)
     if (isFull) { groups.push([one]); size = 0; columns = 0 } else group.push(one)

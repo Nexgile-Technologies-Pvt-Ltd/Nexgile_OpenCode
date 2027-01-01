@@ -2,6 +2,7 @@
  * `answer/<area>#<link>`: the page of somebody outside the company who is asked for one answer (docs/agents/outside-answers.md). They have no
  * account. The link alone shows nothing of the case: they ask for a code, which comes by email, and it opens the page in this browser.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { fieldsOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import { addressOf, ApiError } from '../../api/client.ts'
@@ -291,6 +292,6 @@ function Alone({ of, main, children }: { of?: string | undefined; main?: RefObje
 /** The times of the area, as they stand in the email. */
 function useTimesOf(timeZone: string): Times {
   const { language } = useTexts()
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   return timesIn(language, timeZone, now, now)
 }

@@ -2156,11 +2156,21 @@ ${formattedMessages}
     return { message: resolved.text, context: resolved.context };
   }
 
+  /** How often this agent was stopped, whether a turn ran or was still being prepared. */
+  stops = 0;
+  private stopsAtTurnStart = 0;
+
+  /** Stopped since this turn began. Whatever waits before the model is asked looks here, because the host and the person took the turn for ended. */
+  wasStopped(): boolean {
+    return this.stops !== this.stopsAtTurnStart;
+  }
+
   async *chat(
     message: string,
     attachments?: FileAttachment[],
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
+    this.stopsAtTurnStart = this.stops;
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
     const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
@@ -2841,12 +2851,12 @@ ${formattedMessages}
 
   /**
    * The MCP servers whose tools this session may call: its active sources, and the servers
-   * skills it loaded started in its pool (MCP-11) or the app connected by itself (CWK-1), which are no sources.
+   * skills it loaded (MCP-11) or the person's editor (CLI-3) brought to its pool or the app connected by itself (CWK-1), which are no sources.
    */
   activeToolServerSlugs(): string[] {
     const pool = this.config.mcpPool;
-    const others = pool && typeof pool.isSkillServer === 'function'
-      ? pool.getConnectedSlugs().filter(slug => pool.isSkillServer(slug) || pool.isOwnServer?.(slug))
+    const others = pool && typeof pool.isBroughtServer === 'function'
+      ? pool.getConnectedSlugs().filter(slug => pool.isBroughtServer(slug) || pool.isOwnServer?.(slug))
       : [];
     return [...this.sourceManager.getActiveSlugs(), ...others];
   }

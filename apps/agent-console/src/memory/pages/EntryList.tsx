@@ -84,12 +84,9 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
       <KnownPart known={known}>
         {shown?.count === 0 && <Notice>{nothing}</Notice>}
         {found && <FoundEntries area={area} search={search} found={found} />}
-        {listed && listed.entries.length > 0 && (
-          <>
-            <Entries area={area} entries={listed.entries} timeZone={listed.timeZone} />
-            <AreaClock timeZone={listed.timeZone} />
-          </>
-        )}
+        {listed && listed.entries.length > 0 && <Entries area={area} entries={listed.entries} timeZone={listed.timeZone} />}
+        {/* also without an entry: a card below says when all was looked at */}
+        {listed && <AreaClock timeZone={listed.timeZone} />}
         {listed && (
           <ListPages
             label={t('memories.list.pages')}

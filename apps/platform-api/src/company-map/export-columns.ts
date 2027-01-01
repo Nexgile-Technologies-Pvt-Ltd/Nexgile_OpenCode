@@ -8,9 +8,13 @@ export const COMPANY_MAP_ORG_COLUMNS = {
   company_map_uses: ['org_id', 'part', 'target_id', 'kind', 'entry_id', 'version_at', 'used_at'],
   company_map_versions: ['org_id', 'version', 'decision', 'made_by', 'made_at', 'entries', 'note'],
   company_map_decisions: ['id', 'org_id', 'kind', 'entry_id', 'decision', 'digest', 'digest_after', 'revision', 'person_id', 'decided_at', 'note', 'version'],
+  company_map_papers: ['org_id', 'ref', 'file_id', 'read_version', 'looked_at', 'dated'],
   company_map_watched: ['org_id', 'kind', 'entry_id', 'source', 'digest', 'right_at', 'state', 'until', 'found_at', 'changes', 'answers'],
+  company_map_key_counts: ['org_id', 'kind', 'entry_id', 'digest', 'pairs', 'counted_at'],
+  api_token_numbers: ['org_id', 'token_id', 'number_id', 'split_by', 'named_by', 'named_at'],
 } as const satisfies Record<string, readonly string[]>
 
 export const COMPANY_MAP_PERSONAL_COLUMNS = {
   company_map_decisions: ['org_id', 'kind', 'entry_id', 'decision', 'person_id', 'decided_at', 'note', 'version'],
+  api_token_numbers: ['org_id', 'token_id', 'number_id', 'split_by', 'named_at'],
 } as const satisfies Record<string, readonly string[]>

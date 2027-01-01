@@ -65,6 +65,7 @@ describe('an answer of it', () => {
   test('is not the old number when somebody counts in another way now', async () => {
     const { company, calls } = begin()
     const key = { kind: 'number', id: 'turnover' } as const
+    const { where } = (await calls.get(key)).content
     const change = async (over: Record<string, unknown>) => {
       const before = await calls.get(key)
       const { entry } = await calls.decide(key, { decision: 'change', revision: before.revision, content: { ...before.content, ...over }, note: '' }, crypto.randomUUID())
@@ -75,7 +76,7 @@ describe('an answer of it', () => {
     expect(company.answerTo(question('turnover-november')).is).toBe('answer')
     await approve()
     expect(company.answerTo(question('turnover-november'))).toMatchObject({ is: 'changed', entry: { content: { id: 'turnover' } } })
-    await (await change({ where: 'state != "X"', description: 'In other words' }))()
+    await (await change({ where, description: 'In other words' }))()
     expect(company.answerTo(question('turnover-november')).is).toBe('answer')
   })
   test('two people who try it do not meet', async () => {

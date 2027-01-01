@@ -40,6 +40,8 @@ const L = STUDIO_TABLES_LIMITS
 
 const Count = z.number().int().min(0)
 const Name = z.string().min(1).max(100)
+/** As the connections of an area are named in the settings of a Runtime. */
+const ConnectionName = Name.regex(/^[a-z0-9][a-z0-9-]*$/, 'is a name: small letters, digits and "-"')
 const TableName = z.string().min(1).max(L.name)
 
 export const StudioDatabase = z.strictObject({
@@ -91,7 +93,7 @@ export const StudioTablesPlaces = z.strictObject({
 })
 export type StudioTablesPlaces = z.infer<typeof StudioTablesPlaces>
 
-const at = { runtimeId: Id, area: Name, connection: Name }
+const at = { runtimeId: Id, area: Name, connection: ConnectionName }
 export const StudioTablesAsk = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('list'), ...at }),
   z.strictObject({
@@ -164,5 +166,5 @@ export const STUDIO_TABLES_ROUTES = {
   'studio.tables.places': defineRoute({ ...studioRead, id: 'studio.tables.places', method: 'GET', path: DATABASES, params: ofProject, response: StudioTablesPlaces }),
   'studio.tables.ask': defineRoute({ ...studioWrite, id: 'studio.tables.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: WORK, params: ofProject, body: StudioTablesAsk, response: StudioTablesWork, status: 201, idempotency: 'supported' }),
   'studio.tables.work': defineRoute({ ...studioRead, id: 'studio.tables.work', method: 'GET', path: `${WORK}/:workId`, params: ofWork, response: StudioTablesWork }),
-  'studio.tables.stop': defineRoute({ ...studioWrite, id: 'studio.tables.stop', method: 'POST', path: `${WORK}/:workId/stop`, params: ofWork, response: StudioTablesWork }),
+  'studio.tables.stop': defineRoute({ ...studioWrite, id: 'studio.tables.stop', method: 'POST', repeatable: true, path: `${WORK}/:workId/stop`, params: ofWork, response: StudioTablesWork }),
 } as const

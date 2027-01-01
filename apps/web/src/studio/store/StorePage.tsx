@@ -11,6 +11,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_STORE_AREAS, type StudioStoreEntry } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -23,8 +24,7 @@ import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import { useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
-import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { studioPath } from '../paths'
 import { UnitMark } from '../units/parts'
 import { useWhileOn } from '../while-on'
@@ -88,7 +88,7 @@ function Filters({ wanted, onWanted, found, all }: { wanted: Wanted; onWanted(ne
     <div role="search" aria-label={t('studio.store.find.label')} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-sunken p-3 sm:p-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <label htmlFor={id} className="text-label-sm font-medium">{t('studio.store.find.words')}</label>
-        <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-store="" />
+        <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-store="" />
         <label className="flex items-center gap-2 text-label-sm">
           <input type="checkbox" checked={wanted.alone} onChange={(event) => onWanted({ alone: event.target.checked })} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-store-alone="" />
           {t('studio.store.find.alone')}
@@ -172,6 +172,7 @@ export function StoreView({ entries, ready, wanted, onWanted, orgSlug, isPersona
 }
 
 function OpenStore({ client }: { client: StudioClient }) {
+  const { t } = useTranslation()
   const org = useCurrentOrg()
   const wanted = wantedOf(useShellSearch())
   const read = useCallback((signal: AbortSignal) => client.call('studio.store.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
@@ -181,9 +182,12 @@ function OpenStore({ client }: { client: StudioClient }) {
   // One list with the projects for each industry too (LIB-4)
   const groupsOn = useGroupsOn(org.orgId)
   const isAll = groupsOn.has('lib')
+  const isSaid = useFlagOffByDefault('studio.gaps.lib', org.orgId) !== 'wait'
   const ready = useMemo(() => readyOnShelf(summaries, groupsOn), [summaries, groupsOn])
   const off = useWhileOn(own.error, org.orgId)
   if (off) return off
+  // Two pages with a search each: whoever types into the first one at once would lose the words to the second
+  if (!isSaid) return <LoadingRows className="p-4 sm:p-8" label={t('studio.store.loading')} />
   const view: StoreViewProps = {
     entries: own.value?.entries ?? null, error: own.error, onRetry: own.again, ready, wanted, orgSlug: org.slug, isPersonal: org.personal === true,
     onWanted: (next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true }), mayPutIn: memberAllows(org, 'studio.project.create'), mayApprove: memberAllows(org, 'studio.store.approve'),

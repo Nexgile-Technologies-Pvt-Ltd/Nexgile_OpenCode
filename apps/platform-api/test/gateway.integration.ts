@@ -36,6 +36,7 @@ import { startPlatform } from '../src/main.ts'
 import { createGateway, type Gateway, type GatewayOptions } from '../src/modules/gateway/index.ts'
 import { cleanupGatewayConnections, countWorkspaceConnections, STALE_AFTER_MS, TOUCH_INTERVAL_MS } from '../src/modules/gateway/registry.ts'
 import { registerWorkspaceActivitySource } from '../src/modules/runners/idle.ts'
+import { databaseTime, RunnerClock } from '../src/modules/keys/runner-clock.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import type { RunnerEndpoint } from '../src/modules/runners/provider.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
@@ -655,6 +656,24 @@ describe('handshake', () => {
     ws.sendJson(handshake())
     await closedWith(ws, 4103)
     expect(events(gwA, 'gateway_upstream_failed').some((e) => e.close_code === 4005 || e.reason === 'handshake_refused')).toBe(true)
+  })
+
+  test('while the clock of the program is ten minutes ahead, the first page is refused, and it is in when it connects again (LST-4)', async () => {
+    const owner = ctx.members.A.owner
+    // as a runner does: a token of the future is refused
+    const strict = await startTestRunner({ verify: async (token) => (Number(claimsOf(token).iat) > Date.now() / 1000 + 30 ? null : verifyRunnerToken(token)) })
+    extraRunners.push(strict)
+    const runnerClock = new RunnerClock(() => Date.now() + 600_000, databaseTime(w.t.db))
+    const wrong = await serve('gw-clock', {}, {}, { keys: { ...w.deps.keys, runnerClock, signRunnerToken: (subject) => w.deps.keys.signing.signRunnerToken(BASE, subject, runnerClock.now()) } })
+    const id = await runningWorkspace(A(), [], strict.endpoint())
+    const first = await opened(wrong, owner, A(), id)
+    first.sendJson(handshake())
+    await closedWith(first, 4103)
+    await runnerClock.look()
+    const again = await opened(wrong, owner, A(), id)
+    again.sendJson(handshake())
+    expect((await again.next(8_000)).type).toBe('handshake_ack')
+    again.close(1000)
   })
 })
 

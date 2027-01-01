@@ -59,15 +59,18 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
       if (engine === 'bigquery' || engine === 'databricks') return `'${value.replace(/[\\'\u0000-\u001f\u007f-\u009f]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)}'`
       return `${engine === 'sqlserver' || engine === 'oracle' ? 'N' : ''}'${(DOUBLED.has(engine) ? value.replaceAll('\\', '\\\\') : value).replaceAll("'", "''")}'`
     }
-    /** What our own process makes of the keys, beside what the database makes of them. */
-    async function both(reading: KeyReading, of: readonly [column: string, values: readonly KeyValue[], isNumber?: boolean][]): Promise<{ differ: unknown[]; keys: number }> {
+    type Of = readonly [column: string, values: readonly KeyValue[], isNumber?: boolean]
+    /** What our own process makes of the keys, beside what the database makes of them. `moved`: the column with the new number of a row that got one. */
+    async function both(reading: KeyReading, of: readonly Of[], moved?: Of): Promise<{ differ: unknown[]; keys: number }> {
       const values: string[] = []
       const fields = of.map(([column]) => column)
-      const key = commonKeySql(engine, of.map(([column]): KeyColumn => ({ field: column, name: `t.${q(column)}`, sort: columns.get(column)! })), reading, (value) => QUESTION_SQL[engine].place(values.push(value)))
+      const at = ([column]: Of): KeyColumn => ({ field: column, name: `t.${q(column)}`, sort: columns.get(column)! })
+      const key = commonKeySql(engine, of.map(at), reading, (value) => QUESTION_SQL[engine].place(values.push(value)), moved && at(moved))
       const rows = (await opened.connection.query(`select t.${q('id')} as ${q('id')}, ${key} as ${q('k')} from ${place} t`, values)) as { id: unknown; k: string | null }[]
       const make = commonKeyMaker(fields, reading, new Set(of.filter(([, , isNumber]) => isNumber).map(([column]) => column)))
+      const news = moved && commonKeyMaker([moved[0]], reading, new Set(moved[2] ? [moved[0]] : []))
       const theirs = new Map(rows.map(({ id, k }) => [Number(id), k]))
-      const ours = texts.map((_, at) => make(of.map(([, all]) => all[at])))
+      const ours = texts.map((_, at) => news?.([moved![1][at]]) ?? make(of.map(([, all]) => all[at])))
       expect(theirs.size).toBe(texts.length)
       const differ = ours.flatMap((mine, at) => (mine === (theirs.get(at) ?? null) ? [] : [{ of: of.map(([, all]) => all[at]), ours: mine, theirs: theirs.get(at) }]))
       return { differ: differ.slice(0, 5), keys: ours.filter((one) => one !== null).length }
@@ -122,6 +125,16 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
       if (types.id) {
         const ids = texts.map((_, at) => `5f0c${at.toString(16).padStart(4, '0')}-1b2c-4d5e-8f90-abcdef012345`.toUpperCase())
         expect(await both({ capitals: true }, [['uuid', ids]])).toEqual({ differ: [], keys: ids.length })
+      }
+    }, 120_000)
+
+    test('of a row with a new number it is the key of this number, and where the rule leaves nothing of that, its own', async () => {
+      const whole = engine === 'mysql' || engine === 'mariadb' ? unsigned : wholes
+      // the texts in another order, so that the two columns say different things, and hundreds of them are no number at all
+      for (const rule of [{}, { strip: 'C-', zeros: 'none' }, { only: 'digits', zeros: 10 }, { capitals: true, before: '/' }] satisfies KeyReading[]) {
+        for (const [own, moved] of [[['whole', whole], ['short', shorts]], [['text', texts], ['fixed', shorts]], [['short', shorts], ['long', texts]], [['long', texts], ['exact', exacts, true]], [['day', days], ['text', texts]]] as const) {
+          expect({ rule, own: own[0], moved: moved[0], ...(await both(rule, [own], moved)) }).toMatchObject({ differ: [] })
+        }
       }
     }, 120_000)
 

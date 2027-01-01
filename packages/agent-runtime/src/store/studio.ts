@@ -49,11 +49,11 @@ export async function addStudioScore(tx: AreaTx, of: { day: string; package: str
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const isTold = part`exists (select 1 from receivers where name = 'studio')`
   await sql`
-    insert into studio_days (area_id, day, package, judged, score_sum) select ${tx.area}, ${of.day}::text::date, ${of.package}, 1, ${of.score}::numeric where ${isTold}
-    on conflict (area_id, day, package) do update set judged = studio_days.judged + 1, score_sum = studio_days.score_sum + excluded.score_sum, version = studio_days.version + 1`
-  await sql`
     insert into studio_agent_days (area_id, day, package, agent, judged, score_sum) select ${tx.area}, ${of.day}::text::date, ${of.package}, ${of.agent}, 1, ${of.score}::numeric where ${isTold}
     on conflict (area_id, day, package, agent) do update set judged = studio_agent_days.judged + 1, score_sum = studio_agent_days.score_sum + excluded.score_sum, version = studio_agent_days.version + 1`
+  await sql`
+    insert into studio_days (area_id, day, package, judged, score_sum) select ${tx.area}, ${of.day}::text::date, ${of.package}, 1, ${of.score}::numeric where ${isTold}
+    on conflict (area_id, day, package) do update set judged = studio_days.judged + 1, score_sum = studio_days.score_sum + excluded.score_sum, version = studio_days.version + 1`
 }
 
 /** Runs for real work that wait for an answer or a yes of a person, each once, and since when the first of them does. It looks at what is open, and never at all runs. */

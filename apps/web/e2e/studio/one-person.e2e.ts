@@ -8,9 +8,10 @@
  *
  * That each answer is right for made-up organisations is held by apps/platform-api/src/studio/access/__tests__/one-person.integration.ts.
  */
-import type { APIRequestContext, Browser, Page } from '@playwright/test'
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
+import { chooseForMember } from '../support/member-row.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -52,6 +53,13 @@ async function expectAccessible(page: Page): Promise<void> {
 /** A project whose place is said, because a new one goes by itself into the only unit of the person who makes it. */
 const makeProject = (request: APIRequestContext, org: StudioOrg, title: string, unitId: string | null = null, access: 'everyone' | 'people' = 'everyone') =>
   platformClient(request).call('studio.projects.create', { params: { orgId: org.id }, body: { title, files: example('refund'), unitId, access } })
+async function choosePerson(scope: Locator, label: string, typed: string, name: string): Promise<void> {
+  const field = scope.getByLabel(label, { exact: true })
+  await field.fill(typed)
+  await expect(scope.getByRole('option', { name })).toBeVisible()
+  await field.press('Enter')
+  await expect(field).toHaveValue(name)
+}
 const personPath = (org: StudioOrg, userId: string) => `/o/${org.slug}/studio/access/people/${userId}`
 const ready = (page: Page) => page.locator('[data-studio-person][data-ready]')
 const project = (page: Page, name: string) => page.locator('[data-person-project]').filter({ has: page.getByRole('link', { name, exact: true }) })
@@ -118,6 +126,8 @@ test('before Eddie leaves, an Admin sees what Eddie sees and why, and gives what
     await expect(things(theirs, 'groups')).toContainText('Refund desk')
     await expect(things(theirs, 'units')).toContainText('Manage everything')
     await expect(things(theirs, 'keys')).toContainText(/Nightly build\s*Never used/)
+    await expect(things(theirs, 'answers')).toContainText('Salaries')
+    await expect(theirs.locator('[data-person-pass-on]')).toBeVisible()
     await shot(theirs, 'person')
     await expectAccessible(theirs)
 
@@ -128,7 +138,24 @@ test('before Eddie leaves, an Admin sees what Eddie sees and why, and gives what
     await expect(ready(theirs)).toBeVisible()
     await theirs.locator('[data-person-way="members"]').click()
     await expect(theirs).toHaveURL(new RegExp(`/o/${org.slug}/settings/members`))
+
+    // all that Eddie answers for goes to Mia in one step, also the agent in the project that is shut to Adam
+    const row = theirs.locator(`[data-settings-table="members"] tr[data-row-key="${eddie}"]`)
+    await chooseForMember(row, 'pass-on', row.locator('[data-pass-on]'))
+    const dialog = theirs.locator('[data-settings-dialog="pass-on"]')
+    const agents = dialog.locator('[data-handover-group="studio_agent"]')
+    await expect(agents).toContainText(`${answers.length} agents in Studio`)
+    await agents.locator('summary').click()
+    await expect(agents.locator('[data-handover-thing]')).toHaveCount(answers.length)
+    await expect(agents.locator('[data-handover-thing]').filter({ hasText: 'Salaries' })).toHaveCount(1)
+    await shot(theirs, 'pass-on')
+    await expectAccessible(theirs)
+    await dialog.locator('[data-pass-on-all] select').selectOption('person')
+    await choosePerson(dialog.locator('[data-pass-on-all]'), en('specs.handover.newPerson'), 'mia', 'Mia Member')
+    await dialog.locator('[data-pass-on-submit]').click()
+    await expect(theirs.locator('[data-settings-dialog="pass-on-result"]')).toContainText(`${answers.length} things have a new person.`)
   })
+  expect((await registryOf(page.request, org)).map(({ owner }) => owner)).toEqual(answers.map(() => ({ kind: 'person', id: mia, name: 'Mia Member' })))
 
   // Eddie gives Mia the project, and Olivia gives Mia the unit
   await as(browser, EDITOR, (theirs) => platformClient(theirs.request).call('studio.access.add', { params: { ...ofOrg, projectId: refunds.id }, body: { kind: 'person', id: mia, may: 'manage' } }))
@@ -137,6 +164,9 @@ test('before Eddie leaves, an Admin sees what Eddie sees and why, and gives what
   await expect(ready(page)).toBeVisible()
   await expect(things(page, 'manages')).toHaveCount(0)
   await expect(things(page, 'alone')).toHaveCount(0)
+  await expect(things(page, 'answers')).toHaveCount(0)
+  await expect(page.locator('[data-person-needs-none]')).toBeVisible()
+  await expect(page.locator('[data-person-pass-on]')).toHaveCount(0)
 
   // Eddie is taken out of the organisation while the page is open: nothing of Eddie stays
   await client.call('orgs.members.remove', { params: { ...ofOrg, userId: eddie } })

@@ -80,6 +80,7 @@ export * from './pins.ts'
 export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
+export * from './asked-source.ts'
 export * from './way.ts'
 export * from './use.ts'
 

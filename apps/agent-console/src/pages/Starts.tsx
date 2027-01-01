@@ -5,6 +5,7 @@
  * In an area that looks after its schedules or its addresses for events, each way has a page of its own: `starts` by hand, `starts/clock` (`src/schedules`) and
  * `starts/systems` (`src/event-addresses`).
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { ReactNode } from 'react'
 import type { Answer } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
@@ -43,7 +44,7 @@ const SOON_MS = 60_000
 const FEW = 10
 
 const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: Start, search: string): boolean =>
-  [workflow, workflowTitle, from, name, title, app?.system, app?.what?.en, app?.what?.de].some((text) => text?.toLowerCase().includes(search.toLowerCase()))
+  [workflow, workflowTitle, from, name, title, app?.system, app?.what?.en, app?.what?.de].some((text) => lookedFor(text ?? '').includes(lookedFor(search)))
 
 /** What each page has. `all`: the area has one page for them, as before it looked after any of them. */
 const KINDS = { all: null, hand: ['manual'], clock: ['schedule'], systems: ['api', 'app', 'event'], others: ['api', 'app'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>

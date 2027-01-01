@@ -16,9 +16,9 @@ import { holdsWords } from '../../shell/find-words'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { MoreButton, Problem, SaidHere, SCROLLS } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import { useFindInAddress } from '../find-in-address'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, SUMMARY } from '../layout'
@@ -117,6 +117,7 @@ export default function MembersView({ project, files, onReload, client = platfor
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const store = useMemo(() => new AccessStore<StudioProjectAccess>(() => client.call('studio.access.get', { params })), [client, params])
   const { value, error, reading } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const again = useReadAgain(store.read, error)
   const [asks, setAsks] = useState<Asks | null>(null)
   const { busy, error: refused, run } = useStep(() => void store.read(), accessProblem)
   const press = usePress(accessProblem)
@@ -173,7 +174,7 @@ export default function MembersView({ project, files, onReload, client = platfor
                 </select>
               ) : <p className="font-medium" data-access-who={value.access}>{t(isShut ? 'studio.access.who.people' : 'studio.access.who.everyone')}</p>)}
             </div>
-            {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+            {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
             {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
             {value && (
               <>
@@ -253,17 +254,20 @@ export default function MembersView({ project, files, onReload, client = platfor
         <ConfirmDialog
           name="studio-access-self" danger title={t('studio.access.self.title')} confirmLabel={t('studio.access.self.button')} busyLabel={t('studio.access.saving')}
           description={t(asks.may === null && isShut ? 'studio.access.self.gone' : 'studio.access.self.less')} describe={(caught) => accessProblem(t, caught)} onClose={() => setAsks(null)}
-          onConfirm={() => press().watch((async () => {
-            const { entry, may } = asks
-            if (may === null && isShut) {
-              await untilGone(client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) }))
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              const { entry, may } = asks
+              if (may === null && isShut) {
+                await untilGone(client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) }))
+                setAsks(null)
+                now.go(studioPath(org.slug))
+                return
+              }
+              await (may === null ? take(entry) : change(entry, may))
               setAsks(null)
-              navigateShell(studioPath(org.slug))
-              return
-            }
-            await (may === null ? take(entry) : change(entry, may))
-            setAsks(null)
-          })())}
+            })())
+          }}
         />
       )}
     </div>

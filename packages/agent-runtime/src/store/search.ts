@@ -178,7 +178,10 @@ export async function addShelfModel(tx: AreaTx, shelf: string, model: { model: s
 
 /** The connection can have another name now, or the model there: what the vectors are of stays the same. */
 export async function setModelUses(tx: AreaTx, model: string, uses: JsonObject): Promise<number> {
-  return (await sqlOf(tx)`update search_models set uses = ${JSON.stringify(uses)}::text::jsonb where area_id = ${tx.area} and model = ${model} and uses <> ${JSON.stringify(uses)}::text::jsonb returning model`).length
+  const sql = sqlOf(tx)
+  // two programs do this at the same moment, for many shelves: both in the same order
+  await sql`select 1 from search_models where area_id = ${tx.area} and model = ${model} and uses <> ${JSON.stringify(uses)}::text::jsonb order by shelf_id for no key update`
+  return (await sql`update search_models set uses = ${JSON.stringify(uses)}::text::jsonb where area_id = ${tx.area} and model = ${model} and uses <> ${JSON.stringify(uses)}::text::jsonb returning model`).length
 }
 
 export async function listShelfModels(tx: AreaTx, shelf: string): Promise<ShelfModelRow[]> {
@@ -193,7 +196,10 @@ async function readyIfDone(tx: AreaTx, shelf: string, model: string, at: Date): 
       and not exists (select 1 from search_work w where w.area_id = m.area_id and w.shelf_id = m.shelf_id and w.model = m.model and not w.gave_up)`
 }
 
-/** Models of shelves on which another one of `wanted` is ready: nobody asks for their vectors any more. At most `most` vectors go, and the last ones take the model with them. */
+/**
+ * Models of shelves on which another one of `wanted` is ready: nobody asks for their vectors any more. At most `most` vectors go at once, and the
+ * model itself when there is none left. 0: nothing is to be done now. Vectors of a document that somebody deletes at this moment are left to them.
+ */
 export async function deleteOldVectors(tx: AreaTx, wanted: string, most: number): Promise<number> {
   const sql = sqlOf(tx)
   const old = one(await sql<{ shelf: string; model: string }>`
@@ -201,10 +207,15 @@ export async function deleteOldVectors(tx: AreaTx, wanted: string, most: number)
     where o.area_id = ${tx.area} and o.model <> ${wanted} order by 1, 2 limit 1 for update of o skip locked`)
   if (!old) return 0
   const gone = await sql`
-    delete from search_vectors where area_id = ${tx.area} and (document_id, model, number) in (
-      select document_id, model, number from search_vectors where area_id = ${tx.area} and shelf_id = ${old.shelf}::uuid and model = ${old.model} limit ${most}) returning number`
-  if (gone.length < most) await sql`delete from search_models where area_id = ${tx.area} and shelf_id = ${old.shelf}::uuid and model = ${old.model}`
-  return Math.max(1, gone.length)
+    delete from search_vectors v using (
+      select v.document_id, v.number from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id
+      where v.area_id = ${tx.area} and v.shelf_id = ${old.shelf}::uuid and v.model = ${old.model} limit ${most} for key share of d skip locked) few
+    where v.area_id = ${tx.area} and v.document_id = few.document_id and v.model = ${old.model} and v.number = few.number returning v.number`
+  // the model goes in a turn of its own: its open work goes with it, and whoever deletes the document of that work could wait for a document that this turn holds
+  if (gone.length > 0) return gone.length
+  return (await sql`
+    delete from search_models m where m.area_id = ${tx.area} and m.shelf_id = ${old.shelf}::uuid and m.model = ${old.model}
+      and not exists (select 1 from search_vectors v where v.area_id = m.area_id and v.shelf_id = m.shelf_id and v.model = m.model) returning m.model`).length
 }
 
 export interface SearchWork {

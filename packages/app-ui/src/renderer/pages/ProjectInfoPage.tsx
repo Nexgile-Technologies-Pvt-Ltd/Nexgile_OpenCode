@@ -63,6 +63,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { ProjectWorkspace } from '@/components/projects/workspace/ProjectWorkspace'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { THREADS_PROJECT_TABS, projectPageOpenTabsAtom, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
+import { useInOrder } from '@/hooks/useInOrder'
 
 interface ProjectInfoPageProps {
   projectSlug: string
@@ -116,6 +117,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   // after a save (any projects:changed broadcast) refreshes in place, so the page keeps its
   // scroll position and the section being edited stays mounted (THR-21).
   const shownSlug = useRef<string | null>(null)
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const loadProject = useCallback(async () => {
     if (!workspaceId) return
     if (shownSlug.current !== projectSlug) {
@@ -124,8 +126,10 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
     setError(null)
     const isHere = stillHere()
+    const isToShow = begin()
     try {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
+      if (!isToShow()) return
       if (!result) {
         setError(t('projectInfo.notFound'))
         setProject(null)
@@ -143,11 +147,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       shownSlug.current = projectSlug
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, projectSlug, t])
+  }, [workspaceId, projectSlug, begin, t])
 
   useEffect(() => {
     loadProject()

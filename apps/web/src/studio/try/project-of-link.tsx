@@ -32,7 +32,7 @@ function CannotOpen({ what, onAgain }: { what: What; onAgain(): void }) {
       <p className="text-secondary">{t(words.why)}</p>
       <div className="flex flex-wrap items-center gap-4">
         <SecondaryButton onClick={onAgain}>{t('common.retry')}</SecondaryButton>
-        <a href="/" className="text-label text-accent underline-offset-4 hover:underline">{t('web.shell.notFound.home')}</a>
+        <a href="/" className="inline-flex items-center text-label text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11">{t('web.shell.notFound.home')}</a>
       </div>
     </div>
   )

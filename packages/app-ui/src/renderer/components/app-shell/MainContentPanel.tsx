@@ -326,6 +326,7 @@ export function MainContentPanel({
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
           <SourceInfoPage
+            key={`${activeWorkspaceId}/${navState.details.sourceSlug}`}
             sourceSlug={navState.details.sourceSlug}
             workspaceId={activeWorkspaceId || ''}
           />

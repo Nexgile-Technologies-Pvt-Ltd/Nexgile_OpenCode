@@ -9,7 +9,7 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
-import { ROOM_FOR_TURN_MB } from './idle-agents'
+import { makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -95,6 +95,7 @@ import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain
 import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
+import { editorServerRefusal } from './editor-servers'
 import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from './source-servers'
 import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
@@ -111,6 +112,7 @@ import { agentCloudEnv } from './cloud-sign-in'
 import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
+import { editorCallbacks } from './editor'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -131,7 +133,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
   // refresh fails, in which case the create branch below rebuilds it.
   await this.tryRefreshAgentRuntime(managed, 'send-path refresh')
   // Chats that nobody works in give their memory back before this one takes it
-  await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB, keep: managed.id })
+  await makeRoomForAgent.call(this, managed)
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
   const backendContext = forChat(managed.id, () => resolveBackendContext({
@@ -218,6 +220,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.mcpPool.callGuard = (slug) => {
       // A server a skill started (MCP-11): the skills policy or Enable MCP Servers may have turned it off since
       if (managed.mcpPool?.isSkillServer(slug)) return skillMcpRefusal()
+      // One that the person's editor brought (CLI-3)
+      if (managed.mcpPool?.isBroughtServer(slug)) return editorServerRefusal(managed, slug)
       // A server of the app itself (the specs of a Cowork workspace, CWK-1): no source
       if (managed.mcpPool?.isOwnServer(slug)) return isMcpServersEnabled() ? null : MCP_SERVERS_DISABLED_MESSAGE
       const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)
@@ -1199,6 +1203,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           await releaseBrowserOwnershipOnForcedStop(
             (sid) => this.getBrowserPaneManagerForSession(sid),
             managed.id,
+            error => sessionLog.warn(`The browser of ${managed.id} keeps its marks:`, error),
           )
 
           // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
@@ -1258,6 +1263,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         void releaseBrowserOwnershipOnForcedStop(
           (sid) => this.getBrowserPaneManagerForSession(sid),
           managed.id,
+          error => sessionLog.warn(`The browser of ${managed.id} keeps its marks:`, error),
         )
 
         // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
@@ -1429,6 +1435,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!host || !folder) return largeFileText({ ok: false, reason: 'off' })
         return largeFileText(host.offered() ? await host.fetch({ folder, path }) : { ok: false, reason: 'off' })
       },
+      // save_in_editor (CLI-3), and the texts that the engine reads and changes there
+      ...editorCallbacks(managed),
       // look_at_3d_model (SHW-8): pictures of a model in this chat's folders
       lookAt3dModelFn: args => lookAt3dModel(args, {
         folders: [managed.workingDirectory, ...(managed.additionalDirectories ?? []), getSessionStoragePath(managed.workspace.rootPath, managed.id)],

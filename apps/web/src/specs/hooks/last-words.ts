@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
+import { wasTold } from '../../notifications/left-behind'
 import type { SpecsProblem } from '../specs-errors'
 
 /** In so many milliseconds nobody read a line yet. */
@@ -23,8 +24,8 @@ const sayOverThePage = (words: string) => void toast(words, { id: 'specs-not-sen
 export interface LastWords {
   /** Whether the place that asked is still there. */
   open: RefObject<boolean>
-  /** A request failed with this; null: a new one begins, or the page says it in its own words. */
-  failed(problem: Pick<SpecsProblem, 'key' | 'values' | 'silent'> | null): void
+  /** A request failed with this; null: a new one begins, or the page says it in its own words. With `error`, what the corner has told already is not said again. */
+  failed(problem: Pick<SpecsProblem, 'key' | 'values' | 'silent'> | null, error?: unknown): void
 }
 
 export function useLastWords(): LastWords {
@@ -40,8 +41,8 @@ export function useLastWords(): LastWords {
       if (last && pressedAt < last.at && performance.now() - last.at < UNREAD_MS) sayOverThePage(last.words)
     }
   }, [])
-  const failed = useCallback<LastWords['failed']>((problem) => {
-    const words = problem === null || problem.silent ? null : t(problem.key, problem.values)
+  const failed = useCallback<LastWords['failed']>((problem, error) => {
+    const words = problem === null || problem.silent || wasTold(error) ? null : t(problem.key, problem.values)
     if (words !== null && !open.current) sayOverThePage(words)
     shown.current = words === null || !open.current ? null : { words, at: performance.now() }
   }, [t])

@@ -6,11 +6,11 @@
  */
 import type { Socket } from 'node:net'
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
-import type { Connection } from 'tedious'
+import type { Connection, Request } from 'tedious'
 import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { fitting, fittingId } from './fit.ts'
-import { connectionLost, guarded, openedInTime, tooLarge } from './guard.ts'
+import { connectionLost, guarded, openedInTime, Rows, tooLarge, untilRoom } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
 import { sqlServerBytes, sqlServerScans } from './stated.ts'
@@ -224,6 +224,8 @@ export function namesInQuery(parts: ReadonlyArray<string | { parameter: string }
 
 /** The longest time until a database has let the account in. */
 const CONNECT_MS = 5_000
+/** So much of an answer waits before its rows go on, when they go on as they come. */
+const PIECE_BYTES = 256 * 1024
 
 type Settings = SettingsOf<'sqlserver'>
 
@@ -275,6 +277,8 @@ type Row = Record<string, unknown>
 
 class SqlServerSession implements Session {
   private isOpen = true
+  /** What was asked last. */
+  private request: Request | null = null
   get usable(): boolean {
     return this.isOpen && this.holds()
   }
@@ -292,6 +296,8 @@ class SqlServerSession implements Session {
 
   destroy(): void {
     this.isOpen = false
+    // the driver goes on with what has come already, and an answer that ends after its connection was closed is an error that nobody can catch
+    this.request?.pause()
     this.connection.close()
   }
 
@@ -313,11 +319,13 @@ class SqlServerSession implements Session {
         else if (person.hasRowRules) await this.checkRowRules(question.kind === 'table' ? [question.table.map(quoted).join('.')] : namesInQuery(question.parts))
       }
       const { made, columns, keys } = question.kind === 'table' ? await this.tableRead(question, limit) : await this.queryRead(question)
-      const json = await this.json(`set rowcount ${limit + 1};\n${made.text}\nfor json path, include_null_values`, made.values)
-      // each number as the digits that stand there
-      const rows = (json === '' ? [] : JSON.parse(json, ((_key: string, value: unknown, context?: { source?: string }) => (typeof value === 'number' ? rawJson(context!.source!) : value)) as (key: string, value: unknown) => unknown)) as Row[]
-      const cells = rows.map((row) => keys.map((key, index) => textOf(row[key], columns[index]!.isPadded)))
-      return { columns, rows: cells.slice(0, limit), more: cells.length > limit, behindSeconds: copy?.is_copy === 1 ? 'unknown' : null }
+      const rows = new Rows(limit, request.into)
+      await this.json(`set rowcount ${limit + 1};\n${made.text}\nfor json path, include_null_values`, made.values, (json) => {
+        // each number as the digits that stand there
+        const all = JSON.parse(json, ((_key: string, value: unknown, context?: { source?: string }) => (typeof value === 'number' ? rawJson(context!.source!) : value)) as (key: string, value: unknown) => unknown) as Row[]
+        for (const row of all) rows.add(keys.map((key, index) => textOf(row[key], columns[index]!.isPadded)))
+      }, request.into && { mostBytes: request.into.mostBytes, key: keys[0]!, rows })
+      return { columns, ...rows.answer, behindSeconds: copy?.is_copy === 1 ? 'unknown' : null }
     })
   }
 
@@ -476,35 +484,63 @@ class SqlServerSession implements Session {
     return this.ask(text, values, isBatch, (cells) => rows.push(Object.fromEntries(cells.map(({ metadata, value }) => [metadata.colName, value])))).then(() => rows)
   }
 
-  /** The JSON of a read, which comes in pieces. */
-  private async json(text: string, values: Array<string | null>): Promise<string> {
-    const pieces: string[] = []
+  /**
+   * The JSON of a read, which comes in pieces. `take` gets a whole list, and never an empty text. With `inPieces` it gets one list after the other: two rows are told apart by the first key of each,
+   * which no text can hold in this way, because each mark in a text has a stroke before it there.
+   */
+  private async json(text: string, values: Array<string | null>, take: (json: string) => void, inPieces?: { mostBytes: number; key: string; rows: Rows }): Promise<void> {
+    const mostBytes = inPieces?.mostBytes ?? MAX_ANSWER_BYTES
+    const between = inPieces && `},{${JSON.stringify(inPieces.key)}:`
+    let pieces: string[] = []
     let bytes = 0
+    let waiting = 0
     let sets = 0
     const large = Promise.withResolvers<never>()
     large.promise.catch(() => {})
+    const taken = (json: string): void => {
+      try {
+        take(json)
+      } catch (error) {
+        bytes = Infinity
+        large.reject(error)
+        this.destroy()
+      }
+    }
     const asked = this.ask(text, values, false, ([cell]) => {
-      if (bytes > MAX_ANSWER_BYTES) return
+      if (bytes > mostBytes) return
       const piece = String(cell!.value)
       bytes += piece.length
+      waiting += piece.length
       pieces.push(piece)
-      if (bytes > MAX_ANSWER_BYTES) {
-        this.isOpen = false
-        large.reject(tooLarge())
+      if (bytes > mostBytes) {
+        large.reject(tooLarge(mostBytes))
+        return this.destroy()
       }
-    }, () => { sets++ })
+      if (between === undefined || waiting < PIECE_BYTES) return
+      const all = pieces.join('')
+      const end = all.lastIndexOf(between)
+      pieces = end < 0 ? [all] : [`[${all.slice(end + 2)}`]
+      waiting = end < 0 ? 0 : pieces[0]!.length
+      if (end >= 0) taken(`${all.slice(0, end + 1)}]`)
+    }, () => { sets++ }, inPieces?.rows)
     asked.catch(() => {})
     await Promise.race([asked, large.promise])
     if (sets > 1) throw refused('bad_query', 'The query gives more than one list of rows. One read is one query.')
-    return pieces.join('')
+    const rest = pieces.join('')
+    if (rest !== '') take(rest)
   }
 
-  private ask(text: string, values: Array<string | null>, isBatch: boolean, onRow: (cells: Array<{ metadata: { colName: string }; value: unknown }>) => void, onSet?: () => void): Promise<void> {
+  private ask(text: string, values: Array<string | null>, isBatch: boolean, onRow: (cells: Array<{ metadata: { colName: string }; value: unknown }>) => void, onSet?: () => void, rows?: Rows): Promise<void> {
     return new Promise((resolve, reject) => {
       const { Request, TYPES } = this.driver
       const request = new Request(text, (error) => (error ? reject(error) : resolve()))
       values.forEach((value, index) => request.addParameter(`p${index + 1}`, TYPES.NVarChar, value, { length: (value?.length ?? 0) > 4000 ? Infinity : 4000 }))
-      request.on('row', onRow)
+      this.request = request
+      const line = { pause: () => request.pause(), resume: () => this.isOpen && request.resume() }
+      request.on('row', (cells) => {
+        onRow(cells)
+        if (rows) untilRoom(rows, line)
+      })
       if (onSet) request.on('columnMetadata', onSet)
       if (isBatch) this.connection.execSqlBatch(request)
       else this.connection.execSql(request)

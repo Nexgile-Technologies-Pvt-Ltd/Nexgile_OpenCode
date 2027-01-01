@@ -317,7 +317,7 @@ test('long texts, other scripts and code are shown as they are, in German, on a 
   await expect(lines(page)).toHaveCount(2)
 })
 
-test('a thousand findings: the page and the next one within a second', async ({ context, bench }) => {
+test('a thousand findings: the page and the next one within a second', { tag: '@speed' }, async ({ context, bench }) => {
   await bench.tell('grown', { area: AREA, count: 1000 })
   expect(await bench.tell('lookedAtMemory')).toMatchObject({ no_source: 1000 })
   const page = await open(bench, context, { path: 'memory/repair?what=no_source' })

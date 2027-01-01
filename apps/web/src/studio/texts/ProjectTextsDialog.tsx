@@ -18,15 +18,17 @@ import { ShellLink } from '../../shell/ShellLink'
 import { placesOf } from '../changes/both'
 import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { LINK, Problem, SaidHere } from '../changes/parts'
-import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { studioReadySkillsPath } from '../paths'
 import { FIELD, useStep } from '../release/parts'
+import { isUnanswered } from '../studio-errors'
+import { useKept } from '../tests/use-kept'
 import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
 import { useGap } from '../gaps'
-import { firstCalls, newReaders, readersOf, startOf, whatNext, type Reader, type Reading } from './taking'
+import { readersOf } from './readers'
+import { firstCalls, isTaken, newReaders, startOf, whatNext, type Reader, type Reading } from './taking'
 import { textProblem } from './text-words'
 
 export interface ProjectTextsProps {
@@ -97,6 +99,8 @@ export function Readers({ readers, reading, onChange, busy, hasAlways, hasFiles 
   )
 }
 
+type Conflicts = NonNullable<StudioTextTake['conflicts']>
+
 function Taking({ client, project, files, version, of, onTaken, onStale, onBack }: Omit<ProjectTextsProps, 'onClose' | 'onTaken'> & { version: number; of: StudioProjectText; onTaken(said: string): Promise<void>; onStale(): Promise<void>; onBack(): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
@@ -109,17 +113,25 @@ function Taking({ client, project, files, version, of, onTaken, onStale, onBack 
   const { busy, error, run } = useStep(undefined, textProblem)
   const { agents, always } = newReaders(readers, reading)
   const next = whatNext(of, agents.length + always.length, reasonOf(error))
-  const take = (conflicts: 'ask' | 'keep' | 'replace') => () => void run('take', async () => {
+  const tellTaken = () => onTaken(t('studio.texts.choose.done', { name: written(text.title), version: text.version }))
+  // The answer got lost, and the project has the text: the page goes on as with an answer
+  const [sent, setSent] = useState<Conflicts | null>(null)
+  const isThere = sent !== null && isUnanswered(error) && isTaken(of, agents.length + always.length, sent)
+  const telling = useRef(tellTaken)
+  useEffect(() => { telling.current = tellTaken })
+  useEffect(() => { if (isThere) void telling.current() }, [isThere])
+  const take = (conflicts: Conflicts) => () => void run('take', async () => {
+    setSent(conflicts)
     const message = t(has && has.version === text.version && conflicts !== 'replace' ? library.messageAgents : library.message, { name: text.title, version: text.version }).slice(0, STUDIO_PROJECT_LIMITS.message)
     const body: StudioTextTake = { textId: text.id, version: text.version, base: version, agents, ...(always.length > 0 && { always }), conflicts, message }
     try {
       await once(body, (idempotencyKey) => client.call('studio.texts.take', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
     } catch (caught) {
-      // Shows what is true now, beside why nothing was taken
-      if (['newer_version', 'newer_text'].includes(reasonOf(caught) ?? '')) await onStale()
+      // Shows what is true now, beside why nothing was taken or that no answer came
+      if (isUnanswered(caught) || ['newer_version', 'newer_text'].includes(reasonOf(caught) ?? '')) await onStale()
       throw caught
     }
-    await onTaken(t('studio.texts.choose.done', { name: written(text.title), version: text.version }))
+    await tellTaken()
   })
   // The button that the person came with is gone
   const heading = useRef<HTMLHeadingElement>(null)
@@ -159,7 +171,8 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
   const library = useLibraryWords(orgId)
   const hasLibrary = useGap('lib', orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.ofProject', { params: { orgId, projectId: project.id } }, { signal }), [client, orgId, project.id])
-  const { value, error, again } = useRead(read)
+  // what somebody chooses stays while it is read again, and so does why a press did nothing
+  const { value, error, again } = useKept(read)
   const [chosen, setChosen] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)

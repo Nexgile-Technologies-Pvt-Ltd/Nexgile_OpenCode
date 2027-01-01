@@ -84,6 +84,8 @@ export interface ModelDrafts {
   /** Tables of the model that no connected source has (`fits` is empty), or several have: then a person says which one is meant. `id`: what `which` calls it. */
   unmatched: { id: string; table: string; lies: string; fits: TableAt[] }[]
   counts: { tables: Counted; fields: Counted; links: Counted; numbers: Counted }
+  /** So many objects of the map to which the model adds nothing. They are not among the finds. */
+  same: number
 }
 
 const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
@@ -349,7 +351,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [], which =
   // an object of the map to which the model adds nothing is no news
   const isNews = finds.map((find) => { const known = knownOf.get(find); return known === undefined || contentTextOrNull({ ...known, source: undefined }) !== contentTextOrNull({ ...(find.content as EntryContent), source: undefined }) })
   const placeNow = isNews.map(((at) => (is: boolean) => (is ? at++ : -1))(0))
-  return { finds: finds.filter((_, at) => isNews[at]), numbers: numbers.map((number) => ({ ...number, find: placeNow[number.find]! })), left: left.map(clean), unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
+  return { finds: finds.filter((_, at) => isNews[at]), numbers: numbers.map((number) => ({ ...number, find: placeNow[number.find]! })), left: left.map(clean), unmatched, same: isNews.filter((is) => !is).length, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
 }
 
 /** What stays out is read by a person who decides, so nothing in it may hide or turn a text, and no name fills the page. */
@@ -450,7 +452,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   }
   const saidOf = new Map(theirs.flatMap(({ fields }) => fields).toReversed().map((field) => [columnIn(described, field.column), field.description]))
   const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = saidOf.get(column.name); return said === undefined || said.trim() === '' ? column : { ...column, comment: said } }) }
-  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected' })
+  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected', rowsAtSource: true })
   const content = draft.content as EntryContent & { fields: Record<string, FieldDraft>; questions?: { connection?: string; also?: string[] } }
   for (const [column, said] of meaning) {
     const field = content.fields[fieldForColumn(content, column) ?? '']
@@ -462,7 +464,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   for (const column of table.known?.closed ?? []) { const field = content.fields[fieldForColumn(content, column) ?? '']; if (field) field.agents_may = 'never' }
   const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOfTable(other), ...(other.also ?? [])])], title)
   if (content.questions && also.length > 0) content.questions.also = also
-  const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
+  const open = [...(draft.open ?? [])]
   if (source === null) {
     delete content.questions
     content.table = liesAs(first.lies) || first.name

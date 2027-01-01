@@ -2,7 +2,8 @@
  * Process controls for what the runner starts (RUN-09 step 5; infra/runner/security/README.md, "Processes").
  *
  * Every process the runner starts for an agent, a hook or an MCP server runs at nice 10, with
- * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner), and with `RLIMIT_NPROC` set to
+ * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner; the agent's own process has
+ * `AGENT_OOM_SCORE_ADJ`, so its commands go before it), and with `RLIMIT_NPROC` set to
  * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
  * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1), lowered to the runner host's
  * `NEXGILE_PIDS_LIMIT` where it sets one: on Kubernetes the limit is the pod's (the kubelet's
@@ -46,6 +47,11 @@ export const NPROC_WITHOUT_PID_LIMIT = 768
 export const MIN_COMMAND_NPROC = 64
 export const COMMAND_NICE = 10
 export const COMMAND_OOM_SCORE_ADJ = 1000
+/**
+ * Of the agent's own process. With the same score as its commands the kernel ends whichever uses most at that moment: in a small
+ * container whose memory the runner and a full /tmp hold, that was the agent (200 MB) and not the command that took the rest (180 MB).
+ */
+export const AGENT_OOM_SCORE_ADJ = 500
 export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
 /**
@@ -208,7 +214,8 @@ export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited'
 }
 
 /** The shell step after `nice`: raise the OOM score, then become the command (fails closed). */
-export const OOM_STEP = `echo ${COMMAND_OOM_SCORE_ADJ} > /proc/self/oom_score_adj || exit 125; exec "$@"`
+const oomStep = (score: number): string => `echo ${score} > /proc/self/oom_score_adj || exit 125; exec "$@"`
+export const OOM_STEP = oomStep(COMMAND_OOM_SCORE_ADJ)
 
 /**
  * `argv` run under the limits without the `limit-run` file: `prlimit`, `nice`, then `sh` raising the OOM
@@ -223,9 +230,9 @@ function checkNproc(nproc: number): void {
   if (!Number.isInteger(nproc) || nproc < 1) throw new Error('limitedArgv: nproc must be a whole number from 1')
 }
 
-function inlinePrefix(limits: Pick<CommandLimits, 'nproc' | 'nice'>, tools = { prlimit: 'prlimit', nice: 'nice', sh: 'sh' }): string[] {
+function inlinePrefix(limits: Pick<CommandLimits, 'nproc' | 'nice'>, tools = { prlimit: 'prlimit', nice: 'nice', sh: 'sh' }, oom = COMMAND_OOM_SCORE_ADJ): string[] {
   checkNproc(limits.nproc)
-  return [tools.prlimit, `--nproc=${limits.nproc}:${limits.nproc}`, tools.nice, '-n', String(limits.nice), tools.sh, '-c', OOM_STEP, 'limit-run']
+  return [tools.prlimit, `--nproc=${limits.nproc}:${limits.nproc}`, tools.nice, '-n', String(limits.nice), tools.sh, '-c', oomStep(oom), 'limit-run']
 }
 
 function executable(path: string): boolean {
@@ -246,14 +253,14 @@ function executable(path: string): boolean {
  */
 export function commandWrapper(
   limits: Pick<CommandLimits, 'nproc' | 'nice'>,
-  opts: { platform?: NodeJS.Platform; limitRun?: string; isExecutable?: (path: string) => boolean; which?: (name: string) => string | null } = {},
+  opts: { platform?: NodeJS.Platform; oom?: number; limitRun?: string; isExecutable?: (path: string) => boolean; which?: (name: string) => string | null } = {},
 ): { argv: string[]; via: 'limit-run' | 'inline' } | { argv: null; reason: string } {
   const platform = opts.platform ?? process.platform
   if (platform !== 'linux') return { argv: null, reason: `process limits need Linux (this is ${platform})` }
   const isExecutable = opts.isExecutable ?? executable
   const limitRun = opts.limitRun ?? LIMIT_RUN
   checkNproc(limits.nproc)
-  if (isExecutable(limitRun)) return { argv: [limitRun, `--nproc=${limits.nproc}`], via: 'limit-run' }
+  if (isExecutable(limitRun)) return { argv: [limitRun, `--nproc=${limits.nproc}`, ...(opts.oom === undefined ? [] : [`--oom=${opts.oom}`])], via: 'limit-run' }
   const which = opts.which ?? ((name: string) => Bun.which(name))
   const found: Record<'prlimit' | 'nice' | 'sh', string> = { prlimit: '', nice: '', sh: '' }
   for (const tool of ['prlimit', 'nice', 'sh'] as const) {
@@ -261,7 +268,7 @@ export function commandWrapper(
     if (!path) return { argv: null, reason: `${limitRun} is missing and ${tool} is not on PATH` }
     found[tool] = path
   }
-  return { argv: inlinePrefix(limits, found), via: 'inline' }
+  return { argv: inlinePrefix(limits, found, opts.oom), via: 'inline' }
 }
 
 export interface ProcessLimitsReading {

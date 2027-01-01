@@ -153,9 +153,9 @@ describe('where it works', () => {
     chats = [chat('in', { folder: join(repo, 'src') }), chat('out', { folder: plain }), chat('home', { folder: home }), chat('none'), chat('beside', { folder: `${home}-other` })]
     const entries = await work().entries(at())
     const of = (id: string) => (({ repository, folder, branch }) => ({ repository, folder, branch }))(entries.find(one => one.id === id)!)
-    expect(of('in')).toEqual({ repository: 'Acme/Shop-Demo', folder: '~/billing/src', branch: 'main' })
-    expect(of('t1')).toEqual({ repository: 'Acme/Shop-Demo', folder: '~/billing', branch: 'fix/export' })
-    expect(of('t2')).toEqual({ repository: 'Acme/Shop-Demo', folder: '~/billing', branch: null })
+    expect(of('in')).toEqual({ repository: 'Acme/Shop-Demo', folder: join('~', 'billing', 'src'), branch: 'main' })
+    expect(of('t1')).toEqual({ repository: 'Acme/Shop-Demo', folder: join('~', 'billing'), branch: 'fix/export' })
+    expect(of('t2')).toEqual({ repository: 'Acme/Shop-Demo', folder: join('~', 'billing'), branch: null })
     expect(of('out')).toEqual({ repository: null, folder: plain, branch: null })
     expect(of('home')).toMatchObject({ folder: '~' })
     expect(of('none')).toEqual({ repository: null, folder: null, branch: null })

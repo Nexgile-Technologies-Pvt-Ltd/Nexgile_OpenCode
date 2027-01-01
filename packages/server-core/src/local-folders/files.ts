@@ -8,8 +8,8 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, type BigIntStats, type Dirent, linkSync, renameSync } from 'node:fs'
-import { type FileHandle, lstat, mkdir, open, opendir, readlink, realpath, rm } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { type FileHandle, lstat, mkdir, open, opendir, readdir, readlink, realpath, rm } from 'node:fs/promises'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { COMPUTER_LIMITS } from '@nexgile/platform-client/schemas/computers'
 import type { ComputerDo, ComputerNo, ComputerSaid } from '@nexgile/platform-client/computer-line'
 import { isIn, liesIn, readAsked } from './paths'
@@ -83,15 +83,42 @@ export function isText(bytes: Uint8Array): boolean {
   }
 }
 
+/** Where a path leads, with all links on its way. What is not there yet has a place as well: the one where it would be made. */
+async function leadsTo(path: string, hops = 0): Promise<string> {
+  const real = await realpath(path).catch(() => null)
+  if (real) return real
+  const link = hops < 40 ? await readlink(path).catch(() => null) : null
+  if (dirname(path) === path) return path
+  const around = await leadsTo(dirname(path), hops + 1)
+  return link ? leadsTo(resolve(around, link), hops + 1) : join(around, basename(path))
+}
+
+/** The places, and where they really are: `~/.ssh`, or single files of it, can be links into another folder. One that is not there yet counts as its folder would hold it. */
+export async function withReal(places: readonly string[]): Promise<string[]> {
+  const real = await Promise.all(places.map(async (place) => {
+    // links to single files are a habit of `~/.ssh` and its like. Nobody looks into `~/Library`: macOS would ask the person whether the app may
+    const files = /[\\/]\./.test(place) ? await readdir(place, { withFileTypes: true }).catch(() => []) : []
+    const linked = await Promise.all(files.filter((one) => one.isSymbolicLink()).map(async (one) => {
+      const leads = await leadsTo(join(place, one.name))
+      // a folder that the app's own settings link to is somebody's project
+      return (await lstat(leads).catch(() => null))?.isDirectory() ? [] : [leads]
+    }))
+    return [await leadsTo(place), ...linked.flat()]
+  }))
+  return [...new Set([...places, ...real.flat()])]
+}
+
 export class LocalFiles {
   private readonly platform: NodeJS.Platform
+  private places: readonly string[]
 
   constructor(private readonly o: LocalFilesOptions) {
     this.platform = o.platform ?? process.platform
+    this.places = o.places
   }
 
   private touchesPrivate(real: string): boolean {
-    return liesIn(real, this.o.places, this.platform)
+    return liesIn(real, this.places, this.platform)
   }
 
   /** The folder at its place, or why not. */
@@ -112,6 +139,8 @@ export class LocalFiles {
     if ('no' in read) throw no(read.no, read.words)
     const picked = this.o.folders.find((one) => one.path === read.folder)!
     await this.folderThere(picked)
+    // each time, as somebody can make such a link while a folder is open to the cloud
+    this.places = await withReal(this.o.places)
     const missing: string[] = []
     let at = read.path
     let real = ''
@@ -257,8 +286,8 @@ export class LocalFiles {
           const its = join(inside, one.name)
           const shown = join(root.path, its)
           const isNamed = one.name.normalize('NFC').toLowerCase().includes(wanted)
+          if (this.touchesPrivate(join(real, one.name))) continue
           if (one.isDirectory()) {
-            if (this.touchesPrivate(join(real, one.name))) continue
             if (isNamed) matches.push({ path: shown })
             if (!SEARCH.skip.has(one.name)) rest.push(its)
             continue

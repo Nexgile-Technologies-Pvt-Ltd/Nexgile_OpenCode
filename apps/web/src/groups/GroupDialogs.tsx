@@ -220,7 +220,7 @@ export function usedWords(group: StudioGroup, t: Translate, locale: string): str
   return formatList(usesOf(group).map(({ use, count }) => t(`web.groups.uses.${use}`, { count, number: formatNumber(count, { locale }) })), { locale })
 }
 
-export function DeleteGroup({ orgId, group, onDone, onGone, onClose }: { orgId: string; group: StudioGroup; onDone(): void; onGone(): void; onClose(): void }) {
+export function DeleteGroup({ orgId, group, onDone, onClose }: { orgId: string; group: StudioGroup; onDone(): void; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const used = usedWords(group, t, locale)
@@ -239,13 +239,8 @@ export function DeleteGroup({ orgId, group, onDone, onGone, onClose }: { orgId: 
       busyLabel={t('web.groups.delete.busy')}
       describe={error => problemWords(groupProblem(error), t, locale)}
       onConfirm={async () => {
-        try {
-          await untilGone(platform.call('studio.groups.delete', { params: { orgId, groupId: group.id }, body: {} }))
-        } catch (error) {
-          // it came from the directory in the same moment, or is none any more
-          if (!groupProblem(error).gone) throw error
-          return onGone()
-        }
+        // deleted already, by somebody else or by a press whose answer got lost: that is what was wanted
+        await untilGone(platform.call('studio.groups.delete', { params: { orgId, groupId: group.id }, body: {} }))
         onDone()
       }}
       onClose={onClose}
@@ -267,11 +262,7 @@ export function TakeOut({ orgId, group, person, onDone, onClose }: { orgId: stri
       busyLabel={t('web.groups.take.busy')}
       describe={error => problemWords(groupProblem(error), t, locale)}
       onConfirm={async () => {
-        try {
-          await untilGone(platform.call('studio.groups.remove', { params: { orgId, groupId: group.id, userId: person.id }, body: {} }))
-        } catch (error) {
-          if (!groupProblem(error).gone) throw error
-        }
+        await untilGone(platform.call('studio.groups.remove', { params: { orgId, groupId: group.id, userId: person.id }, body: {} }))
         onDone()
       }}
       onClose={onClose}

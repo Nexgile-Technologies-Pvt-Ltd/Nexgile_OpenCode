@@ -27,7 +27,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useFilling } from '../components/filling-list'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
@@ -312,6 +312,7 @@ function DesignView(props: { org: CurrentOrg; project: SpecProjectDetail; client
 
 function DesignContents({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
   // SGN-10: a guest has the documents, and each as a file; what is read from the code and the database, and one file of all, is for members
@@ -428,7 +429,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
           />
           {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} problem={registryProblem === null ? null : specsProblem(registryProblem)} onRetry={() => void loadRegistry(client, org.orgId, project.id)} />}
           {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
+          <div className="grid gap-4 empty:hidden" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(19rem, 100%), 1fr))' }}>
             {usesOn && (
               <DesignTool
                 id="design-uses" icon={FileCode2} href={codeUsesPath(org.slug, project.key)}
@@ -462,7 +463,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
           onClose={() => setCreating(false)}
           onCreated={doc => {
             setCreating(false)
-            navigateShell(designDocPath(org.slug, project.key, doc.name))
+            leadOn(designDocPath(org.slug, project.key, doc.name))
           }}
         />
       )}

@@ -64,6 +64,8 @@ export interface HostSandboxRequest {
    * A named secret deleted later leaves the sandbox running; its files go from the folder.
    */
   secrets: { names: string[]; mountPath: string }
+  /** CTL-10: one file of one of these secrets stands in place of the image's list of authorities for certificates; only of a host that has `trusts`. */
+  trusted?: { secret: string; file: string; mountPath: string }
   security: RunnerPodSecurity
   /** MCH-10: the sandbox gets a graphics card for itself; only of a host that has `card`. */
   hasCard?: true
@@ -112,6 +114,8 @@ export interface RunnerHost {
   readonly region: string
   /** The graphics card that a sandbox with `hasCard` gets; absent: this host has none. */
   readonly card?: GraphicsCardKind | null
+  /** It can mount `HostSandboxRequest.trusted`. */
+  readonly trusts?: true
 
   getVolume(name: string, c: HostCall): Promise<HostVolume | null>
   /** `conflict` when a volume of that name exists. */

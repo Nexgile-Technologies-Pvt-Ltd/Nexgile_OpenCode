@@ -300,8 +300,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     expect(seen.user).toBe('10001')
     expect(seen.files[`${project}/go.mod`]).toMatch(/^read \d+$/)
     for (const file of secrets) expect.soft(seen.files[file], file).toMatch(/^(?:refused: E(?:NOENT|ACCES|PERM)|folder: )$/)
-    // Of the folder of the runner it has what every terminal has: the hooks that Git runs, the guides and the skills of the organisation
-    expect(seen.files['/data/config']!.split(' ').filter((name) => !['folder:', 'docs', 'org-skills', 'thread-hooks'].includes(name))).toEqual([])
+    // Of the folder of the runner it has what every terminal has: the hooks that Git runs, the guides, and the skills and plugins of the organisation
+    expect(seen.files['/data/config']!.split(' ').filter((name) => !['folder:', 'docs', 'org-plugins', 'org-skills', 'thread-hooks'].includes(name))).toEqual([])
     expect(seen.hosts).toEqual({ [asks.hosts[0]!]: 'answered 200', [asks.hosts[1]!]: expect.stringMatching(/^(?:refused|answered 403)/), [asks.hosts[2]!]: expect.stringMatching(/^(?:refused|answered 403)/) })
     for (const [name, answer] of Object.entries(seen.ports)) expect.soft(answer, name).toMatch(/^refused/)
     // Its own editor and nothing of the runner, and no key of anybody in its variables

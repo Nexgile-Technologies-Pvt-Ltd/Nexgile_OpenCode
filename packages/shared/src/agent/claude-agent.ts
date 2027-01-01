@@ -636,7 +636,7 @@ export class ClaudeAgent extends BaseAgent {
 
   replaceToolOutput(input: SdkAutomationInput, signal?: AbortSignal): Promise<{
     continue: boolean;
-    hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+    hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput?: unknown; additionalContext?: string };
   }> {
     return turnControl.replaceToolOutput.call(this, input, signal)
   }

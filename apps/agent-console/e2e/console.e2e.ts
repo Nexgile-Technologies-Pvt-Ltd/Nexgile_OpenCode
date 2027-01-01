@@ -221,8 +221,11 @@ test('beside a wide page the list of pages stays in sight, and shows the one tha
   const open = pages.getByRole('link', { name: 'People and keys' })
   await expect(page.getByRole('heading', { level: 2 }).last()).toBeVisible()
   await page.mouse.move(900, 300)
-  await page.mouse.wheel(0, 20_000)
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200)
+  // the page is still growing when its last heading is there
+  await expect(async () => {
+    await page.mouse.wheel(0, 20_000)
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(200)
+  }).toPass()
   await expect(open).toBeInViewport({ ratio: 1 })
 })
 

@@ -9,7 +9,7 @@ import { SecondaryButton } from '../pages/page-parts'
 import { ListSearch } from '../settings/components/SettingsList'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
-import { usePagedList } from '../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { nameProps } from '../shell/display'
@@ -24,17 +24,13 @@ export function EachPerson({ orgId }: { orgId: string }) {
   const locale = i18n.language || 'en'
   const id = useId()
   const [search, setSearch] = useState('')
-  const [isShown, setIsShown] = useState(true)
   const q = useSettled(search.trim(), 250)
-  const [snapshot, list] = usePagedList<UseOfEach['items'][number]>(
+  const [snapshot, list] = usePagedList<UseOfEach['items'][number], UseOfEach>(
     `use-of-each:${orgId}:${q}`,
-    async cursor => {
-      const page = await platform.call('budgets.each', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-      setIsShown(page.shown)
-      return page
-    },
+    cursor => platform.call('budgets.each', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: line => line.user.id, quiet: true },
   )
+  const isShown = useSaidBeside(snapshot)?.shown ?? true
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-4 text-label-sm" data-use-of-each="">

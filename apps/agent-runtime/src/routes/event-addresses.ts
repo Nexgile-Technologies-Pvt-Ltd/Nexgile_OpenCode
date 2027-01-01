@@ -10,6 +10,7 @@ import {
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, EVENT_OUTCOMES, type EventArrivalToSee, type EventOutcome, getSettingProposal, pageOf, ROLES } from '@nexgile/agent-runtime/store'
 import { LEAST_SECRET_BYTES } from '@nexgile/agent-runtime/triggers'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
@@ -145,10 +146,10 @@ function mayChange({ settings, settingsDesk }: Runtime, area: string, caller: Ca
 }
 const mayAct = (caller: Caller, area: string): boolean => ACTS.roles.some((role) => rolesOf(caller, area).has(role))
 
-const text = (word: string | null): string => (word ?? '').toLocaleLowerCase()
+const text = (word: string | null): string => lookedFor(word ?? '')
 function fits({ title, workflowTitle, packageTitle, workflow, package: name, id }: AddressToSee, search: string): boolean {
   const all = [title, workflowTitle, packageTitle, workflow, name, id].map(text).join('\n')
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
+  return lookedFor(search).split(/\s+/).every((word) => all.includes(word))
 }
 const nameToSort = ({ title, workflowTitle, workflow }: AddressToSee): string => title ?? workflowTitle ?? workflow
 

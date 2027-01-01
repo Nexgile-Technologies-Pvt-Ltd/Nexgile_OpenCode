@@ -58,6 +58,12 @@ export interface ActionRequest extends AskedAsHelper {
   nth?: number
 }
 
+/** Who has said no, and the words. A model reads them as data. */
+export interface OthersWords {
+  by: 'system' | 'person'
+  words: string
+}
+
 export type ActionResult =
   /**
    * It happened, and the system says so. For an action, `receipt` is the number of the attempt in the ledger; for a read, of the observation.
@@ -73,8 +79,10 @@ export type ActionResult =
    * passes by itself: ask again with the same request until then.
    * `isSilent`: with `unavailable`, a check asked the business system, and nobody answered there. The same request can have an answer later,
    * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
+   * `said`: `message` begins with these words, and they can quote somebody else: the system that said no, or the person. What stands behind them is
+   * ours. Not there when all of it is ours.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; said?: OthersWords }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**

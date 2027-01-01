@@ -31,7 +31,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
 import { CliRpcClient } from '../../apps/test-client/src/client.ts'
@@ -293,8 +293,10 @@ async function main(): Promise<number> {
     if (!isMadeUp) {
       console.log('2. the project is built in the workspace')
       let at = performance.now()
-      docker('cp', builtProject ?? join(ROOT, 'infra/dev/fixtures/android-notes'), `${container}:/data/workspace/`)
-      docker('exec', '--user', '0:0', container, 'chown', '-R', '10001:10001', PROJECT)
+      // Not `docker cp`: its files are root's, and root in this container has no right to give them to the runner
+      const project = builtProject ?? join(ROOT, 'infra/dev/fixtures/android-notes')
+      const copied = spawnSync('bash', ['-c', 'set -o pipefail; tar -C "$1" -c "$2" | docker exec -i "$3" tar -x -C /data/workspace', 'copy', dirname(project), basename(project), container], { encoding: 'utf8' })
+      if (copied.status !== 0) throw new Error(`the project was not copied: ${copied.stderr.trim()}`)
       if (builtProject) await olivia.run(terminal, `cd ${PROJECT}`)
       if (!builtProject) {
         const jdk = 'mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz -C ~/.local/jdk --strip-components 1 && export JAVA_HOME=~/.local/jdk PATH=~/.local/jdk/bin:$PATH && java -version 2>&1 | grep version'

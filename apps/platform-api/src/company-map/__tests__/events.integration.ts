@@ -47,10 +47,10 @@ async function marked(pages: readonly Page[]): Promise<void> {
   const before = pages.map(({ events }) => events.length)
   const mark = `mark-${crypto.randomUUID().slice(0, 8)}`
   await m.addApproved(`object/${mark}`, { source: from('crm', mark) })
-  await until(() => pages.every((page, index) => page.isOver || page.events.slice(before[index]).some((event) => event.type === 'map' || (event.id === mark && event.change === 'decided'))))
-  for (const page of pages) page.events = page.events.filter((event) => event.type === 'map' || event.id !== mark)
+  await until(() => pages.every((page, index) => page.isOver || page.events.slice(before[index]).some((event) => event.type === 'map' || (event.type === 'entry' && event.id === mark && event.change === 'decided'))))
+  for (const page of pages) page.events = page.events.filter((event) => event.type !== 'entry' || event.id !== mark)
 }
-const names = (page: Page) => page.events.map((event) => (event.type === 'map' ? 'map' : `${event.change} ${event.kind}/${event.id}`))
+const names = (page: Page) => page.events.map((event) => (event.type !== 'entry' ? event.type : `${event.change} ${event.kind}/${event.id}`))
 
 test('each page hears in under a second what its person sees, and by whom', async () => {
   const [admin, editor, viewer] = [await listen(m.admin), await listen(m.editor), await listen(m.viewer)]

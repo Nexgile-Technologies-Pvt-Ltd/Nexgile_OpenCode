@@ -129,6 +129,7 @@ import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
 import { ReplyComposerBar } from '@nexgile/ui'
 import { copiedFiles } from '@nexgile/ui/copied-files'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { handOffReply, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
@@ -1407,7 +1408,7 @@ export function FreeFormInput({
       const userMessages = (session?.messages ?? []).filter(m => m.role === 'user').map(m => m.content)
       const project = meta?.projectId ? jotaiStore.get(projectsAtom).find(p => p.config.id === meta.projectId) : undefined
       setScheduleProject(project && !project.config.archivedAt ? { id: project.config.id, name: project.config.name } : undefined)
-      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }))
+      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }, new Date(hostNow())))
       setInput('')
       syncSave.cancel()
       onInputChange?.('')

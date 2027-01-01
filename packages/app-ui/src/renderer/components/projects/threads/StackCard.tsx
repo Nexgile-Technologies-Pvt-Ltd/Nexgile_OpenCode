@@ -11,7 +11,7 @@ import { AlertTriangle, GitMerge, Layers, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
-import { useRightsCheck, useRoleAllows } from '@/host'
+import { useRoleCheck, useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PlanCard } from '@nexgile/shared/threads/cards'
@@ -58,7 +58,7 @@ const nameOf = ({ pr, title }: Pick<ThreadRecord, 'pr' | 'title'>): string => (p
 export function useStackAction(workspaceId: string, projectSlug: string, isOffered: boolean | undefined) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<StackAction | null>(null)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   // whoever only looks at the workspace has none of it either
   const mayHere = useRoleAllows('threads:stackAction')
   const isHere = !!isOffered && mayHere && window.electronAPI.isChannelAvailable(RPC_CHANNELS.threads.STACK_ACTION)

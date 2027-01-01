@@ -154,6 +154,19 @@ test('PRQ-9: who may do what in a project', async () => {
   expect((await dev('member', { project: API, username: 'vera-made-up', role: 'king' })).body.error).toBe('role is missing')
 })
 
+test('PRQ-6: the members of a project sign in with an application of their own', async () => {
+  const { dev, gitlab } = started(folder())
+  const [redirect, app] = ['http://localhost:5180/api/v1/git/people/callback', { clientId: 'app-of-people', secret: 'made-up-secret' }]
+  expect((await dev('sign_in', { ...app, redirect })).status).toBe(200)
+  await dev('member', { project: API, username: 'olga', role: 'developer' })
+  const asked = (login: string) => gitlab.people.answer('GET', '/oauth/authorize', new URLSearchParams({ client_id: app.clientId, redirect_uri: redirect, response_type: 'code', state: 's', scope: 'api write_repository', login }), new URLSearchParams())
+  const back = new URL(asked('olga').headers.get('location')!)
+  expect([back.origin + back.pathname, back.searchParams.get('state')]).toEqual([redirect, 's'])
+  expect(asked('nobody').headers.get('location')).toBeNull()
+  const given = gitlab.people.answer('POST', '/oauth/token', new URLSearchParams(), new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, redirect_uri: redirect, client_id: app.clientId, client_secret: app.secret }))
+  expect(await given.json()).toMatchObject({ token_type: 'Bearer', scope: 'api write_repository' })
+})
+
 test('a project that is made after another was taken out begins without its merge requests', async () => {
   const { dev, page } = started(folder())
   const make = async (project: string) => (await dev('project', { project })).body.id

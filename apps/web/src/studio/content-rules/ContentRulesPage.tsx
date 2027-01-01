@@ -19,7 +19,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { LINK, Problem, SaidHere } from '../changes/parts'
@@ -265,6 +265,7 @@ function Newest({ at, orgId, mayLoad }: { at: StudioContentRulesAt; orgId: strin
 
 /** An older version, to read, to take its file, and to go back to it. */
 function Older({ number, ...props }: StepProps & { number: number }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { client, orgId, orgSlug, page } = props
   const read = useCallback((signal: AbortSignal) => client.call('studio.contentRules.version', { params: { orgId, number } }, { signal }), [client, orgId, number])
@@ -284,7 +285,7 @@ function Older({ number, ...props }: StepProps & { number: number }) {
         {state === 'signed' && <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.contentRules.versions.line', { name: nameOr(t, approved?.by ?? null), time: formatDateTime(signed!.at) })} {asked?.words && t('studio.contentRules.newest.why', { words: asked.words })}</p>}
         <DespiteLine version={at.version} />
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <GoBack {...props} to={number} onDone={(next, words) => { navigateShell(studioContentRulesPath(orgSlug)); props.onDone(next, words) }} />
+          <GoBack {...props} to={number} onDone={(next, words) => { leadOn(studioContentRulesPath(orgSlug)); props.onDone(next, words) }} />
           <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} data-rules-difference="">{t('studio.contentRules.draft.difference')}</SecondaryButton>
           {page.mayWrite && <FileLink orgId={orgId} version={at.version} />}
         </div>

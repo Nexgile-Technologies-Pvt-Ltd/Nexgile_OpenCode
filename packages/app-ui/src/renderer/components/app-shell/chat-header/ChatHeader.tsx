@@ -339,7 +339,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           data-chat-header-mode={normalizeSessionModeSlug(item.modeSlug)}
           title={t('modes.picker.label')}
         >
-          {modeNameForSlug(item.modeSlug)}
+          <span translate="no">{modeNameForSlug(item.modeSlug)}</span>
         </span>
       )}
       {/* Truncates first: the title keeps its room until the meta has none left */}

@@ -31,11 +31,11 @@ export function OwnValuesFields({ title, file, value = {}, onChange }: OwnValues
   }
   return (
     <details data-values-of={title} open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)} className="text-label">
-      <summary className="inline-flex min-h-8 max-w-full cursor-pointer items-center text-start text-secondary underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
+      <summary aria-describedby={`${id}-judge`} className="inline-flex min-h-8 max-w-full cursor-pointer items-center text-start text-secondary underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
         {t('quality.values', { what: problem ? '…' : visible(now) })}
       </summary>
       <fieldset className="space-y-3 pt-1 pb-2">
-        <legend className="sr-only">{t('quality.values.of', { judge: visible(title) })}</legend>
+        <legend id={`${id}-judge`} className="sr-only">{t('quality.values.of', { judge: visible(title) })}</legend>
         <p className="text-secondary">{t('quality.values.why')}</p>
         {names.map((name) => {
           const [own, given] = [file[name]!, value[name]]

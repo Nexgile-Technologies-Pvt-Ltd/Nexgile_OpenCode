@@ -151,7 +151,7 @@ export interface FinishInput {
    * OPS-13: asked just before a new account is made (never for a sign-in to an existing one); false refuses it with
    * `signup_limited` (the handler counts new accounts per address).
    */
-  mayCreateAccount?: () => Promise<boolean>
+  mayCreateAccount?: (tx: Tx) => Promise<boolean>
   /**
    * ADR 0013: this service itself proved the mailbox (the code by email), so a new identity joins the person whose
    * verified primary email it is. A person whose email was never verified is not joined (`account_exists`): someone
@@ -447,7 +447,7 @@ export class IdentityStore {
           // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
           const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
           if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
-          if (input.mayCreateAccount && !(await input.mayCreateAccount())) return { kind: 'signup_limited', userId: null } as FinishResult
+          if (input.mayCreateAccount && !(await input.mayCreateAccount(tx))) return { kind: 'signup_limited', userId: null } as FinishResult
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`

@@ -1,14 +1,14 @@
 /**
  * What stands beside a chat to look at: the browser, and in a cloud workspace also its screen for programs that are no web
  * page (MCH-7), the phones for the apps that it builds (MCH-8) and the databases that it asks (WIS-4). One place, one of them
- * at a time, chosen at its top. Without any of these (the desktop, or their switches off) it is the Browser panel alone.
+ * at a time, chosen at its top. Beside a thread that works on a machine of its own (MCH-2) it is the screen of that machine. Without any of these (the desktop, or their switches off) it is the Browser panel alone.
  */
 import * as React from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { browserDockTabsAtom, showDockViewAtom, type DockView } from '@/atoms/browser-dock'
 import { workspacePhonesAtom } from '@/atoms/workspace-phones'
-import { workspaceScreenAtom } from '@/atoms/workspace-screen'
+import { useScreenBeside } from '@/hooks/useWorkspaceScreenSync'
 import { databasesOfHost, useDatabasesOffered, useMemberId } from '@/host'
 import { cn } from '@/lib/utils'
 import { BrowserDock, type BrowserDockProps } from '../browser/BrowserDock'
@@ -54,11 +54,18 @@ function DockViews({ views, view, onView, notes }: { views: readonly DockView[];
 export function LiveDock(props: BrowserDockProps) {
   const { t } = useTranslation()
   const dockId = 'dockId' in props ? props.dockId : props.sessionId
-  const screen = useAtomValue(workspaceScreenAtom)
+  const [screen, isKnown] = useScreenBeside(props.sessionId)
   const phones = useAtomValue(workspacePhonesAtom)
   const dock = useAtomValue(browserDockTabsAtom)[dockId]
   // Until the person chooses: a program that is on the screen already, or a phone that runs, where the chat has no browser yet
-  const [first] = React.useState<DockView>(() => (dock?.tabs.length ? 'browser' : screen && screen.programs.length > 0 ? 'screen' : phones && phones.phones.length > 0 ? 'phone' : 'browser'))
+  const byWhatRuns = (): DockView => (dock?.tabs.length ? 'browser' : screen && screen.programs.length > 0 ? 'screen' : phones && phones.phones.length > 0 ? 'phone' : 'browser')
+  const [first, setFirst] = React.useState(byWhatRuns)
+  // Beside a thread that has a machine of its own, what runs there
+  const [wasKnown, setWasKnown] = React.useState(isKnown)
+  if (isKnown && !wasKnown) {
+    setWasKnown(true)
+    setFirst(byWhatRuns())
+  }
   const databases = databasesOfHost()
   const hasDatabases = useDatabasesOffered() && !!databases
   const views: DockView[] = ['browser', ...(screen ? ['screen' as const] : []), ...(phones ? ['phone' as const] : []), ...(hasDatabases ? ['data' as const] : [])]

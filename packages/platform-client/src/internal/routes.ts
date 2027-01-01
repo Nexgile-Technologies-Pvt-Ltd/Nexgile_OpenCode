@@ -141,6 +141,7 @@ import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 import { COMPUTER_CALL_BYTES, COMPUTER_CALL_ROUTE, COMPUTER_LINES_TYPE, COMPUTERS_ROUTE, RunnerComputerCall, RunnerComputers, RunnerComputersRequest } from './computers.ts'
 import { RUNNER_TUNNELS_ROUTE, RunnerTunnelsRequest, RunnerTunnelsResponse } from './tunnel-calls.ts'
+import { DATA_ASK_ACROSS_ROUTE, DATA_MAP_ROUTE, RunnerDataAskAcross, RunnerDataMap, RunnerDataMapRequest } from './data-across.ts'
 import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
@@ -563,6 +564,27 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${DATA_NOTE_ROUTE}`,
     body: RunnerDataPropose,
     response: RunnerDataProposed,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // ACR-3: the company map, and one question over several sources (internal/data-across.ts).
+  'runner.dataMap': defineRoute({
+    id: 'runner.dataMap',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_MAP_ROUTE}`,
+    body: RunnerDataMapRequest,
+    response: RunnerDataMap,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.dataAskAcross': defineRoute({
+    id: 'runner.dataAskAcross',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_ASK_ACROSS_ROUTE}`,
+    body: RunnerDataAskAcross,
+    response: { kind: 'stream', contentTypes: [DATA_LINES_TYPE] },
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

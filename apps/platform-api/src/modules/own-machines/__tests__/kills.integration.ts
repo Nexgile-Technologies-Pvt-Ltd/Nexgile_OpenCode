@@ -28,7 +28,7 @@ afterAll(async () => {
   await program?.stop()
   const removed = await program?.run('remove', '--yes')
   if (removed && removed.code !== 0) console.log(removed.text)
-  if (program) rmSync(program.folder, { recursive: true, force: true })
+  if (program) for (const one of [program.folder, program.settings]) rmSync(one, { recursive: true, force: true, maxRetries: 10 })
   await m?.close()
 })
 

@@ -3,7 +3,7 @@
  * answers the pages of the map as the service does, in this tab alone, and is gone with it. Every question and every answer goes through the schemas of the
  * routes, so nobody sees here what the service would never send.
  */
-import { aloneBecause, diffContents, fieldOf, freeId, idFrom, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, diffContents, fieldOf, freeId, idFrom, namedInNumber, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart } from '@nexgile/agent-spec/schema'
 import {
   COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, COMPANY_SOURCE_ROUTES, CompanyMapDecide, MEMBER_ROUTES, type CompanyMapDecideMany, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
@@ -211,7 +211,7 @@ export class MapInMemory {
     }
     return {
       ...item, content, origins: row.origins.length > 0 ? row.origins : item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return originOf({ kind, ref: ref.join(' ') }) }), more: false, names: this.namedIn(who, kind, content), open: mayWork ? row.open : [], problems, checks: row.checks,
-      outdated: outdated === null ? null : { at: this.options.now(), reason: outdated }, leave: mayWork && row.leaving ? { by: this.personOf(row.leaving.by), at: row.leaving.at, note: row.leaving.note } : null,
+      outdated: outdated === null ? null : { at: this.options.now(), reason: outdated }, leave: mayWork && row.leaving ? { by: this.personOf(row.leaving.by), byCode: false, at: row.leaving.at, note: row.leaving.note } : null, inCode: null,
       approved: approved && { by: this.personOf(approved.by), others: [], at: approved.at, tested: false, note: approved.note, changes: mayWork ? changesOf(approved.content, row.content) : [] },
       proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: this.options.now(), changes: changesOf(row.content, one.content), open: [] })) : [],
       approvals: { needed, given: given.map((one) => ({ person: this.personOf(one.person), at: this.options.now() })) }, blocks, rejectMeans: approved ? 'back' : 'out', decides: who.approve ? 'all' : 'nothing', may: { write: who.write, approve: who.approve },
@@ -222,9 +222,13 @@ export class MapInMemory {
   /** The entries that this one names, as this person sees them. */
   private namedIn(who: Person, kind: CompanyMapKind, content: EntryContent): CompanyMapEntry['names'] {
     const names = new Map<string, CompanyMapEntry['names'][number]>()
-    for (const [field, to] of referencesIn(kind, content)) {
-      const id = fieldOf(content, field)
-      if (typeof id !== 'string' || to === 'variant') continue
+    const inNumber = kind === 'number' ? namedInNumber(content) : null
+    const all = [
+      ...referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' && to !== 'variant' ? [[to as CompanyMapKind, id] as const] : [] }),
+      // a table in a formula is a thing, or else an object
+      ...(inNumber?.tables ?? []).map(({ id }) => [this.rows.has(`thing/${id}`) ? 'thing' : 'object', id] as const), ...(inNumber?.numbers ?? []).map((id) => ['number', id] as const),
+    ]
+    for (const [to, id] of all) {
       const other = this.rows.get(`${to}/${id}`)
       const isSeen = other !== undefined && other.state !== 'removed' && !other.hiddenFrom.includes(who.id) && (who.write || who.approve || other.approved !== null)
       names.set(`${to}/${id}`, { kind: to, id, title: isSeen ? String(other.content.title ?? id) : null, state: isSeen ? other.state : null, counts: isSeen && countsNow(other) })

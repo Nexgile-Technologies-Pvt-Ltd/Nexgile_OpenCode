@@ -93,7 +93,7 @@ export function ModeProfilesSection({ workspaceId, connections }: ModeProfilesSe
                 const profile = slug ? connections.find(connection => connection.slug === slug) : undefined
                 return (
                   <tr key={mode.slug} data-mode-profile={mode.slug} className="border-b border-border/30 last:border-b-0">
-                    <td className="px-4 py-1.5">{mode.name}</td>
+                    <td className="px-4 py-1.5" translate="no">{mode.name}</td>
                     <td className={profile ? 'px-4 py-1.5 break-all' : 'px-4 py-1.5 italic text-tertiary'}>
                       {!slug ? t('settings.ai.modeProfiles.notSet') : (profile?.name ?? t('settings.ai.modeProfiles.deleted'))}
                     </td>

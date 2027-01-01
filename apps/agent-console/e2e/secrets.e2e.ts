@@ -361,8 +361,21 @@ test('the filters find what is old, what nobody uses and what has to be renewed 
   await page.goBack()
   await expect(names).toHaveCount(5)
   await filters.getByRole('link', { name: 'All 6' }).click()
-  await main(page).getByRole('searchbox', { name: 'Find a secret' }).fill('mails of')
+  // whoever pauses between two words keeps the space, although the address knows none at its end
+  const find = main(page).getByRole('searchbox', { name: 'Find a secret' })
+  await find.pressSequentially('mails ')
+  await expect(page).toHaveURL(/find=mails/)
+  await find.pressSequentially('of')
+  await expect(find).toHaveValue('mails of')
   await expect(names).toHaveText(['Old one'])
+  // whoever presses a filter right after the last letter takes the words along
+  await find.fill('fresh')
+  await filters.getByRole('link', { name: /^Nobody uses it/ }).click()
+  await expect(names).toHaveText(['Fresh 2', 'Fresh 3', 'Fresh 4'])
+  await expect(find).toHaveValue('fresh')
+  await find.fill('')
+  await filters.getByRole('link', { name: /^All/ }).click()
+  await expect(names).toHaveCount(6)
   await main(page).getByRole('searchbox').fill('nothing of this name')
   await expect(main(page)).toContainText('No secret fits this.')
   await expectAccessible(page)
@@ -468,7 +481,7 @@ test('two administrators renew at once: the second one hears that a value waits 
   await expect(main(page)).toContainText('This does not exist, or you may not see it.')
 })
 
-test('a thousand secrets of the settings file: pages of fifty, a search, everything fixed, and nothing cut off on a phone, in the dark and in German', async ({ context, bench }) => {
+test('a thousand secrets of the settings file: pages of fifty, a search, everything fixed, and nothing cut off on a phone, in the dark and in German', { tag: '@speed' }, async ({ context, bench }) => {
   const { page, go } = await open(bench, context, 'keyring')
   const names = list(page).getByRole('rowheader').getByRole('link')
   await expect(names).toHaveCount(50)

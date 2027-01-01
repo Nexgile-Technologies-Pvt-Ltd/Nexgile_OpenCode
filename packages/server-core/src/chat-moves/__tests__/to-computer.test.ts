@@ -195,6 +195,8 @@ describe('the way of a chat to the computer', () => {
     const engine = d.start()
     const done = await bring(d, engine)
 
+    // A step is written down before it is told, so the overview knows it a moment earlier
+    for (let i = 0; i < 2_000 && steps(d).at(-1) !== 'done'; i++) await Bun.sleep(5)
     expect(steps(d)).toEqual(['waking', 'packing', 'loading', 'placing', 'done'])
     const folder = `${d.w.computer}-voucher`
     expect(done).toMatchObject({ name: 'Voucher', workspace: 'shop-demo', organisation: 'Acme Dev', here: { spaceId: 'ws', sessionId: 'here-1', folder, branch: 'fix/voucher', comesAs: 'new', differs: 0 } })

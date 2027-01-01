@@ -4,6 +4,7 @@ import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '
 import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -50,7 +51,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const [kind, setKind] = useState<Kind>('all')
   const [part, setPart] = useState('')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
-  const now = Date.now()
+  const now = serverNow()
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
   const shown = actions.filter(([id, one]) => isShown('action', id) && IS_OF[kind](one, now) && (part === '' || one.part === part))
   // a start is no action, so it stands there only when nobody asked for a kind of action
@@ -368,8 +369,9 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
   const first = inFull || rights.length <= MOST_RIGHTS ? rights : rights.filter((right, at) => at < MOST_RIGHTS - 1 || missing.has(right))
   const list = (all: readonly string[]) =>
     all.map((right) => (
-      <span key={right} title={app.rights[right]?.title[language]} className="block">
+      <span key={right} title={inFull ? undefined : app.rights[right]?.title[language]} data-more-inside className="block">
         <Right name={right} />
+        {inFull && app.rights[right] && <span> {app.rights[right].title[language]}</span>}
         {app.rights[right]?.by_administrator && <span className="text-muted-foreground"> {t('connections.actions.right.administrator')}</span>}
         {app.rights[right]?.by_vendor && <span className="text-muted-foreground"> {t('connections.actions.right.vendor', { system: app.name })}</span>}
         {missing.has(right) && <span className="font-medium text-destructive"> {t('connections.actions.missing')}</span>}

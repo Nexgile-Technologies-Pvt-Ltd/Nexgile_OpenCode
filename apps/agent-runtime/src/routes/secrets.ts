@@ -9,6 +9,7 @@ import { pageServiceKind } from '@nexgile/agent-runtime/recognition'
 import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, type SecretSetting } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, listAccessKeys, ROLES } from '@nexgile/agent-runtime/store'
 import { KEY_PURPOSES, PROTECT_WAYS } from '@nexgile/agent-spec/protect'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { NEW_KEYS } from '@nexgile/protect'
 import { z } from 'zod'
 import { USES_OF } from '../area-settings/secret-uses.ts'
@@ -187,10 +188,10 @@ const FILTERS = {
   old: ({ value }, { now }) => value !== null && now.getTime() - value.at.getTime() > OLD_DAYS * 86_400_000,
 } satisfies Record<string, (one: SecretToSee, at: { now: Date; timeZone: string }) => boolean>
 type Filter = keyof typeof FILTERS
-const text = (word: string | undefined): string => (word ?? '').toLocaleLowerCase()
+const text = (word: string | undefined): string => lookedFor(word ?? '')
 function fits({ name, setting: { title, about, owner }, uses }: SecretToSee, search: string): boolean {
   const all = [name, title, about, owner, ...uses.map((use) => use.name)].map(text).join('\n')
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
+  return lookedFor(search).split(/\s+/).every((word) => all.includes(word))
 }
 
 const Place = z.union([z.literal('stored'), ...PLACES_OUTSIDE.map((kind) => z.strictObject({ [kind]: z.string().min(1).max(1000) }))], { error: 'is "stored", or one of { vault, aws, azure, google, env, file } with what the secret is called there' })

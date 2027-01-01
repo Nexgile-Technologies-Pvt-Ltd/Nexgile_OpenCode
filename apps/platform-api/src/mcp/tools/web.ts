@@ -171,7 +171,7 @@ export const searchWebTool = defineSpecsTool('search_web', async (deps, input, c
   if (results.length > 0) {
     await inOrg(deps, ctx, org, 'search_web', async (tx) => {
       const [row] = await tx.named('mcp.web.reads_lock')<{ webReads: unknown }>`
-        select web_reads as "webReads" from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId} for update`
+        select web_reads as "webReads" from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId} for no key update`
       if (!row) return
       await storeWebReads(tx, turn.messageId, withWebFound(webReadsOf(row.webReads), results.map((r) => ({ url: r.url, title: r.title })), []))
     })
@@ -231,7 +231,7 @@ export const readWebPageTool = defineSpecsTool('read_web_page', async (deps, inp
   const hashes = links.map((l) => webCitationKey(l.url)).filter((k): k is string => k !== null).map(webLinkHash)
   await inOrg(deps, ctx, org, 'read_web_page', async (tx) => {
     const [row] = await tx.named('mcp.web.reads_lock')<{ webReads: unknown }>`
-      select web_reads as "webReads" from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId} for update`
+      select web_reads as "webReads" from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId} for no key update`
     if (!row) return
     const pages = [{ url: finalUrl, title }, ...(finalUrl === url ? [] : [{ url, title }])]
     await storeWebReads(tx, turn.messageId, withWebFound(webReadsOf(row.webReads), pages, hashes, true))

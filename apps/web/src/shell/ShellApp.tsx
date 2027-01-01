@@ -14,6 +14,7 @@
  * WEB-12: each page's title (`titles.ts`: the route's, or the page's own) and the route announcer, which reads the new
  * title after a route change.
  */
+import { watchSecondClick } from '@nexgile/ui/second-click'
 import { Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
 import { DictationFields } from '../dictation/DictationFields'
@@ -36,7 +37,6 @@ import { ReauthNotice } from './ReauthNotice'
 import { RouteAnnouncer } from './RouteAnnouncer'
 import { matchShellRoute, retainedWorkspacePath, trackWorkspaceEntry, useShellPath, useShellRoute, type ShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
-import { watchSecondClick } from './second-click'
 import { useKnownSession } from './session'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'

@@ -13,7 +13,7 @@ import type { PagesToTake, PageToTake, PageToTakeText } from '@nexgile/platform-
 import { isSpecDocumentKind } from '@nexgile/spec-editor'
 import { formatNumber } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { copyText } from '../components/copy-text'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -351,12 +351,13 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
   // ── taking it over ──
   const isBusy = pages.busy.has(key)
   const press = async () => {
+    const leadOn = wayFromHere()
     flush.current()
     // the next page of the list as it was when this one was read
     const next = nextWaiting(list.items, page)
     const took = await pages.take(page)
     if (!took || (took.is === 'there' && took.ownWordsLeft)) return
-    navigateShell(next ? takeOverPath(place.orgSlug, place.projectKey, of, next) : takeOverPath(place.orgSlug, place.projectKey, of))
+    leadOn(next ? takeOverPath(place.orgSlug, place.projectKey, of, next) : takeOverPath(place.orgSlug, place.projectKey, of))
   }
 
   const flags = useMemo(() => text?.flags ?? [], [text])

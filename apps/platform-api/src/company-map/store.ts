@@ -14,8 +14,10 @@ import {
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
-import { closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsOfNumber, sourceNames, tablesOfNumber, type Node } from './needs.ts'
+import { closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
+import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
+import { notePapers } from './papers/store.ts'
+import { newVersion } from './quality/gate-store.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
 export type CompanyEntry = Omit<MapEntry, 'kind'> & { kind: CompanyMapKind }
@@ -35,12 +37,16 @@ type About = Omit<MapEntry, 'kind' | 'content' | 'state'> & {
   approvers?: string[]
   /** Who put in each find that waits beside the entry, by its digest. */
   putBy?: Record<string, string>
-  /** Somebody wants it out of the map, and nobody has decided yet. `by`: their id. */
-  leaving?: { by: string; at: string; note: string }
+  /** Somebody wants it out of the map, and nobody has decided yet. `by`: their id, and null when its file is not in the code any more. */
+  leaving?: { by: string | null; at: string; note: string }
+  /** What the code of the organisation said about it last (files/kept.ts). */
+  inCode?: InCode
 }
+/** `text`: everything that stands in its file, under `digest` as an entry, and under `waits` while it waits beside another text. `gone`: the code has no such file any more. */
+export type InCode = { at: string; content: EntryContent; digest: string; waits: string } | { at: string; gone: true }
 
 /** An entry as it is written now. `entry.state` is what it was before when the entry is out. */
-export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' | 'approvers' | 'putBy' | 'leaving'> {
+export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' | 'approvers' | 'putBy' | 'leaving' | 'inCode'> {
   entry: CompanyEntry
   area: string | null
   revision: number
@@ -86,7 +92,7 @@ export const titleOf = ({ title, id }: EntryContent): string => clip(typeof titl
 /** How a search reads a text: small letters, and one way to write each of them. */
 const plainWords = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ')
 /** What a search looks in: the name, the id, the description, and every other word that people say for it. */
-function wordsOf(content: EntryContent): string {
+export function wordsOf(content: EntryContent): string {
   const also = [content.also, content.other_words, content.words, isGroup(content.questions) ? content.questions.also : undefined].flatMap((list) => (Array.isArray(list) ? list.filter((word) => typeof word === 'string') : []))
   return clip(plainWords([content.title, content.id, ...also, content.description].filter((part) => typeof part === 'string').join('\n')), 8_000)
 }
@@ -138,7 +144,20 @@ export async function endWrite(tx: OrgTx, write: Write, { by, decision, entries,
   if (!write.isVersion) return null
   await tx.named('company_map.new_version')`
     insert into company_map_versions (org_id, version, decision, made_by, made_at, entries, note) values (${tx.orgId}, ${write.version}, ${decision}, ${by}, ${write.at}, ${entries}, ${note})`
+  const [said] = await tx.named('company_map.says_new')<{ isNew: boolean }>`select exists (select 1 from company_map_texts where org_id = ${tx.orgId} and from_version = ${write.version} and state = 'approved') as "isNew"`
+  await newVersion(tx, { version: write.version, at: write.at, by, saysNew: said!.isNew })
   return write.version
+}
+
+/**
+ * The version that answers come out of (PRV-2, quality/gate.ts): the newest one, or the one before it while that waits to be measured, or came out worse. `waits`: a newer one is there. Whoever gives
+ * an answer takes this one, and whoever shows the map or writes in it takes `readHead`.
+ */
+export async function headThatCounts(tx: OrgTx): Promise<Pick<MapHead, 'version' | 'versionAt'> & { waits: boolean }> {
+  const [head] = await tx.named('company_map.head_that_counts')<{ version: number; versionAt: Date | null; waits: boolean }>`
+    select case when g.org_id is null then m.version else g.counts_version end as version, case when g.org_id is null then m.version_at else v.made_at end as "versionAt", g.org_id is not null as waits
+    from company_maps m left join company_map_gates g on g.org_id = m.org_id and g.counts_version < m.version left join company_map_versions v on v.org_id = m.org_id and v.version = g.counts_version where m.org_id = ${tx.orgId}`
+  return head ? { ...head } : { version: 0, versionAt: null, waits: false }
 }
 
 /** A version as somebody gets it. Its number only for who sees all of them: for anybody else the gaps would say how often something changed that is not for them. */
@@ -173,11 +192,11 @@ interface EntryRow {
 }
 
 function fromRow({ kind, state, content, about, ...row }: EntryRow): MapRow {
-  const { removed, documents, writers, approvers, putBy, leaving, ...rest } = JSON.parse(about) as About
+  const { removed, documents, writers, approvers, putBy, leaving, inCode, ...rest } = JSON.parse(about) as About
   const before = rest.approved === undefined ? 'draft' : rest.outdated === undefined ? 'approved' : 'outdated'
   return {
     ...row, entry: { kind, content: JSON.parse(content) as EntryContent, state: state === 'removed' ? before : state, ...rest },
-    ...(removed && { removed }), ...(documents && { documents }), ...(writers && { writers }), ...(approvers && { approvers }), ...(putBy && { putBy }), ...(leaving && { leaving }),
+    ...(removed && { removed }), ...(documents && { documents }), ...(writers && { writers }), ...(approvers && { approvers }), ...(putBy && { putBy }), ...(leaving && { leaving }), ...(inCode && { inCode }),
   }
 }
 
@@ -210,6 +229,20 @@ export async function objectsOfSources(tx: OrgTx, keys: readonly string[], open:
     select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind = 'object' and e.state <> 'removed' and e.sources && ${textList(tx, keys.map((key) => `${DATABASE}${key}`))} and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
     order by e.entry_id`
   return rows.map(fromRow)
+}
+
+/** The entries of which something counts, and those about which the code of the organisation said something (files/kept.ts), in the order of `number-turnover`. `written`: also what does not count yet. */
+export async function keysInCode(tx: OrgTx, open: OpenSources, { after, written, limit }: { after: string | null; written: boolean; limit: number }): Promise<CompanyMapKey[]> {
+  const nameIn = (row: SqlFragment) => tx.fragment`(${row}.kind || '-' || ${row}.entry_id) collate "C"`
+  return tx.named('company_map.in_code')<CompanyMapKey>`
+    select k.kind, k.id from (
+      select t.kind, t.entry_id as id, ${nameIn(tx.fragment`t`)} as name from company_map_texts t
+      where t.org_id = ${tx.orgId} and t.to_version is null and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)} and ${after === null ? tx.fragment`true` : tx.fragment`${nameIn(tx.fragment`t`)} > ${after}`}
+      union
+      select e.kind, e.entry_id as id, ${nameIn(tx.fragment`e`)} as name from company_map_entries e
+      where ${written} and e.org_id = ${tx.orgId} and e.state <> 'removed' and e.about->'inCode' is not null and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+        and ${after === null ? tx.fragment`true` : tx.fragment`${nameIn(tx.fragment`e`)} > ${after}`}) k
+    order by k.name limit ${limit}`
 }
 
 /** The links that have one of these objects on each side, and are not out. */
@@ -255,6 +288,21 @@ export async function entriesNaming(tx: OrgTx, viewer: Viewer, open: OpenSources
   return rows.map((row) => ({ ...row }))
 }
 
+/** Of these contents: those that counted once, and those that somebody rejected as a draft. Each as `number/turnover sha256:…`. */
+export async function knownContents(tx: OrgTx, contents: ReadonlyArray<CompanyMapKey & { digest: string }>): Promise<{ counted: ReadonlySet<string>; rejected: ReadonlySet<string> }> {
+  const found = { counted: new Set<string>(), rejected: new Set<string>() }
+  for (const part of inParts(contents)) {
+    const wanted = tx.fragment`select w->>'kind' as kind, w->>'id' as id, w->>'digest' as digest from jsonb_array_elements((${{ part: part.map(({ kind, id, digest }) => ({ kind, id, digest })) }}::jsonb)->'part') w`
+    const rows = await tx.named('company_map.known_contents')<{ name: string; counted: boolean }>`
+      with wanted as (${wanted})
+      select w.kind || '/' || w.id || ' ' || w.digest as name, true as counted from wanted w where exists (select 1 from company_map_texts t where t.org_id = ${tx.orgId} and t.kind = w.kind and t.entry_id = w.id and t.digest = w.digest)
+      union all
+      select w.kind || '/' || w.id || ' ' || w.digest, false from wanted w where exists (select 1 from company_map_decisions d where d.org_id = ${tx.orgId} and d.kind = w.kind and d.entry_id = w.id and d.decision = 'reject' and d.digest = w.digest)`
+    for (const { name, counted } of rows) (counted ? found.counted : found.rejected).add(name)
+  }
+  return found
+}
+
 /** How many entries the map has. What somebody took out takes no room. */
 export async function countEntries(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('company_map.count')<{ n: number }>`select count(*)::int as n from company_map_entries where org_id = ${tx.orgId} and state <> 'removed'`
@@ -279,11 +327,11 @@ export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsF
 const PART = 200
 const inParts = <T>(rows: readonly T[]): T[][] => Array.from({ length: Math.ceil(rows.length / PART) }, (_, part) => rows.slice(part * PART, (part + 1) * PART))
 
-function aboutText({ entry, removed, documents, writers, approvers, putBy, leaving }: NewRow): string {
+function aboutText({ entry, removed, documents, writers, approvers, putBy, leaving, inCode }: NewRow): string {
   const { kind: _kind, content: _content, state: _state, ...rest } = entry
   const waiting = Object.entries(putBy ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
   return JSON.stringify({
-    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(writers && writers.length > 0 && { writers: [...new Set(writers)] }), ...(approvers && approvers.length > 0 && { approvers }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }), ...(leaving && !removed && { leaving }),
+    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(writers && writers.length > 0 && { writers: [...new Set(writers)] }), ...(approvers && approvers.length > 0 && { approvers }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }), ...(leaving && !removed && { leaving }), ...(inCode && { inCode }),
   } satisfies About)
 }
 
@@ -299,7 +347,7 @@ function columnsOf(entry: CompanyEntry, objects: ReadonlyMap<string, Node>) {
 }
 
 const namesOf = (kind: CompanyMapKind, contents: readonly EntryContent[], known: ReadonlyMap<string, Node>): string[] =>
-  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...(kind === 'number' ? tablesOfNumber(one, known) : [])].map(nameOf)))]
+  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...tablesBehind(kind, one, known)].map(nameOf)))]
 
 /** The columns of an object, for the queries that name it. */
 const fieldsOf = (tx: OrgTx, kind: SqlFragment, content: SqlFragment) => tx.fragment`case when ${kind} = 'object' and json_typeof(${content}->'fields') = 'object' then (select jsonb_agg(lower(f)) from json_object_keys(${content}->'fields') f) end as fields`
@@ -327,13 +375,21 @@ async function readNodes(tx: OrgTx, table: MapTable, names: readonly string[]): 
  * objects. Entries that come in together know each other.
  */
 async function objectsOf(tx: OrgTx, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Map<string, Node>> {
-  const numbers = entries.filter(({ kind, content }) => kind === 'number' && typeof content.thing === 'string')
+  const overThings = entries.filter(({ kind, content }) => kind === 'example' || (kind === 'number' && typeof content.thing === 'string'))
   const here = asNodes(entries.filter(({ kind }) => kind === 'object' || kind === 'thing'))
-  const known = await readNodes(tx, table, [...new Set([...entries.filter(({ kind }) => kind === 'thing' || kind === 'example' || kind === 'match'), ...numbers].flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
+  const known = await readNodes(tx, table, [...new Set([...entries.filter(({ kind }) => kind === 'thing' || kind === 'match'), ...overThings].flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
   for (const [name, node] of here) known.set(name, node)
-  const more = [...new Set(numbers.flatMap(({ content }) => partsOfNumber(content, known)))].filter((name) => !known.has(name))
+  const more = [...new Set(overThings.flatMap(({ kind, content }) => partsBehind(kind, content, known)))].filter((name) => !known.has(name))
   for (const [name, node] of await readNodes(tx, table, more)) known.set(name, node)
   return known
+}
+
+/** The entries that this one names, as far as they are open, and what `namesIn` has to know to say which these are: for a query over a thing also the columns of its objects. */
+export async function readNamed(tx: OrgTx, kind: CompanyMapKind, content: EntryContent, open: OpenSources): Promise<{ rows: MapRow[]; known: Map<string, Node> }> {
+  const rows = await readEntries(tx, namesIn(kind, content), open)
+  const known = asNodes(rows.map(({ entry }) => entry))
+  if (kind === 'example') for (const [name, node] of asNodes((await readEntries(tx, partsBehind(kind, content, known).filter((name) => !known.has(name)).map(keyOfName), open)).map(({ entry }) => entry))) known.set(name, node)
+  return { rows, known }
 }
 
 /** What the objects need that the parts of things are of, to say which parts somebody sees. */
@@ -439,6 +495,7 @@ export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRo
     spread.push(...changed.map(({ name }) => name))
   }
   const written = rows.map(({ entry }) => entry)
+  await notePapers(tx, rows.flatMap(({ documents = {} }) => Object.entries(documents)))
   // a text that counts can name an entry of which nothing counts yet
   await spreadNeeds(tx, write, ['entries', 'texts'], [...spread, ...(await renameNumbers(tx, 'entries', written)), ...(await renameNumbers(tx, 'texts', written))])
 }
@@ -485,19 +542,30 @@ export async function readText(tx: OrgTx, { kind, id }: CompanyMapKey, open?: Op
 
 /**
  * The same for several, or for all. `today`: only those that count on this day. `version`: what counted in this version of the map, so that what belongs to one number is read, also while
- * somebody approves. `sources`: only those that rest on one of them, by themselves or through an entry that they name.
+ * somebody approves. `stillCounts`: of an earlier version only what may still give numbers today. A newer version that waits is not in force, and what it stops is stopped all the same: an entry that
+ * was outdated since then, and one that somebody took out by itself. `sources`: only those that rest on one of them, by themselves or through an entry that they name. `state`: only these.
  */
-export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number } = {}): Promise<TextRow[]> {
+export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version, stillCounts = false, state = null }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number; stillCounts?: boolean; state?: TextRow['state'] | null } = {}): Promise<TextRow[]> {
   if (keys?.length === 0) return []
   const rows = await tx.named('company_map.texts')<TextDbRow>`
     select ${textsWith(tx)} where t.org_id = ${tx.orgId} and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)}
       and ${version === undefined ? tx.fragment`t.to_version is null` : tx.fragment`t.from_version <= ${version} and (t.to_version is null or t.to_version > ${version})`}
+      and ${stillCounts && version !== undefined ? isNotStopped(tx, version) : tx.fragment`true`}
       and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`t`)} and ${kinds === null ? tx.fragment`true` : tx.fragment`t.kind = any(${textList(tx, kinds)})`}
       and ${sources === null ? tx.fragment`true` : tx.fragment`exists (select 1 from unnest(t.needs) condition where string_to_array(condition, '|') && ${textList(tx, sources)})`}
+      and ${state === null ? tx.fragment`true` : tx.fragment`t.state = ${state}`}
       and ${today === undefined ? tx.fragment`true` : tx.fragment`t.state = 'approved' and coalesce(t.valid_from <= ${today}::date, true) and coalesce(t.valid_until >= ${today}::date, true)`}
     order by t.kind, t.entry_id`
   return rows.map(fromText)
 }
+
+/** `t` counted in this version, and was not stopped since: no later text of it was outdated, and it did not end in a version that says nothing new. */
+const isNotStopped = (tx: OrgTx, version: number): SqlFragment => tx.fragment`not exists (
+  select 1 from company_map_texts later where later.org_id = t.org_id and later.kind = t.kind and later.entry_id = t.entry_id and later.from_version > ${version} and later.state = 'outdated')
+  and not exists (
+    select 1 from company_map_texts ended where ended.org_id = t.org_id and ended.kind = t.kind and ended.entry_id = t.entry_id and ended.to_version > ${version}
+      and not exists (select 1 from company_map_texts next where next.org_id = t.org_id and next.kind = t.kind and next.entry_id = t.entry_id and next.from_version >= ended.to_version)
+      and not exists (select 1 from company_map_texts said where said.org_id = t.org_id and said.from_version = ended.to_version and said.state = 'approved'))`
 
 const dayIn = (valid: unknown, side: 'from' | 'until'): string | null => {
   const day = isGroup(valid) ? valid[side] : null
@@ -560,9 +628,11 @@ export interface ListFilter {
   owner: string | null
   source: string | null
   area: string | null
+  /** What the agent wrote in one piece of work, or one group of it. */
+  draft: { id: string; group: string | null } | null
   search: string
 }
-export const NO_FILTER: Omit<ListFilter, 'states'> = { kind: null, risk: null, owner: null, source: null, area: null, search: '' }
+export const NO_FILTER: Omit<ListFilter, 'states'> = { kind: null, risk: null, owner: null, source: null, area: null, draft: null, search: '' }
 
 /** The last entry of the page before. */
 export interface ListPlace {
@@ -613,10 +683,12 @@ function seen(tx: OrgTx, viewer: Viewer, open: OpenSources): { first: SqlFragmen
 }
 
 const patternsOf = (search: string): string[] => [...new Set(plainWords(search).trim().split(' ').filter((word) => word !== ''))].slice(0, 20).map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
-/** Every word of the search stands somewhere in the words of the entry. */
-const searched = (tx: OrgTx, search: string): SqlFragment => {
+/** Every word of the search stands somewhere in the words of the entry. Of one with a sentence out of a document that this person may not open only the name is looked at, or a search would tell them the sentence. */
+const searched = (tx: OrgTx, open: OpenSources, search: string): SqlFragment => {
   const patterns = patternsOf(search)
-  return patterns.length === 0 ? tx.fragment`true` : tx.fragment`e.words like all(${textList(tx, patterns)})`
+  if (patterns.length === 0) return tx.fragment`true`
+  const words = open.closed.size === 0 ? tx.fragment`e.words` : tx.fragment`case when e.sources && ${closedNames(tx, open)} then lower(e.title) else e.words end`
+  return tx.fragment`${words} like all(${textList(tx, patterns)})`
 }
 /** The place of an entry in the list: the riskiest first. Whoever searches gets what is called so before what only speaks of it. A rank by itself is below 1,000. */
 const listRank = (tx: OrgTx, search: string): SqlFragment => {
@@ -631,7 +703,8 @@ const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => t
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
   and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)
   and ${f.source === null ? tx.fragment`true` : isOpenName(open, f.source) ? tx.fragment`${f.source}::text = any(e.sources)` : tx.fragment`false`}
-  and ${searched(tx, f.search)}`
+  and ${f.draft === null ? tx.fragment`true` : tx.fragment`(e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))`}
+  and ${searched(tx, open, f.search)}`
 
 export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, ...row }: ItemRow, open: OpenSources): CompanyMapItem => ({
   ...row, sources: sources.filter((name) => isOpenName(open, name)), ownerPerson: ownerIsHere && row.owner ? person(row.owner.slice('person:'.length), ownerName) : null, updatedAt: updatedAt.toISOString(),
@@ -647,6 +720,13 @@ export interface Facets {
   owners: Array<{ value: string | null; count: number }>
   sources: Array<{ value: string; count: number }>
   areas: Array<{ value: string | null; count: number }>
+}
+
+/** The areas of the map that this person sees, those with the most entries first. */
+export async function areasOf(tx: OrgTx, viewer: Viewer, open: OpenSources): Promise<string[]> {
+  const { first, rows } = seen(tx, viewer, open)
+  const areas = await tx.named('company_map.areas')<{ area: string }>`with ${first} every as (select e.area from ${rows} e where e.area is not null) select area from every group by area order by count(*) desc, area limit 100`
+  return areas.map(({ area }) => area)
 }
 
 /**

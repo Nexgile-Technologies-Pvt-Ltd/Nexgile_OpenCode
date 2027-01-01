@@ -27,6 +27,7 @@
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
 @import "../../../packages/ui/src/styles/finger-room.css";
+@import "../../../packages/ui/src/styles/copied.css";
 @import "./shell/select.css";
 @import "../../../packages/ui/src/styles/tour.css";
 /* The last of the shared styles, what a contrast theme of the system leaves out (forced-colors.css), comes behind this file: seldom-styles.ts */
@@ -121,6 +122,48 @@ html {
   /* A line with a tick box or a round button is at least 24 px high, so that a finger meets one of them */
   label:has(> input[type="checkbox"], > input[type="radio"]) {
     min-height: 1.5rem;
+  }
+
+  /* Also where the words stand beside the box and not around it, alone or over their explanation: nothing moves for it */
+  :is(input[type="checkbox"], input[type="radio"]) + label,
+  :is(input[type="checkbox"], input[type="radio"]) + :not(label) > label:first-child {
+    margin-block: -0.3rem;
+    padding-block: 0.3rem;
+  }
+
+  /* Studio and the dialogs for a finger, where `data-finger-room` does not stand (finger-room.css): what is only as high as its words takes 24 px too.
+     A link that stands alone gets its room above and below it, so no line of a text moves; a switch stays as it is drawn and takes the presses around it. */
+  @media (pointer: coarse) {
+    /* The pages with `data-finger-room` have 44 px for what is a button; a link of theirs that stands alone takes its room here */
+    :root[data-finger-room] :is(main, dialog) a[href]:not([class*="after:inset-0"]) {
+      padding-block: 0.3rem;
+    }
+
+    :is([data-studio-area], body > dialog) {
+      a[href]:not([class*="after:inset-0"]) {
+        padding-block: 0.3rem;
+      }
+
+      :is(button, summary):not([role="switch"], [data-hit-area], [class*="after:inset-0"]) {
+        min-height: 1.5rem;
+      }
+
+      label:has(> :is(input[type="checkbox"], input[type="radio"])) {
+        min-height: 1.5rem;
+      }
+
+      /* A box without words around it, such as the first thing of a row */
+      input:is([type="checkbox"], [type="radio"]):not(label *) {
+        min-width: 1.5rem;
+        min-height: 1.5rem;
+      }
+
+      button[role="switch"]::after {
+        position: absolute;
+        inset: -0.25rem;
+        content: "";
+      }
+    }
   }
 }
 
@@ -382,6 +425,22 @@ html {
 [data-sonner-toast] [data-close-button] {
   width: 24px !important;
   height: 24px !important;
+}
+
+/* For a finger it is 44 px (finger-room.css), and on the corner it would cover the first word: it stands inside, as in a workspace. */
+@media (pointer: coarse) {
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) {
+    padding-inline-end: 52px !important;
+  }
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) [data-close-button] {
+    inset: 50% 4px auto auto !important;
+    width: 44px !important;
+    height: 44px !important;
+    transform: translateY(-50%) !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
 }
 
 [data-sonner-toast][data-type="error"] [data-close-button] {

@@ -22,9 +22,9 @@ function runtime() {
     same: 0,
     /** So many looks at a change until it is over. */
     looks: 2,
-    state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
+    state: { awaySince: null as number | null, signedOut: false, isBetween: false, isOldPage: false },
     come() {
-      made.state = { awaySince: null, signedOut: false, isOldPage: false }
+      made.state = { awaySince: null, signedOut: false, isBetween: false, isOldPage: false }
       for (const listener of back) listener()
     },
     calls: [] as Call[],
@@ -191,11 +191,11 @@ describe('the change itself', () => {
     expect(made.changes.length).toBe(1)
   })
 
-  test('is sent as often as it takes while the disk of the Runtime is full', async () => {
+  test.each([['disk_full', 'the disk of the Runtime is full'], ['no_changes', 'its database takes no changes']])('is sent as often as it takes, %s: while %s', async (reason) => {
     const { made, desk: make } = runtime()
     const desk = make()
     let times = 0
-    made.before = ({ id }) => (id === 'knowledge_bases.change' && ++times <= 12 ? no(503, 'unavailable', 'disk_full') : null)
+    made.before = ({ id }) => (id === 'knowledge_bases.change' && ++times <= 12 ? no(503, 'unavailable', reason) : null)
     desk.add(choice(['a.md']), MOST)
     expect((await over(desk)).count.added).toBe(1)
     expect([times, made.changes.length]).toEqual([13, 1])

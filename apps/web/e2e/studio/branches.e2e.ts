@@ -491,6 +491,8 @@ test('slow answers, errors, a lost line, and a sign-in that ends: what was typed
   await expect(nameField(form)).toHaveValue('next')
   await page.unroute('**/branches')
   expect(reached).toBeGreaterThan(0)
+  // the list behind the form knows the branch by then, and the form does not say that somebody has taken its name
+  await expect(page.locator('[data-branches="2"]')).toBeAttached({ timeout: 25_000 })
   await send(form).click()
   await expect(row(page, 'next')).toHaveAttribute('data-here', 'true')
   expect((await listOf(page.request, org, project)).branches).toHaveLength(2)

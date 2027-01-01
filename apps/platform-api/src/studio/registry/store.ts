@@ -134,6 +134,8 @@ export interface LeftThings extends LeftAgents {
 
 /** Nobody answers for the agents, the skills and the decision tables of this person from now on, also in projects and units that are shut to whoever takes them out. */
 export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<LeftThings> {
+  // whoever changes the folder of an agent just now writes its person again with it
+  await lockRegistry(tx)
   const [row] = await forNobody(tx, () => tx.named('studio.registry.owner_left')<LeftThings>`
     with own as (update studio_registry_notes set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning project_id),
     outside as (update studio_registry_outside set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning 1),

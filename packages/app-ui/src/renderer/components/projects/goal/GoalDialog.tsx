@@ -11,6 +11,7 @@ import { GOAL_LIMITS, WEEKDAYS, type Goal, type GoalTried } from '@nexgile/share
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { LoadedSource } from '@nexgile/shared/sources/types'
 import { localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Problem } from '@/components/automations/TaskLimitsPart'
 import { Info_Alert } from '@/components/info'
 import { Choice } from '@/components/projects/ScheduleTimesChoice'
@@ -20,7 +21,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import {
@@ -28,6 +29,8 @@ import {
   type GoalDraft, type GoalProblems, type GuardDraft, type MeasureDraft,
 } from './goal-form'
 import type { WorkstreamGoalState } from './use-goal'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export interface GoalDialogProps {
   open: boolean
@@ -72,7 +75,7 @@ type Say = (field: string) => { id: string; words: string } | null
 function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, goal, isNew }: GoalDialogProps & { isNew: boolean }) {
   const { t } = useTranslation()
   const id = useId()
-  const begin = useMemo(() => (goal ? isNew ? nextGoalDraft(goal, Date.now()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC')), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it was when the form opened
+  const begin = useMemo(() => (goal ? isNew ? nextGoalDraft(goal, hostNow()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC')), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it was when the form opened
   const version = isNew ? null : goal!.version
   const [kept] = useState(() => keptGoalDraft(workspaceId, projectId))
   const [draft, setDraft] = useState<GoalDraft>(kept?.draft ?? begin)
@@ -115,18 +118,20 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   /** The goal that is typed; undefined: something is missing, and the first such field has the focus. */
   const readForm = (isTry: boolean) => {
     // To measure needs no target and no money: what stands there is no matter then
-    const read = readGoalDraft(isTry ? { ...draft, title: draft.title.trim().slice(0, GOAL_LIMITS.title) || '-', target: '0', until: '', at: '08:00', weeklyUsd: '20' } : draft, Date.now())
+    const read = readGoalDraft(isTry ? { ...draft, title: draft.title.trim().slice(0, GOAL_LIMITS.title) || '-', target: '0', until: '', at: '08:00', weeklyUsd: '20' } : draft, hostNow())
     setProblems(read.problems ?? {})
     if (read.goal) return read.goal
     if (Object.keys(read.problems).some(isUnderMore)) setIsMoreOpen(true)
     requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
     return undefined
   }
+  const sameOpening = useSameOpening()
   const save = async () => {
     if (isRunning.current) return
     const input = readForm(false)
     if (!input) return
     isRunning.current = true
+    const isThisOne = sameOpening()
     setBusy('save')
     setFailed(null)
     try {
@@ -134,7 +139,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
       keepGoalDraft(workspaceId, projectId, null)
       isTouched.current = false
       state.show(view)
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
     } catch (error) {
       setFailed(ipcErrorMessage(error))
       await state.refresh()
@@ -157,7 +162,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const throwAway = () => {
     keepGoalDraft(workspaceId, projectId, null)
     isTouched.current = false
-    setDraft(goal ? isNew ? nextGoalDraft(goal, Date.now()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC'))
+    setDraft(goal ? isNew ? nextGoalDraft(goal, hostNow()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC'))
     setSeen(version)
     setProblems({})
     setFailed(null)
@@ -165,7 +170,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const isChangedMeanwhile = seen !== version
   const view = state.view
   const place = view && 'name' in view.place ? view.place : null
-  const mayCommand = useRightsAllow(RPC_CHANNELS.threads.SET_GOAL, [undefined, undefined, { measure: { kind: 'command' } }])
+  const mayCommand = useRoleAllows(RPC_CHANNELS.threads.SET_GOAL, [undefined, undefined, { measure: { kind: 'command' } }])
 
   return (
     <form ref={form} className="contents" noValidate onSubmit={event => { event.preventDefault(); void save() }}>
@@ -184,6 +189,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
             <Button size="sm" variant="ghost" onClick={throwAway}>{t('projectGoal.form.throwAway')}</Button>
           </div>
         )}
+        <SavingFields saving={busy === 'save'} className="contents">
         <Field label={t('projectGoal.form.title')} said={say('title')}>
           {props => <Input {...props} value={draft.title} placeholder={t('projectGoal.form.titleExample')} onChange={event => change({ title: event.target.value })} data-testid="goal-form-title" />}
         </Field>
@@ -260,6 +266,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
             <Zone value={draft.timeZone} onChange={timeZone => change({ timeZone })} />
           </CollapsibleContent>
         </Collapsible>
+        </SavingFields>
       </DialogBody>
       {failed !== null && !isChangedMeanwhile && <Problem>{t('projectGoal.form.notSaved', { reason: failed })}</Problem>}
       {failed === null && Object.keys(problems).length > 0 && <Problem>{t('projectGoal.form.lookAbove')}</Problem>}

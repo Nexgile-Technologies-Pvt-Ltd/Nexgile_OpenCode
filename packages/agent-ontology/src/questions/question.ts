@@ -25,6 +25,8 @@ export interface WrittenQuestion {
   values: string[]
   /** The names of the columns that come back. */
   names: string[]
+  /** With `among`, or behind a portion: the query as somebody may read it, and the values that go with it. What stands in the rows of a source is in neither: of its keys only how many there are. */
+  shown?: { parts: Array<string | number>; values: string[] }
   /** A line of the answer, one value for each column of the question. Null: there is none. */
   read(cells: ReadonlyArray<string | null>): Array<string | null>
   /** Where a line stands among the others of a part, for the portion that comes behind it. It holds values of the source. */
@@ -66,7 +68,14 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   // rows of other tables only say which rows count, so they never make two of one
   const choices = (): string[] => chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...others.map(joined)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
   // each part is written when it stands there, because some systems count the places of the values from the left
-  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices(), ...(asking.among ? [rows.among(asking.among)] : []), ...(asking.portion?.behind ? [behind(asking.portion.behind, keyAt, (at, value) => rows.valueOf(question.keys[at]!, value))] : [])]
+  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices()]
+  // what stands in the rows of a source: the keys, and the row with which the portion before ended
+  const beforeRows = values.length
+  const ofRows = [
+    ...(asking.among ? [{ asked: rows.among(asking.among), shown: rows.amongShown(asking.among) }] : []),
+    ...(asking.portion?.behind ? [{ asked: behind(asking.portion.behind, keyAt, (at, value) => rows.valueOf(question.keys[at]!, value)), shown: '/* behind the rows that came before */' }] : []),
+  ]
+  const countOfRows = values.length - beforeRows
 
   // each column of the answer, and those of a formula that is worked out here
   const outer: string[] = []
@@ -88,12 +97,12 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const functionPlaces = new Map<number, number>()
   for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))
 
-  const lines = [
+  const linesWith = (only: readonly string[]): string[] => [
     `select ${outer.join(', ')}`,
     'from (',
     `  select ${inner.join(', ')}`,
     ...from.map((line) => `  ${line}`),
-    ...(conditions.length > 0 ? [`  where ${conditions.join('\n    and ')}`] : []),
+    ...(only.length > 0 ? [`  where ${only.join('\n    and ')}`] : []),
     ') r',
     ...(question.isGrouped && keys.length > 0 ? [`group by ${keys.map((name) => `r.${sql.quoted(name)}`).join(', ')}`] : []),
     ...(having === null ? [] : [`having ${having}`]),
@@ -102,14 +111,16 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const isMany = !question.isGrouped || keys.length > 0
   const isPortion = asking.portion !== undefined
   const ordered = isPortion ? keys.map((name) => ({ sql: `r.${sql.quoted(name)}`, mayBeEmpty: true, isDescending: false })) : [...order, ...(isMany && question.isGrouped && !question.isPart ? keys.flatMap((_, at) => ofKey(at, false)) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
+  const end: string[] = []
   if (isMany) {
-    if (ordered.length > 0) lines.push(`order by ${ordered.map((one) => `${one.mayBeEmpty ? `case when ${one.sql} is null then 1 else 0 end, ` : ''}${one.sql}${one.isDescending ? ' desc' : ''}`).join(', ')}`)
+    if (ordered.length > 0) end.push(`order by ${ordered.map((one) => `${one.mayBeEmpty ? `case when ${one.sql} is null then 1 else 0 end, ` : ''}${one.sql}${one.isDescending ? ' desc' : ''}`).join(', ')}`)
     // one more, so that somebody notices that there are others
-    lines.push(sql.limited(ordered.length > 0 ? '' : sql.anyOrder, (asking.portion?.lines ?? question.limit) + 1).trim())
+    end.push(sql.limited(ordered.length > 0 ? '' : sql.anyOrder, (asking.portion?.lines ?? question.limit) + 1).trim())
   }
-  const parts = lines.join('\n').split(MARK).map((part, at) => (at % 2 === 0 ? part : Number(part)))
+  const partsWith = (only: readonly string[]): Array<string | number> => [...linesWith(only), ...end].join('\n').split(MARK).map((part, at) => (at % 2 === 0 ? part : Number(part)))
   return {
-    parts, values, names: back, read: (cells) => readers.map((read) => read(cells)),
+    parts: partsWith([...conditions, ...ofRows.map(({ asked }) => asked)]), values, names: back, read: (cells) => readers.map((read) => read(cells)),
+    ...(ofRows.length > 0 && { shown: { parts: partsWith([...conditions, ...ofRows.map(({ shown }) => shown)]).map((one) => (typeof one === 'number' && one >= beforeRows ? one - countOfRows : one)), values: values.toSpliced(beforeRows, countOfRows) } }),
     mark: (cells) => keys.map((_, at) => { const own = placed.get(at); if (own === undefined) throw new Error('This key does not come back.'); return cells[own] ?? null }),
   }
 }

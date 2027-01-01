@@ -41,7 +41,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useKeptRoom } from '../components/kept-room'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -87,6 +87,7 @@ const keepProblemOf = (error: unknown): SpecsProblem => (error instanceof KeepRe
 
 function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
+  const leadOn = useWayFromHere()
   const locale = i18n.language || 'en'
   const [state, setState] = useState<SkillListState>({ status: 'loading' })
   const [missing, setMissing] = useState<readonly BuiltinSkillSummary[]>([])
@@ -203,7 +204,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           {...base}
           onCreated={(doc) => {
             setDialog(null)
-            navigateShell(skillPath(org.slug, project.key, doc.name))
+            leadOn(skillPath(org.slug, project.key, doc.name))
           }}
         />
       )}

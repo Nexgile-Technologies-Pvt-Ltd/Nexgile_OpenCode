@@ -2,7 +2,7 @@
 
 "Which customers of the CRM have open invoices in the ERP?" No single database can answer that. A **plan** says which source is asked for which part and in which order, and the parts meet in one place: the **closed process**. This page says how a plan is made, what the closed process does, what holds it back, what the limits are and what somebody reads when there is no answer. It is for the people who run a Runtime or the platform, and for developers who use it.
 
-Nothing asks it yet: the questions of an agent and of Cowork over several sources come with the next tasks of the plan (#2424, ACR-3 and ACR-4), behind their switch. Questions about one source are on [their own page](questions.md) and stay as they are.
+Both sides ask in this way: the agents of a [Runtime](#in-a-runtime) in an area that has the part `across`, and Cowork ([one question over several sources](../cloud/questions-over-several-sources.md)) behind the switch `cloud.company_map`. Questions about one source are on [their own page](questions.md) and stay as they are.
 
 ## The plan
 
@@ -80,9 +80,11 @@ Who asks, and which rows of each source this person may see, comes with every qu
 | Division | Exact to 15 digits behind the point, then rounded. Divided by zero it is nothing |
 | Days and times | From the year 1 to 9999. A day begins at midnight of the zone that the map names, also when the clock changes. Of a [system that is no database](app-sources.md), it is the zone of the connection |
 | Texts | Any sign. Without a word in the map, each letter counts as it is and the order is that of the signs. A question can name a language for the order (`de`), and say that capitals do not count: then `ac100` and `AC100` are one key |
+| A row with a new number | Where the map says it (`moved_to`), the row counts under its new number and is nothing of its own. A link that names the row by its own key, such as an order of the same system, leads to the new number. A table of another system that still has the old number finds nothing, and `map check` says how many |
+| Several rows for one thing | Where the map says which one is the first (`first_by`), only that one counts, and nothing of the others stands in an answer. Without it two rows with one key are two lines, and the answer says so |
 | Keys written in two ways | A [key rule](package-format.md#key-rules) of the map makes the common key here when the source cannot do it, the same one sign by sign as where the map is checked and as in each database. A text of more than 200 characters is no key |
 
-**Capital letters.** Whether `Open` and `open` are one state is a matter of each source: for most databases on MySQL, MariaDB and SQL Server they are, and for the others they are not. A condition has the same answer wherever it is looked at, in the source or in the last step. What links two sources is a key, and there each letter counts, unless the [key rule](package-format.md#key-rules) says `capitals`.
+**Capital letters.** Whether `Open` and `open` are one state is a matter of each source: for most databases on MySQL, MariaDB and SQL Server they are, and for Salesforce, ServiceNow and Microsoft Dynamics. For the others, SAP too, they are not. A condition has the same answer wherever it is looked at, in the source or in the last step. What links two sources is a key, and there each letter counts, unless the [key rule](package-format.md#key-rules) says `capitals`.
 
 200 questions put together by chance have the same answer here and in PostgreSQL, line by line, over rows with empty keys, blanks, 34 digits, the years 1900 and 9999 and the days on which a clock changes.
 
@@ -130,7 +132,63 @@ Measured with `bun packages/data-across/bench/join/speed.ts` on a machine with 4
 
 One process waits for the next question for 5 minutes. It holds about 90 MB. When the machine is short of memory, it is ended first.
 
+## Numbers that are made of several sources
+
+"Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these.
+
+`EXISTS` beside a number chooses which rows count, and adds none: "turnover of the customers with an open complaint" counts an order once, also when its customer has five complaints. It stands in `WHERE` for the whole question, and in `FILTER` for one of its numbers. Each sum of the number is asked with it, each on its own way through the map. Is one of them without such a way, there is no number, and the sentence names the sum.
+
+```sql
+SELECT turnover FROM customer c
+WHERE during('2026') AND EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open')
+```
+
+What the answer says by itself, without a word of a model: that amounts were changed and with which table of rates, since when a source has something, and for how many lines there is no number, and why.
+
+## In a Runtime
+
+**Turn it on.** The part `across` ("Questions across sources") is off in every area, as every [new part](new-parts.md). It stands on `connections` and `questions`. A release with a read that asks several sources cannot be activated in an area without it, and the refusal names the part. When an administrator turns it off later, a question over one source is still answered, and one over several is refused with the same words.
+
+**In the package** a read names its first connection, the others under `across`, and the things under `things` ([package format](package-format.md)):
+
+```yaml
+id: ask-sales
+title: Ask about customers, orders and tickets
+connection: shop
+call:
+  question: [order, order_line, product]
+  across: [crm, support]
+  things: [customer]
+  limit: 200
+```
+
+An agent with this read needs the right to each of these connections, and the check of a package warns about one from which nothing can be asked.
+
+**How each source is asked.** As in any other question, over the connection of the area and with its account, or with the one of the person where the connection says `access: person`. So the database sees a login that it knows, the rules of a database about rows hold, and the limits of each connection count for each part. What holds for a read holds for every source of it, before the first one hears of the question: a stop of the area or of one connection, the rights of the agent, the classes of information, the access of the person, and the rows that the roles of this person may see. Is one of them missing, no source is asked.
+
+**What the record says.** Each query that a source got, as for one source ([record](record.md)), with its part of the question, and at the end how many rows and bytes came from each, how long each took, and how long it took to put them together. No row is in it, and of the keys that went from one source to the next only how many there were. The Console and **Try it** show the sources of an answer one by one.
+
+**Numbers that are made of several sources** work in the same way ([Numbers that are made of several sources](#numbers-that-are-made-of-several-sources)). Each of their sums is asked where it lies. The sums have one time limit together and stand as one question in the record, with each query that a source got.
+
+**What it costs in time.** Over the five systems of the made-up company, each with a login of its own, 98 questions took 137 ms beside the time of the sources in the middle, and 19 of 20 of them less than 232 ms.
+
+**Which sources.** Any that an agent can ask about tables: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, MongoDB, Snowflake, Databricks, BigQuery, Redshift, and the tables that lie in the package. Each of them was tried beside a PostgreSQL, with the same rows and the same answer. The warehouses were made-up ones that speak as the real ones do.
+
+**What the page of an agent says.** Under what an agent may do, a read over several sources is listed with each of its connections, and a stop can be put on any of them.
+
+**Nothing of it goes to our cloud.** The plan is made in the Runtime, the sources are asked from there, and the closed process runs on the same machine. A Runtime without the internet answers in the same way.
+
+**When the closed process does not start.** It comes with the Runtime. It needs the library of DuckDB for the processor of the machine, and a system that lets a program give up its files and connections ([What holds it back](#what-holds-it-back)). The image of the Runtime has both. Where it does not start, the part cannot be turned on, and the page **New parts** says why.
+
 ## For developers
+
+**`answerNumbers`** of `@nexgile/data-across/numbers` answers a question about such numbers. `checkQuestion` says with `across` that it is one, and `planQuestion` refuses it. `run` answers each of the questions that it takes, and may be asked several at the same time. All of them together are one question of the person: one time, one line in the record, and the same rights.
+
+```ts
+if (isAcross(checked.question)) {
+  const { columns, rows, more, notes } = await answerNumbers(checked.question, askable, (question, tables) => planAndRun(question, tables), { letters: 'de' })
+}                                                // it fails with a NoNumber whose words are for whoever asked, and never gives a part of a number
+```
 
 **`planQuestion`** of `@nexgile/data-across/plan` makes a plan out of a `CheckedQuestion` and the tables that it was held against. A plan is plain data: its parts, the `steps` in which they are asked, and `last`, the question that is asked about the parts at the end. `tellPlan` says it in sentences. What the one who asks knows about the sources makes a plan faster, and never changes an answer: `rowsOf` (about how many rows an object has), `isOnce` (no two rows of it have the same key as a part of its thing) and `canChoose` (the database can do `EXISTS`; one of documents cannot).
 

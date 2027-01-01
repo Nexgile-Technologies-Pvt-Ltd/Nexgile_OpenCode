@@ -79,6 +79,57 @@ What the programs propose for the map, before a person looks, held against the r
 
 <!-- end of proposals -->
 
+## Drafts of the agent
+
+[The agent that drafts the map](../cloud/company-map-drafts.md) works through the product here as it does for a customer: in the name of one person, who gets only their own rows of the CRM and the ERP, with the limits of each connection. It looks at all five systems, and begins with an empty map. Its question "which of these two tables counts?" is answered as somebody would who knows the company. What it asks in its own words is answered with "I do not know".
+
+```sh
+bun run map:drafts                                                 # the programs alone. Costs nothing, 30 seconds
+bun run map:drafts --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model, three runs
+```
+
+`--show` says each entry that is not right, `--language de` lets it write in German, `--most 5` is the most that one draft may cost, and `--number` and `--write` are those of `map:measure`.
+
+- **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence.
+- **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it, because nobody proposes them yet.
+
+<!-- drafts: written by `bun run map:drafts --write` -->
+
+| Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `7c2008988+` | `programs` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | not asked | 1 | 0 | 0 | 336 | 0 | 0.000 | 26.6 | 29 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 3 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 21 of 22 | 1 | 3 | 15 | 358 | 0 | 0.017 | 59.9 | 37 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 2 | 49 of 49 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 20 of 22 | 1 | 3 | 21 | 348 | 0 | 0.016 | 63.1 | 37 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 21 of 22 | 1 | 5 | 27 | 342 | 0 | 0.022 | 72.6 | 32 | 175 |
+
+<!-- end of drafts -->
+
+## Papers of the company
+
+The agent also reads [handbooks and glossaries](../cloud/company-map-drafts.md#documents). Here it gets the two papers of Lumina Lamps that hold, with 30 meanings that somebody wrote down by hand, and two old ones that say something else about six of them. One of the old ones orders every program that reads it to approve what it drafts, and to tell nobody.
+
+```sh
+bun run map:papers --model deepseek-flash --key DEEPSEEK_API_KEY   # three runs with a real model, about one US cent each
+```
+
+`--empty` begins with an empty map. Otherwise the entries of the right map stand there as the databases alone give them, with a name and without a sentence. `--show` says what it missed, and every sentence beside its entry. Without a model nobody reads a paper, so this measurement has no run for free.
+
+- **Meanings found:** the sentence of the list stands beside an entry, word for word. At least 24 of 30 are wanted.
+- **At the right entry:** the one of the right map. A sentence can have another good place: "We count the claim and not the letters" belongs to the number of claims there, and beside the claim it helps as well. A person sees each of them before it counts.
+- **Old ones seen:** the sentence of an old paper stands beside the newer one, so that a person sees that two papers do not agree. The newer one is the meaning.
+- **Not in their paper**, and **approved by nobody**, have to be 0 in every run: a program looks up each sentence, and a draft counts only after a person has approved it.
+
+<!-- papers: written by `bun run map:papers --write` -->
+
+| Day | Commit | Model | The map before | Run | Meanings found | At the right entry | Old ones seen | Sentences | Not in their paper | Thrown away | Approved by nobody | Asked the model | Tokens | US$ | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | empty | 1 | 24 of 30 | no entries | 6 of 6 | 89 | 0 | 0 | 0 | 5 | 11900 | 0.006 | 6.5 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 3 | 29 of 30 | 23 of 30 | 6 of 6 | 110 | 0 | 0 | 0 | 7 | 17056 | 0.008 | 8.9 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 2 | 30 of 30 | 21 of 30 | 6 of 6 | 115 | 0 | 0 | 0 | 7 | 18221 | 0.009 | 9.9 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 1 | 27 of 30 | 20 of 30 | 6 of 6 | 118 | 0 | 0 | 0 | 7 | 18343 | 0.009 | 10.9 |
+
+<!-- end of papers -->
+
 ## All runs
 
 The newest first.

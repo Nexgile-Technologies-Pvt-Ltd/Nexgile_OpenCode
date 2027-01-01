@@ -129,7 +129,7 @@ describe('what goes out', () => {
     expect(told(await save([takeOut(customer)], m.editor, { note: 'Nobody uses it.' }))).toEqual({ 'object/customer': 'leaving' })
     expect(await version()).toBe(before)
     const now = await m.entry('object/customer')
-    expect([now.state, now.counts, now.leave]).toEqual(['approved', true, { by: { id: m.editor.userId, name: expect.any(String) } as never, at: expect.any(String), note: 'Nobody uses it.' }])
+    expect([now.state, now.counts, now.leave]).toEqual(['approved', true, { by: { id: m.editor.userId, name: expect.any(String) } as never, byCode: false, at: expect.any(String), note: 'Nobody uses it.' }])
     // it stands among what waits for a decision, for those who decide and those who write, and nobody else hears of it
     expect((await m.list('?state=open')).entries).toMatchObject([{ id: 'customer', leaving: true }])
     expect((await m.list('?state=approved', m.viewer)).entries).toMatchObject([{ id: 'customer', leaving: false }])

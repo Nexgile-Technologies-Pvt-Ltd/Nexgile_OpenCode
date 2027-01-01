@@ -54,7 +54,9 @@ describe('an entry of the company map', () => {
       const text = textOf(markup)
       const name = `${kind}/${content.id}`
       expect([name, text.includes(String(content.title))]).toEqual([name, true])
-      expect([name, markup.includes('data-entry-plain')]).toEqual([name, true])
+      // a word that stands for nothing else says what it means, and not the same once more as a sentence
+      const isOnlyAWord = kind === 'word' && content.stands_for === undefined
+      expect([name, markup.includes('data-entry-plain'), markup.includes('data-entry-description')]).toEqual([name, !isOnlyAWord, content.description !== undefined])
       expect([name, RAW.exec(text)?.[0] ?? null]).toEqual([name, null])
       // who is responsible by the words of the role, also in the list of its fields
       expect([name, /(?<!with )the role [a-z]/.exec(text)?.[0] ?? null]).toEqual([name, null])
@@ -62,6 +64,20 @@ describe('an entry of the company map', () => {
       const ours = textsIn(content).sort((a, b) => b.length - a.length).reduce((left, said) => left.replaceAll(said, ''), text)
       expect([name, OF_A_PROJECT.exec(ours)?.[0] ?? null]).toEqual([name, null])
     }
+  })
+
+  test('an entry that files outside of the map say too tells so, and one that went out of them waits for somebody', async () => {
+    const server = madeUpMap()
+    const { kind, content } = [...server.rows.values()][0]!
+    const entry = await entryOf(server, OLIVIA, kind, content.id)
+    expect(page(server, OLIVIA, entry)).not.toMatch(/data-entry-(?:in-code|leaving)/)
+    expect(textOf(page(server, OLIVIA, { ...entry, inCode: NOW }))).toContain('Your company also keeps this entry in files outside of this page.')
+    const leave = { by: null, byCode: true, at: NOW, note: '' }
+    const gone = textOf(page(server, OLIVIA, { ...entry, leave }))
+    expect(gone).toContain('this entry is not in them any more. It counts as before until somebody decides.')
+    expect(gone).not.toContain('also keeps this entry')
+    // somebody who left, and no program
+    expect(textOf(page(server, OLIVIA, { ...entry, leave: { ...leave, byCode: false } }))).not.toContain('files outside')
   })
 
   test('a name with markup in it is a text', async () => {
@@ -156,6 +172,12 @@ describe('what is not right yet', () => {
     expect(says('thing', { in: { crm: { object: 'account' } } }, ['in', 'crm', 'object'], 'The map has no object "account", or it was taken out.')).toBe('Where it lies, crm, What it is there: “account” is not in the map, or somebody took it out.')
     expect(says('number', {}, ['object'], 'The map has no business object "".')).toBe('Whose rows it counts: still missing')
     expect(says('action', { check: {} }, ['check', 'read'], 'Required.')).toBe('How the result is checked, Looked at with: still missing')
+  })
+  test('a mistake in a formula names its place in it, and what has none says nothing of one', () => {
+    const number = { formula: 'sum(total) + * 2' }
+    const at = (place?: number) => textOf(html(problemWords(i18n.t, 'number', number, { path: ['formula'], message: '"*" is not expected here.', at: place }))).trim()
+    expect(at(14)).toBe('How it is worked out: "*" is not expected here. Look at place 14.')
+    expect(at()).toBe('How it is worked out: "*" is not expected here.')
   })
   test('a value of a rule is found by the number of its case and by what people call the field', () => {
     const field = (title: string) => ({ type: 'object', properties: { x: { type: 'integer', title } } })

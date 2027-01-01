@@ -5,6 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API_CALLER_LIMITS, type ApiChangeCallers, type ApiPlanAnswer } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { unlessGone } from '../specs-errors'
 import { formatDateTime, formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -141,7 +142,7 @@ export function PlanDialog({ client, orgId, documentId, plan, told, changeIds, o
   const seenAt = useRef(plan?.updatedAt ?? null)
   const running = useRef(false)
   const close = () => onClose(theirs !== undefined)
-  const [today] = useState(() => todayOf(new Date()))
+  const [today] = useState(() => todayOf(new Date(serverNow())))
   const people = toldOf(names)
   const tooLong = people.find((one) => one.length > L.contactChars)
   const faults = {

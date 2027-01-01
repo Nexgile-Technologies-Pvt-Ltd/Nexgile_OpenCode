@@ -47,6 +47,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { useFlagOffByDefault } from '../shell/flags'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { AgentHelpersPanel } from './AgentHelpersPanel'
 import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
@@ -132,6 +133,7 @@ function AiSettings() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const fullDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const locale = i18n.language || 'en'
   const controls = aiPageControls(org)
   const presets = useMemo(() => orgPresetOptions(), [])
@@ -351,8 +353,9 @@ function AiSettings() {
           }}
           onSaved={(connection, mode, check) => {
             closeAdded()
+            const isNewPlace = isOwnInstallation && !!connection.baseUrl && !list.getSnapshot().items.some(c => c.baseUrl === connection.baseUrl)
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name, shownLocale())))
-            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
+            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }), isNewPlace)
             setNotice(said)
             void list.refresh()
             if (mode !== 'add') return
@@ -360,7 +363,7 @@ function AiSettings() {
             setPolicyReads(n => n + 1)
             setHostedReads(n => n + 1)
             void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
-              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name })) : now)) },
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name }), isNewPlace) : now)) },
               () => undefined,
             )
           }}

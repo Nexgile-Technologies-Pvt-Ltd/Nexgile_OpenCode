@@ -1,11 +1,10 @@
 /**
  * MCH-11 (#2336): runners without containers, on the system that this runs on and as whoever runs it: the same contracts as Docker's runners and snapshots, and what is
- * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as an administrator). The service, the firewall and the real
+ * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as root, on Windows as the system itself: ../scripts/ci.ts). The service, the firewall and the real
  * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
@@ -22,9 +21,10 @@ import { NativeRunners } from '../src/native/runners.ts'
 import { foldersIn, systemHere, type NativeSystem } from '../src/native/system.ts'
 import { doorsIn, type Settings } from '../src/settings.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { shortFolder, wordsOfRunners } from './folders.ts'
 import { stubPackage } from './stub-package.ts'
 
-const folder = realpathSync(mkdtempSync(join(tmpdir(), 'nm-')))
+const folder = shortFolder('nm-')
 const quiet: Log = { info() {}, warn() {} }
 const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
@@ -47,7 +47,12 @@ const doors = new Doors(doorsIn(folder), { begin: () => null, log: quiet }, 'por
 const certificates = RunnerCertificates.in(join(folder, 'tls'))
 const made = () => new NativeRunners({ folder, system: isWhole ? (systemHere() as NativeSystem) : null, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
 const runners = made()
+/** What each runner and its keeper said, kept over the end of both: nobody can look at a computer of GitHub afterwards. */
+const said = new Map<string, string>()
+const listening = process.env.CI ? setInterval(() => wordsOfRunners(foldersIn(folder).runners).forEach((words, name) => said.set(name, words)), 500) : undefined
 afterAll(async () => {
+  clearInterval(listening)
+  for (const [name, words] of said) console.log(`[native] ${name}\n${words}`)
   for (const { providerRef } of await runners.listManaged()) await runners.delete(providerRef)
   doors.stop()
   rmSync(folder, { recursive: true, force: true, maxRetries: 20 })

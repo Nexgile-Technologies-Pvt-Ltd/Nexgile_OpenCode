@@ -4,6 +4,8 @@
  * Somebody who approves ten entries in a row makes ten versions, and whoever uses them is told once: the clock waits until the map has rested for two minutes, or for a quarter of an hour at
  * most. Then it compares what counted when people were told last with what counts now. What was changed and changed back in between is no change, and nobody hears of it.
  *
+ * A version that waits to be measured gives nobody another number yet (PRV-2, quality/gate.ts), and people hear of it when it counts.
+ *
  * Who is told what goes by what they may see at that moment: a place that is theirs, and an entry that they may read. Nobody is told of what they have just done themselves.
  *
  * The messages and the version up to which people were told (`company_maps.told_version`) are written in one transaction. A worker that is killed has told everybody or nobody, and the next one
@@ -15,10 +17,10 @@ import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
-import { openSources, type OpenSources } from '../access.ts'
+import { EVERYTHING, openSources, type OpenSources } from '../access.ts'
 import { nameOf } from '../needs.ts'
 import { COMPANY_MAP_FLAG } from '../sources/env.ts'
-import { readHead, tellUpTo } from '../store.ts'
+import { headThatCounts, tellUpTo } from '../store.ts'
 import { changedAfter, changedBy, type Difference, differences, namedFrom, organisationsToTell, restsOn, toldVersion, usesOf, type UseRow, versionRow } from './store.ts'
 import { seenPlaces, thereAre } from './uses.ts'
 import { sameForThem } from './versions.ts'
@@ -31,7 +33,6 @@ export const REST_MS = 2 * 60_000
 export const WAIT_MS = 15 * 60_000
 /** A message names so many places. The page has all of them. */
 const NAMED = 3
-const EVERYTHING: OpenSources = { all: true, keys: new Set() }
 const short = (title: string): string => title.slice(0, 200)
 /** More than a map has. */
 const ALL = 1_000_000
@@ -93,7 +94,7 @@ async function messageFor(tx: OrgTx, userId: string, touched: readonly Touched[]
   const seen = new Map((await alteredIn(tx, await openSources(tx, viewer), { from, to, among: names })).map((one) => [nameOf(one), one]))
   const places = await seenPlaces(tx, viewer, touched.filter((one) => one.names.some((name) => seen.has(name))).map(({ use }) => use))
   if (places.size === 0) return null
-  const told = new Set(touched.filter(({ use }) => places.has(use)).flatMap((one) => one.names.filter((name) => seen.has(name))))
+  const told = new Set(touched.filter(({ use }) => places.has(use)).flatMap((one) => one.names))
   return {
     userId, places: [...new Set([...places.values()].map(({ title }) => title))],
     // a number before the table that it is counted over
@@ -105,7 +106,7 @@ async function messageFor(tx: OrgTx, userId: string, touched: readonly Touched[]
 export async function tellOrganisation({ db, notifier }: TellEnv, orgId: string, signal?: AbortSignal): Promise<number> {
   return asPlatform(async () => {
     const found = await db.withOrg(orgId, async (tx) => {
-      const [{ version: to, versionAt }, from] = [await readHead(tx), await toldVersion(tx)]
+      const [{ version: to, versionAt }, from] = [await headThatCounts(tx), await toldVersion(tx)]
       if (to <= from || versionAt === null) return null
       const altered = await alteredIn(tx, EVERYTHING, { from, to })
       const people = await touchedBy(tx, altered)

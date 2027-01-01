@@ -4,6 +4,7 @@ import { History } from 'lucide-react'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { navigate, routes } from '@/lib/navigate'
 import type { HostWorkspaceMenu } from '@/host/types'
+import type { CurrentOrg } from '../../shell/OrgRoute'
 import { workspacePath } from './agents-model'
 import { chatBookFor } from './chat-books'
 import type { ChatBook } from './direct-chat'
@@ -15,7 +16,7 @@ import { CoworkFallback } from './HomeChatFrame'
 const loadComposer = () => import('./DirectChat')
 const DirectChat = lazy(loadComposer)
 
-type Identity = { orgId: string; slug: string; userId: string; mayCreate: boolean; mayConnect: boolean }
+type Identity = { org: CurrentOrg; orgId: string; slug: string; userId: string; mayCreate: boolean; mayConnect: boolean }
 export type Props = Identity & { book: ChatBook }
 
 export function addDirectChat(menu: HostWorkspaceMenu, who: Identity) {

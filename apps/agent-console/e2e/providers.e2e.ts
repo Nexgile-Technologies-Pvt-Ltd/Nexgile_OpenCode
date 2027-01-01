@@ -468,7 +468,7 @@ test('an area with no provider at all says what to do first', async ({ context, 
   await expectAccessible(page)
 })
 
-test('a thousand providers: the page is there within a second, and one is found by its name', async ({ context, bench }) => {
+test('a thousand providers: the page is there within a second, and one is found by its name', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'trove')
   const times: number[] = []
   for (let n = 0; n < 20; n++) {

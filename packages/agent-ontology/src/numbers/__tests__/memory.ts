@@ -8,6 +8,7 @@ import type { Ask, DaySplit, PartCall, PartLine, PartQuestion, RatesQuestion } f
 
 export type Row = Record<string, string | null>
 export type Rows = Record<string, Row[]>
+type Part = MapForNumbers['things'][string]['in'][string]
 
 const keyFields = ({ key }: { key: string | string[] }): string[] => [key].flat()
 const DAY = 86_400_000
@@ -33,11 +34,11 @@ export class Memory implements Ask {
       if (!isObjectPlace(from)) {
         const part = Object.values(this.map.things[placeId(from)]!.in).find((one) => one.object === placeId(to))!
         here = placeId(to)
-        now = this.partner(here, (one) => this.keyOf(one, keyFields(part), part) === key)
+        now = this.ofThing(part, key)
         key = null
       } else if (link === null) {
         const part = Object.values(this.map.things[placeId(to)]!.in).find((one) => one.object === here)!
-        key = this.keyOf(now!, keyFields(part), part)
+        key = this.keyInPart(now!, part)
         now = null
       } else {
         const { from: a, to: b } = this.map.links[link]!
@@ -53,6 +54,15 @@ export class Memory implements Ask {
     return now
   }
   private keyOf(row: Row, fields: readonly string[], rule: object): string | null { return commonKeyMaker(fields, rule)(fields.map((field) => row[field] ?? null)) }
+  /** The key under which a row counts: the new number where it got one. */
+  private keyInPart(row: Row, part: Part): string | null { return (part.moved_to === undefined ? null : this.keyOf(row, [part.moved_to], part)) ?? this.keyOf(row, keyFields(part), part) }
+  /** The one row that stands for a thing: one that never moved, then the first one, then the one with the smallest key of its own. */
+  private ofThing(part: Part, key: string | null): Row | null {
+    if (part.moved_to === undefined && part.first_by === undefined) return this.partner(part.object, (row) => this.keyInPart(row, part) === key)
+    const rank = (row: Row): string[] => [this.keyOf(row, keyFields(part), part) === key ? '0' : '1', (part.first_by === undefined ? '' : row[part.first_by]) || '~', ...this.map.objects[part.object]!.key.map((field) => row[field] ?? '~')]
+    return key === null ? null : this.rows[part.object]!.filter((row) => this.keyInPart(row, part) === key)
+      .toSorted((a, b) => { const [one, other] = [rank(a), rank(b)]; const at = one.findIndex((word, index) => word !== other[index]); return at < 0 ? 0 : one[at]! < other[at]! ? -1 : 1 })[0] ?? null
+  }
   private partner(object: string, fits: (row: Row) => boolean): Row | null {
     const all = this.rows[object]!.filter(fits)
     if (all.length > 1) throw new Error(`A row leads to ${all.length} of ${object}, and the map says to one.`)
@@ -112,10 +122,14 @@ export class Memory implements Ask {
     this.asked.push(question)
     const groups = new Map<string, { keys: (string | null)[]; rows: ReturnType<Memory['inRow']>[] }>()
     if (question.keys.length === 0) groups.set('[]', { keys: [], rows: [] })
+    const part = question.once === undefined ? undefined : Object.values(this.map.things[question.once]!.in).find((one) => one.object === question.object)!
     for (const row of this.rows[question.object]!) {
+      // a row without a key stands for itself
+      const key = part ? this.keyInPart(row, part) : null
+      if (part && key !== null && this.ofThing(part, key) !== row) continue
       const one = this.inRow(question, row)
       if (question.where && !one.fits(question.where)) continue
-      if (question.days) { const day = one.field(question.days.of)?.slice(0, 10) ?? null; if (day === null || day < question.days.from || day > question.days.to) continue }
+      if (question.days) { const day = one.field(question.days.of)?.slice(0, 10) ?? null; if (day === null || !question.days.spans.some(({ from, to }) => day >= from && day <= to)) continue }
       const keys = question.keys.map((key) => { const value = one.field(key.field); return value === null || key.by === 'field' ? value : dayWord(value, key.by) })
       const name = JSON.stringify(keys)
       const group = groups.get(name) ?? { keys, rows: [] }

@@ -39,6 +39,7 @@ resource "nexgile_chat_room" "shop" {
   - `reports` (Boolean, needed) Its reports.
   - `code` (Boolean, needed) Lines of code.
   - `cost` (Boolean, needed) What it cost.
+  - `data` (Boolean) Answers about the sources of the organisation, with what everybody in the channel may see. Without it each goes to whoever asked, alone.
 - `who` (String) Who may start a thread there: whoever has an account linked, editors, or some people. One of `linked`, `editors` or `people`.
 
 ## Import

@@ -183,11 +183,16 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   )
 }
 
-/** The last query with which this request asked a database. Null: it asked none. */
-export async function placeOfQuery(tx: AreaTx, { runId, requestKey }: Pick<ReceiptPlace, 'runId' | 'requestKey'>): Promise<number | null> {
-  const row = one(await sqlOf(tx)<{ number: number | null }>`
-    select max(number) as number from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'database.asked' and details->>'requestKey' = ${requestKey}`)
-  return row?.number ?? null
+/**
+ * The last query with which this request asked a database. Of a question over several sources: all of their queries, and how the rows were put together. In the order of the record. None: it
+ * asked no database.
+ */
+export async function placesOfQueries(tx: AreaTx, { runId, requestKey }: Pick<ReceiptPlace, 'runId' | 'requestKey'>): Promise<number[]> {
+  const rows = all(await sqlOf(tx)<{ number: number; isPart: boolean }>`
+    select number, type = 'database.put_together' or details->>'part' is not null as "isPart" from run_events
+    where area_id = ${tx.area} and run_id = ${runId} and type in ('database.asked', 'database.put_together') and details->>'requestKey' = ${requestKey} order by number`)
+  const last = rows.at(-1)
+  return last === undefined ? [] : last.isPart ? rows.filter(({ isPart }) => isPart).map(({ number }) => number) : [last.number]
 }
 
 /** The last word of each step about the sentences of its answer (SAF-5), as numbers of events, in their order. `before`: only what was written before this event. */
@@ -254,19 +259,20 @@ export async function readRequests(tx: AreaTx, runId: string): Promise<Set<strin
 }
 
 /**
- * What this run has asked after it had heard one of these answers. `first`: the number of the event that brought the first of them, or null.
+ * What this run has asked after it had heard one of these answers. `first`: the number of the event that brought the first of them, or null. `requests`: with which keys they were asked for.
  * `questions`: the numbers of the reads, and of the calls of a helper, that can hold a value of them: their step names one that was there before
  * they were asked, or it does not say on what it rests, because it is not over or has failed.
  */
-export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly string[]): Promise<{ first: number | null; questions: Set<number> }> {
-  if (receipts.length === 0) return { first: null, questions: new Set() }
+export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly string[]): Promise<{ first: number | null; questions: Set<number>; requests: Set<string> }> {
+  if (receipts.length === 0) return { first: null, questions: new Set(), requests: new Set() }
   const sql = sqlOf(tx)
-  const heard = await sql<{ receipt: string; number: number }>`
-    select details->>'receipt' as receipt, number from run_events
+  const heard = await sql<{ receipt: string; number: number; request: string }>`
+    select details->>'receipt' as receipt, number, details->>'requestKey' as request from run_events
     where area_id = ${tx.area} and run_id = ${runId} and type = 'action.done' and jsonb_exists((select ${namesOf(receipts)}::text::jsonb), details->>'receipt')
     order by number`
   const first = heard[0]?.number ?? null
-  if (first === null) return { first, questions: new Set() }
+  const requests = new Set(heard.map(({ request }) => request))
+  if (first === null) return { first, questions: new Set(), requests }
   // PostgreSQL does not know how many rows such a list has, and would compare each question with each step
   const rows = await sql<{ number: number; type: string; step: string; isDone: boolean; heard: number | null }>`
     select number, type, details->>'step' as step, details->>'result' = 'done' as "isDone",
@@ -277,7 +283,7 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
   /** From which event on a question of a step can hold such a value: the first of them that the step names. */
   const from = new Map<string, number>()
   for (const { type, step, isDone, heard: named } of rows) if (type === 'step.finished') from.set(step, Math.min(from.get(step) ?? Infinity, isDone ? (named ?? Infinity) : 0))
-  return { first, questions: new Set(rows.flatMap(({ type, number, step }) => (type !== 'step.finished' && number > (from.get(step) ?? 0) ? [number] : []))) }
+  return { first, requests, questions: new Set(rows.flatMap(({ type, number, step }) => (type !== 'step.finished' && number > (from.get(step) ?? 0) ? [number] : []))) }
 }
 
 /**
@@ -285,11 +291,13 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
  * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, a page on the computer of an agent, what a command on its workbench printed, or what an agent remembers or a workflow has kept from other cases. A
  * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
  * or another run has answered. Null: there is none. `foreign`: that of the first read which is none of `own`. A program of an agent can use whatever
- * was there before it, so what it has given is one of `own` when it ended before both, and before `until`.
+ * was there before it, so what it has given is one of `own` when it ended before both, and before `until`. `requests`: with which keys `own` were asked for.
  */
-export async function restingOn(tx: AreaTx, runId: string, { own, reads, person, until = Infinity }: { own: readonly string[]; reads: readonly string[]; person: string; until?: number }): Promise<{ steps: Set<string>; before: number | null; foreign: number | null }> {
-  const { before, foreign, programs } = one(await sqlOf(tx)<{ before: number | null; foreign: number | null; programs: string }>`
+export async function restingOn(tx: AreaTx, runId: string, { own, reads, person, until = Infinity }: { own: readonly string[]; reads: readonly string[]; person: string; until?: number }): Promise<{ steps: Set<string>; before: number | null; foreign: number | null; requests: Set<string> }> {
+  const { before, foreign, programs, requests } = one(await sqlOf(tx)<{ before: number | null; foreign: number | null; programs: string; requests: string }>`
     select
+      (select coalesce(jsonb_agg(details->>'requestKey'), '[]') from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'action.done'
+        and jsonb_exists((select ${namesOf(own)}::text::jsonb), details->>'receipt'))::text as requests,
       (select coalesce(jsonb_agg(jsonb_build_array(number, details->>'receipt')), '[]') from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'code.kept')::text as programs,
       (select min(number) from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'action.done'
         and jsonb_exists((select ${namesOf(reads)}::text::jsonb), details->>'receipt') and not jsonb_exists((select ${namesOf(own)}::text::jsonb), details->>'receipt')) as foreign,
@@ -311,7 +319,7 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person,
     group by 1 having bool_and(case when details->'observationIds' is not null then not exists (
       select from jsonb_array_elements_text(details->'observationIds') one
         where not jsonb_exists((select ${namesOf(own)}::text::jsonb), one) and not jsonb_exists((select ${namesOf(ownPrograms)}::text::jsonb), split_part(one, '~', 1))) end)`)
-  return { steps: new Set(steps.map(({ step }) => step)), before, foreign }
+  return { steps: new Set(steps.map(({ step }) => step)), before, foreign, requests: new Set(JSON.parse(requests) as string[]) }
 }
 
 /** The numbers of the events in which a person looked for this attempt and could not tell. */

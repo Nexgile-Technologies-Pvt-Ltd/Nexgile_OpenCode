@@ -15,6 +15,7 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { projectPath } from './support/projects.ts'
 import { filesOf, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, type StudioOrg } from './support/studio.ts'
@@ -225,6 +226,28 @@ test('a project of the organisation: put in, kept out for what it holds, approve
   await expect(page).toHaveURL(/\/studio\/projects\/[0-9a-f-]{36}$/)
   await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
   await expect(page.locator('[data-package-findings]')).toHaveCount(0)
+})
+
+test('the answer to a newer version gets lost: the project has it, so nobody is asked again', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const client = platformClient(page.request)
+  const params = { orgId: org.id }
+  const own = await client.call('studio.store.use', { params, body: { from: { ready: 'enquiries' }, title: 'Our enquiries' } })
+  const putIn = async (version: number, more: object = {}) => {
+    const entry = await client.call('studio.store.putIn', { params, body: { projectId: own.id, version, title: 'Our enquiries', description: 'Answers what people ask.', area: 'sales', ...more } })
+    return client.call('studio.store.decide', { params: { ...params, entryId: entry.id, number: entry.open!.number }, body: { decision: 'approve' } })
+  }
+  const entry = await putIn(1)
+  const made = await client.call('studio.store.use', { params, body: { from: { entryId: entry.id, number: 1 }, title: 'Enquiries of the north' } })
+  await save(page.request, org, own, (files) => files.map((file) => (file.path === 'workflows/enquiry.yaml' ? { ...file, content: file.content.replace(/^title: .*$/m, 'title: Answer within a day') } : file)))
+  await putIn(2, { entryId: entry.id })
+  await page.goto(projectPath(org, made))
+  const line = await loseAnswers(page, /\/store\/take$/)
+  await page.locator('[data-store-newer="2"] [data-store-take="ask"]').click()
+  await expect(page.locator('[data-project-version="2"]')).toBeVisible()
+  await expect(page.locator('[data-store-newer]')).toHaveCount(0)
+  // the browser asks twice more by itself, with the same key
+  expect([line.lost(), (await filesOf(page.request, org, made)).version]).toEqual([3, 2])
 })
 
 test('a newer version: the project hears of it, sees what is different and takes it, and is asked where both changed the same', async ({ page, org, consoleGuard }) => {

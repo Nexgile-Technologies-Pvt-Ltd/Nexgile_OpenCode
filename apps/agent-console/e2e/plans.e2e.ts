@@ -182,7 +182,7 @@ test('whoever only reads runs sees the plan and can neither stop a worker nor sa
   await expect(own.getByRole('dialog')).toHaveCount(0)
 })
 
-test('two hundred workers: the page stands within a second, and each entry of the record is there', async ({ bench, context }) => {
+test('two hundred workers: the page stands within a second, and each entry of the record is there', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const number = `R-${crypto.randomUUID().slice(0, 8)}`
   const { run, api, address } = await offer(bench, context, 'parts-large', { number, parts: 198, size: 1 })

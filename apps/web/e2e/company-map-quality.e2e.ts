@@ -4,12 +4,14 @@
  * - Questions of each kind are written down, measured, looked at and changed; what is wrong is counted again under Why?
  * - Whoever may not ask a source sees nothing of its questions; a viewer reads and changes nothing.
  * - Somebody else was faster, it is stopped in the middle, the page is left and opened again, the line is gone.
- * - Light, dark, 390 pixels, the keyboard alone; 1,000 questions.
+ * - A new version of the map that answers worse is measured by the clock of the service and does not count, until somebody who may approve says yes.
+ * - Light, dark, 390 pixels, the keyboard alone.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { answersWith, askable, byCountry, counted, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { ask, change, closeShop, keep, setDatabases, type Shop } from './support/databases.ts'
+import { approveAll, asPerson, readEntry, sendDrafts } from './support/company-map.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -250,4 +252,100 @@ test('without a model only the programs are measured, and with databases switche
   await setDatabases(page.request, org, false)
   await open(page, org)
   await expect(page.locator('[data-databases-off]')).toBeVisible()
+})
+
+const CUSTOMER = {
+  id: 'customer', title: 'Customer', description: 'Who buys from us.', table: 'shop.customers', key: ['id'], questions: { connection: 'company', rows: [], time_zone: 'Europe/Berlin' },
+  fields: { id: { type: 'string', title: 'Number' }, country: { type: 'string', title: 'Country', agents_may: ['show', 'group'] } },
+}
+const HOW_MANY = { id: 'customers', title: 'Customers', description: 'Who is not a test and was not deleted.', object: 'customer', formula: 'count()' }
+const WORSE = 'Everybody who ever was in the list.'
+
+test('a version that answers worse is measured by the clock, does not count, and counts when somebody who may approve says yes', async ({ page, org, addMember, browser, scriptedModel }) => {
+  test.setTimeout(420_000)
+  // the model goes by the words of the map that it is given
+  await useModel(org, await scriptedModel((body) => answersWith([[CUSTOMERS, JSON.stringify(body).includes(WORSE) ? counted({ sql: 'select count(*) as n from shop.customers', check_sql: 'select sum(1) as n from shop.customers' }) : counted()]])(body)))
+  await addMember(org, 'editor@acme.test', 'editor')
+  const versionsOf = async () => (await platformClient(page.request).call('companyMapVersions.list', { params: { orgId: org.id }, query: {} })).versions
+  await asPerson(browser, org, 'editor@acme.test', async (editor) => { await sendDrafts(editor, org, [{ kind: 'object', content: CUSTOMER }, { kind: 'number', content: HOW_MANY }]) })
+  await approveAll(page, org, ['object/customer', 'number/customers'])
+  await addByRoute(page, org, CUSTOMERS, customers, await sourceOf(page, org))
+  await open(page, org)
+  await page.locator('[data-measure-now]').click()
+  await measured(page)
+  await expect(tile(page, 'answers')).toHaveText('1 of 1')
+  await expect(page.locator('[data-what-waits]')).toHaveCount(0)
+
+  // somebody else writes the change, and the owner approves it
+  await asPerson(browser, org, 'editor@acme.test', async (editor) => {
+    const { revision, content } = await readEntry(editor, org, 'number/customers')
+    await platformClient(editor.request).call('companyMap.change', { params: { orgId: org.id, kind: 'number', entryId: 'customers' }, body: { revision, content: { ...content, description: WORSE }, note: '' } })
+  })
+  await approveAll(page, org, ['number/customers'])
+  const approvedAt = Date.now()
+  await open(page, org)
+  const waits = page.locator('[data-what-waits]')
+  await expect(waits).toHaveAttribute('data-what-waits', 'waits')
+  await expect(waits).toContainText(words('gate.until.version', { version: words('version', { number: 2 }) }))
+  await shot(page, 'gate-waits')
+  await inBothThemes(page)
+  const [newest, before] = await versionsOf()
+  expect([newest!.waits, newest!.counts, before!.waits, before!.counts]).toEqual([true, false, false, true])
+  await waits.locator('[data-what-changed]').click()
+  await expect(page.locator('[data-waits]')).toHaveText(en('companyMap.versions.waits'))
+  await shot(page, 'gate-versions')
+
+  // nobody presses anything: the service measures it, and the page says so by itself
+  await open(page, org)
+  await expect(waits).toHaveAttribute('data-what-waits', 'worse', { timeout: 200_000 })
+  console.info(`[prv-2] measured and decided ${Math.round((Date.now() - approvedAt) / 1000)} s after the approval`)
+  await expect(waits).toHaveAttribute('role', 'alert')
+  await expect(waits).toContainText(words('gate.then.decide'))
+  await expect(page.locator('[data-tile="wrong"] dd')).toHaveText('1')
+  await shot(page, 'gate-worse')
+  await inBothThemes(page)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await shot(page, 'gate-worse-dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expectNoSidewaysScroll(page, 'what waits on a phone')
+  await shot(page, 'gate-worse-phone')
+  await page.setViewportSize(WIDE)
+
+  // the message says it to whoever may approve, and leads to the question
+  const inbox = await platformClient(page.request).call('me.notifications.list', { query: { orgId: org.id } })
+  expect(inbox.items.filter(({ type }) => type === 'company_map.worse').map(({ payload }) => payload)).toEqual([{ what: 'version', worse: 1 }])
+  await waits.locator('[data-show-worse]').click()
+  await expect(page).toHaveURL(/\/map\/quality\?only=worse$/)
+  await expect(page.locator('[data-question]')).toHaveCount(1)
+  await expect(waits.locator('[data-show-worse]')).toHaveCount(0)
+  await row(page, CUSTOMERS).locator('[data-why]').click()
+  await expect(row(page, CUSTOMERS).locator('[data-why-words]')).toContainText(words('wasRight'))
+
+  // an editor sees it, and cannot decide it
+  await asPerson(browser, org, 'editor@acme.test', async (editor) => {
+    await open(editor, org)
+    await expect(editor.locator('[data-what-waits="worse"]')).toContainText(words('gate.then.others'))
+    await expect(editor.locator('[data-let-count]')).toHaveCount(0)
+  })
+
+  // with the keyboard: not yet, and then yes
+  const letIt = waits.locator('[data-let-count]')
+  await letIt.press('Enter')
+  const sure = page.locator('[data-settings-dialog="map-let-count"]')
+  await expect(sure).toBeVisible()
+  await shot(page, 'gate-dialog')
+  await inBothThemes(page)
+  await page.keyboard.press('Escape')
+  await expect(sure).toHaveCount(0)
+  await expect(letIt).toBeFocused()
+  await expect(waits).toBeVisible()
+  await letIt.press('Enter')
+  await sure.locator('[data-confirm]').dblclick()
+  await expect(sure).toHaveCount(0)
+  await expect(waits).toHaveCount(0)
+  expect((await versionsOf())[0]).toMatchObject({ waits: false, counts: true })
+  await page.reload()
+  await expect(page.locator('[data-quality-page]')).toBeVisible({ timeout: 60_000 })
+  await expect(waits).toHaveCount(0)
 })

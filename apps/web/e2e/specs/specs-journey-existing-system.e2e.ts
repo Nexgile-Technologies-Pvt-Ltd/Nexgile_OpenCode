@@ -33,7 +33,7 @@ import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { firstUserText, hasOpenedPull, stepOf } from './support/run-thread.ts'
 import { collabStatus, editorContent, pasteHtml, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, expect, openShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, KEY_IS_FREE, openShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -114,6 +114,7 @@ test.describe('with runner containers', () => {
   testBefore('the whole walk: a system that others built, what it does, what is written about it, what is wrong, and one change that is made safely', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(1_200_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    consoleGuard.allow(KEY_IS_FREE)
     const team: SpecsTeam = await specsTeam(browser, [...TEAM])
     for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const handbookRules: Array<HandbookRule & { documentId: string }> = []

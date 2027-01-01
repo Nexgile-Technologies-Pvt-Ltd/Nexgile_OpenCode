@@ -7,6 +7,7 @@ import { QUALITY_SYSTEMS, QUALITY_TOPICS, type QualityBlank, type QualityEntry, 
 import { exampleSentence, QUALITY_ENTRY_LIMITS as LIMITS, type OrgQualityEntry } from '@nexgile/spec-model/quality-entries'
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
@@ -259,7 +260,7 @@ export function EntryDialog({ client, orgId, entry, revision, isGone = false, on
         ))}
         {form.usual.length < LIMITS.usual && (
           <div>
-            <SecondaryButton disabled={busy} onClick={() => patch({ usual: [...form.usual, { key: `n${++added.current}`, text: '', title: '', url: '', read: localDay(new Date()) }] })} data-entry-usual-add="">{t('specs.quality.entry.addUsual')}</SecondaryButton>
+            <SecondaryButton disabled={busy} onClick={() => patch({ usual: [...form.usual, { key: `n${++added.current}`, text: '', title: '', url: '', read: localDay(new Date(serverNow())) }] })} data-entry-usual-add="">{t('specs.quality.entry.addUsual')}</SecondaryButton>
           </div>
         )}
       </div>

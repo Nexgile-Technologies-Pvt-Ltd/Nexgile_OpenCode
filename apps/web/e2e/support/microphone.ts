@@ -12,6 +12,10 @@ interface MadeUpMicrophone {
   /** Plays a file with sound, of any kind that the browser knows. */
   play(base64: string): Promise<void>
   unplug(): void
+  /** Whether the page still has it. */
+  isOpen(): boolean
+  /** The browser does not begin with the sound of the page and answers nothing, as Firefox on a computer without a loudspeaker; `false`: it does again. */
+  sleeps(isAsleep: boolean): void
   /** What a loudspeaker plays, a moment later and softer. */
   hears(stream: MediaStream): void
 }
@@ -23,6 +27,7 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
     let context: AudioContext | null = null
     let out: MediaStreamAudioDestinationNode | null = null
     const nearby: MediaStream[] = []
+    const { resume } = AudioContext.prototype
     const hear = (stream: MediaStream) => {
       const [softer, later] = [context!.createGain(), context!.createDelay()]
       softer.gain.value = 0.5
@@ -61,6 +66,17 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
           track.dispatchEvent(new Event('ended'))
         }
       },
+      isOpen: () => out?.stream.getTracks().some(({ readyState }) => readyState === 'live') ?? false,
+      sleeps(isAsleep) {
+        const its = AudioContext.prototype
+        if (isAsleep) {
+          its.resume = () => new Promise(() => {})
+          Object.defineProperty(its, 'state', { configurable: true, get: () => 'suspended' })
+        } else {
+          its.resume = resume
+          Reflect.deleteProperty(its, 'state')
+        }
+      },
     }
     ;(window as WithMicrophone).madeUpMicrophone = microphone
     navigator.mediaDevices.getUserMedia = async () => {
@@ -70,6 +86,13 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
       context = new AudioContext()
       out = context.createMediaStreamDestination()
       for (const stream of nearby) hear(stream)
+      // Firefox (155) does not bring an event that a script sends to a track to its listeners, as it does with one of its own: a target beside it does
+      for (const track of out.stream.getTracks()) {
+        const beside = new EventTarget()
+        track.addEventListener = beside.addEventListener.bind(beside)
+        track.removeEventListener = beside.removeEventListener.bind(beside)
+        track.dispatchEvent = beside.dispatchEvent.bind(beside)
+      }
       return out.stream
     }
   })
@@ -91,6 +114,11 @@ export const sayFile = (page: Page, file: Buffer): Promise<number> => page.evalu
 export const refuse = (page: Page, refusal: string): Promise<void> => page.evaluate((name) => { (window as WithMicrophone).madeUpMicrophone.refusal = name }, refusal)
 
 export const unplug = (page: Page): Promise<void> => page.evaluate(() => (window as WithMicrophone).madeUpMicrophone.unplug())
+
+export const isMicrophoneOpen = (page: Page): Promise<boolean> => page.evaluate(() => (window as WithMicrophone).madeUpMicrophone.isOpen())
+
+/** The browser does not begin with the sound of the page, or does again (`false`). */
+export const sleeps = (page: Page, isAsleep: boolean): Promise<void> => page.evaluate((is) => { (window as WithMicrophone).madeUpMicrophone.sleeps(is) }, isAsleep)
 
 export const timesAsked = (page: Page): Promise<number> => page.evaluate(() => (window as WithMicrophone).madeUpMicrophone.asked)
 

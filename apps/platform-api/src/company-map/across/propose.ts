@@ -46,7 +46,7 @@ export interface AcrossProposals {
 const refused = (message: string): ApiError => new ApiError('forbidden', message)
 
 /** What this person may do at this moment. Nobody without a person, and nobody who may not write the map or ask databases. */
-async function viewerNow(env: DataEnv, tx: OrgTx, { userId }: ForPerson): Promise<Viewer> {
+export async function viewerNow(env: Pick<DataEnv, 'isOn' | 'mapIsOn'>, tx: OrgTx, { userId }: ForPerson): Promise<Viewer> {
   if (!env.mapIsOn(tx.orgId) || !env.isOn(tx.orgId)) throw new ApiError('not_found')
   const standing = await memberNow(tx, userId)
   if (!standing) throw refused('This person is not in the organisation any more, so no source is asked for them.')
@@ -89,7 +89,7 @@ export async function proposeAcross(env: DataEnv, person: ForPerson, { sources: 
 }
 
 /** Two sources may have the same name, and a proposal says which one it means. */
-function namesOf(open: ReadonlyArray<{ key: string; name: string }>): Map<string, string> {
+export function namesOf(open: ReadonlyArray<{ key: string; name: string }>): Map<string, string> {
   const times = new Map<string, number>()
   for (const { name } of open) times.set(name, (times.get(name) ?? 0) + 1)
   return new Map(open.map(({ key, name }) => [key, times.get(name) === 1 ? name : `${name} (${key})`]))

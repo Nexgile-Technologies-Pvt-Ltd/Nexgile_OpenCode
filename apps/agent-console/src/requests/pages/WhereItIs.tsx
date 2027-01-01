@@ -1,5 +1,6 @@
 /** Where something of the person is: each place with how far the program is, what was found there, and what a person says about it. */
 import { useRef, useState } from 'react'
+import { pathTo as addressPath } from '../../event-addresses/asked.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import type { Texts } from '../../i18n/index.ts'
@@ -162,12 +163,13 @@ function FindName({ area, find: { what, state }, name }: { area: PartProps['area
   const to = what === null || state === 'gone' ? null : wayTo(area.id, what)
   return to === null ? <bdi>{name}</bdi> : <Link to={to} className="underline underline-offset-2"><bdi>{name}</bdi></Link>
 }
-function wayTo(area: string, { kind, name, package: packageId, id }: NonNullable<Find['what']>): string | null {
+function wayTo(area: string, { kind, name, package: packageId, id, arrival }: NonNullable<Find['what']>): string | null {
   switch (kind) {
     case 'case': return areaPath(area, 'runs') + addressOf({ ...(packageId !== null && { package: packageId }), ...(name !== null && { case: name }) })
     case 'memory': case 'proposal': return id === null ? null : areaPath(area, 'memory', id)
     case 'entry': return id === null ? null : areaPath(area, 'memory', 'values', id)
     case 'document': case 'question': return id === null ? null : areaPath(area, 'knowledge-bases', id)
+    case 'message': return id === null ? null : addressPath(area, { open: { kind: 'address', address: id, event: arrival ?? '' } })
     default: return null
   }
 }

@@ -201,6 +201,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const bring = useRef<KnowledgeFile | null>(null)
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
+  const searches = useRef(0)
   // KB-2: the place's folders (null until read, or when they could not be), the folder shown (null: All files), and a
   // file's open Move… form
   const [folders, setFolders] = useState<KnowledgeFolder[] | null>(null)
@@ -682,6 +683,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     const q = query.trim()
     if (!q || projectId === null) return
     setSearch({ status: 'searching', query: q })
+    // whoever corrected the words meanwhile waits for the answer to those
+    const mine = ++searches.current
     try {
       const name = askedName(q)
       const [answer, named] = await Promise.all([
@@ -689,10 +692,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         // the passages are the answer: without the names it is still one
         name ? findFiles(name).catch(() => []) : [],
       ])
+      if (mine !== searches.current) return
       setSearch({ status: 'done', query: q, hits: answer.hits, named, notChecked: answer.notChecked ?? [] })
       setAnnouncement(t('specs.knowledge.search.results', { count: answer.hits.length }))
     } catch (error) {
-      setSearch({ status: 'error', query: q, problem: knowledgeProblem(error) })
+      if (mine === searches.current) setSearch({ status: 'error', query: q, problem: knowledgeProblem(error) })
     }
   }
 
@@ -753,7 +757,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
               onChange={(e) => setQuery(e.target.value)}
               data-knowledge-search=""
             />
-            <PrimaryButton type="submit" disabled={search.status === 'searching'} data-knowledge-search-submit="">
+            <PrimaryButton type="submit" data-knowledge-search-submit="">
               {t('specs.knowledge.search.submit')}
             </PrimaryButton>
           </form>

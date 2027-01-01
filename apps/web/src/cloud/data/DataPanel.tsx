@@ -1,15 +1,18 @@
 /**
  * The databases beside a chat (WIS-4, docs/cloud/data-connections.md): the one that was asked last, or the one that somebody chooses: what may be seen, what is
- * hidden, what was asked in this chat, also what was refused, and what people wrote down about it (WIS-5). The rows of an answer are in the chat alone.
+ * hidden, what was asked in this chat, also what was refused, and what people wrote down about it (WIS-5). Above it stands how an answer over several sources was
+ * worked out (ACR-3). The rows of an answer are in the chat alone.
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useId, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DataQuestion, PlatformClient } from '@nexgile/platform-client'
+import type { HostDatabases } from '@/host/types'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { settingsPath } from '../../settings/registry'
 import { shortName } from '../../shell/display'
+import { useSetFlag } from '../../shell/flags'
 import { ShellLink } from '../../shell/ShellLink'
 import { FIELD, LINK } from '../looks'
 import { useRows } from '../use-rows'
@@ -18,7 +21,9 @@ import { keptPagesPath } from './kept'
 import { NotesCard } from './NotesCard'
 import { Facts, NotRead, Pill } from './parts'
 import { Questions } from './Questions'
+import { useReadingAlong } from './use-reading-along'
 import { stateOf } from './words'
+import { WorkedOut } from './WorkedOut'
 
 export interface DataPlace {
   client: Pick<PlatformClient, 'call'>
@@ -27,12 +32,9 @@ export interface DataPlace {
   workspaceId: string
 }
 
-/** A question can come at any moment while the agent works; else somebody asks in another window at most. */
-const WORKING_MS = 3_000
-const RESTING_MS = 20_000
 const LIST_MS = 30_000
 
-export default function DataPanel({ place, store, sessionId, isWorking }: { place: DataPlace; store: DatabaseStore; sessionId: string | undefined; isWorking: boolean }) {
+export default function DataPanel({ place, store, sessionId, isWorking, worked }: { place: DataPlace; store: DatabaseStore } & ComponentProps<HostDatabases['Panel']>) {
   const { t } = useTranslation()
   const id = useId()
   const { client, orgId, slug, workspaceId } = place
@@ -40,22 +42,16 @@ export default function DataPanel({ place, store, sessionId, isWorking }: { plac
   const rows = useRows<DataQuestion>(
     `${workspaceId}|${sessionId ?? ''}`, (page, signal) => client.call('data.workspaceQuestions', { params: { orgId, workspaceId }, query: { ...page, ...(sessionId !== undefined && { sessionId }) } }, { signal }), (question) => question.id,
   )
-  const again = () => { if (!rows.reading) rows.again() }
-  usePeriodicRefresh(again, isWorking ? WORKING_MS : RESTING_MS)
+  useReadingAlong(rows, isWorking)
   usePeriodicRefresh(() => { void store.load() }, LIST_MS)
-  // what came at the very end of the work
-  const readAgain = rows.again
-  const wasWorking = useRef(isWorking)
-  useEffect(() => {
-    if (wasWorking.current && !isWorking) readAgain()
-    wasWorking.current = isWorking
-  }, [isWorking, readAgain])
+  const isMapOn = useSetFlag('cloud.company_map', orgId)
   /** Null: the one that was asked last. */
   const [chosen, setChosen] = useState<string | null>(null)
   const last = rows.items?.find(({ connection }) => connections.some((one) => one.id === connection.id))?.connection.id
   const connection = connections.find((one) => one.id === chosen) ?? connections.find((one) => one.id === last) ?? connections[0]
   return (
     <div className="@container flex min-w-0 flex-col gap-3 text-foreground" data-data-panel="">
+      {isMapOn && <WorkedOut place={place} sessionId={sessionId} isWorking={isWorking} worked={worked} />}
       {connection && (
         <>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-1">

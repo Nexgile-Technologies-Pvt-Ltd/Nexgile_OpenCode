@@ -2,7 +2,7 @@
 import { useId } from 'react'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { filterWords } from '../../runs/find-words.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -15,6 +15,7 @@ export function MakeTests({ area }: ConsolePageProps) {
   const texts = useTexts()
   const { t } = texts
   const { address } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   const id = useId()
   const asked = askedOf(address.query())
@@ -34,7 +35,7 @@ export function MakeTests({ area }: ConsolePageProps) {
           </p>
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,24rem)]">
             <div className={CARD}>
-              <ChooseTests key={JSON.stringify(asked)} area={area.id} which={whichOf(asked)} {...(name !== undefined && { usualName: name })} onMade={(set) => address.go(setPath(area.id, set))} />
+              <ChooseTests key={JSON.stringify(asked)} area={area.id} which={whichOf(asked)} {...(name !== undefined && { usualName: name })} onMade={(set) => leadOn(setPath(area.id, set))} />
             </div>
             <section aria-labelledby={id} className="text-label">
               <h2 id={id} className="mb-2 text-label-lg font-semibold">{t('caseSets.then')}</h2>

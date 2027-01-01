@@ -14,7 +14,8 @@
  * - `GET` is retried at most twice on network errors and 502, 503 and 504 (about 200 ms, then 1 s, with jitter;
  *   `retry: false` makes one attempt).
  *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
- *   attempt (a 409 `idempotency_in_progress` is then waited out too). Timeouts are not retried.
+ *   attempt (a 409 `idempotency_in_progress` is then waited out too), or when the route is `repeatable`: then a `DELETE` that
+ *   finds nothing any more, after an attempt without an answer, is done. Timeouts are not retried.
  * - With `samePress` (the web app) every request that makes or starts something (201, 202) has a key, and one that nobody
  *   answered keeps it: the same request again within three minutes is somebody who presses the button once more, and makes
  *   nothing twice, whatever became of the first. Any other change in between ends that: a thing that was made, deleted and is
@@ -39,7 +40,7 @@
  */
 import type { z } from 'zod'
 import { isNonJsonResponse, pathParamNames, responseKind, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
-import { ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
+import { ANSWERED_ON_THE_WAY, ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
 import { parseAnswer } from './newer-answers.ts'
 import type { Routes } from './routes.ts'
 
@@ -368,6 +369,17 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     }
   }
 
+  /**
+   * A page in the place of an answer: the service never sends one. It comes from something on the way, such as a filter of a company's network or its
+   * sign-in, and the status is theirs too: 403 says nothing about a role, and 404 nothing about what was asked for. 401, 413, 429 and 5xx mean the same from both.
+   */
+  function onTheWay(route: AnyRouteDef, res: Response, method?: string): PlatformApiError | null {
+    if (!/^text\/html\b/i.test(res.headers.get('content-type') ?? '') || [401, 413, 429].includes(res.status) || res.status >= 500) return null
+    return new PlatformApiError({
+      status: 0, code: 'network', message: `${route.id}: something on the way answered, with HTTP ${res.status}`, details: { reason: ANSWERED_ON_THE_WAY }, routeId: route.id, ...(method && { method }),
+    })
+  }
+
   function errorFrom(route: AnyRouteDef, res: Response, text: string, method?: string): PlatformApiError {
     let body: unknown
     try {
@@ -391,7 +403,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
         ...(method && { method }),
       })
     }
-    return new PlatformApiError({
+    return onTheWay(route, res, method) ?? new PlatformApiError({
       status: res.status,
       code: codeForStatus(res.status),
       message: `${route.id}: HTTP ${res.status}`,
@@ -408,7 +420,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     try {
       json = JSON.parse(text)
     } catch {
-      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
+      throw onTheWay(route, res) ?? new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
     }
     if (!validateResponses) return json
     const schema = route.response as z.ZodType
@@ -445,11 +457,21 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
   }
 
   const loading = new Map<string, Promise<void>>()
-  /** One load for all who wait for it. One that fails is tried again by the next call. */
+  /** One load for all who wait for it. It is tried as often as a request, since its file may be lost on the way like any; one that fails to the end is tried again by the next call. */
   function loadOnce(name: string, load: () => Promise<void>): Promise<void> {
     const before = loading.get(name)
     if (before) return before
-    const now = load().catch((error: unknown) => {
+    const tries = async () => {
+      for (const delay of delays) {
+        try {
+          return await load()
+        } catch {
+          await sleep(jitter(delay), undefined)
+        }
+      }
+      return load()
+    }
+    const now = tries().catch((error: unknown) => {
       loading.delete(name)
       throw error
     })
@@ -517,11 +539,14 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     // A raw body may take as long as its route allows to send (a 10 MB skill tar: 60 s), and an answer that long to come
     const limitMs = Math.max(timeoutMs, (route.rawBody?.timeoutSeconds ?? 0) * 1000, route.answerSeconds ? (route.answerSeconds + 5) * 1000 : 0)
     const unsafe = UNSAFE_METHODS.includes(route.method)
-    const retryable = opts.retry !== false && (!unsafe || opts.idempotencyKey !== undefined)
+    const retryable = opts.retry !== false && (!unsafe || opts.idempotencyKey !== undefined || route.repeatable === true)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
     let csrfRefreshed = false
+    /** An earlier attempt of this call may have been carried out. */
+    let isMaybeDone = false
     /** Nobody said what became of this press. */
     const noAnswer = () => {
+      isMaybeDone = true
       if (press) unanswered.set(press, { key: key!, until: Date.now() + SAME_PRESS_MS })
     }
 
@@ -550,6 +575,11 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       if (isBusy || RETRY_STATUSES.has(res.status)) noAnswer()
       else if (unsafe) unanswered.clear()
       if (!error) return success(route, res, text)
+      if (isMaybeDone && route.repeatable && route.method === 'DELETE' && error.code === 'not_found') {
+        // where a deletion answers with something, that is an empty object
+        if (route.status === 204) return undefined
+        if ((route.response as z.ZodType).safeParse({}).success) return {}
+      }
       if (canRetry && RETRY_STATUSES.has(res.status)) {
         await sleep(jitter(delays[tryNo] as number), opts.signal)
         continue

@@ -8,10 +8,11 @@ A program looks once a minute for what is new or was changed. Each note and each
 
 | Shown as | What it means |
 | --- | --- |
-| **A draft** | It became an entry: a word, a number, or a rule on a table. The entry holds the sentence, where it stands, and who wrote it, who is also responsible for it. It counts as soon as somebody else has approved it. |
-| **Taken over** | Its entry counts. Whoever reads the note or the term gets the text of the entry. |
-| **Says something else** | An entry is about the same word and says something else, such as "90 days" here and "12 months" there. Somebody has to decide. |
-| **Both are right** | Somebody decided that both hold, each where it stands. |
+| **Waits for approval** | It became an entry: a word, a number, or a rule on a table. The entry holds the sentence, where it stands, and who wrote it, who is also responsible for it. It counts as soon as somebody else has approved it. |
+| **Taken over** | Its entry counts. Whoever reads the note or the term, where it always stood, gets the text of the entry ([below](#one-text-in-one-place)). |
+| **Says “12 months”** | An entry is about the same word and says something else, such as "90 days" there and "12 months" here. Somebody has to decide. Where no few words say the difference, it is called **Says something else**. |
+| **Nobody could compare them** | The same, but neither a program nor a model could tell whether the two mean the same. |
+| **Right where it stands** | Somebody decided that both hold, each where it stands. |
 | **No entry** | With the reason, as below. |
 | **Not read yet** | The program has not come to it. |
 
@@ -27,6 +28,18 @@ Why one is no entry:
 
 Nothing of a note or a term is changed or taken away. Whoever switches the map off finds every one of them as it was.
 
+## Where they are seen
+
+**Map**, **Sources** has the card **Notes and terms**, with the number of contradictions. **Look at all** opens the list: every note and every term that the person may read, those to decide first. It is filtered by what became of them, and searched by word and text. What was filtered and searched stands in the address, so a link leads to the same list.
+
+The page of an entry has those about it under **Where it comes from**.
+
+## One text, in one place
+
+As soon as the entry of a note or a term counts, the note and the term show its text, on the page of the database, beside a chat and in the list of terms. Under it stands who is responsible for it, with a link to the entry. The text is changed there, and the forms of the note and the term show it without letting anybody write in it. The word, the other words for it and everything else of them is changed as before. Somebody who may not see the entry still sees their own text, and so does everybody while the map says something else and nobody has decided: the other text stands beside it then.
+
+Whoever writes a new note or a new term about a word that stands in the map reads **The company map knows this word already**, with its text and a link. It stops nobody, because a word can mean something else in one project.
+
 ## With a model, and without one
 
 Programs find the same word in its plural and in its other spellings, and see that "90 days" is not "12 months". The model that the organisation has chosen adds three things: that "Umsatz" and "turnover" are the same word, how a number is worked out, and whether two sentences mean the same that no program can compare. Its work counts toward the budgets of the organisation. Without a model, or when a budget is used up, the programs do their part alone. Two texts that nobody could compare stand side by side, and the next day they are compared again.
@@ -35,15 +48,15 @@ What a model says decides nothing. What the programs found to differ stays diffe
 
 ## When two say something else
 
-The page of the entry shows under **Where it comes from** each note and each term about it, who wrote it, and what it says instead. Somebody with the right to approve in the map decides:
+The page of the entry says how many contradictions there are, and shows under **Where it comes from** each note and each term about it, who wrote it, and what it says instead. Somebody with the right to approve in the map, who may ask the sources of the entry, presses **Decide**, there or in the list, and sees both texts side by side:
 
-- **The entry is right.** The note or the term belongs to it from then on.
-- **The other one is right.** Its words become a draft of the entry. What was approved counts until somebody approves that draft, and that is not whoever chose it, nor whoever wrote it.
-- **Both are right.** The note holds for its database and the term for its project. The entry holds everywhere else.
+- **The company map.** The note or the term belongs to the entry from then on, and shows its text.
+- **The note**, or **the term**. Its words become a draft of the entry. What was approved counts until somebody approves that draft, and that is not whoever chose it, nor whoever wrote it.
+- **Both, each where it stands.** The note holds for its database and the term for its project. The entry holds everywhere else.
 
 Whoever wrote the one, and whoever wrote the other or is responsible for it, hear what was decided. Nobody hears of an entry that they may not see. Before deciding, somebody can **ask the person who wrote it**, once a day. Whoever has left is not asked, and the page says so.
 
-When somebody changes a note or a term, it is read again, and an earlier decision about it does not hold for the new words.
+**Decide again** is there for whoever thinks otherwise later. When somebody changes a note or a term, it is read again, and an earlier decision about it does not hold for the new words.
 
 ## Who sees what
 

@@ -10,7 +10,7 @@
 import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } from '../../expr/index.ts'
 import type { PackageNumber } from '../../schema/numbers.ts'
 import type { BusinessObject, ObjectField, Rates } from '../../schema/objects.ts'
-import { keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
+import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
 import { checkFormulaTree, checkNumber, type NumberProblem } from '../number.ts'
 import { checkRowsTree, columnOf, currencyOf, fixedIn, isNever, partsOf } from '../rows.ts'
 import { whyNoDays } from './days.ts'
@@ -40,6 +40,8 @@ export interface NumberPart {
   number: string
   /** Each of its rows counts once. */
   object: string
+  /** Only those of its rows that stand for this thing: the map says that several can be one, and which of them counts. */
+  once?: string
   /** `sum`, `count` and the others. The formulas call the first one `p0.0`. */
   calls: Extract<Expr, { kind: 'call' }>[]
   where: Expr | null
@@ -384,16 +386,17 @@ class Across {
   /** Puts each function of a formula at the table through whose rows it goes, and gives the formula with the places of their values. */
   private place(id: string, thing: MapThing, formula: Expr, where: Expr | null, fields: ReadonlyMap<string, Named>, day: FieldAt | null, around: readonly Around[], changing: ChangedWith | null, number: PackageNumber): Expr | null {
     const calls = callsIn(formula)
-    const bases = new Map<string, { calls: Expr[]; places: Expr[] }>()
+    const bases = new Map<string, { object: string; once: string | undefined; calls: Expr[]; places: Expr[] }>()
     const placed = new Map<Expr, Expr>()
     for (const call of calls) {
       const found = this.baseOf(call, thing, where, fields)
       if (found === null) return null
-      const group = bases.get(found.object) ?? { calls: [], places: [] }
-      bases.set(found.object, { calls: [...group.calls, found.call], places: [...group.places, call] })
+      const key = `${found.object}\n${found.once ?? ''}`
+      const group = bases.get(key) ?? { object: found.object, once: found.once, calls: [], places: [] }
+      bases.set(key, { ...group, calls: [...group.calls, found.call], places: [...group.places, call] })
     }
-    for (const [object, group] of bases) {
-      const at = this.part(id, object, group.calls, where ? [where] : [], fields, day, around, changing, number)
+    for (const group of bases.values()) {
+      const at = this.part(id, group.object, group.calls, where ? [where] : [], fields, day, around, changing, number, group.once)
       if (at === null) return null
       group.places.forEach((call, index) => placed.set(call, at[index]!))
     }
@@ -404,14 +407,22 @@ class Across {
    * The table through whose rows a function goes: the one that has its amount, and for `count()` the part of the thing that leads. A value that counts
    * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first.
    */
-  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>): { object: string; call: Expr } | null {
+  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>): { object: string; call: Expr; once?: string } | null {
     const at = (expr: Expr | undefined | null): string[] => (expr ? [...new Set([...partsOf(expr)].flatMap((part) => { const name = columnOf(part); return name === null ? [] : [fields.get(name)?.object ?? '']  }))].filter((one) => one !== '') : [])
     if (call.name === 'count') {
       const part = thing.in[leadingPart(thing)]!
       const object = own(this.map.objects, part.object)
       if (object === undefined) return null
       const key = keyFields(part)
-      if (object.key.length > 0 && object.key.every((name) => key.includes(name))) return { object: part.object, call }
+      const isOwnKey = object.key.length > 0 && object.key.every((name) => key.includes(name))
+      if (isSeveralRows(part)) {
+        // a row without the key is no thing that can be counted
+        const at = { from: call.from, to: call.to }
+        const isThere = (name: string): Expr => ({ kind: 'not', of: { kind: 'call', name: 'is_missing', args: [{ kind: 'reference', reference: { root: 'row', path: [part.object, name] }, ...at }], ...at }, ...at })
+        const only = [...call.args, ...(isOwnKey ? [] : key.map(isThere))]
+        return { object: part.object, call: { ...call, args: only.length === 0 ? [] : [only.reduce((left, right) => ({ kind: 'logic', op: 'and', left, right, ...at }))] }, once: thing.id }
+      }
+      if (isOwnKey) return { object: part.object, call }
       // a claim has a row for each letter, and is one claim
       if (key.length > 1) return this.say(['formula'], 'not_allowed', `One ${nameOf(thing)} has several rows in "${part.object}", and its key has ${key.length} fields, so nobody can count how many there are. Count the different values of one field: count_different(${key[0]!}).`, call)
       const [name] = key as [string]
@@ -423,18 +434,28 @@ class Across {
     const needs = [...new Set([...mine, ...at(call.args[1]), ...at(where)])]
     const first = own(this.map.objects, thing.in[leadingPart(thing)]!.object)
     const isSameTwice = call.name === 'count_different' || call.name === 'min' || call.name === 'max'
-    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return { object: first.id, call }
+    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return { object: first.id, call, ...this.onceOf(first.id, thing.id) }
     const fits = mine.filter((object) => needs.every((other) => leads(object, other)))
-    if (fits.length > 0) return { object: fits[0]!, call }
+    if (fits.length > 0) {
+      const [object] = fits as [string]
+      const named = [...partsOf(call.args[0]!)].flatMap((part) => fields.get(columnOf(part) ?? '') ?? []).find((one) => one.object === object && one.over !== undefined)
+      return { object, call, ...this.onceOf(object, named?.over) }
+    }
     const [amount] = mine as [string]
     const other = needs.find((one) => !mine.some((object) => leads(object, one))) ?? needs.find((one) => one !== amount)!
     return this.say(['formula'], 'not_allowed', `${this.whyNot(amount, other, over.get(other))} So "${call.name}" cannot be worked out with fields of both.`, call)
   }
 
+  /** A field of a thing stands in the row that counts for it, and in no other one. */
+  private onceOf(object: string, id: string | undefined): { once?: string } {
+    const part = id === undefined ? undefined : Object.values(own(this.map.things, id)?.in ?? {}).find((one) => one.object === object)
+    return part !== undefined && isSeveralRows(part) ? { once: id! } : {}
+  }
+
   /** In the words of the map, why a row of one table does not lead to one row of another. */
   private whyNot(from: string, to: string, over?: string): string { return whyIn(this.map, this.reach, from, to, over) ?? '' }
 
-  private part(number: string, object: string, calls: readonly Expr[], where: readonly Expr[], fields: ReadonlyMap<string, Named>, day: FieldAt | null, around: readonly Around[], changing: ChangedWith | null, file?: PackageNumber): Expr[] | null {
+  private part(number: string, object: string, calls: readonly Expr[], where: readonly Expr[], fields: ReadonlyMap<string, Named>, day: FieldAt | null, around: readonly Around[], changing: ChangedWith | null, file?: PackageNumber, once?: string): Expr[] | null {
     if (this.parts.length >= MOST_PARTS) {
       const message = `This number is made of more than ${MOST_PARTS} sums of different tables, and each of them is a question to a source. Make it of fewer.`
       this.together.add(message)
@@ -493,7 +514,7 @@ class Across {
     if (changing && isChanged && !lead(changing.day.object, changing.day.over, (reason) => this.say(['rates', 'day'], 'not_allowed', `The day of the rate is no day of these amounts. ${reason}`))) return null
     if (this.problems.some(({ severity }) => severity === 'error') && isTop) return null
     const all = conditions.reduce<Expr | null>((left, right) => (left === null ? right : { kind: 'logic', op: 'and', left, right, from: 0, to: 0 }), null)
-    this.parts.push({ name, number, object, calls: inside, where: all, day, ways, changed, with: isChanged ? changing : null })
+    this.parts.push({ name, number, object, ...(once !== undefined && { once }), calls: inside, where: all, day, ways, changed, with: isChanged ? changing : null })
     return formulas
   }
 

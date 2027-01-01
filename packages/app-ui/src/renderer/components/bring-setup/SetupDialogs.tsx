@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input'
 import { shownName } from './groups'
 import { errorText, type TypedKey } from './use-bring-setup'
 import { toolName, whenText, type Translate } from './words'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 const W = 'settings.bringSetup'
 
@@ -23,9 +25,11 @@ export function KeysDialog({ sources, isKept, onSave, onClose }: { sources: read
   const [error, setError] = React.useState<string | null>(null)
   const [isSaving, setSaving] = React.useState(false)
   const base = React.useId()
+  const sameOpening = useSameOpening()
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
     if (isSaving) return
+    const isThisOne = sameOpening()
     setSaving(true)
     setError(null)
     try {
@@ -33,7 +37,7 @@ export function KeysDialog({ sources, isKept, onSave, onClose }: { sources: read
         const value = values.get(fieldId(source.id, { place, name }))?.trim()
         return value ? [{ place, name, value }] : []
       })])))
-      onClose()
+      if (isThisOne()) onClose()
     } catch (failure) {
       setError(errorText(failure))
     } finally {
@@ -48,7 +52,8 @@ export function KeysDialog({ sources, isKept, onSave, onClose }: { sources: read
             <DialogTitle>{sources.length === 1 ? t(`${W}.keys.title`, { name: sources[0]!.name }) : t(`${W}.keys.titleAll`)}</DialogTitle>
             <DialogDescription>{t(`${W}.keys.text`)}{isKept ? ` ${t(`${W}.keys.later`)}` : ''}</DialogDescription>
           </DialogHeader>
-          <DialogBody className="space-y-5">
+          <DialogBody>
+            <SavingFields saving={isSaving} className="space-y-5">
             {sources.map(source => (
               <fieldset key={source.id} className="min-w-0 space-y-3">
                 {sources.length > 1 && <legend className="text-label font-semibold [overflow-wrap:anywhere]">{source.name}</legend>}
@@ -67,6 +72,7 @@ export function KeysDialog({ sources, isKept, onSave, onClose }: { sources: read
                 })}
               </fieldset>
             ))}
+            </SavingFields>
             {error && <p role="alert" className="text-label text-destructive [overflow-wrap:anywhere]">{t(`${W}.keys.failed`, { reason: error })}</p>}
           </DialogBody>
           <DialogFooter>

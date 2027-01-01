@@ -6,9 +6,10 @@
  * stays until the new one was used once, so the power may fail at any moment.
  */
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
-import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { Problem } from './settings.ts'
 
 const Certificate = z.object({ id: z.uuid(), expiresAt: z.iso.datetime(), privateKey: z.string() })
 const IdentityFile = z.object({
@@ -59,6 +60,17 @@ export function readIdentity(folder: string): Identity | null {
 }
 
 export const writeIdentity = (folder: string, identity: Identity): void => writeWhole(identityFile(folder), `${JSON.stringify(identity, null, 2)}\n`)
+
+/** Before a key is used, which works once: a machine whose folder keeps nothing would be one more in the list that never comes. */
+export function mayKeep(folder: string): void {
+  const probe = join(folder, 'probe')
+  try {
+    writeWhole(probe, '')
+    rmSync(probe)
+  } catch (err) {
+    throw new Problem(`${folder} keeps nothing (${(err as NodeJS.ErrnoException).code ?? 'error'}). It has to belong to the user ${process.getuid?.() ?? ''} that runs this program: install -d -m 700 -o ${process.getuid?.() ?? 0} -g ${process.getgid?.() ?? 0} ${folder}`)
+  }
+}
 
 /** The whole file or none of it, also when the power fails. For root only. */
 export function writeWhole(path: string, text: string, mode = 0o600): void {

@@ -72,7 +72,7 @@ import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 import { type ContentPolicy, kindsNotKept, movesDays } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledOfAnswer } from './settled-answer.ts'
-import { putValues, type SignPlace, signsIn, withoutForeignSigns, withoutShown, withShown } from './signs.ts'
+import { putValues, type SignPlace, signsIn, withoutForeignSigns, withoutShown, withSameLetters, withShown } from './signs.ts'
 import { holdsOpened, openedIn, openedOf, SAYS_SOMETHING, withMoreFound, withSignsOf } from './opened.ts'
 import { standsIn } from './stands-in.ts'
 import { placesOfWords, saysEnough } from './words-there.ts'
@@ -331,7 +331,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     if (all.length === 0) return
     if (!meanings) throw new Error('Nothing here finds names and addresses, and the area asks for it.')
     const others = noNames ? all.map(({ toRead }) => respelled(toRead!.reading.read)) : []
-    const found = await findByMeaning(meanings, all.map(({ toRead }) => toRead!.words + toRead!.reading.read), asked, { others: others.map((other) => other ?? ''), noNames: noNames !== null, signal })
+    const found = await findByMeaning(meanings, all.map(({ toRead }) => withSameLetters(toRead!.words + toRead!.reading.read)), asked, { others: others.map((other) => withSameLetters(other ?? '')), noNames: noNames !== null, signal })
     for (const [i, one] of all.entries()) {
       const { words, reading } = one.toRead!
       const whole = words + reading.read

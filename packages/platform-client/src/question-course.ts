@@ -6,7 +6,7 @@
  * - {@link courseOf}: the cards of the course that a chat is in.
  * - {@link answersByCard}: what holds of each card now, with the answers that a person changed later.
  */
-import type { AgentChatAnswer, AgentChatAnswers, AgentChatQuestion } from './schemas/specs-agent-chat.ts'
+import type { AgentChatAnswer, AgentChatAnswers, AgentChatQuestion } from './schemas/specs-agent-questions.ts'
 
 /** Cards that an agent asks one after the other before it writes; the next one is refused. */
 export const QUESTIONS_IN_A_ROW = 10

@@ -127,6 +127,6 @@ export const SOMEONE: Readonly<Record<string, (apps: FakeApps) => Someone>> = {
 
 /** The file that the check has put somewhere, as a person takes it. */
 function fileAt(words: string): object {
-  const path = /: (\/.+)$/m.exec(words)![1]!
+  const path = /: ((?:\/|[A-Z]:\\).+)$/m.exec(words)![1]!
   return { name: basename(path), type: 'text/plain', base64: readFileSync(path).toString('base64') }
 }

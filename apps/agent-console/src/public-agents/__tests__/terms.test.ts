@@ -46,6 +46,7 @@ test('each field says what is wrong in it, and the first of them gets the keyboa
   ])
   expect(problems({ sites: Array.from({ length: 51 }, (_, at) => `https://s${at}.example`).join('\n') })).toEqual({ sites: 'public.wrong.sites.many' })
   for (const dayUsd of ['', '0', '0,00', 'ten', '1e3', '1.000,50', '100000.01', '1.1234567']) expect(problems({ dayUsd })).toEqual({ dayUsd: 'public.wrong.amount' })
+  for (const dayUsd of ['1.500', ' 1,500 ']) expect(problems({ dayUsd })).toEqual({ dayUsd: 'inbox.field.unclear' })
   expect([firstOf({ keepDays: { text: 'public.wrong.number' }, sites: { text: 'public.wrong.sites' } }), firstOf({})]).toEqual(['sites', undefined])
   // what is said can be said in both languages
   const read = termsIn(draft({ sites: 'shop', perVisitor: '0' }))

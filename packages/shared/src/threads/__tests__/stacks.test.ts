@@ -110,6 +110,9 @@ describe('what a part is and waits for', () => {
     expect(stackHold(merged[1]!, merged)).toEqual({ why: 'moving' })
     const moved = three({ pr: { number: 220, state: 'merged' } }, { stack: on('a', { landed: { base: 'origin/main', how: 'squash', at } }) })
     expect(stackHold(moved[1]!, moved)).toBeUndefined()
+    // its branch followed, and its request did not yet: pressed now, it would go into the branch of the one below
+    const late = three({ pr: { number: 220, state: 'merged' } }, { pr: { number: 221, into: 'threads/a' }, stack: on('a', { landed: { base: 'origin/main', how: 'squash', at } }) })
+    expect(stackHold(late[1]!, late)).toEqual({ why: 'moving' })
     expect(stackHold(moved[1]!, new Map(moved.map(th => [th.id, th])))).toBeUndefined()
     const torn = three({ pr: { number: 220, state: 'merged' } }, { stack: on('a', { landed: { base: 'origin/main', how: 'squash', at }, conflict: { commit: 'x', onto: commit(1), files: ['a.ts'], at } }) })
     expect(stackHold(torn[1]!, torn)).toEqual({ why: 'conflict' })

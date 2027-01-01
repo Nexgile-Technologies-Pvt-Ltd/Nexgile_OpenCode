@@ -4,6 +4,7 @@
  * One program holds a reading and saves each page by itself, so another one goes on where it has ended. Nothing of a reading stands in the base before its end: then everything
  * that is new comes with one change (`addChange`), in the transaction that ends the reading.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -655,12 +656,11 @@ export interface PageFilter {
   /** Only those that this one may read there. Null, or left out: all of them. */
   reader?: readonly string[] | null
 }
-const like = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`
 const whichPages = (tx: AreaTx, source: string, { groups = null, words: some = null, isMarked = false, address = null, reader = null }: PageFilter) => {
   const part = partOf(tx)
   return part`p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.result is not null
     ${groups === null ? part`` : part`and p.result = any(${words(tx, groups)})`} ${isMarked ? part`and cardinality(p.marks) > 0` : part``}
-    ${some === null ? part`` : part`and (p.address ilike ${like(some)} or p.title ilike ${like(some)} or p.folder ilike ${like(some)})`}
+    ${some === null ? part`` : part`and (p.address ~ ${lookedForIn(some)} or p.title ~ ${lookedForIn(some)} or p.folder ~ ${lookedForIn(some)})`}
     ${address === null ? part`` : part`and p.address = ${address}`}
     ${reader === null ? part`` : part`and (p.readers_at is not null and p.readers is null or p.readers && ${words(tx, reader)})`}`
 }

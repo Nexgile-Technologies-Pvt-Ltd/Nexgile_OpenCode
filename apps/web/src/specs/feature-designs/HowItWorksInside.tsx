@@ -11,7 +11,7 @@ import { LoaderCircle, Workflow } from 'lucide-react'
 import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -61,6 +61,7 @@ export interface WorksInside {
 
 /** The fact, null when there is nothing to say: a feature that is retired has none, and a list that cannot be read is no reason to disturb the text. */
 export function useWorksInside({ client, orgId, orgSlug, project, featureId, on }: WorksInsideProps): WorksInside {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { state, refresh } = useFeatureDesigns(client, orgId, featureId === undefined ? null : project.id, featureId)
   const [isWriting, setWriting] = useState(false)
@@ -122,7 +123,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
               isGuest={project.guest === true}
               feature={{ id: design.featureId, name: design.featureName, title: design.featureTitle }}
               onClose={() => setWriting(false)}
-              onCreated={(doc) => navigateShell(designDocPath(orgSlug, project.key, doc.name))}
+              onCreated={(doc) => leadOn(designDocPath(orgSlug, project.key, doc.name))}
             />
           )}
         </>

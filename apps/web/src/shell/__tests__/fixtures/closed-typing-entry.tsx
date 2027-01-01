@@ -9,6 +9,8 @@ import { navigateShell } from '../../router'
 function Form({ name, onClose }: { name: string; onClose(): void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  /** Its button waits for the answer, its field does not. */
+  const [isOpen, setOpen] = useState(false)
   /** The server answers a moment later: `status`. */
   const send = (status: number) => {
     setBusy(true)
@@ -17,11 +19,17 @@ function Form({ name, onClose }: { name: string; onClose(): void }) {
       onClose()
     }, 200)
   }
+  /** The server answers when the test says so: `answer(status)`. */
+  const sendOpen = () => {
+    setOpen(true)
+    Object.assign(window, { answer: (status: number) => { noteAnswer('POST', status); onClose() } })
+  }
   return (
     <form id={name} onSubmit={(event) => event.preventDefault()} onKeyDown={(event) => event.key === 'Escape' && onClose()}>
       <label>{`Reason of ${name}`} <textarea id={`${name}-text`} readOnly={busy} value={text} onChange={(event) => setText(event.target.value)} /></label>
       <label>Key <input id={`${name}-key`} data-is-secret="" /></label>
       <button type="button" id={`${name}-send`} onClick={() => send(200)}>Send</button>
+      <button type="button" id={`${name}-open`} disabled={isOpen} onClick={sendOpen}>Send, with a field that is not locked</button>
       <button type="button" id={`${name}-late`} onClick={() => send(409)}>Send, when somebody was faster</button>
     </form>
   )

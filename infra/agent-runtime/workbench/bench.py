@@ -148,6 +148,18 @@ def stats():
     return found
 
 
+def weight(pids, there):
+    """The memory of these processes together. What several of them share, such as a program that runs forty times, counts once. Where the system does not say what is shared, it counts for each."""
+    total = 0
+    for pid in pids:
+        try:
+            with open(f"/proc/{pid}/smaps_rollup", "rb") as file:
+                total += next(int(line.split()[1]) for line in file if line.startswith(b"Pss:")) * 1024
+        except (OSError, StopIteration, IndexError, ValueError):
+            total += there[pid][1]
+    return total
+
+
 class Job:
     """One command with everything that it starts."""
 
@@ -896,8 +908,10 @@ class Bench:
             elif now - job.began > job.seconds:
                 job.end("time")
         live = [job for job in live if job.ended is None and job.why is None]
-        if live and sum(there[pid][1] for job in live for pid in left[job.id]) > limits["memory"]:
-            max(live, key=lambda job: sum(there[pid][1] for pid in left[job.id])).end("memory")
+        # the quick count takes what is shared once for each process, so nothing ends before the exact one
+        weights = {job.id: weight(left[job.id], there) for job in live} if sum(there[pid][1] for job in live for pid in left[job.id]) > limits["memory"] else {}
+        if sum(weights.values()) > limits["memory"]:
+            max(live, key=lambda job: weights[job.id]).end("memory")
         elif live and used() > limits["disk"]:
             live[-1].end("disk")
         elif live and sum(len(left[job.id]) for job in live) >= limits["processes"]:

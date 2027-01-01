@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1117 channels.
+1118 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 872 | 0 |
+| Served by runner | 873 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 180 | |
@@ -1631,7 +1631,7 @@ Works in the cloud:
 
 ### screen
 
-12 channels: 12 work.
+13 channels: 13 work.
 
 Works in the cloud:
 
@@ -1648,6 +1648,7 @@ Works in the cloud:
 | `screen:frame-ack` | Served by runner | viewer and up | Asks for the next frame of the screen. |
 | `screen:input` | Served by runner | editor and up, with `cowork.browser.use` | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
+| `screen:thread-state-changed` | Served by runner | sent to clients | To every client of the runner: the same of the screen of a thread's own machine, with the chats of that thread; asleep when its machine sleeps. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
 
 ### phone

@@ -3,7 +3,7 @@
  * any more. Only for who has the right to; everybody else sees the entry without these. What they wrote and did not send is there again when
  * they come back to the entry, also when it says something else by then.
  */
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { STUDIO_MAP_LIMITS, type StudioAsked } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -183,6 +183,12 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     setOpen(null)
     onOpen?.(false)
   }
+  /** Escape closes a form for one sentence, as Cancel does, while nothing is written in it: a key takes no words away. */
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || open === null || open === 'change' || open === 'give' || note !== '') return
+    event.stopPropagation()
+    cancel()
+  }
   const withReason = (send: (reason: string) => void) => {
     const reason = note.trim()
     if (reason === '') return setIsMissing(true)
@@ -220,7 +226,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     </div>
   )
   return (
-    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`kept-bar flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
+    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`kept-bar flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'} onKeyDown={onEscape}>
       {asksFirst && (
         <div ref={yes} className="flex min-w-0 flex-col gap-3" data-sure="" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); notYet() } }}>
           <p tabIndex={-1} className="text-label outline-none wrap-anywhere">{sure.says}</p>

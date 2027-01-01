@@ -1,17 +1,19 @@
 # Cloud guides
 
-Every guide for the cloud product — platform-api and the web app — in one place. These pages are for the person who uses Nexgile Code and for the one who runs it. Each is grouped by what it is about; within a group they read in a sensible order. The machine-readable list of what each feature needs is [`../cloud-features.md`](../cloud-features.md); the switches and how to turn them on are in [feature-flags.md](feature-flags.md) and [`../runbooks/kill-switches.md`](../runbooks/kill-switches.md).
+Every guide for the cloud product — platform-api and the web app — in one place. These pages are for the person who uses Nexgile Code and for the one who runs it. Each is grouped by what it is about; within a group they read in a sensible order. The machine-readable list of what each feature needs is [`../cloud-features.md`](../cloud-features.md); the order in which to turn on the switches is in [switches.md](switches.md), and how they work in [feature-flags.md](feature-flags.md) and [`../runbooks/kill-switches.md`](../runbooks/kill-switches.md).
 
 ## Getting started
 
 - [Home: the first page of an organisation](home.md)
 - [Setting an organisation up](setup.md)
 - [Organisations, members and roles](organisations-and-roles.md)
+- [Who may do what, and what it may cost](company-control.md): the guide that the app shows for budgets, roles, groups, rule sets, and everybody's own pages
 - [Roles and rights](roles.md)
 - [Who sees which repository](repository-rights.md)
 - [Organisation settings](organisation-settings.md)
 - [Organisation AI settings](organisation-ai.md)
 - [Supported browsers](supported-browsers.md)
+- [On a phone, by voice and in other languages: what an administrator decides](phone-voice-languages.md)
 - [On your phone: the app, and messages while it is closed](on-the-phone.md)
 - [Phone apps in a workspace](phone-apps.md)
 
@@ -31,6 +33,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 
 ## Working in Cowork
 
+- [What is new in Cowork](what-is-new-in-cowork.md): the guide that the app shows under Help
 - [All work: one list of every chat and thread](all-work.md)
 - [Talk with the agent](talk-with-the-agent.md)
 - [Share one chat, to read or to work in](share-a-chat.md)
@@ -44,6 +47,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 
 ## Tasks and threads from outside
 
+- [Work that starts by itself](automations.md): the guide that the app shows
 - [Start a task from outside](start-a-task.md)
 - [Threads that start outside the app](threads-from-outside.md)
 - [Start and follow threads from another AI tool](threads-from-other-tools.md)
@@ -69,6 +73,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Runner gateway](runner-gateway.md)
 - [Runner hosting](runner-hosting.md)
 - [Environments that are built ahead](environments.md)
+- [What a workspace runs on](workspace-machines.md), for administrators
 - [Machines of your own](own-machines.md)
 - [Preview addresses](previews.md)
 
@@ -90,6 +95,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Approving small pull requests by a rule](approval-rules.md)
 - [Commands in the comments of pull requests](pull-request-commands.md)
 - [The team's template for pull requests](pull-request-templates.md)
+- [A large change as a stack of pull requests](stacked-pull-requests.md)
 - [Signed commits](signed-commits.md)
 - [Change a page by hand](page-edits.md)
 
@@ -121,10 +127,19 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 ## The company map
 
 - [The company map](company-map.md)
+- [From nothing to the first answer with the company map](company-map-begin.md)
+- [Run the company map: the switches, for whom, and what to watch](company-map-run.md)
+- [Find, read, decide and write in the company map](company-map-entries.md)
 - [Ask: one line for everybody](company-map-ask.md)
 - [The company map as a graph](company-map-graph.md)
 - [The sources of the company map](company-map-sources.md)
+- [Notes and terms in the company map](company-map-notes.md)
+- [Bring in a model that the company has](company-map-models.md)
+- [The same things in several systems](company-map-same-things.md)
 - [Versions of the company map](company-map-versions.md)
+- [The company map for programs](company-map-as-code.md)
+- [When a source changes](company-map-changes.md)
+- [How right the company map is](company-map-quality.md)
 - [The words of the company map](company-map-words.md)
 - [Keys that are written differently](company-map-keys.md)
 
@@ -134,6 +149,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Exporting the definitions of a database](database-export.md)
 - [Databases that a chat can ask](data-connections.md)
 - [Questions about data](data-questions.md)
+- [One question over several sources](questions-over-several-sources.md)
 - [Who sees which rows of a database](data-rows.md)
 - [Object storage](object-storage.md)
 
@@ -171,6 +187,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 ## Settings and feature flags
 
 - [Settings as code](settings-as-code.md)
+- [The switches of Cowork: which one first, for whom, and what to watch](switches.md)
 - [Feature flags and kill switches](feature-flags.md)
 
 ## Platform, infrastructure and operations

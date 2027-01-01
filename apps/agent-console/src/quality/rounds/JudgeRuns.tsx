@@ -2,6 +2,7 @@
  * `areas/<area>/quality/judge-runs?…`: the runs of a filter, or ticked ones, and the judges that look at them now. What it costs and how long it takes stands there before
  * anybody pays for it (EVA-4, docs/agents/quality.md#judge-the-runs-that-you-choose).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { ApiError } from '../../api/client.ts'
@@ -11,7 +12,7 @@ import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { addressOf, type Filter } from '../../runs/filter.ts'
 import { tagOf } from '../../runs/lengths.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -98,7 +99,7 @@ function Choosing({ area, me, query }: Pick<ConsolePageProps, 'area' | 'me'> & {
         ) : (
           look && (
             <div aria-busy={isOld || undefined} className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-              <Judges area={area.id} look={look} isOld={isOld} asked={{ which: look.filter ? { filter: look.filter } : which, agents, judges: asked.judges, most }} usualName={t('rounds.name.usual', { at: momentIn(language, Date.now(), zone) })} />
+              <Judges area={area.id} look={look} isOld={isOld} asked={{ which: look.filter ? { filter: look.filter } : which, agents, judges: asked.judges, most }} usualName={t('rounds.name.usual', { at: momentIn(language, serverNow(), zone) })} />
               <div className="min-w-0 space-y-6">
                 <WhichRuns look={look} all={whole?.agents ?? look.agents} agents={agents} most={most} go={go} />
                 <MoneyOfRounds area={area} me={me} money={look.money} refresh={known.refresh} />
@@ -228,7 +229,8 @@ interface JudgesProps {
 function Judges({ area, look, isOld, asked: { which, agents, judges: wanted, most }, usualName }: JudgesProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { client, address, voice } = useConsole()
+  const { client, voice } = useConsole()
+  const leadOn = useWayOn()
   const id = useId()
   /** What somebody has turned. All others are as they were at first. */
   const [turned, setTurned] = useState<Readonly<Record<string, boolean>>>({})
@@ -250,7 +252,7 @@ function Judges({ area, look, isOld, asked: { which, agents, judges: wanted, mos
   const hasArrived = lost !== null && there.data !== undefined
   const open = (): void => {
     voice.say(t('rounds.heard.begun'))
-    address.go(roundPath(area, round))
+    leadOn(roundPath(area, round))
   }
   useEffect(() => {
     if (hasArrived) open()

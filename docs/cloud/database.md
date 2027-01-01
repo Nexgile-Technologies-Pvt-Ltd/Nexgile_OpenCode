@@ -2795,6 +2795,35 @@ The base tables:
   term themselves are not copied and not changed, and the row goes with them. Expand only: a new table.
 - `0808_workspace_systems.sql` (MCH-11, [Windows and macOS machines](own-machines-windows-macos.md)) adds `system` to `workspaces`: `windows` or `macos` for a workspace on such a machine of
   the organisation, null for Linux. A check wants a machine or a pool of the organisation beside another system. Expand only: a column that may be null, and a check that no row of today breaks.
+- `0809_questions_across.sql` (ACR-3, [questions over several sources](questions-over-several-sources.md)) adds `data_questions_across`, on the tenant convention with `guest_limit`: a
+  question as it was written, in the names of the company map, the entries that it rests on, what each source was asked about with the sums of its questions, and what became of it. Never a row
+  of a source, and never a key that went from one source to the next. Kept for 180 days. `data_questions` gets `across_id` and `part`, for the questions that were a part of such a one; they
+  go with it. Expand only: a new table, and two columns that are null.
+- `0810_questions_across_index.sql` (ACR-3) builds the partial index for that reference, without stopping writes.
+- `0811_company_map_draft_runs.sql` (DRF-1, [the agent that drafts](company-map-drafts.md)) adds five tables on the tenant convention with `guest_limit`. `company_draft_runs`: one piece of work, what
+  somebody ordered, how far it is, what it cost, what it left out and could not find out. `company_draft_sources`: its sources, each free for one draft at a time. `company_draft_questions`: what it
+  asked a person, and the answer. `company_draft_entries`: which entries it wrote, in groups. `company_draft_work`: what a worker that was stopped has found already; it is gone when the draft ends. No
+  row of a source is in any of them. Expand only: new tables.
+- `0812_system_openings_for_rule_sets.sql` (MCH-12 with CTL-6, [systems in your own network](inner-systems.md)) adds `rule_set_id` to `relay_system_openings`: a system is open for a set of
+  rules, besides for workspaces and repositories, and the opening goes with the set. `0813_system_openings_for_rule_sets_index.sql` builds its index. Expand only: a column that may be null,
+  and a check that took the place of a narrower one.
+- `0814_company_match_answers.sql` (ONE-4, [doubtful pairs](../agents/matching.md#doubtful-pairs-somebody-looks)) adds `company_match_answers`, on the tenant convention with `guest_limit`: what somebody said about
+  two records, with their two keys encrypted and bound to the match and the row, and nothing else of a record. `company_match_keeps` gets `lessons`, `taught_at` and `answers_since`: what the program has learned
+  from the answers, in numbers. The answers go with each of the two sources and when somebody switches the keeping off. Expand only: a new table, and columns that may be null or have a default.
+- `0815_company_map_gate.sql` (PRV-2, [before something new counts](company-map-quality.md#before-something-new-counts)) adds `company_map_gates`, on the tenant convention with `guest_limit`: one
+  row for an organisation whose map has questions with known answers, which says whether a new version or a new model waits to be measured, and which one answers until then. `company_map_measured` gets
+  `again` and `is_worse`. Expand only: a new table, and columns with a default. The release from before answers out of the newest version, also while that one waits.
+- `0816_api_token_numbers.sql` (USE-9, [the company map for programs](company-map-as-code.md)) adds `api_token_numbers`, on the tenant convention with `guest_limit`: which numbers of the company map an API token may
+  ask, by which fields it may split them, what each was made of when it was chosen, and in whose name the token asks. Its rows go with the token, and when that person leaves the organisation. Expand only: a
+  new table.
+- `0817_company_map_key_counts.sql` (CMP-8, [when a source changes](company-map-changes.md#when-keys-find-no-partner-any-more)) adds `company_map_key_counts`, on the tenant convention with
+  `guest_limit`: how many keys of a thing, of a link to a thing or of a match found their partner in another source when they were counted last, and when they are counted again. Gone with the
+  entry. `company_map_watched` gets `partners`, the best share since the entry was right last. Numbers and names of tables, never a key. Expand only: a new table, and a column that is null.
+- `0820_company_map_asked_with_map.sql` (PRV-2, [Ask with the company map](company-map-ask.md#with-the-company-map-over-several-sources)) lets `company_map_asked` and `company_map_measured` keep a question that was
+  counted with the names of the map. It names no source, because it can need several. Expand only: two checks that allow more.
+- `0822_company_map_papers.sql` (DRF-3, [documents in a draft](company-map-drafts.md#documents)) adds `company_map_papers`, on the tenant convention with `guest_limit`: what the entries of the company map call
+  each document of Knowledge, and which version of its text they rest on, with how the last look found the file ([when a document changes](company-map-drafts.md#when-a-document-changes)); what it found for an entry stands in `company_map_watched`, with `paper <id of the file>` as the source. Its row stays when the file is deleted, and points to none, so that nobody is shown a sentence of a file that nobody may open.
+  `company_draft_papers`: the documents that a draft reads, and what became of each; gone with the draft and with the file. No word of a document is in either. Expand only: new tables, filled once with what the map has.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2917,7 +2946,10 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
 - Each file runs in its own transaction that starts with `set local lock_timeout = '5s'`. A migration that cannot get
   its lock gives up with exit 1 instead of queueing behind a long query while every request queues behind it. A caller
   of `runMigrations` may ask for more `tries`, as the Agent Runtime does: then a file that ended for a lock or a
-  deadlock begins again after a pause, as a whole (`migration_waits`).
+  deadlock begins again after a pause, as a whole (`migration_waits`). While those who held the lock are still in the
+  same transaction, it does not ask for it again, for up to 30 seconds each time, so nobody queues behind it.
+- Both lines say who held the lock (`in-the-way.ts`), for example `In its way: "pg_dump" (process 4711, login backup,
+  since 2027-01-01T02:00:04Z)`: a backup, a long report or a console that somebody left open in a transaction.
 - A file that fails part-way is rolled back whole: no table from its first statements and no `schema_migrations` row.
   The run prints `failed <file>: <PostgreSQL's message> (SQLSTATE …)`, exits 1, and the next run retries the file.
 - Each applied file is recorded with its sha256. An applied file that was edited stops the run with exit 2 naming the
@@ -3067,8 +3099,8 @@ server has none, and fail in CI if they would be.
   soon as the database answers again.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
-  jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
-  without an organisation (the platform's own) take their turn like one. A job of some milliseconds is over before the
+  jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. Of
+  the jobs without an organisation (the platform's own, which serve all of them) each kind takes its turn like one. A job of some milliseconds is over before the
   next claim could see it running, so each worker also tells its claims which jobs it ran in the last 10 to 20 seconds:
   among organisations (and then kinds) with equally many running, the one with the fewest of those is next. When nobody
   else waits, one organisation gets every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
@@ -3215,6 +3247,14 @@ Channels in use:
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`. A connection that is free again goes to the organisation that holds the fewest, so one
   that asks for hundreds of things at once does not hold up the others. While nobody else waits it may have them all.
+- Some work asks for a second connection while it holds one: it keeps a lock of its own (a server change of a document, an import, a runner that is
+  started) while others write, or it needs the rights of the other pool. It goes before all who hold none, and from a pool size of 8 on the last
+  connection of each pool is for such work alone. So it always ends, also when it holds all the others. Before (until January 2027) 20 of them at once
+  stood still until each was given up after 5 s. That holds for a second connection and not for a third one. Where no lock is needed, pass `tx` on in
+  place of `db`: a connection that only waits is one that somebody else does not have.
+- When more ask than can be served in time, as after an outage, a new request is not put into the line: the gate knows how long a connection is held
+  and how many turns a request takes, and says 503 at once when its turn would come too late. `Retry-After` is one second at first, and grows up to 20 while
+  it goes on, with chance in it, so that not all come back together. Work outside of a request, such as a job, waits as ever.
 - What decides about the threads and cloud runs of an organisation holds its lock. Many such decisions at once wait for each other in the program
   (`handoff/turns.ts`) and not at the lock, where each of them would hold a connection.
 - A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. So is a server that has no connection left (SQLSTATE
@@ -3256,6 +3296,7 @@ A connection of the app pool keeps every statement that it has run ready, with i
 as long as it lives (15 to 30 minutes, each one for a time of its own, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
 the time gets to about 200 MB after 8 minutes and 280 MB after 20; one of the system pool stays near 20 MB. New connections start at a
 few MB.
+On 1 January 2027, with many more statements and three browsers at once, it was 330 MB on average after 19 minutes and 446 MB at most.
 
 How many work at the same time decides the rest. Measured in walks through Specs, after 20 to 25 minutes:
 
@@ -3265,7 +3306,7 @@ How many work at the same time decides the rest. Measured in walks through Specs
 | One or two browsers | 0.4 to 1.2 GB |
 | Three browsers, when all connections took turns ([before #1979](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1979)) | 4.4 to 4.6 GB |
 
-The more kinds of pages people use at the same time, the nearer a server comes to the most: count **200 MB for each connection of the
+The more kinds of pages people use at the same time, the nearer a server comes to the most: count **350 MB for each connection of the
 app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the server's memory is short.
 
 ## Tests
@@ -3304,6 +3345,34 @@ app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the ser
 - Two files of `apps/platform-api/src/studio/hosted` open the pages of a real Runtime. Build them once, in 15 seconds:
   `bun run --cwd apps/agent-console build`. CI does it before the tests.
 - CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).
+
+### Tests on another day
+
+`bun run test:day` runs tests as if it were another day, on Linux:
+
+```bash
+bun run test:day 2028-02-29 apps/platform-api/src/specs/release-fixes      # unit tests (`bun test` with these files)
+bun run test:day 2027-03-28 --at=01:30 --zone=Europe/Berlin packages/spec-model   # in the night when the clock jumps
+bun run test:day +45 --db specs/handoff                                    # database tests, 45 days from now
+```
+
+With `--db`, or with the name of an `*.integration.ts` file, it is `test:platform` with a PostgreSQL of its own that has
+the same clock. That one is kept in `infra/.data/another-day` and runs only as long as the tests do; no
+`TEST_DATABASE_URL` is needed. Worth a look are a 29 February, a 31st (three months after it there is no 31st), a
+Sunday, the first day of a year, and the two nights when the clock jumps.
+
+- Only the time of day moves: a wait takes as long as it did, and the time limits of PostgreSQL hold. (Under `faketime`
+  PostgreSQL never ends a statement at its `statement_timeout`.)
+- What a test starts as a program of its own with a short environment has today's clock. So the tests that kill a
+  whole service (`*-killed.integration.ts`) can fail for that reason alone. The times of files are today's as well.
+
+A test that names a day turns red by itself once that day is over, on a morning when nobody changed anything. So:
+
+- Count the day from today (`new Date(Date.now() + 30 * 86_400_000)`), or give the code a clock that stands still. Write
+  a day in full only where it is over already and has to be, or where nothing compares it with today.
+- "In three months" is not 90 days, and not what JavaScript makes of it: for `setUTCMonth` three months after 31 January
+  are 1 May, for PostgreSQL 30 April.
+- Words on a page can depend on the year: in January a day of last month is written with its year.
 
 Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test
 database copied from the template in about 50 ms, `withOrg` overhead about 0.4 ms per transaction at p95.

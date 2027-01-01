@@ -12,7 +12,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
 import { changeLines, withSide } from './entry-changes'
-import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { approveWords, checkWords, entryName, fieldLabel, ownerWords, placeInText, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import type { MapDecide, MapEntry, MapKey } from './map-entry'
 import { SourceNames, useMapText } from './map-text'
@@ -79,7 +79,9 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
   )
 }
 
-export function Origin({ source }: { source: StudioMapSource }) {
+export interface PaperWays { hrefOf(fileId: string, passage?: string | null): string | null; page(place: string): string; /** Said of one that this person may not open. */ closed: string }
+/** `papers`: how a page opens a document of Knowledge at its words. A document without a name is one that this person may not open. */
+export function Origin({ source, papers }: { source: StudioMapSource; papers?: PaperWays }) {
   const t = useMapText()
   const nameOf = useContext(SourceNames)
   const { kind, ref, place, quote, access, readAt, foundBy } = source
@@ -89,9 +91,12 @@ export function Origin({ source }: { source: StudioMapSource }) {
     : t(`studio.map.found.${foundBy.method}`)
   // the name of a document says what it is, and the others need the word before it
   const where = kind === 'document' ? written(ref) : kind === 'database' && nameOf !== null ? nameOf(ref) : sourceWords(t, `${kind} ${ref}`)
+  if (papers && kind === 'document' && ref === '') return <li className="text-secondary" data-entry-source={access} data-source-closed="">{papers.closed}</li>
+  const at = place ? t('studio.changes.value.sourcePlace', { source: where, place: papers?.page(place) ?? written(place) }) : where
+  const href = source.file === null ? null : papers?.hrefOf(source.file, source.passage) ?? null
   return (
     <li className="flex min-w-0 flex-col gap-1.5" data-entry-source={access}>
-      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place: written(place) }) : where}</p>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{href === null ? at : <ShellLink href={href} className={LINK} data-open-paper="">{at}</ShellLink>}</p>
       {access === 'closed' ? <p className="text-secondary" data-source-closed="">{t('studio.map.sourceClosed')}</p>
         : quote && <blockquote dir="auto" className="rule-paper"><mark>{written(quote)}</mark></blockquote>}
       {(how || readAt) && <p className="text-label-sm text-secondary">{[how, readAt && t('studio.map.readAt', { time: formatDate(readAt) })].filter(Boolean).join(' ')}</p>}
@@ -341,7 +346,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {entry.problems.length > 0 && (
           <Section title={t('studio.map.part.problems')} name="problems">
             <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">
-              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}</>}</li>)}
+              {entry.problems.map(({ path, message, at }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message, at }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}{placeInText(t, at)}</>}</li>)}
             </ul>
           </Section>
         )}

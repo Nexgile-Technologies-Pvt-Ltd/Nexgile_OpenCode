@@ -7,6 +7,7 @@
  */
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { words } from './knowledge-rows.ts'
+import { byLetters } from './order.ts'
 import { saveableJson } from './saveable.ts'
 
 /** Which package has brought a document, as it stands beside its text. Without `workflow`: a person has put another text there since. `run`, `case`, `step`: gone once these are deleted. */
@@ -225,7 +226,7 @@ export async function listDocumentsOfCase(tx: AreaTx, caseId: string, limit = 1_
       left join lateral (
         select i.name, i.title from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.name = n.name and i.kept->>'case' = ${caseId} and i.state <> 'read' order by i.change desc limit 1) i on true
     where d.name is not null or i.name is not null
-    order by lower(b.title), b.id, lower(coalesce(d.title, i.title, n.name)), n.name limit ${limit}`)
+    order by ${byLetters(tx, partOf(tx)`b.title`)}, b.id, ${byLetters(tx, partOf(tx)`coalesce(d.title, i.title, n.name)`)}, n.name limit ${limit}`)
 }
 
 /** Nothing leads from a document to these runs any more. The documents stay. */

@@ -2,9 +2,9 @@
 
 What the data of an organisation means, once for all of it: which table holds the customers, how an order belongs to one, what "turnover" counts and in which currency, and what people also say for it. People approve each entry, and every answer rests on approved entries only. The words of this page stand in [the words of the company map](company-map-words.md), and how two sources agree on a number in [keys and key rules](company-map-keys.md).
 
-The switch is `cloud.company_map`. It is off until the owner of the installation turns it on ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)).
+The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files with #2473.
+> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files [is there](company-map-as-code.md#the-map-as-files).
 
 ## What is in it
 
@@ -48,8 +48,10 @@ Up to 50 entries can be decided together: all of them or none, in one version. A
 They put in drafts, and nothing else. A file that says "approved" gives a draft.
 
 - New finds become drafts.
+- An agent [drafts the map over several sources](company-map-drafts.md), with the rights of the person who starts it. It asks what it cannot find out.
 - What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
 - What dbt, Power BI, Snowflake or Databricks know already [comes in as drafts](company-map-models.md), out of the files of that model.
+- The map itself [goes out as files and comes in again](company-map-as-code.md#the-map-as-files), to keep it in Git or to change many entries at once.
 - What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
@@ -64,7 +66,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 
 | Route | What it does | Right | Token |
 | --- | --- | --- | --- |
-| `GET /` | the list, with filters, search and counts | see | `company_map:read` |
+| `GET /` | the list, with filters, search and counts. `draft` and `group` name what [the agent wrote](company-map-drafts.md) in one draft | see | `company_map:read` |
 | `GET /entries/{kind}/{id}` | one entry with what is wrong in it, its checks and its last decisions | see | `company_map:read` |
 | `GET /entries/{kind}/{id}/history` | older decisions | see | `company_map:read` |
 | `GET /events` | what changed, as it happens (Server-Sent Events) | see | no |
@@ -75,6 +77,9 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries/{kind}/{id}/try` | runs the checks and keeps what came out | write | no |
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
 | `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
+| `GET /numbers`, `GET /numbers/{id}/value` | [the value of a number](company-map-as-code.md), for a program those that a person chose for its token | ask the databases | `company_map:ask` |
+| `GET /files` | [the whole map as files](company-map-as-code.md#the-map-as-files), as far as the caller sees it | see | `company_map:read` |
+| `POST /files/compare`, `POST /files` | what a set of files would change, and bringing them in as drafts | write | `company_map:write` |
 | `GET /source-changes` and below | [what changed in the sources](company-map-changes.md), and what people say to it | by the route | `company_map:read` |
 | `PATCH /` | how many people an action needs that cannot be taken back | approve | no |
 

@@ -18,6 +18,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DocumentLinkList } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
+import { oneReading, type OneReading } from '../../shell/one-reading'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
@@ -43,7 +44,7 @@ export const CODE_LINKS_READ_MS = 30_000
 
 const views = new Map<string, LinksView>()
 const listeners = new Set<() => void>()
-const inFlight = new Map<string, Promise<void>>()
+const readings = new Map<string, OneReading<void>>()
 /** How many mounted parts of the page show each document, and each document's next timed read. */
 const watchers = new Map<string, number>()
 const timers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>()
@@ -95,11 +96,12 @@ function set(documentId: string, view: LinksView): void {
   for (const l of listeners) l()
 }
 
-/** Reads a document's links again (one read at a time per document); a failed read keeps what was shown. */
-export function loadLinks(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string): Promise<void> {
-  const running = inFlight.get(documentId)
-  if (running) return running
-  const read = (async () => {
+/**
+ * Reads a document's links again (one read at a time per document); a failed read keeps what was shown. `isChanged`: something changed a
+ * moment ago, such as a link that this person added, which a read that is on its way can be from before.
+ */
+export function loadLinks(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string, isChanged = false): Promise<void> {
+  const reading = readings.get(documentId) ?? oneReading(async () => {
     try {
       const list = await client.call('specs.designDocs.links', { params: { orgId, documentId } })
       set(documentId, { status: 'ready', list })
@@ -107,12 +109,10 @@ export function loadLinks(client: Pick<SpecsClient, 'call'>, orgId: string, docu
       if (delay !== null) readAt(client, orgId, documentId, Date.now() + delay)
     } catch (error) {
       set(documentId, { status: 'error', list: views.get(documentId)?.list ?? null, error })
-    } finally {
-      inFlight.delete(documentId)
     }
-  })()
-  inFlight.set(documentId, read)
-  return read
+  })
+  readings.set(documentId, reading)
+  return isChanged ? reading.anew() : reading.share()
 }
 
 /** After "Check again": read again at these delays until the check's last try is newer than `since`. */
@@ -139,7 +139,7 @@ export function subscribeLinks(listener: () => void): () => void {
 /** Tests: forget every document. */
 export function resetLinks(): void {
   views.clear()
-  inFlight.clear()
+  readings.clear()
   for (const { timer } of timers.values()) clearTimeout(timer)
   timers.clear()
   watchers.clear()
@@ -204,7 +204,7 @@ export function useDocumentLinks(orgId: string, projectId: string, documentId: s
     }
   }, [client, documentId, orgId])
   useProjectEventsOf(orgId, projectId, event => event.documentId === undefined || event.documentId === documentId, () => {
-    void loadLinks(client, orgId, documentId)
+    void loadLinks(client, orgId, documentId, true)
     readAt(client, orgId, documentId, Date.now() + LINKS_REBUILD_MS)
   })
   return useSyncExternalStore(subscribeLinks, () => linksView(documentId), () => LOADING)

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { AGENT_SETTLE_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, ROOM_FOR_TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
+import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
 
 const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
 const NOW = 1_800_000_000_000
@@ -82,13 +82,96 @@ describe('releaseIdleAgents', () => {
     const asked: unknown[] = []
     sm.releaseIdleAgents = async options => { asked.push(options); throw new Error('asked') }
     await expect(sm.getOrCreateAgent(sm.sessions.get('starting')!)).rejects.toThrow('asked')
-    expect(asked).toEqual([{ roomMb: ROOM_FOR_TURN_MB, keep: 'starting' }])
+    expect(asked).toEqual([{ roomMb: ROOM_FOR_TURN_MB, keep: 'starting', settleMs: AGENT_SETTLE_WHEN_SHORT_MS, freeMb: expect.any(Function), now: expect.any(Number) }])
+  })
+
+  it('ends chats that have just answered where the memory is short, after those that are idle for long', async () => {
+    const { sm, ended } = manager({ now: { idleMin: 1 / 60 }, justNow: { idleMin: 5 / 60 }, before: { idleMin: 8 / 60 }, long: { idleMin: 10 } })
+    expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => 0, now: NOW })).toEqual(['long'])
+    expect(await sm.releaseIdleAgents({ roomMb: 200, freeMb: () => 100, now: NOW, settleMs: AGENT_SETTLE_WHEN_SHORT_MS })).toEqual(['before'])
+    expect(await sm.releaseIdleAgents({ roomMb: 2_000, freeMb: () => 0, now: NOW, settleMs: AGENT_SETTLE_WHEN_SHORT_MS })).toEqual(['justNow'])
+    expect(ended).toEqual(['long', 'before', 'justNow'])
+  })
+
+  it('asks for the room of each agent that starts in the same moment, and for one again when the kernel counts them', async () => {
+    const { sm } = manager({ one: { idleMin: 0, agent: false }, two: { idleMin: 0, agent: false }, three: { idleMin: 0, agent: false }, there: { idleMin: 0 } })
+    const asked: number[] = []
+    sm.releaseIdleAgents = async ({ roomMb }) => { asked.push(roomMb); return [] }
+    const starts = (id: string, at: number) => makeRoomForAgent.call(sm, sm.sessions.get(id)!, { now: () => at, freeMb: () => null })
+    await Promise.all(['one', 'two', 'there', 'three'].map(id => starts(id, NOW)))
+    // one that has its agent already takes nothing new
+    expect(asked).toEqual([0, 1, 2, 2].map(begun => ROOM_FOR_TURN_MB + begun * TURN_MB))
+    await starts('one', NOW + BOOKED_MS)
+    expect(asked.at(-1)).toBe(ROOM_FOR_TURN_MB)
+  })
+
+  describe('a message waits for memory', () => {
+    const waits = (chats: Parameters<typeof manager>[0], freeMb: (second: number) => number) => {
+      const { sm, ended } = manager(chats)
+      let at = NOW
+      const said: string[] = []
+      sm.sendEvent = ((event: { type: string; sessionId: string; message: string; statusType: string }) => { said.push([event.type, event.sessionId, event.message, event.statusType].join(' ')) }) as never
+      const begins = (id: string, onSecond: (second: number) => void = () => {}) =>
+        makeRoomForAgent.call(sm, sm.sessions.get(id)!, { now: () => at, freeMb: () => freeMb((at - NOW) / 1000), sleep: async (ms) => { at += ms; onSecond((at - NOW) / 1000) } }).then(() => (at - NOW) / 1000)
+      return { sm, ended, said, begins }
+    }
+    const asks = { idleMin: 0, working: true, agent: false }
+
+    it('until another chat is through, and its chat says so meanwhile', async () => {
+      const { sm, ended, said, begins } = waits({ works: { idleMin: 1, working: true }, asks }, () => 210)
+      // the other one answers after five seconds, its agent ends three seconds later
+      const seconds = await begins('asks', (second) => {
+        if (second !== 5) return
+        const other = sm.sessions.get('works')!
+        other.isProcessing = false
+        other.lastMessageAt = NOW + 5_000
+        Object.assign(other.agent!, { isProcessing: () => false })
+      })
+      expect(ended).toEqual(['works'])
+      expect(seconds).toBe(8)
+      expect(said).toEqual(['status asks memory waiting_for_memory', 'status asks  waiting_for_memory'])
+    })
+
+    it('two minutes at most, and not a moment where nobody else works, where the limit is not known, or for a chat that has its agent', async () => {
+      const works = { idleMin: 1, working: true }
+      expect(await waits({ works, asks }, () => 100).begins('asks')).toBe(120)
+      const alone = waits({ sleeps: { idleMin: 1, agent: false }, asks }, () => 100)
+      expect([await alone.begins('asks'), alone.said]).toEqual([0, []])
+      expect(await waits({ works, asks }, () => null as never).begins('asks')).toBe(0)
+      expect(await waits({ works, asks: { ...asks, agent: true } }, () => 100).begins('asks')).toBe(0)
+    })
+
+    it('no longer than its person wants: whoever stops it while it waits ends the wait', async () => {
+      const { sm, said, begins } = waits({ works: { idleMin: 1, working: true }, asks }, () => 100)
+      expect(await begins('asks', (second) => { if (second === 2) sm.sessions.get('asks')!.isProcessing = false })).toBe(2)
+      expect(said).toHaveLength(2)
+    })
+
+    it('ten in the same second start as many as the memory holds, the others when it is free again', async () => {
+      const names = Array.from({ length: 10 }, (_, i) => `chat ${i}`)
+      let at = NOW
+      const { sm } = manager(Object.fromEntries(names.map(name => [name, asks])))
+      sm.sendEvent = (() => {}) as never
+      const began: Record<number, number> = {}
+      const running = () => Object.entries(began).filter(([second]) => at - NOW - Number(second) * 1000 < 20_000).reduce((sum, [, n]) => sum + n, 0)
+      let ticks = 0
+      const sleep = async () => { await Promise.resolve(); if (++ticks % 5 === 0) at += 500; await Bun.sleep(0) }
+      await Promise.all(names.map(async (name) => {
+        // the kernel counts what an agent takes only after some seconds
+        await makeRoomForAgent.call(sm, sm.sessions.get(name)!, { now: () => at, sleep, freeMb: () => 1_200 - TURN_MB * Object.entries(began).filter(([s]) => { const age = at - NOW - Number(s) * 1000; return age >= 5_000 && age < 20_000 }).reduce((sum, [, n]) => sum + n, 0) })
+        const second = (at - NOW) / 1000
+        began[second] = (began[second] ?? 0) + 1
+        expect(running()).toBeLessThanOrEqual(6)
+      }))
+      expect(Object.values(began).reduce((sum, n) => sum + n, 0)).toBe(10)
+      expect(began[0]).toBe(5)
+    })
   })
 
   it('looks again and again while the runner works, one look at a time', async () => {
     let looks = 0
     let open = () => {}
-    const stop = watchIdleAgents({ releaseIdleAgents: () => { looks++; return new Promise(resolve => { open = () => resolve([]) }) } }, 5)
+    const stop = watchIdleAgents({ releaseIdleAgents: (options) => { expect(options).toEqual({ roomMb: ROOM_WHILE_WORKING_MB, settleMs: AGENT_SETTLE_WHEN_SHORT_MS }); looks++; return new Promise(resolve => { open = () => resolve([]) }) } }, 5)
     await Bun.sleep(40)
     expect(looks).toBe(1)
     open()

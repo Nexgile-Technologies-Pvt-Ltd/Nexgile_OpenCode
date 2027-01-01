@@ -437,7 +437,7 @@ test('a second administrator has to agree, the settings file has locked it, or i
   await alone.close()
 })
 
-test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', async ({ context, bench }) => {
+test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await bench.tell('service', { area: 'symphony' })
   await bench.tell('scores', { area: 'symphony', days: [{ ago: 1, agent: 'help-desk', runs: 1000, average: 2, judged: 200 }, { ago: 1, agent: 'agent-0777', runs: 5, average: 4.7 }] })
@@ -468,6 +468,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
 
   // the runs come in pages
   await page.goto(`${bench.address}/areas/symphony/quality/service/help-desk?order=newest`)
+  await expect(page).toHaveTitle(/^(?!Quality).+ · Quality$/)
   await expect(runs(page).getByRole('rowheader')).toHaveCount(20)
   await expect(runs(page)).toContainText('ticket-1')
   await runs(page).getByRole('button', { name: 'Older ones' }).click()

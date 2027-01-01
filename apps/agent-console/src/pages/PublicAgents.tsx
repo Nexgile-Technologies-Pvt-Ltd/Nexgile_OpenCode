@@ -1,4 +1,5 @@
 /** `areas/<area>/public-agents`: the agents with which people without an account talk. `public-agents/<id>`: one of them (docs/agents/public-agents.md). */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AgentCard } from '../public-agents/pages/AgentCard.tsx'
@@ -34,7 +35,7 @@ function All({ area: { id: area, roles } }: { area: AreaOfMe }) {
   const search = address.query().get('search')?.trim() ?? ''
   const all = (data?.agents ?? []).toSorted((one, other) => Number(one.state === 'closed') - Number(other.state === 'closed'))
   const isLong = useIsLong(search !== '' || all.length > FEW)
-  const found = all.filter((one) => [nameOf(one), one.name, ...one.sites].some((text) => text.toLowerCase().includes(search.toLowerCase())))
+  const found = all.filter((one) => [nameOf(one), one.name, ...one.sites].some((text) => lookedFor(text).includes(lookedFor(search))))
   return (
     <Page
       title={t('public.title')}

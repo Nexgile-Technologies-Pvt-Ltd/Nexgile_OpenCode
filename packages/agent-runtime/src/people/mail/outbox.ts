@@ -16,6 +16,7 @@ import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
+import { withoutForeignLinks } from '../outside/words.ts'
 import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
@@ -163,7 +164,7 @@ async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly Li
     const own: Line[] = []
     for (const [index, line] of lines.entries()) {
       const mail = mails[index]
-      own.push(mail && line.caseId !== undefined && (await allowsInMail(deps, tx, line.caseId, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
+      own.push(mail && line.caseId !== undefined && (await allowsInMail(deps, tx, line.caseId, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: withoutForeignLinks(mail.text, mail.foreign) } } : line)
     }
     return { lines: own, design: (await outside.designs?.in(tx, (lines.length === 1 ? mails[0]?.design : undefined) ?? null)) ?? null }
   }, 'notices.words')

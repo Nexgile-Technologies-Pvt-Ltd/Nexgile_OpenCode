@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import type { Times } from '../../runs/times.ts'
 import { nameInQuotes, personName, type Proposal, type Setting, settingName } from '../words.ts'
 import { Differences } from './Differences.tsx'
@@ -103,7 +104,12 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           </ReasonDialog>
         </div>
       )}
-      {isMine && <p className="mt-2 text-label text-secondary">{t('changes.waiting.notYou')}</p>}
+      {isMine && (
+        <div className="mt-2 space-y-2">
+          <p className="text-label text-secondary">{t('changes.waiting.notYou')}</p>
+          <NobodyElse area={area} role="administrator" />
+        </div>
+      )}
     </>
   )
 }

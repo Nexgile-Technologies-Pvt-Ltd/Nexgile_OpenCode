@@ -73,6 +73,7 @@ const FEW: Readonly<Record<string, string>> = {
 /** The same where the table with the reference has few rows, whatever it names. */
 const SHORT_LIVED: Readonly<Record<string, string>> = {
   automation_debounce: 'a row waits for minutes',
+  company_map_gates: 'an organisation has one row',
   source_sign_ins: 'a sign-in is open for minutes',
 }
 

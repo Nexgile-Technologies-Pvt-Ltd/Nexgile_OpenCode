@@ -777,8 +777,8 @@ test('without a network for a minute the work goes on, and everything is saved w
   await page.clock.install()
   await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
   await expect(form(page, 'invoice')).toBeVisible()
-  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
-  await page.route('**/api/**', cut)
+  // the computer itself has none, and knows it: nothing that it tries meanwhile has reached anybody
+  await page.context().setOffline(true)
   await field(form(page), 'title').getByRole('textbox').fill('Find the invoice')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
@@ -795,27 +795,28 @@ test('without a network for a minute the work goes on, and everything is saved w
   // Meanwhile somebody else saves another step
   const flow = example('refund').find(({ path }) => path === FLOW)!.content
   await colleagueSaves(page, org, project, 1, [{ path: FLOW, content: flow.replace('title: No refund', 'title: Not this time') }])
-  await page.unroute('**/api/**', cut)
+  await page.context().setOffline(false)
   await page.clock.fastForward('00:15')
   await isSaved(page)
   await expect(page.locator('[data-waiting]')).toHaveCount(0)
   await expect(step(page, 'refused')).toContainText('Not this time')
   const { files, version } = await filesOf(page, org, project)
-  // Behind the one of the other person: the save that was tried without a network, as it was, and all that was done since in one version
-  expect(version).toBe(4)
+  // All that was done meanwhile is one version, behind the one of the other person
+  expect(version).toBe(3)
   expect(files.get(FLOW)).toContain('title: Not this time')
   expect(files.get(FLOW)!.match(/title: Find the invoice/g)).toHaveLength(2)
   await page.reload()
   await expect.poll(async () => (await steps(page)).slice(0, 4)).toEqual(['read-letter', 'invoice', 'decide', 'invoice-2'])
   await expect(page.locator('[data-kept-draft]')).toHaveCount(0)
 
-  // Again, and this time both change the same place: the person chooses, and nothing is saved before
+  // Again, and this time it is only the line to us, and both change the same place: the person chooses, and nothing is saved before
+  const cut = (route: { abort(why: string): Promise<void> }) => route.abort('internetdisconnected')
   await page.route('**/api/**', cut)
   await step(page, 'refused').click()
   await field(form(page, 'refused'), 'title').getByRole('textbox').fill('No money back')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
-  await colleagueSaves(page, org, project, 4, [{ path: FLOW, content: files.get(FLOW)!.replace('title: Not this time', 'title: Not allowed') }])
+  await colleagueSaves(page, org, project, 3, [{ path: FLOW, content: files.get(FLOW)!.replace('title: Not this time', 'title: Not allowed') }])
   await page.unroute('**/api/**', cut)
   await page.clock.fastForward('00:15')
   const choice = page.locator('[data-to-decide="1"]')
@@ -824,11 +825,11 @@ test('without a network for a minute the work goes on, and everything is saved w
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'decide')
   await expectAccessible(page)
   await shot(page, 'decide')
-  expect((await filesOf(page, org, project)).version).toBe(5)
+  expect((await filesOf(page, org, project)).version).toBe(4)
   await choice.locator('[data-keep-mine]').click()
   await expect(choice).toHaveCount(0)
   await isSaved(page)
   const decided = await filesOf(page, org, project)
-  expect(decided.version).toBe(6)
+  expect(decided.version).toBe(5)
   expect(decided.files.get(FLOW)).toContain('title: No money back')
 })

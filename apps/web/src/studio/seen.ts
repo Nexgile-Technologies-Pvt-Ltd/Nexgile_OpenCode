@@ -3,6 +3,7 @@ import { reasonOf } from '../shell/errors'
 
 /** What the service says when somebody was faster. */
 const NEWER: ReadonlySet<string | undefined> = new Set(['changed', 'changed_meanwhile', 'field_changed', 'head_moved', 'newer_judge', 'newer_severity', 'newer_table', 'newer_version'])
+export const isNewer = (error: unknown): boolean => NEWER.has(reasonOf(error))
 
 /**
  * What a person saw when they began to change something. Pages of Studio read themselves again, by the clock and when somebody comes back to the
@@ -27,7 +28,7 @@ export function useSeen<T>(now: T, keyOf: (one: T) => unknown, isHeld = true): [
     try {
       return await answer
     } catch (caught) {
-      if (NEWER.has(reasonOf(caught))) setTold({ with: now })
+      if (isNewer(caught)) setTold({ with: now })
       throw caught
     }
   }

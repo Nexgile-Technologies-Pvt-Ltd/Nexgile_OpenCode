@@ -17,12 +17,13 @@ import { useSourceName } from '../../sources'
 import { KeyRuleFields } from '../../write/KeyRuleFields'
 import type { DialogProps } from './Dialogs'
 import { askOf, endsOf, fieldTitles, foundOf, type Joined, keyTitles, linksBetween, linkStep, otherSide, shareOf, sidesByHand, SIDES, type Tried } from './link'
-import { ReadingStatus } from './parts'
+import { quoted, ReadingStatus } from './parts'
 import { useKnown } from './use-known'
 import { percentWord } from '../words'
 
 interface Kept { word: string | null; joined: Joined | null; asThings: boolean }
-const isJoined = (kept: unknown): kept is Joined => isGroup(kept) && (kept.holds === 'from' || kept.holds === 'to') && typeof kept.place === 'number' && Array.isArray(kept.fields) && kept.fields.every(isText) && isGroup(kept.rule) && isText(kept.many)
+const isRule = (kept: unknown): boolean => kept === null || isGroup(kept)
+const isJoined = (kept: unknown): kept is Joined => isGroup(kept) && (kept.holds === 'from' || kept.holds === 'to') && typeof kept.place === 'number' && Array.isArray(kept.fields) && kept.fields.every(isText) && isRule(kept.rule) && isRule(kept.keyRule) && isText(kept.many)
 const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.word === null || isText(kept.word)) && (kept.joined === null || isJoined(kept.joined)) && typeof kept.asThings === 'boolean'
 /** As long as somebody types, nobody is asked. */
 const STILL_MS = 450
@@ -62,8 +63,9 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
       editing.tryLink(body, stop.signal).then((answer) => {
         if (stop.signal.aborted || !ends || 'why' in ends) return
         if (!answer.ok && answer.why === 'two_sources' && !asThings) return keep({ asThings: true })
-        if (body.chosen === undefined && answer.ok) {
-          const found = foundOf(ends, answer.link)
+        if (body.chosen?.rule === undefined && answer.ok) {
+          // how many belong together can be said by somebody before the rule is found
+          const found = { ...foundOf(ends, answer.link), ...(joined !== null && joined.many !== '' && { many: joined.many }) }
           answered.current = JSON.stringify(askOf(ends, asThings, found))
           setTried({ of: answered.current, answer })
           return keep({ joined: found })
@@ -83,7 +85,7 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
 
   const names = { from: written(titleOf(one)), to: written(titleOf(other)) }
   /** What is shown and sent: what was found or chosen, and before that an empty field on the side that most likely has it. */
-  const shown: Joined = joined ?? { holds: 'from', place: 0, fields: [''], rule: {}, many: '' }
+  const shown: Joined = joined ?? { holds: 'from', place: 0, fields: [''], rule: null, keyRule: null, many: '' }
   const named = otherSide(shown.holds)
   const word = kept.word ?? t(shown.holds === 'from' ? 'companyMap.graph.edit.link.belongsTo' : 'companyMap.graph.edit.link.has')
   const [fieldNames, otherKey] = [fieldTitles(now, { from, to }[shown.holds]), keyTitles(now, { from, to }[named])]
@@ -130,7 +132,7 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
             {places.length > 1 && (
               <Labelled label={t('companyMap.graph.edit.link.where')}>
                 {(ids) => (
-                  <select {...ids} value={`${shown.holds} ${shown.place}`} onChange={({ target }) => { const [side, at] = target.value.split(' '); const next = places.find((one) => one.side === side && String(one.at) === at)!; keep({ joined: { holds: next.side, place: next.at, fields: (hasEnds ? ends[otherSide(next.side)].end.places[0]!.key : ['']).map(() => ''), rule: {}, many: '' } }) }} className={INPUT} data-link-where="">
+                  <select {...ids} value={`${shown.holds} ${shown.place}`} onChange={({ target }) => { const [side, at] = target.value.split(' '); const next = places.find((one) => one.side === side && String(one.at) === at)!; keep({ joined: { holds: next.side, place: next.at, fields: (hasEnds ? ends[otherSide(next.side)].end.places[0]!.key : ['']).map(() => ''), rule: null, keyRule: null, many: '' } }) }} className={INPUT} data-link-where="">
                     {places.map((one) => <option key={`${one.side} ${one.at}`} value={`${one.side} ${one.at}`}>{nameOfPlace(one)}</option>)}
                   </select>
                 )}
@@ -139,14 +141,15 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
             {shown.fields.map((field, at) => (
               <Labelled key={at} label={byThing || otherKey === null ? t('companyMap.graph.edit.link.fieldOfThing', { title: names[shown.holds], other: names[named] }) : t('companyMap.graph.edit.link.fieldIs', { title: names[shown.holds], other: names[named], key: written(otherKey[at] ?? '') })}>
                 {(ids) => (
-                  <select {...ids} value={field} onChange={({ target }) => choose({ fields: shown.fields.map((was, index) => (index === at ? target.value : was)), rule: {} })} className={INPUT} data-link-field={at}>
+                  <select {...ids} value={field} onChange={({ target }) => choose({ fields: shown.fields.map((was, index) => (index === at ? target.value : was)), rule: null, keyRule: null })} className={INPUT} data-link-field={at}>
                     {!columns.includes(field) && <option value={field}>{field === '' ? t('studio.map.questions.form.choose') : written(field)}</option>}
                     {columns.map((name) => <option key={name} value={name}>{written(fieldNames.get(name) ?? name)}</option>)}
                   </select>
                 )}
               </Labelled>
             ))}
-            {byThing && shown.fields.every((name) => name !== '') && <KeyRuleFields rule={shown.rule} isJoined={shown.fields.length > 1} disabled={false} onChange={(rule) => choose({ rule })} />}
+            {byThing && shown.fields.every((name) => name !== '') && <KeyRuleFields rule={shown.rule ?? {}} isJoined={shown.fields.length > 1} disabled={false} onChange={(rule) => choose({ rule, keyRule: shown.keyRule ?? {} })} {...(asThings && { label: t('companyMap.graph.edit.link.ruleIn', { title: names[shown.holds] }) })} />}
+            {asThings && shown.fields.every((name) => name !== '') && <KeyRuleFields rule={shown.keyRule ?? {}} isJoined={shown.fields.length > 1} disabled={false} onChange={(keyRule) => choose({ keyRule, rule: shown.rule ?? {} })} label={t('companyMap.graph.edit.link.ruleIn', { title: names[named] })} />}
             <Labelled label={t('companyMap.write.link.many')}>
               {(ids) => (
                 <select {...ids} value={shown.many} onChange={({ target }) => choose({ many: target.value })} className={INPUT} data-link-many="">
@@ -176,7 +179,7 @@ export function LinkDialog({ doing: { from, to }, desk, state: { now }, editing,
         </>
       )}
       {same && <Notice tone="info"><p data-link-same="">{t('companyMap.graph.edit.link.same', { title: written(titleOf(same)) })}</p></Notice>}
-      {!same && others.length > 0 && <p className="text-label-sm text-secondary" data-link-second={others.length}>{t('companyMap.graph.edit.link.second', { count: others.length, names: others.slice(0, 3).map((text) => `“${written(titleOf(text))}”`).join(', ') })}</p>}
+      {!same && others.length > 0 && <p className="text-label-sm text-secondary" data-link-second={others.length}>{t('companyMap.graph.edit.link.second', { count: others.length, names: others.slice(0, 3).map((text) => quoted(t, written(titleOf(text)))).join(', ') })}</p>}
       <button type="button" className={`${TEXT_BUTTON} self-start`} onClick={byHand} data-link-by-hand="">{t('companyMap.graph.edit.link.byHand')}</button>
     </SettingsDialog>
   )

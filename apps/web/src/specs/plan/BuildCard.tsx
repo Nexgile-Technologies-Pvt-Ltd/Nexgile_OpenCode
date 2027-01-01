@@ -399,7 +399,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     } catch (error) {
       if (!live.current) return tellRefused(from, error, buildProblem, start)
       const found = buildProblem(error)
-      failed(found)
+      failed(found, error)
       setProblem(found)
       if (found.planChanged) onPlanChanged()
     } finally {
@@ -447,7 +447,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     } catch (error) {
       const found = workItemProblem(error)
       const shown = found.conflict ? { key: 'specs.plan.build.errors.changed' } : found
-      failed(shown)
+      failed(shown, error)
       if (!live.current) return false
       setProblem(shown)
       onPlanChanged()

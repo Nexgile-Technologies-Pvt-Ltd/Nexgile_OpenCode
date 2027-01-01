@@ -37,6 +37,7 @@ import {
   FolderKanban,
   Briefcase,
   Store,
+  Telescope,
 } from "lucide-react"
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
 import { SourceAvatar } from "@/components/ui/source-avatar"
@@ -106,7 +107,7 @@ import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
 import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
-import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
+import { PlaceItems, SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { customizePlaces, morePlaces } from "../app-menu/sidebar-places"
 import type { MenuPlace } from "../app-menu/types"
 import { DetailEmptyState } from "./DetailEmptyState"
@@ -170,6 +171,7 @@ import { buildLabelTree, getDescendantIds, getLabelDisplayName, flattenLabels, e
 import type { LabelConfig, LabelTreeNode } from "@nexgile/shared/labels"
 import { resolveEntityColor } from "@nexgile/shared/colors"
 import { NEXGILE_SPECS_SOURCE_SLUG } from "@nexgile/shared/cloud/config"
+import { hostNow } from "@nexgile/ui/host-clock"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
 import { navigate, navigateFromHere, routes, type Route } from "@/lib/navigate"
@@ -226,6 +228,7 @@ import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { useWatchChatsToCloud } from "@/hooks/useChatsToCloud"
 import { useAllWork, useWatchAllWork } from "@/hooks/useAllWork"
+import { useOverviews } from "@/hooks/useOverviews"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
 import { ChatToProjectDialog, type ChatToProjectRequest } from "../projects/threads/ChatToProjectDialog"
@@ -894,6 +897,9 @@ function AppShellContent({
   const allWork = useAllWork()
   useAction('work.open', () => allWork?.open(), { enabled: () => allWork !== null })
   useAction('work.next', () => allWork?.open(true), { enabled: () => allWork !== null })
+  // The pages that go over all workspaces (LST-6)
+  const overviews = useOverviews()
+  const hasOverviews = overviews.length > 0
 
   // Send to Workspace dialog state (driven by sendToWorkspaceAtom set from SessionMenu/BatchSessionMenu)
   const sendToWorkspaceIds = useAtomValue(sendToWorkspaceAtom)
@@ -1155,7 +1161,7 @@ function AppShellContent({
   const { focusZone, focusNextZone, focusPreviousZone, zoneHasDOMFocus, hasZoneOnScreen } = useFocusContext()
 
   // Register focus zones
-  const { zoneRef: sidebarRef, isFocused: sidebarFocused } = useFocusZone({ zoneId: 'sidebar' })
+  const { zoneRef: sidebarRef, isFocused: sidebarFocused, shouldMoveDOMFocus: sidebarTakesFocus } = useFocusZone({ zoneId: 'sidebar' })
 
   // Global keyboard shortcuts using centralized action registry
   // Actions are defined in @/actions/definitions.ts
@@ -2474,6 +2480,7 @@ function AppShellContent({
       { id: 'nav:artifacts', type: 'nav', action: handleArtifactsClick },
       ...(allWork ? [{ id: 'nav:all-work', type: 'nav' as const, action: () => allWork.open() }] : []),
       ...(showWorkItems ? [{ id: 'nav:work-items', type: 'nav' as const, action: handleWorkItemsClick }] : []),
+      ...(hasOverviews ? [{ id: 'nav:overviews', type: 'nav' as const, action: clickItem('nav:overviews') }] : []),
       { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
       { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
     ]
@@ -2496,7 +2503,7 @@ function AppShellContent({
     }
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     return result
-  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, allWork, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
+  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, allWork, hasOverviews, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2588,21 +2595,25 @@ function AppShellContent({
     }
   }, [sidebarFocused, unifiedSidebarItems, focusedSidebarItemId, focusZone])
 
-  // Focus sidebar item when sidebar zone gains focus
+  // Focus sidebar item when a person goes to the sidebar zone. Its entries change with every change of the data (a setting, a
+  // thread that reports): that moves the focus only within the sidebar, and takes it from no dialog, menu or composer.
   React.useEffect(() => {
     if (sidebarFocused && unifiedSidebarItems.length > 0) {
       // Set focused item if not already set
-      const itemId = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
-        ? focusedSidebarItemId! : unifiedSidebarItems[0].id
+      const isThere = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
+      const itemId = isThere ? focusedSidebarItemId! : unifiedSidebarItems[0].id
       if (itemId !== focusedSidebarItemId) {
         setFocusedSidebarItemId(itemId)
       }
+      const { activeElement } = document
+      const wentWithItsEntry = !isThere && focusedSidebarItemId !== null && activeElement === document.body
+      if (!sidebarTakesFocus && !wentWithItsEntry && !sidebarRef.current?.contains(activeElement)) return
       // Actually focus the DOM element
       requestAnimationFrame(() => {
         sidebarItemRefs.current.get(itemId)?.focus()
       })
     }
-  }, [sidebarFocused, focusedSidebarItemId, unifiedSidebarItems])
+  }, [sidebarFocused, sidebarTakesFocus, sidebarRef, focusedSidebarItemId, unifiedSidebarItems])
 
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {
@@ -2725,6 +2736,7 @@ function AppShellContent({
       countLabel: t("allWork.waiting", { count: allWork.waiting }),
       hotkey: nextWorkHotkey,
       active: isAllWorkView,
+      dataTutorial: "all-work-nav",
       onClick: () => allWork.open(),
     }] : []),
     {
@@ -2747,6 +2759,13 @@ function AppShellContent({
       icon: <ListTodo />,
       active: isWorkItemsView,
       onClick: handleWorkItemsClick,
+    }] : []),
+    ...(hasOverviews ? [{
+      id: 'nav:overviews',
+      title: t("sidebar.overviews"),
+      icon: <Telescope />,
+      dataTutorial: "overviews-nav",
+      menu: <PlaceItems places={overviews} />,
     }] : []),
     {
       id: 'nav:customize',
@@ -2784,6 +2803,7 @@ function AppShellContent({
   const phonePlaces: MenuPlace[] = [
     { id: 'chats', title: t("sidebar.allSessions"), icon: <MessagesSquare />, open: openList(routes.view.allSessions()) },
     ...sidebarNavRows.filter(row => !row.menu).map(({ id, title, icon, onClick }) => ({ id: id.replace('nav:', ''), title, icon, open: () => onClick?.() })),
+    ...(hasOverviews ? [{ id: 'overviews', title: t("sidebar.overviews"), icon: <Telescope />, places: overviews }] : []),
     { id: 'customize', title: t("sidebar.customize"), icon: <Briefcase />, places: customizePlaces(t, { ...customizeActions, onSources: openList(routes.view.sources()), onSkills: openList(routes.view.skills()) }) },
     { id: 'more', title: t("sidebar.more"), icon: <MoreHorizontal />, places: [...moreViews, ...moreApp] },
   ]
@@ -2799,7 +2819,7 @@ function AppShellContent({
   const handleSetProjectPinned = useCallback(async (projectSlug: string, pinned: boolean) => {
     if (!activeWorkspaceId) return
     try {
-      await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? Date.now() : null })
+      await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? hostNow() : null })
     } catch (err) {
       console.error('[AppShell] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })

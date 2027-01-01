@@ -11,7 +11,7 @@ export function ChoicesPage({ area, me, lists }: { area: AreaOfMe; me: { id: str
   const known = useChoices(area)
   const all = known.data
   return (
-    <Page title={t('connections.title')} known={known}>
+    <Page title={t('connections.title')} open={t('connections.choices')} known={known}>
       {lists}
       {all && (
         <WithSettings area={area} me={me} refresh={() => void known.refresh()} mayChange={all.mayChange}>

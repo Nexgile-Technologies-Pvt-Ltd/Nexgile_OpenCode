@@ -251,7 +251,7 @@ describe('every way follows the template of the team', () => {
       const path = join(folder, name)
       return statSync(path).isDirectory() ? (/^(?:__tests__|__fixtures__|node_modules)$/.test(name) ? [] : files(path)) : /\.ts$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : []
     })
-    const all = files(join(import.meta.dir, '..')).map(path => ({ path, text: readFileSync(path, 'utf8') }))
+    const all = files(join(import.meta.dir, '..')).map(path => ({ path: path.replaceAll('\\', '/'), text: readFileSync(path, 'utf8') }))
     const own = all.find(({ path }) => path.endsWith('threads/runner.ts'))!.text.match(/^.*\bthis\.openRequest\([\s\S]{0,400}/gm) ?? []
     expect(own).toHaveLength(3)
     for (const use of own) expect(use).toContain('body: await this.prDescription(')

@@ -85,7 +85,7 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       select 'action', id, jsonb_build_array(input, output, error, proof, contradiction, note, notes, key_fields, receipt), jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size))
         from action_attempts where area_id = ${tx.area} and run_id = ${runId}
       union all
-      select 'read', id, input, '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
+      select 'read', id, jsonb_build_array(input, documents), '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'read', 'call ' || id, to_jsonb(begins), '[]' from schedule_calls where area_id = ${tx.area} and run_id = ${runId} and begins is not null
       union all

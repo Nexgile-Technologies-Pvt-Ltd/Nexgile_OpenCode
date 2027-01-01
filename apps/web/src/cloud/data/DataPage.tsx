@@ -18,7 +18,7 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { KnowledgeGuide } from '../KnowledgeGuide'
 import { LINK } from '../looks'
@@ -113,9 +113,10 @@ function Connections({ slug, onOff }: PartProps) {
         <ConnectDialog
           before={null} system={connecting === 'usual' || (isDataApp(connecting) && !isMapOn) ? null : connecting} hasApps={isMapOn} mayBePlain={value.mayBePlain} onClose={closeForm} onChange={async () => {}}
           onConnect={async (body) => {
+            const leadOn = wayFromHere()
             const { connection } = await platform.call('data.create', { params: { orgId }, body })
             setConnecting(null)
-            navigateShell(dataSettingsPath(slug, connection.id))
+            leadOn(dataSettingsPath(slug, connection.id))
           }}
         />
       )}
@@ -222,13 +223,13 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       )}
       {connection.calls ? <CallsCard connection={connection} calls={connection.calls} onSave={change} /> : <LimitsCard connection={connection} onSave={change} />}
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
-      <NotesCard place={{ client: platform, orgId }} connection={connection} Frame={NotesFrame} />
+      <NotesCard place={{ client: platform, orgId, slug }} connection={connection} Frame={NotesFrame} />
       <RecordCard connection={connection} />
       {dialog === 'place' && list.value && <ConnectDialog before={connection} hasApps={isDataApp(connection.system)} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
       {dialog === 'delete' && (
         <ConfirmByTyping
           name="data-delete" title={t('web.data.remove.title', { name: shortName(name) })} description={t('web.data.remove.about')} expected={name} typeLabel={t('web.data.remove.type')} confirmLabel={t('web.data.remove.button')} busyLabel={t('web.data.remove.busy')}
-          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { await platform.call('data.delete', { params }); navigateShell(dataSettingsPath(slug), { isGone: true }) }}
+          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { const leadOn = wayFromHere(); await platform.call('data.delete', { params }); leadOn(dataSettingsPath(slug), { isGone: true }) }}
         />
       )}
     </>

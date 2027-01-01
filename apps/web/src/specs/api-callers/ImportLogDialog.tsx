@@ -13,6 +13,7 @@ import { API_CALLER_LIMITS, API_LOG_COLUMNS, API_LOG_DATES, type ApiLogImport, t
 import { formatNumber } from '../../format'
 import { guidePath } from '../../guides/guides'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -49,7 +50,7 @@ export function ImportLogDialog({ client, orgId, documentId, names, onImported, 
   /** The look that counts: an answer to an earlier one says nothing any more. */
   const look = useRef<{ aborter: AbortController | null; timer: ReturnType<typeof setTimeout> | null }>({ aborter: null, timer: null })
   const sending = useRef(false)
-  const [today] = useState(() => todayOf(new Date()))
+  const [today] = useState(() => todayOf(new Date(serverNow())))
 
   const stop = useCallback(() => {
     look.current.aborter?.abort()

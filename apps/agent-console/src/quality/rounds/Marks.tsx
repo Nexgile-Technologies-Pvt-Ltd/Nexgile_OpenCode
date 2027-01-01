@@ -1,4 +1,5 @@
 /** What the judges of a round say: how far it is, the average of each judge beside that of the daily sample or of another round, and how the marks are spread. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useId } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -89,7 +90,7 @@ export function Marks({ area, page: { round, beside }, timeZone, act, compare, p
 }
 
 /** `at 00:10`, and with its day when that is another one. */
-const sayWhen = (language: Parameters<typeof clockIn>[0], at: string, timeZone: string): string => (Date.parse(at) - Date.now() < 12 * 3_600_000 ? clockIn(language, Date.parse(at), timeZone) : momentIn(language, Date.parse(at), timeZone))
+const sayWhen = (language: Parameters<typeof clockIn>[0], at: string, timeZone: string): string => (Date.parse(at) - serverNow() < 12 * 3_600_000 ? clockIn(language, Date.parse(at), timeZone) : momentIn(language, Date.parse(at), timeZone))
 
 function OneJudge({ judge, hasBeside, beside, other, path }: { judge: JudgeOfRound; /** There is something to compare with at all. */ hasBeside: boolean; beside: { judged: number; average: number | null } | undefined; other: string | null; path: string }) {
   const texts = useTexts()

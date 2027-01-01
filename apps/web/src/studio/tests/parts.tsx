@@ -6,6 +6,8 @@ import type { StudioTestResults } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
+import { Problem } from '../changes/parts'
+import { isRefused } from '../once'
 import { testsProblem } from './problems'
 import { placesIn, understood, valueWords, whyNotTyped, type Field, type Fields } from './values'
 
@@ -21,6 +23,10 @@ export function Refused({ error }: { error: unknown }) {
   if ('text' in problem) return <Notice>{problem.text}</Notice>
   return problem.silent ? null : <RequestError problem={problem} />
 }
+
+/** A chosen file that the service has not looked at. When no answer came, the file is still there and can go out again: nobody has to choose it once more. */
+export const NotLooked = ({ error, onRetry }: { error: unknown; onRetry(): void }) =>
+  (error === null || isRefused(error) ? <Refused error={error} /> : <Problem error={error} onRetry={onRetry} />)
 
 /** With a `heading` the focus can go there, when the section is the answer to what a person did. */
 export function Section({ title, name, heading, children }: { title: string; name: string; heading?: RefObject<HTMLHeadingElement>; children: ReactNode }) {

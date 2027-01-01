@@ -2,19 +2,20 @@
  * Changing the map in the picture (GRF-2, docs/cloud/company-map-graph.md): what somebody has changed so far, what they are about to do, and the parts of the page that belong to it.
  * The dialogs are loaded with the first one that is opened.
  */
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import { type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import { inForce, isFull, takeOut, takeOutStep } from '@nexgile/agent-ontology/edit'
 import type { MapMark, Place } from '@nexgile/agent-picture/map'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { sessionStore } from '../../../shell/session'
 import { MapWords } from '../../../studio/ontology/map-text'
 import { isGroup, keepUnsent, unsentOf } from '../../../studio/unsent'
 import { COMPANY_WORDS } from '../../words'
 import type { MapAnswer, MapView, Places } from '../source'
+import { PickBanner } from '../PickBanner'
 import type { Own } from '../picture'
 import { nameOf } from '../words'
 import { type About, NOTHING_ABOUT, readAbout } from './about'
@@ -27,12 +28,12 @@ import { type Act, type Doing, type GraphEditing, isDoing, isEnd } from './editi
 import { withChanges } from './entries'
 import { NameForm } from './NameForm'
 
-const Dialogs = lazy(() => import('./Dialogs'))
+const Dialogs = lazyPart(() => import('./Dialogs'))
 
 export interface EditingAt {
   answer: MapAnswer
   /** Reads the map again, and is done when the picture has it. */
-  again(): Promise<void>
+  again(keys?: readonly string[]): Promise<void>
   /** The open entry. */
   open: string | null
   /** Null: closes what is open. */
@@ -85,7 +86,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   const { t } = useTranslation()
   const reads = useRef(again)
   reads.current = again
-  const desk = useMemo(() => (edit ? new Desk(edit, () => reads.current()) : null), [edit])
+  const desk = useMemo(() => (edit ? new Desk(edit, (keys) => reads.current(keys)) : null), [edit])
   const store = desk ?? NO_DESK
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { work, nets, lag, saving, outcome } = state
@@ -113,8 +114,13 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
     return () => stop.abort()
   }, [edit, isAlone, hasWork])
 
-  // what was sent before a reload, and what others did meanwhile
-  useEffect(() => { desk?.goOn() }, [desk])
+  // what was sent before a reload or before the line was lost, and what others did meanwhile
+  useEffect(() => {
+    if (!desk) return
+    desk.goOn()
+    window.addEventListener('online', desk.goOn)
+    return () => window.removeEventListener('online', desk.goOn)
+  }, [desk])
   const entriesNow = answer.entries
   useEffect(() => { void desk?.look().catch(() => undefined) }, [desk, entriesNow])
 
@@ -147,6 +153,8 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
 
   // --- What somebody is about to do ----------------------------------------------------------------------------------------------------------------
   const [doing, setDoing] = useState<Doing | null>(() => (edit ? unsentOf(`${keep}.doing`, isDoing) : null))
+  /** The entry whose name form has just closed. */
+  const cameFrom = useRef<string | null>(null)
   const start = useCallback((next: Doing | null): void => { keepUnsent(`${keep}.doing`, next); setDoing(next) }, [keep])
   const [picking, setPicking] = useState<{ is: 'link' | 'join'; from: string } | null>(null)
   const [isNoEnd, setIsNoEnd] = useState(false)
@@ -216,11 +224,12 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   const mine = useMemo(() => (edit && desk && changed ? { calls: deskCalls(edit.calls, desk), isNew } : null), [edit, desk, changed, isNew])
 
   const nothing = { entries, names, own, mayChange, hasCard: false, pick, isPicking: false, stop: () => false, canDraw: () => false, onDrawn: () => undefined, onMenu: () => undefined, placeOwn, onKey: () => false, bar: null, banner: null, card: null, over: null, actsOf: () => null, formOf: () => null, mine }
-  if (!edit || !desk || (!mayChange && !hasWork && outcome === null)) return nothing
+  const isSaid = outcome !== null || state.meanwhile !== null
+  if (!edit || !desk || (!mayChange && !hasWork && !isSaid)) return nothing
   const dialog = doing !== null && doing.is !== 'name' ? doing : null
   return {
     ...nothing,
-    hasCard: hasWork || outcome !== null || saving !== null,
+    hasCard: hasWork || isSaid || saving !== null,
     isPicking: picking !== null,
     stop: () => { const was = picking !== null || looking !== null; setPicking(null); look.current?.abort(); setLooking(null); return was },
     canDraw: (key) => mayChange && isEnd(key),
@@ -243,14 +252,12 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
       </>
     ),
     banner: (picking || looking !== null) && (
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-map-picking={picking?.is ?? ''}>
-        <p role="status" dir="auto" className="min-w-0 flex-1 basis-60 wrap-anywhere">
-          {picking ? t(`companyMap.graph.edit.pick.${picking.is}`, { title: titleOf(picking.from) }) : t('companyMap.graph.edit.looking', { title: titleOf(looking!) })}
-          {picking && isNoEnd && <strong className="block font-medium">{t('companyMap.graph.edit.pick.notThis')}</strong>}
-        </p>
+      <PickBanner
+        is={picking?.is ?? ''} text={picking ? t(`companyMap.graph.edit.pick.${picking.is}`, { title: titleOf(picking.from) }) : t('companyMap.graph.edit.looking', { title: titleOf(looking!) })}
+        problem={picking !== null && isNoEnd && t('companyMap.graph.edit.pick.notThis')} onStop={() => { setPicking(null); look.current?.abort(); setLooking(null) }}
+      >
         {picking?.is === 'link' && <SecondaryButton onClick={() => pick(picking.from)} data-pick-itself="">{t('companyMap.graph.edit.pick.itself')}</SecondaryButton>}
-        <SecondaryButton className="gap-1.5" onClick={() => { setPicking(null); look.current?.abort(); setLooking(null) }} data-pick-stop=""><X aria-hidden="true" className="size-4" />{t('common.cancel')}</SecondaryButton>
-      </div>
+      </PickBanner>
     ),
     card: (
       <MapWords.Provider value={COMPANY_WORDS}>
@@ -265,7 +272,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
             <MapWords.Provider value={COMPANY_WORDS}>
               <Dialogs
                 key={JSON.stringify(dialog)} doing={dialog} desk={desk} state={state} editing={edit} about={about ?? NOTHING_ABOUT} names={names}
-                onInstead={(next) => start(next)}
+                onInstead={(next) => start(next)} onClose={() => start(null)}
                 onDone={(done) => {
                   start(null)
                   if (!done) return
@@ -279,7 +286,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
         )}
       </>
     ),
-    actsOf: (entry) => mayChange && !(doing?.is === 'name' && doing.key === graphKey(entry)) && <ActsButton entry={entry} onAct={(what) => act(entry, what)} />,
-    formOf: (entry) => mayChange && doing?.is === 'name' && doing.key === graphKey(entry) && <MapWords.Provider value={COMPANY_WORDS}><NameForm key={doing.key} desk={desk} entry={doing.key} place={`${keep}.name.${doing.key}`} onDone={() => start(null)} /></MapWords.Provider>,
+    actsOf: (entry) => mayChange && !(doing?.is === 'name' && doing.key === graphKey(entry)) && <ActsButton entry={entry} onAct={(what) => act(entry, what)} isBack={() => { const is = cameFrom.current === graphKey(entry); cameFrom.current = null; return is }} />,
+    formOf: (entry) => mayChange && doing?.is === 'name' && doing.key === graphKey(entry) && <MapWords.Provider value={COMPANY_WORDS}><NameForm key={doing.key} desk={desk} entry={doing.key} place={`${keep}.name.${doing.key}`} onDone={() => { cameFrom.current = doing.key; start(null) }} /></MapWords.Provider>,
   }
 }

@@ -106,6 +106,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/new-parts-killed.integration.ts': 220,
   'apps/agent-runtime/src/__tests__/google-docs-killed.integration.ts': 213,
   'packages/agent-runtime/src/connectors/sql/__tests__/snowflake.integration.ts': 213,
+  'apps/platform-api/test/wrong-requests.integration.ts': 213,
   'apps/agent-runtime/src/__tests__/changed-settings.integration.ts': 210,
   'packages/db/test/migrate.integration.ts': 210,
   'packages/agent-runtime/src/agent-memory/service/__tests__/clouds.integration.ts': 207,

@@ -15,11 +15,11 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { ACCESS_FLAG } from '../access/access-words'
 import { LINK, Problem, SaidHere } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath, studioUnitsPath } from '../paths'
@@ -32,6 +32,7 @@ import { CloseUnitDialog, MoveUnitDialog, NewUnitDialog, RenameUnitDialog } from
 import { UnitCard } from './UnitCard'
 import { UnitPeopleCard } from './UnitPeople'
 import { runsAbove, type UnitId } from './unit-words'
+import { useEntryTitle } from '../project/title'
 
 const REFRESH_MS = 15_000
 
@@ -54,6 +55,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
   const { t } = useTranslation()
   const ask = useCallback(() => askPlace(client, orgId, unitId), [client, orgId, unitId])
   const [{ value, error, reading }, store] = useStore(ask)
+  const again = useReadAgain(store.read, error)
   const [dialog, setDialog] = useState<'rename' | 'move' | 'close' | null>(null)
   usePeriodicRefresh(() => { if (dialog === null) void store.read() }, REFRESH_MS)
   const changed = useCallback(() => { void store.read(); onChanged() }, [store, onChanged])
@@ -74,7 +76,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
   const done = (words: string) => { setDialog(null); onSaid(words); changed() }
   return (
     <div className={`${PAGE_STACK} wrap-anywhere`} data-unit-pane={unitId ?? 'company'} data-ready={value ? '' : undefined}>
-      {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.unit.reading')} />}
       {value && (
         <>
@@ -97,10 +99,10 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
       {dialog === 'close' && dialogProps && (
         <CloseUnitDialog
           {...dialogProps}
-          onDone={() => {
+          onDone={(go) => {
             setDialog(null)
             onSaid(t('studio.unit.said.closed', { name: written(dialogProps.unit.name) }), dialogProps.unit.parentId)
-            navigateShell(studioUnitsPath(orgSlug, dialogProps.unit.parentId), { replace: true })
+            go(studioUnitsPath(orgSlug, dialogProps.unit.parentId), { replace: true })
             onChanged()
           }}
         />
@@ -110,12 +112,13 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
 }
 
 export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: UnitId }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.unit.title')
   const ask = useCallback(() => askList(client, org.orgId), [client, org.orgId])
   const [{ value: list, error, reading }, store] = useStore(ask)
+  useEntryTitle(unitId && list?.units.find(({ id }) => id === unitId)?.name, t('studio.unit.title'))
   const [isMaking, setIsMaking] = useState(false)
   const [said, setSaid] = useState('')
   const pane = useRef<HTMLDivElement>(null)
@@ -129,7 +132,7 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
     if (saidAt.current !== unitId) setSaid('')
   }, [unitId])
   const say = useCallback((words: string, about: UnitId) => { saidAt.current = about; setSaid(words) }, [])
-  const read = useCallback(() => void store.read(), [store])
+  const read = useReadAgain(store.read, error)
 
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
   const roleMay = !org.personal && memberAllows(org, 'studio.unit.manage')
@@ -177,7 +180,7 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
                 setIsMaking(false)
                 say(t('studio.unit.said.made', { name: written(unit.name) }), unit.id)
                 void store.read()
-                navigateShell(studioUnitsPath(org.slug, unit.id))
+                leadOn(studioUnitsPath(org.slug, unit.id))
               }}
             />
           )}

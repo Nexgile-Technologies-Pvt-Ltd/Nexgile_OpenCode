@@ -311,8 +311,9 @@ export function RowDialog({ client, params, merge, row, onClose, onStale, onChan
         if (body === null) return onClose()
         const version = versionOf(opened, row, changeFields(body))
         const send = () => client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body: { ...body, version } })
+        // by the title of a feature, which stays: the name of the row may be what changed
         const read = async (): Promise<ProductMergeChanged> => {
-          const [merge, found] = await Promise.all([client.call('specs.productMerges.get', { params }), client.call('specs.productMerges.rows', { params, query: { q: row.name, limit: 100 } })])
+          const [merge, found] = await Promise.all([client.call('specs.productMerges.get', { params }), client.call('specs.productMerges.rows', { params, query: { q: row.features[0]!.title.slice(0, 200), limit: 100 } })])
           return { merge, rows: found.items.filter((r) => r.id === row.id), gone: [] }
         }
         void run(async () => onChanged(await sendUnlessSo(changeFields(body), send, read, ({ rows }) => rows[0] && rowFields(rows[0]))))

@@ -11,7 +11,8 @@
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { effectiveTerms, termKey } from '@nexgile/spec-model/terms'
-import { listTerms, termMeanings, TERMS_FLAG } from '../../specs/terms.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
+import { agentMeaning, listTerms, onTheMap, termMeanings, TERMS_FLAG } from '../../specs/terms.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
@@ -31,7 +32,8 @@ export const listTermsTool = defineSpecsTool('list_terms', async (deps, input, c
   const found = await findOne(deps, ctx, orgs, 'list_terms', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
   const { rows, words } = await inOrg(deps, ctx, found.org, 'list_terms', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.id })
-    return { rows: await listTerms(tx, found.hit.id), words: input.meanings ? await termMeanings(tx, found.hit.id) : null }
+    const asked = { isOn: deps.app.flags.isEnabled(COMPANY_MAP_FLAG, { orgId: found.org.id }), userId: ctx.principal.userId, now: deps.app.now() }
+    return { rows: await onTheMap(tx, asked, await listTerms(tx, found.hit.id)), words: input.meanings ? await termMeanings(tx, found.hit.id, asked) : null }
   })
   const wanted = input.query === undefined ? null : termKey(input.query)
   const all = effectiveTerms(
@@ -43,7 +45,7 @@ export const listTermsTool = defineSpecsTool('list_terms', async (deps, input, c
     id: r.id,
     scope: r.projectId === null ? ('organisation' as const) : ('project' as const),
     term: r.term,
-    meaning: r.meaning,
+    meaning: agentMeaning(r),
     allowed: r.allowed,
     avoid: r.avoid,
     exceptions: r.exceptions,

@@ -306,6 +306,14 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | `automations` | Automations of projects (several) | read, make, change, delete | nothing | nothing |
 | `incident-agents` | Which agent looks into an incident, in which repositories, and where it reports (several) | read, make, change, delete | `address` | nothing |
 
+### The company map
+
+Scopes: `company_map:read` and `company_map:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `company-map-entries` | The entries of the company map, as they stand in its files. What a token writes waits until a person approves it (several) | read, make, change, delete | nothing | Only people approve an entry, and only a person takes out what counts. |
+
 <!-- end kinds -->
 
 ## What only a person sets
@@ -346,6 +354,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it | That two databases are the same is a judgement: a person looks at both and answers for it. |
 | How many people have to approve an action of the company map that cannot be taken back | Whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them. |
 | Whether the pairs of a match of the company map are kept | Whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them. |
+| What people say about doubtful pairs of a match | Somebody has looked at both records and answers for what they say: a program that could write it would teach the match its own mistakes. |
 | Who sees which rows of a database that can be asked | One wrong word opens the rows of others, so a person looks first at what somebody else would get. |
 | The account that a person has in such a database | Its password or sign-in is theirs, and only they enter it. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |

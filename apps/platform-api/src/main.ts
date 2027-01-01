@@ -17,6 +17,7 @@
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
@@ -400,6 +401,9 @@ import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { matchEnv } from './company-map/matches/env.ts'
+import { draftEnv } from './company-map/drafting/env.ts'
+import { registerDraftJobs } from './company-map/drafting/jobs.ts'
+import { registerDraftExportParts } from './company-map/drafting/privacy.ts'
 import { registerMatchJobs } from './company-map/matches/jobs.ts'
 import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
 import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
@@ -618,6 +622,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  const lookNoMore = takeAwayLeft()
+  deps.lifecycle.onShutdown('left_folders', async () => lookNoMore())
   // CTL-10: what may go out of this installation is known before anything does
   await deps.installation.start()
   deps.lifecycle.onShutdown('installation', () => deps.installation.stop())
@@ -1586,6 +1592,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerMatchJobs(registry, () => matchEnv(deps))
     // CMP-6: notes on databases and terms of Specs become entries of the company map
     registerCompanyNoteJobs(registry, () => notesEnv(deps))
+    // DRF-1: the agent that drafts the company map
+    registerDraftJobs(registry, () => draftEnv(deps))
     // CMP-7: who uses an entry of the company map hears that it gives other numbers
     registerCompanyMapTellJob(registry, () => tellEnv(deps))
     // CMP-8: what changed in a source stops the entries of the map that rest on it
@@ -1737,6 +1745,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourcesExportParts()
     registerMatchExportParts()
     registerQualityExportParts()
+    registerDraftExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
     registerCompanyModelExportParts()

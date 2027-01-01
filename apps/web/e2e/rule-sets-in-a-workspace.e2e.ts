@@ -18,6 +18,7 @@ import { allMessagesText, autoModeVerdict, lastMessageRole, messageText, offered
 import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
 import { loadUntilShown } from './support/load.ts'
 import { setFlag } from './support/admin.ts'
+import { pluginFiles, pluginRulesOn, putPlugin, zipOf } from './support/plugins.ts'
 import { giveSet, makeSet, RULE_SETS_FLAG, ruleSetsOn } from './support/rule-sets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools, personSaid, startThreadsWithoutAsking } from './support/scripted.ts'
@@ -373,6 +374,10 @@ test('a rule of each kind is tightened and loosened while a thread works, and ho
   consoleGuard.allow(CONNECTION_LOST)
   const at = await place(page, org, fakeGithub, scriptedModel)
   const made = await madePage(at)
+  // Two plugins: "kestrel" was installed in the workspace, "depot" is on the list of the organisation and nobody here took it
+  expect(await at.rpc.call<{ success: boolean; error?: string }>('plugins:installFromArchive', at.engine, 'kestrel.zip', zipOf(pluginFiles('kestrel')).toString('base64'))).toMatchObject({ success: true })
+  await asOwner(org, async (client) => { await pluginRulesOn(client, org); await putPlugin(client, org, 'depot', 'allowed') })
+  const plugin = async (name: string) => (await at.rpc.call<Array<{ name: string; enabled: boolean; heldBack?: { by: string } }>>('plugins:list', at.engine)).find((one) => one.name === name)
   await ruleSetsOn(org)
   const EVERYTHING: SetRules = { threadsAtOnce: 1000 }
   let set = await says(at, null, EVERYTHING)
@@ -408,6 +413,8 @@ test('a rule of each kind is tightened and loosened while a thread works, and ho
     secrets: { rule: { secrets: ['PACKAGE_*'] }, isHeld: () => last('reach').includes('deploy= package=there') },
     sources: { rule: { sources: ['tickets'] }, isHeld: () => last('notes').includes(NAMES_THE_SET) },
     mergeWhenReady: { rule: { mergeWhenReady: false }, isHeld: () => last('merge').includes(NAMES_THE_SET) },
+    plugins: { rule: { plugins: ['depot'] }, isHeld: async () => (await plugin('kestrel'))?.heldBack?.by.includes(NAMES_THE_SET) === true },
+    givenPlugins: { rule: { givenPlugins: ['depot'] }, isHeld: async () => (await plugin('depot'))?.enabled === true },
     skills: { rule: { skills: ['review'] }, isHeld: async () => !(await newChat()).skill },
     sharing: { rule: { sharing: 'nobody' }, isHeld: async () => (await refusalOf(at.rpc.call('artifacts:share', at.engine, { id: made })))?.includes(NAMES_THE_SET) === true },
     size: {

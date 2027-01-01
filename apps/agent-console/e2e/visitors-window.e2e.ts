@@ -210,7 +210,7 @@ test.describe('the visitor', () => {
   })
 })
 
-test('a talk of 200 messages: the last messages are there at once, earlier ones when they are wanted, and at its end a new one begins', async ({ page, bench }) => {
+test('a talk of 200 messages: the last messages are there at once, earlier ones when they are wanted, and at its end a new one begins', { tag: '@speed' }, async ({ page, bench }) => {
   test.setTimeout(180_000)
   await bench.open({ agent: 'bulbs' })
   await page.goto(`${bench.address}/talk/finance/bulbs`)

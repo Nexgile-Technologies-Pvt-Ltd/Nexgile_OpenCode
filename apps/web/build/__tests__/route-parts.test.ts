@@ -1,18 +1,27 @@
-/** The build's list of where the routes of the Specs area are (PRF, #2286), against the route table itself. */
+/** The build's lists of where the routes of the Specs area and of Studio are (PRF, #2286), against the route table itself. */
 import { describe, expect, test } from 'bun:test'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
-import { AREA_STARTS, ROUTE_PARTS_MODULE, routePartsCode, routePlaces, routeStarts, SCHEMAS_DIR, schemaFiles } from '../route-parts'
+import { SHELL_API_ROUTES } from '../../src/shell/api-routes'
+import { ROUTE_PARTS_AREAS, routePartsCode, routePlaces, routeStarts, SCHEMAS_DIR, schemaFiles } from '../route-parts'
 
-const places = routePlaces(schemaFiles())
-const starts = routeStarts(places)
+const files = schemaFiles()
+/** The parts that every page has (`ROUTES_OF` of `src/shell/platform.ts`), and the names that no page of an area asks the server with. */
+const SHELL_PARTS = ['me.notification', 'guest.', 'skills.library.', 'data.']
+/** Only the first page after a sign-in joins a company. */
+const NOT_ASKED = ['me.company.']
 /** What the client finds for a route: the first beginning that fits (`routesOf` of `packages/platform-client/src/client.ts`). */
-const found = (id: string) => starts.find(([start]) => id.startsWith(start))?.[1]
+const finder = (starts: readonly string[]) => {
+  const all = routeStarts(routePlaces(files, starts))
+  return (id: string) => all.find(([start]) => id.startsWith(start))?.[1]
+}
 
-describe('where the routes of the Specs area are', () => {
-  test('each of them is found, in a table that has it: else its page loads the schemas of all routes', async () => {
-    const ids = Object.keys(ROUTES).filter((id) => AREA_STARTS.some((start) => id.startsWith(start)))
-    expect(ids.length).toBeGreaterThan(1_400)
+describe('where the routes of an area are', () => {
+  for (const [{ name, starts }, atLeast] of ROUTE_PARTS_AREAS.map((area, at) => [area, [1_400, 500][at]!] as const)) test(`each of ${name} is found, in a table that has it: else its page loads the schemas of all routes`, async () => {
+    const found = finder(starts)
+    const ids = Object.keys(ROUTES).filter((id) => starts.some((start) => id.startsWith(start)))
+    expect(ids.length).toBeGreaterThan(atLeast)
     const tables = new Map<string, Record<string, unknown>>()
     const wrong: string[] = []
     for (const id of ids) {
@@ -24,25 +33,57 @@ describe('where the routes of the Specs area are', () => {
     expect(wrong).toEqual([])
   })
 
+  for (const { module, name, starts } of ROUTE_PARTS_AREAS) test(`every route that a page of ${name} calls is among them: one that is not loads all 2,900 and their 370 files, and the page waits half a second for its answer`, () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const area = `${dirname(resolve(import.meta.dir, '../../../..', module.slice(1)))}/`.replace(/\\/g, '/')
+    const seen = new Set<string>()
+    const stack = [`${area}routes.tsx`]
+    const known = [...starts, ...SHELL_PARTS, ...NOT_ASKED]
+    const missing = new Map<string, string>()
+    while (stack.length > 0) {
+      const file = stack.pop()!
+      if (seen.has(file)) continue
+      seen.add(file)
+      const code = readFileSync(file, 'utf8')
+      for (const [, id] of code.matchAll(/'([a-zA-Z]+(?:\.\w+)+)'/g))
+        if (Object.hasOwn(ROUTES, id!) && !Object.hasOwn(SHELL_API_ROUTES, id!) && !known.some((start) => id!.startsWith(start))) missing.set(id!, relative(src, file))
+      const now = [...code.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+)'/gm)]
+      // what the area opens later is a page or a window of it; what others open later is theirs
+      const later = file.startsWith(area) ? [...code.matchAll(/\bimport\('(\.[^']+)'\)/g)] : []
+      for (const [, source] of [...now, ...later]) {
+        const base = resolve(dirname(file), source!)
+        const found = [base, `${base}.ts`, `${base}.tsx`, resolve(base, 'index.ts'), resolve(base, 'index.tsx')].find((path) => /\.tsx?$/.test(path) && existsSync(path) && statSync(path).isFile())?.replace(/\\/g, '/')
+        // the table of all pages
+        if (found && found.startsWith(src.replace(/\\/g, '/')) && !found.endsWith('/shell/routes.tsx')) stack.push(found)
+      }
+    }
+    expect(seen.size).toBeGreaterThan(500)
+    expect([...missing].map(([id, file]) => `${id} in ${file}`)).toEqual([])
+  })
+
   test('a route in two tables is taken from the smaller one, which brings less with it', () => {
-    expect(places.get('specs.projects.menuCounts')).toEqual({ file: 'specs-menu', table: 'SPECS_MENU_ROUTES' })
+    const { starts } = ROUTE_PARTS_AREAS[0]!
+    const found = finder(starts)
+    expect(routePlaces(files, starts).get('specs.projects.menuCounts')).toEqual({ file: 'specs-menu', table: 'SPECS_MENU_ROUTES' })
     expect(found('specs.projects.menuCounts')?.file).toBe('specs-menu')
     expect(found('specs.projects.home')?.file).toBe('specs-home')
   })
 
   test('names that begin the same', () => {
-    const files = new Map([
+    const made = new Map([
       ['a.ts', "export const A_ROUTES = {\n  'specs.search': one,\n  'specs.lists.get': one,\n  'specs.lists.getAll': one,\n} as const\n"],
       ['b.ts', "export const B_ROUTES = {\n  'specs.search.everywhere': one,\n  'specs.lists.getAll.today': one,\n  'studio.get': one,\n}\n"],
     ])
-    const of = routeStarts(routePlaces(files))
+    const of = routeStarts(routePlaces(made, ['specs.']))
     expect(of.map(([start, { file }]) => [start, file])).toEqual([['specs.lists.getAll.today', 'b'], ['specs.search.everywhere', 'b'], ['specs.lists.', 'a'], ['specs.search', 'a']])
-    expect(routePartsCode(of)).toContain("(await import('@nexgile/platform-client/schemas/b')).B_ROUTES")
+    expect(routePartsCode('SPECS_ROUTE_PARTS', of)).toContain("(await import('@nexgile/platform-client/schemas/b')).B_ROUTES")
   })
 
-  test('the build fills the module that the area reads', async () => {
-    const file = resolve(import.meta.dir, '../../../..', ROUTE_PARTS_MODULE.slice(1))
-    expect(((await import(file)) as { SPECS_ROUTE_PARTS: object }).SPECS_ROUTE_PARTS).toEqual({})
-    expect(routePartsCode(starts)).toMatch(/^export const SPECS_ROUTE_PARTS = \{$/m)
+  test('the build fills the module that each area reads', async () => {
+    for (const { module, name, starts } of ROUTE_PARTS_AREAS) {
+      const file = resolve(import.meta.dir, '../../../..', module.slice(1))
+      expect(((await import(file)) as Record<string, object>)[name]).toEqual({})
+      expect(routePartsCode(name, routeStarts(routePlaces(files, starts)))).toContain(`\nexport const ${name} = {\n`)
+    }
   })
 })

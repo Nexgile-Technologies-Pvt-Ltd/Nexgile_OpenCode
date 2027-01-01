@@ -9,10 +9,11 @@ import { formAt } from '@nexgile/agent-spec/forms'
 import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
 import { SECTION_TITLE } from '../../studio/layout'
-import { fieldLabel, kindWord, rowsOf } from '../../studio/ontology/entry-words'
+import { fieldLabel, kindWord, placeInText, rowsOf } from '../../studio/ontology/entry-words'
 import { CheckLines } from '../../studio/ontology/EntryView'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapEntry } from '../../studio/ontology/map-entry'
@@ -28,6 +29,7 @@ import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
 import { useSourceName } from '../sources'
 import { MatchFields } from '../matches/MatchFields'
+import type { Both } from './both'
 import { EntryCombo, EntryPicker } from './EntryPicker'
 import { dataFieldsOf } from './data-fields'
 import { DataFields } from './DataFields'
@@ -84,6 +86,8 @@ export interface EntryFormProps {
   about?: { field: string | null } | null
   /** The entry says something else than when they began to write. */
   isOlder?: boolean
+  /** What somebody else changed in it since then, which stands in the form beside what this person wrote. */
+  meanwhile?: Pick<Both, 'theirs' | 'both'> | null
   /** The person is alone, and so may approve what they wrote. */
   mayApprove: boolean
   /** Of an object: the source whose table it is, by its key. */
@@ -102,7 +106,14 @@ export interface EntryFormProps {
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
+/** Where a field is written, such as `questions.time_zone` or `fields.total`: its own place, or else the part that it belongs to. */
+function placeOf(root: HTMLElement, field: string): HTMLElement | null {
+  const [name = '', part = ''] = field.split('.').map((one) => CSS.escape(one))
+  const places = [`[data-field="${CSS.escape(field)}"]`, ...(name === 'fields' && part !== '' ? [`[data-change-column="${part}"]`] : []), `[data-change-group="${name}"], [data-field="${name}"], [data-write="${name}"]`]
+  return places.reduce<HTMLElement | null>((found, place) => found ?? root.querySelector<HTMLElement>(place), null)
+}
+
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, meanwhile = null, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -115,7 +126,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   // a lookup and an action offer the fields of their object, and an action those that the lookup gives which checks it
   const itsObject = kind === 'read' || kind === 'action' ? textOf(content.object) : ''
   const itsCheck = kind === 'action' ? textOf(fieldsOf(content.check).read) : ''
-  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
+  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content, names) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
@@ -187,7 +198,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
               <SourceField id={fieldId} name="connection" label={label} describedBy={describedBy} isWrong={isWrong} disabled={disabled} value={name} keys={sources} onChange={(key) => set(key || undefined)} />
             )
           }}
-          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : found.message }}
+          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : `${written(found.message)}${placeInText(t, found.at)}` }}
         />
       )}
     </>
@@ -212,17 +223,22 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
     return id === null ? said : { id, ...said }
   }
 
-  // Whoever opens a form begins with its first field; whoever came for one field begins there. A form that is there again after a reload leaves the focus to the entry
-  const isBack = useRef(first !== null)
+  // Whoever opens a form begins with its first field, and whoever came for one field there, as soon as it can be used: what can be chosen in it may still be read.
+  // A form that is there again after a reload leaves the focus to the entry
+  const reached = useRef<typeof about | 'back' | undefined>(first !== null ? 'back' : undefined)
   useEffect(() => {
     const root = form.current
-    if (!root || isBack.current) return
-    const name = about?.field?.split('.')[0]
-    const wanted = about?.field ? root.querySelector<HTMLElement>(`[data-change-column="${CSS.escape(about.field.split('.')[1] ?? '')}"], [data-change-group="${CSS.escape(name ?? '')}"], [data-field="${CSS.escape(name ?? '')}"], [data-write="${CSS.escape(name ?? '')}"]`) : null
-    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button') ?? root.querySelector<HTMLElement>('input, textarea')
-    target?.focus()
-    if (wanted) target?.scrollIntoView({ block: 'center' })
-  }, [about])
+    if (!root || reached.current === 'back' || reached.current === about) return
+    const begins = root.querySelector<HTMLElement>('input, textarea')
+    const wanted = about?.field ? placeOf(root, about.field) : begins
+    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button')
+    const isSomewhere = root.contains(document.activeElement) && document.activeElement !== begins
+    if (target && !isSomewhere && !target.matches(':disabled')) {
+      target.focus()
+      if (target !== begins) target.scrollIntoView({ block: 'center' })
+    } else if (!isSomewhere) return begins?.focus()
+    reached.current = about
+  })
 
   const save = (approve: boolean) => {
     if (busy) return
@@ -244,9 +260,22 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
     set('valid', textOf(next.from) === '' && textOf(next.until) === '' ? undefined : { ...next, until: next.until ?? null })
   }
   return (
-    <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
+    <form ref={form} noValidate onInput={() => { if (reached.current !== 'back') reached.current = about }} onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
       {id !== null && !words && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
-      {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+      {isOlder && meanwhile === null && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+      {meanwhile !== null && meanwhile.theirs.length + meanwhile.both.length > 0 && (
+        <Notice tone="info">
+          <div className="flex min-w-0 flex-col gap-1 wrap-anywhere" data-written-meanwhile="">
+            {meanwhile.theirs.length > 0 && <p data-only-theirs="">{t('companyMap.write.meanwhile.theirs', { fields: formatList(meanwhile.theirs.map((name) => fieldLabel(t, kind, name))) })}</p>}
+            {meanwhile.both.length > 0 && <p data-of-both="">{t('companyMap.write.meanwhile.both', { fields: formatList(meanwhile.both.map(({ name }) => fieldLabel(t, kind, name))) })}</p>}
+            {meanwhile.both.some(({ wrote }) => wrote !== null) && (
+              <ul className="flex min-w-0 list-disc flex-col ps-5">
+                {meanwhile.both.map(({ name, wrote }) => wrote !== null && <li key={name}>{t('companyMap.write.meanwhile.wrote', { field: fieldLabel(t, kind, name), value: wrote })}</li>)}
+              </ul>
+            )}
+          </div>
+        </Notice>
+      )}
       {isText ? (
         <Labelled label={t('studio.map.change.text')}>
           {(ids) => <textarea {...ids} dir="ltr" spellCheck={false} rows={18} value={shownText} disabled={busy} aria-invalid={unread.length > 0 || undefined} onChange={({ target }) => { setUnread([]); write({ content, text: target.value }) }} className={`${FIELD} py-1.5 font-mono text-label-sm`} data-write="text" />}
@@ -282,7 +311,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
                   <>
                     <p className="font-medium">{t('companyMap.write.problems', { count: problems.length })}</p>
                     <ul role="list" className="flex list-disc flex-col gap-1 ps-5">
-                      {problems.map(({ path, message }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message })}</li>)}
+                      {problems.map(({ path, message, at }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message, at })}</li>)}
                     </ul>
                   </>
                 )}

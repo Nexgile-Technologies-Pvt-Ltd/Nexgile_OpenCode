@@ -1,4 +1,5 @@
 /** What `AfterRestore.tsx` shows: that the actions of an area wait, how many nobody can tell about, what was done outside since, and the form with which an operator opens it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
@@ -79,8 +80,8 @@ function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Ans
   const { t, language } = useTexts()
   const [shown, setShown] = useState(STEP)
   const [words, setWords] = useState('')
-  const wanted = words.trim().toLocaleLowerCase(language)
-  const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => one.toLocaleLowerCase(language).includes(wanted)))), [actions, wanted, language])
+  const wanted = lookedFor(words.trim())
+  const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => lookedFor(one).includes(wanted)))), [actions, wanted, language])
   const columns = useMemo(() => COLUMNS.map((id) => ({ id, name: t(`restore.since.${id}`) })), [t])
   if (count === 0) return <p className="mt-2 max-w-prose">{t('restore.since.none')}</p>
   return (

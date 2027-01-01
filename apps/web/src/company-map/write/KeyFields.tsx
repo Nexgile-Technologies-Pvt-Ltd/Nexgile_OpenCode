@@ -9,6 +9,8 @@ export interface FieldSelectProps {
   fields: Fields
   /** Names that stand first, because one of them is the likely one. */
   first?: readonly string[]
+  /** What stands there for "no field", when nobody has to choose one. */
+  none?: string
   value: string
   disabled: boolean
   at: string
@@ -16,7 +18,7 @@ export interface FieldSelectProps {
 }
 
 /** One field of an object: out of the list of those that it has, or typed where nobody has read it. */
-export function FieldSelect({ label, fields, first = [], value, disabled, at, onChange }: FieldSelectProps) {
+export function FieldSelect({ label, fields, first = [], none, value, disabled, at, onChange }: FieldSelectProps) {
   const t = useMapText()
   const names = Object.keys(fields)
   const isFirst = (name: string) => first.includes(name)
@@ -27,7 +29,8 @@ export function FieldSelect({ label, fields, first = [], value, disabled, at, on
         ? <input {...ids} type="text" dir="ltr" spellCheck={false} autoComplete="off" value={value} disabled={disabled} onChange={({ target }) => onChange(target.value.trim())} className={`${INPUT} font-mono text-label-sm`} data-key-field={at} />
         : (
           <select {...ids} value={value} disabled={disabled} onChange={({ target }) => onChange(target.value)} className={INPUT} data-key-field={at}>
-            {!names.includes(value) && <option value={value}>{value || t('studio.map.questions.form.choose')}</option>}
+            {none !== undefined && <option value="">{none}</option>}
+            {!names.includes(value) && !(none !== undefined && value === '') && <option value={value}>{value || t('studio.map.questions.form.choose')}</option>}
             {sorted.map((name) => <option key={name} value={name}>{entryName({ title: textOf(fieldsOf(fields[name]).title), id: name })}</option>)}
           </select>
         ))}

@@ -74,6 +74,6 @@ export class FakeMap {
       this.rows.set(key, { text: { kind: one.kind, id, content: one.content, area: one.do === 'make' ? (one.area ?? null) : (row?.text.area ?? null), sources: row?.text.sources ?? [] }, revision, state: counts ? 'approved' : 'draft', counts: counts || (row?.counts ?? false), more: false })
       return { kind: one.kind, id, was: isTaken ? one.id : null, became: counts ? 'counts' : 'draft', revision, why: null }
     })
-    return { version: null, entries: saved }
+    return { version: null, waits: false, entries: saved }
   }
 }

@@ -3,6 +3,7 @@
  * again until all are there. What stood there before stays while it reads for other words or after a change, so the page does not jump.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useReadAgain } from '../changes/use-read'
 import { keptCount, useKeepPlace } from '../kept-place'
 
 /** So often it asks for the rest by itself. The largest organisation needs fewer. */
@@ -133,10 +134,10 @@ export function usePaged<S extends Part, I>(name: string, ask: (after: number, s
     ...state,
     more: useCallback(() => void readOn(count + 1), [readOn, count]),
     rest: readOn,
-    again: useCallback(() => {
+    again: useReadAgain(useCallback(() => {
       atLeast.current = count
       setTurn((last) => last + 1)
-    }, [count]),
+    }, [count]), state.error),
     refresh: useCallback(() => {
       if (isBusy) return
       atLeast.current = count

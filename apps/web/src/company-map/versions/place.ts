@@ -38,5 +38,6 @@ export function withFirstPage(known: CompanyMapVersions | null, first: CompanyMa
   const newest = known?.versions[0]?.version.at
   if (!known || last === undefined || newest === undefined || first.next === null || newest < last) return first
   const older = known.versions.filter(({ version }) => version.at < last)
-  return older.length === 0 ? first : { versions: [...first.versions, ...older.map((one): CompanyMapVersion => ({ ...one, isNow: false }))], next: known.next }
+  const isHere = first.versions.some(({ counts }) => counts)
+  return older.length === 0 ? first : { versions: [...first.versions, ...older.map((one): CompanyMapVersion => ({ ...one, isNow: false, ...(isHere && { counts: false, waits: false }) }))], next: known.next }
 }

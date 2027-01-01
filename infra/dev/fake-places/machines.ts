@@ -76,11 +76,17 @@ export function asProcesses(templates: readonly string[]): AsProcesses {
   return made
 }
 
+/**
+ * In a machine the kernel lets the first group of processes hold some and share out its memory to others. The first group of a container is not the first one of
+ * the kernel, so with the newer kind of groups (GitHub's machines have it) that is refused while a process is in it. So the first one goes into a group of its own.
+ */
+const AS_A_MACHINE = 'if [ -f /sys/fs/cgroup/cgroup.controllers ]; then mkdir -p /sys/fs/cgroup/first && echo $$ > /sys/fs/cgroup/first/cgroup.procs; fi; exec "$@"'
+
 /** `image`: with the programs of the template. */
 export function inContainers(image: string): RunInMachine {
   return ({ command, args }, says) => {
     const name = `nexgile-made-up-machine-${randomUUID()}`
-    const child = spawn('docker', ['run', '--rm', '-i', '--name', name, '--privileged', '--network', 'bridge', image, command, ...args], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn('docker', ['run', '--rm', '-i', '--name', name, '--privileged', '--network', 'bridge', image, 'sh', '-c', AS_A_MACHINE, 'sh', command, ...args], { stdio: ['pipe', 'pipe', 'pipe'] })
     child.stdout.on('data', (piece: Buffer) => says.out(new Uint8Array(piece)))
     child.stderr.on('data', (piece: Buffer) => says.err(piece.toString('utf8')))
     child.stdin.on('error', () => {})

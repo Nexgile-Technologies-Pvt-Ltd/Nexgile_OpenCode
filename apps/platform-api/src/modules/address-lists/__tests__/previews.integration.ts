@@ -69,6 +69,19 @@ describe('a preview, from an address that the organisation did not list', () => 
     expect((await visit(OFFICE)).body.state).toBe('open')
   })
 
+  test('whoever tries the address of a preview first stands in the audit log, once an hour', async () => {
+    const THERE = '203.0.113.181'
+    const { viewer } = people()
+    const denied = async () => ((await all.w.t.admin`select action, actor_id, details from audit_events where org_id = ${all.ctx.orgA.id} and host(ip) = ${THERE} order by occurred_at`) as Array<{ action: string; actor_id: string; details: object }>).map(({ action, actor_id, details }) => [action, actor_id, details])
+    await list('on')
+    const visit = () => all.app.call(viewer, 'POST', '/api/v1/me/previews/open', { name: shared.name, seen: true }, from(THERE))
+    const row = ['authz.denied', viewer.userId, { action: 'workspace.list', reason: 'address_refused' }]
+    expect((await visit()).status).toBe(403)
+    expect(await denied()).toEqual([row])
+    expect([(await visit()).status, (await all.app.call(viewer, 'GET', `/api/v1/orgs/${all.ctx.orgA.id}`, undefined, from(THERE))).status]).toEqual([403, 403])
+    expect(await denied()).toEqual([row])
+  })
+
   test('opens for no guest with the password either; with a wrong one nobody hears of a list', async () => {
     const code = new URL((await unlock(HOME)).body.url as string)
     const entered = await go(`${code.pathname}${code.search}`, HOME, '', open)

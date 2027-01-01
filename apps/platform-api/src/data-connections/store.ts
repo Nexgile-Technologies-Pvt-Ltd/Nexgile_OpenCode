@@ -5,7 +5,7 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { DATA_CALLS_DEFAULTS, isDataApp } from '@nexgile/platform-client'
 import type { CompanySourceReference, DataCalls, DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataRowRules, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
-import { memberMay } from '../authz/own-roles.ts'
+import { isActiveRow, memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
 import type { Uses } from './statement/uses.ts'
@@ -62,6 +62,8 @@ export interface Asker {
   userId: string | null
   /** They look after the connections, so they see all. */
   manages: boolean
+  /** USE-4: everybody who will read what comes out, this person too. Then only what each of them may ask is there, and `manages` counts for nobody but each of them alone. */
+  readers?: readonly string[]
 }
 
 export const json = (value: unknown): string => JSON.stringify(value)
@@ -69,9 +71,18 @@ export const json = (value: unknown): string => JSON.stringify(value)
 const limitsColumn = (tx: OrgTx, c: SqlFragment): SqlFragment =>
   tx.fragment`jsonb_build_object('seconds', ${c}.max_seconds, 'rows', ${c}.max_rows, 'bytes', ${c}.max_bytes, 'personDayBytes', ${c}.person_day_bytes, 'asksWithoutEstimate', ${c}.asks_without_estimate)`
 
+/** The same for each of these people. That they may ask at all, and that they are still there, belongs to it: nobody has looked at that for the others before. */
+const isOpenForAll = (tx: OrgTx, people: readonly string[]): SqlFragment => {
+  const ids = [...new Set(people)]
+  const all = tx.fragment`${textArray(ids)}::uuid[]`
+  return tx.fragment`(${ids.length > 0} and ${ids.length} = (select count(*) from memberships m where m.org_id = ${tx.orgId} and m.user_id = any(${all}) and ${isActiveRow(tx)} and ${memberMay(tx, 'data.ask')})
+    and (c.audience = 'everyone' or not exists (
+      select 1 from unnest(${all}) r(id) where not exists (select 1 from data_connection_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = r.id)
+        and not exists (select 1 from memberships m where m.org_id = c.org_id and m.user_id = r.id and ${memberMay(tx, 'data.manage')}))))`
+}
 /** The condition that a connection is open for somebody. That they may ask at all is asked before (`data.ask`). */
-export const isOpenFor = (tx: OrgTx, { userId, manages }: Asker): SqlFragment =>
-  manages ? tx.fragment`true` : userId === null ? tx.fragment`c.audience = 'everyone'`
+export const isOpenFor = (tx: OrgTx, { userId, manages, readers }: Asker): SqlFragment =>
+  readers ? isOpenForAll(tx, readers) : manages ? tx.fragment`true` : userId === null ? tx.fragment`c.audience = 'everyone'`
     : tx.fragment`(c.audience = 'everyone' or exists (select 1 from data_connection_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = ${userId}::uuid))`
 
 const columns = (tx: OrgTx): SqlFragment => tx.fragment`
@@ -115,6 +126,12 @@ export async function relaysOf(tx: OrgTx, systemIds: readonly string[]): Promise
 const LOOKED_AFTER: Asker = { userId: null, manages: true }
 export const connectionById = (tx: OrgTx, id: string): Promise<ConnectionRow | null> => connectionFor(tx, id, LOOKED_AFTER)
 export const lockConnection = (tx: OrgTx, id: string) => tx.named('data.lock')`select 1 from data_connections where org_id = ${tx.orgId} and id = ${id} for update`
+
+/** The same without the row: asked again and again while a question runs. */
+export async function isOpenNow(tx: OrgTx, id: string, asker: Asker): Promise<boolean> {
+  const rows = await tx.named('data.open_now')<{ ok: boolean }>`select true as ok from data_connections c where c.org_id = ${tx.orgId} and c.id = ${id} and ${isOpenFor(tx, asker)}`
+  return rows.length > 0
+}
 
 /** By its name, for a chat. */
 export async function connectionNamed(tx: OrgTx, name: string, asker: Asker): Promise<ConnectionRow | null> {
@@ -417,7 +434,14 @@ export interface QuestionRow {
   ms: number | null
   /** It read a table of which each person sees only their own rows, so its numbers say nothing to others. */
   ownRows: boolean
+  /** ACR-3: it was asked for a part of a question over several sources. */
+  across: InAcross | null
   at: Date
+}
+/** A question over several sources, and the part of it. */
+export interface InAcross {
+  id: string
+  part: string
 }
 export interface NewQuestion {
   id: string
@@ -438,14 +462,15 @@ export interface NewQuestion {
   /** Of one that runs: so many as it was said to need. */
   calls: number | null
   ownRows: boolean
+  across: InAcross | null
   at: Date
 }
 /** False: there is one with this id. */
 export async function insertQuestion(tx: OrgTx, row: NewQuestion): Promise<boolean> {
   const rows = await tx.named('data.question_in')`
-    insert into data_questions (org_id, id, connection_id, connection_name, user_id, workspace_id, session_id, chat_id, title, statement, state, reason, message, tables, stated_bytes, calls, own_rows, asked_at, seen_at)
+    insert into data_questions (org_id, id, connection_id, connection_name, user_id, workspace_id, session_id, chat_id, title, statement, state, reason, message, tables, stated_bytes, calls, own_rows, across_id, part, asked_at, seen_at)
     values (${tx.orgId}, ${row.id}, ${row.connectionId}, ${row.connectionName}, ${row.userId}, ${row.workspaceId}, ${row.sessionId}, ${row.chatId}, ${row.title}, ${row.statement}, ${row.state}, ${row.reason ?? null}, ${row.message?.slice(0, 2_000) ?? null},
-      ${json(row.tables)}::text::jsonb, ${row.statedBytes}, ${row.calls}, ${row.ownRows}, ${row.at}, ${row.at}) on conflict do nothing returning 1`
+      ${json(row.tables)}::text::jsonb, ${row.statedBytes}, ${row.calls}, ${row.ownRows}, ${row.across?.id ?? null}, ${row.across?.part ?? null}, ${row.at}, ${row.at}) on conflict do nothing returning 1`
   return rows.length > 0
 }
 
@@ -503,7 +528,8 @@ const questionColumns = (tx: OrgTx): SqlFragment => tx.fragment`
   q.id, q.connection_id as "connectionId", q.connection_name as "connectionName", exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id) as "isThere", q.title, q.statement, q.state, q.reason, q.message,
   jsonb_build_object('id', q.user_id, 'name', (select u.display_name from users u where u.id = q.user_id)) as person,
   (select jsonb_build_object('id', w.id, 'name', w.name) from workspaces w where w.org_id = q.org_id and w.id = q.workspace_id) as workspace, q.session_id as "sessionId", q.tables, q.row_count as rows,
-  q.stated_bytes::float8 as "statedBytes", q.read_bytes::float8 as "readBytes", q.usd::float8 as usd, q.calls, q.ms, q.own_rows as "ownRows", q.asked_at as at`
+  q.stated_bytes::float8 as "statedBytes", q.read_bytes::float8 as "readBytes", q.usd::float8 as usd, q.calls, q.ms, q.own_rows as "ownRows",
+  case when q.across_id is not null then jsonb_build_object('id', q.across_id, 'part', q.part) end as across, q.asked_at as at`
 
 export async function questionById(tx: OrgTx, id: string): Promise<QuestionRow | null> {
   const [row] = await tx.named('data.question')<QuestionRow>`select ${questionColumns(tx)} from data_questions q where q.org_id = ${tx.orgId} and q.id = ${id}`
@@ -516,6 +542,8 @@ export interface QuestionPage {
   sessionId?: string
   /** Only what this person asked. */
   askedBy?: string
+  /** Only those of this part of a question over several sources. */
+  across?: InAcross
   state?: DataQuestionState
   query?: string
   after?: { at: Date; id: string }
@@ -523,12 +551,13 @@ export interface QuestionPage {
   /** Only of connections that are open for them. */
   asker: Asker
 }
-export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, sessionId, askedBy, state, query, after, limit, asker }: QuestionPage): Promise<QuestionRow[]> {
+export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, sessionId, askedBy, across, state, query, after, limit, asker }: QuestionPage): Promise<QuestionRow[]> {
   const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.questions_page')<QuestionRow>`
     select ${questionColumns(tx)} from data_questions q
     where q.org_id = ${tx.orgId} and (${connectionId ?? null}::uuid is null or q.connection_id = ${connectionId ?? null}::uuid) and (${workspaceId ?? null}::uuid is null or q.workspace_id = ${workspaceId ?? null}::uuid)
       and (${sessionId ?? null}::text is null or q.session_id = ${sessionId ?? null}::text) and (${askedBy ?? null}::uuid is null or q.user_id = ${askedBy ?? null}::uuid) and (${state ?? null}::text is null or q.state = ${state ?? null}::text)
+      and (${across?.id ?? null}::uuid is null or (q.across_id = ${across?.id ?? null}::uuid and q.part = ${across?.part ?? null}::text))
       and (q.title || ' ' || q.statement) ilike all (${textArray(words)}::text[]) and (${asker.manages} or exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id and ${isOpenFor(tx, asker)}))
       and (${after?.at ?? null}::timestamptz is null or (q.asked_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.asked_at desc, q.id desc limit ${limit}`

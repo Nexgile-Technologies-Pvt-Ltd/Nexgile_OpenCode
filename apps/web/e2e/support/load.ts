@@ -321,6 +321,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     timer = undefined
     const first = cut[0]
     const count = cut.length
+    const asked = cut
     const threw = importThrewAt > 0 && Date.now() - importThrewAt <= settleMs + 5_000
     cut = []
     importThrewAt = 0
@@ -328,12 +329,14 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     const url = page.url()
     const shows = (what: string) => page.evaluate(what).then(Boolean, () => false)
     const unread = [...reads].find(([, n]) => n !== null && n >= TRIES)?.[0]
-    const isOffline = !threw && unread !== undefined && await shows(SAYS_OFFLINE)
+    // the same of a file of the app that says how to ask (`moreRoutes` of @nexgile/platform-client): then nothing was asked at all
+    const lost = unread ?? asked.find((url, at) => asked.slice(at).filter(other => other === url).length >= TRIES)
+    const isOffline = !threw && lost !== undefined && await shows(SAYS_OFFLINE)
     const stalled = threw || isOffline || await shows(NOT_STARTED)
     if (!stalled || stopped || held.has(page) || page.url() !== url) return
     left--
     options.guard?.allow(CUT_IMPORT)
-    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${unread} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
+    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${lost} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
       : `[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
     reloading = true
     rescues.set(page, (rescues.get(page) ?? 0) + 1)

@@ -25,6 +25,7 @@ import {
   type WorkItemTableColumn,
   type WorkItemViewQuery as ViewQuery,
 } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
 import { workItemsPath } from '../../paths'
 
 /** The filters the address may hold, in the order it writes them (`id` is the live updates' own, never in a link). */
@@ -268,7 +269,7 @@ export function exportQuery(state: Pick<ViewState, 'filters' | 'sort'>, columns:
 }
 
 /** The downloaded file's name: the project's key and today where the viewer is (`NEX-work-items-2027-03-14.csv`). */
-export function exportFileName(projectKey: string, now: number = Date.now(), tz: string | null = viewerTimeZone()): string {
+export function exportFileName(projectKey: string, now: number = serverNow(), tz: string | null = viewerTimeZone()): string {
   return `${projectKey}-work-items-${dateInTimeZone(now, tz ?? 'UTC')}.csv`
 }
 

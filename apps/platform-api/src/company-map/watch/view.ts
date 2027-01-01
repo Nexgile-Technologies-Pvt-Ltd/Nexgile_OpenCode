@@ -4,32 +4,42 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { type Fit, type SourceChange, tablesFor } from '@nexgile/agent-ontology/evidence'
-import { COMPANY_MAP_CHANGE_LIMITS as L, type CompanyMapChangeAnswer, type CompanyMapSourceChanges } from '@nexgile/platform-client'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { type Fit, MOST_FITS, type SourceChange, tablesFor } from '@nexgile/agent-ontology/evidence'
+import { COMPANY_MAP_CHANGE_LIMITS as L, COMPANY_MAP_KINDS, COMPANY_MAP_USE_PARTS, type CompanyMapChangeAnswer, type CompanyMapKey, type CompanyMapSourceChange, type CompanyMapSourceChanges, type CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
+import { readyToRead } from '../../data-connections/statement/reads.ts'
 import { connectionById } from '../../data-connections/store.ts'
 import { askerOf, mayApprove, mayWrite, type OpenSources, openSources, type Viewer } from '../access.ts'
 import { entriesOfSources } from '../counting.ts'
-import { nameOf } from '../needs.ts'
+import { closedFor } from '../matches/lists.ts'
+import { isGroup, nameOf } from '../needs.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { tablesOf } from '../sources/contents.ts'
-import { pageOfSources, type SourceRow } from '../sources/store.ts'
+import { pageOfSources, sourceByKey, type SourceRow } from '../sources/store.ts'
 import { namingThese, readEntries, readTexts, titleOf, type TextRow } from '../store.ts'
+import { usesOf } from '../versions/store.ts'
+import { seenPlaces } from '../versions/uses.ts'
 import type { WatchEnv } from './env.ts'
 import { placeKey } from './judge.ts'
 import { engineOf, keysOfSource, wayToLookAt } from './look.ts'
 import { needsOfEntries } from './needs.ts'
-import { type KnownTable, readLooks, type Watched, watchedOf, type WatchState } from './store.ts'
+import { withQuery } from './query.ts'
+import { type FoundName, type KnownTable, readLooks, type Watched, watchedOf, type WatchState } from './store.ts'
 
 const DAY = 86_400_000
-const shortDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
+export const shortDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
 /** What is the same change for several entries. One whose source is as it was again is another one. */
-const idOf = ({ code, table, column, is }: SourceChange, state: WatchState): string => shortDigest([code, table.schema, table.name, column, is, state === 'back'])
+const idOf = ({ code, table, column, is, place, partners }: SourceChange, state: WatchState, key: CompanyMapKey): string =>
+  // how many keys find a partner depends on the rule of an entry, so two entries never share such a change
+  shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(partners ? [nameOf(key), place] : [])])
 
+/** What could be the new one. `because`: the agent found it, and why. */
+type FoundFit = Fit & { because?: FoundName['because'] }
 /** A change with the entries that it hits. */
 export interface ChangeGroup {
   id: string
-  change: SourceChange
+  change: Omit<SourceChange, 'fits'> & { fits: FoundFit[] }
   state: WatchState
   until: Date | null
   foundAt: Date
@@ -47,13 +57,14 @@ export interface SeenChanges {
   hits: Map<string, Hit>
 }
 
-const WORST: readonly WatchState[] = ['stopped', 'asked', 'waiting', 'back']
+export const WORST: readonly WatchState[] = ['stopped', 'asked', 'waiting', 'back']
 function groupsOf(rows: readonly Watched[]): ChangeGroup[] {
   const groups = new Map<string, ChangeGroup>()
   for (const row of rows) {
     const { state, until, foundAt, changes } = row.finding!
-    for (const change of changes) {
-      const id = idOf(change, state)
+    for (const one of changes) {
+      const id = idOf(one, state, row.key)
+      const change = withFound(one, row.found)
       const known = groups.get(id)
       if (!known) groups.set(id, { id, change, state, until, foundAt, rows: [row] })
       else {
@@ -65,12 +76,58 @@ function groupsOf(rows: readonly Watched[]): ChangeGroup[] {
       }
     }
   }
-  return [...groups.values()].sort((a, b) => WORST.indexOf(a.state) - WORST.indexOf(b.state) || (placeOfChange(a.change) < placeOfChange(b.change) ? -1 : 1))
+  return [...groups.values()].sort((a, b) => WORST.indexOf(a.state) - WORST.indexOf(b.state) || inOrder.compare(placeOfChange(a.change), placeOfChange(b.change)))
 }
+/** What the agent found stands first. Where nothing else fits, it is as good a guess as that of a program, and a person decides in the same way. */
+function withFound(change: SourceChange, found: readonly FoundName[]): ChangeGroup['change'] {
+  const one = change.code === 'gone' ? found.find(({ from }) => from.column === change.column && placeKey(from.table) === placeKey(change.table)) : undefined
+  if (!one) return change
+  const others = change.fits.filter(({ table, column }) => column !== one.fit.column || placeKey(table) !== placeKey(one.fit.table))
+  return { ...change, fits: [{ ...one.fit, because: one.because }, ...others].slice(0, MOST_FITS), isLikely: others.length === 0 }
+}
+/** F2 before F10, as people count. */
+const inOrder = new Intl.Collator('en', { numeric: true })
 const placeOfChange = ({ table, column }: SourceChange): string => `${placeKey(table)}\0${column ?? ''}`
 
+/** A read with a query that a person wrote. No press of a button writes another name into it. */
+const isByHand = ({ call }: EntryContent): boolean => isGroup(call) && typeof call.query === 'string'
+
 /** What somebody can say to a change. While a second look is waited for nothing was decided yet, but who knows the new name can say it. */
-const answersTo = ({ change, state }: ChangeGroup): CompanyMapChangeAnswer[] => (state === 'back' ? ['again'] : [...(change.fits.length > 0 ? ['same' as const] : []), ...(change.code === 'gone' ? [] : ['right' as const])])
+const answersTo = ({ change, state }: ChangeGroup, isAllByHand: boolean): CompanyMapChangeAnswer[] => (state === 'back' ? ['again'] : [...(change.fits.length > 0 && !isAllByHand ? ['same' as const] : []), ...(change.code === 'gone' ? [] : ['right' as const])])
+
+/** What is gone and has no name yet that a program is sure of, and that the agent was not asked about. Of a text that a person wrote by hand nobody changes a name. */
+export const isForAgent = ({ change, state, rows }: ChangeGroup, hits: SeenChanges['hits']): boolean =>
+  change.code === 'gone' && state !== 'back' && !change.isForbidden && !change.isLikely && !change.fits.some(({ because }) => because !== undefined) && rows.some(({ key }) => { const hit = hits.get(nameOf(key)); return hit !== undefined && !hit.isCut && !isByHand(hit.text.content) })
+
+/** Of rows with something that was found: those whose entry this person sees and that wait for a word, with what each of them hits. */
+export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, found: readonly Watched[]): Promise<{ hits: Map<string, Hit>; rows: Watched[]; hitBy(rows: readonly Watched[]): CompanyMapSourceChange['hits'] }> {
+  const hits = await hitsOf(tx, open, found)
+  // an entry that is still stopped because of something else does not count again by a press here
+  const stopped = new Set((await stoppedRows(tx, found)).map(({ key }) => nameOf(key)))
+  const isOpen = ({ key, finding }: Watched): boolean => {
+    const hit = hits.get(nameOf(key))
+    // approved by hand since the last look
+    if (!hit || (hit.text.state === 'approved' && (finding!.state === 'stopped' || finding!.state === 'back'))) return false
+    return finding!.state !== 'back' || !stopped.has(nameOf(key))
+  }
+  const naming = Map.groupBy(await namingThese(tx, open, [...hits.keys()]), ({ name }) => name)
+  const othersOf = (names: readonly string[]): string[] => { const own = new Set(names); return [...new Set(names.flatMap((name) => (naming.get(name) ?? []).flatMap(({ by }) => (own.has(by) ? [] : [by]))))] }
+  const usesOfThese = await usesSeen(tx, viewer, [...new Set([...naming.values()].flat().flatMap(({ name, by }) => [name, by])).union(new Set(hits.keys()))])
+  return {
+    hits, rows: found.filter(isOpen),
+    hitBy(rows) {
+      // the tables first: they are what a person knows of the source
+      const names = [...new Set(rows.map(({ key }) => nameOf(key)))].sort((a, b) => Number(b.startsWith('object/')) - Number(a.startsWith('object/')) || (a < b ? -1 : 1))
+      const others = othersOf(names)
+      return {
+        total: names.length, entries: names.slice(0, L.hits).map((name) => { const { kind, content } = hits.get(name)!.text; return { kind, id: content.id, title: titleOf(content) } }),
+        others: others.length, byHand: names.filter((name) => isByHand(hits.get(name)!.text.content)).length,
+        kinds: COMPANY_MAP_KINDS.flatMap((kind) => { const count = [...names, ...others].filter((name) => name.startsWith(`${kind}/`)).length; return count > 0 ? [{ kind, count }] : [] }),
+        uses: usesOfThese([...names, ...others]),
+      }
+    },
+  }
+}
 
 /** `of`: only this source, by one of its keys; it is there also when nothing changed. */
 export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: OrgTx, viewer: Viewer, of?: string): Promise<SeenChanges> {
@@ -82,18 +139,8 @@ export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: O
   const looks = await readLooks(tx, new Date(env.now() - L.newDays * DAY))
   const looked = all.filter(({ id }) => looks.has(id))
   if (looked.length === 0) return nothing
-  const found = await watchedOf(tx, looked.flatMap(keysOfSource), { isFound: true })
-  const hits = await hitsOf(tx, open, found)
-  // an entry that is still stopped because of something else does not count again by a press here
-  const stopped = new Set((await stoppedRows(tx, found)).map(({ key }) => nameOf(key)))
-  const isOpen = ({ key, finding }: Watched): boolean => {
-    const hit = hits.get(nameOf(key))
-    // approved by hand since the last look
-    if (!hit || (hit.text.state === 'approved' && (finding!.state === 'stopped' || finding!.state === 'back'))) return false
-    return finding!.state !== 'back' || !stopped.has(nameOf(key))
-  }
-  const rows = Map.groupBy(found.filter(isOpen), ({ source }) => source)
-  const naming = Map.groupBy(await namingThese(tx, open, [...hits.keys()]), ({ name }) => name)
+  const { hits, rows: seen, hitBy } = await seenRows(tx, viewer, open, await watchedOf(tx, looked.flatMap(keysOfSource), { isFound: true }))
+  const rows = Map.groupBy(seen, ({ source }) => source)
   const sources: SeenSource[] = []
   for (const source of looked) {
     const keys = keysOfSource(source)
@@ -102,29 +149,54 @@ export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: O
     const newTables = await newTablesOf(env, tx, viewer, source, look.newTables)
     if (groups.length === 0 && newTables.length === 0 && of === undefined) continue
     const shown = asker.manages ? groups : await withoutClosedFits(env, tx, viewer, source, groups)
+    const partners = await partnersSeen(tx, viewer, shown.slice(0, L.changes))
     sources.push({
       source, groups: shown,
       view: {
         source: source.key, name: source.name, foundAt: groups.length === 0 ? null : new Date(Math.min(...groups.map(({ foundAt }) => foundAt.getTime()))).toISOString(), readAt: look.readAt.toISOString(), isBeingRead: await isBeingRead(env, tx, source.id, look.wayId),
         changes: shown.slice(0, L.changes).map((group) => {
-          const names = [...new Set(group.rows.map(({ key }) => nameOf(key)))]
-          const own = new Set(names)
+          const ofGroup = hitBy(group.rows)
           const { change: { code, table, column, was, is, fits, isLikely, isForbidden }, id, state, until } = group
           return {
-            id, code: code as 'gone', table, column, was, is, fits, isLikely, isForbidden: isForbidden === true, state, until: until?.toISOString() ?? null,
-            hits: {
-              total: names.length, entries: names.slice(0, L.hits).map((name) => { const { kind, content } = hits.get(name)!.text; return { kind, id: content.id, title: titleOf(content) } }),
-              others: new Set(names.flatMap((name) => naming.get(name) ?? []).flatMap(({ by }) => (own.has(by) ? [] : [by]))).size,
-            },
-            answers: mayAnswer(viewer) ? answersTo(group) : [],
+            id, code: code as CompanyMapSourceChange['code'], table, column, was, is, fits: fits.map(({ because, ...fit }) => ({ ...fit, because: because ?? null })), isLikely, isForbidden: isForbidden === true, partners: partners.get(id) ?? null, state, until: until?.toISOString() ?? null,
+            hits: ofGroup,
+            answers: mayAnswer(viewer) ? answersTo(group, ofGroup.byHand === ofGroup.total) : [], isForAgent: mayLook(viewer) && isForAgent(group, hits),
           }
         }),
         total: shown.length, newTables: { total: newTables.length, tables: newTables.slice(0, L.tables) },
-        mark: shortDigest(shown.map(({ id, change: { fits }, state, rows: of_ }) => [id, state, fits, of_.map(({ key, digest, source: at }) => [nameOf(key), digest, at]).sort()])),
+        mark: shortDigest(shown.map(({ id, change: { fits, partners: share }, state, rows: of_ }) => [id, state, fits, share?.is, of_.map(({ key, digest, source: at }) => [nameOf(key), digest, at]).sort()])),
       },
     })
   }
   return { sources, hits }
+}
+
+/** Which share of the keys finds a partner, for whoever may ask both sources and gets every row there: the number is about all of them. */
+async function partnersSeen(tx: OrgTx, { userId, standing }: Viewer, groups: readonly ChangeGroup[]): Promise<Map<string, NonNullable<CompanyMapSourceChange['partners']>>> {
+  const seen = new Map<string, NonNullable<CompanyMapSourceChange['partners']>>()
+  if (userId === null || !memberAllows(standing, 'data.ask')) return seen
+  const reader = { orgId: tx.orgId, userId, manages: memberAllows(standing, 'data.manage') }
+  for (const { id, change: { partners } } of groups) {
+    if (!partners) continue
+    const { from, to, was, is, keys } = partners
+    const other = await sourceByKey(tx, to.source, reader)
+    if (!other) continue
+    const closed = [await closedFor(tx, reader, { ...from, table: null }), await closedFor(tx, reader, { connectionId: to.connectionId, table: null })]
+    if (closed.every((why) => why === null)) seen.set(id, { source: other.key, name: other.name, is, was, keys })
+  }
+  return seen
+}
+
+/** In how many places of each part these entries are used, as far as this person sees the places. To a program without a person nothing is said of them. */
+async function usesSeen(tx: OrgTx, viewer: Viewer, names: readonly string[]): Promise<(names: readonly string[]) => Array<{ part: CompanyMapUsePart; count: number }>> {
+  const { userId } = viewer
+  if (userId === null || names.length === 0) return () => []
+  const seen = [...(await seenPlaces(tx, { ...viewer, userId }, await usesOf(tx, names))).keys()].map(({ part, entries }) => ({ part, names: entries.map(nameOf) }))
+  return (own) => {
+    const wanted = new Set(own)
+    const counts = Map.groupBy(seen.filter((use) => use.names.some((name) => wanted.has(name))), ({ part }) => part)
+    return COMPANY_MAP_USE_PARTS.flatMap((part) => (counts.has(part) ? [{ part, count: counts.get(part)!.length }] : []))
+  }
 }
 
 async function hitsOf(tx: OrgTx, open: OpenSources, rows: readonly Watched[]): Promise<Map<string, Hit>> {
@@ -149,15 +221,18 @@ async function withoutClosedFits(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: Or
   return groups.map((group) => (group.change.fits.every(isOpen) ? group : { ...group, change: { ...group.change, fits: group.change.fits.filter(isOpen), isLikely: false } }))
 }
 
+/** The others name a table through an object. */
+const NAMES_TABLES: ReadonlySet<CompanyMapKey['kind']> = new Set(['object', 'read', 'action', 'rule'])
 /** Tables that came since, that this person may ask, and that no entry names, also no draft. */
 async function newTablesOf(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: OrgTx, viewer: Viewer, source: SourceRow, known: readonly KnownTable[]): Promise<Array<{ schema: string; name: string }>> {
   if (known.length === 0) return []
   const keys = keysOfSource(source)
   const names = known.map(([schema, name]) => ({ schema, name }))
   const open = askerOf(viewer).manages ? names : names.filter(((seen) => (one) => seen.has(placeKey(one)))(new Set((await tablesOf(env, tx, source.key, askerOf(viewer), names))?.tables.map(placeKey))))
-  const objects = (await readEntries(tx, (await entriesOfSources(tx, keys)).filter(({ kind }) => kind === 'object'))).map(({ entry: { kind, content } }) => ({ kind, content }))
+  const entries = (await readEntries(tx, (await entriesOfSources(tx, keys)).filter(({ kind }) => NAMES_TABLES.has(kind)))).map(({ entry: { kind, content } }) => ({ kind, content }))
+  await readyToRead()
   const list = { engine: engineOf(source.system), tables: open.map((one) => ({ ...one, kind: 'table' as const, columns: [] })) }
-  const used = new Set(needsOfEntries(objects, keys).needs.flatMap(({ need }) => tablesFor(need, list)).map(placeKey))
+  const used = new Set(needsOfEntries(entries, keys).needs.flatMap(({ need, statement }) => tablesFor(withQuery(need, statement, null, list), list)).map(placeKey))
   return open.filter((one) => !used.has(placeKey(one)))
 }
 

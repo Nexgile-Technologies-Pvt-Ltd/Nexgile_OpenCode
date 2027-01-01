@@ -3,8 +3,8 @@ import type { ArchiveEntry } from './entries.ts'
 import { entriesOfTar, isGzip, isTar } from './untar.ts'
 import { entriesOfZip, isZip } from './unzip.ts'
 
-/** Null: it is no archive. Throws `NoArchive` when it is one that cannot be opened. */
-export function entriesIn(file: Uint8Array): ArchiveEntry[] | null {
-  if (isZip(file)) return entriesOfZip(file)
-  return isGzip(file) || isTar(file) ? entriesOfTar(file) : null
+/** Null: it is no archive. Throws `NoArchive` when it is one that cannot be opened. `most`: entries that it may have, when they are more than those of a package. */
+export function entriesIn(file: Uint8Array, most?: number): ArchiveEntry[] | null {
+  if (isZip(file)) return entriesOfZip(file, most)
+  return isGzip(file) || isTar(file) ? entriesOfTar(file, most) : null
 }

@@ -7,6 +7,8 @@ export class Waited {
   private since = 0
   readonly begunAt = performance.now()
   isOver = false
+  /** The lines in which it had a turn already: what was done for it is lost when it is sent away now. */
+  readonly hadTurnIn = new WeakSet<object>()
 
   constructor(readonly mostMs: number) {}
 

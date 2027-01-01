@@ -48,7 +48,7 @@ function mergeHeaderWithExternalMetadata(localHeader: SessionHeader, diskHeader:
 }
 
 /**
- * Debounced async session persistence queue.
+ * Async session persistence queue: a write comes at most `debounceMs` after the first change that it holds.
  * Prevents main thread blocking by using async writes and coalescing
  * rapid successive persist calls into a single write.
  *
@@ -75,13 +75,15 @@ class SessionPersistenceQueue {
   }
 
   /**
-   * Queue a session for persistence. If a write is already pending for this
-   * session, it will be replaced with the new data and the timer reset.
+   * Queue a session for persistence. A write that is already pending takes the new data and
+   * keeps its time: an agent whose steps follow each other faster than the delay would
+   * otherwise push it away again and again, and a crash would take all of them.
    */
   enqueue(session: StoredSession): void {
     const existing = this.pending.get(session.id)
     if (existing) {
-      clearTimeout(existing.timer)
+      existing.data = session
+      return
     }
 
     const timer = setTimeout(() => {

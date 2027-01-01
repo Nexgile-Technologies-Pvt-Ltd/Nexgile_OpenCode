@@ -176,6 +176,8 @@ export interface SpecsContext extends SpecsEventContext {
   /** The service clock (epoch ms), so tests can move it. */
   now: () => number
   onLimit?: LimitObserver
+  /** CMP-6: whether the organisation has the company map. Without it nothing of a term stands there. */
+  mapIsOn?: (orgId: string) => boolean
 }
 
 /** Who made a change and the request it came in, for the activity and audit rows. */

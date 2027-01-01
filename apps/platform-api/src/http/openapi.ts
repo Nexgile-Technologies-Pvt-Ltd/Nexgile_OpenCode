@@ -99,6 +99,7 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
     else if (route.body) op.requestBody = { required: !route.body.safeParse(undefined).success, content: { 'application/json': withExample(toSchema(route.body, 'input'), 'request', isStudio(route), STUDIO_ROUTE_WORDS[route.id]?.body) } }
     if (route.idempotency === 'supported') op['x-idempotency'] = 'supported'
     else if (route.idempotency) op['x-idempotency'] = 'refused'
+    if (route.repeatable) op['x-repeatable'] = true
     if (route.deprecated) {
       op.deprecated = true
       op['x-sunset'] = route.deprecated.sunset

@@ -10,6 +10,8 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 
 A source opens with a press on its name. Its page says how a question gets there, with the state of each way and what to do when one does not work, who is responsible for it, and what is in it: schemas, tables and columns with their keys and where they lead.
 
+What people wrote before there was a map is a place that it comes from too: under the list stands **Notes and terms**, as soon as there are some ([what becomes of them](company-map-notes.md)).
+
 Whoever looks after the databases finds more there:
 
 - **Connect a source** leads to the two ways: a database of Cowork, or a connection in an area of a Runtime.

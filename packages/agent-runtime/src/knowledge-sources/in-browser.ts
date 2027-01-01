@@ -82,6 +82,8 @@ interface Reader {
 export class InBrowser {
   private current: Promise<Reader> | null = null
   private readonly all = new Set<Reader>()
+  /** Asked for, and nobody has heard yet that it is there. It begins also when whoever waited for it was stopped. */
+  private readonly coming = new Set<string>()
   private going = 0
   private readonly line: Array<() => void> = []
   private count = 0
@@ -107,7 +109,8 @@ export class InBrowser {
 
   async close(): Promise<void> {
     this.current = null
-    await Promise.all([...this.all].map(({ id }) => this.parts.readers.close(id)))
+    await Promise.all([...this.coming, ...[...this.all].map(({ id }) => id)].map((id) => this.parts.readers.close(id)))
+    this.coming.clear()
     this.all.clear()
   }
 
@@ -118,7 +121,9 @@ export class InBrowser {
     // two pages at the same moment take the same one
     if (this.current && (await this.current.catch(() => null)) !== known) return this.reader(signal)
     const id = `${this.name}/${crypto.randomUUID()}`
+    this.coming.add(id)
     const opening = this.parts.readers.open({ id, language: this.parts.language, agent: USER_AGENT, keepSeconds: KEEP_SECONDS }, signal).then((opened) => {
+      this.coming.delete(id)
       if (opened.kind === 'refused') throw new NoBrowser(opened.message, opened.code === 'busy')
       const reader = { id, endsAt: performance.now() + opened.seconds * 1000 - Math.min(LAST_PAGES_MS, opened.seconds * 500), pages: 0, isOld: false }
       this.all.add(reader)

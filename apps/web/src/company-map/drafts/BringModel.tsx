@@ -3,8 +3,8 @@
  * what comes in, and each number tried in its source. The files are read on this page and never leave it.
  */
 import { ArrowLeft } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { memberAllows } from '@nexgile/platform-client'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { COMPANY_MODEL_CHOICES, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
@@ -20,6 +20,7 @@ import { MapWords, useMapText } from '../../studio/ontology/map-text'
 import { LINK, Problem } from '../../studio/ontology/parts'
 import { keyText } from '../../studio/ontology/place'
 import { useNameInTitle } from '../../studio/project/title'
+import { isGroup, keepUnsent, unsentOf } from '../../studio/unsent'
 import { CHIP } from '../Chips'
 import { mapPath } from '../paths'
 import { COMPANY_WORDS } from '../words'
@@ -27,9 +28,10 @@ import { beginNew, startOf } from '../write/new'
 import type { LeftOut, ModelAnswer, ModelQuestion } from './answers'
 import { CompareStep } from './CompareStep'
 import { FilesStep } from './FilesStep'
-import { ModelStore } from './model-store'
+import { ModelStore, type KeptChoices } from './model-store'
 import { FORMATS, formatWord, modelProblem } from './model-words'
 import { useSayCounts } from './say-counts'
+import { useRoles } from './use-roles'
 import { TriedStep } from './TriedStep'
 
 /** A model with 2,000 numbers takes some seconds on a slow computer. */
@@ -37,13 +39,19 @@ const WORKER_LIMIT_MS = 90_000
 // Vite finds the program of a worker by this very form
 const startWorker = () => new FilesWorker<ModelQuestion, ModelAnswer>(() => new Worker(new URL('./model-worker.ts', import.meta.url), { type: 'module', name: 'company-map-model' }) as unknown as WorkerLike<ModelQuestion, ModelAnswer>, WORKER_LIMIT_MS)
 
+const isKept = (kept: unknown): kept is KeptChoices => isGroup(kept) && typeof kept.name === 'string' && Array.isArray(kept.choices)
+  && kept.choices.every((one) => Array.isArray(one) && one.length === 3 && one.every((part) => typeof part === 'string') && (COMPANY_MODEL_CHOICES as readonly string[]).includes(one[1] as string))
+
 /** What somebody began stays while they write a number by hand or look at an entry, and until they close the tab. Nobody else who signs in here sees it. */
 let begun: { of: string; store: ModelStore; holder: { worker: ReturnType<typeof startWorker> | null } } | null = null
 function begunBy(orgId: string): NonNullable<typeof begun> {
   const of = `${sessionStore.snapshot().session?.user.id ?? ''} ${orgId}`
   if (begun?.of !== of) {
     const holder: NonNullable<typeof begun>['holder'] = { worker: null }
-    begun = { of, holder, store: new ModelStore({ client: platform, orgId, ask: (files, question) => (holder.worker ??= startWorker()).run(files, question) }) }
+    begun = { of, holder, store: new ModelStore({
+      client: platform, orgId, ask: (files, question) => (holder.worker ??= startWorker()).run(files, question),
+      kept: { read: () => unsentOf(`map.company.${orgId}.model`, isKept), write: (kept) => keepUnsent(`map.company.${orgId}.model`, kept) },
+    }) }
   }
   return begun!
 }
@@ -148,16 +156,4 @@ function Steps({ again }: BringModelProps) {
 /** The address of the list of entries. */
 function entriesPath(slug: string, query: Record<string, string>): string {
   return mapPath(slug, 'entries', new URLSearchParams(query).toString())
-}
-
-/** Roles that other entries belong to. Without an answer the name of a role is typed. */
-function useRoles(orgId: string): readonly string[] {
-  const [read, setRead] = useState<{ of: string; roles: string[] } | null>(null)
-  useEffect(() => {
-    const stop = new AbortController()
-    platform.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal: stop.signal })
-      .then(({ facets }) => { if (!stop.signal.aborted) setRead({ of: orgId, roles: facets.owners.flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])) }) }, () => {})
-    return () => stop.abort()
-  }, [orgId])
-  return read?.of === orgId ? read.roles : []
 }

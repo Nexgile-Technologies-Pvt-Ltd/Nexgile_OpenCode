@@ -159,7 +159,8 @@ test('no other part of the settings reads one', async () => {
   const root = join(import.meta.dir, '../../../..')
   const found: string[] = []
   for (const folder of ['apps/agent-runtime/src', 'packages/agent-runtime/src']) {
-    for await (const file of new Glob('**/*.ts').scan(join(root, folder))) {
+    for await (const name of new Glob('**/*.ts').scan(join(root, folder))) {
+      const file = name.replaceAll('\\', '/')
       if (file.includes('__tests__/') || file.startsWith('secrets/')) continue
       if (/\b(secretPlace|outerPlace|namedPlace|serviceKeyPlace|isPlaceOfPage)\b/.test(await Bun.file(join(root, folder, file)).text())) found.push(`${folder}/${file}`)
     }

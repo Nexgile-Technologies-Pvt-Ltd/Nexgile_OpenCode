@@ -1,0 +1,194 @@
+/** The drafts of the agent without a browser (DRF-1): what each state of one shows, in which words, and to whom. In the browser: apps/web/e2e/company-map-drafts.e2e.ts. */
+import { describe, expect, test } from 'bun:test'
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { MAP_DRAFT_PAPER_STATES, MAP_DRAFT_WHYS, type CompanyMapDraftPaper, type CompanyMapDraftRun } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import type { CurrentOrg } from '../../../../shell/OrgRoute'
+import { MapWords } from '../../../../studio/ontology/map-text'
+import { HeadPlace } from '../../../in-head'
+import { COMPANY_WORDS } from '../../../words'
+import { LeftOver } from '../LeftOver'
+import { draftProblem } from '../problem'
+import { paperWords, progressOf, stateWords, stepLines, timeWords, titleWords, whyWords } from '../run-words'
+import { RunView } from '../RunView'
+import { firstSources, readDollars, StartForm, type StartFormProps } from '../StartForm'
+import type { RunState } from '../use-runs'
+import { draft, QUESTION } from './runs'
+
+setupI18n()
+const t = i18n.t.bind(i18n)
+const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapWords.Provider value={COMPANY_WORDS}><HeadPlace.Provider value={null}>{node}</HeadPlace.Provider></MapWords.Provider></I18nextProvider>)
+const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+/** A key instead of its words, or a value that is none. */
+const RAW = /(?:companyMap|studio)\.[a-z]+\.?[a-zA-Z]*|\{\{|\}\}|undefined|\[object|NaN/
+const ORG: CurrentOrg = { orgId: '019c2b0a-0000-7000-8000-0000000000d1', slug: 'acme', name: 'Acme', role: 'owner', personal: false }
+const step = { busy: false, error: null, run: () => {}, clear: () => {} }
+const page = (run: CompanyMapDraftRun, { org = ORG, refused = null }: { org?: CurrentOrg; refused?: unknown } = {}) =>
+  html(<RunView run={run} org={org} isFirst={false} state={{ stop: { ...step, press: () => {} }, answer: { ...step, error: refused, press: () => {}, of: refused === null ? null : QUESTION.id } } as unknown as RunState} />)
+const linesOf = (run: CompanyMapDraftRun) => stepLines(t, run).map(({ is, text }) => `${is}: ${text}`)
+
+describe('one draft of the agent', () => {
+  test('says what it does, step by step in words, what it cost, and what it found', () => {
+    const text = textOf(page(draft()))
+    for (const said of [
+      'The agent drafts: CRM and ERP', 'works, 6 min', '1.84 of at most 10 US dollars', 'Nothing counts yet. What the agent writes waits for a person. It can only read, and it never approves.', '9 of 9 to decide',
+      'Customer, in several sources Decide on 2 entries', 'Customer account Object · CRM', 'Customer Thing · CRM and ERP', 'Sales Decide on 7 entries', 'Show 2 more', 'More from ERP All decided',
+    ]) expect(text).toContain(said)
+    expect(linesOf(draft())).toEqual([
+      'done: Read 2 sources: 74 tables, 1,120 columns, no row kept', 'done: Found 21 things, 4 of them in both sources', 'done: Tried 61 links against the data: 52 hold, 9 dropped', 'now: Gives names and meanings: 10 of 40 tables', 'later: Writes down what it could not find out',
+    ])
+    expect(progressOf(draft({ openQuestions: 0 }))).toBe(65)
+    // somebody has to answer: as long as it waits for that, it is not at its end
+    const all = [...draft().steps.map((step) => ({ ...step, isDone: true })), { do: 'rest' as const, isDone: true, points: 0 }]
+    expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([54, 80, 100])
+    // tables of which each person sees their own rows
+    expect(linesOf(draft({ steps: [{ do: 'read', isDone: true, sources: 2, tables: 74, columns: 1120, partly: 1 }] }))[0]).toBe('done: Read 2 sources: 74 tables, 1,120 columns, no row kept. Of 1 table it saw only the rows that Olivia Owner may see')
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+  })
+  test('asks which of two tables counts, with why, and lets nobody answer who may not', () => {
+    const asks = page(draft())
+    expect(textOf(asks)).toContain('ERP has two tables of the same things, KNA1 and CUST_ALL. Which one counts? KNA1 looks better: 3 tables lead to it and it has more of them. KNA1 CUST_ALL I do not know It goes on with the rest until you answer.')
+    expect([...asks.matchAll(/data-answer="([^"]+)"/g)].map(([, answer]) => answer)).toEqual(['1', '2', 'unknown'])
+    const reads = page(draft({ may: { stop: false, answer: false } }))
+    expect([reads.includes('data-answer='), textOf(reads).includes('Whoever may write in the map and ask these sources can answer.')]).toEqual([false, true])
+  })
+  test('an answer is kept with who gave it, and its question asks nobody any more', () => {
+    const answered = { ...QUESTION, answer: '1', answeredBy: draft().person, answeredAt: '2027-01-01T09:05:00.000Z' }
+    const text = textOf(page(draft({ questions: [answered], openQuestions: 0 })))
+    expect(text).toContain('It asked ERP has two tables of the same things, KNA1 and CUST_ALL. Which one counts? Olivia Owner: KNA1')
+    expect(textOf(page(draft({ questions: [{ ...answered, answer: 'unknown', answeredBy: null }], openQuestions: 0 })))).toContain('Somebody: I do not know')
+  })
+  test('somebody who may not approve looks at the entries and is offered no decision', () => {
+    const text = textOf(page(draft(), { org: { ...ORG, role: 'editor' } }))
+    expect(text).toContain('Look at 2 entries')
+    expect(text).not.toContain('Decide on')
+  })
+  test('each group leads to its own entries in the list, the next one open', () => {
+    expect(page(draft())).toContain(`href="/o/acme/map/entries?state=open&amp;draft=${draft().id}&amp;group=thing+crm+sales.accounts&amp;entry=object%2Faccount"`)
+  })
+  test('every way in which it waits or ends has its words, and no step that it never came to', () => {
+    const states = (['waiting', 'asking', 'done', 'failed', 'stopped'] as const).map((state) => stateWords(t, draft({ state })).text)
+    expect(states).toEqual(['works, 6 min', 'waits for your answer, 6 min', 'finished in 6 min', 'ended early, 6 min', 'stopped after 6 min'])
+    for (const why of MAP_DRAFT_WHYS) {
+      const said = whyWords(t, draft({ state: 'failed', why }))
+      expect([why, said !== null && said.length > 20, RAW.exec(said ?? '')?.[0] ?? null]).toEqual([why, true, null])
+    }
+    const pause = (why: 'source' | 'day') => page(draft({ pause: { why, source: 'erp', next: '2027-01-01T10:00:00.000Z' } }))
+    expect(textOf(pause('source'))).toContain('waits for a source')
+    expect(textOf(pause('source'))).toMatch(/ERP gives no answer\. The agent tries again by itself at .+2027/)
+    expect(pause('source')).not.toContain('animate-spin')
+    expect(textOf(pause('day'))).toContain('ERP has answered as much as it may in one day')
+    expect(linesOf(draft({ state: 'stopped' })).at(-1)).toBe('later: Gave names and meanings to 10 tables')
+    expect(linesOf(draft({ state: 'stopped', steps: [] }))).toEqual([])
+    expect(textOf(page(draft({ state: 'stopped', groups: [], drafts: 0, openDrafts: 0, questions: [], may: { stop: false, answer: false } })))).toMatch(/Somebody stopped it\..*It wrote nothing\./)
+    expect(textOf(page(draft({ state: 'done', groups: [], drafts: 0, openDrafts: 0, questions: [] })))).toContain('It found nothing new: everything is in the map already.')
+    expect(textOf(page(draft({ steps: [], groups: [], drafts: 0, openDrafts: 0, questions: [] })))).toContain('Nothing is written yet.')
+  })
+  test('without a model it costs nothing and gives no names; what nobody knows the price of is said, and so is less than a cent', () => {
+    const alone = draft({ model: null, usd: 0, steps: [] })
+    expect(textOf(page(alone))).toContain('Without a model, so without cost')
+    expect(linesOf(alone).join()).not.toContain('names')
+    expect(textOf(page(draft({ usd: null })))).toContain('Nobody knows here what deepseek-flash costs')
+    expect(textOf(page(draft({ usd: 0.003 })))).toContain('less than 0.01 of at most 10 US dollars')
+  })
+  test('what it left out stands with its reason, and what it could not find out says what somebody can do', () => {
+    const left = { source: 'erp', table: 'dbo.X', instead: null, said: null }
+    const point = { source: 'erp', of: 'dbo.VBAP', count: null, said: null }
+    const markup = html(<LeftOver run={{
+      leftOut: [{ ...left, why: 'rights' }, { ...left, why: 'same_as', instead: 'dbo.KNA1' }, { ...left, why: 'agent', said: 'A list for one evening.' }],
+      openPoints: [{ ...point, why: 'no_key' }, { ...point, why: 'later', of: null, count: 12 }, { ...point, why: 'said', said: 'Nobody says which month counts.' }],
+    }} />)
+    const text = textOf(markup)
+    for (const said of ['What it left out', '3 tables', 'Who may see or do what', 'instead: dbo.KNA1', 'A list for one evening.', '12 tables of erp were not looked at', 'Nobody says which month counts. (erp)', 'Nothing makes the rows of dbo.VBAP in erp different.']) expect(text).toContain(said)
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+    expect(html(<LeftOver run={{ leftOut: [], openPoints: [] }} />)).toBe('')
+  })
+  test('names with markup in them are texts', () => {
+    const bad = '<img src=x onerror=alert(1)>'
+    const markup = page(draft({ sources: [{ key: 'crm', name: bad }], questions: [{ ...QUESTION, asks: 'agent', text: bad, because: bad, options: [{ id: '1', text: bad }, { id: '2', text: 'b' }] }], openPoints: [{ why: 'said', source: 'crm', of: null, count: null, said: bad }] }))
+    expect(markup).not.toContain('<img')
+  })
+  test('times are as long as people say them', () => {
+    expect([0, 59, 60, 360, 3600, 5400].map(timeWords)).toEqual(['0 sec', '59 sec', '1 min', '6 min', '1 hr', '1 hr 30 min'])
+  })
+})
+
+describe('the documents that it reads (DRF-3)', () => {
+  const FILE = '019c2b0a-0000-7000-8000-0000000000f1'
+  const quote = { quote: 'A customer is a company that has an order within 24 months.', place: 'page 12', passage: null, entry: { kind: 'thing' as const, id: 'customer', title: 'Customer' } }
+  const paper = (more: Partial<CompanyMapDraftPaper> = {}): CompanyMapDraftPaper => ({ file: FILE, name: 'Sales handbook.pdf', from: 'Sales papers', state: 'read', dated: '2026-10-01', used: 21, dropped: 0, newer: 0, quotes: [], ...more })
+  const reads = (papers: CompanyMapDraftPaper[], more: Partial<CompanyMapDraftRun> = {}) => draft({ papers, paperCount: papers.length, steps: [{ do: 'papers', isDone: true, papers: papers.length, of: papers.length, sentences: 52, dropped: 3 }, ...draft().steps], ...more })
+
+  test('each one stands with where it is from, what it gave, and a sentence with its page and the entry that rests on it', () => {
+    const run = reads([paper({ quotes: [quote] }), paper({ file: null, name: null, from: null, used: 4 }), paper({ name: 'Glossary.docx', used: 1, dropped: 2, newer: 1 })])
+    const markup = page(run)
+    const text = textOf(markup)
+    for (const said of [
+      'The agent drafts: CRM, ERP, and 3 documents', 'Read 3 documents: 52 sentences', 'It reads these documents too', 'Sales handbook.pdf Sales papers · 21 sentences used read',
+      '“A customer is a company that has an order within 24 months.” page 12 Thing Customer', 'A document that you may not open 4 sentences used', 'A newer one says something else · 1 sentence used · 2 left out, because they do not stand there old',
+    ]) expect(text).toContain(said)
+    expect(markup).toContain('href="/o/acme/map/entries?entry=thing%2Fcustomer"')
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+  })
+  test('one that gave nothing says why, in every state', () => {
+    for (const state of MAP_DRAFT_PAPER_STATES) {
+      const { text, chip } = paperWords(t, paper({ state, used: 0 }))
+      expect([state, text.length > 5, chip.length > 2, RAW.exec(`${text} ${chip}`)?.[0] ?? null]).toEqual([state, true, true, null])
+    }
+  })
+  test('with documents alone it has no steps of a source, and its title says that it reads', () => {
+    const alone = reads([paper()], { sources: [], groups: [], openQuestions: 0 })
+    expect([titleWords(t, alone), titleWords(t, { ...alone, state: 'done' })]).toEqual(['The agent reads 1 document', 'The agent read 1 document'])
+    expect(stepLines(t, { ...alone, steps: [] }).map(({ do: what }) => what)).toEqual(['papers', 'rest'])
+    expect(progressOf({ ...alone, steps: [{ do: 'papers', isDone: false, papers: 1, of: 4, sentences: 0, dropped: 0 }] })).toBe(13)
+    expect(textOf(page(alone))).toContain('It reads these documents Sales handbook.pdf')
+  })
+  test('a question shows what a document says about the two tables', () => {
+    const asks = page(draft({ questions: [{ ...QUESTION, papers: [{ quote: 'The number of the customer is in KNA1.', place: 'page 3', file: FILE, name: 'Handbook.pdf' }] }] }))
+    expect(textOf(asks)).toContain('“The number of the customer is in KNA1.” Handbook.pdf')
+  })
+  test('more than six stand behind a press, and names with markup in them are texts', () => {
+    const bad = '<img src=x onerror=alert(1)>'
+    const markup = page(reads(Array.from({ length: 9 }, () => paper({ name: bad, from: bad, quotes: [{ ...quote, quote: bad, place: bad, entry: { ...quote.entry, title: bad } }] }))))
+    expect([[...markup.matchAll(/data-paper="/g)].length, markup.includes('data-more-papers'), markup.includes('<img')]).toEqual([6, true, false])
+  })
+})
+
+describe('the form with which one begins', () => {
+  const source = (key: string, more: object = {}) => ({ key, name: key.toUpperCase(), tables: 10, inMap: 0, isReady: true, isTaken: false, ...more })
+  const form = (choices: Partial<StartFormProps['choices']> = {}, modelHref: string | null = '/settings/ai') =>
+    html(<StartForm client={{ call: () => { throw new Error('nothing is sent while it is drawn') } } as never} orgId={ORG.orgId} runs={[]} choices={{ sources: [source('crm'), source('erp')], areas: ['Sales'], models: [{ id: 'deepseek-flash', isPriced: true }], ...choices }} sourcesHref="/sources" modelHref={modelHref} onStarted={() => {}} onRefused={() => {}} />)
+  test('offers every source that can be asked, the model, the most that it may cost, and the areas of the map', () => {
+    const text = textOf(form())
+    for (const said of ['CRM 10 tables', 'ERP 10 tables', 'deepseek-flash', 'Without a model', 'At most, in US dollars', 'Sales', 'You are responsible for what it finds, from today on.', 'Let the agent draft']) expect(text).toContain(said)
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+  })
+  test('a source that somebody else uses or that does not answer cannot be chosen, and says why', () => {
+    const markup = form({ sources: [source('crm', { isTaken: true }), source('erp', { isReady: false }), source('wms', { inMap: 4 })] })
+    expect([...markup.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([input]) => input.includes('disabled=""'))).toEqual([true, true, false])
+    for (const said of ['another draft works with it', 'cannot be asked now', '10 tables, 4 in the map already']) expect(textOf(markup)).toContain(said)
+  })
+  test('without a source it leads to the sources, and without a model to where one is connected', () => {
+    expect(textOf(form({ sources: [] }))).toContain('No source can be asked yet')
+    const none = form({ models: [] })
+    expect([textOf(none).includes('Programs alone make a smaller draft'), none.includes('href="/settings/ai"'), form({ models: [] }, null).includes('/settings/ai')]).toEqual([true, true, false])
+  })
+  test('the first choice is everything that is new, when it is few; an amount is read as people write it', () => {
+    expect(firstSources([source('a'), source('b', { inMap: 10 }), source('c', { isTaken: true })])).toEqual(['a'])
+    expect(firstSources(Array.from({ length: 20 }, (_, at) => source(`s${at}`)))).toEqual([])
+    expect(['10', '0', '12.50', '12,5', ' 3 ', '', 'ten', '-1', '1000', '0.001'].map(readDollars)).toEqual([10, 0, 12.5, 12.5, 3, null, null, null, null, null])
+  })
+})
+
+describe('what is refused', () => {
+  const refused = (code: string, status: number, details?: unknown) => Object.assign(new Error(code), { name: 'PlatformApiError', code, status, details })
+  test('says what to do, and never a word of the platform', () => {
+    for (const reason of ['taken', 'not_ready', 'answered', 'over']) {
+      const { key } = draftProblem(refused('conflict', 409, { reason }))
+      expect([reason, RAW.exec(t(key))?.[0] ?? null]).toEqual([reason, null])
+    }
+    expect(textOf(page(draft(), { refused: refused('conflict', 409, { reason: 'answered' }) }))).toMatch(/Somebody has answered this already\.|Something went wrong/)
+  })
+})

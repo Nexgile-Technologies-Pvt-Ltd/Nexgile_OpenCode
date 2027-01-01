@@ -6,6 +6,7 @@ import type { SpecDocumentRow, SpecProjectRow } from '@nexgile/db'
 import type { SpecProjectDetail, SpecWorkflow } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { ResourceRef } from '../authz/authorize.ts'
+import { COMPANY_MAP_FLAG } from '../company-map/flag.ts'
 import { actingPerson } from '../http/acting.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -37,6 +38,7 @@ export function specsContext(deps: AppDeps, ctx: RequestContext): SpecsContext {
     audit: deps.auditSink,
     limits: deps.config.specs,
     now: deps.now,
+    mapIsOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }),
     onLimit: (limit) => {
       deps.metrics.specsLimitReached.inc({ limit })
       ctx.log.info('Specs limit reached', { event: 'specs.limit_reached', limit })

@@ -18,6 +18,7 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
@@ -304,6 +305,7 @@ type State = { status: 'loading' } | { status: 'ready'; list: WorkItemStatusList
 export function StatusesSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
+  const order = useAnswerOrder()
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null)
   const running = useRef(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -320,12 +322,14 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
   )
 
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
-      show(await client.call('specs.workItemStatuses.list', { params: { orgId: org.orgId, projectId: project.id } }))
+      const list = await client.call('specs.workItemStatuses.list', { params: { orgId: org.orgId, projectId: project.id } })
+      if (counts()) show(list)
     } catch (error) {
-      setState({ status: 'error', error })
+      setState((s) => (s.status === 'ready' ? s : { status: 'error', error }))
     }
-  }, [client, org.orgId, project.id, show])
+  }, [client, order, org.orgId, project.id, show])
 
   useEffect(() => {
     void load()
@@ -337,6 +341,7 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
   /** Somebody else was faster: their list, with this person's changes in it. Answers whether something of this person is left to save. */
   const join = async ({ list: before, draft, both }: Extract<State, { status: 'ready' }>): Promise<boolean> => {
     const now = await client.call('specs.workItemStatuses.list', { params })
+    order.changed()
     rememberStatusOrder(now)
     const joined = draftOfBoth(draft, before, now, t, both)
     setState({ status: 'ready', list: now, ...joined })
@@ -345,12 +350,13 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
 
   // somebody else saved: their list is shown, and what this person changed (also while it was read) stays in it
   useChangedSettings(org.orgId, project.id, ['specs.work_item_statuses.'], () => {
+    const counts = order.ask()
     client.call('specs.workItemStatuses.list', { params }).then(
       (now) => {
         // a save of this person knows better what is there now
-        if (running.current) return
+        if (running.current || !counts()) return
         rememberStatusOrder(now)
-        setState((s) => (s.status === 'ready' ? { status: 'ready', list: now, ...draftOfBoth(s.draft, s.list, now, t, s.both) } : s))
+        setState((s) => (s.status === 'ready' ? { status: 'ready', list: now, ...draftOfBoth(s.draft, s.list, now, t, s.both) } : { status: 'ready', list: now, draft: draftOf(now, t) }))
       },
       () => {
         // what is on the screen stays, and the next save says what is there now
@@ -366,7 +372,9 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
     setProblem(null)
     setDone(null)
     try {
-      show(await op())
+      const list = await op()
+      order.changed()
+      show(list)
       setDone(which === 'save' ? 'saved' : 'reset')
       setConfirmReset(false)
     } catch (error) {

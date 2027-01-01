@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
+  CHAT_DATA_LIMITS,
   CHAT_PROGRAM_LIMITS,
   COWORK_THREAD_API_LIMITS,
   COWORK_THREAD_LIMITS,
@@ -319,6 +320,7 @@ import { ASK_LIMITS } from '../../apps/platform-api/src/pull-requests/ask/questi
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
+import { MOST_READERS } from '../../apps/platform-api/src/cowork/chat/data/audience.ts'
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
 import { MAP_ASK_SECONDS } from '../../apps/platform-api/src/company-map/ask/answer.ts'
 import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
@@ -327,6 +329,7 @@ import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { EVENTS_AT_ONCE as COMPANY_MAP_EVENTS_AT_ONCE } from '../../apps/platform-api/src/company-map/events.ts'
+import { TEACHES_EVERY } from '../../packages/data-across/src/match/teach.ts'
 import { MOST_QUESTIONS as MATCH_QUESTIONS } from '../../apps/platform-api/src/company-map/matches/lists.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
@@ -546,6 +549,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['installation.*', 'CTL-10'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
+  ['companyMap.match.look', 'ONE-4'],
+  ['companyMap.match.answer', 'ONE-4'],
+  ['companyMap.match.answers', 'ONE-4'],
+  ['companyMap.match.back', 'ONE-4'],
   ['companyMap.match.*', 'ONE-3'],
   ['companyMap.quality.*', 'PRV-2'],
   ['data.notes', 'WIS-5'],
@@ -553,8 +560,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['data.updateNote', 'WIS-5'],
   ['data.deleteNote', 'WIS-5'],
   ['companySources.*', 'CMP-3'],
+  ['data.across.*', 'ACR-3'],
   ['data.*', 'WIS-4'],
   ['companyMap.*', 'CMP-1'],
+  ['companyMapGraph.find', 'GRF-5'],
+  ['companyMapGraph.here', 'GRF-5'],
+  ['companyMapGraph.parts', 'GRF-5'],
   ['companyMapGraph.texts', 'GRF-2'],
   ['companyMapGraph.tryLink', 'GRF-2'],
   ['companyMapGraph.save', 'GRF-2'],
@@ -562,6 +573,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapModels.*', 'DRF-4'],
   ['companyMapNotes.*', 'CMP-6'],
   ['companyMapVersions.*', 'CMP-7'],
+  ['companyMapNumbers.*', 'USE-9'],
+  ['companyMapFiles.*', 'USE-9'],
+  ['companyMapTours.*', 'PRV-5'],
+  ['coworkTours.*', 'LST-6'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
   ['threadDoors.*', 'DOR'],
@@ -1107,6 +1122,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
   ['runner.dataNote', 'WIS-5'],
+  ['runner.dataMap', 'ACR-3'],
+  ['runner.dataAskAcross', 'ACR-3'],
   ['runner.tunnels', 'CLI-4'],
   ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
@@ -2823,6 +2840,9 @@ function companyMapArea(): LimitArea {
       row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
       row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
       { ...row('Boxes of the graph that are moved at once', 'request', num(COMPANY_MAP_GRAPH_LIMITS.places), invalid), owner: 'GRF-1' },
+      { ...row('Entries of which the graph says at once what is in them', 'request', num(COMPANY_MAP_GRAPH_LIMITS.whole), 'with more it comes short, and `…/graph/parts` says it of the ones that are asked for'), owner: 'GRF-5' },
+      { ...row('Entries that are asked for in `…/graph/parts`, and those of one answer', 'request', `${num(COMPANY_MAP_GRAPH_LIMITS.textsOf)} and ${num(COMPANY_MAP_GRAPH_LIMITS.near)}`, '400 `validation_failed`; `more`: read the graph'), owner: 'GRF-5' },
+      { ...row('People who look at the graph at the same time and are named, and entries that one of them has open', 'organisation', `${num(COMPANY_MAP_GRAPH_LIMITS.lookers)} and ${num(COMPANY_MAP_GRAPH_LIMITS.opened)}`, 'the rest is counted'), owner: 'GRF-5' },
       { ...row('Entries that somebody changed in the graph and saves at once', 'request', num(m.saved), invalid), owner: 'GRF-2' },
       { ...row('What hangs on an entry that somebody changes in the graph', 'request', `${num(COMPANY_MAP_GRAPH_LIMITS.texts)} entries and ${bytes(COMPANY_MAP_GRAPH_LIMITS.textBytes)}`, '422 `limit_reached` (`details.limit`: `company_map_texts`)'), owner: 'GRF-2' },
     ],
@@ -2864,7 +2884,7 @@ function companyModelArea(): LimitArea {
 /** ONE-3: lists without a common number that are matched (docs/agents/matching.md). */
 function mapMatchArea(): LimitArea {
   const m = MAP_MATCH_LIMITS
-  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'ONE-3' })
+  const row = (what: string, key: string, limit: string, over: string, owner = 'ONE-3'): Limit => ({ what, key, limit, window: '—', over, owner })
   const says = 'the match ends and says so, with what to do'
   return {
     title: 'Matches of the company map',
@@ -2874,6 +2894,8 @@ function mapMatchArea(): LimitArea {
       row('Records of each list, when its pairs are kept', 'match', num(m.rowsKept), says),
       row('Questions to one source for one list', 'match', num(MATCH_QUESTIONS), says),
       row('Pairs on one page', 'request', num(m.pairs), 'the next page has the others'),
+      row('Doubtful pairs that are read from both sources at once', 'request', num(m.looks), 'the next request has the others', 'ONE-4'),
+      row('Answers after which the program learns from them', 'match', num(TEACHES_EVERY), 'the next ones are counted from 0', 'ONE-4'),
       row('How long the numbers of a match are kept', 'match', `${num(m.keptDays)} days`, 'they are deleted'),
     ],
   }
@@ -2934,6 +2956,9 @@ function threadsArea(c: PlatformConfig): LimitArea {
       row('How late a message to the bot may arrive', 'message', duration(CHAT_TOO_OLD_MS / 1000), '—', 'nothing is done, and the bot says so', 'DOR-4'),
       row('A link that connects an account in a chat program', 'account', '10 minutes; 5 tries of its number', '—', 'the bot sends a new one, after wrong numbers only an hour later', 'DOR-4'),
       row('People that are named for a channel', 'channel', num(CHAT_PROGRAM_LIMITS.named), '—', invalid, 'DOR-4'),
+      row('Questions for a number', 'channel', num(CHAT_DATA_LIMITS.roomDay), '24 hours', 'the bot says so, once an hour to each person', 'USE-4'),
+      row('Questions for a number in chat programs', 'person', num(CHAT_DATA_LIMITS.personDay), '24 hours', 'the bot says so, once an hour', 'USE-4'),
+      row('People in a channel whose rights are looked at for an answer', 'channel', num(MOST_READERS), '—', 'the answer goes to the person who asked, alone', 'USE-4'),
     ],
   }
 }

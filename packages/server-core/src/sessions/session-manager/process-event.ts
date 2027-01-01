@@ -794,6 +794,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         ? (managed.backgroundTaskRegistry.get(event.taskId)
           ?? [...managed.backgroundTaskRegistry.values()].find(t => t.workflowId === event.taskId))
         : undefined
+      // A command or an agent that its tool call waited for was never in the background: the call's result
+      // told its end. Above all, one that a Stop ended must not wake the chat that was just stopped.
+      if (!priorEntry && event.inForeground) break
       // Only the session's own tasks may wake it below: one registered at launch and still
       // running, or (launch unseen) one whose starting tool call was the agent's own. A
       // completion for anything else (a subagent's task) is recorded, never surfaced.

@@ -53,7 +53,8 @@ Tick one agent or many, then press **Put into a folder**, **Add a tag** or **Nam
 - **A tag** is a word or a few, such as `pilot` or `customer data`. An agent can have 20. Capital and small letters are the same: `EU only` and `eu only` are one
   tag, written as it was written first.
 - **Who answers** is a person of the organisation, or a role that you name yourself, such as `it-lead`. When a person leaves the organisation, their agents
-  say **Nobody** from that moment, and the Owners and Admins get one [message](../cloud/notifications.md) about it, however many agents it is.
+  say **Nobody** from that moment, and the Owners and Admins get one [message](../cloud/notifications.md) about it, however many agents it is. Whoever removes them can give the agents to
+  somebody else in the same step ([handover](../specs/handover.md)).
 
 What you note here belongs to the organisation, not to the package. It needs no new version and no release, and it does not travel with an export.
 

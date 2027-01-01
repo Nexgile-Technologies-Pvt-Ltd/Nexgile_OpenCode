@@ -132,7 +132,7 @@ describe.each(['rooms', 'rooms-older'])('%s', (server) => {
     const id = asked(await w.gateway.act(request))
     expect((await answer(id, 'sam', null)).kind).toBe('taken')
     expect(await questionOf(id)).toMatchObject({ state: 'answered', answer: null, answeredBy: 'sam' })
-    expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'not_answered', message: expect.stringMatching(/^A person did not want to answer what the system asked, and it did not do this then\. /) })
+    expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'not_answered', said: { by: 'system' }, message: expect.stringMatching(/^A person did not want to answer what the system asked, and it did not do this then\. /) })
     expect(booked(server)).toEqual([])
     // the same for a read, with the words of the server
     const read = free()

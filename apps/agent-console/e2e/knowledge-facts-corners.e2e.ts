@@ -148,7 +148,10 @@ test('somebody ends a reading that has come to its amount: what it has found sta
     await dialog(page).getByLabel('The most that it may cost, in US dollars').fill(usd)
     await dialog(page).getByRole('button', { name: 'Begin' }).click()
   }
-  await begin('0.0001')
+  await begin('1,500')
+  await expect(dialog(page)).toContainText('This can be read in two ways. Write 1250 or 1.25')
+  await dialog(page).getByLabel('The most that it may cost, in US dollars').fill('0.0001')
+  await dialog(page).getByRole('button', { name: 'Begin' }).click()
   const reading = main(page).locator('[data-reading]')
   await expect(reading).toHaveAttribute('data-state', 'paused')
   // one reading at a time
@@ -206,7 +209,7 @@ test('the same page in two tabs, a second press, a new load in the middle, and a
   expect((await get()).kinds[0]).toMatchObject({ id: 'part', title: 'Something else' })
 })
 
-test('a unit with a thousand parts and a thousand facts that wait: there within a second, the picture shows some of them and the list says how many more', async ({ page, context, bench }) => {
+test('a unit with a thousand parts and a thousand facts that wait: there within a second, the picture shows some of them and the list says how many more', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.slow()
   const parts = Array.from({ length: 1_000 }, (_, i) => `P-${1_000 + i}`)
   const changes = [[...PLANT, { key: 'big', title: 'The big unit', text: `# The big unit\n\n${parts.map((part) => `Pump ${part} is built into unit BIG.`).join('\n\n')}` }]]

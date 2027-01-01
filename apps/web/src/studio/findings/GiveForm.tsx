@@ -11,7 +11,7 @@ import { browserTimeZone, formatDay } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { statusOf } from '../../shell/errors'
-import { SaidHere } from '../changes/parts'
+import { Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled } from '../judges/parts'
@@ -127,7 +127,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
           <SecondaryButton onClick={reset} disabled={isBusy}>{t('cloud.common.cancel')}</SecondaryButton>
         </div>
       )}
-      {people.error !== null && <Refused error={people.error} />}
+      {people.error !== null && <Problem error={people.error} reading={people.reading} onRetry={people.again} />}
       <Refused error={error} />
       <SaidHere>{isSaved && <p className="text-label-sm" data-give-saved="">{t('studio.findings.give.saved')}</p>}</SaidHere>
     </form>

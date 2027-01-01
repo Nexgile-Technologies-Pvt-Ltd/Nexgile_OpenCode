@@ -485,7 +485,7 @@ test('where only the settings file has connections, the page shows the index of 
   await expect(alert(page)).toBeVisible()
 })
 
-test('an index with 1,000 more fields and a name as long as they get: each field can be chosen, and the page is there within a second', async ({ context, bench }) => {
+test('an index with 1,000 more fields and a name as long as they get: each field can be chosen, and the page is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const title = `Hilfe für <b>alle</b> 🏥 مساعدة ${'Donaudampfschifffahrt'.repeat(7)}`.slice(0, 200)
   const { page, given, at } = await form(bench, context, { area: CROWDED_AREA, title, index: { moreFields: 1_000, name: `-<b>für</b>-🏥-مساعدة-${'long'.repeat(40)}` } })
   await expect(link(page, `← ${title}`).or(link(page, title))).toBeVisible()

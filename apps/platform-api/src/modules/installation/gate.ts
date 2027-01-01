@@ -12,6 +12,15 @@ export function setClosed(kinds: Iterable<OutgoingKind>): void {
   closed = new Set(kinds)
 }
 
+let isProxyAsked = false
+
+/** PLATFORM_PROXY_RESOLVES: no name outside is known here, so a name that is not found goes to the company's proxy as it is (http/safe-fetch.ts). */
+export function setProxyResolves(resolves: boolean): void {
+  isProxyAsked = resolves
+}
+
+export const proxyResolves = (): boolean => isProxyAsked
+
 export const isClosed = (kind: OutgoingKind): boolean => closed.has(kind)
 
 /** The call did not leave. Nothing outside is at fault, so whoever tries again gets the same until somebody opens it. */

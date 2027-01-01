@@ -93,6 +93,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | 11.5 | Corner: "Require sandbox" on and no sandbox available | Commands are refused instead of running on the host | unit session-sandbox.test.ts |
 | 11.6 | Status bar shows sandbox and network state | Indicator matches Settings | e2e status-bar |
 | 11.7 | macOS (sandbox-exec) and Windows (WSL2 + bwrap) | Same isolation | Manual on macOS/Windows (not testable from Linux CI here); sandbox stays off by default (Sweety decision pending) |
+| 11.8 | Corner: `~/.ssh` is a link into another folder, or an agent puts a link to a hidden folder where the next command gets its folder | The keys are hidden at both places, and the link opens nothing | unit linked-places.test.ts (real bwrap; the plans of macOS and Windows) |
 
 **End-to-end tests (real app)**
 

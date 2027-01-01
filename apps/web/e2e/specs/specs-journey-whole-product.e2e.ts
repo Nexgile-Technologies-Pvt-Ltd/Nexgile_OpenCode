@@ -24,7 +24,7 @@ import { goOn } from './support/first-steps.ts'
 import { IN_ONE_GO, newProductModel, type NewProductScript } from './support/new-product.ts'
 import { stepOfTurn, type Body } from './support/scripted-prompt.ts'
 import { caretAtEndOf, editorContent, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -88,6 +88,7 @@ test('WLK-1: from two documents to a checked product whose first work item can b
   test.setTimeout(900_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }])
   for (const guard of [consoleGuard, team.owner.consoleGuard, ...Object.values(team.people).map((one) => one.consoleGuard)]) guard?.allow(/ERR_NETWORK_CHANGED|ERR_INTERNET_DISCONNECTED/)
+  team.owner.consoleGuard.allow(KEY_IS_FREE)
   await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   const script: NewProductScript = { gate: Promise.resolve(), asked: [], refused: [] }
   const chat = { workOf: null as string | null, asked: [] as string[] }

@@ -87,6 +87,14 @@ export async function smallestFirst(tx: OrgTx, by: AskedFor): Promise<string[]> 
   return [found.model, ...found.models.filter(name => name !== found.model)].sort((a, b) => (costOf(a) === costOf(b) ? 0 : costOf(a) - costOf(b)))
 }
 
+/** The models that the chat offers, the usual one first. `isPriced`: what a question costs is known. */
+export async function modelsOffered(tx: OrgTx, by: AskedFor): Promise<{ id: string; isPriced: boolean }[]> {
+  const found = await chatConnection(tx, undefined, by)
+  if (!found) return []
+  const known = chatModelsOf({ presetId: found.row.preset_id, providerType: found.row.provider_type, baseUrl: found.row.base_url })
+  return [found.model, ...found.models.filter(name => name !== found.model)].map(id => ({ id, isPriced: pricedModel(known, id, found.row.model_details?.[id])?.priced ?? false }))
+}
+
 /** Whether a private workspace of this person gets a connection of the organisation, so that an agent there can answer. */
 async function answersInWorkspace(tx: OrgTx, userId: string): Promise<boolean> {
   const personal = await personalWorkspaceId(tx, userId)

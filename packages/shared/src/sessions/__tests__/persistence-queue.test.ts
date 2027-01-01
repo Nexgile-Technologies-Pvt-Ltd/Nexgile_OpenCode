@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'bun:test'
 import type { SessionHeader } from '../types'
-import { getHeaderMetadataSignature, mergeHeaderWithExternalMetadata } from '../persistence-queue'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getHeaderMetadataSignature, mergeHeaderWithExternalMetadata, SessionPersistenceQueue } from '../persistence-queue'
+import { loadSession } from '../storage'
+import type { StoredSession } from '../types'
 
 function makeHeader(overrides: Partial<SessionHeader> = {}): SessionHeader {
   return {
@@ -94,5 +99,30 @@ describe('session persistence header conflict helpers', () => {
     const merged = mergeHeaderWithExternalMetadata(local, disk)
     expect(merged.name).toBe('External Name')
     expect(merged.labels).toEqual(['external'])
+  })
+})
+
+describe('the time of a write', () => {
+  it('comes while changes follow each other without a pause, with the newest of them', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'persistence-queue-'))
+    const queue = new SessionPersistenceQueue(100)
+    try {
+      const session = { ...makeHeader({ id: 'busy', workspaceRootPath: root }), messages: [] as Array<{ id: string; type: string; content: string }> }
+      let written = 0
+      // An agent with quick steps: until now nothing of them was on the disk before it paused for a moment
+      for (let n = 1; n <= 40 && !written; n++) {
+        session.messages = [...session.messages, { id: `m${n}`, type: 'user', content: `step ${n}` }]
+        queue.enqueue({ ...session } as unknown as StoredSession)
+        await Bun.sleep(20)
+        written = loadSession(root, 'busy')?.messages.length ?? 0
+      }
+      expect(written).toBeGreaterThan(1)
+      expect(written).toBeLessThan(40)
+      queue.enqueue({ ...session, messages: [...session.messages, { id: 'last', type: 'user', content: 'last' }] } as unknown as StoredSession)
+      await queue.flush('busy')
+      expect(loadSession(root, 'busy')?.messages.at(-1)?.id).toBe('last')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

@@ -264,4 +264,4 @@ export function BacklinksPanel({ ctx, client = platform }: { ctx: SpecDocumentCo
 }
 
 /** Reads a document's links again (after an edit elsewhere changed them). */
-export const reloadLinks = (orgId: string, documentId: string) => loadLinks(platform, orgId, documentId)
+export const reloadLinks = (orgId: string, documentId: string) => loadLinks(platform, orgId, documentId, true)

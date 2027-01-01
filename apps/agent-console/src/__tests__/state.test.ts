@@ -1,8 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { ApiError, Unreachable, type Client } from '../api/client.ts'
+import { ApiError, Unreachable, type Answered, type Client } from '../api/client.ts'
 import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
-import { Connection, type Answered } from '../state/connection.ts'
+import { Connection } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
 import { createMemory, languageCookie } from '../state/storage.ts'
 
@@ -75,6 +75,15 @@ describe('the connection', () => {
     // each is up to a quarter shorter or longer, so that not all pages ask at once
     expect(waits.map((ms) => [8, 16, 32].find((wait) => ms >= wait * 0.75 && ms <= wait * 1.25))).toEqual([8, 16, 32, 32, 32, 8])
   })
+  test('while it is away, the page knows whether something in between answers in its place, and each change of that is told', () => {
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, now: () => 1000, probe: async () => undefined })
+    const told: boolean[] = []
+    connection.subscribe(() => told.push(connection.get().isBetween))
+    for (const answer of [AWAY, AWAY, { ...AWAY, isBetween: true }, { ...AWAY, isBetween: true }, AWAY, { ...AWAY, isBetween: true }, WELL, WELL]) connection.heard(answer)
+    expect(told).toEqual([false, true, false, true, false])
+    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
+    connection.close()
+  })
   test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
     let backs = 0
     const connection = new Connection({ build: 'b1', firstMs: 60_000, probe: async () => undefined })
@@ -84,7 +93,7 @@ describe('the connection', () => {
     connection.heard(AWAY)
     expect(connection.get()).toMatchObject({ signedOut: true })
     connection.heard(WELL)
-    expect(connection.get()).toEqual({ awaySince: null, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
     expect(backs).toBe(1)
     connection.close()
   })
@@ -298,7 +307,7 @@ describe('what the Runtime answered last', () => {
     expect(answers.get(Answers.key('box.get', { params }))).toMatchObject({ data: 'well', error: null })
     expect(answers.unsaid()).toBeNull()
 
-    // nobody looks at it any more, or its question is on the way already
+    // nobody looks at it any more; and what is on its way already is asked again only when a mistake comes of it
     failing.set('box.get', new ApiError(500, 'internal', '', [], 'n-3')).set('grpc.look', new ApiError(500, 'internal', '', [], 'n-4'))
     await answers.ask('box.get', { params })
     await answers.ask('grpc.look', { params })
@@ -307,7 +316,38 @@ describe('what the Runtime answered last', () => {
     const coming = answers.ask('box.get', { params })
     await answers.askFailed()
     await coming
-    expect(asks).toEqual([`box.get ${input}`])
+    expect(asks).toEqual([`box.get ${input}`, `box.get ${input}`])
+    expect(answers.get(Answers.key('box.get', { params })).error?.status).toBe(500)
+  })
+  test('"Try again" holds for the whole page, also for the parts whose mistake comes only after the press', async () => {
+    const waiting: Array<{ id: string; answer(data: unknown): void; fail(status: number): void }> = []
+    const client = ((id: string) => new Promise((answer, fail) => waiting.push({ id, answer, fail: (status) => fail(new ApiError(status, 'internal', '', [], 'n-1')) }))) as unknown as Client
+    const answers = new Answers(client)
+    const params = { area: 'finance' }
+    const [box, grpc, me] = [Answers.key('box.get', { params }), Answers.key('grpc.look', { params }), Answers.key('me.get', undefined)]
+    for (const key of [box, grpc, me]) answers.subscribe(key, () => {})
+    const all = [answers.ask('box.get', { params }), answers.ask('grpc.look', { params }), answers.ask('me.get', undefined)]
+    waiting[0]!.fail(500)
+    await all[0]
+    expect(answers.get(box).error?.status).toBe(500)
+
+    const pressed = answers.askFailed()
+    expect(waiting.map(({ id }) => id)).toEqual(['box.get', 'grpc.look', 'me.get', 'box.get'])
+    // both were asked before the press. Of a no there is nothing to ask again
+    waiting[1]!.fail(503)
+    waiting[2]!.fail(403)
+    await all[2]
+    await Bun.sleep(1)
+    expect(waiting.map(({ id }) => id)).toEqual(['box.get', 'grpc.look', 'me.get', 'box.get', 'grpc.look'])
+    expect(answers.get(grpc)).toMatchObject({ error: null, isLoading: true })
+    expect(answers.get(me).error?.status).toBe(403)
+    waiting[3]!.answer('box')
+    // the second answer is the one that counts, and nobody asks a third time by themselves
+    waiting[4]!.fail(500)
+    await Promise.all([pressed, all[1]])
+    expect(waiting).toHaveLength(5)
+    expect(answers.get(box)).toMatchObject({ data: 'box', error: null })
+    expect(answers.get(grpc)).toMatchObject({ isLoading: false, error: { status: 500 } })
   })
   test('an answer is fresh for a moment, but not when something was changed since', async () => {
     let now = 1_000
@@ -393,6 +433,18 @@ describe('what the Runtime answered last', () => {
     open[2]!.fail(new Unreachable(false))
     await third
     expect(answers.isComing(key)).toBe(false)
+  })
+  test('a part that waits longer than others takes the answer that is on its way when that one waits as long', async () => {
+    const { answers, open, key } = asked()
+    const short = answers.ask('me.get', undefined)
+    expect([answers.isComing(key), answers.isComing(key, Infinity, 90_000)]).toEqual([true, false])
+    const long = answers.ask('me.get', undefined, 90_000)
+    expect([answers.isComing(key), answers.isComing(key, Infinity, 90_000), answers.isComing(key, Infinity, 90_001)]).toEqual([true, true, false])
+    open[1]!.answer('new')
+    await long
+    open[0]!.answer('old')
+    await short
+    expect(answers.get(key).data as unknown).toBe('new')
   })
   test('without an answer, and after the session ended, what was there stays with its age; after a refusal it is gone', async () => {
     const { answers, open, key } = asked()
@@ -564,6 +616,46 @@ describe('the address', () => {
     window.back()
     address.go('areas/finance/access')
     expect(address.cameBackFrom).toBeNull()
+  })
+  test('what a page does later than its person leads on only while they are still on it', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')
+    const address = new Address({ base: '/agents/', window })
+    const ofPage = address.ofPage()
+    // what stands behind the "?" is the same page
+    ofPage.go('areas/finance/inbox/a1?tab=2')
+    address.go('areas/finance/runs')
+    ofPage.go('areas/finance/inbox')
+    ofPage.go('areas/finance/inbox', { replace: true })
+    expect(window.steps()).toEqual(['/agents/areas/finance/inbox/a1', '/agents/areas/finance/inbox/a1?tab=2', '/agents/areas/finance/runs'])
+    expect(ofPage.get()).toMatchObject({ page: 'runs' })
+    expect(ofPage.here()).toBe('/areas/finance/runs')
+    // back on it they have it anew: nothing takes them to another entry, and what is gone leads up to its list
+    window.back()
+    ofPage.go('areas/finance/inbox/a2')
+    expect(ofPage.here()).toBe('/areas/finance/inbox/a1?tab=2')
+    ofPage.go('areas/finance/inbox?said=gone')
+    expect(ofPage.here()).toBe('/areas/finance/inbox?said=gone')
+  })
+  test('who has come back to a form and begun with the next one is not taken to the list', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/requests/new')
+    const address = new Address({ base: '/agents/', window })
+    const [leadOn, ofPage] = [address.wayOn(), address.ofPage()]
+    address.go('areas/finance/requests')
+    window.back()
+    expect(leadOn('areas/finance/requests')).toBe(false)
+    ofPage.go('areas/finance/requests')
+    expect(address.here()).toBe('/areas/finance/requests/new')
+    expect(address.wayOn()('areas/finance/requests')).toBe(true)
+    expect(address.here()).toBe('/areas/finance/requests')
+  })
+  test('it counts the pages that were opened, and another question is the same page', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/inbox/a1?tab=2')
+    expect(address.pages).toBe(0)
+    address.go('areas/finance/runs')
+    window.back()
+    expect(address.pages).toBe(2)
   })
   test('where a sign-in comes back to', () => {
     expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents') }).here()).toBe('/')

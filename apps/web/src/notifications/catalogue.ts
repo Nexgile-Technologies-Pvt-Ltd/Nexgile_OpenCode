@@ -590,11 +590,15 @@ const askDetail = ({ answer, amountUsd, askedUsd, grantedUsd, until, timeZone }:
 
 /** CMP-8: which source has changed, and what that means until somebody looks. */
 const MAP_SOURCE_KEYS: Readonly<Record<string, string>> = { stopped: 'web.notifications.inbox.companyMap.stopped', asked: 'web.notifications.inbox.companyMap.asked', back: 'web.notifications.inbox.companyMap.back' }
+/** The same of a document of Knowledge that the reader may not open. */
+const MAP_PAPER_KEYS: Readonly<Record<string, string>> = { stopped: 'web.notifications.inbox.companyMap.paperStopped', asked: 'web.notifications.inbox.companyMap.paperAsked', back: 'web.notifications.inbox.companyMap.paperBack' }
+/** A document has no name for somebody who may not open it. */
+const ofMapSource = (name: unknown, named: string, unnamed: string): NotificationDetail => (typeof name === 'string' ? { key: named, values: { source: name } } : { key: unnamed, values: {} })
 
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
-  'company_map.source_changed': ({ what, name }) => (typeof what === 'string' && typeof name === 'string' && Object.hasOwn(MAP_SOURCE_KEYS, what) ? { key: MAP_SOURCE_KEYS[what]!, values: { source: name } } : null),
-  'company_map.source_repaired': ({ name }) => (typeof name === 'string' ? { key: 'web.notifications.inbox.companyMap.repaired', values: { source: name } } : null),
+  'company_map.source_changed': ({ what, name }) => (typeof what === 'string' && Object.hasOwn(MAP_SOURCE_KEYS, what) ? ofMapSource(name, MAP_SOURCE_KEYS[what]!, MAP_PAPER_KEYS[what]!) : null),
+  'company_map.source_repaired': ({ name }) => ofMapSource(name, 'web.notifications.inbox.companyMap.repaired', 'web.notifications.inbox.companyMap.paperRepaired'),
   'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
   'company_map.changed': ({ became, places, morePlaces }) => {
     const key = MAP_CHANGED_KEYS.get(became)
@@ -604,6 +608,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'company_map.note_asked': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: personName(actorName, somebody) } }),
   'company_map.note_decided': ({ right }) => { const key = MAP_NOTE_DECIDED_KEYS.get(right); return key ? { key, values: {} } : null },
+  'company_map.worse': ({ what, worse }) => (typeof worse === 'number' && (what === 'version' || what === 'model') ? { key: what === 'version' ? 'web.notifications.inbox.companyMap.worseVersion' : 'web.notifications.inbox.companyMap.worseModel', values: { count: worse } } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null

@@ -26,6 +26,7 @@ import {
 import { threadState } from '@nexgile/shared/threads/state'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
 import { wantsWorktree } from '@nexgile/shared/threads/worktrees'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { ThreadAppsContext, useOpenThreadApp } from './ThreadApp'
 
 type T = ReturnType<typeof useTranslation>['t']
@@ -192,7 +193,7 @@ function useSince(since: string | undefined): string | undefined {
     const timer = setInterval(() => again(n => n + 1), 30_000)
     return () => clearInterval(timer)
   }, [since])
-  return since ? forHowLong(Date.now() - Date.parse(since), i18n.resolvedLanguage ?? 'en') : undefined
+  return since ? forHowLong(hostNow() - Date.parse(since), i18n.resolvedLanguage ?? 'en') : undefined
 }
 
 export function ThreadMachineLine({ thread, className }: { thread: ThreadRecord; className?: string }) {

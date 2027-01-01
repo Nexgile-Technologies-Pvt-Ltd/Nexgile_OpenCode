@@ -30,7 +30,7 @@ export function checkRatesOf(object: BusinessObject): Omit<MeaningProblem, 'file
 
 export function checkMeanings(pkg: Pick<AgentPackage, 'objects' | 'numbers' | 'things' | 'links'>): MeaningProblem[] {
   const ofRows = Object.values(pkg.objects).flatMap((object) => [...checkRowsOfRoles(object), ...checkRatesOf(object)].map((problem) => ({ ...problem, file: filePath('objects', object.id) })))
-  const reach = new Reach(pkg)
+  const reach = new Reach(pkg, { isSaidAlready: true })
   const ofNumbers = Object.values(pkg.numbers).flatMap((number) => {
     if (number.object === undefined) return checkAcross(number.id, pkg, reach).problems.map((problem) => ({ ...problem, file: filePath('numbers', number.id) }))
     const object = number.object !== undefined && Object.hasOwn(pkg.objects, number.object) ? pkg.objects[number.object]! : undefined

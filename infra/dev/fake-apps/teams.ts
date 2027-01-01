@@ -143,7 +143,7 @@ export function cardProblem(card: unknown): string | null {
   const version = Number(card.version)
   if (card.body !== undefined && !Array.isArray(card.body)) return 'body is a list'
   const ids = new Set<string>()
-  const ELEMENTS = ['TextBlock', 'RichTextBlock', 'Image', 'ImageSet', 'Media', 'Container', 'ColumnSet', 'Column', 'FactSet', 'ActionSet', 'Table', 'TableRow', 'TableCell', 'Input.Text', 'Input.Number', 'Input.Date', 'Input.Time', 'Input.Toggle', 'Input.ChoiceSet', 'TextRun', 'CodeBlock', 'Icon', 'Badge', 'CompoundButton', 'Carousel', 'CarouselPage', 'ProgressBar', 'ProgressRing', 'Rating', 'Input.Rating']
+  const ELEMENTS = ['TextBlock', 'RichTextBlock', 'Image', 'ImageSet', 'Media', 'Container', 'ColumnSet', 'Column', 'FactSet', 'ActionSet', 'Table', 'TableRow', 'TableCell', 'Chart.VerticalBar.Grouped', 'Input.Text', 'Input.Number', 'Input.Date', 'Input.Time', 'Input.Toggle', 'Input.ChoiceSet', 'TextRun', 'CodeBlock', 'Icon', 'Badge', 'CompoundButton', 'Carousel', 'CarouselPage', 'ProgressBar', 'ProgressRing', 'Rating', 'Input.Rating']
   const ACTIONS = ['Action.Submit', 'Action.OpenUrl', 'Action.ShowCard', 'Action.ToggleVisibility', 'Action.Execute']
   const list = (value: unknown, place: string, check: (one: unknown, place: string) => string | null): string | null => {
     if (value === undefined) return null
@@ -171,6 +171,12 @@ export function cardProblem(card: unknown): string | null {
     if (value.type.startsWith('Input.') && (typeof value.id !== 'string' || value.id === '')) return `${place}: an input has an id`
     if (value.type === 'Image' && typeof value.url !== 'string') return `${place}: url is an address`
     if (value.type === 'FactSet' && (!Array.isArray(value.facts) || value.facts.some(f => !isRecord(f) || typeof f.title !== 'string' || typeof f.value !== 'string'))) return `${place}: facts is a list of { title, value }`
+    // https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/charts-in-adaptive-cards, read on 1 January 2027
+    if (value.type === 'Chart.VerticalBar.Grouped') {
+      const isPoint = (one: unknown): boolean => isRecord(one) && typeof one.x === 'string' && typeof one.y === 'number'
+      const isRight = Array.isArray(value.data) && value.data.every(one => isRecord(one) && (one.legend === undefined || typeof one.legend === 'string') && Array.isArray(one.values) && one.values.every(isPoint))
+      return isRight ? null : `${place}: data is a list of { legend, values: [{ x, y }] }`
+    }
     if (value.type === 'ImageSet') return list(value.images, `${place}.images`, element)
     if (value.type === 'ActionSet') return list(value.actions, `${place}.actions`, action)
     if (value.type === 'ColumnSet') return list(value.columns, `${place}.columns`, (one, at) => element(isRecord(one) ? { type: 'Column', ...one } : one, at))

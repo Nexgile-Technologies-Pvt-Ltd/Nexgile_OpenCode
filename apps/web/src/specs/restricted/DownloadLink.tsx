@@ -9,7 +9,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { platform } from '../../shell/platform'
 import { plainClick } from '../agent/chat/answer-changes'
 import { SpecsProblemNotice } from '../components/parts'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type DownloadClient = Pick<PlatformClient, 'download'>

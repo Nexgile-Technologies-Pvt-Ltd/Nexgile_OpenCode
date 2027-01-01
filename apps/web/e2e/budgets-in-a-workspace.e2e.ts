@@ -128,6 +128,14 @@ test('a chat at the end of a budget waits, and goes on by itself, with a free mo
   }
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await sideways(page)).toEqual([])
+  await expect(page.locator('[data-use-sign="end"]')).toBeVisible()
+  expect(await page.locator('[data-use-sign="end"]').evaluate((sign) => {
+    const at = sign.getBoundingClientRect()
+    return [...document.querySelectorAll('button')].filter((one) => {
+      const { left, right, top, bottom, width } = one.getBoundingClientRect()
+      return width > 0 && left < at.right - 2 && right > at.left + 2 && top < at.bottom && bottom > at.top && !one.closest('[data-sonner-toaster]')
+    }).map((one) => one.getAttribute('aria-label') ?? one.textContent)
+  }), 'buttons under the sign').toEqual([])
   await shot(page, 'chat-ended-390')
   await page.setViewportSize({ width: 1280, height: 800 })
   // a reload shows the same, and nothing starts because of it

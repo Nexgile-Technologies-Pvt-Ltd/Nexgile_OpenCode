@@ -11,6 +11,7 @@
 import { createIdempotencyKey, type StudioFileProblem, type StudioSave, type StudioSaveConflict } from '@nexgile/platform-client'
 import { bytesOfWords, decode, encode, isNoText, type PackageFiles, type TextFile, unreadableBecause, wordsOf } from '@nexgile/agent-spec/files'
 import { joinOrAsk, type Undecided } from '@nexgile/agent-spec/merge'
+import { serverNow } from '../../server-clock'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 import { isRefused } from '../once'
@@ -317,6 +318,9 @@ export class CodeStore {
   /** Sends a save, and puts what was written since onto the version that it made. */
   private async send(sent: SentSave): Promise<void> {
     const { key, body, base, changes, files } = sent
+    const before = this.snapshot.unanswered
+    // While the computer has no network at all nothing leaves it, so nobody has to ask what became of this one
+    const staysHere = globalThis.navigator?.onLine === false && before?.key !== key
     this.set({ saving: true })
     const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
     try {
@@ -333,7 +337,7 @@ export class CodeStore {
       // Written further while others saved too: what they wrote is joined with what was written since, and not with what the version has already
       else this.put(further, { version: base.version, files }, made, toDecide)
     } catch (error) {
-      this.set({ unanswered: isRefused(error) ? null : sent })
+      this.set({ unanswered: isRefused(error) ? null : staysHere ? before : sent })
       // A page that is opened again later asks for it too
       if (this.draft) this.timer ??= setTimeout(() => this.keepNow(), KEEP_AFTER_MS)
       throw error
@@ -378,7 +382,7 @@ export class CodeStore {
     clearTimeout(this.timer)
     this.timer = null
     const { base, changes, toDecide, unanswered } = this.snapshot
-    const { keeper, now = Date.now } = this.deps
+    const { keeper, now = serverNow } = this.deps
     const { draft } = this
     if (!draft) return
     const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], ...(toDecide.size > 0 && { toDecide: [...toDecide] }), ...(unanswered && { sent: { key: unanswered.key, body: unanswered.body, changes: [...unanswered.changes] } }), at: now() })

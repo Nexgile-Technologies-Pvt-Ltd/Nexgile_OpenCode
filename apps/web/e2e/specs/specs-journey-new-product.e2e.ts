@@ -27,7 +27,7 @@ import { DESIGN, freeAddress, MORE_WANTED, MORE_WRITTEN, newShop, NOT_PAID, OPEN
 import { onePage } from './support/one-page-summary.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const KEY = 'RL'
 const TIM = 'editor@acme.test'
@@ -133,6 +133,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
   const client = clientOf(team)
   // she asks for what was decided before there is a model
   consoleGuard.allow(/status of 409/)
+  consoleGuard.allow(KEY_IS_FREE)
   let rosa = team.owner.page
   const pageOf = (doc: string) => specsPaths.spec(org.slug, KEY, 'one-basket-on-every-device', doc)
   let phone: Awaited<ReturnType<typeof browser.newContext>> | undefined

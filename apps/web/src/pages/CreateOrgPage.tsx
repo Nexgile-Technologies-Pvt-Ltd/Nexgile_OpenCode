@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
-import { navigateShell } from '../shell/router'
+import { navigateShell, wayFromHere } from '../shell/router'
 import { orgHomePath, sessionStore, useKnownSession } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, followsName, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
@@ -103,10 +103,11 @@ function CreateOrg() {
     }
     setBusy(true)
     setProblem(null)
+    const leadOn = wayFromHere()
     const outcome = await form.submit({ name, slug })
     setBusy(false)
     if (outcome.kind === 'created') {
-      navigateShell(orgHomePath(outcome.slug))
+      leadOn(orgHomePath(outcome.slug))
       return
     }
     if (outcome.kind === 'failed') {

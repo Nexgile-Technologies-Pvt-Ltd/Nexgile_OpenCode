@@ -6,12 +6,12 @@ import { useTranslation } from 'react-i18next'
 import { NoteDialog, tableFrom } from '../../cloud/data/NotesCard'
 import { platform } from '../../shell/platform'
 
-export default function WrongDialog({ orgId, connection, tables, onClose, onSaved }: { orgId: string; connection: { id: string; name: string }; tables: readonly string[]; onClose(): void; onSaved(): void }) {
+export default function WrongDialog({ orgId, slug, connection, tables, onClose, onSaved }: { orgId: string; slug: string; connection: { id: string; name: string }; tables: readonly string[]; onClose(): void; onSaved(): void }) {
   const { t } = useTranslation()
   const table = tables.map(tableFrom).find((one) => one !== null)
   return (
     <NoteDialog
-      place={{ client: platform, orgId }} connection={connection} before={null} start={table ?? null} title={t('companyMap.ask.wrongTitle')} about={t('companyMap.ask.wrongAbout', { source: connection.name })}
+      place={{ client: platform, orgId, slug }} connection={connection} before={null} start={table ?? null} title={t('companyMap.ask.wrongTitle')} about={t('companyMap.ask.wrongAbout', { source: connection.name })}
       onClose={onClose} onSaved={onSaved} onOld={() => {}}
     />
   )

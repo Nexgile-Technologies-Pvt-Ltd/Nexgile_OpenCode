@@ -19,8 +19,7 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { studioPath } from '../paths'
 import { GiveCard } from './others/GiveCard'
 import { OthersShelf } from './others/OthersShelf'
@@ -54,7 +53,7 @@ function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onW
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
+          <input id={id} type="search" dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
         </div>
         <div role="group" aria-label={t('studio.store.find.industry')} className="flex min-w-0 flex-wrap items-center gap-2">
           {[null, ...INDUSTRIES].map((industry) => {
@@ -66,13 +65,13 @@ function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onW
             )
           })}
         </div>
-        <select aria-label={t('studio.store.find.from')} value={wanted.whose} onChange={(event) => onWanted({ whose: event.target.value as StoreFrom })} className={`${FIELD} ms-auto h-10 max-w-full text-label-sm max-sm:w-full`} data-store-from="">
+        <select aria-label={t('studio.store.find.from')} value={wanted.whose} onChange={(event) => onWanted({ whose: event.target.value as StoreFrom })} className={`${FILTER_FIELD} ms-auto h-10 max-w-full text-label-sm max-sm:w-full`} data-store-from="">
           {STORE_FROM.filter((whose) => whose !== 'others' || hasOthers).map((whose) => <option key={whose} value={whose}>{t(FROM[whose])}</option>)}
         </select>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
         <label className="flex min-w-0 items-center gap-2"><span className="shrink-0 font-medium">{t('studio.store.find.area')}</span>
-          <select value={wanted.area ?? ''} onChange={(event) => onWanted({ area: (event.target.value || null) as StudioStoreArea | null })} className={`${FIELD} h-9 min-w-0 text-label-sm max-sm:h-10`} data-store-area-filter="">
+          <select value={wanted.area ?? ''} onChange={(event) => onWanted({ area: (event.target.value || null) as StudioStoreArea | null })} className={`${FILTER_FIELD} h-9 min-w-0 text-label-sm max-sm:h-10`} data-store-area-filter="">
             <option value="">{t('studio.store.find.all')}</option>
             {STUDIO_STORE_AREAS.map((area) => <option key={area} value={area}>{t(AREAS[area].label)}</option>)}
           </select>

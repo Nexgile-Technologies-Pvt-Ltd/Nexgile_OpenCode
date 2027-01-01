@@ -96,7 +96,7 @@ test('a workflow over there is started with values of the form, its answer stand
   await expect(await press(page)).toContainText(number)
 })
 
-test('1,000 more entries, and an index of a million: each answer stands there within its time, and the page opens in a second', async ({ page, context, bench }) => {
+test('1,000 more entries, and an index of a million: each answer stands there within its time, and the page opens in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(120_000)
   await bench.tell('inProjects', { system: 'contentful', command: 'many', input: { entries: 1_000 } })
   await bench.tell('inProjects', { system: 'algolia', command: 'alike', input: { records: 1_000_000 } })

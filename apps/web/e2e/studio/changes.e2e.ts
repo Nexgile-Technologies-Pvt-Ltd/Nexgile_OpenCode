@@ -14,6 +14,7 @@ import type { StudioSaved } from '@nexgile/platform-client'
 import { ACTION, AGENT, change, moved, otherSteps, raisedLimit, refund, thirtyChanges, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pasteElsewhere } from '../support/clipboard.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { budgetCounts } from '../support/perf.ts'
@@ -119,6 +120,10 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await expect(wanted).toContainText('max: "8000.00"')
   await expect(wanted).toBeInViewport()
   await expect(page.locator('[data-line="removed"]')).toContainText('max: "5000.00"')
+  // whoever marks the lines and copies them gets the file, and not the words that stand there for whoever listens
+  await page.locator('[data-line="removed"]').evaluate((gone) => getSelection()!.setBaseAndExtent(gone, 0, gone.nextElementSibling!, gone.nextElementSibling!.childNodes.length))
+  await page.keyboard.press('ControlOrMeta+c')
+  expect((await pasteElsewhere(page)).split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '')).toEqual(['5000.00', '8000.00'].map((max) => `limit: { sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`))
   await expect(page.locator('[data-changed-file]')).toHaveCount(3)
   await expectAccessible(page)
   await shot(page, 'files')

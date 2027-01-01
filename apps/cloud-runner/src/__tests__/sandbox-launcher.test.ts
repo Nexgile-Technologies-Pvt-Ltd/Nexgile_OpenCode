@@ -18,7 +18,7 @@ import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, ownGitSocketOf, runnerHiddenPaths, sandboxEnv, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -45,19 +45,19 @@ describe('commandEnv', () => {
     expect(commandEnv(image, 'script', rules).PYTHONNOUSERSITE).toBe('1')
   })
 
-  it('MCH-13: keeps the tokens of the chats where there is room for many, in a folder that no command sees', () => {
-    const folder = sessionIdentityDirOf('/run/nexgile/git-credentials.sock')
+  it.each([['tokens (MCH-13)', sessionIdentityDirOf, 'cloud'], ['Git access (PRQ-6)', sessionGitDirOf, 'git'], ['own secrets (CTL-8)', ownSecretsDirOf, 'own']] as const)('keeps the %s of the chats where there is room for many, in a folder that no command sees', (_what, dirOf, name) => {
+    const folder = dirOf('/run/nexgile/git-credentials.sock')
     expect(folder.startsWith('/run/nexgile/')).toBe(false)
     expect(runnerHiddenPaths({ dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock' })).toContain(folder)
     // a runner on a developer's machine has it beside the socket, in a folder that is hidden too
-    expect(sessionIdentityDirOf('/home/dev/.nexgile/git-credentials.sock')).toBe('/home/dev/.nexgile/cloud')
+    expect(dirOf('/home/dev/.nexgile/git-credentials.sock')).toBe(`/home/dev/.nexgile/${name}`)
   })
 
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-cloud', '/tmp/.nexgile-own', join(tmpdir(), '.nexgile-claude'), '/tmp/.nexgile-docker', '/tmp/.nexgile-phones', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.phones', '/data/.nexgile-editor', '/data/.nexgile-ssh', '/data/home/.claude', '/data/home/.terminal/people', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-cloud', '/tmp/.nexgile-git', '/tmp/.nexgile-own', join(tmpdir(), '.nexgile-claude'), '/tmp/.nexgile-docker', '/tmp/.nexgile-phones', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.phones', '/data/.nexgile-editor', '/data/.nexgile-ssh', '/data/home/.claude', '/data/home/.terminal/people', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: `/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-cloud:/tmp/.nexgile-own:${join(tmpdir(), '.nexgile-claude')}:/tmp/.nexgile-docker:/tmp/.nexgile-phones:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.phones:/data/.nexgile-editor:/data/.nexgile-ssh:/data/home/.claude:/data/home/.terminal/people:/data/home/.nexgile:/srv/dev-token`,
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: `/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-cloud:/tmp/.nexgile-git:/tmp/.nexgile-own:${join(tmpdir(), '.nexgile-claude')}:/tmp/.nexgile-docker:/tmp/.nexgile-phones:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.phones:/data/.nexgile-editor:/data/.nexgile-ssh:/data/home/.claude:/data/home/.terminal/people:/data/home/.nexgile:/srv/dev-token`,
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')

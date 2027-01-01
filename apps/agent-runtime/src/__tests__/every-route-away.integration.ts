@@ -1,7 +1,7 @@
 /**
  * Every route while the database is away, and when the line to it breaks in the middle of a request (END-5). Whoever asks hears in one sentence that the
  * Runtime cannot reach it and when to come again, and never that something went wrong in the Runtime. The same request is answered as always when the
- * database is back. `every-route.integration.ts` says who may call a route, `route-fixtures.ts` makes the requests.
+ * database is back. While the database answers and takes no changes, whatever reads goes on, and each change hears that. `every-route.integration.ts` says who may call a route, `route-fixtures.ts` makes the requests.
  *
  * The line breaks at three places of each route here. `EVERY_PLACE=1` takes each thing that the program says to the database, which is an hour of work.
  */
@@ -58,12 +58,26 @@ const IN_OWN_WORDS = 'health.ready'
 /** These say what they have to say without the database. */
 const WITHOUT_IT = ['a2a.agents', 'a2a.keys', 'api.describe', 'events.take_of_connection', 'file_links.open', 'grpc.file', 'health.live', 'my_connections.complete', 'my_connections.page', 'notices.drive', 'notices.sharepoint', 'oauth_client.document', 'other_agents.called', 'sign_in.begin', 'sign_in.complete', 'visitors.window']
 
+/** These only give something out, and write first who got it, take a code that holds once, or make the file: without that nobody gets it. */
+const WRITES_FIRST = ['kept.get', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'recovery.get', 'worker.file']
+
 const request = async (id: string) => {
   const { caller, roles } = await callerOf(id)
   return { caller, ...(await ROUTE_FIXTURES[id]!.request(program, roles, caller)) }
 }
 type Asked = Awaited<ReturnType<typeof request>>
 const ask = ({ method }: Route, { caller, path, body, headers }: Asked) => call(program, caller, method, path, body, headers)
+
+/**
+ * As some providers do when the disk is nearly full, and as it is for a program that stands in front of the copy after the server has moved: every connection
+ * is a new one, can read, and is refused each change.
+ */
+async function takesChanges(takes: boolean): Promise<void> {
+  const [{ name }] = (await t.owner`select current_database() as name`) as [{ name: string }]
+  await t.owner.unsafe(`alter database "${name}" ${takes ? 'reset default_transaction_read_only' : 'set default_transaction_read_only = on'}`)
+  way.cut()
+  way.mend()
+}
 
 /** Until the program says that it is ready again: what makes the next request goes over the same lines. And nobody may have more than three files of runs on their way. */
 async function ready(): Promise<void> {
@@ -115,6 +129,31 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
       const says = /cannot reach its database now/.test(JSON.stringify(away.body))
       found[id] = { away: away.status, again: away.headers.get('retry-after'), says, after: after.status }
       right[id] = WITHOUT_IT.includes(id) ? { away: status, again: null, says: false, after: status } : id === IN_OWN_WORDS ? { away: 503, again: null, says: false, after: status } : { away: 503, again: '5', says: true, after: status }
+    }
+    expect(found).toEqual(right)
+  }, 120_000)
+
+  test.each(Array.from({ length: Math.ceil(routes.length / AT_ONCE) }, (_, at) => [at + 1, routes.slice(at * AT_ONCE, (at + 1) * AT_ONCE)] as const))('the database takes no changes: %d', async (_, some) => {
+    const requests: Asked[] = []
+    for (const { id } of some) requests.push(await request(id))
+    await takesChanges(false)
+    const from = t.lines.length
+    // null: a download that had begun breaks off
+    const answers = await Promise.all(some.map((route, at) => ask(route, requests[at]!).catch(() => null))).finally(() => takesChanges(true))
+    await ready()
+    const found: Record<string, unknown> = {}
+    const right: Record<string, unknown> = {}
+    for (const [at, { id, method }] of some.entries()) {
+      const { status } = ROUTE_FIXTURES[id]!
+      const answer = answers[at]
+      const first = await ask(some[at]!, requests[at]!)
+      const after = first.status === status ? first : await ask(some[at]!, await request(id))
+      const refused = { status: 503, reason: 'no_changes', again: '5' }
+      const said = answer === null ? ((await brokeOff(from, id)) && refused) : answer!.status === 503 ? { status: 503, reason: answer!.body.error.reason ?? answer!.body.error.data?.reason, again: answer!.headers.get('retry-after') } : { status: answer!.status }
+      found[id] = { said, after: after.status }
+      // what reads answers as always. Of the others some have nothing to change here, or find a mistake before that
+      const canAnswer = WRITES_FIRST.includes(id) ? false : method === 'GET' || answer?.status === status
+      right[id] = { said: canAnswer ? { status } : refused, after: status }
     }
     expect(found).toEqual(right)
   }, 120_000)

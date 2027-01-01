@@ -8,7 +8,7 @@
  * It says what is, and keeps nothing but what it has looked at already: a message that did not change is not looked at again.
  */
 import { createHash } from 'node:crypto'
-import { basename, isAbsolute, relative } from 'node:path'
+import { basename, isAbsolute, relative, sep } from 'node:path'
 import { type Message, senderNoticeText, type StoredAttachment } from '@nexgile/core/types'
 import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/schemas/common'
 import {
@@ -478,8 +478,8 @@ function onlyPaths(step: Pick<Message, 'role' | 'toolName' | 'toolInput'>, input
   return Object.fromEntries(Object.entries(input).filter(([key]) => PATH_FIELDS.includes(key)))
 }
 
-/** A path as somebody reads it who knows the folder of the chat. */
-const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path) || path : path)
+/** A path as somebody reads it who knows the folder of the chat, in the same form from every system. */
+const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path).split(sep).join('/') || path : path)
 
 function withoutFiles({ entry, files }: MadeEntry, why: NonNullable<SharedChatFile['why']>, isKept: (key: string) => boolean): MadeEntry {
   const next = { ...entry, files: entry.files?.map(file => (file.key && !isKept(file.key) ? { ...file, key: null, why } : file)) }

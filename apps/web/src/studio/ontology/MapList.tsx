@@ -39,6 +39,8 @@ export interface MapListProps {
   onLookAtChosen(): void
   /** Another bar with filters than the one of a project. */
   bar?: ReactNode
+  /** What stands there when nothing is in the list, where the page knows it better. */
+  empty?: string | null
   /** What a row says, where a map has more to say of an entry than a project. `isWithOthers`: whoever looks approved it, and somebody else has to do so too. */
   rowOf?(item: MapItem, isWithOthers: boolean): ReactNode
 }
@@ -104,7 +106,7 @@ function Sign({ item }: { item: MapItem }) {
   return item.state === 'approved' ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" strokeWidth={2.5} /> : <span aria-hidden="true" className="map-row-sign" />
 }
 
-export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onRetry, chosen, onChoose, onLookAtChosen, bar, rowOf }: MapListProps): ReactNode {
+export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onRetry, chosen, onChoose, onLookAtChosen, bar, empty, rowOf }: MapListProps): ReactNode {
   const t = useMapText()
   const barRef = useKeptBar()
   const { about, entries, next, error, reading, filters } = snapshot
@@ -125,7 +127,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
           <p role="status" data-aside="" className="px-3 pt-3 text-label-sm text-secondary sm:px-4" data-map-total={about.total}>{t('studio.map.total', { count: about.total, number: formatNumber(about.total) })}</p>
           <div className="min-w-0 flex-1 px-3 py-2 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" aria-busy={reading} data-keeps-place="list">
             {entries.length === 0 && !reading && (
-              <p className="rounded-lg border border-dashed border-border bg-sunken p-4 text-label-sm text-secondary" data-map-empty="">{t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
+              <p className="rounded-lg border border-dashed border-border bg-sunken p-4 text-label-sm text-secondary" data-map-empty="">{empty ?? t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
             )}
             <ul role="list" aria-label={t('studio.map.listLabel')} className="flex min-w-0 flex-col gap-1">
               {entries.map((item) => {

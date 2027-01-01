@@ -14,7 +14,7 @@
  */
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import * as fs from 'node:fs/promises'
+import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addedByWindows } from '../../__tests__/windows-environment.ts'
@@ -167,7 +167,9 @@ describe('the caps', () => {
     const [full, reads] = [extractor({ command: [process.execPath, join(CONVERTERS, 'no-room.ts')] }), extractor()]
     const errorOf = (work: Promise<unknown>) => work.catch((e: unknown) => e)
     expect(await errorOf(full.extract(fixture('notes.md'), 'text/markdown'))).toBeInstanceOf(ExtractUnavailable)
-    const make = spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }))
+    const make = spyOn(fs, 'mkdtempSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+    })
     try {
       expect(await errorOf(reads.extract(fixture('notes.md'), 'text/markdown'))).toBeInstanceOf(ExtractUnavailable)
       expect((await reads.extract(fixture('notes.md'), 'text/markdown')).markdown).not.toBe('')

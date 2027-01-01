@@ -142,9 +142,9 @@ describe('texts that are always read', () => {
 })
 
 test('an agent without the field is told exactly what it was told before', async () => {
-  // written down with the code of before this field, from the package as it is in the repository
+  // written down with the code of before this field, from the package as it is in the repository. Since then everybody is told that what stands on a picture is data too
   const { told: [words] } = await read(structuredClone(CLAIMS))
   expect(words).not.toContain('What you always know')
   expect(words).toStartWith(role.trim())
-  expect(createHash('sha256').update(words!).digest('hex')).toBe('afca0ba600f8e5c97b6745e25b6c49a2a193607ac8eef84e78aee96ab381a995')
+  expect(createHash('sha256').update(words!).digest('hex')).toBe('1acf6100d8775438a5270d07a5071034420037d0ba29018f538a4141a659fd3f')
 })

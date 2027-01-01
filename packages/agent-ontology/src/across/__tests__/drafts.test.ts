@@ -54,6 +54,12 @@ describe('proposals become drafts', () => {
     expect(findingsIn(map)).toEqual([])
   })
 
+  test('a table that questions may reach says nothing about rows and roles: for a company that is said at the source', () => {
+    const asked = draftsAcross(proposals, { sources: sources.map((one) => ({ ...one, asks: true })), map: EMPTY_MAP, at: AT }).finds.filter(({ kind }) => kind === 'object')
+    expect(asked.length).toBeGreaterThan(3)
+    for (const { content, open = [] } of asked) expect([content.id, typeof content.questions, open.some(({ code }) => code === 'rows_of_roles')]).toEqual([content.id, 'object', false])
+  })
+
   test('the thing says each key, each rule, who leads, and what its fields are called in each system', () => {
     const { in: parts, leading, source, title } = contentOf2(drafts, 'thing', 'customer') as unknown as MapThing
     expect(title).toBe('Customer')

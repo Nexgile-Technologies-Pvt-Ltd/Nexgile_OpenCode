@@ -23,7 +23,7 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { OpenList } from '../database/DatabaseComparison'
@@ -84,6 +84,7 @@ function Loader({ org, project, importId, client }: PageProps) {
 }
 
 function CodeView({ org, project, item, asked, client, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; item: CodeImportDetail; asked: { version: number | null; from: number | null; to: number | null }; client: SpecsClient; onChanged(): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const on = useFlag('specs.code_uploads', org.orgId)
@@ -131,7 +132,7 @@ function CodeView({ org, project, item, asked, client, onChanged }: { org: Curre
           <VersionDetails key={shown.number} orgId={org.orgId} projectId={project.id} importId={item.id} number={shown.number} link={link} client={client} />
         </section>
       )}
-      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { isGone: true })} />}
+      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => leadOn(designTextPath(org.slug, project.key), { isGone: true })} />}
     </div>
   )
 }

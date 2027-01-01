@@ -112,7 +112,7 @@ export async function listGroupNames(tx: AreaTx, name: string, limit: number): P
 export async function putInGroups(tx: AreaTx, name: string, groups: ReadonlyArray<Omit<NamedGroup, 'id'> & { cases: readonly string[] }>, at: Date): Promise<void> {
   const sql = sqlOf(tx)
   // each row in the order of its key, so that two programs that name the same groups at the same time wait for each other and never both
-  const byName = [...Map.groupBy(groups, ({ name: title }) => title.toLowerCase())].toSorted(([one], [other]) => (one < other ? -1 : 1))
+  const byName = [...Map.groupBy(groups.map((group) => ({ ...group, name: group.name.normalize('NFC') })), ({ name: title }) => title.toLowerCase())].toSorted(([one], [other]) => (one < other ? -1 : 1))
   const its: Array<{ id: string; group: string }> = []
   for (const [, same] of byName) {
     const [row] = await sql<{ id: string }>`

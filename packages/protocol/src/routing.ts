@@ -338,6 +338,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.FRAME_ACK,
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
+  RPC_CHANNELS.screen.THREAD_STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
   // The phones of a cloud workspace (MCH-8): served by the runner only
   RPC_CHANNELS.phone.STATE,

@@ -212,7 +212,7 @@ test.describe('the page to print', () => {
   })
 })
 
-test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', async ({ page, context, bench }) => {
+test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', { tag: '@speed' }, async ({ page, context, bench }) => {
   const { id } = await bench.tell('run', { caseKey: 'INV-live', isOver: false, events: [started(), begin('check', 'read')] })
   await reader(bench, context)
   await open(page, bench, id)
@@ -234,7 +234,7 @@ test('live: a new step shows within two seconds, also after the Runtime was away
   await expect(main(page).getByText('is under way')).toHaveCount(0)
 })
 
-test('a run with 2,000 steps, and 500 items in one line', async ({ page, context, bench }) => {
+test('a run with 2,000 steps, and 500 items in one line', { tag: '@speed' }, async ({ page, context, bench }) => {
   const steps = Array.from({ length: 2000 }, (_, n) => [begin(`s-${n + 1}`, 'agent'), end(`s-${n + 1}`)]).flat()
   const items = Array.from({ length: 500 }, (_, n) => [begin(`item/${n + 1}`, 'agent'), end(`item/${n + 1}`, null, n === 321 ? { code: 'x', message: 'made up' } : null)]).flat()
   const { id: long } = await bench.tell('run', { caseKey: 'INV-long', events: [started(), ...steps, finished] })
@@ -283,7 +283,7 @@ test('a team of agents is a tree, and what was stopped or hangs says so', async 
   await expect(page.locator('dl').first()).toContainText('Broken off')
 
   const { id: hangs } = await bench.tell('run', { caseKey: 'INV-hangs', isOver: false, events: [started(), begin('check', 'read')] })
-  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
+  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000 - 5_000).toISOString() })
   await open(page, bench, hangs)
   await expect(main(page).getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
 })
@@ -391,7 +391,7 @@ test('the record is checked, saved as a file, and printed with everything open',
   await expect(main(page).getByText(/is not as it was written/)).toBeHidden()
 })
 
-test('an answer of 8 MB: the pages open at once and say how large it is, and it is saved as a file', async ({ page, context, bench }) => {
+test('an answer of 8 MB: the pages open at once and say how large it is, and it is saved as a file', { tag: '@speed' }, async ({ page, context, bench }) => {
   await reader(bench, context)
   const read: Event = { type: 'action.done', v: 1, requestKey: 'bills/1', receipt: 'R-large', output: { rows: 'x'.repeat(8_000_000) }, allowedBy: [], saw: null }
   const small: Event = { ...read, requestKey: 'bills/2', receipt: 'R-small', output: { rows: 'three bills' } }
@@ -525,7 +525,7 @@ test('no such run, a run of another area, and a strange address', async ({ page,
   }
 })
 
-test('the list of 100,000 runs opens in under a second', async ({ page, context, bench }) => {
+test('the list of 100,000 runs opens in under a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.tell('manyRuns', { area: 'sales', count: 100_000 })
   await bench.signInAs(context, 'Rita', { sales: ['auditor'] })
   await page.goto(`${bench.address}/areas/sales/overview`)

@@ -56,10 +56,10 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
   const file = filePath('things', thing.id)
   const parts = partsOf(known, thing)
   for (const [name, part, object] of parts) {
-    keyFields(part).forEach((field, index) => {
+    const ofKey = keyFields(part).map((field, index) => ({ field, path: ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])] }))
+    for (const { field, path } of [...ofKey, ...(part.moved_to === undefined ? [] : [{ field: part.moved_to, path: ['in', name, 'moved_to'] }])]) {
       const schema = fieldIn(object, field)
-      if (schema === undefined) return
-      const path = ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])]
+      if (schema === undefined) continue
       if (isNoKey(typeOfData(schema))) {
         add({
           code: 'NO_KEY', file, path,
@@ -73,7 +73,8 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
           fix: `Add "join" to "agents_may" of "${field}" in ${filePath('objects', part.object)}.`,
         })
       }
-    })
+    }
+    checkRows(name, part, object, file, add)
   }
   const lead = parts.find(([name]) => name === leadingPart(thing))
   if (lead === undefined) return
@@ -88,6 +89,33 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
       fix: `Write the same ${why.what} ${HERE} as in the part "${lead[0]}", or change it there.`,
     })
   }
+}
+
+const holdsDay = ({ kind }: ExprType): boolean => kind === 'date' || kind === 'time'
+/** Of several rows that are one thing: the new number has to become a key as the old one does, and the first of them is known by a day. */
+function checkRows(name: string, part: ThingPart, object: BusinessObject, file: string, add: Add): void {
+  const { moved_to: moved, first_by: first } = part
+  const [own, other] = [keyOf(part, object), moved === undefined ? null : keyOf({ ...part, key: moved }, object)]
+  const [is, becomes] = [own?.pieces[0]?.type, other?.pieces[0]?.type]
+  // a rule can make digits of a day, and it is no number of anybody all the same
+  const why = is && becomes && holdsDay(becomes) && !holdsDay(is) ? { first: sayType(is), second: sayType(becomes) } : notAlike(own, other)
+  if (why !== null) {
+    add({
+      code: 'KEYS_NOT_ALIKE', file, path: ['in', name, 'moved_to'],
+      message: `The new number "${moved}" and the key of the part "${name}" are not alike: ${why.first} in the key, and ${why.second} in "${moved}".`,
+      fix: `Name the field ${HERE} that holds the same number as "${keyFields(part).join(', ')}" does in the row that counts.`,
+    })
+  }
+  const day = first === undefined ? undefined : fieldIn(object, first)
+  if (day === undefined) return
+  const kind = typeOfData(day).kind
+  const isHidden = object.questions !== undefined && isNever(day)
+  if ((kind === 'date' || kind === 'time') && !isHidden) return
+  add({
+    code: 'NO_FIRST_ROW', file, path: ['in', name, 'first_by'],
+    message: isHidden ? `Agents may never use "${first}" of "${part.object}", so no question can find out which row is the first.` : `"${first}" of "${part.object}" is ${sayType(typeOfData(day))}, and by that no row is the first.`,
+    fix: isHidden ? `Name another day or time ${HERE}, or let agents use this one in ${filePath('objects', part.object)}.` : `Name a field ${HERE} with "format: date" or "format: date-time".`,
+  })
 }
 
 /** One field of a key: its type, its rule, and the place of this rule in the file. */

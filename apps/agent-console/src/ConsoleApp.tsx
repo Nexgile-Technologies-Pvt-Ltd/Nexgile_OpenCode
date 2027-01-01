@@ -10,6 +10,7 @@ import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
 import { PART_OFF } from './shell/part-off.ts'
 import { areaPath, pathAtWork, workPath } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
+import { leaveWithOthers } from './state/sign-out.ts'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { Link } from './ui/Link.tsx'
@@ -45,6 +46,7 @@ function ForWhomever() {
   // A role that is given or taken shows within a minute; the Runtime itself knows it at once
   const me = useAnswer('me.get', undefined, { every: 60_000 })
   const { signedOut } = useConnection()
+  const { address } = useConsole()
   const place = usePlace()
   const first = useRef<string>()
   /** The areas whose pages for employees this window has shown. */
@@ -55,6 +57,8 @@ function ForWhomever() {
   useEffect(() => {
     if (isOther) location.reload()
   }, [isOther])
+  const isIn = me.data !== undefined
+  useEffect(() => (isIn ? leaveWithOthers(address.base) : undefined), [isIn])
   if (isOther) return null
   if (me.data) {
     const at = place.kind === 'work' ? me.data.areas.find(({ id }) => id === place.area) : undefined

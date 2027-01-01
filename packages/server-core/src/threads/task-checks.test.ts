@@ -3,7 +3,7 @@
  * about, and an event of GitHub that a task with a check sees by itself starts nothing here.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AUTOMATIONS_CONFIG_FILE } from '@nexgile/shared/automations/constants'
@@ -26,7 +26,8 @@ const savedHooks = { ...sessionRuntimeHooks }
 beforeEach(() => {
   if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')
   if (!loadStoredConfig()) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null } as never)
-  dir = mkdtempSync(join(tmpdir(), 'aut4-'))
+  // by its real path, which a script says when it is asked where it runs: the temporary folder of a Mac is behind a link
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'aut4-')))
   mkdirSync(join(dir, 'shop', 'checks'), { recursive: true })
   const workspace = addWorkspace({ name: `aut4-${dir.slice(-6)}`, rootPath: join(dir, 'workspace') })
   workspaceId = workspace.id

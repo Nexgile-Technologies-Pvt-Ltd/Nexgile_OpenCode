@@ -786,7 +786,7 @@ test('a role that the settings file has locked, one that waits for a second admi
   await expect(row(page, 1)).toContainText('tools work')
 })
 
-test('a thousand roles: the page is there within a second, and one is found by the name of its model', async ({ context, bench }) => {
+test('a thousand roles: the page is there within a second, and one is found by the name of its model', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'hammer')
   const times: number[] = []
   for (let n = 0; n < 20; n++) {

@@ -36,7 +36,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
@@ -320,8 +320,9 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           describe={findingProblem}
           onClose={() => setLeaving(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await remove(me)
-            navigateShell(securityFindingsPath(org.slug, project.key), { isGone: true })
+            leadOn(securityFindingsPath(org.slug, project.key), { isGone: true })
             onAccessChanged()
           }}
         />

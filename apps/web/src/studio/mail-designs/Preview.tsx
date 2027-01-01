@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { drawMail, hasDarkColours, type MailDesign, onScreen as asOnScreen, sampleToDesign, turnColours, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES, type MailLanguage } from '@nexgile/agent-spec/schema'
 import { formatLanguageName } from '../../format'
+import { serverNow } from '../../server-clock'
 import { Card } from '../content-rules/parts'
 import { Segments } from '../judges/parts'
 import { addressOfPicture } from './pictures'
@@ -32,7 +33,7 @@ function useScale(width: number | null): [at: React.RefObject<HTMLDivElement>, s
 export function Preview({ design, screen, onScreen }: { /** The last one that can be drawn. */ design: MailDesign; screen: Screen; onScreen(screen: Screen): void }) {
   const { t } = useTranslation()
   const [language, setLanguage] = useState<MailLanguage>('en')
-  const [at] = useState(() => ({ now: new Date(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+  const [at] = useState(() => ({ now: new Date(serverNow()), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
   const isDark = screen === 'dark'
   const html = useMemo(() => drawMail(design, wordsToDesign(sampleToDesign(language, at), design.front ?? null), (_, picture) => addressOfPicture(picture)), [design, language, at])
   /** Without colours of its own for a dark screen, some mail programs turn the colours around. */
@@ -42,11 +43,11 @@ export function Preview({ design, screen, onScreen }: { /** The last one that ca
   const height = screen === 'computer' ? 30 : 34
   return (
     <Card title={t('studio.mailDesigns.looks.title')} name="looks" aside={<Segments name="screen" label={t('studio.mailDesigns.looks.where')} value={screen} options={SCREENS.map(([one, words]) => [one, t(words)] as const)} onChange={onScreen} />}>
-      <div ref={box} className={`mx-auto w-full min-w-0 overflow-hidden ${screen === 'computer' ? 'rounded-lg border border-border' : 'max-w-[23.5rem] rounded-[1.75rem] border-[10px] border-[#22272c]'}`} style={{ height: `${height}rem` }} data-mail-screen={screen} data-turned={isTurned || undefined}>
+      <div ref={box} className={`mx-auto w-full min-w-0 overflow-hidden outline-offset-2 outline-[var(--focus-ring)] has-[iframe[data-focus]]:outline-2 ${screen === 'computer' ? 'rounded-lg border border-border' : 'max-w-[23.5rem] rounded-[1.75rem] border-[10px] border-[#22272c]'}`} style={{ height: `${height}rem` }} data-mail-screen={screen} data-turned={isTurned || undefined}>
         <iframe
           key={`${isTurned}`} title={t('studio.mailDesigns.looks.frame')} srcDoc={shown} sandbox="allow-same-origin" referrerPolicy="no-referrer"
           onLoad={({ currentTarget }) => { if (isTurned && currentTarget.contentWindow) turnColours('light_grounds', currentTarget.contentWindow) }}
-          className="block border-0"
+          className="block border-0 outline-none"
           style={{ backgroundColor: isDark ? '#111827' : '#ffffff', ...(screen === 'computer' ? { width: COMPUTER, height: `${height / scale}rem`, transform: `scale(${scale})`, transformOrigin: '0 0' } : { width: '100%', height: '100%' }) }}
         />
       </div>

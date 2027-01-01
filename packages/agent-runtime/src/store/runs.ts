@@ -441,6 +441,20 @@ export async function holdRun(tx: AreaTx, runId: string): Promise<HeldRun | null
   )
 }
 
+/**
+ * Holds the runs that this one names: the one that has started it, the one that it repeats and the first of those. Whoever changes a run twice in one transaction
+ * asks for them, and whoever deletes the data of their case holds all runs of it, the oldest first. So this comes before `holdRun`, for a run that is over.
+ */
+export async function holdRunsBefore(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`
+    select r.id from runs r where r.area_id = ${tx.area} and r.id in (select unnest(array[n.parent_run_id, n.repeats_run_id, n.origin_run_id]) from runs n where n.area_id = ${tx.area} and n.id = ${runId}) order by r.id for key share of r`
+}
+
+/** A transaction that is about to name this run asks for it before its case, as whoever deletes the data of the case does: PostgreSQL would ask only when the name is written. */
+export async function holdNamedRun(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`select 1 from runs where area_id = ${tx.area} and id = ${runId} for key share`
+}
+
 /** The digest of the release that a run works with. It never changes. Null: there is no such run. */
 export async function releaseOfRun(tx: AreaTx, runId: string): Promise<string | null> {
   const row = one(await sqlOf(tx)<{ digest: string }>`select l.digest from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id where r.area_id = ${tx.area} and r.id = ${runId}`)

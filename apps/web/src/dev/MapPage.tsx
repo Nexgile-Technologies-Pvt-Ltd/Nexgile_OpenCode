@@ -1,19 +1,26 @@
 /**
  * `/dev/map` (development builds only, GRF-1): the graph of the company map with made-up entries, for reviews and for the browser tests. Behind `?`:
- * `sample` (a number for a company of that size, or a name of `CORNERS`), `wait` (milliseconds of each answer), `fail` (`1`: every read fails, `later`: every
- * one after the first, `keep`: places cannot be kept), `may` (`no`: somebody who only looks). `window.mapSample` changes the entries, as somebody else would.
+ * `sample` (a number for a company of that size, a name of `CORNERS`, or `no-area` for 5,000 things without one), `wait` (milliseconds of each answer), `fail` (`1`: every read fails, `later`: every
+ * one after the first, `keep`: places cannot be kept, `parts`: nor what is in a box of a large map be read), `may` (`no`: somebody who only looks). `window.mapSample` changes the entries, as somebody else would.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { graphKey, hasWords, shortOf } from '@nexgile/agent-ontology/graph'
 import { GraphScreen } from '../company-map/graph/GraphScreen'
+import type { Looker } from '../company-map/graph/lookers'
 import type { GraphSource, MapAnswer, MapView, Places } from '../company-map/graph/source'
 import { navigateShell, useShellSearch } from '../shell/router'
-import { company, CORNERS, EXAMPLE } from './map-sample'
+import { company, CORNERS, EXAMPLE, withoutArea } from './map-sample'
 
 interface Sample {
   entries: MapAnswer['entries']
   places: Record<MapView, Places>
   /** So many times places were kept, and how many at last. */
   kept: number[]
+  /** Says that somebody else has changed the entry with this key, as the service does. Before that only the look of every minute finds it. */
+  tell?(key: string | null): void
+  /** These people look at it too. `said`: what this page says of itself. */
+  look?(people: readonly Looker[], more?: number): void
+  said: (string | null)[]
 }
 declare global {
   interface Window { mapSample?: Sample }
@@ -30,7 +37,7 @@ export default function DevMapPage() {
   const [source, setSource] = useState<GraphSource | null>(null)
   useEffect(() => {
     const { sample = 'example', wait = '0', fail, may } = JSON.parse(key) as typeof own
-    const store: Sample = (window.mapSample = { entries: sample === 'example' ? EXAMPLE : (CORNERS[sample] ?? company(Number(sample) || 0)), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() }, kept: [] })
+    const store: Sample = (window.mapSample = { entries: sample === 'example' ? EXAMPLE : sample === 'no-area' ? withoutArea(5_000) : (CORNERS[sample] ?? company(Number(sample) || 0)), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() }, kept: [], said: [] })
     const soon = (): Promise<void> => new Promise((done) => setTimeout(done, Number(wait)))
     let reads = 0
     setSource({
@@ -38,13 +45,37 @@ export default function DevMapPage() {
         await soon()
         if (fail === '1' || (fail === 'later' && reads++ > 0)) throw new Error('made up')
         performance.mark('company-map-answer')
-        return { entries: store.entries, places: { ...store.places }, mayWrite: may !== 'no' }
+        const isShort = store.entries.length > 2_000
+        return { entries: isShort ? store.entries.map(shortOf) : store.entries, places: { ...store.places }, mayWrite: may !== 'no', ...(isShort && { isShort }) }
+      },
+      async parts(keys) {
+        await soon()
+        if (fail === 'parts') throw new Error('made up')
+        const asked = new Set(keys)
+        return { entries: store.entries.filter((entry) => asked.has(graphKey(entry))), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() } }
+      },
+      async find(words) {
+        await soon()
+        if (fail === 'parts') throw new Error('made up')
+        return store.entries.filter(hasWords(words)).map(graphKey)
       },
       async keep(view, places) {
         await soon()
         if (fail === 'keep') throw new Error('made up')
         store.kept.push(places.size)
         store.places[view] = new Map([...store.places[view], ...places])
+      },
+      hear(onChange) {
+        store.tell = onChange
+        return () => { delete store.tell }
+      },
+      lookers: {
+        async say({ entry }) { store.said.push(entry) },
+        hear({ onLine, onPeople }) {
+          onLine('made-up')
+          store.look = (people, more = 0) => onPeople({ people, more })
+          return () => { delete store.look }
+        },
       },
     })
   }, [key])

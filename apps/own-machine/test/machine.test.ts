@@ -52,7 +52,8 @@ describe("the runners' certificates", () => {
     expect(leaf.ca).toBe(false)
     expect(key).toContain('PRIVATE KEY')
     expect(new X509Certificate(RunnerCertificates.in(join(dir, 'other')).issue('x').certificate).verify(authority!.publicKey)).toBe(false)
-    expect(statSync(join(folder, 'runners-ca.key')).mode & 0o777).toBe(0o600)
+    // on Windows the rights of the folder count, which native.integration.ts tries
+    if (process.platform !== 'win32') expect(statSync(join(folder, 'runners-ca.key')).mode & 0o777).toBe(0o600)
   })
   test('the authority stays over a start, and a new one comes while the old one still counts', () => {
     const before = readFileSync(join(folder, 'runners-ca.pem'), 'utf8')
@@ -107,7 +108,7 @@ describe('how a runner is confined', () => {
   test('with the profile that our own have, from files that this program writes', () => {
     const { dockerArgs, runtime } = confinementOf(settings)
     const args = dockerArgs.join(' ')
-    for (const one of ['--cap-drop', 'no-new-privileges', '--read-only', `seccomp=${dir}/security/seccomp-runner.json`, 'apparmor=nexgile-runner']) expect([one, args.includes(one)]).toEqual([one, true])
+    for (const one of ['--cap-drop', 'no-new-privileges', '--read-only', `seccomp=${join(dir, 'security', 'seccomp-runner.json')}`, 'apparmor=nexgile-runner']) expect([one, args.includes(one)]).toEqual([one, true])
     expect(runtime).toEqual([])
     expect(confinementOf({ ...settings, isolation: 'microvm' }).runtime).toEqual(['--runtime', 'io.containerd.kata.v2'])
     expect(JSON.parse(readFileSync(join(dir, 'security', 'seccomp-runner.json'), 'utf8')).defaultAction).toBe('SCMP_ACT_ERRNO')

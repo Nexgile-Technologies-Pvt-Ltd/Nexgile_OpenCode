@@ -887,7 +887,7 @@ function ProposalCard({
           )}
         </div>
       ) : null}
-      {onTakeBack && mayTakeBack(proposal, Date.now(), testsWrite) && (
+      {onTakeBack && mayTakeBack(proposal, serverNow(), testsWrite) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={once(() => onTakeBack(message.id, proposal.id))} aria-describedby={`${aboutId} ${backId}`} data-proposal-take-back={proposal.id}>
             {t('specs.agent.chat.proposal.takeBack')}
@@ -1858,7 +1858,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
   const setupDone = useBecameReady(state, 'chat')
   const setup =
     r && needsSetup(state, 'chat') && state.readiness ? (
-      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).load()} />
+      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).reload()} />
     ) : null
   return { setup, setupDone }
 }

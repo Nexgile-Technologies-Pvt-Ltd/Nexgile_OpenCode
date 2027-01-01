@@ -43,7 +43,7 @@ import {
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
 import { preferencesObject } from "@/lib/preferences-form"
-import { useRoleAllows, useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -425,8 +425,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const renderReactions = useResponseReactions(session?.id)
   // What the person's own roles leave out is not offered (CTL-3): highlights and comments, and the answers to a plan
   const mayComment = useMayReact()
-  const mayAnswerPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
-  const mayProceedWithPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
+  const mayAnswerPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
+  const mayProceedWithPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
 
   // Panel focus state (for multi-panel auto-scroll behavior)
   const appShellContext = useAppShellContext()

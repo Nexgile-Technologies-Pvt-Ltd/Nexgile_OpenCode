@@ -18,6 +18,7 @@
  */
 
 import * as React from 'react'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
@@ -93,7 +94,7 @@ import { TextWithCode } from './TextWithCode'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
-import { hostShowsSavedFiles, useRightsAllow } from '@/host'
+import { hostShowsSavedFiles, useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
@@ -115,6 +116,7 @@ import {
   validThreadTitle,
   type ThreadFilter,
 } from '@nexgile/shared/threads/overview'
+import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
 
 /** The stripe of each color. */
 export const THREAD_COLOR_CLASSES: Record<ThreadColor, string> = {
@@ -186,7 +188,7 @@ function waitReason(thread: ThreadRecord, t: TFunction): string | undefined {
   const report = thread.lastReport?.report
   if (!report) return undefined
   if (report.waitsOn) return report.waitsOn
-  return state === 'finished' ? undefined : report.summary
+  return state === 'finished' ? undefined : builtIn(report.summary)
 }
 
 /** Each state's mark at the start of a row: the twinkling star while it works (as a chat's), a check once it finished. */
@@ -239,7 +241,7 @@ interface ThreadsPanelProps {
 /** The threads panel: header (search, sort and show, expand, close), then its groups. */
 export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, state, chats, onOpenThread, onOpenChat, onNewChat, expanded, onToggleExpand, onClose }: ThreadsPanelProps) {
   const { t } = useTranslation()
-  const mayStart = useRightsAllow('sessions:create')
+  const mayStart = useRoleAllows('sessions:create')
   const [filter, setFilter] = useState<ThreadFilter>('all')
   const [sort, setSort] = useState<ThreadSort>('activity')
   const [searching, setSearching] = useState(false)
@@ -624,11 +626,11 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const reason = waitReason(thread, t)
   const snoozed = isSnoozed(thread, now)
   // THR-11: Apply to my folder and Move back to my folder; a refusal is a red line until the next try.
-  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => navigate(routes.view.allSessions(sessionId)))
+  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId, goFromHere) => { goFromHere(routes.view.allSessions(sessionId)) })
   const moveBack = moveBackState(thread)
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
   const editorPlace = useThreadEditorPlace(thread)
-  const summary = state === 'finished' && !reason ? thread.lastReport?.report.summary : undefined
+  const summary = state === 'finished' && !reason ? builtIn(thread.lastReport?.report.summary) : undefined
   const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
     setBusy(true)
@@ -657,7 +659,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
         {renaming ? (
           <RenameField
             title={thread.title}
-            onSave={async (title) => { if (await onMarks({ title })) setRenaming(false) }}
+            onSave={title => onMarks({ title })}
+            onSaved={() => setRenaming(false)}
             onCancel={() => setRenaming(false)}
           />
         ) : (
@@ -714,7 +717,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
               title={thread.title}
               value={snoozeUntil}
               onChange={setSnoozeUntil}
-              onSave={async (iso) => { if (await onMarks({ snooze: { until: iso } })) setSnoozeUntil(null) }}
+              onSave={async (iso) => { if (await onMarks({ snooze: { until: iso } })) setSnoozeUntil(unlessTypedOn<string | null>(snoozeUntil, null)) }}
               onCancel={() => setSnoozeUntil(null)}
             />
           )}
@@ -768,10 +771,10 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
                 <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: {} })} data-testid="overview-snooze-needed">
                   {t('threads.overview.snooze.needed')}
                 </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: { until: tomorrowAtNine().toISOString() } })} data-testid="overview-snooze-tomorrow">
+                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: { until: tomorrowAtNine(new Date(hostNow())).toISOString() } })} data-testid="overview-snooze-tomorrow">
                   {t('threads.overview.snooze.tomorrow')}
                 </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => setSnoozeUntil(toLocalInputValue(tomorrowAtNine().getTime()))} data-testid="overview-snooze-until">
+                <StyledDropdownMenuItem onClick={() => setSnoozeUntil(toLocalInputValue(tomorrowAtNine(new Date(hostNow())).getTime()))} data-testid="overview-snooze-until">
                   {t('threads.overview.snooze.until')}
                 </StyledDropdownMenuItem>
               </StyledDropdownMenuSubContent>
@@ -855,18 +858,20 @@ function useFieldFromMenu() {
 }
 
 /** **Rename…**: the title as a text field. Enter saves, Escape leaves it as it was. */
-function RenameField({ title, onSave, onCancel }: { title: string; onSave: (title: string) => Promise<void>; onCancel: () => void }) {
+function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSave: (title: string) => Promise<boolean>; onSaved: () => void; onCancel: () => void }) {
   const { t } = useTranslation()
   const [value, setValue] = useState(title)
   const [invalid, setInvalid] = useState(false)
   const ref = useFieldFromMenu()
-  const save = () => {
+  const valueSince = useUnchangedSince(value)
+  const save = async () => {
     const valid = validThreadTitle(value)
     if (!valid) {
       setInvalid(true)
       return
     }
-    void onSave(valid)
+    const isTitleOfThen = valueSince()
+    if (await onSave(valid) && isTitleOfThen()) onSaved()
   }
   return (
     <div className="space-y-1">
@@ -876,7 +881,7 @@ function RenameField({ title, onSave, onCancel }: { title: string; onSave: (titl
         onChange={(e) => { setValue(e.target.value); setInvalid(false) }}
         enterKeyHint="done"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() }
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void save() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() }
         }}
         aria-label={t('threads.overview.rename.label', { title })}

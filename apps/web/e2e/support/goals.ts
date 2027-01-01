@@ -35,10 +35,10 @@ export interface GoalWorkspace {
   github: ReturnType<typeof fakeGithubHelpers>['helpers']
 }
 
-/** Everything a file of tests needs, once for each worker. `files` stand in the repository before it is cloned; a list of them is one commit after the other, and null deletes a file. */
-export async function withGoalWorkspace(browser: Browser, web: string, worker: number, files: Record<string, string> | readonly Record<string, string | null>[], use: (workspace: GoalWorkspace) => Promise<void>, isOn = true, flag = GOAL_FLAG, prices: AiModelDetails = {}): Promise<void> {
+/** Everything a file of tests needs, once for each worker. `files` stand in the repository before it is cloned; a list of them is one commit after the other, and null deletes a file. `real`: a model that nobody scripts. */
+export async function withGoalWorkspace(browser: Browser, web: string, worker: number, files: Record<string, string> | readonly Record<string, string | null>[], use: (workspace: GoalWorkspace) => Promise<void>, isOn = true, flag = GOAL_FLAG, prices: AiModelDetails = {}, real?: { baseUrl: string; model: string }): Promise<void> {
   let respond: FakeResponder = () => undefined
-  const model = await startScriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : respond(body)), { reply: 'I looked at it.' })
+  const model = real ? { ...real, close: async () => {} } : await startScriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : respond(body)), { reply: 'I looked at it.' })
   const fake = fakeGithubHelpers()
   const context = await browser.newContext({ baseURL: web })
   const page = await context.newPage()

@@ -7,6 +7,7 @@ import { collator, formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Sentence, State } from './Beside'
+import type { MoreFound } from './use-more-found'
 import { groupWord, KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
 
 export interface MapListProps {
@@ -14,6 +15,7 @@ export interface MapListProps {
   folded: Folded
   by: GroupBy | null
   words: string
+  more: MoreFound
   /** All entries that the person may see. */
   all: number
   chosen: string | null
@@ -37,11 +39,11 @@ interface Row {
   about: readonly GraphLine[]
 }
 
-export function MapList({ graph, folded, by, words, all, chosen, names, hrefOf, onGroup, nothing }: MapListProps) {
+export function MapList({ graph, folded, by, words, more, all, chosen, names, hrefOf, onGroup, nothing }: MapListProps) {
   const { t } = useTranslation()
   const [most, setMost] = useState(PAGE)
   const boxes = useMemo(() => new Map(graph.boxes.map((box) => [box.key, box])), [graph])
-  const fits = useMemo(() => (words.trim() === '' ? null : new Set(findIn(graph, words).map(({ entry }) => graphKey(entry)))), [graph, words])
+  const fits = useMemo(() => (words.trim() === '' ? null : new Set(findIn(graph, words, more.keys).map(({ entry }) => graphKey(entry)))), [graph, words, more.keys])
   const rows = useMemo(() => {
     const { compare } = collator(undefined, { numeric: true, sensitivity: 'base' })
     const about = Map.groupBy(graph.lines.filter(({ entry }) => !entry), ({ from }) => from)
@@ -68,7 +70,7 @@ export function MapList({ graph, folded, by, words, all, chosen, names, hrefOf, 
   let rest = 0
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-raised" data-map-list={shown}>
-      <p role="status" className="border-b border-border px-4 pt-14 pb-2 text-label-sm text-secondary">{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}</p>
+      <p role="status" className="border-b border-border px-4 pt-14 pb-2 text-label-sm text-secondary">{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
       <div className="min-h-0 flex-1 overflow-y-auto" data-keeps-place="map-list">
         {shown === 0 && nothing}
         {rows.map(({ key, title, isFolded, rows: own }) => {

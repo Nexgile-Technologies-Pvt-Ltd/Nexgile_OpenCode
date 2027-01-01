@@ -8,7 +8,7 @@
  */
 import { mapCheckWith, runAlone, wrongUse, type Call, type SystemCalls } from '@nexgile/adk/cli'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { checkCalls, INPUTS } from '@nexgile/agent-runtime/ontology-checks'
+import { askSeveral, checkCalls, INPUTS } from '@nexgile/agent-runtime/ontology-checks'
 import { valueOfFile, type PackageFiles } from '@nexgile/agent-spec/files'
 import { ConnectionsSchema, type ConnectionKind } from '@nexgile/agent-spec/schema'
 import { openConnectionFile, yamlIn, type OpenedConnection } from './connection-file.ts'
@@ -25,6 +25,7 @@ export async function checkMap(args: string[], output: Output, env: Record<strin
 
 const systems = (env: Record<string, string | undefined>, signal: AbortSignal): SystemCalls => ({
   typed: TYPED,
+  several: askSeveral,
   options: {
     connection: { value: '<name>=<file>', many: true, says: 'For reads and actions: a name of connections.yaml, and a YAML file with its settings and its secret, as "try-read" takes it.' },
     inputs: { value: '<file>', says: `What to ask with: a YAML file such as { read/get-invoice: [{ invoiceId: INV-7 }] }, at most ${INPUTS} for each read.` },

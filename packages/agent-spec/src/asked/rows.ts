@@ -3,6 +3,7 @@
  * of a package, so that one program writes both for every database. A column stands in them as `t0.region`.
  */
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
+import { allOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
 import { dayIn, unitIn } from './days.ts'
@@ -123,12 +124,14 @@ export class Rows {
     const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', 'Say which column holds the day: during(order_day, \'last month\').', expr))
     const spans = args.slice(isNamed ? 1 : 0)
     if (spans.length === 0) this.fail('wrong_arguments', 'Say which days: during(order_day, \'last month\').', expr)
-    return either(spans.map((span) => {
-      if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
-      const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${span.value.slice(0, 60)}" are. There are ${PERIOD_HELP}`, span)
-      if (!this.periods.some(({ words, field }) => words === span.value && field === column.path)) this.periods.push({ words: span.value, field: column.path, ...days })
-      return this.within(column, days, span)
-    }))
+    return either(spans.map((span) => this.within(column, this.daysOf(span, column.path), span)))
+  }
+  /** The days that stand there in words, for the day in this place. */
+  daysOf(span: AskedExpr, path: string): Days {
+    if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
+    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${span.value.slice(0, 60)}" are. There are ${PERIOD_HELP}`, span)
+    if (!this.periods.some(({ words, field }) => words === span.value && field === path)) this.periods.push({ words: span.value, field: path, ...days })
+    return days
   }
   private within(column: UsedColumn, { from, to }: Days, spot: Spot): Expr {
     const own = refTo(column, spot)
@@ -388,3 +391,6 @@ export class Rows {
 }
 
 const nameIn = (path: string): string => path.slice(path.indexOf('.') + 1)
+
+/** The columns that have one and the same value in every row for which this holds, of whatever type. */
+export const onlyOneIn = (expr: Expr | null): string[] => (expr ? allOf(expr) : []).flatMap((part) => (part.kind === 'compare' && part.op === '==' && part.left.kind === 'reference' && part.left.reference.root === 'row' && part.right.kind === 'literal' ? [part.left.reference.path[0]!] : []))

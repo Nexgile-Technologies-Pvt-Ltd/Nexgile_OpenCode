@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { ValueChangePlace } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { serverNow } from '../../server-clock'
 import { useFlagOffByDefault } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -55,7 +56,7 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
   const [kept, setKept] = useState<string | null>(null)
   const all = list ?? []
   const waiting = all.filter(isWaiting)
-  const here = [...waiting, ...all.filter((c) => !isWaiting(c) && (c.id === kept || isRecent(c, Date.now())))]
+  const here = [...waiting, ...all.filter((c) => !isWaiting(c) && (c.id === kept || isRecent(c, serverNow())))]
   const chosen = asked ?? kept ?? here[0]?.id ?? null
   useSideTabThere('value', chosen !== null)
 

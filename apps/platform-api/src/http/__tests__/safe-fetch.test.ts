@@ -5,6 +5,7 @@
  * `sensitiveHeaders` and `readBody: false`; DOR-2's `pinned`: the address that was looked at is the one that is called.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { setProxyResolves } from '../../modules/installation/gate.ts'
 import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch as callOut, type SafeFetchOptions, SafeFetchError } from '../safe-fetch.ts'
 
 /** A call as the product makes it; to whom it goes changes nothing but whether the installation lets it out. */
@@ -390,5 +391,21 @@ describe('pinned (DOR-2)', () => {
     process.env.HTTPS_PROXY = 'http://proxy.example:3128'
     expect(await reason(safeFetch('https://ci.example.com/', { pinned: true, resolve: resolveTo('93.184.216.34'), fetch: net({ 'ci.example.com': 200 }) }))).toBe('ok')
     expect(called.map((c) => c.url)).toEqual(['https://ci.example.com/'])
+  })
+
+  test('a name that is not known here goes to the proxy as it is only where that is said (CTL-10), and one that leads inside is refused there too', async () => {
+    const inside = async (host: string) => reason(safeFetch(`https://${host}/`, { fetch: net({ [host]: 200 }) }))
+    process.env.HTTPS_PROXY = 'http://proxy.example:3128'
+    expect(await inside('only-the-proxy-knows.invalid')).toBe('dns_failed')
+    setProxyResolves(true)
+    try {
+      expect(await inside('only-the-proxy-knows.invalid')).toBe('ok')
+      expect(await inside('localhost')).toBe('address_blocked:loopback')
+      expect(await reason(safeFetch('https://10.0.0.1/', { fetch: net({ '10.0.0.1': 200 }) }))).toBe('address_blocked:private')
+      delete process.env.HTTPS_PROXY
+      expect(await inside('only-the-proxy-knows.invalid')).toBe('dns_failed')
+    } finally {
+      setProxyResolves(false)
+    }
   })
 })

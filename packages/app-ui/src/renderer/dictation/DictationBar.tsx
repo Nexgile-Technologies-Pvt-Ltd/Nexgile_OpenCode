@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, Mic, Settings2, X } from 'lucide-react'
 import { budgetEndLine } from '@nexgile/shared/budgets'
 import { DICTATION_LANGUAGES, dictationLanguage, languageName, type DictationLanguage, type DictationLanguageChoice, type DictationModelId } from '@nexgile/shared/dictation'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { formatHotkeyDisplay } from '@/actions/hotkeys'
 import { useMemberId } from '@/host'
@@ -116,11 +117,11 @@ export function useProblemText(): (problem: DictationProblem, way: Way | null) =
   const memberId = useMemberId()
   return (problem, way) => {
     if (problem.kind === 'microphone') {
-      return t({ denied: 'dictation.problem.denied', missing: 'dictation.problem.missing', busy: 'dictation.problem.busy', unavailable: 'dictation.problem.unavailable' }[problem.why])
+      return t({ denied: 'dictation.problem.denied', missing: 'dictation.problem.missing', busy: 'dictation.problem.busy', asleep: 'dictation.problem.asleep', unavailable: 'dictation.problem.unavailable' }[problem.why])
     }
     if (problem.kind === 'gone') return t('dictation.problem.gone')
     if (problem.kind === 'quiet') return t('dictation.problem.quiet')
-    if (problem.end) return budgetEndLine(problem.end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && problem.end.person === memberId })
+    if (problem.end) return budgetEndLine(problem.end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && problem.end.person === memberId, now: new Date(hostNow()) })
     if (problem.code === 'not_allowed') return t('dictation.problem.notAllowed')
     if (way?.kind === 'browser') return t('dictation.problem.model', { reason: problem.message ?? '' })
     if (problem.code === 'network') return t('dictation.problem.network')

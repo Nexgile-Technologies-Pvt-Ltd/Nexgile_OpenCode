@@ -111,7 +111,8 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
   const { atOnce, ready, mostMs, mostWithWaitingMs, mostMemory, mostRows, mostAnswerBytes } = { ...CLOSED_LIMITS, ...options }
   const workers: TalkingProcess = talkingProcess({
     child: fileURLToPath(new URL('./child.ts', import.meta.url)), atOnce, ready, mostMs, mostWithWaitingMs, mostMemory, longestLine: 4 * mostAnswerBytes + MB,
-    env: { MOST_MEMORY: `${Math.max(64, Math.floor((mostMemory - FOR_THE_PROGRAM) / MB))}MB` },
+    // DuckDB's package writes a moment in the zone of the process, whatever the connection is set to: the same text on every machine
+    env: { TZ: 'UTC', MOST_MEMORY: `${Math.max(64, Math.floor((mostMemory - FOR_THE_PROGRAM) / MB))}MB` },
   })
 
   return {

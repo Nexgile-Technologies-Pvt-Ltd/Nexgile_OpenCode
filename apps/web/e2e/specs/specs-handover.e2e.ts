@@ -171,7 +171,8 @@ test('SGN-9: passed on in one project alone; somebody leaves by themselves: its 
   await ann.getByRole('button', { name: en('web.settings.members.leave') }).click()
   await expect(dialog(ann, 'leave')).toContainText(en('specs.handover.leaving'))
   await dialog(ann, 'leave').getByRole('button', { name: en('web.settings.general.leaveAction') }).click()
-  await expect(ann).not.toHaveURL(/settings\/members/)
+  // she is led to what is still hers, not back to the organisation that she left ("Page not found")
+  await expect(ann).toHaveURL((url) => url.pathname.endsWith('/home') && !url.pathname.startsWith(`/o/${team.orgSlug}/`))
 
   // the Owner of both projects hears of it, once for each, and the notice leads to the project's home
   await expect.poll(async () => (await notices(team, owner, 'handover.left')).map((n) => n.payload?.projectKey).sort(), { timeout: 60_000 }).toEqual(['BIL', 'SHP'])

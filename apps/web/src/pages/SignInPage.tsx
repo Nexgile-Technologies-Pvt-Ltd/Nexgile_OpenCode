@@ -47,6 +47,7 @@ import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
 import { senderWords, useLinkSender, type LinkKind } from './link-sender'
+import { NoCookies, useKeepsCookies } from './NoCookies'
 import { Notice, OrDivider, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
@@ -184,7 +185,9 @@ export default function SignInPage() {
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
   const methods = useSignInMethods()
-  const errorKey = signInErrorKey(params.get('error'), methods?.isSingleOrg)
+  const keepsCookies = useKeepsCookies()
+  // without cookies each try comes back with a reason that is not the real one
+  const errorKey = keepsCookies ? signInErrorKey(params.get('error'), methods?.isSingleOrg) : null
   const notInBeta = params.get('error') === 'not_in_beta'
   const again = params.get('again') === '1'
   // From the link of an invitation, whose person may have no account yet
@@ -219,6 +222,7 @@ export default function SignInPage() {
             : t('web.privacy.delete.doneNoDate')}
         </Notice>
       )}
+      {!keepsCookies && <NoCookies />}
       {errorKey && !isLater && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !isLater && <WaitlistForm />}
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}

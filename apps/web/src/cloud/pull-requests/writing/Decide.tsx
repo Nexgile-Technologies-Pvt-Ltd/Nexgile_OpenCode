@@ -4,6 +4,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { TriangleAlert } from 'lucide-react'
 import { memberAllows, PULL_REQUEST_REVIEW_LIMITS, type PullRequestDecision, type PullRequestMergeWay, type PullRequestPageAnswer } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
@@ -40,6 +41,8 @@ export interface DecideProps {
   ways: readonly PullRequestMergeWay[] | null
   /** Comments that stand nowhere else on the page. */
   stray: readonly string[]
+  /** How many mistakes that the automatic review says must be fixed are still open. */
+  mustBeFixed: number
   name: string
   startRepair: StartRepair | null
   /** Something changed at the Git host. */
@@ -50,7 +53,7 @@ export interface DecideProps {
   titleId: string
 }
 
-export function Decide({ client, at, store, own, page, head, host, places, ways, stray, name, startRepair, onChanged, onGo, fieldId, titleId }: DecideProps) {
+export function Decide({ client, at, store, own, page, head, host, places, ways, stray, mustBeFixed, name, startRepair, onChanged, onGo, fieldId, titleId }: DecideProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
@@ -140,7 +143,7 @@ export function Decide({ client, at, store, own, page, head, host, places, ways,
           {(ready.length > 0 || review.body.trim() !== '') && press('comment', t('web.pullRequests.decide.onlyComments'), !isOld)}
         </div>
       )}
-      {isMerging && isOpen && !isLocked && ways && ways.length > 0 && <Merge client={client} at={at} head={head} host={host} page={page} ways={ways} unsent={ready.length} onChanged={onChanged} onDone={() => { setMerging(false); focusSoon(() => section.current?.querySelector<HTMLElement>('h2')) }} onCancel={() => { setMerging(false); focusSoon(() => section.current?.querySelector<HTMLElement>('[data-merge]')) }} />}
+      {isMerging && isOpen && !isLocked && ways && ways.length > 0 && <Merge client={client} at={at} head={head} host={host} page={page} ways={ways} unsent={ready.length} mustBeFixed={mustBeFixed} onChanged={onChanged} onDone={() => { setMerging(false); focusSoon(() => section.current?.querySelector<HTMLElement>('h2')) }} onCancel={() => { setMerging(false); focusSoon(() => section.current?.querySelector<HTMLElement>('[data-merge]')) }} />}
       {says && <p role="alert" className="text-label-sm text-destructive" data-says="">{says}</p>}
       {refusal && !refusal.silent && <p role="alert" className="text-label-sm wrap-anywhere text-destructive" data-send-refused={refusal.reason ?? ''}>{t(refusal.key, refusal.values)}</p>}
       <div id={`${id}-note`} className="flex min-w-0 flex-col gap-1 text-label-sm wrap-anywhere text-secondary" data-decide-note="">
@@ -178,8 +181,25 @@ function Sending({ sending, host }: { sending: NonNullable<NonNullable<OwnReview
   )
 }
 
+/** What a person should know before they merge (#2296): it says it, and holds nobody back. What may not be merged is for the host to say. */
+export function Against({ page, mustBeFixed }: { page: Pick<PullRequestPageAnswer, 'checksAre' | 'review'>; mustBeFixed: number }) {
+  const { t } = useTranslation()
+  const lines = [
+    mustBeFixed > 0 && t('web.pullRequests.merge.against.mustBeFixed', { count: mustBeFixed, number: formatNumber(mustBeFixed) }),
+    page.checksAre === 'failing' && t('web.pullRequests.merge.against.checksRed'),
+    page.checksAre === 'pending' && t('web.pullRequests.merge.against.checksRun'),
+    page.review === 'changes_requested' && t('web.pullRequests.merge.against.changes'),
+  ].filter((line) => line !== false)
+  if (lines.length === 0) return null
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm" data-merge-against={lines.length}>
+      {lines.map((line) => <li key={line} className="flex min-w-0 items-start gap-1.5"><TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-destructive" /><span className="min-w-0 wrap-anywhere">{line}</span></li>)}
+    </ul>
+  )
+}
+
 /** One press opens it, a second one merges: with the rules of the host, which says no in its own words. */
-function Merge({ client, at, head, host, page, ways, unsent, onChanged, onDone, onCancel }: { client: PullRequestClient; at: At; head: string; host: string; page: PullRequestPageAnswer; ways: readonly PullRequestMergeWay[]; unsent: number; onChanged(): void; onDone(): void; onCancel(): void }) {
+function Merge({ client, at, head, host, page, ways, unsent, mustBeFixed, onChanged, onDone, onCancel }: { client: PullRequestClient; at: At; head: string; host: string; page: PullRequestPageAnswer; ways: readonly PullRequestMergeWay[]; unsent: number; mustBeFixed: number; onChanged(): void; onDone(): void; onCancel(): void }) {
   const { t } = useTranslation()
   const [chosen, setWay] = useState<PullRequestMergeWay | null>(null)
   const way = chosen !== null && ways.includes(chosen) ? chosen : ways[0]!
@@ -203,6 +223,7 @@ function Merge({ client, at, head, host, page, ways, unsent, onChanged, onDone, 
   return (
     <div ref={box} role="group" aria-label={t('web.pullRequests.decide.merge')} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel() } }} className="flex min-w-0 flex-col gap-2 rounded-md bg-fill-hover p-3" data-merge-box="">
       <p className="text-label wrap-anywhere">{t('web.pullRequests.merge.sure', { number: numberWord(page.repository.provider, page.number), branch: written(page.baseRef) })}</p>
+      <Against page={page} mustBeFixed={mustBeFixed} />
       {ways.length > 1 && (
         <fieldset className="flex min-w-0 flex-col gap-1">
           <legend className="sr-only">{t('web.pullRequests.merge.how')}</legend>

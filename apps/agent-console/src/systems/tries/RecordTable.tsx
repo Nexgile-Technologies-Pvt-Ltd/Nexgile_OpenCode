@@ -75,7 +75,7 @@ export function RecordTable({ records: { title, schema, entries, columns, same }
           ))}
         </Table>
       ) : (
-        <div className="overflow-x-auto" tabIndex={0} role="region" {...named}>
+        <div className="overflow-x-auto" tabIndex={0} role="group" {...named}>
           <table {...named} className="w-full border-collapse">
             <thead>
               <tr className="text-secondary">
