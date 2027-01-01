@@ -5,6 +5,7 @@
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
 import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES } from '@nexgile/platform-client'
+import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
 const files = new Map(
@@ -40,6 +41,13 @@ test('the one function that makes a text count is called from one place, which n
   expect(having(/\bsettle\(act\.person\b/, /^company-map\//)).toEqual(['company-map/service.ts', 'company-map/versions/back.ts'])
   expect(having(/new SignedIn\(/)).toEqual(['company-map/people.ts'])
   expect(having(/SignedIn\.of\(/)).toEqual(['company-map/routes.ts'])
+})
+
+test('only a person with a session of their own is somebody who decides', () => {
+  const act = (principal: unknown) => () => SignedIn.of({ principal } as Parameters<typeof SignedIn.of>[0])
+  expect(act({ kind: 'user', userId: 'u' })().userId).toBe('u')
+  // whoever they work for: a program with a token, a service, a job
+  for (const kind of ['token', 'service', 'system', 'guest', undefined]) expect(act({ kind, userId: 'u' })).toThrow('Only a person who is signed in')
 })
 
 test('every route that decides is for a person with a session, and a new one that is not says why', () => {
