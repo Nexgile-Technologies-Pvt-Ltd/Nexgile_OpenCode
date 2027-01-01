@@ -223,6 +223,15 @@ export const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'ori
     // The same request on the same model is stopped again
     canRetry: false,
   },
+  // #2305: "ENOSPC: no space left on device, write" is nothing that a person can act on
+  disk_full: {
+    title: 'The disk is full',
+    message: 'The agent could not go on, because the disk has no room left. Delete files that nobody needs, then retry.',
+    actions: [
+      { key: 'r', label: 'Retry', action: 'retry' },
+    ],
+    canRetry: true,
+  },
   image_too_large: {
     title: 'Image Too Large',
     message: 'The image exceeds API limits (max 8000px or 5MB). Please resize or use a smaller image.',
@@ -500,6 +509,9 @@ export function parseError(
 
   const heldBack = keyProxyAnswer(fullErrorText, 'message_rules');
   if (heldBack) return { code: 'message_rules', ...ERROR_DEFINITIONS.message_rules, message: heldBack, originalError: errorMessage, providerInfo };
+
+  // What the system says of a disk without room. It says it for a program of ours, never for the model
+  if (/\b(?:ENOSPC|EDQUOT): /.test(fullErrorText)) return { code: 'disk_full', ...ERROR_DEFINITIONS.disk_full, originalError: errorMessage, providerInfo };
 
   const hasStatus = (...codes: number[]) => namesHttpStatus(fullErrorText, ...codes);
 

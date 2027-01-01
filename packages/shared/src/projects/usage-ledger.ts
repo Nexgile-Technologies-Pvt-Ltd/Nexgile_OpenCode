@@ -3,8 +3,9 @@
  * turn of a session in the project. See `usage.ts`.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
+import { appendLinesSync } from '../utils/append-lines.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import type { ProjectUsageRecord } from './usage.ts'
 
@@ -17,7 +18,7 @@ export function appendProjectUsageRecord(projectDir: string, record: ProjectUsag
   try {
     const path = getProjectUsageLedgerPath(projectDir)
     mkdirSync(dirname(path), { recursive: true })
-    appendFileSync(path, JSON.stringify(record) + '\n')
+    appendLinesSync(path, JSON.stringify(record) + '\n')
     return true
   } catch {
     return false

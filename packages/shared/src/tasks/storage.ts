@@ -10,9 +10,10 @@
  * decisions and reuses recorded node outputs (it never re-runs a node body).
  */
 import { requireFolderName } from '../utils/folder-name.ts';
-import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { atomicWriteFileSync, stripBom } from '../utils/files.ts';
 import { validateTaskInput } from './validate.ts';
 import { TaskSpecSchema, type TaskSpec } from './schema.ts';
@@ -166,7 +167,7 @@ export function listTaskSlugs(workspaceRoot: string): string[] {
 export function appendRunLog(workspaceRoot: string, slug: string, runId: string, entry: RunLogEntry): void {
   const dir = runDir(workspaceRoot, slug, runId);
   ensureDir(dir);
-  appendFileSync(join(dir, RUN_LOG), JSON.stringify(entry) + '\n', 'utf-8');
+  appendLinesSync(join(dir, RUN_LOG), JSON.stringify(entry) + '\n');
 }
 
 /** Read + parse the run log in append order. Skips malformed lines. */

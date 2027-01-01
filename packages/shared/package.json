@@ -361,6 +361,7 @@
     "./utils/cgroup-memory": "./src/utils/cgroup-memory.ts",
     "./utils/written-address": "./src/utils/written-address.ts",
     "./utils/child-command-wrapper": "./src/utils/child-command-wrapper.ts",
+    "./utils/append-lines": "./src/utils/append-lines.ts",
     "./utils/new-work-guard": "./src/utils/new-work-guard.ts",
     "./utils/front-matter-safety": "./src/utils/front-matter-safety.ts",
     "./utils/redaction": "./src/utils/redaction.ts",

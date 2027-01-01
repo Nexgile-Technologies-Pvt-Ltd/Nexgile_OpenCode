@@ -70,7 +70,7 @@ import { hostRoleAllows, peekAppHost, type WorkspaceAccess } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
 import { getPathBasename } from '@/lib/platform'
 import { isForbiddenRole } from '@/lib/feature-disabled'
-import { isConnectionLoss, wordConnectionLoss } from '@/lib/file-error'
+import { isConnectionLoss, wordConnectionLoss, wordFullDisk } from '@/lib/file-error'
 import { callNeeds } from '@nexgile/shared/protocol/cloud-rights'
 import { refusedForRole, roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
@@ -258,6 +258,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       held(channel, args, send(channel, args)).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
         wordConnectionLoss(error, i18n.t('workbench.fileError.connection'))
+        wordFullDisk(error, i18n.t('cloud.errors.diskFull'))
         if (isForbiddenRole(error) && !isScreenCommand(channel, args)) {
           const ai = isAiConnectionChannel(channel)
           const words = ai ? aiRoleRefusalKey(error) : roleRefusalKey(channel, error)

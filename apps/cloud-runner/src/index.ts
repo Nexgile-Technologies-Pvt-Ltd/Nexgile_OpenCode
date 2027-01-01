@@ -63,7 +63,7 @@ import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNo
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workstreamNewsNotifier } from './workstream-news.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, writeOutboxAgain, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
@@ -514,6 +514,10 @@ const disk = createDiskWatch({
   intervalMs: Math.max(1000, DISK_CHECK_MS * cfg.timeScale),
   onChange: (state) => {
     logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
+    if (!state.full) {
+      usage.meter.writeAgain()
+      writeOutboxAgain()
+    }
     pushStatus?.(state)
     void beatNow?.()
   },
@@ -2226,7 +2230,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sessionManager.setEventSink((channel, target, ...args) => {
       if (channel === SESSION_EVENT_CHANNEL) {
         const event = args[0] as { type: string; sessionId?: string }
-        usage.meter.onSessionEvent(event)
+        try {
+          usage.meter.onSessionEvent(event)
+        } catch (error) {
+          // #2305: on a full disk the end of an answer was lost here, and the chat went on for ever
+          logEvent('usage.event', { result: 'failed', type: event?.type, reason: error instanceof Error ? error.message.slice(0, 200) : String(error), effect: 'the event still reaches the people' }, 'error')
+        }
         if (event?.type === 'session_deleted' && event.sessionId) {
           terminals.closeSession(event.sessionId)
           previews.chatDeleted(event.sessionId)

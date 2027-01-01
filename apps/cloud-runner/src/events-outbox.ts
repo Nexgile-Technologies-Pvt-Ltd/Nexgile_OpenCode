@@ -16,10 +16,14 @@
  *   until it is answered; a one-event batch that still gets 413 is dropped instead of being sent again forever;
  * - `usage.ai_tokens` and `session.turn_finished` that waited 24 hours are dropped (`expired`).
  * Each dropped or rejected entry reaches `onOutboxDrop` listeners (RUN-12 counts usage events).
+ *
+ * While the file cannot be written, which is what a full disk does, the entries wait in memory and are sent from there
+ * (#2305): whoever enqueues one is never told, because an answer that is over must not go on for its sake.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { RUNNER_EVENT_DATA_MAX_BYTES, RUNNER_MAX_BODY_BYTES, runnerEventDataBytes } from '@nexgile/platform-client/internal'
+import { appendLinesSync } from '@nexgile/shared/utils/append-lines'
 import { logEvent } from './log.ts'
 import { PlatformApiError, type PlatformApi } from './platform-api.ts'
 
@@ -67,11 +71,17 @@ export function onOutboxSent(listener: SentListener): () => void {
 
 let outboxPath: string | null = null
 let knownCount: number | null = null
+/** All that waits, while the file could not be written and holds something older. */
+let unwritten: RunnerEventEntry[] | null = null
 
-/** Points the outbox at a config folder (the runner does this at start; tests use a temp folder). */
-export function configureEventsOutbox(configDir: string): void {
+let append: typeof appendFileSync = appendFileSync
+
+/** Points the outbox at a config folder (the runner does this at start; tests use a temp folder, and a disk without room). */
+export function configureEventsOutbox(configDir: string, files: { append?: typeof appendFileSync } = {}): void {
   outboxPath = join(configDir, OUTBOX_FILE)
+  append = files.append ?? appendFileSync
   knownCount = null
+  unwritten = null
 }
 
 function path(): string {
@@ -83,6 +93,7 @@ function path(): string {
 
 /** The waiting entries, oldest first (a line that cannot be parsed is skipped). */
 export function readOutbox(): RunnerEventEntry[] {
+  if (unwritten) return [...unwritten]
   const file = path()
   if (!existsSync(file)) return []
   const out: RunnerEventEntry[] = []
@@ -98,11 +109,31 @@ export function readOutbox(): RunnerEventEntry[] {
 
 function writeOutbox(entries: RunnerEventEntry[]): void {
   const file = path()
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const tmp = `${file}.tmp`
-  writeFileSync(tmp, entries.map(e => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : ''), { mode: 0o600 })
-  renameSync(tmp, file)
   knownCount = entries.length
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+    writeFileSync(tmp, entries.map(e => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : ''), { mode: 0o600 })
+    renameSync(tmp, file)
+  } catch (error) {
+    rmSync(tmp, { force: true })
+    keepInMemory(entries, error)
+    return
+  }
+  if (!unwritten) return
+  unwritten = null
+  logEvent('runner.events_outbox', { result: 'written_again', waiting: entries.length })
+}
+
+function keepInMemory(entries: RunnerEventEntry[], error: unknown): void {
+  if (!unwritten) logEvent('runner.events_outbox', { result: 'unwritten', waiting: entries.length, reason: error instanceof Error ? error.message.slice(0, 200) : String(error), effect: 'the events wait in memory and are sent from there; a runner that ends before the file can be written again loses what it could not send' }, 'error')
+  unwritten = entries
+  knownCount = entries.length
+}
+
+/** The disk has room again (or may have): what waits in memory goes into the file. */
+export function writeOutboxAgain(): void {
+  if (unwritten) writeOutbox(unwritten)
 }
 
 /** Adds events at the end of the outbox, in order; one the platform would refuse for its size is dropped here. */
@@ -123,13 +154,18 @@ export function enqueueRunnerEvents(events: RunnerEventEntry[]): void {
   if (fit.length === 0) return
   const file = path()
   if (knownCount === null) knownCount = readOutbox().length
-  if (knownCount + fit.length <= OUTBOX_MAX_ENTRIES) {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-    appendFileSync(file, fit.map(e => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 })
-    knownCount += fit.length
+  if (!unwritten && knownCount + fit.length <= OUTBOX_MAX_ENTRIES) {
+    try {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+      appendLinesSync(file, fit.map(e => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 }, append)
+      knownCount += fit.length
+    } catch (error) {
+      keepInMemory([...readOutbox(), ...fit], error)
+    }
     return
   }
   const all = [...readOutbox(), ...fit]
+  if (all.length <= OUTBOX_MAX_ENTRIES) return writeOutbox(all)
   let over = all.length - OUTBOX_MAX_ENTRIES
   // The oldest other events go first, then the oldest usage events
   const drop = new Set<number>()

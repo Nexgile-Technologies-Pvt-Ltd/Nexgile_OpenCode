@@ -3,7 +3,7 @@
  * schemas for every event (contract).
  */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RUNNER_EVENT_TYPES, RunnerEvent, runnerEventRejection } from '@nexgile/platform-client/internal'
@@ -187,6 +187,39 @@ describe('a message that did not come over sessions:sendMessage', () => {
 })
 
 describe('the marks file', () => {
+  // /dev/full answers each write as a disk without room does, which only Linux has; the workspaces run there
+  it.skipIf(process.platform !== 'linux')('a full disk ends no turn in the middle: the turn is reported, and its marks go to the file when there is room', () => {
+    const { configDir, meter, make, queued, logs } = setup()
+    const noRoom = () => symlinkSync('/dev/full', join(configDir, `${MARKS_FILE}.tmp`))
+    const reported = () => queued.map(e => e.type)
+    meter.onSessionEvent({ type: 'user_message', sessionId: 's1', status: 'processing' })
+    meter.onTurnUsage(turn('s1', { input: 100 }, 10, 0.001))()
+    queued.length = 0
+    // the first write of each step finds no room, the second one does
+    noRoom()
+    meter.onTurnUsage(turn('s1', { input: 200 }, 30, 0.003))()
+    expect(reported()).toEqual(['usage.ai_tokens'])
+    noRoom()
+    meter.onSessionEvent({ type: 'complete', sessionId: 's1' })
+    expect(reported()).toEqual(['usage.ai_tokens', 'session.turn_finished'])
+    expect(logs.filter(([, fields]) => fields.result === 'unwritten').length).toBeGreaterThan(0)
+
+    // a disk that is full to the end: still no error, and with room again the next runner knows all of it
+    const write = make({ enqueue: () => { noRoom() } })
+    write.start()
+    noRoom()
+    write.onSideUsage({ sessionId: 's1', model: 'small', connectionKind: 'byok', tokens: { input: 5, output: 5, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.0001 })
+    const stale = make()
+    stale.start()
+    expect(stale.mark('side:')).toBeUndefined()
+    write.writeAgain()
+    const next = make()
+    next.start()
+    expect(next.mark('side:')).toEqual(write.mark('side:'))
+    expect(next.mark('s1')).toMatchObject({ turns: 1, input: 300, output: 40 })
+    expect(existsSync(join(configDir, `${MARKS_FILE}.tmp`))).toBe(false)
+  })
+
   it('is written atomically with mode 0600 and holds no pending event once the event is queued', () => {
     const { meter, configDir } = setup()
     meter.onTurnUsage(turn('s1', { input: 5 }, 1, 0))()

@@ -19,8 +19,9 @@
 
 import { appendOutputLog } from '../output-logs/store.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { approveHookFingerprints, computeHooksJsonFingerprint, getHooksJsonApprovalState, hooksJsonApprovalId } from './trust.ts';
 import { hookIdFromName } from './schema.ts';
@@ -273,7 +274,7 @@ export function appendHookRunRecord(workspaceRootPath: string, record: HookRunRe
     ...(record.error !== undefined ? { error: truncate(record.error) } : {}),
   };
   mkdirSync(dirname(path), { recursive: true });
-  appendFileSync(path, JSON.stringify(entry) + '\n', 'utf-8');
+  appendLinesSync(path, JSON.stringify(entry) + '\n');
   logHookRunToOutput(entry);
 
   try {
