@@ -50,7 +50,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand, THREADS_ON_OWN_MACHINES } from './support/workspace.ts'
 
 const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 
@@ -905,11 +905,12 @@ test.describe('coming back', () => {
     await expect(projectHeading(again)).toBeVisible({ timeout: 240_000 })
     await expect(cardState(again, title)).toHaveAttribute('data-thread-state', /^(working|finished)$/, { timeout: 60_000 })
     await expect(cardState(again, title)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
-    // Under its card: the stop (the runner going away cut it off), then its report from after the wake
+    // Under its card: the stop (the runner going away cut it off), then its report from after the wake. A thread on a
+    // machine of its own goes on while the workspace sleeps (MCH-2), so there is no stop to tell
     const reports = again.locator('[data-chat-kind="thread-report"]')
-    await expect(reports.filter({ hasText: en('threads.state.stoppedAppClosed') })).toHaveAttribute('data-outcome', 'stopped')
+    if (!THREADS_ON_OWN_MACHINES) await expect(reports.filter({ hasText: en('threads.state.stoppedAppClosed') })).toHaveAttribute('data-outcome', 'stopped')
     await expect(reports.and(again.locator('[data-outcome="finished"]'))).toContainText(summary)
-    await expect(reports).toHaveCount(2)
+    await expect(reports).toHaveCount(THREADS_ON_OWN_MACHINES ? 1 : 2)
     expect(reported).toBe(true)
   })
 })

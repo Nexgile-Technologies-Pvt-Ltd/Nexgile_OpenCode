@@ -37,7 +37,7 @@ import { en } from './session-checks.ts'
  * With `NEXGILE_E2E_THREADS_ON=own` the threads of every workspace that `createReadyWorkspace` makes work on machines of their own (MCH-2), so that
  * the tests of threads can be run once more like that: whatever a thread does looks the same from its workspace.
  */
-const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
+export const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
 
 /** The fake and scripted models accept any key; this one is not a secret. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -285,6 +285,8 @@ export async function createReadyWorkspace(
       const [opened] = await api.getWorkspaces()
       await api.threads.updateProjectSettings(opened!.id, projectSlug, { worksOn: { own: true } })
     }, route.split('/').at(-1)!)
+    // The page reads the project again after the change: a test that cuts the connection right away would cut off that read
+    await loadUntilShown(page, () => page.reload(), page.locator('[data-testid="project-name-menu"]'), { guard: deps.guard, timeout: 60_000 })
   }
   return { workspace, installed, route }
 }
