@@ -180,6 +180,37 @@ test('with the switch off, the page of tests is as before, and the address of th
   expect((await page.request.get(`/api/v1/orgs/${org.id}/studio/projects/${project.id}/rounds`)).status()).toBe(403)
 })
 
+test('a long list: after "more", a round that starts pushes none out of it', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Many rounds', ALL)
+  const runtime = await RoundRuntime.connect(page.request, org, 'Plant many')
+  const real = await doneRound(page.request, org, project, runtime)
+  // 25 older ones beside it, and the newest is at work, so the page looks at the list again by itself
+  const id = (nth: number): string => `${real.id.slice(0, 24)}${String(nth).padStart(12, '0')}`
+  let last = 25
+  let asked = 0
+  await page.route((url) => url.pathname.endsWith(`/projects/${project.id}/rounds`), async (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before')
+    const from = before === null ? last : Number(before.slice(24)) - 1
+    const all = Array.from({ length: from }, (_, nth) => ({ ...real, id: id(from - nth), state: from - nth === last ? 'running' : 'done' }))
+    if (before === null) asked++
+    const body = (await (await route.fetch()).json()) as object
+    await route.fulfill({ json: { ...body, rounds: all.slice(0, 20), more: all.length > 20 } })
+  })
+  await page.goto(simulatePath(org, project, { round: real.id }))
+  await isShown(page)
+  const listed = () => page.locator('[data-choose-round] option').evaluateAll((options) => options.map((one) => Number((one as HTMLOptionElement).value.slice(24))))
+  const madeUp = async () => (await listed()).filter((nth) => nth <= 30)
+  await expect.poll(madeUp).toEqual(Array.from({ length: 20 }, (_, nth) => 25 - nth))
+  await page.locator('[data-more-rounds]').click()
+  await expect.poll(madeUp).toEqual(Array.from({ length: 25 }, (_, nth) => 25 - nth))
+  await expect(page.locator('[data-more-rounds]')).toHaveCount(0)
+  // somebody else starts two: the first page is two further, and what stood at its end is still there
+  last = 27
+  const seen = asked
+  await expect.poll(() => asked).toBeGreaterThan(seen)
+  await expect.poll(madeUp).toEqual(Array.from({ length: 27 }, (_, nth) => 27 - nth))
+})
+
 test('what each role may: a viewer reads everything and changes nothing, and another organisation finds nothing', async ({ page, org, addMember }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   const project = await makeProject(page.request, org, 'Help desk', ALL)
