@@ -41,8 +41,8 @@ something? For the last one the platform looks at the rights of the account, and
 change one table is refused, and the check says which table it is. The check is done again every day, and before the first question on each new connection to
 the database the rights are looked at again.
 
-After a check that was not right it is done again by itself, after 1, 4 and 16 minutes and then every hour. A database that did not answer is asked again as
-soon as it is back, without a check. An account that the database refuses is asked by nobody until a check got through: each attempt with a wrong password
+After a check that was not right it is done again by itself, after 1, 4 and 16 minutes and then every hour. A database that did not answer is asked again
+[within half a minute](#the-budget-of-a-source) after it is back, without a check. An account that the database refuses is asked by nobody until a check got through: each attempt with a wrong password
 counts there, and the pauses are so long that the account is not locked by the platform. **Check now** does it at once.
 
 The same pauses hold when a table is not there any more that people could ask: a right that somebody gives back, or a load of the night that makes a table

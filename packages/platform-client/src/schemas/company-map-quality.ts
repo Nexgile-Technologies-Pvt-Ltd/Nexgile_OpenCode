@@ -191,6 +191,20 @@ export const MapQuality = z.strictObject({
 })
 export type MapQuality = z.output<typeof MapQuality>
 
+/** PRV-4: how questions over several sources went in the last days, for whoever looks after the sources. Out of their record, and without the name of a person, a source or a question. */
+export const MapUnderLoad = z.strictObject({
+  days: Count,
+  /** The ten minutes in which the most people asked at once, and how long 95 of 100 answers took then at the most. */
+  most: z.strictObject({ people: Count, answers: Count, at: Timestamp, ms: Count }).nullable(),
+  /** A source did not answer, so there was no answer: how long 95 of 100 of them took at the most to say so. */
+  away: z.strictObject({ questions: Count, ms: Count }).nullable(),
+  /** The program was stopped while it worked. Nobody got a part of an answer. */
+  stopped: Count,
+  /** The one of which the most went through the closed process, which puts the rows together. */
+  largest: z.strictObject({ rows: Count, ms: Count, memoryBytes: Count }).nullable(),
+})
+export type MapUnderLoad = z.output<typeof MapUnderLoad>
+
 const Content = z.strictObject({ question: QuestionText, known: MapKnownNew, sources: z.array(SourceKey).max(L.sources).transform((keys) => [...new Set(keys)].sort()) })
 /** `id`: made by whoever writes, so that the same one sent twice is there once. */
 export const MapQuestionAdd = Content.extend({ id: Id })
@@ -206,6 +220,7 @@ const people = { auth: 'session', scope: 'org' } as const
 
 export const MAP_QUALITY_ROUTES = {
   'companyMap.quality.get': defineRoute({ ...people, id: 'companyMap.quality.get', method: 'GET', path: QUALITY, params: Org, response: MapQuality }),
+  'companyMap.quality.load': defineRoute({ ...people, id: 'companyMap.quality.load', method: 'GET', path: `${QUALITY}/load`, params: Org, response: MapUnderLoad }),
   'companyMap.quality.questions': defineRoute({
     ...people, id: 'companyMap.quality.questions', method: 'GET', path: `${QUALITY}/questions`, params: Org,
     query: PageQuery.extend({ query: z.string().trim().min(1).max(L.searchChars).optional(), only: z.enum([...MAP_VERDICTS, 'not_measured', 'worse']).optional() }), response: Page(MapQuestion),

@@ -116,7 +116,7 @@ Each of these was made to happen under load, alone and two at a time ([M1](../..
 
 | What breaks | What people read | What happens by itself | What is left for you |
 | --- | --- | --- | --- |
-| A source does not answer, or its line is cut in the middle | which source gave no answer, and that it could not be reached or its line ended | it is asked again with the next question, and answers as soon as it is there | nothing |
+| A source does not answer, or its line is cut in the middle | which source gave no answer and since when, and that one question tries it every half a minute | one question tries it every half a minute, so it answers again at most half a minute after it is back. One whose line was only cut is asked again with the next question | nothing |
 | A source sleeps, is slow, or sends one row each second | the answer, later. After the time limit of the connection: that it took too long | the question is ended in the source too | nothing. Its owner can raise the limit of the connection |
 | A source refuses the account (a new password, an account that is locked or has run out) | that the account of this connection is refused there | it is tried again after 1, 4 and 16 minutes and then every hour, so that we do not lock the account | nothing. Whoever looks after the source enters the new password, or presses **Check now** |
 | A source refuses one table, or has it no more | which table it shows no more, and which thing lies in it | it is looked for again after 1, 4 and 16 minutes, an hour, and then ever more seldom | nothing. Whoever looks after the source gives the right back and presses **Check now** |
@@ -127,7 +127,7 @@ Each of these was made to happen under load, alone and two at a time ([M1](../..
 | The database of the platform is away for 30 seconds | the answer, later. After 45 seconds: that it is not possible at the moment | questions wait for it, and answers by the clock go on | [database.md](database.md) when it stays away |
 | The disk of that database is full | that it is not possible at the moment | it goes on as soon as there is room | [database.md](database.md) |
 | The runner of a chat is gone | nothing: nobody is there | the question ends, in the source too | nothing |
-| The clock of one machine is three minutes wrong | nothing | times are taken from what the programs agree on in the database | set the clock |
+| The clock of one machine is three minutes wrong | nothing. Is it the one that does the jobs, kept answers come three minutes early or late | each time is said once all the same, and nobody loses a question | set the clock |
 | An update while people ask, with two versions beside each other | the answer: a program that is told to end takes no new question and ends those that it has | nothing has to be done | nothing |
 | The platform is made anew out of its backup | the map, kept answers, drafts and the record as they were at that moment | answers by the clock go on from there | [restore-database.md](restore-database.md) |
 

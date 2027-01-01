@@ -217,6 +217,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.quality.change` (PATCH /api/v1/orgs/:orgId/company-map/quality/questions/:questionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.get` (GET /api/v1/orgs/:orgId/company-map/quality) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.letCount` (POST /api/v1/orgs/:orgId/company-map/quality/let-count) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.load` (GET /api/v1/orgs/:orgId/company-map/quality/load) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.measure` (POST /api/v1/orgs/:orgId/company-map/quality/measures) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.now` (POST /api/v1/orgs/:orgId/company-map/quality/questions/:questionId/now) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.questions` (GET /api/v1/orgs/:orgId/company-map/quality/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |

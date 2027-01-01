@@ -28,14 +28,15 @@ import { SomebodySaid } from '../wrong/SomebodySaid'
 import { qualityProblem } from './problem'
 import { type Only, onlyOf, QuestionsCard } from './QuestionsCard'
 import { type QualityState, useQuality } from './use-quality'
+import { UnderLoad } from './UnderLoad'
 import { WhatWaits } from './WhatWaits'
 
 const WRONG_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 /** Of 100. */
 const GOALS = { answers: 95, proposals: 80 } as const
 
-/** What people called wrong stands beside it where there is room, and below it on a smaller screen. */
-const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[section[data-somebody-said]]:max-w-[90rem] min-[84rem]:has-[section[data-somebody-said]]:grid-cols-[minmax(0,1fr)_27rem]'
+/** What people called wrong, and how it goes under load, stand beside it where there is room, and below it on a smaller screen. */
+const PAGE = 'mx-auto grid w-full max-w-[72rem] min-w-0 items-start gap-4 px-4 py-4 sm:px-6 min-[84rem]:has-[[data-beside]>*]:max-w-[90rem] min-[84rem]:has-[[data-beside]>*]:grid-cols-[minmax(0,1fr)_27rem]'
 
 export default function QualityPage({ rest }: MapTabProps) {
   const { t } = useTranslation()
@@ -66,7 +67,10 @@ export default function QualityPage({ rest }: MapTabProps) {
         <HowRight state={state} value={value} mayApprove={mayApprove} setModelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} />
         <QuestionsCard client={platform} org={org} value={value} stamp={`${state.stamp} ${added}`} only={only} onOnly={show} onChanged={state.again} />
       </div>
-      <SomebodySaid client={platform} org={org} isKeeper={value.may.write || mayApprove} mayWrite={value.may.write} wanted={wanted} onAdded={() => { setAdded((count) => count + 1); state.again() }} />
+      <div className="flex min-w-0 flex-col gap-4 empty:hidden" data-beside="">
+        <SomebodySaid client={platform} org={org} isKeeper={value.may.write || mayApprove} mayWrite={value.may.write} wanted={wanted} onAdded={() => { setAdded((count) => count + 1); state.again() }} />
+        {memberAllows(org, 'data.manage') && <UnderLoad client={platform} orgId={orgId} />}
+      </div>
     </div>
   )
 }

@@ -15,6 +15,7 @@ import { viewerOf } from '../viewer.ts'
 import { qualityEnv, type QualityEnv } from './env.ts'
 import { letCount } from './gate.ts'
 import { countAgain } from './known.ts'
+import { underLoad } from './load.ts'
 import * as store from './store.ts'
 import * as view from './view.ts'
 
@@ -36,6 +37,8 @@ const looking = (ctx: RequestContext) => view.lookingFor(orgScope(ctx).tx, { ...
 export function qualityHandlers(deps: AppDeps, env: QualityEnv = qualityEnv(deps)): Handlers<typeof MAP_QUALITY_ROUTES> {
   return {
     'companyMap.quality.get': { ...READ, handle: async (ctx) => view.qualityView(env, orgScope(ctx).tx, await looking(ctx)) },
+    // how many ask and how long the sources take tells of everybody, so it is for whoever sees the whole record
+    'companyMap.quality.load': { ...READ, authz: { action: 'data.manage', orgFrom: 'params.orgId' }, handle: (ctx) => underLoad(orgScope(ctx).tx, new Date(env.now())) },
     'companyMap.quality.questions': {
       ...READ,
       async handle(ctx, { query }) {
