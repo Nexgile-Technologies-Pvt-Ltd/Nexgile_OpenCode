@@ -903,7 +903,7 @@ async function aUsedContainers(ctx: TwoOrgContext): Promise<string> {
 
 /** That organisation A's owner accepted the licence of the Android tools, at a moment that no other row has. */
 async function anAndroidLicence(ctx: TwoOrgContext): Promise<void> {
-  await ctx.world.t.admin`insert into org_phone_licences (org_id, licence, accepted_by, accepted_at) values (${ctx.orgA.id}, '2019-01-16', ${ctx.members.A.owner.userId}, ${new Date('2026-01-02T03:04:05.678Z')})`
+  await ctx.world.t.admin`insert into org_phone_licences (org_id, licence, accepted_by, accepted_at) values (${ctx.orgA.id}, '2019-01-16', ${ctx.members.A.owner.userId}, ${new Date('2026-01-02T03:04:05.678Z')}) on conflict (org_id) do nothing`
 }
 
 /** The fixture of a route of one such machine. */
