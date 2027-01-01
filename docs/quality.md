@@ -421,10 +421,10 @@ request over a budget fails with the table.
 
 | Budget | Value | Measured (28 Dec 2026) |
 |---|---|---|
-| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
-| Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
-| Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
+| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~247 KB (1 Jan) |
+| Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~147 KB (1 Jan) |
+| Shell initial CSS | 300 KB | ~300 KB (1 Jan) |
+| Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,600 KB (1 Jan) |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
 before a page shows (`apps/web/src/shell/api-routes.ts`). The client loads the

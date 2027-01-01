@@ -236,11 +236,13 @@ describe('shellModules', () => {
     const ownEditor = readFileSync(resolve(src, 'cloud/tunnels/OnYourComputerQuestion.tsx'), 'utf8').replace("import('./", "import('../cloud/tunnels/")
     // … and its tour with the line that tells of it, by the page of Cowork (LST-6)
     const tours = readFileSync(resolve(src, 'cloud/tours/index.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/tours/")
+    // … and what starts a task besides the clock, by the page of the task (AUT-1): a tenth of what every page loaded first
+    const starts = readFileSync(resolve(src, 'cloud/tasks/host-task-starts.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/tasks/")
     // The databases that a chat can ask are a page among the settings (WIS-4)
     const settings = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8').replaceAll("import('../../", "import('../")
     // … and their panel, the buttons of an answer and a kept page in a text are loaded by the workspace that opens them (WIS-5)
     const databases = readFileSync(resolve(src, 'cloud/data/host-databases.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/data/")
-    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}${tours}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}${tours}${starts}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
     // The company map shows answers too (USE-10): its set holds every text that its own modules reach, so these as well, down to a page of Cowork from the list
     const ofMap = [...new Glob('company-map/**/*.{ts,tsx}').scanSync({ cwd: src })].filter((name) => !name.includes('__tests__')).flatMap((name) => [...readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'(\.[^']*)'/gm)].map(([, path]) => `/apps/web/src${resolve('/', dirname(name), path!)}.tsx`))

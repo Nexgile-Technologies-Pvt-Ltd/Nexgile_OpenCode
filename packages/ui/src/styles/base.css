@@ -238,34 +238,6 @@ html[data-font="inter"] {
     box-shadow: 0 0 0 1px oklch(from var(--shadow-color) 0.425 c h / 0.6);
   }
 
-  .shadow-panel-focused {
-    position: relative;
-    box-shadow: var(--elev-2);
-  }
-  /* Gradient hairline: lighter at the top, stronger at the bottom */
-  .shadow-panel-focused::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--fg-base) 10%, transparent),
-      color-mix(in srgb, var(--fg-base) 30%, transparent)
-    );
-    mask:
-      linear-gradient(#fff 0 0) content-box,
-      linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-    pointer-events: none;
-    z-index: 1;
-  }
-  .shadow-panel-focused > * {
-    position: relative;
-    z-index: 2;
-  }
-
   /* iOS-style continuous corners where supported */
   .smooth-corners {
     corner-shape: superellipse;
