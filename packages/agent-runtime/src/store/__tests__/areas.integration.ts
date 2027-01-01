@@ -1099,7 +1099,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listSecretEvents: { call: (tx) => store.listSecretEvents(tx, 'shop-key', { limit: 10 }), answer: [] },
   listUnsentEvents: { call: (tx) => store.listUnsentEvents(tx, 'record', 1000).then((all) => all.filter(({ about }) => about.kind === 'run')), answer: [] },
   // the notes of `sales` stay, which the test looks at afterwards
-  deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
+  deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: 0 },
   listEventsOfFamily: { call: (tx, ids) => store.listEventsOfFamily(tx, ids.runId, ['run.started']), answer: { events: [], firstRunIds: [] } },
   listPlanTalk: { call: (tx, ids) => store.listPlanTalk(tx, ids.runId, { step: 'offer', after: 0 }), answer: { numbers: [], last: 0 } },
   getPlanPlace: { call: (tx, ids) => store.getPlanPlace(tx, ids.runId, 'offer'), answer: { isMade: false, isEnded: false } },

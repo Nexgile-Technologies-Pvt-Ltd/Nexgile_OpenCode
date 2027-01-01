@@ -269,6 +269,32 @@ test('the numbers of agents are told once each time that they change, and all of
   expect([await w.t.store.asAdministrator((tx) => deleteOldAgentDays(tx, '2027-02-07')), await w.t.store.asAdministrator((tx) => deleteOldAgentDays(tx, '2027-02-08'))]).toEqual([0, 1])
 })
 
+test('a program that stood still for longer than it may take counts nothing that another one has counted meanwhile', async () => {
+  const noon = at('2027-02-10T12:00:00Z')
+  const run = await w.newRun()
+  await by(run, 'reader', '0.1', noon)
+  await by(run, 'reader', '0.2', noon)
+  const [read, goesOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const receiver = dayCounter()
+  const slow = new Follower({
+    store: w.t.store, clock: w.clock as unknown as Clock, program: 'slow', onAway: () => {}, onBack: () => {}, onGivenUp: () => {}, onError: () => {},
+    receiver: { ...receiver, send: async (...given) => (read.resolve(), await goesOn.promise, await receiver.send(...given)) },
+  })
+  const counted = slow.sendAll()
+  await read.promise
+  w.clock.at = noon + 61_000
+  expect(await counter('fast').sendAll()).toBe(true)
+  // it is there for nobody but the one that goes on
+  await by(run, 'reader', '0.4', noon + 61_000)
+  goesOn.resolve()
+  expect(await counted).toBe(false)
+  expect([slow.isTaken, await days(), await agentDays()]).toEqual([
+    false, ['2027-02-10 finance refunds: 0 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0.3'], ['2027-02-10 finance refunds/reader: 0 runs, 0 failed, $0.3'],
+  ])
+  await counter('fast').sendAll()
+  expect(await days()).toEqual(['2027-02-10 finance refunds: 0 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0.7'])
+})
+
 const somebodyWaits = async () => {
   while ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(5)
 }
