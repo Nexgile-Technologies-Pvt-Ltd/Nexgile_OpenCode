@@ -45,8 +45,12 @@ export interface MapMarked {
   way: ReadonlySet<string>
   /** A box that somebody holds, and where. */
   held: { key: string; at: Point } | null
+  /** The box from whose border somebody can draw a line to another one. */
+  ports: string | null
+  /** The line that somebody draws: from where, to where, and the box that it has reached. */
+  drawn: { from: Point; at: Point; to: string | null } | null
 }
-export const UNMARKED: MapMarked = { chosen: null, pointed: null, way: new Set(), held: null }
+export const UNMARKED: MapMarked = { chosen: null, pointed: null, way: new Set(), held: null, ports: null, drawn: null }
 /** How wide a text is in pixels. */
 export type Measure = (text: string, size: number, weight: number) => number
 
@@ -63,6 +67,8 @@ const NAMES = 0.42
 /** Smaller than this, no name fits between the boxes: those of a few large ones lie over them. */
 const TINY = 0.2
 const FEW_NAMES = 40
+/** Boxes that are nearer to each other than this were put there by somebody: the picture itself leaves more room. */
+const ONTO = 24
 /** From here on a box shows what is in it. */
 const OPENS = 1.25
 const ROW = 17
@@ -173,6 +179,10 @@ class Room {
   take(rect: Rect): void {
     for (const name of this.cells(rect)) (this.taken.get(name) ?? this.taken.set(name, []).get(name)!).push(rect)
   }
+  /** What lies there already. */
+  over(rect: Rect): Rect[] {
+    return [...new Set(this.cells(rect).flatMap((name) => this.taken.get(name) ?? []))].filter((other) => !isApart(rect, other))
+  }
   /** `own`: what may lie there. */
   isFree(rect: Rect, ...own: ReadonlyArray<Rect | undefined>): boolean {
     return this.cells(rect).every((name) => (this.taken.get(name) ?? []).every((other) => own.includes(other) || isApart(rect, other)))
@@ -255,7 +265,14 @@ function namesOf(scene: Scene, zoom: number, measure: Measure): NamePlace[] {
   const room = new Room(120)
   for (const group of scene.groups) { const { pad, letters, title, note } = headTexts(group, zoom, measure); room.take({ x: group.left * zoom, y: group.top * zoom - over(zoom), width: pad + letters + 4 + title.width + note.width, height: highOfHead(zoom) }) }
   const rects = new Map(zoom < TINY ? [] : scene.boxes.map((box) => [box.key, { x: (box.x - box.width / 2) * zoom, y: (box.y - box.height / 2) * zoom, width: box.width * zoom, height: box.height * zoom }]))
-  for (const rect of rects.values()) room.take(rect)
+  const boxRects = new Set(rects.values())
+  for (const rect of boxRects) room.take(rect)
+  // somebody moved one box onto another: the name of the larger one is written all the same, or nobody knew either
+  const onto = new Map(scene.boxes.flatMap(({ key }) => {
+    const rect = rects.get(key)
+    const near = rect ? room.over({ x: rect.x - ONTO * zoom, y: rect.y - ONTO * zoom, width: rect.width + 2 * ONTO * zoom, height: rect.height + 2 * ONTO * zoom }).filter((other) => other !== rect && boxRects.has(other)) : []
+    return near.length > 0 ? [[key, near] as const] : []
+  }))
   const names = new Map<string, NamePlace>()
   const frames = new Map(scene.groups.map(({ key, left, width }) => [key, { from: left * zoom + 3, to: (left + width) * zoom - 3 }]))
   const all = { from: scene.edges.left * zoom - 8, to: scene.edges.right * zoom + 8 }
@@ -274,7 +291,7 @@ function namesOf(scene: Scene, zoom: number, measure: Measure): NamePlace[] {
     const short = ways.filter(({ width }) => width <= to - from)
     for (const way of short.length > 0 ? short : ways) for (const aside of asidesOf(box, way.width)) {
       const rect = { x: box.x * zoom + aside - way.width / 2 - 2, y: box.y * zoom - way.height / 2 - 1, width: way.width + 4, height: way.height + 2 }
-      if (!room.isFree(rect, ownBox, ownName)) continue
+      if (!room.isFree(rect, ownBox, ownName, ...(onto.get(box.key) ?? []))) continue
       room.take(rect)
       names.set(box.key, { box, rect, aside, ...way })
       return
@@ -362,7 +379,41 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     shapes.push({ is: 'rect', ...rect, r: 6, fill: look.box, stroke: edgeOf(box.state, look), wide: 1, ...(dash && { dash: dash.map((part) => part / 2 + 1) }) })
     text.forEach((line, i) => shapes.push({ is: 'text', x, y: rect.y + 3 + (i + 0.5) * (letters + 1.5), text: line, size: letters, weight: 600, fill: look.text, align: 'center' }))
   }
-  return shapes
+  return [...shapes, ...drawnShapes(scene, camera, size, look, marked)]
+}
+
+const PORT = 5
+/** What is seen of a box on the screen: from far away only its name. Null: there was no room for it. */
+function seenOf(scene: Scene, box: SceneBox, camera: Camera, size: Size): Rect | null {
+  if (camera.zoom >= NAMES) return rectOf(box, camera, size)
+  const name = kept.get(scene)?.names.find((one) => one.box.key === box.key)
+  if (!name) return null
+  const { x, y } = onScreen(camera, size, box)
+  return { x: x + name.aside - name.width / 2, y: y - name.height / 2, width: name.width, height: name.height }
+}
+/** Where a line can begin at this box: in the middle of each side, and of a small one at its two ends, where they cover no word. */
+export function portsOf(scene: Scene, box: SceneBox, camera: Camera, size: Size): Point[] {
+  const rect = box.holds === undefined ? seenOf(scene, box, camera, size) : null
+  if (!rect) return []
+  const [left, right, top, bottom, x, y] = [rect.x, rect.x + rect.width, rect.y, rect.y + rect.height, rect.x + rect.width / 2, rect.y + rect.height / 2]
+  return [{ x: right, y }, { x: left, y }, ...(rect.height < 8 * PORT ? [] : [{ x, y: top }, { x, y: bottom }])].map((at) => inPicture(camera, size, at))
+}
+/** The beginnings of a line that is not there yet, and the line that somebody draws. */
+function drawnShapes(scene: Scene, camera: Camera, size: Size, look: MapLook, { ports, drawn, held }: MapMarked): Shape[] {
+  const shapes: Shape[] = []
+  const box = drawn === null && held === null && ports !== null ? scene.box.get(ports) : undefined
+  const r = camera.zoom < NAMES ? PORT - 1 : PORT
+  for (const port of box ? portsOf(scene, box, camera, size) : []) {
+    const { x, y } = onScreen(camera, size, port)
+    shapes.push({ is: 'rect', x: x - r, y: y - r, width: 2 * r, height: 2 * r, r, fill: look.box, stroke: look.accent, wide: 2 })
+  }
+  if (drawn === null) return shapes
+  const target = drawn.to === null ? undefined : scene.box.get(drawn.to)
+  const seen = target && (seenOf(scene, target, camera, size) ?? rectOf(target, camera, size))
+  if (seen) { const { x, y, width, height } = seen; shapes.push({ is: 'rect', x: x - 3, y: y - 3, width: width + 6, height: height + 6, r: 13, stroke: look.accent, wide: 2 }) }
+  const [a, b] = [onScreen(camera, size, drawn.from), onScreen(camera, size, drawn.at)]
+  shapes.push({ is: 'line', points: [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b], stroke: look.accent, wide: 2, ...(!target && { dash: [6, 4] }) })
+  return [...shapes, { is: 'head', at: b, angle: Math.atan2(b.y - a.y, b.x - a.x), size: 9, fill: look.accent }]
 }
 
 /** The name of a group is never smaller than it can be read. From far away the frame grows upwards for it, into what is free between two groups, so that it lies on no box. */
@@ -414,6 +465,8 @@ function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marke
   // a folded group looks like a stack
   if (box.holds !== undefined) for (const by of [6, 3]) shapes.push({ is: 'rect', x: rect.x + by * scale, y: rect.y + by * scale, width: rect.width, height: rect.height, r, fill: look.box, stroke, wide: 1 })
   shapes.push({ is: 'rect', ...rect, r, fill: look.box, stroke, wide: isLit ? 1.8 : 1.3 * Math.max(scale, 0.6), ...(dash && { dash: dash.map((part) => part * Math.max(scale, 0.5)) }) })
+  const dot = 11 * Math.max(scale, 0.6)
+  if (box.isMine) shapes.push({ is: 'rect', x: rect.x + rect.width - dot * 0.6, y: rect.y - dot * 0.4, width: dot, height: dot, r: dot / 2, fill: look.accent, stroke: look.box, wide: 2 })
   const pad = 11 * Math.min(zoom, 1.1)
   const title = zoom >= 0.8 ? TITLE * Math.min(zoom, 1.1) : Math.min(Math.max(TITLE * zoom, 11), rect.height * 0.56)
   if (title < LEAST) return shapes

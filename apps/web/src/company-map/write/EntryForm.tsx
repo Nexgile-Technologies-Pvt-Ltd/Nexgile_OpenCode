@@ -94,13 +94,15 @@ export interface EntryFormProps {
   children?: ReactNode
   /** What the service said to the last press. */
   problem?: ReactNode
+  /** Where nothing is saved with the press yet: what the button says, and what comes of it. */
+  words?: { save: string; then: string }
   /** Null: nothing is written. */
   onWrite(writing: Writing | null): void
   onSave(content: Record<string, unknown>, approve: boolean): void
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -243,7 +245,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   }
   return (
     <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
-      {id !== null && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
+      {id !== null && !words && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
       {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
       {isText ? (
         <Labelled label={t('studio.map.change.text')}>
@@ -294,7 +296,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       <div role="alert">{lacks && <Notice>{t('companyMap.write.lacksTitle')}</Notice>}</div>
       {problem}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{t('companyMap.write.save')}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{words?.save ?? t('companyMap.write.save')}</PrimaryButton>
         {mayApprove && <SecondaryButton disabled={busy} onClick={() => save(true)} data-write-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
         <SecondaryButton disabled={busy} onClick={onCancel} data-write-cancel="">{t('common.cancel')}</SecondaryButton>
         {hasForm && (
@@ -308,7 +310,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
           >{t(isText ? 'studio.map.change.asForm' : 'studio.map.change.asText')}</button>
         )}
       </div>
-      <p className="text-label-sm text-secondary">{t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
+      <p className="text-label-sm text-secondary">{words?.then ?? t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
     </form>
   )
 }

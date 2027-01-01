@@ -4,7 +4,7 @@ import { type Held, PictureStage, type StageEvents } from '../stage/stage.ts'
 import { BOX, type Place } from './arrange.ts'
 import { draw, mapLookOf, measureWith } from './canvas.ts'
 import { NOTHING, type Scene, type SceneBox } from './scene.ts'
-import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, rectOf, type Shape, shapesOf, UNMARKED } from './shapes.ts'
+import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED } from './shapes.ts'
 import { svgOf, type SvgText } from './svg.ts'
 
 export interface MapEvents extends StageEvents<MapMark> {
@@ -12,6 +12,8 @@ export interface MapEvents extends StageEvents<MapMark> {
   onPaint(camera: Camera, size: Size): void
   /** Somebody let go of a box here: its place as `Scene.places` has it. */
   onMoved(key: string, to: Place): void
+  /** Somebody drew a line from one box to another one. */
+  onDrawn?(from: string, to: string): void
 }
 /** Nobody can read anything when it is nearer. */
 const MOST = 3
@@ -25,6 +27,8 @@ const GRID = 8
 const LEAST = 100
 /** A canvas larger than this is refused by some browsers. */
 const LARGEST = 8000
+/** So near to the beginning of a line, in pixels, a press means it. */
+const AT_PORT = { mouse: 9, touch: 16 } as const
 
 export class MapStage extends PictureStage<MapMark, MapLook> {
   private scene: Scene = NOTHING
@@ -33,6 +37,8 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
   private measures = ''
   /** Somebody may move boxes here. */
   canMove = false
+  /** Between which boxes somebody may draw a line. */
+  canDraw: ((key: string) => boolean) | null = null
   private isInScrollingPage = false
   /** What lies over the picture at its edges, in pixels: nothing that somebody is led to stands below it. */
   inset = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -53,9 +59,17 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     this.scene = scene
     this.changed()
   }
-  mark(marked: Omit<MapMarked, 'held'>): void {
-    this.marked = { ...marked, held: this.marked.held }
+  mark(marked: Pick<MapMarked, 'chosen' | 'pointed' | 'way'>): void {
+    const ports = [marked.pointed, marked.chosen].find((key) => key !== null && this.scene.box.has(key) && this.canDraw?.(key)) ?? null
+    this.marked = { ...this.marked, ...marked, ports }
     this.draw()
+  }
+  /** What lies under this point of the page, and which place it is for a new box. */
+  whatIsAt(x: number, y: number, slack = 2): { mark: MapMark | null; place: Place } {
+    const { left, top } = this.canvas.getBoundingClientRect()
+    const at = { x: x - left, y: y - top }
+    const spot = inPicture(this.camera, this.size, at)
+    return { mark: this.under(at, slack), place: { x: Math.round(spot.x / GRID) * GRID, y: Math.round(spot.y / GRID) * GRID } }
   }
 
   /** What is seen when somebody is led to this box: near enough to be read, and no farther away than they are now. Nothing moves when it is seen well already. */
@@ -131,7 +145,7 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     const zoom = Math.min(1, most / (right - left + 2 * edge), most / (bottom - top + 2 * edge))
     const size = { width: Math.ceil((right - left + 2 * edge) * zoom), height: Math.ceil((bottom - top + 2 * edge) * zoom) }
     const camera = { x: (left + right) / 2, y: (top + bottom) / 2, zoom }
-    return { size, shapes: shapesOf(this.scene, camera, size, this.look, { ...this.marked, pointed: null, held: null }, this.widths) }
+    return { size, shapes: shapesOf(this.scene, camera, size, this.look, { ...this.marked, pointed: null, held: null, ports: null, drawn: null }, this.widths) }
   }
   asSvg(words: SvgText): string | null {
     const whole = this.whole(Infinity)
@@ -180,15 +194,39 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     draw(ctx, shapesOf(this.scene, camera, size, look, this.marked, this.widths), size, look.font)
   }
   protected override painted = (camera: Camera, size: Size): void => this.told.onPaint(camera, size)
-  protected under = (at: Point, slack: number): MapMark | null => markAt(this.scene, this.camera, this.size, at, slack)
+  protected under = (at: Point, slack: number): MapMark | null => (this.portAt(at, slack > 2) === null ? markAt(this.scene, this.camera, this.size, at, slack) : { is: 'box', key: this.marked.ports! })
+  /** The beginning of a line on which this point lies. */
+  private portAt(at: Point, isTouch: boolean): Point | null {
+    const box = this.marked.ports === null ? undefined : this.scene.box.get(this.marked.ports)
+    const far = AT_PORT[isTouch ? 'touch' : 'mouse']
+    return (box && portsOf(this.scene, box, this.camera, this.size).find((port) => { const { x, y } = onScreen(this.camera, this.size, port); return Math.hypot(x - at.x, y - at.y) <= far })) ?? null
+  }
+  protected override cursorAt = (mark: MapMark | null, at: Point): string => (this.portAt(at, false) === null ? (mark ? 'pointer' : 'grab') : 'crosshair')
   protected override letsFingerPass(): boolean {
     return this.isInScrollingPage
   }
   /** Where nothing scrolls the wheel has nothing else to do. */
   protected override hasWheel = (): boolean => !this.isInScrollingPage || this.hears.contains(document.activeElement)
+  private draws(key: string, from: Point): Held {
+    return {
+      to: (point) => {
+        const mark = markAt(this.scene, this.camera, this.size, point, 4)
+        this.marked = { ...this.marked, drawn: { from, at: inPicture(this.camera, this.size, point), to: mark?.is === 'box' && mark.key !== key && this.canDraw?.(mark.key) ? mark.key : null } }
+        this.draw()
+      },
+      end: (isDone) => {
+        const to = this.marked.drawn?.to
+        this.marked = { ...this.marked, drawn: null }
+        this.draw()
+        if (isDone && to) this.told.onDrawn?.(key, to)
+      },
+    }
+  }
   /** A finger moves the picture; only the box that is open goes with it. */
   protected override holds(mark: MapMark, at: Point, isTouch: boolean): Held | null {
     const box = mark.is === 'box' ? this.scene.box.get(mark.key) : undefined
+    const port = this.portAt(at, isTouch)
+    if (box && port) return this.draws(box.key, port)
     if (!this.canMove || !box || (isTouch && this.marked.chosen !== box.key)) return null
     const start = inPicture(this.camera, this.size, at)
     const spot = (to: Point): Place => {

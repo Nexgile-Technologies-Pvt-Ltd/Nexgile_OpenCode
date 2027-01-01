@@ -23241,6 +23241,10 @@
                             "type": "number",
                             "minimum": 0,
                             "maximum": 1
+                          },
+                          "leaving": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [

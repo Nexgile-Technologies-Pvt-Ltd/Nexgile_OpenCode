@@ -81,6 +81,8 @@ export const CompanyMapGraphEntry = z.strictObject({
   unit: Name.optional(),
   /** How sure a proposal is, from 0 to 1. */
   share: z.number().min(0).max(1).optional(),
+  /** It counts, and somebody wants it out of the map, which waits for a yes. Only for whoever writes or approves. */
+  leaving: z.literal(true).optional(),
 })
 export type CompanyMapGraphEntry = z.infer<typeof CompanyMapGraphEntry>
 

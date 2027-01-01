@@ -23,7 +23,11 @@ export interface Shown {
 /** Where the boxes of a page stood last, for whoever may not keep them: a new entry does not throw the others around. A place counts in its group only. */
 type Known = Record<MapView, Map<string, { place: Place; within: string | undefined }>>
 
-export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: number): Shown {
+/** What the person who looks at it has changed: only they see it. `places`: where they put their own new boxes. */
+export interface Own { keys: ReadonlySet<string>; places: Readonly<Partial<Record<MapView, Places>>> }
+const NOTHING_OWN: Own = { keys: new Set(), places: {} }
+
+export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: number, own: Own = NOTHING_OWN): Shown {
   const { entries, places, names } = answer
   const { by, isApart } = wanted
   const view: MapView = by ?? 'none'
@@ -35,11 +39,11 @@ export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: 
   }, [entries, kinds, isApart, by])
   const base = useMemo(() => {
     const within = new Map(all.groups.flatMap(({ name, boxes }) => boxes.map(({ key }) => [key, name] as const)))
-    const before = new Map([...[...known.current[view]].flatMap(([key, one]) => (one.within === within.get(key) ? [[key, one.place] as const] : [])), ...places[view]])
-    const scene = sceneOf({ ...inputOf(t, foldedOf(all.graph, all.groups, []), { by, names }), places: before, wide })
+    const before = new Map([...[...known.current[view]].flatMap(([key, one]) => (one.within === within.get(key) ? [[key, one.place] as const] : [])), ...(own.places[view] ?? []), ...places[view]])
+    const scene = sceneOf({ ...inputOf(t, foldedOf(all.graph, all.groups, []), { by, names, mine: own.keys }), places: before, wide })
     known.current[view] = new Map([...before, ...scene.places].map(([key, place]) => [key, { place, within: within.get(key) }]))
     return { scene, fresh: new Map([...scene.places].filter(([key]) => !places[view].has(key))) }
-  }, [all, places, view, by, wide, t, names])
+  }, [all, places, view, by, wide, t, names, own])
   return useMemo(() => {
     const isPart = isFiltered(wanted)
     const graph = isPart ? graphOf(entries, filterOf(wanted)) : all.graph
@@ -47,10 +51,10 @@ export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: 
     const groups = isPart ? all.groups.flatMap((group): GraphGroup[] => { const boxes = group.boxes.flatMap(({ key }) => there.get(key) ?? []); return boxes.length > 0 ? [{ ...group, boxes }] : [] }) : all.groups
     const folded = foldedOf(graph, groups, by ? wanted.folded : [])
     if (!isPart && !folded.groups.some(({ isFolded }) => isFolded)) return { graph, folded, ...base }
-    const own = base.scene.places
-    const kept = isPart ? closedPlaces(own, by ? folded.groups.map(({ boxes }) => boxes) : [graph.boxes]) : own
-    return { graph, folded, scene: sceneOf({ ...inputOf(t, folded, { by, names }), places: new Map([...own, ...kept]), wide }), fresh: base.fresh }
-  }, [base, all, wanted, by, entries, names, wide, t])
+    const stands = base.scene.places
+    const kept = isPart ? closedPlaces(stands, by ? folded.groups.map(({ boxes }) => boxes) : [graph.boxes]) : stands
+    return { graph, folded, scene: sceneOf({ ...inputOf(t, folded, { by, names, mine: own.keys }), places: new Map([...stands, ...kept]), wide }), fresh: base.fresh }
+  }, [base, all, wanted, by, entries, names, wide, t, own])
 }
 function closedPlaces(places: Places, groups: ReadonlyArray<readonly GraphBox[]>): Places {
   return new Map(groups.flatMap((boxes) => [...closedUp(new Map(boxes.flatMap(({ key }) => (places.has(key) ? [[key, places.get(key)!] as const] : []))))]))
@@ -58,7 +62,8 @@ function closedPlaces(places: Places, groups: ReadonlyArray<readonly GraphBox[]>
 
 // --- The words in the picture -----------------------------------------------------------------------------------------------------------------
 
-const stateOf = (state: GraphEntry['state']): MapBox['state'] => (state === 'approved' ? 'plain' : state === 'outdated' ? 'outdated' : 'draft')
+/** That something goes out is a proposal too. */
+const stateOf = (state: GraphEntry['state'], of?: GraphEntry): MapBox['state'] => (state === 'approved' ? (of?.leaving ? 'draft' : 'plain') : state === 'outdated' ? 'outdated' : 'draft')
 /** The second line of a box: where it stands. A number says its unit, and what comes from nowhere says what it is. */
 export function underOf(t: TFunction, { kind, entry, sources }: GraphBox, names?: Names): string {
   const from = sources.map((source) => sourceWord(source, names)).join(' · ')
@@ -67,19 +72,19 @@ export function underOf(t: TFunction, { kind, entry, sources }: GraphBox, names?
   const fields = entry.fields?.length ?? 0
   return [from || kindWord(t, kind), kind === 'object' && fields > 0 && t('companyMap.graph.fieldCount', { count: fields })].filter(Boolean).join(', ')
 }
-function boxOf(t: TFunction, box: GraphBox, names: Names | undefined): MapBox {
+function boxOf(t: TFunction, box: GraphBox, names: Names | undefined, mine: ReadonlySet<string>): MapBox {
   const { key, kind, entry, parts, state } = box
   const rows = kind === 'thing' ? parts.map((part) => [nameOf(part), ...part.sources.map((source) => sourceWord(source, names))].join(', ')) : entry.fields?.map(({ title, name, isKey }) => `${isKey ? `${t('companyMap.graph.beside.key')}: ` : ''}${nameOf({ title, id: name })}`)
-  return { key, icon: KIND_SIGN[kind], title: nameOf(entry), under: underOf(t, box, names), state: stateOf(state), ...(rows && rows.length > 0 && { rows }) }
+  return { key, icon: KIND_SIGN[kind], title: nameOf(entry), under: underOf(t, box, names), state: stateOf(state, entry), ...(rows && rows.length > 0 && { rows }), ...([key, ...parts.map(graphKey)].some((one) => mine.has(one)) && { isMine: true }) }
 }
 const lineOf = (t: TFunction, { count, ...line }: GraphLine & { count: number }): MapLine => {
   const word = count > 1 ? t('companyMap.graph.lineCount', { count }) : wordOf(line)
-  return { key: line.key, from: line.from, to: line.to, ...(word !== undefined && { word }), state: stateOf(line.state), ...(line.kind !== 'link' && { isQuiet: true }), nth: line.nth, of: line.of }
+  return { key: line.key, from: line.from, to: line.to, ...(word !== undefined && { word }), state: stateOf(line.state, line.entry), ...(line.kind !== 'link' && { isQuiet: true }), nth: line.nth, of: line.of }
 }
-function inputOf(t: TFunction, { boxes, groups, lines }: Folded, { by, names }: { by: Wanted['by']; names: Names | undefined }): MapInput {
+function inputOf(t: TFunction, { boxes, groups, lines }: Folded, { by, names, mine }: { by: Wanted['by']; names: Names | undefined; mine: ReadonlySet<string> }): MapInput {
   const named = groups.map(({ key, name, boxes: inside, isFolded }) => ({ key, isFolded, title: groupWord(t, by!, name, names), note: t('companyMap.facts.entries', { count: inside.length }), boxes: inside.map((box) => box.key) }))
   const folded = named.filter(({ isFolded }) => isFolded).map(({ key, title, note, boxes: { length } }): MapBox => ({ key, icon: 'layers', title, under: note, state: 'plain', holds: length }))
-  return { boxes: [...boxes.map((box) => boxOf(t, box, names)), ...folded], lines: lines.map((line) => lineOf(t, line)), groups: named.filter(({ isFolded }) => !isFolded) }
+  return { boxes: [...boxes.map((box) => boxOf(t, box, names, mine)), ...folded], lines: lines.map((line) => lineOf(t, line)), groups: named.filter(({ isFolded }) => !isFolded) }
 }
 
 // --- Where an entry is ------------------------------------------------------------------------------------------------------------------------

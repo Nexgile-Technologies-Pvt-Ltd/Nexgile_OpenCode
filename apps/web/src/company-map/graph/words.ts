@@ -12,7 +12,8 @@ export const KIND_ICON: Readonly<Record<GraphKind, LucideIcon>> = { thing: Block
 export const KIND_SIGN: Readonly<Record<Exclude<GraphKind, 'link'>, IconName>> = { thing: 'blocks', object: 'box', number: 'calculator', word: 'word', rule: 'gavel', read: 'eye', action: 'zap', example: 'question' }
 
 export const kindWord = (t: TFunction, kind: GraphKind): string => t(`companyMap.kind.${kind}`)
-export const stateWord = (t: TFunction, state: GraphState): string => t(`companyMap.state.${state}`)
+/** `of`: the entry, when it is known: one that counts can be on its way out. */
+export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving'>): string => t(`companyMap.state.${state === 'approved' && of?.leaving ? 'leaving' : state}`)
 /** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
 export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
 
@@ -35,6 +36,8 @@ export function groupWord(t: TFunction, by: GroupBy, name: string, names?: Names
   return by === 'owner' ? ownerWord(t, name, names) : by === 'source' ? sourceWord(name, names) : written(name)
 }
 export const shareWord = (share: number): string => numberFormat(activeLanguage(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(share)
+/** "96.8%": what is left out is never more than what is said, so that 99.97 % are not all of them. */
+export const percentWord = (share: number): string => numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 1 }).format(Math.floor(share * 1000 + 1e-9) / 1000)
 /** What stands on a line: the word of a link, and how sure it is as long as nobody has approved it. */
 export function wordOf({ word, entry, state }: Pick<GraphLine, 'word' | 'entry' | 'state'>): string | undefined {
   if (word === undefined) return undefined

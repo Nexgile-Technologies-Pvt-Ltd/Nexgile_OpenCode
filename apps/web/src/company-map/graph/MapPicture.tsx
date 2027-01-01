@@ -2,7 +2,7 @@
  * The picture of the company map (GRF-1, ADR 0055): a canvas, and over what can be read a transparent button for each box, so that the keyboard and a screen
  * reader go through the same boxes. The mouse and fingers are heard by the canvas alone.
  */
-import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { heightAt, type MapMark, MapStage, type Place, type Scene } from '@nexgile/agent-picture/map'
 import { type Direction, nextIn, type Point } from '@nexgile/agent-picture/stage'
@@ -37,6 +37,11 @@ export interface MapPictureProps {
   onChoose(key: string | null): void
   onGroup(key: string): void
   onMoved(key: string, to: Place): void
+  /** Somebody may draw a line from this box, and to it. */
+  canDraw?: (key: string) => boolean
+  onDrawn?: (from: string, to: string) => void
+  /** The right button, a long press of a finger, or the key for menus: over a box, a line, or nothing. `at`: where on the page. `place`: for a new box. */
+  onMenu?: (mark: MapMark | null, at: Point, place: Place | null) => void
   /** Over the picture. Its presses are not presses on the picture. */
   children?: ReactNode
 }
@@ -58,7 +63,7 @@ interface Stop {
   isOpen?: boolean
 }
 
-export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, children }: MapPictureProps) {
+export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPage, canMove, labelOf, tipOf, onChoose, onGroup, onMoved, canDraw, onDrawn, onMenu, children }: MapPictureProps) {
   const { t } = useTranslation()
   const help = useId()
   const stage = useRef<MapStage | null>(null)
@@ -74,8 +79,8 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
   const wanted = useRef<string | null>(null)
   const [said, setSaid] = useState('')
 
-  const heard = useRef({ onChoose, onGroup, onMoved })
-  useLayoutEffect(() => { heard.current = { onChoose, onGroup, onMoved } })
+  const heard = useRef({ onChoose, onGroup, onMoved, onDrawn })
+  useLayoutEffect(() => { heard.current = { onChoose, onGroup, onMoved, onDrawn } })
   const press = (mark: MapMark | null): void => {
     if (mark?.is === 'group' || (mark?.is === 'box' && mark.key.startsWith('group/'))) heard.current.onGroup(mark.key)
     else heard.current.onChoose(mark?.key ?? null)
@@ -98,6 +103,7 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
         over.current.style.setProperty('--near', String(near))
       },
       onMoved: (key, to) => heard.current.onMoved(key, to),
+      onDrawn: (from, to) => heard.current.onDrawn?.(from, to),
     }))
     void document.fonts?.ready.then(() => stage.current === own && own.hasLetters())
     return () => {
@@ -114,11 +120,14 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
     if (stage.current) stage.current.canMove = canMove
   }, [canMove])
   useLayoutEffect(() => {
+    if (stage.current) stage.current.canDraw = canDraw ?? null
+  }, [canDraw])
+  useLayoutEffect(() => {
     stage.current?.show(scene)
     look()
   }, [scene, look])
   const pointedKey = pointed?.mark.key ?? null
-  useEffect(() => stage.current?.mark({ chosen, pointed: pointedKey, way: new Set() }), [chosen, pointedKey, scene])
+  useEffect(() => stage.current?.mark({ chosen, pointed: pointedKey, way: new Set() }), [chosen, pointedKey, scene, canDraw])
 
   const goTo = (key: string): void => (scene.box.has(key) ? stage.current?.goToBox(key) : stage.current?.goToLine(key))
   const focus = (key: string): void => {
@@ -177,10 +186,23 @@ export function MapPicture({ handle, scene, chosen, inset, lid, isInScrollingPag
     event.preventDefault()
   }
 
+  const openMenu = (event: MouseEvent<HTMLElement>): void => {
+    // with Shift it is the menu of the browser, as everywhere in the app
+    if (!onMenu || (event.shiftKey && event.button === 2)) return
+    event.preventDefault()
+    stage.current?.letGo()
+    setPointed(null)
+    const stop = stops.get((event.target as HTMLElement).dataset.stop ?? '')
+    const at = { x: event.clientX, y: event.clientY }
+    if (stop) return onMenu(stop.isOpen === undefined ? { is: 'box', key: stop.key } : { is: 'group', key: stop.key }, at, null)
+    const under = stage.current?.whatIsAt(event.clientX, event.clientY, (event.nativeEvent as PointerEvent).pointerType === 'touch' ? 14 : 2)
+    if (under) onMenu(under.mark, at, under.place)
+  }
+
   const tip = pointed && tipOf(pointed.mark)
   return (
     <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-sunken" data-map-picture={scene.boxes.length}>
-      <div ref={hears} tabIndex={-1} className="absolute inset-0 cursor-grab overflow-hidden outline-none select-none [-webkit-touch-callout:none]" role="group" aria-label={t('companyMap.graph.label')} aria-describedby={help} onKeyDown={onKey}>
+      <div ref={hears} tabIndex={-1} className="absolute inset-0 cursor-grab overflow-hidden outline-none select-none [-webkit-touch-callout:none]" role="group" aria-label={t('companyMap.graph.label')} aria-describedby={help} onKeyDown={onKey} onContextMenu={openMenu}>
         <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
         <div ref={over} className="pointer-events-none absolute top-0 left-0 size-0 origin-top-left">
           {shown.map(({ key, spot, width, height, isOpen }) => (

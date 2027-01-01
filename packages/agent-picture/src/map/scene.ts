@@ -19,6 +19,8 @@ export interface MapBox {
   rows?: readonly string[]
   /** It stands for so many others: a folded group. */
   holds?: number
+  /** The person who looks at it has changed it, and nobody else sees that yet. */
+  isMine?: boolean
 }
 export interface MapLine {
   key: string

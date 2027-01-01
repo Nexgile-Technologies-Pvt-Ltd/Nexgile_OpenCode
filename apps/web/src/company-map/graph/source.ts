@@ -38,7 +38,8 @@ export interface MapRead {
   /** Why there is none, or why there is no newer one. */
   error: unknown
   isReading: boolean
-  again(): void
+  /** Done when the newest answer is there, and not before: whoever has changed something takes their own picture of it away then. */
+  again(): Promise<void>
   /** Shown at once, and kept. False: it could not be kept. */
   keep(view: MapView, places: Places): Promise<boolean>
 }
@@ -49,7 +50,8 @@ export function useMapEntries(source: GraphSource): MapRead {
   const [turn] = useState(() => ({ now: 0 }))
   const same = useRef('')
   const reading = useRef<AbortController | null>(null)
-  const read = useCallback(async (): Promise<void> => {
+  const latest = useRef<Promise<void>>(Promise.resolve())
+  const readOnce = useCallback(async (): Promise<void> => {
     reading.current?.abort()
     const abort = (reading.current = new AbortController())
     const own = ++turn.now
@@ -65,6 +67,10 @@ export function useMapEntries(source: GraphSource): MapRead {
       if (own === turn.now) setState((before) => ({ ...before, error, isReading: false }))
     }
   }, [source, turn])
+  const read = useCallback(async (): Promise<void> => {
+    latest.current = readOnce()
+    for (let now: Promise<void> | null = null; now !== latest.current;) await (now = latest.current)
+  }, [readOnce])
   useEffect(() => {
     same.current = ''
     setState({ answer: null, error: null, isReading: true })
@@ -110,7 +116,7 @@ export function useMapEntries(source: GraphSource): MapRead {
       return false
     }
   }, [source, turn])
-  return { ...state, again: () => void read(), keep }
+  return { ...state, again: read, keep }
 }
 
 const textOf = ({ entries, places, names, mayWrite }: MapAnswer): string => JSON.stringify([entries, names, VIEWS.map((view) => [...places[view]].sort(([a], [b]) => (a < b ? -1 : 1))), mayWrite])

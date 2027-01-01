@@ -13,7 +13,7 @@ export function GraphScreen({ source, ...props }: Omit<GraphViewProps, 'read'> &
     return (
       <div className="mx-auto flex max-w-xl flex-col items-start gap-3 px-4 py-10" data-map-failed="">
         <Notice>{t('companyMap.failed.title')}</Notice>
-        <SecondaryButton onClick={read.again}>{t('companyMap.failed.again')}</SecondaryButton>
+        <SecondaryButton onClick={() => void read.again()}>{t('companyMap.failed.again')}</SecondaryButton>
       </div>
     )
   }

@@ -3,7 +3,7 @@ import { onScreen } from '../../stage/camera.ts'
 import { arrange, BOX, closedUp } from '../arrange.ts'
 import { ICONS } from '../icons.ts'
 import { type MapBox, type MapInput, type MapLine, type Scene, sceneOf } from '../scene.ts'
-import { cut, headOf, heightAt, isFromRight, type MapLook, type MapMarked, markAt, type Measure, rectOf, type Shape, shapesOf, UNMARKED, wayOf, wordsOf } from '../shapes.ts'
+import { cut, headOf, heightAt, isFromRight, type MapLook, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED, wayOf, wordsOf } from '../shapes.ts'
 import { freeNear } from '../map-stage.ts'
 import { svgOf } from '../svg.ts'
 
@@ -65,6 +65,21 @@ describe('what is seen at the first view', () => {
     expect(texts.length).toBeLessThanOrEqual(80)
     expect(texts.some(({ text }) => text === 'Business object 0')).toBe(true)
     for (const [a, b] of pairs(texts.map(rectOfText))) expect(isApart(a, b)).toBe(true)
+  })
+  test('a box that somebody moved onto another one does not take the names of both', () => {
+    const { boxes, lines } = large(12)
+    const first = boxes[0]!.key
+    const plain = sceneOf({ boxes, lines })
+    const at = plain.boxes.find(({ key }) => key === first)!
+    const other = boxes[5]!.key
+    const places = new Map(plain.boxes.map(({ key, x, y }) => [key, { x, y }]))
+    for (const [dx, dy] of [[0, 0], [60, 30], [0, at.height + 10], [at.width + 10, 0]] as const) {
+      const scene = sceneOf({ boxes, lines, places: new Map([...places, [other, { x: at.x + dx, y: at.y + dy }]]) })
+      const shapes = shapesOf(scene, { ...fits(scene), zoom: 0.3 }, { width: 20_000, height: 20_000 }, LOOK, UNMARKED, measure)
+      const texts = shapes.flatMap((shape) => (shape.is === 'text' ? [shape.text] : []))
+      const both = scene.boxes.filter(({ key }) => key === first || key === other).map(({ title }) => title)
+      expect([dx, dy, both.some((title) => texts.some((text) => title.startsWith(text.slice(0, 5)) && text.length >= 5))]).toEqual([dx, dy, true])
+    }
   })
   test('a whole map of 60 boxes has a name for nearly every box, and none lies on another box, another name or the head of a group', () => {
     const { boxes, lines } = large(60)
@@ -330,5 +345,46 @@ describe('the file', () => {
   })
   test('each sign begins where it stands, so that several parts can be one path', () => {
     for (const parts of Object.values(ICONS)) for (const part of parts) expect(part).toMatch(/^M-?[\d.]+ -?[\d.]+/)
+  })
+})
+
+describe('a line that somebody draws (GRF-2)', () => {
+  const near = { x: 0, y: 0, zoom: 1 }
+  const lookingAt = (scene: Scene, key: string, zoom: number) => { const { x, y } = scene.box.get(key)!; return { x, y, zoom } }
+  const round = (shapes: readonly Shape[]) => shapes.flatMap((shape) => (shape.is === 'rect' && shape.r === shape.width / 2 && shape.stroke === LOOK.accent ? [shape] : []))
+
+  test('a box that is large enough has a beginning on each side, a small one at the two ends of its name, and a folded group none', () => {
+    const scene = sceneOf(large(60))
+    for (const [zoom, sides] of [[1, 4], [0.3, 2]] as const) {
+      const camera = lookingAt(scene, 'b0', zoom)
+      const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, ports: 'b0' }, measure)
+      const ports = portsOf(scene, scene.box.get('b0')!, camera, SIZE)
+      expect(ports).toHaveLength(sides)
+      expect(round(shapes)).toHaveLength(sides)
+      // none of them covers a word
+      for (const { x, y, width, height } of round(shapes)) for (const text of textsIn(shapes)) expect(isApart({ x, y, width, height }, rectOfText(text))).toBe(true)
+    }
+    const folded = sceneOf({ boxes: [box('group/a', { holds: 4 })], lines: [] })
+    expect(portsOf(folded, folded.box.get('group/a')!, near, SIZE)).toEqual([])
+  })
+  test('while it is drawn the line goes along, and the box that it has reached has a frame', () => {
+    const scene = sceneOf(example())
+    const [from, to] = [scene.box.get('Complaint')!, scene.box.get('Order')!]
+    const camera = fits(scene)
+    const drawnTo = (key: string | null): readonly Shape[] => shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, ports: 'Complaint', drawn: { from, at: to, to: key } }, measure)
+    const [free, there] = [drawnTo(null), drawnTo('Order')]
+    const lineOf = (shapes: readonly Shape[]) => shapes.filter((shape) => shape.is === 'line').at(-1)
+    expect(lineOf(free)).toMatchObject({ stroke: LOOK.accent, dash: [6, 4] })
+    expect(lineOf(there)).toMatchObject({ stroke: LOOK.accent })
+    expect(lineOf(there)).not.toHaveProperty('dash')
+    expect(there.length).toBe(free.length + 1)
+    // the beginnings of other lines are not in the way then
+    expect(round(free)).toEqual([])
+  })
+  test('what only this person has changed has a sign that the others do not have', () => {
+    const plain = sceneOf({ boxes: [box('a'), box('b')], lines: [] })
+    const mine = sceneOf({ boxes: [box('a', { isMine: true }), box('b')], lines: [] })
+    const count = (scene: Scene) => shapesOf(scene, fits(scene), SIZE, LOOK, UNMARKED, measure).length
+    expect(count(mine)).toBe(count(plain) + 1)
   })
 })

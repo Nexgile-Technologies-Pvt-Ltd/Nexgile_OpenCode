@@ -134,6 +134,8 @@ describe('what goes out', () => {
     expect((await m.list('?state=open')).entries).toMatchObject([{ id: 'customer', leaving: true }])
     expect((await m.list('?state=approved', m.viewer)).entries).toMatchObject([{ id: 'customer', leaving: false }])
     expect((await m.entry('object/customer', m.viewer)).leave).toBeNull()
+    const inGraph = async (who: Person) => ((await m.w.call(who, 'GET', m.url('/graph'))).body as { entries: { id: string; leaving?: true }[] }).entries.find(({ id }) => id === 'customer')
+    expect([(await inGraph(m.editor))?.leaving, (await inGraph(m.owner))?.leaving, await inGraph(m.viewer)]).toEqual([true, true, expect.not.objectContaining({ leaving: true })])
     // wanting it out again changes nothing
     expect(told(await save([takeOut(now)]))).toEqual({ 'object/customer': 'leaving' })
     expect((await m.entry('object/customer')).revision).toBe(now.revision)

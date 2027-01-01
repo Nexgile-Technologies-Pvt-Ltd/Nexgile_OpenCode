@@ -5,11 +5,10 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { MapWords } from '../../studio/ontology/map-text'
 import { FirstSteps } from '../FirstSteps'
-import { companyMap } from '../map'
 import { mapPath } from '../paths'
-import { MapSources } from '../sources'
 import { COMPANY_WORDS } from '../words'
 import { GraphScreen } from './GraphScreen'
+import { platformEditing } from './edit/editing'
 import { platformSource } from './platform-source'
 
 const EntryMore = lazy(() => import('./EntryMore'))
@@ -18,13 +17,13 @@ export default function GraphPage() {
   const { orgId, slug, name } = useCurrentOrg()
   const search = useShellSearch()
   const source = useMemo(() => platformSource(platform, orgId), [orgId])
-  const calls = useMemo(() => companyMap(platform, orgId), [orgId])
+  const edit = useMemo(() => platformEditing(platform, orgId), [orgId])
   const hrefOf = useCallback((to: string) => mapPath(slug, 'graph', to), [slug])
   const go = useCallback((to: string, isStep: boolean) => navigateShell(hrefOf(to), { replace: !isStep }), [hrefOf])
   return (
     <GraphScreen
-      source={source} name={name} search={search} go={go} hrefOf={hrefOf} empty={<FirstSteps />}
-      aboutOf={(entry) => <Suspense fallback={null}><MapWords.Provider value={COMPANY_WORDS}><MapSources client={platform} orgId={orgId}><EntryMore entry={entry} calls={calls} hrefOf={(to) => mapPath(slug, 'entries', to)} /></MapSources></MapWords.Provider></Suspense>}
+      source={source} name={name} search={search} go={go} hrefOf={hrefOf} empty={<FirstSteps />} edit={edit} waitingHref={mapPath(slug, 'entries', 'state=open')}
+      aboutOf={(entry, mine) => <Suspense fallback={null}><MapWords.Provider value={COMPANY_WORDS}><EntryMore entry={entry} calls={mine?.calls ?? edit.calls} hrefOf={mine?.isNew ? null : (to) => mapPath(slug, 'entries', to)} /></MapWords.Provider></Suspense>}
     />
   )
 }
