@@ -73,7 +73,7 @@ describe('a name that fits two', () => {
     // it says nothing for one of them alone
     expect((await w.find('olivia', 'payment', { customer: 'C-0701' })).parts).toEqual([])
     const several = await w.find('olivia', 'payment', { customer: 'Zwilling Technik' })
-    expect([several.parts, several.notes.includes('What was asked fits 2 of them')]).toEqual([[], true])
+    expect([several.parts, several.notes.includes('The name that was asked belongs to 2 different records (Customer), not to one')]).toEqual([[], true])
   })
 
   test('a person who may read the document and sees both says which one, and it holds for the next text', async () => {

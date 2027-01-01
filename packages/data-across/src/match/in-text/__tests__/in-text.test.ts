@@ -112,9 +112,12 @@ describe('by the name', () => {
     const found = some.in([document('round', 'We met Birke Papier e.K., Nordwerk Kessel GmbH & Co. KG, and others.')])[0]!
     expect(found.map(({ keys, said, isSure }) => [keys[0], said, isSure])).toEqual([['1', 'Birke Papier e.K.', true], ['3', 'Nordwerk Kessel GmbH & Co. KG', true]])
   })
+  test('a name that goes on is another one, and never for sure the one that it begins with', () => {
+    expect([of('We spoke about Sonne GmbH'), of('We spoke about Sonne Hotel GmbH'), of('We spoke about Nordwerk Papier GmbH')]).toEqual(['sure name 6006', 'asked name 6006', ''])
+  })
   test('no name goes over the end of a paragraph or of a sentence, and a page full of blanks takes no time', () => {
-    expect(of('We spoke about Alpha\n\nSystems Ltd was not there.')).not.toContain('sure')
-    expect(of('We spoke about Alpha.\nSystems Ltd was not there.')).not.toContain('sure')
+    for (const between of ['\n\n', '.\n']) expect(of(`We spoke about Nordwerk${between}Handels GmbH was not there.`)).toBe('asked name 4711/6001')
+    expect(of('We spoke about Nordwerk\nHandels GmbH.')).toBe('sure name 4711')
     const began = performance.now()
     expect(of(`the offer for Nordwerk${' '.repeat(40)}Handels GmbH${' \t'.repeat(50_000)}.`)).toBe('sure name 4711')
     expect(of(`Nordwerk${' \t'.repeat(50_000)}Handels GmbH`)).not.toContain('sure')

@@ -61,14 +61,14 @@ export class RecordsInSearch {
       if (away.length > 0) return all([...saidAway(away), 'So all documents were searched, and nobody knows which of them are about the one that was asked. Say so.'])
       return all([`No ${titles} that fits what was asked was found, or this person may not see it. So all documents were searched, and what was found can be about another one. Say that you did not find this ${titles}.`])
     }
-    if (hasMore) return all([`What was asked fits many a ${titles}. So all documents were searched. Ask which one is meant, and search once more with its number.`])
+    if (hasMore) return all([`Many a ${titles} has the name that was asked. So all documents were searched. Ask which one is meant, and search once more with its number.`])
     const marks = some.flatMap(({ space, keys }) => keys.flatMap((key) => this.parts.seals.marksOf(areaId, space, key)))
     const isBehind = inBase.some(({ version, spaces }) => version !== null && spaces.some((one) => one.version < version))
     return {
       only: { marks: [...new Set(marks)], bases: inBase.flatMap(({ id, spaces }) => (spaces.length === 0 ? [] : [id])) }, asked: some,
       notes: [
         `Only documents that name the ${orOf([...new Set(some.map(({ title }) => title))])} that was asked were searched.`,
-        ...(some.length > 1 ? [`What was asked fits ${some.length} of them, and the documents of all are here. Ask which one is meant before you say something about one of them.`] : []),
+        ...(some.length > 1 ? [`The name that was asked belongs to ${some.length} different records (${orOf([...new Set(some.map(({ title }) => title))])}), not to one, and the documents of all ${some.length} were searched. What was found names perhaps one of them: that does not make it the one. Tell the person that there are ${some.length}, and ask which one is meant, by its number.`] : []),
         ...(without.length > 0 ? [`In ${without.map((id) => `"${id}"`).join(', ')} nobody has looked for a ${titles} yet, so nothing of it is here. Say so.`] : []),
         ...(isBehind ? ['The newest documents are still being compared with the business map, so one of them can be missing.'] : []),
         ...saidAway(away),
