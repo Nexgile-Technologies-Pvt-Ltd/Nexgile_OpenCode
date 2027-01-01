@@ -289,8 +289,7 @@ export class GoalRounds {
         values: [], rounds: [], tries: [], stepUsd: 0,
         wanted: { at, ...(by ? { by } : {}) },
       })
-      this.say(workspaceId, project, file, 'set', by ? { by: by.name } : {})
-      this.acted(workspaceId, config.id, file, 'set', by)
+      this.saySet(workspaceId, project, file)
       this.look(workspaceId, config.id)
       return file
     }
@@ -458,11 +457,19 @@ export class GoalRounds {
     if (due === null) return
     if (due > this.now()) return this.lookAt(workspaceId, projectId, due)
     const n = (open?.n ?? 0) + 1
+    // The program can have stopped right after it wrote the goal, before it said so
+    if (n === 1 && !readProjectChat(project.workspaceRootPath, project.config.slug).some(entry => entry.kind === 'event' && entry.goal?.id === goal.id && entry.goal.what === 'set')) this.saySet(workspaceId, project, file)
     updateGoal(project.workspaceRootPath, project.config.slug, goal.id, draft => {
       draft.rounds.push({ n, at: this.iso(), state: 'measuring', usd: 0, ...(draft.wanted?.by ? { by: draft.wanted.by } : {}) })
       draft.wanted = undefined
     })
     this.begin(workspaceId, project, goal.id, n)
+  }
+
+  private saySet(workspaceId: string, project: LoadedProject, file: GoalFile): void {
+    const { setBy: by } = file.goal
+    this.say(workspaceId, project, file, 'set', by ? { by: by.name } : {})
+    this.acted(workspaceId, project.config.id, file, 'set', by)
   }
 
   private lookAt(workspaceId: string, projectId: string, at: number): void {

@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
-import { updateThreads, type ProjectChatEntry } from '@nexgile/shared/threads'
+import { newThreadsId, updateThreads, type ProjectChatEntry } from '@nexgile/shared/threads'
+import { goalInputSchema } from '@nexgile/shared/threads/goals'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
 import { day, MIA, until, World } from './goal-world.test-support'
 import { GoalChangedMeanwhile } from './goal-rounds'
-import { updateGoal } from './goal-store'
+import { updateGoal, writeNewGoal } from './goal-store'
 
 let dir: string
 let world: World
@@ -537,6 +538,24 @@ describe('a program that is stopped', () => {
     expect(world.goal.rounds).toHaveLength(1)
     expect(world.goal.values).toHaveLength(1)
     expect(world.asked).toHaveLength(1)
+    expect(world.news).toEqual(['set'])
+  })
+
+  it('right after the goal was written: the chat and the record still say who set it, once', async () => {
+    world.kill()
+    const at = new Date(world.time).toISOString()
+    writeNewGoal(world.root, world.slug, {
+      version: 1, values: [], rounds: [], tries: [], stepUsd: 0, wanted: { at, by: MIA },
+      goal: { ...goalInputSchema.parse(world.goalInput), id: newThreadsId('goal'), state: 'active', setAt: at, version: 1, stillSince: 0, setBy: MIA },
+    })
+    await world.again()
+    expect(world.news).toEqual(['set'])
+    expect(world.chat.filter(entry => entry.kind === 'event' && entry.event === 'goal')).toMatchObject([{ goal: { by: MIA.name } }])
+    expect(world.acted.filter(({ change }) => change === 'set')).toMatchObject([{ by: MIA.id }])
+    expect(world.goal.rounds).toHaveLength(1)
+    world.kill()
+    await world.again()
+    await world.days(1)
     expect(world.news).toEqual(['set'])
   })
 
