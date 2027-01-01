@@ -20,6 +20,11 @@ to fix in its front matter. Everyone in the project sees the list; people who ma
 at most 200 skills: at 200 the page says so and the three buttons are off until a skill is deleted. The list follows changes made by others
 (another tab, another person) without a reload.
 
+**Upload skills** takes `.md` and `.txt` files, each of which becomes a skill with the name of its file; a `SKILL.md` has its name inside. What programs
+do to a file on the way does no harm: a second download (`SKILL (1).md`, `price-check - Copy.md`) has the name of the first one when the file says the
+same name inside, the `.txt` that Notepad puts behind `price-check.md` is no part of the name, and the front matter is found below empty lines and
+between long dashes too. Each file says which skill it becomes before anything is uploaded.
+
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
 Suggesting, comments, the tab History with named versions, and the section **Checks**. The panel beside it has a section **Skill** too, under Connections.
 

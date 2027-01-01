@@ -17,7 +17,9 @@ import {
   readSkillFrontMatter,
   SKILL_CATEGORIES,
   SKILL_ISSUES,
+  skillFileNames,
   skillFilePath,
+  skillTextOfFile,
   SkillFrontMatterInvalid,
   skillIssues,
   skillNameFrom,
@@ -134,6 +136,24 @@ describe('names, titles and paths', () => {
   it('takes .md and .txt files only', () => {
     expect(['a.md', 'B.MD', 'c.txt'].map(isSkillUploadFileName)).toEqual([true, true, true]);
     expect(['a.pdf', 'md', 'a.md.exe', '.md'].map(isSkillUploadFileName)).toEqual([false, false, false, false]);
+  });
+
+  it('finds the front matter of an uploaded file below empty lines and between long dashes', () => {
+    const good = '---\nname: price-check\ndescription: "Checks prices"\nrules:\n- design.write\n# ours\n---\n\nBody — with a dash.\n';
+    expect(readSkillFrontMatter(good).name).toBe('price-check');
+    for (const changed of [`\n${good}`, `\uFEFF \n\n${good}`, good.replaceAll('---', '—'), good.replaceAll('---', '–––'), good.replaceAll('---', '—-'), good.replace('"Checks prices"', '“Checks prices”').replace('---', '—')]) expect(skillTextOfFile(changed)).toBe(good);
+    expect(skillTextOfFile(`\n${good}`.replaceAll('\n', '\r\n'))).toBe(good.replaceAll('\n', '\r\n'));
+    // everything else stays as it is, letter by letter
+    for (const text of [good, `\uFEFF${good}`, '', '\n\n', '\n# Prices\n\n---\nmore\n---\n', '—\nA quote, as it was said.\n—\n', '\n---\nname: one that never ends\n', `\n---\n${'a: b\n'.repeat(200)}name: x\n---\n`, '---\nname: “x”\n---\n', '\n---\ntitle: x\n---\n']) expect(skillTextOfFile(text)).toBe(text);
+  });
+
+  it('tells the name a file had before it was saved twice', () => {
+    const names = (file: string) => Object.values(skillFileNames(file));
+    expect(names('SKILL.md')).toEqual(['SKILL.md', 'SKILL.md']);
+    expect(names('SKILL (1).md.txt')).toEqual(['SKILL (1).md', 'SKILL.md']);
+    expect(names('a - Kopie (2).txt')).toEqual(['a - Kopie (2).txt', 'a.txt']);
+    expect(names('step 2.md')).toEqual(['step 2.md', 'step.md']);
+    for (const same of ['.md', '.md.txt', '(1).md', 'notes', 'photocopy.md', 'v1.2.md', '2026.md']) expect(names(same)[1]).toBe(same);
   });
 
   it('exports to .nexgile/skills/<name>/SKILL.md, and reads only such paths back', () => {

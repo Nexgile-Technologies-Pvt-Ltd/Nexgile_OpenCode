@@ -173,6 +173,30 @@ describe('Upload skills', () => {
     expect(planUpload({ name: 'triage.md', size: 10 }, '---\nname: other\n---\n')).toMatchObject({ ok: true, name: 'triage' })
   })
 
+  test('a file that was saved twice, or by an editor of Windows, has the name of the first one', async () => {
+    const text = '---\nname: price-check\ndescription: Checks prices.\n---\n\nSay it in cents.\n'
+    const planned = async (name: string, inside = text) => {
+      const file = new File([inside], name)
+      const [texts] = [await skillFolderTexts([file])]
+      const { plan } = uploadRows([file], texts)[0]!
+      return plan.ok ? [plan.name, plan.title, uploadBody(plan, inside, 'general').title] : plan.key
+    }
+    for (const name of ['SKILL (1).md', 'SKILL 2.md', 'SKILL-2.md', 'SKILL copy.md', 'SKILL - Copy.md', 'SKILL – Kopie (2).md'.replace('–', '-'), 'skill.md.txt', 'price-check.md.txt', 'price-check (1).md', 'price-check - Copy (3).md', 'price-check (2).md.txt', 'Price Check copy 2.txt']) expect([name, await planned(name)]).toEqual([name, ['price-check', expect.stringMatching(/^price check$/i), expect.stringMatching(/^price check$/i)]])
+    // a number that belongs to the name, and a copy that somebody gave another name inside
+    expect(await planned('step 2.md', text.replace('price-check', 'step-2'))).toEqual(['step-2', 'Step 2', 'Step 2'])
+    expect(await planned('top-10.md')).toEqual(['top-10', 'Top 10', 'Top 10'])
+    expect(await planned('price-check (1).md', text.replace('price-check', 'price-check-new'))).toEqual(['price-check-1', 'Price check (1)', 'Price check (1)'])
+    expect(await planned('price-check (1).md', 'Say it in cents.')).toEqual(['price-check-1', 'Price check (1)', 'Price check (1)'])
+    expect(await planned('SKILL (1).md', 'Say it in cents.')).toEqual(['skill-1', 'SKILL (1)', 'Skill 1'])
+    expect(await planned('(1).md', text)).toEqual(['1', '(1)', '(1)'])
+  })
+
+  test('front matter that a program for letters changed is front matter all the same', () => {
+    const plan = planUpload(fileOf('price-check.md', 10))
+    if (!plan.ok) throw new Error('planned')
+    expect(uploadBody(plan, '\r\n—\r\nname: price-check\r\ndescription: “Checks prices”\r\n—\r\n\r\n# Prices\r\n', 'general')).toMatchObject({ title: 'Prices', markdown: '---\r\nname: price-check\r\ndescription: "Checks prices"\r\n---\r\n\r\n# Prices\r\n' })
+  })
+
   test('the body of an uploaded file carries its text and the chosen category', () => {
     const plan = planUpload(fileOf('triage.md', 10))
     if (!plan.ok) throw new Error('planned')
