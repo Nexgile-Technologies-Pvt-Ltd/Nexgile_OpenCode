@@ -80,6 +80,26 @@ test('what a person wrote or approved stays, and the find waits beside it', asyn
   expect((await m.refused(m.send('object/order', { decision: 'take', revision: down.entry.revision, proposal: wrong.proposals[0]!.digest }, m.editor))).reason).toBe('no_such_proposal')
 })
 
+// The place of a number and of a link is the table, and a table has many of them (#2505)
+test('a second number and a second link of a table are entries of their own, whatever became of the first ones', async () => {
+  await put([find('parcel'), find('sender')])
+  const ofParcel = { source: from('crm', 'sales.parcel') }
+  const number = (id: string, formula: string, more: object = {}) => find(id, { ...ofParcel, object: 'parcel', formula, ...more }, 'number')
+  const link = (id: string, field: string) => find(id, { ...ofParcel, from: { object: 'parcel', fields: [field] }, to: { object: 'sender', fields: ['id'] } }, 'link')
+  expect(await put([number('weight', 'sum(kilos)'), link('sent-by', 'sender_id')])).toEqual({ ...nothing, added: 2 })
+  // a person sees the same before they take it
+  expect((await compare([number('postage', 'sum(price)'), link('paid-by', 'payer_id')])).map(({ id, becomes }) => [id, becomes])).toEqual([['postage', 'added'], ['paid-by', 'added']])
+  expect(await put([number('postage', 'sum(price)')])).toEqual({ ...nothing, added: 1 })
+  expect(await put([link('paid-by', 'payer_id')])).toEqual({ ...nothing, added: 1 })
+  expect(await Promise.all(['number/weight', 'number/postage'].map(async (key) => (await m.entry(key)).content.formula))).toEqual(['sum(kilos)', 'sum(price)'])
+  // each is found again, alone and in another order, and a new name for the same formula is the same number
+  const before = await head()
+  for (const entries of [[number('postage', 'sum(price)')], [link('paid-by', 'payer_id'), link('sent-by', 'sender_id'), number('weight', 'sum(kilos)')]]) expect(await put(entries)).toEqual({ ...nothing, unchanged: entries.length })
+  expect(await head()).toEqual(before)
+  expect(await put([number('what-it-costs', 'sum(price)', { title: 'What it costs' })])).toEqual({ ...nothing, updated: 1 })
+  expect((await m.entry('number/postage')).title).toBe('What it costs')
+})
+
 test('a find about a source that somebody may not ask waits for the others alone', async () => {
   await m.source('Payroll', [])
   await m.addApproved('object/depot', { source: from('crm', 'sales.depot') })
