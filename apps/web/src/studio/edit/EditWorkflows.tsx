@@ -489,6 +489,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const movingStep = moving && picture.steps.find((one) => nameOfStep(picture, one) === moving.step)
   return (
     <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}>
+      {/* Between the title of the project and the one of a step at the side */}
+      {shown && <h2 className="sr-only">{t('studio.canvas.workflow')}</h2>}
       {shown
         ? (
             <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} others={otherTitles} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>

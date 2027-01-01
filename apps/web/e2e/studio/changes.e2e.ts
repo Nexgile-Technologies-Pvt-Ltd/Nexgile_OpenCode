@@ -104,6 +104,10 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await expect(limit).toContainText('Tests that cover it:')
   await expect(page.locator('[data-change="agent.title.changed"]')).toContainText('Olivia Owner, by hand, in version 3 on')
   await expect(page.locator('[data-changed-thing]').first().getByRole('heading', { level: 4 })).toHaveText('Action Book a refund')
+  // it has changes of each kind, and stands once below each heading
+  const books = page.getByRole('region', { name: /^Action Book a refund / })
+  expect(new Set(await books.evaluateAll((all) => all.map((one) => one.getAttribute('aria-labelledby')))).size).toBe(await books.count())
+  await expect(books.first()).toHaveAccessibleName(/^Action Book a refund Look at these first/)
   await expectAccessible(page)
   await shot(page, 'words')
 

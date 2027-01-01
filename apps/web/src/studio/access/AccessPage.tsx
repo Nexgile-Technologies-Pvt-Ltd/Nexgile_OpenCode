@@ -102,8 +102,8 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
   const id = useId()
   const [words, setWords] = useTypedSearch(asked, onSearch)
   return (
-    <div role="search" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+    <div role="search" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <label id={`${id}-what`} htmlFor={id} className="text-label-sm font-medium">{label}</label>
       <input id={id} type="search" dir="auto" maxLength={L.query} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
     </div>
   )

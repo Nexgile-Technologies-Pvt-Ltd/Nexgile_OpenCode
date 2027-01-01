@@ -59,6 +59,7 @@ const NO_VIEWS: readonly StudioRegistryView[] = []
 /** What nobody answers for, what nobody uses and where a note is missing: said by name, with the way to them. */
 function Named({ said: { named, todo }, filters, orgSlug }: { said: StudioRegistryList; filters: Filters; orgSlug: string }) {
   const { t } = useTranslation()
+  const id = useId()
   const { nobody, unused, incomplete } = named
   const lines = [
     nobody > 0 && !manyOf(filters.owner).includes('nobody') && { name: 'nobody', words: t('studio.registry.named.nobody', { count: nobody, number: formatNumber(nobody) }), to: { ...EVERYTHING, owner: 'nobody' } },
@@ -74,7 +75,7 @@ function Named({ said: { named, todo }, filters, orgSlug }: { said: StudioRegist
           <button type="button" onClick={() => goTo(TODO_ID)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2 outline-none`} data-named="todo">{t('studio.registry.named.toTodo')}</button>
         </li>
       )}
-      {lines.map(({ name, words, to }) => <li key={name} className="min-w-0 wrap-anywhere">{words} <ShellLink href={filtersPath(orgSlug, to)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2`} data-named={name}>{t('studio.registry.named.show')}</ShellLink></li>)}
+      {lines.map(({ name, words, to }) => <li key={name} className="min-w-0 wrap-anywhere"><span id={`${id}-${name}`}>{words}</span> <ShellLink href={filtersPath(orgSlug, to)} aria-describedby={`${id}-${name}`} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2`} data-named={name}>{t('studio.registry.named.show')}</ShellLink></li>)}
     </ul>
   )
 }

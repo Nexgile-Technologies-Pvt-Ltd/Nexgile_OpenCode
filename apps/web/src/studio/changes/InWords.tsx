@@ -122,6 +122,7 @@ const RISKS = {
 
 export const ChangeItem = memo(function ChangeItem({ entry: { change, sentence, inside }, talk }: { entry: Entry; talk: Talk }) {
   const { t } = useTranslation()
+  const id = useId()
   const { key, kind, risk, file, line, cut, quotes, touches } = change
   const mark = risk === 'neutral' ? null : RISKS[risk]
   const touched = touchedWords(t, talk.touched[touches], change)
@@ -130,7 +131,7 @@ export const ChangeItem = memo(function ChangeItem({ entry: { change, sentence, 
   return (
     <li className="flex min-w-0 flex-col gap-1.5 border-t border-border py-3 text-label first:border-t-0" data-change={`${key}.${kind}`} data-risk={risk}>
       {inside.length > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-inside=""><bdi>{inside.join(' › ')}</bdi></p>}
-      <p className="min-w-0 wrap-anywhere" data-sentence="">
+      <p id={id} className="min-w-0 wrap-anywhere" data-sentence="">
         {mark && <span className={`me-2 inline-flex items-center gap-1 rounded border px-1.5 align-baseline text-label-sm font-medium ${mark.look}`}><mark.icon aria-hidden="true" className="size-3.5 shrink-0" />{t(mark.word)}</span>}
         {sentence.pieces.map((piece, index) => <Piece key={index} piece={piece} />)}
       </p>
@@ -144,18 +145,19 @@ export const ChangeItem = memo(function ChangeItem({ entry: { change, sentence, 
           <To talk={talk} place={{ form: 'files', file, line: at === undefined ? null : String(at), side: line.after === undefined && line.before !== undefined ? 'before' : null }} className={`${LINK} inline-block max-w-full py-1 wrap-anywhere`} data-open-file="">
             {at === undefined ? file : t('studio.canvas.place', { file, line: at })}
           </To>
-          {step && talk.pathOf && <ShellLink href={talk.pathOf({ form: 'picture', workflow: change.id ?? null, step, side: key === 'step' && kind === 'removed' ? 'before' : null })} className={`${LINK} inline-block py-1`} data-open-step="">{t('studio.changes.showStep')}</ShellLink>}
+          {step && talk.pathOf && <ShellLink href={talk.pathOf({ form: 'picture', workflow: change.id ?? null, step, side: key === 'step' && kind === 'removed' ? 'before' : null })} aria-describedby={id} className={`${LINK} inline-block py-1`} data-open-step="">{t('studio.changes.showStep')}</ShellLink>}
         </p>
       </div>
     </li>
   )
 })
 
-const GroupOf = memo(function GroupOf({ group: { file, title, entries }, talk }: { group: Group; talk: Talk }) {
+/** `of`: the id of the heading it stands below. The same thing can have changes of more and of less freedom, each below its own. */
+const GroupOf = memo(function GroupOf({ group: { file, title, entries }, of, talk }: { group: Group; of: string; talk: Talk }) {
   const id = useId()
   return (
     // Drawn when it comes near the window: a comparison can have 2,000 changes
-    <section aria-labelledby={id} className="min-w-0 rounded-lg border border-border bg-raised px-3 pt-3 [contain-intrinsic-size:auto_12rem] [content-visibility:auto] sm:px-4" data-changed-thing={file}>
+    <section aria-labelledby={`${id} ${of}`} className="min-w-0 rounded-lg border border-border bg-raised px-3 pt-3 [contain-intrinsic-size:auto_12rem] [content-visibility:auto] sm:px-4" data-changed-thing={file}>
       <h4 id={id} dir="auto" className="text-label font-semibold wrap-anywhere">{title}</h4>
       <ul role="list" className="min-w-0">{entries.map((entry, index) => <ChangeItem key={index} entry={entry} talk={talk} />)}</ul>
     </section>
@@ -178,7 +180,7 @@ function SectionOf({ section: { name, total, groups }, talk }: { section: Sectio
         <h3 id={id} className="text-label-lg font-semibold">{t(title, { number: formatNumber(total) })}</h3>
         {about && <p className="text-label-sm text-secondary">{t(about)}</p>}
       </div>
-      {groups.map((group) => <GroupOf key={group.file} group={group} talk={talk} />)}
+      {groups.map((group) => <GroupOf key={group.file} group={group} of={id} talk={talk} />)}
     </section>
   )
 }

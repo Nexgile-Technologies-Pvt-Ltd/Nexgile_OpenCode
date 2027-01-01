@@ -161,6 +161,7 @@ const Part = ({ name, title, children }: { name: string; title: string; children
 
 function Versions({ now: { skill, shown, versions }, pathOf }: Pick<SkillViewProps, 'pathOf'> & { now: StudioSkill }) {
   const { t } = useTranslation()
+  const id = useId()
   return (
     <Part name="versions" title={t('studio.texts.versions')}>
       <ul role="list" className="flex max-h-[32rem] min-w-0 flex-col divide-y divide-border overflow-y-auto" data-skill-versions={versions.length}>
@@ -171,8 +172,8 @@ function Versions({ now: { skill, shown, versions }, pathOf }: Pick<SkillViewPro
               <div className="flex min-w-0 flex-1 basis-60 flex-col items-start gap-1">
                 <VersionBadge of={one} newest={skill.version} />
                 <p className="text-label-sm text-secondary wrap-anywhere">
-                  {t('studio.skills.version.by', { name: writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(writtenAt) })} · {sourceWords(t, source)}
-                  {source.kind === 'git' && source.url !== null && <> <a href={source.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`}>{t('studio.skills.source.open')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
+                  <span id={`${id}-${version}`}>{t('studio.skills.version.by', { name: writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(writtenAt) })} · {sourceWords(t, source)}</span>
+                  {source.kind === 'git' && source.url !== null && <> <a href={source.url} aria-describedby={`${id}-${version}`} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`}>{t('studio.skills.source.open')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
                 </p>
                 {note !== '' && <p dir="auto" className="text-label-sm wrap-anywhere">{written(note)}</p>}
                 {reason !== '' && <blockquote dir="auto" className="border-s-2 border-border ps-3 text-label-sm whitespace-pre-line wrap-anywhere">{written(reason)}</blockquote>}

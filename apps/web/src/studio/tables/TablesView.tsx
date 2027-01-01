@@ -1,5 +1,5 @@
 /** The decision tables of a project (STU-9): a list of the rules that decide with one, and the table that the address names. */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../EmptyState'
 import { PAGE_STACK } from '../layout'
@@ -187,15 +187,16 @@ function KeptTables({ project, rules, keeper, onGoOn }: { project: string; rules
   }, [own])
   const news = kept.filter(({ table }) => table?.head && !Object.hasOwn(rules, table.rule))
   const title = useRef<HTMLHeadingElement>(null)
+  const id = useId()
   if (news.length === 0) return null
   return (
     <section aria-labelledby="kept-new-tables" className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-fill-selected p-3 sm:p-4" data-kept-tables={news.length}>
       <h3 ref={title} tabIndex={-1} id="kept-new-tables" className="text-title font-semibold outline-none">{t('studio.tables.new.kept')}</h3>
       <ul role="list" className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {news.map((draft) => (
+        {news.map((draft, nth) => (
           <li key={draft.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-kept-table={draft.table!.rule}>
-            <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.keptOne', { title: draft.table!.head!.title, time: formatDateTime(new Date(draft.at).toISOString()) })}</p>
-            <div className="flex flex-wrap gap-2">
+            <p id={`${id}-${nth}`} dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.keptOne', { title: draft.table!.head!.title, time: formatDateTime(new Date(draft.at).toISOString()) })}</p>
+            <div role="group" aria-labelledby={`${id}-${nth}`} className="flex flex-wrap gap-2">
               <PrimaryButton onClick={() => onGoOn(draft)}>{t('studio.code.kept.goOn')}</PrimaryButton>
               <SecondaryButton onClick={() => {
                 title.current?.focus()

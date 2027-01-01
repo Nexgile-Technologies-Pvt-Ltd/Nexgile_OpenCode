@@ -52,7 +52,7 @@ export function ListForm({ values, from, found, send, onSend, of, className = ''
   return (
     <form ref={form} role="search" aria-labelledby={of} onSubmit={submit} className={`mb-4 flex flex-wrap items-end gap-3 ${className}`}>
       {children}
-      <Button type="submit">{send}</Button>
+      <Button type="submit" aria-describedby={of}>{send}</Button>
     </form>
   )
 }

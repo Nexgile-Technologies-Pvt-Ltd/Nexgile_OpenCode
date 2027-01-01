@@ -1,5 +1,5 @@
 /** The answers with a number or out of a table that somebody said were not right, for whoever answers for its meaning (DAT-6). They stand here until one says that they are done. */
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAnswerNotRight, StudioMapEntry } from '@nexgile/platform-client'
@@ -32,6 +32,7 @@ export function AnswersNotRight({ client, params, entry: { kind, id }, chatHref 
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<unknown>(null)
   const press = usePress((words, caught) => mapProblem(words, caught))
+  const questions = useId()
   const list = useRef<HTMLUListElement>(null)
   const answers = (value?.answers ?? []).filter((one) => !ended.has(one.id))
   if (error !== null && !value) return <Section title={t('studio.map.part.notRight')} name="not-right"><Problem error={error} onRetry={again} /></Section>
@@ -63,19 +64,19 @@ export function AnswersNotRight({ client, params, entry: { kind, id }, chatHref 
       <Problem error={refused} />
       <ul role="list" ref={list} tabIndex={-1} aria-label={t('studio.map.part.notRight')} className="flex min-w-0 flex-col gap-3 outline-none" data-not-right={answers.length}>
         {answers.length === 0 && <li data-none-left="">{t('studio.map.notRight.none')}</li>}
-        {answers.map((one) => (
+        {answers.map((one, at) => (
           <li key={one.id} className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-sunken p-3" data-answer-not-right={one.id}>
             <p dir="auto" className="font-medium wrap-anywhere">{t(`studio.map.notRight.${one.what}`, { name: one.by?.name ?? t('studio.map.somebody') })}</p>
             {one.words !== '' && <blockquote dir="auto" className="border-s-2 border-border ps-2 whitespace-pre-wrap wrap-anywhere">{written(one.words)}</blockquote>}
-            <p dir="auto" className="wrap-anywhere"><span className="text-secondary">{t('studio.map.notRight.question')}</span> {written(one.question)}</p>
+            <p id={`${questions}-${at}`} dir="auto" className="wrap-anywhere"><span className="text-secondary">{t('studio.map.notRight.question')}</span> {written(one.question)}</p>
             <details className="min-w-0" data-asked-so="">
-              <summary className={SUMMARY}>{t('studio.map.notRight.query')}</summary>
+              <summary aria-describedby={`${questions}-${at}`} className={SUMMARY}>{t('studio.map.notRight.query')}</summary>
               <pre dir="ltr" className="mt-2 min-w-0 whitespace-pre-wrap font-mono text-label-sm wrap-anywhere">{written(one.query)}</pre>
             </details>
             <p className="text-label-sm text-secondary">{t('studio.map.notRight.when', { time: formatDateTime(one.at), version: one.version })}</p>
             <div className="flex min-w-0 flex-wrap items-center gap-3">
-              {value.mayEnd && <SecondaryButton onClick={() => void end(one)} aria-busy={busy === one.id || undefined} data-answer-done="">{t('studio.map.notRight.done')}</SecondaryButton>}
-              {one.chatId !== null && <ShellLink href={chatHref(one.chatId)} className={LINK} data-open-chat="">{t('studio.map.notRight.chat')}</ShellLink>}
+              {value.mayEnd && <SecondaryButton aria-describedby={`${questions}-${at}`} onClick={() => void end(one)} aria-busy={busy === one.id || undefined} data-answer-done="">{t('studio.map.notRight.done')}</SecondaryButton>}
+              {one.chatId !== null && <ShellLink href={chatHref(one.chatId)} aria-describedby={`${questions}-${at}`} className={LINK} data-open-chat="">{t('studio.map.notRight.chat')}</ShellLink>}
             </div>
           </li>
         ))}

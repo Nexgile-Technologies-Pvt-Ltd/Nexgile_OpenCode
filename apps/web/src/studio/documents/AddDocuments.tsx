@@ -153,7 +153,7 @@ function Given({ given: { name, state, read, problem, canRetry, title, replaces 
               </label>
             )}
             <details className="min-w-0">
-              <summary className={SUMMARY}>{t('studio.documents.add.look')}</summary>
+              <summary aria-describedby={`${id}-file`} className={SUMMARY}>{t('studio.documents.add.look')}</summary>
               <pre dir="auto" tabIndex={0} role="group" aria-label={t('studio.documents.add.look')} className={`mt-2 max-h-72 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 whitespace-pre-wrap wrap-anywhere ${FOCUS}`} data-document-text="">{read.text.slice(0, SHOWN).toWellFormed()}{read.text.length > SHOWN ? '…' : ''}</pre>
             </details>
           </>

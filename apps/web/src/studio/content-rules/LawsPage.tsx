@@ -101,7 +101,7 @@ const CELL = 'px-2.5 py-2.5 wrap-anywhere'
 const WORDS = `${CELL} min-w-32`
 /** A table that rolls sideways inside of its card on a small screen. */
 const Table = ({ name, heads, children }: { name: string; heads: string[]; children: ReactNode }) => (
-  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={name} tabIndex={0}>
+  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={name} tabIndex={0}>
     <table className="w-full min-w-[36rem] border-collapse text-start text-label-sm" aria-label={name}>
       <thead><tr className="text-secondary">{heads.map((head) => <th key={head} scope="col" className={HEAD}>{head}</th>)}</tr></thead>
       <tbody>{children}</tbody>
