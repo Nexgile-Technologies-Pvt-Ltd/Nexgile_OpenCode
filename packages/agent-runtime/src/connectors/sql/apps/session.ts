@@ -98,7 +98,7 @@ export class AppSession implements Session {
       return {
         columns: question.kind === 'table' ? this.named(question, columns) : columns,
         rows: given.answer.rows, more: more || given.answer.more, behindSeconds: null,
-        notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`],
+        notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`, ...(app.client.notes ?? [])],
         used: { statedBytes: null, readBytes: bytes, ms: Math.round(performance.now() - begun), calls },
       }
     })
@@ -206,10 +206,11 @@ export class AppSession implements Session {
 
   private tooMuch(calls: number, steps: readonly Step[]): SqlFailure {
     const { title } = this.app
+    const orSum = this.app.sums ? ', or ask for a sum in place of each record' : ''
     const largest = [...steps].sort((a, b) => recordsIn([b]) - recordsIn([a]))[0]
     const of = largest ? ` of "${largest.scan.table.name}"` : ''
     if (calls > this.mostCalls) return tooManyCalls(title, this.mostCalls, `This question needs ${number(calls)} calls to ${title}, for ${number(recordsIn(steps))} records, most of them${of}. It was not asked.`)
-    return refused('needs_calls', `This question needs ${number(recordsIn(steps))} records of ${title}, most of them${of}, and the connection allows ${number(this.mostRecords)} for one question. It was not asked. Say more in WHERE, such as a shorter time, or ask for a sum in place of each record.`)
+    return refused('needs_calls', `This question needs ${number(recordsIn(steps))} records of ${title}, most of them${of}, and the connection allows ${number(this.mostRecords)} for one question. It was not asked. Say more in WHERE, such as a shorter time${orSum}.`)
   }
 
   private whereOf({ table }: Scan, test: Test | null): string | null {

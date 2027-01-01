@@ -83,7 +83,7 @@ export type Cell = string | null
 export interface App {
   title: string
   /** Every call goes through it. */
-  client: Pick<Client, 'begin' | 'calls' | 'bytes'>
+  client: Pick<Client, 'begin' | 'calls' | 'bytes'> & Partial<Pick<Client, 'notes'>>
   /** For this system "Berlin" and "BERLIN" are one text. */
   ignoresCase: boolean
   /** Where records without a value stand in an order. Without it, the system puts them where it is told. */
@@ -122,7 +122,7 @@ export const NEVER = '\u0000never'
 export const ALWAYS = '\u0000always'
 
 /** The words for a condition out of those for its smallest parts. In an `all` a part without words is left out, and the engine looks at it. */
-export function wordedBy(test: Test, { leaf, all, any, mayAny }: { /** Whether the system takes these beside each other. */ mayAny?(tests: readonly Test[]): boolean; leaf(test: Exclude<Test, { all: unknown } | { any: unknown }>): Worded | null; all(parts: string[]): string; any(parts: string[]): string }): Worded | null {
+export function wordedBy(test: Test, { leaf, all, any, mayAny }: { /** Whether the system takes these beside each other. */ mayAny?(tests: readonly Test[]): boolean; leaf(test: Exclude<Test, { all: unknown } | { any: unknown }>): Worded | null; all(parts: string[]): string; /** Null: it would have too many words. */ any(parts: string[]): string | null }): Worded | null {
   const within = (one: Test): Worded | null => wordedBy(one, { leaf, all, any, ...(mayAny && { mayAny }) })
   if ('all' in test) {
     const parts = test.all.map(within)
@@ -139,7 +139,8 @@ export function wordedBy(test: Test, { leaf, all, any, mayAny }: { /** Whether t
     const said = (parts as Worded[]).filter(({ text }) => text !== NEVER)
     if (said.length === 0) return { text: NEVER, isExact: true }
     if (said.some(({ text }) => text === ALWAYS)) return { text: ALWAYS, isExact: said.some(({ text, isExact }) => text === ALWAYS && isExact) }
-    return { text: said.length === 1 ? said[0]!.text : any(said.map(({ text }) => text)), isExact: said.every(({ isExact }) => isExact) }
+    const text = said.length === 1 ? said[0]!.text : any(said.map(({ text }) => text))
+    return text === null ? null : { text, isExact: said.every(({ isExact }) => isExact) }
   }
   return leaf(test)
 }

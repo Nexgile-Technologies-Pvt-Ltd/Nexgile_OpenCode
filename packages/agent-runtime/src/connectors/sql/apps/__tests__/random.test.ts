@@ -1,9 +1,11 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { startFakeBusiness } from '../../../../../../../infra/dev/fake-business.ts'
 import { differences, expectSame, upTo, whole, ZONES } from './compare.ts'
 import { MadeUpApp, type Ways } from './made-up-app.ts'
-import { company, ticked, withoutZones } from './random-questions.ts'
+import { company, firstOnes, question, ticked, withoutZones } from './random-questions.ts'
 import { asInSap, NAMES as NAMES_OF_SAP, ownPath, SERVICE, sapWorld, startOf as startOfSap } from './sap-world.ts'
 import { fakeApps, idOf, NAMES, salesforceWorld, startOf } from './salesforce-world.ts'
+import { idOf as idOfServiceNow, NAMES as NAMES_OF_SERVICENOW, serviceNowWorld, startOf as startOfServiceNow } from './servicenow-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -25,6 +27,7 @@ describe('a question that a program made up has the same answer as over the whol
       const connection = await whole(tables, zone, ways.ignoresCase)
       const app = new MadeUpApp(connection, tables, ways)
       expectSame(await differences({ seeds: upTo(10_000 * at + 1, 40), tables, connection, app, zone, ignoresCase: ways.ignoresCase }), 30)
+      expectSame(await differences({ seeds: upTo(10_000 * at + 5_001, 40), tables, connection, app, zone, ignoresCase: ways.ignoresCase, made: firstOnes }), 35)
       // it was asked with conditions, and not only for everything
       expect(app.log.filter((one) => one.includes(' WHERE ')).length).toBeGreaterThan(10)
       if (ways.canSum !== false) expect(app.log.filter((one) => one.includes(' GROUP BY ')).length).toBeGreaterThan(0)
@@ -37,14 +40,24 @@ describe('a question that a program made up has the same answer as over the whol
     const tables = ticked(company(7, 260, idOf))
     const connection = await whole(tables, 'Europe/Berlin', true, [22, 6])
     const { app } = await salesforceWorld(await apps, startOf(tables))
-    expectSame(await differences({ seeds: upTo(1, 80), tables, connection, app, zone: 'Europe/Berlin', names: NAMES, ignoresCase: true }), 60)
+    for (const made of [question, firstOnes]) expectSame(await differences({ seeds: upTo(1, 50), tables, connection, app, zone: 'Europe/Berlin', names: NAMES, ignoresCase: true, made }), 40)
+  })
+  const business = startFakeBusiness({ port: 0 })
+  afterAll(async () => (await business).stop())
+  test('ServiceNow', async () => {
+    const tables = company(8, 260, idOfServiceNow)
+    const connection = await whole(tables, 'Europe/Berlin', true, [24, 6])
+    const { app, ignored } = serviceNowWorld(await business, startOfServiceNow(tables, { times_in_queries: 'user' }))
+    for (const made of [question, firstOnes]) expectSame(await differences({ seeds: upTo(2_000, 50), tables, connection, app, zone: 'Europe/Berlin', names: NAMES_OF_SERVICENOW, ignoresCase: true, made }), 40)
+    // it would take no notice of what it does not understand
+    expect(ignored()).toEqual([])
   })
   for (const version of [2, 4] as const) {
     test(`SAP over OData ${version}`, async () => {
       const tables = asInSap(company(version, 260), version)
       const connection = await whole(tables, 'Europe/Berlin', false)
       const { app } = sapWorld(await apps, startOfSap(tables, version, { sums: version === 4 }), [ownPath(SERVICE, version)])
-      expectSame(await differences({ seeds: upTo(1_000, 80), tables, connection, app, zone: 'Europe/Berlin', names: NAMES_OF_SAP, ignoresCase: false }), 60)
+      for (const made of [question, firstOnes]) expectSame(await differences({ seeds: upTo(1_000, 50), tables, connection, app, zone: 'Europe/Berlin', names: NAMES_OF_SAP, ignoresCase: false, made }), 40)
     })
   }
 })

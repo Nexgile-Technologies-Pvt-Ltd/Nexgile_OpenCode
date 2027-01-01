@@ -33,6 +33,8 @@ export class Client {
   /** Since the last `begin`. */
   calls = 0
   bytes = 0
+  /** What whoever asked should know beside the answer. */
+  readonly notes = new Set<string>()
   private most = Number.POSITIVE_INFINITY
   private readonly caller: Caller
 
@@ -57,7 +59,12 @@ export class Client {
   begin(most = Number.POSITIVE_INFINITY): void {
     this.calls = 0
     this.bytes = 0
+    this.notes.clear()
     this.most = most
+  }
+
+  note(text: string): void {
+    this.notes.add(text)
   }
 
   /** `path`: with everything behind "?", ready to be sent. Rejects with a `SqlFailure`, or with the reason of `signal`. */
