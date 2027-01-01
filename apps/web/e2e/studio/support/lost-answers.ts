@@ -19,20 +19,23 @@ export async function loseAnswers(page: Page, path: RegExp, times = Number.POSIT
 
 /**
  * The line breaks in the moment in which the service does what `path` asks for: neither this answer nor anything else arrives until `back()`. So the page
- * cannot find out by itself that it was done, and the person presses again.
+ * cannot find out by itself that it was done, and the person presses again. `asked()` counts how often the page sent it, by itself too.
  */
-export async function lineBreaks(page: Page, path: RegExp): Promise<{ done(): number; back(): Promise<void> }> {
+export async function lineBreaks(page: Page, path: RegExp): Promise<{ done(): number; asked(): number; back(): Promise<void> }> {
   let done = 0
+  let asked = 0
   const match = ofService(path)
   const every = (url: URL) => url.pathname.startsWith('/api/')
   await page.route(every, async (route) => {
+    const isIt = route.request().method() !== 'GET' && match(new URL(route.request().url()))
+    if (isIt) asked += 1
     if (done > 0) return route.abort('failed')
-    if (route.request().method() === 'GET' || !match(new URL(route.request().url()))) return route.fallback()
+    if (!isIt) return route.fallback()
     done += 1
     await route.fetch()
     await route.abort('failed')
   })
-  return { done: () => done, back: () => page.unroute(every) }
+  return { done: () => done, asked: () => asked, back: () => page.unroute(every) }
 }
 
 /**

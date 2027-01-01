@@ -17,7 +17,7 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
-import { loseAnswers, slowAnswer } from './support/lost-answers.ts'
+import { lineBreaks, slowAnswer } from './support/lost-answers.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { askedRelease, releasesPath } from './support/releases.ts'
 import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
@@ -201,11 +201,10 @@ test('answers that get lost: the same press once more finishes what it began', a
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   const itself = new RegExp(`/projects/${project.id}$`)
   const offline = page.getByText(en('cloud.common.offline'))
-  // This view does not look by itself whether the project is still there
+  // The page looks every six seconds how the project is now. With the line gone it does not find out by itself that it was done
   await page.goto(releasesPath(org, project))
 
-  // the page asks twice more by itself, and nobody answers then either
-  const renamed = await loseAnswers(page, itself, 3)
+  const renamed = await lineBreaks(page, itself)
   await choose(page, 'studio.project.about.heading')
   const about = page.getByRole('dialog', { name: en('studio.project.about.heading') })
   // Signs out of a document that nobody sees, and that the service refuses
@@ -213,30 +212,32 @@ test('answers that get lost: the same press once more finishes what it began', a
   await about.getByRole('button', { name: en('studio.project.about.save') }).click()
   await expect(offline).toBeVisible()
   await expect(about).toBeVisible()
+  // the page asked twice more by itself, and nobody answered then either
+  expect(renamed.asked()).toBe(3)
+  await renamed.back()
   await about.getByRole('button', { name: en('studio.project.about.save') }).click()
   await expect(heading(page, 'استرداد 🧾')).toBeVisible()
-  expect(renamed.lost()).toBe(3)
-  await renamed.arrive()
   // The version is as old as before
   expect(await platformClient(page.request).call('studio.projects.get', { params: { orgId: org.id, projectId: project.id } })).toMatchObject({ version: 1, updatedAt: project.updatedAt })
 
-  const deleted = await loseAnswers(page, itself, 3)
+  const deleted = await lineBreaks(page, itself)
   await choose(page, 'studio.project.delete.menu')
   const yes = page.getByRole('dialog').getByRole('button', { name: en('studio.project.delete.button') })
   await yes.click()
   await expect(offline).toBeVisible()
+  await deleted.back()
   await yes.click()
   await expect(heading(page, en('studio.project.deleted.title'))).toBeFocused()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await deleted.arrive()
 
-  const back = await loseAnswers(page, /\/bring-back$/, 3)
+  const back = await lineBreaks(page, /\/bring-back$/)
   const bringBack = page.getByRole('button', { name: en('studio.project.deleted.bringBack') })
   await bringBack.click()
   await expect(offline).toBeVisible()
+  expect(back.asked()).toBe(3)
+  await back.back()
   await bringBack.click()
   await expect(heading(page, 'استرداد 🧾')).toBeVisible()
-  expect(back.lost()).toBe(3)
 })
 
 test('a release that is really published keeps the project until it is taken back', async ({ page, org, addMember, consoleGuard }) => {
