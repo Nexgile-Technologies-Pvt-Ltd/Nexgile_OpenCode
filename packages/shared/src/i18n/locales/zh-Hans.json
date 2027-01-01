@@ -8943,6 +8943,7 @@
   "dataAnswer.says.onlyRowsOf": "“{{table}}”在这里只包含“{{of}}”中你能看到的行。",
   "dataAnswer.says.open": "{{of}} 的“{{field}}”出现在 {{sources}} 中，但还没有人确定以哪一个为准。这里采用的是 {{taken}} 的。",
   "dataAnswer.says.otherWay": "“{{number}}”通过 {{links}} 找到它的“{{of}}”，与公司地图所述一致。",
+  "dataAnswer.says.ownNames": "“{{field}}”中的名称来自“{{of}}”。“{{where}}”的“{{other}}”对同样的内容有自己的名称，例如 {{names}}。",
   "dataAnswer.says.partOf": "“{{part}}”关于 {{of}} 的说明在这里只适用于你能看到的行。其他行为空。",
   "dataAnswer.says.rowsWith": "“{{of}}”中你只能看到满足 {{rule}} 的行，这个答案只涉及这些行。",
   "dataAnswer.says.twice": "“{{table}}”中键与其他行重复的行：{{count}}。这里每个键只计入一行。",

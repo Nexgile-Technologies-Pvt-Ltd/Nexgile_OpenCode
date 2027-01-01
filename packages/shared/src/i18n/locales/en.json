@@ -9450,6 +9450,7 @@
   "dataAnswer.says.onlyRowsOf": "“{{table}}” stands here only for the rows of “{{of}}” that you may see.",
   "dataAnswer.says.open": "“{{field}}” of {{of}} is in {{sources}}, and nobody has decided which of them counts. Here it is the one of {{taken}}.",
   "dataAnswer.says.otherWay": "“{{number}}” finds its “{{of}}” over {{links}}, as the company map says.",
+  "dataAnswer.says.ownNames": "The names under “{{field}}” come from “{{of}}”. “{{other}}” of “{{where}}” has its own names for the same ones, such as {{names}}.",
   "dataAnswer.says.partOf": "What “{{part}}” says about {{of}} stands here only for the rows that you may see there. For the others it is empty.",
   "dataAnswer.says.rowsWith": "Of “{{of}}” you may see only the rows with {{rule}}, and this answer is about those alone.",
   "dataAnswer.says.twice": "Rows of “{{table}}” with a key that another row has too: {{count}}. Only one row of each key counts here.",

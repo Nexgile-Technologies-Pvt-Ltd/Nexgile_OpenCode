@@ -9412,6 +9412,7 @@
   "dataAnswer.says.onlyRowsOf": "„{{table}}“ steht hier nur für die Zeilen von „{{of}}“, die du sehen darfst.",
   "dataAnswer.says.open": "„{{field}}“ von {{of}} steht in {{sources}}, und niemand hat entschieden, welche davon zählt. Hier ist es die von {{taken}}.",
   "dataAnswer.says.otherWay": "„{{number}}“ findet sein „{{of}}“ über {{links}}, wie die Unternehmenskarte sagt.",
+  "dataAnswer.says.ownNames": "Die Namen unter „{{field}}“ kommen aus „{{of}}“. „{{other}}“ von „{{where}}“ hat eigene Namen dafür, zum Beispiel {{names}}.",
   "dataAnswer.says.partOf": "Was „{{part}}“ über {{of}} sagt, steht hier nur für die Zeilen, die du dort sehen darfst. Für die anderen ist es leer.",
   "dataAnswer.says.rowsWith": "Von „{{of}}“ darfst du nur die Zeilen mit {{rule}} sehen, und diese Antwort handelt allein von ihnen.",
   "dataAnswer.says.twice": "Zeilen von „{{table}}“ mit einem Schlüssel, den auch eine andere Zeile hat: {{count}}. Hier zählt nur eine Zeile je Schlüssel.",

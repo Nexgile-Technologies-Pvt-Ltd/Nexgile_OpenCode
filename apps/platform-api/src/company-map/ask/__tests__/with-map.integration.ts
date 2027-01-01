@@ -30,7 +30,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query('alter table sales.accounts add column left_on date'); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); grant select on sales.old_customers, sales.carriers to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query('alter table sales.accounts add column left_on date'); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); grant select on sales.old_customers, sales.carriers, sales.offices to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = dataEnv(app.deps)
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -1153,6 +1153,24 @@ test('amounts of one currency: the model hears once what has all of them, and th
   expect(told()).toContain(`${says} When only these were asked for, count again as it is.`)
   expect(card).toMatchObject({ value: euros(INVOICES.filter((_, n) => n > 0).reduce((sum, { cents }) => sum + cents, 0)), says: [says] })
   expect(model.asked).toHaveLength(2)
+})
+
+test('the names of the ERP, where the CRM has others for the same regions: the model hears once which column has them, and the card says whose names stand there', async () => {
+  const { fields } = ENTRIES['object/account'] as { fields: { region: object } }
+  await w.change('object/account', { fields: { ...fields, region: { type: 'string', title: 'Region', enum: ['North', "South's"], agents_may: ['show', 'group', 'join'] } } })
+  await w.write('object/office', { title: 'Offices', table: 'sales.offices', key: ['code'], fields: { code: { type: 'string', agents_may: ['show', 'join'] }, name: { type: 'string', title: 'Name of the office', agents_may: ['show', 'group'] } }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
+  await w.write('link/account-office', { title: 'is looked after by', from: { object: 'account', fields: ['region'] }, to: { object: 'office', fields: ['code'] }, many: 'from' })
+  for (const key of ['object/office', 'link/account-office']) await w.approve(key)
+  const [offices, regions] = [withMap({ query: "SELECT o.name, sum(i.amount) AS turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no JOIN office o ON o.code = c.region WHERE i.money = 'EUR' GROUP BY o.name ORDER BY turnover DESC", row: 'all', no_check: 'no other table has it' }), withMap({ query: "SELECT c.region, sum(i.amount) AS turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE i.money = 'EUR' GROUP BY c.region ORDER BY turnover DESC", row: 'all', no_check: 'no other table has it' })]
+  const says = `"Name of the office" comes from "Offices". "Region" of "Customer" has names of its own for the same ones, such as "North" and "South's".`
+  model.reset(first([offices], [regions]))
+  const { card } = (await ask('Turnover by region')).answer!
+  expect(told()).toContain(`${says} When these fit the question better`)
+  expect([model.asked.length, [...card!.points!.labels].sort(), (card!.says ?? []).filter((one) => one.includes('names of its own'))]).toEqual([2, ['North', "South's"], []])
+  // whoever wants those of the ERP gets them, and reads whose they are
+  model.reset(first([offices], [offices]))
+  const kept = (await ask('Turnover by region, with the names of our offices')).answer!.card!
+  expect([model.asked.length, [...kept.points!.labels].sort(), kept.says!.filter((one) => one.includes('names of its own'))]).toEqual([2, ['Nord', 'Süd'], [says]])
 })
 
 test('a number of those who are still there, below a question for a time that is over: the model hears once who is missing, and the card says it', async () => {

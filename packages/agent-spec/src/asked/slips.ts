@@ -3,7 +3,7 @@
  * no question at all and is refused with the way to write it. The others can be meant so: then the answer says what was counted, and a model that asks hears it once before anybody gets the number.
  */
 import type { Expr } from '../expr/tree.ts'
-import { columnsIn, partsOf } from '../meanings/index.ts'
+import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableNumber, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
@@ -125,10 +125,49 @@ function goneSince({ used, chosen = [] }: CheckedQuestion, { tables, numbers, ov
   })
 }
 
+/** In the note of a list whose names another system says in its own way. */
+export const OWN_NAMES = 'has names of its own for the same ones, such as'
+/** A name that people say, and no code such as "N", "DE" or "NORTH". */
+const isSaid = (value: unknown): value is string => typeof value === 'string' && /\p{Ll}{2}|\p{Lo}{2}/u.test(value)
+/**
+ * "Turnover by region" with the names that the ERP has for its offices, "Nord" and "Süd", where the CRM says "North" of each customer. Every number is right, and whoever looks for "North" does not
+ * find it. Only where a link of the map leads from the one to the other, and the map itself knows the values there.
+ */
+function namesElsewhere({ isGrouped, keys, tables: used }: CheckedQuestion, { tables, links }: Askable): string[] {
+  if (!isGrouped) return []
+  const ids = new Map(used.map(({ as, id }) => [as, id]))
+  const at = (path: string) => {
+    const table = tables.find(({ id }) => id === ids.get(sideOf(path)))
+    return table ? { table, place: placeOf(table, path.slice(path.lastIndexOf('.') + 1)) } : null
+  }
+  const shown = keys.flatMap((key) => (key.kind === 'field' ? [at(key.field)] : [])).filter((one) => one !== null)
+  const isShown = (object: string, field: string) => shown.some(({ place }) => place.object === object && place.field === field)
+  return shown.flatMap(({ table, place }) => {
+    const from = table.thing?.parts.find((part) => part.table.id === place.object)?.table ?? table
+    const named = from.fields[place.field]
+    if (named?.type !== 'string' || named.format !== undefined || named.enum || from.key.includes(place.field)) return []
+    for (const link of links) for (const [own, other] of [[link.from, link.to], [link.to, link.from]] as const) {
+      const ends = tables.find(({ id }) => id === other.table)
+      if (ends === undefined || own.fields.length !== 1 || !(ends.id === from.id || ends.thing?.parts.some((part) => part.table.id === from.id))) continue
+      const start = tables.find(({ id }) => id === own.table)
+      const { object, field } = start ? placeOf(start, own.fields[0]!) : { object: '', field: '' }
+      const there = start?.thing?.parts.find((part) => part.table.id === object)?.table ?? start
+      const says = there?.fields[field]
+      if (there === undefined || says?.type !== 'string' || there.connection === from.connection || isShown(object, field) || !rightsOf(says).includes('group')) continue
+      const values = ((says.enum ?? []) as unknown[]).filter(isSaid)
+      if (values.length < 2 || values.length < says.enum!.length) continue
+      // what people ask about is the customer, and not one of its tables
+      const whole = tables.find(({ thing }) => thing && Object.values(thing.from).some((one) => one.field === field && thing.parts.find(({ name }) => name === one.part)?.table.id === object))
+      return [`"${named.title}" comes from "${from.title}". "${says.title}" of "${(whole ?? there).title}" ${OWN_NAMES} "${values[0]}" and "${values[1]}".`]
+    }
+    return []
+  })
+}
+
 /** What the answer says of it. `text`: the query as it was written. */
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE)
-  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...namesElsewhere(question, askable)].filter((one) => one !== null)
 }

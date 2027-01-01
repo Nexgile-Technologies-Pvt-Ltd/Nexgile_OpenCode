@@ -8943,6 +8943,7 @@
   "dataAnswer.says.onlyRowsOf": "「{{table}}」は、見える「{{of}}」の行だけを対象にしています。",
   "dataAnswer.says.open": "{{of}} の「{{field}}」は {{sources}} にあり、どれを数えるかは決まっていません。ここでは {{taken}} のものを使用しています。",
   "dataAnswer.says.otherWay": "「{{number}}」は、会社マップのとおり {{links}} を経由して「{{of}}」を見つけます。",
+  "dataAnswer.says.ownNames": "「{{field}}」の名前は「{{of}}」のものです。「{{where}}」の「{{other}}」では、同じものに {{names}} などの別の名前が使われています。",
   "dataAnswer.says.partOf": "「{{part}}」が {{of}} について述べる内容は、ここで見える行だけが対象です。それ以外の行では空になります。",
   "dataAnswer.says.rowsWith": "「{{of}}」は {{rule}} の行だけが見え、この回答はその行だけを対象にしています。",
   "dataAnswer.says.twice": "「{{table}}」で、他の行と同じキーを持つ行: {{count}}。ここではキーごとに 1 行だけを数えます。",

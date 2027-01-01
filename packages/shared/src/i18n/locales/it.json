@@ -9881,6 +9881,7 @@
   "dataAnswer.says.onlyRowsOf": "«{{table}}» qui vale solo per le righe di «{{of}}» che puoi vedere.",
   "dataAnswer.says.open": "«{{field}}» di {{of}} è in {{sources}}, e nessuno ha deciso quale di esse conta. Qui è quella di {{taken}}.",
   "dataAnswer.says.otherWay": "«{{number}}» trova il suo «{{of}}» su {{links}}, come dice la mappa aziendale.",
+  "dataAnswer.says.ownNames": "I nomi in «{{field}}» vengono da «{{of}}». «{{other}}» di «{{where}}» ha nomi propri per le stesse voci, per esempio {{names}}.",
   "dataAnswer.says.partOf": "Ciò che «{{part}}» dice su {{of}} qui vale solo per le righe che puoi vedere lì. Per le altre è vuoto.",
   "dataAnswer.says.rowsWith": "Di «{{of}}» puoi vedere solo le righe con {{rule}}, e questa risposta riguarda solo quelle.",
   "dataAnswer.says.twice": "Righe di «{{table}}» con una chiave che ha anche un’altra riga: {{count}}. Qui conta una sola riga per chiave.",

@@ -9881,6 +9881,7 @@
   "dataAnswer.says.onlyRowsOf": "“{{table}}” está aqui só para as linhas de “{{of}}” que você pode ver.",
   "dataAnswer.says.open": "“{{field}}” de {{of}} está em {{sources}}, e ninguém decidiu qual delas conta. Aqui é a de {{taken}}.",
   "dataAnswer.says.otherWay": "“{{number}}” encontra seu “{{of}}” por {{links}}, como diz o mapa da empresa.",
+  "dataAnswer.says.ownNames": "Os nomes em “{{field}}” vêm de “{{of}}”. “{{other}}” de “{{where}}” tem nomes próprios para os mesmos itens, por exemplo {{names}}.",
   "dataAnswer.says.partOf": "O que “{{part}}” diz sobre {{of}} está aqui só para as linhas que você pode ver lá. Para as outras, fica vazio.",
   "dataAnswer.says.rowsWith": "De “{{of}}” você pode ver só as linhas com {{rule}}, e esta resposta é só sobre elas.",
   "dataAnswer.says.twice": "Linhas de “{{table}}” com uma chave que outra linha também tem: {{count}}. Só uma linha de cada chave conta aqui.",

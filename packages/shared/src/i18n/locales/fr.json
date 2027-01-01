@@ -9881,6 +9881,7 @@
   "dataAnswer.says.onlyRowsOf": "« {{table}} » ne figure ici que pour les lignes de « {{of}} » que vous pouvez voir.",
   "dataAnswer.says.open": "« {{field}} » de {{of}} se trouve dans {{sources}}, et personne n’a décidé laquelle compte. Ici, c’est celle de {{taken}}.",
   "dataAnswer.says.otherWay": "« {{number}} » trouve son « {{of}} » via {{links}}, comme l’indique la carte de l’entreprise.",
+  "dataAnswer.says.ownNames": "Les noms sous « {{field}} » viennent de « {{of}} ». « {{other}} » de « {{where}} » a ses propres noms pour les mêmes éléments, par exemple {{names}}.",
   "dataAnswer.says.partOf": "Ce que « {{part}} » dit de {{of}} ne vaut ici que pour les lignes que vous pouvez y voir. Pour les autres, c’est vide.",
   "dataAnswer.says.rowsWith": "De « {{of}} », vous ne pouvez voir que les lignes avec {{rule}}, et cette réponse ne porte que sur celles-ci.",
   "dataAnswer.says.twice": "Lignes de « {{table}} » dont la clé est aussi portée par une autre ligne : {{count}}. Une seule ligne par clé compte ici.",
