@@ -1,8 +1,10 @@
 /**
  * USE-3 (#2467): the platform is killed while it asks a page over two sources by the clock. The platform is the real program (`main()`), it gets SIGKILL after a moment that is another one in each
  * round, and the next one goes on. Afterwards every time was said once and whole, in the app, by email and in a channel; and what changed in the map in the middle of it was said once in each place.
+ * The same after the platform's own database was away in the middle.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { SQL } from 'bun'
 import type { DataPage } from '@nexgile/platform-client'
 import { comesAbout, numbersFrom } from '../../../../test/helpers/kills.ts'
 import { spawnOnDb } from '../../../../test/helpers/platform-db.ts'
@@ -13,6 +15,8 @@ import { LOOK } from './kept-world.ts'
 
 /** `KILLS=30` for the long run. Several beside each other: another `KILLS_FROM` for each. */
 const KILLS = Math.min(100, Math.max(1, Number(process.env.KILLS ?? 6)))
+/** `AWAY=30` for the long run. */
+const AWAY_SECONDS = Math.min(60, Math.max(1, Number(process.env.AWAY ?? 3)))
 /** The region stands in the CRM and the invoices in the ERP. */
 const QUESTION = `SELECT turnover FROM customer WHERE region IN ('North', 'South''s') AND during('2026')`
 const whole = (times = 1): string => euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0) * times)
@@ -61,20 +65,32 @@ afterAll(async () => {
   await a?.close()
 }, 60_000)
 
+const order = async (goesTo: object): Promise<string> => {
+  const id = Bun.randomUUIDv7()
+  await a.x.call(a.editor, 'POST', `/api/v1/orgs/${a.x.A}/data-pages/${page.id}/schedules`, { id, when: { days: [1] }, time: '08:00', timeZone: 'UTC', goesTo, whenAway: 'later' }, 201)
+  return id
+}
+/** The clock looks for what is due. */
+const look = () => a.sql`insert into jobs (id, kind, payload, max_attempts) values (gen_random_uuid(), 'data.due', '{}'::jsonb, 1)`
+/** Their time has come. */
+const come = async (orders: readonly string[]) => {
+  await a.sql`update data_schedules set next_at = date_trunc('milliseconds', clock_timestamp()) where id = any(${`{${orders.join(',')}}`}::uuid[])`
+  await look()
+}
+/** Minutes later: the worker that held them is gone, and so is whoever had its job, and the places that it had at the sources are free again. */
+const minutesLater = async () => {
+  await a.sql`update data_schedule_runs set held_until = now() - interval '1 second' where held_until is not null`
+  for (const table of ['data_questions', 'data_questions_across']) await a.sql.unsafe(`update ${table} set seen_at = seen_at - interval '5 minutes' where state = 'running'`)
+  await a.sql`update data_turns set seen_at = seen_at - interval '5 minutes', took_at = took_at - interval '5 minutes'`
+  await a.x.halfAMinute()
+  await a.sql`delete from jobs where kind in ('data.by_clock', 'data.due') and status in ('queued', 'running', 'done')`
+  await look()
+}
+
 test(`${KILLS} kills while a page over two sources is asked by the clock: each time is answered once in each place, with the whole number`, async () => {
   const next = numbersFrom(Number(process.env.KILLS_FROM ?? 2467))
-  const order = async (goesTo: object): Promise<string> => {
-    const id = Bun.randomUUIDv7()
-    await a.x.call(a.editor, 'POST', `/api/v1/orgs/${a.x.A}/data-pages/${page.id}/schedules`, { id, when: { days: [1] }, time: '08:00', timeZone: 'UTC', goesTo, whenAway: 'later' }, 201)
-    return id
-  }
   const orders = [await order({ to: 'me' }), await order({ to: 'channel', roomId: room })]
-  const look = () => a.sql`insert into jobs (id, kind, payload, max_attempts) values (gen_random_uuid(), 'data.due', '{}'::jsonb, 1)`
-  /** Their time has come. */
-  const comes = async () => {
-    await a.sql`update data_schedules set next_at = date_trunc('milliseconds', clock_timestamp()) where id = any(${`{${orders.join(',')}}`}::uuid[])`
-    await look()
-  }
+  const comes = () => come(orders)
   const runs = async () => (await a.sql`select id, state, reason, tries from data_schedule_runs order by created_at`) as unknown as Array<{ id: string; state: string; reason: string | null; tries: number }>
   const isOver = (count: number) => async () => { const all = await runs(); return all.length === count && all.every(({ state }) => state !== 'waiting') }
   // how long it takes when nobody is killed
@@ -97,14 +113,7 @@ test(`${KILLS} kills while a page over two sources is asked by the clock: each t
     now.kill('SIGKILL')
     await spare
     if ((await runs()).some(({ state }) => state === 'waiting')) cut += 1
-    // minutes later: the worker that held it is gone, and so is whoever had its job
-    await a.sql`update data_schedule_runs set held_until = now() - interval '1 second' where held_until is not null`
-    for (const table of ['data_questions', 'data_questions_across']) await a.sql.unsafe(`update ${table} set seen_at = seen_at - interval '5 minutes' where state = 'running'`)
-    // … and the places that it had at the sources are free again
-    await a.sql`update data_turns set seen_at = seen_at - interval '5 minutes', took_at = took_at - interval '5 minutes'`
-    await a.x.halfAMinute()
-    await a.sql`delete from jobs where kind in ('data.by_clock', 'data.due') and status in ('queued', 'running', 'done')`
-    await look()
+    await minutesLater()
     await until(isOver((round + 2) * orders.length))
   }
   const all = await runs()
@@ -132,3 +141,31 @@ test(`${KILLS} kills while a page over two sources is asked by the clock: each t
   expect((await rows<{ n: number }>(a.sql`select count(*)::int as n from audit_events where action = 'data.answer_sent'`))[0]!.n).toBe(all.length)
   expect(cut).toBeGreaterThan(KILLS / 4)
 }, 60_000 + KILLS * 30_000)
+
+test(`the database of the platform is away for ${AWAY_SECONDS} seconds while the page is asked: it is answered once, and the program goes on`, async () => {
+  await spare
+  const id = await order({ to: 'me' })
+  const mine = async () => [...((await a.sql`select id, state, held_by as holder from data_schedule_runs where schedule_id = ${id}`) as unknown as Array<{ id: string; state: string; holder: string | null }>)]
+  // in another database, because this one lets nobody in
+  const outside = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
+  const name = new URL(a.x.w.t.url).pathname.slice(1)
+  try {
+    await come([id])
+    await until(async () => (await mine()).some(({ holder }) => holder !== null))
+    await outside.unsafe(`alter database "${name}" with allow_connections false`)
+    await outside`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${name}`
+    await Bun.sleep(AWAY_SECONDS * 1_000)
+  } finally {
+    await outside.unsafe(`alter database "${name}" with allow_connections true`)
+    await outside.end()
+  }
+  // the connections of this test were cut too
+  expect(await comesAbout(() => mine().then(() => true, () => false), 30_000)).toBe(true)
+  if ((await mine())[0]!.state === 'waiting') await minutesLater()
+  await until(async () => (await mine())[0]!.state !== 'waiting')
+  expect((await spare).proc.exitCode).toBeNull()
+  const [run, ...more] = await mine()
+  expect([run!.state, more]).toEqual(['sent', []])
+  const [{ n }] = (await a.sql`select count(*)::int as n from notifications where type = 'data.answer' and dedupe_key like ${`data:${run!.id}:%`}`) as unknown as [{ n: number }]
+  expect(n).toBe(1)
+}, 120_000 + AWAY_SECONDS * 1_000)

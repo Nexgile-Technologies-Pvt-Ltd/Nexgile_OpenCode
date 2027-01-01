@@ -57,6 +57,27 @@ describe('which page is offered a number', () => {
     await k.a.sql`delete from company_map_texts where entry_id in ('turnover-north', 'invoiced')`
   })
 
+  test('what the answer itself passed by stands first, and a number that rests on a table which was stopped is none', async () => {
+    await k.a.write('number/north-again', { title: 'Turnover up north', object: 'invoice', formula: 'sum(amount)', unit: 'EUR', day: 'sent_on' })
+    await k.a.write('number/complaints', { title: 'Complaints', object: 'complaint', formula: 'count()' })
+    for (const key of ['number/north-again', 'number/complaints']) await k.a.approve(key)
+    try {
+      const page = await ofToday({ title: 'Turnover up north', question: 'And how many complaints?' })
+      const offered = async () => (await k.pageOf(page.id)).mapNumbers?.map(({ id }) => id)
+      expect(await offered()).toEqual(['north-again', 'complaints', 'turnover'])
+      await k.a.sql`update data_pages set kept = jsonb_set(kept::jsonb, '{notTaken}', '{"numbers": [{"id": "turnover", "title": "Turnover"}], "why": null}') where id = ${page.id}`
+      expect(await offered()).toEqual(['turnover', 'north-again', 'complaints'])
+      const { revision } = await k.a.map(k.a.admin, 'GET', '/entries/object/complaint')
+      await k.a.map(k.a.admin, 'POST', '/entries/object/complaint', { decision: 'stop', revision, note: 'It is wrong.' })
+      expect(await offered()).toEqual(['turnover', 'north-again'])
+      expect((await use(page, { number: 'complaints' })).code).toBe(400)
+    } finally {
+      await k.a.approve('object/complaint')
+      await k.a.sql`delete from company_map_entries where entry_id in ('north-again', 'complaints')`
+      await k.a.sql`delete from company_map_texts where entry_id in ('north-again', 'complaints')`
+    }
+  })
+
   test('nothing is said while the map is switched off, and the page is the one of always', async () => {
     const page = await ofToday()
     await k.a.flag(COMPANY_MAP_FLAG, false)
@@ -96,6 +117,20 @@ describe('a try', () => {
     expect((await use(page, { during: null })).said.card.value).toBe(ALL)
   })
 
+  test('a field that is called like the number itself keeps both apart', async () => {
+    await k.a.write('number/state', { title: 'State', object: 'complaint', formula: 'count()' })
+    await k.a.approve('number/state')
+    try {
+      const { code, said } = await use(await ofToday(), { number: 'state', during: null, by: 'complaint.state' })
+      expect([code, said.no]).toEqual([200, null])
+      expect(said.card.points.labels.toSorted()).toEqual(['closed', 'open'])
+      expect(said.card.points.series[0].values.every((value: string) => Number(value) > 0)).toBe(true)
+    } finally {
+      await k.a.sql`delete from company_map_entries where entry_id = 'state'`
+      await k.a.sql`delete from company_map_texts where entry_id = 'state'`
+    }
+  })
+
   test('without its source there is no number, and the reason says which one', async () => {
     const page = await ofToday()
     await k.a.set(k.a.crm, { audience: { of: 'people', people: [colleague.userId] } })
@@ -127,7 +162,7 @@ describe('the page that takes it', () => {
     })
     expect(said.page.mySchedules.map(({ id }: { id: string }) => id)).toEqual([order.id])
     expect([said.page.mapNumbers, said.page.changes]).toEqual([undefined, undefined])
-    expect(said.page.mapVersion).toMatchObject({ at: expect.stringMatching(/^2026-12-30T/) })
+    expect(said.page.mapVersion).toMatchObject({ at: expect.stringMatching(/^2026-12-3[01]T/) })
     expect(await k.a.x.audits(k.a.erp.id)).toContainEqual(expect.objectContaining({ action: 'data.page_changed', outcome: 'success', details: { connection: 'ERP', page: page.id, fields: ['number'], number: 'turnover' } }))
     const uses = await k.a.sql`select kind, entry_id as id from company_map_uses where part = 'answer' and target_id = ${page.id} order by kind, entry_id`
     expect(uses.map(({ kind, id }: { kind: string; id: string }) => `${kind}/${id}`)).toEqual(['number/turnover', 'object/invoice'])

@@ -4,6 +4,7 @@
  * - An answer over two sources becomes a page that asks both of them again, and comes each Monday. Somebody changes what its number is: the page says so until it is read.
  * - A source that does not answer leaves no half of a number. Who may not ask one of the two sees no page, also by its address.
  * - A page that counts in the SQL of one database is offered the number of the map: tried first, then taken, with the keyboard alone, and after a line that was gone.
+ * - Names that are hard to draw, a slow answer, two presses at once, Back, a second tab and a sign-in that ends.
  * - With the switch of the company map off, a page of a database is as it was before, and the page over the map is for nobody.
  *
  * What comes at 8 when a program is killed, and older values after a change: `apps/platform-api/src/company-map/kept/__tests__`.
@@ -14,7 +15,7 @@ import { answersWith, ask, call, ended, openAsk, setCompanyMap, useModel } from 
 import { readEntry } from './support/company-map.ts'
 import { answersNow, ask as askSql, change, keep, keepMore, setDatabases } from './support/databases.ts'
 import { dialog, inBothThemes, shot, WIDE, words } from './support/databases-page.ts'
-import { expect, signInAs, type StartScriptedModel, test, type TestOrg } from './support/fixtures.ts'
+import { expect, signInAs, signInEnds, type StartScriptedModel, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -280,6 +281,65 @@ test('a page of one database takes the number of the map after it was tried, wit
   await shows(value(page), all)
   expect(page.url()).toContain(before.id)
   await inBothThemes(page)
+})
+
+test('a name that is hard to draw, a slow answer, two presses at once, Back and a sign-in that ends: it happens once, and the page says what goes on', async ({ page, org, consoleGuard }) => {
+  test.setTimeout(240_000)
+  consoleGuard.allow(/status of (401|409)/)
+  sources = await twoSources(page, org)
+  await page.setViewportSize(WIDE)
+  const name = `<b>Größe</b> 😀 שלום & دفع ${'w'.repeat(160)}`
+  await changeEntry(page, org, 'number', 'turnover', { title: name, also: ['Turnover'] }, '')
+  const { id } = await keep(page.request, org, sources.erp, { title: 'Turnover of all customers', statement: 'select sum(amount) as turnover from sales.invoices', look: { unit: 'EUR' } })
+  await page.goto(kept(org, id))
+  await expect(page.locator('[data-map-numbers]')).toContainText('<b>Größe</b> 😀')
+  await expectNoSidewaysScroll(page, 'a number with a long name')
+  await page.locator('[data-use-number]').click()
+  const form = dialog(page, 'data-use-number')
+  await expect(form.locator('[data-number]')).toContainText('<b>Größe</b> 😀 שלום & دفع')
+  await expect(form.locator('b')).toHaveCount(0)
+  await form.locator('[data-during]').selectOption('')
+  await shot(page, 'number-long-name')
+  // 200 % of 1440 pixels
+  await page.setViewportSize({ width: 720, height: 450 })
+  await expectNoSidewaysScroll(page, 'the number of the map at 200 %')
+  await page.setViewportSize(WIDE)
+
+  // the answer takes its time: the page says so, and a second press asks nothing more
+  const asked: boolean[] = []
+  await page.route('**/data-pages/*/number', async (route) => {
+    asked.push((route.request().postDataJSON() as { keep: boolean }).keep)
+    await new Promise((done) => setTimeout(done, 2_000))
+    await route.fallback()
+  })
+  await form.locator('[data-try-number]').dblclick()
+  await expect(form.locator('[data-try-number]')).toHaveText(words('number.trying'))
+  await expect(form.locator('[data-take-number]')).toBeDisabled()
+  await expect(form.locator('[data-answer-number]')).toBeVisible({ timeout: 30_000 })
+  expect(asked).toEqual([false])
+  await form.locator('[data-take-number]').dblclick()
+  await expect(form).toHaveCount(0, { timeout: 30_000 })
+  expect(asked).toEqual([false, true])
+  await expect(page.locator('[data-map-numbers]')).toHaveCount(0)
+  await expect(page.locator('[data-answer-number]')).toBeVisible()
+  await expectNoSidewaysScroll(page, 'the page over a number with a long name')
+
+  // Back and Forward lead to the same page, and a second tab shows the same
+  await page.locator('[data-back]').click()
+  await expect(page.locator('[data-page]')).toHaveCount(1)
+  await page.goBack()
+  await expect(value(page)).toBeVisible({ timeout: 30_000 })
+  await page.goForward()
+  await expect(page.locator('[data-page]')).toHaveCount(1)
+  const other = await page.context().newPage()
+  await other.goto(kept(org, id))
+  await expect(value(other)).toBeVisible({ timeout: 30_000 })
+  await expect(other.locator('[data-map-version]')).toBeVisible()
+
+  // the sign-in ends: after it the person is at their page again
+  await signInEnds(other, other.locator('[data-ask-again]'))
+  expect(new URL(other.url()).search).toContain(id)
+  await other.close()
 })
 
 test('with the company map switched off, a page of a database is as before, and the page over the map is for nobody', async ({ page, org, scriptedModel, consoleGuard }) => {

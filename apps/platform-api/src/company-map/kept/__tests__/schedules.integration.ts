@@ -118,6 +118,24 @@ describe('each Monday at 8 over two sources', () => {
     expect(said[1]!.text).toContain('Turnover of the regions')
     expect(said[1]!.text).not.toMatch(/SELECT|sales/)
   })
+
+  test('an answer in which everybody gets their own rows goes to no channel: not when it is ordered, and not later', async () => {
+    const before = await k.order(page, { goesTo: { to: 'channel', roomId: room } })
+    const sees = (name: string, how: 'all' | 'own') => ({ schema: 'sales', name, sees: how, column: how === 'own' ? 'region' : null, is: how === 'own' ? 'field' as const : null, field: how === 'own' ? 'region' : null })
+    await k.a.set(k.a.crm, { rows: { by: 'column', tables: [sees('accounts', 'own'), sees('complaints', 'all')] } })
+    await k.a.fields(k.a.editor, { region: ['North'] })
+    const refused = await k.status(k.a.editor, 'POST', k.at(page.id, '/schedules'), { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'Europe/Berlin', goesTo: { to: 'channel', roomId: room }, whenAway: 'later' })
+    expect([refused.code, refused.text]).toEqual([400, expect.stringContaining('body.goesTo')])
+    expect(refused.text).toContain('cannot be a channel')
+    // for oneself it is as good as before
+    await k.order(page)
+    await k.to(MONDAY)
+    await k.work()
+    expect((await k.schedule(page, before.id)).runs[0]).toMatchObject({ state: 'failed' })
+    const said = await k.said()
+    expect(said.length).toBeLessThanOrEqual(1)
+    for (const number of [turnoverOf(12), 'North']) expect(JSON.stringify(said)).not.toContain(number)
+  })
 })
 
 describe('who gets it', () => {
@@ -186,6 +204,20 @@ describe('the map changed', () => {
     await k.changeAt('2027-01-03T09:00:00.000Z', 'number/turnover', { formula: 'sum(amount) * 3' }, 'Three times.')
     expect(await mine()).toEqual([expect.objectContaining({ note: 'Three times.', isRead: false })])
     await k.changeAt('2027-01-03T10:00:00.000Z', 'number/turnover', { formula: 'sum(amount)' }, '')
+  })
+
+  test('another word for the same number is no news, and a number stands before the table that it is counted over', async () => {
+    await k.changeAt('2027-01-01T09:00:00.000Z', 'number/turnover', { description: 'What we have sold, without tax.' }, 'Only the words.')
+    expect(await mine()).toBeUndefined()
+    const { content } = await k.a.map(k.a.editor, 'GET', '/entries/object/invoice') as { content: { questions: Record<string, unknown> } }
+    try {
+      await k.changeAt('2027-01-01T10:00:00.000Z', 'object/invoice', { questions: { ...content.questions, time_zone: 'UTC' } }, 'The days of London.')
+      await k.changeAt('2027-01-01T11:00:00.000Z', 'number/turnover', { formula: 'sum(amount) * 2' }, note)
+      expect((await mine())!.map(({ kind, id }) => `${kind}/${id}`)).toEqual(['number/turnover', 'object/invoice'])
+    } finally {
+      await k.changeAt('2027-01-12T09:00:00.000Z', 'object/invoice', { questions: content.questions })
+      await k.changeAt('2027-01-12T10:00:00.000Z', 'number/turnover', { formula: 'sum(amount)' })
+    }
   })
 
   test('the message of the next Monday says it once, and the one after that does not', async () => {

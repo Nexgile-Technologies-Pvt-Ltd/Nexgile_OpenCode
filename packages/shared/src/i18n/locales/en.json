@@ -77851,6 +77851,7 @@
   "web.data.number.schedules_other": "{{number}} schedules go on with the number of the map.",
   "web.data.number.take": "Use this number",
   "web.data.number.then": "The page keeps its title and its address. From then on it is there for everybody who may ask the sources of this number. Its question of now goes away, and this cannot be undone.",
+  "web.data.number.then_personalSpace": "The page keeps its title and its address. Its question of now goes away, and this cannot be undone.",
   "web.data.number.title": "Use the number of the map",
   "web.data.number.tried": "This is what the map says:",
   "web.data.number.triedBeside": "The page says {{value}} now. This is what the map says:",
