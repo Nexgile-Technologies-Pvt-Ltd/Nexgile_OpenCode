@@ -1,3 +1,4 @@
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { noteOpened } from '../../shell/left-typing'
 
 /** Keep the first field or action as the browser's initial focus, and let Tab reach the scroll region afterwards. */
@@ -38,17 +39,16 @@ function keepTabInside(dialog: HTMLDialogElement): void {
 }
 
 const isOpen = (dialog: HTMLDialogElement): boolean => dialog.open && dialog.isConnected
-const hasNobodyTheFocus = (): boolean => document.activeElement === null || document.activeElement === document.body
 
 function onTab(event: KeyboardEvent): void {
   onTop = onTop.filter(isOpen)
   if (onTop.length === 0) return document.removeEventListener('keydown', onTab, true)
-  if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || !hasNobodyTheFocus()) return
+  if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || !isFocusLost()) return
   const isBack = event.shiftKey
   // after the browser did what it does with the key
   setTimeout(() => {
     const dialog = onTop.findLast(isOpen)
-    if (!dialog || !hasNobodyTheFocus()) return
+    if (!dialog || !isFocusLost()) return
     const all = [...dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')].filter((one) => one.tabIndex >= 0 && !chosenInsteadOf(one, dialog))
     for (const one of isBack ? all.reverse() : all) {
       one.focus()

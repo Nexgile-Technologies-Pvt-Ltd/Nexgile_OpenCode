@@ -200,7 +200,7 @@ function Areas({ known, chosen, busy, onChange }: { known: readonly string[]; ch
       )}
       <div className="flex min-w-0 max-w-sm items-center gap-2">
         <input
-          dir="auto" value={typed} maxLength={COMPANY_MAP_LIMITS.areaChars} disabled={busy || isFull} autoComplete="off" aria-label={t('companyMap.agent.form.otherArea')} placeholder={t('companyMap.agent.form.otherArea')} className={`${FIELD} h-9 flex-1`} data-type-area=""
+          dir="auto" value={typed} maxLength={COMPANY_MAP_LIMITS.areaChars} disabled={busy || isFull} autoComplete="off" enterKeyHint="done" aria-label={t('companyMap.agent.form.otherArea')} placeholder={t('companyMap.agent.form.otherArea')} className={`${FIELD} h-9 flex-1`} data-type-area=""
           onChange={({ target }) => setTyped(target.value)} onKeyDown={(event) => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); add() }}
         />
         <SecondaryButton onClick={add} disabled={busy || isFull || typed.trim() === ''} className="min-h-9 gap-1 pointer-coarse:min-h-11" data-add-area=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.agent.form.addArea')}</SecondaryButton>
