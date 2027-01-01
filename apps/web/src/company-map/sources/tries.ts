@@ -3,7 +3,7 @@
  * `scripts/__tests__/company-map-tries.test.ts` holds these numbers to that page, and every rule of the page to one of these kinds. What got through was repaired, and its test says so each time.
  */
 export const TRIES = [
-  { key: 'companyMap.sources.tried.others', rules: ['S1', 'S2', 'S8', 'S9', 'K1', 'K4', 'K5', 'D3', 'D4'], tried: 42 },
+  { key: 'companyMap.sources.tried.others', rules: ['S1', 'S2', 'S8', 'S9', 'K1', 'K4', 'K5', 'D3', 'D4'], tried: 43 },
   { key: 'companyMap.sources.tried.rows', rules: ['S3', 'S4', 'S5', 'P3'], tried: 16 },
   { key: 'companyMap.sources.tried.counts', rules: ['S6', 'S7', 'S10'], tried: 13 },
   { key: 'companyMap.sources.tried.orders', rules: ['O1', 'O2', 'O3', 'O4'], tried: 55 },

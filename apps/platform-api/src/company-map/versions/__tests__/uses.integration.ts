@@ -161,7 +161,7 @@ describe('places that somebody may not see', () => {
     await m.inA((tx) => endUse(tx, 'answer', open))
   })
 
-  test('a file of somebody\'s private area is for them alone: for everybody else there is no other place, also not as a number', async () => {
+  test("a file of somebody's private area is for them alone: for everybody else there is no other place, also not as a number", async () => {
     const beside = await m.place('document', 'Handbook')
     const [id, area] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
     const sql = m.w.t.admin
