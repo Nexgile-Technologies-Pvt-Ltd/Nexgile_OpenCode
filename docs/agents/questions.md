@@ -231,6 +231,12 @@ FROM customer GROUP BY region
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
 - **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
+- **Whoever a number counts, as a condition.** "Active customers with an open complaint" are counted with the condition of the number, because a number cannot stand in `WHERE`. The model reads this condition in the line of the number, and the
+  refusal of `WHERE active_customers > 0` writes it out: `EXISTS (SELECT 1 FROM order counted WHERE … AND during(counted.ordered_on, 'last 90 days to date'))`. There is none for a share or a number over a choice between conditions.
+- **A count of rows that the company counts too is the number of the company.** `count(*) FROM claim` is `claims`, when the number counts all of them, and `sum(turnover)` is `turnover`. The program changes both by itself, and only when the query then still fits.
+- **The first and the last day of many rows** stand in `HAVING` with a day: `HAVING min(order_day) >= '2026-01-01'`, or `during(min(order_day), '2026')`, for who ordered for the first time in 2026. With `during(order_day, '2026')` in `WHERE` too, each group has this,
+  so it is refused.
+- **`EXISTS` stands in `WHERE`**, beside others with `AND`, and never in another one or in `HAVING`. Inside of it a column of a table outside has that table's name in front, also where both are rows of the same table.
 - **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
 - **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
 - **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
@@ -363,6 +369,7 @@ group by 1 order by 1
 | `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` and `avg` need `add_up` |
 | `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
+| `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
 | `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
 | `days_between(opened, closed)` | whole days |

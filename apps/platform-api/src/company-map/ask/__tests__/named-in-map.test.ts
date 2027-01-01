@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { askedAbout, explainedInMap, namedInMap, notChosen, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, countsOthers, explainedInMap, namedInMap, notChosen, notLookedAt, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -42,6 +42,27 @@ test('says nothing where orders are meant, where one table is asked, and of word
   expect(notChosen(TABLES, 'How many customers who ordered lately do we have?', 'SELECT active_customers FROM order')).toBeNull()
   for (const question of ['What did people with an open claim buy?', 'Turnover with an open claim', 'customers', '']) expect([question, notChosen(TABLES, question, OF_ORDERS)]).toEqual([question, null])
   expect(notChosen([], 'customers with a claim', OF_ORDERS)).toBeNull()
+})
+test('sees what the question names and neither the query nor a number in it reads', () => {
+  const led = TABLES.map((table) => ({ ...table, leadsTo: { order: ['customer'], order_line: ['order'], claim: ['client', 'order'] }[table.name] ?? [] }))
+  const missing = (question: string, query: string, read: string[]) => [question, notLookedAt(led, question, query, read)]
+  const NEW = "SELECT count(DISTINCT c.account_no) FROM customer c WHERE EXISTS (SELECT 1 FROM order o WHERE o.customer_no = c.customer_no AND during(o.ordered_on, '2026'))"
+  for (const question of ['How many customers ordered in 2026 and sent a claim in the same year?', 'Customers with an order and without claims']) expect(missing(question, NEW, ['customer', 'erp_customer', 'order'])).toEqual([question, { name: 'claim', words: question.includes('claims') ? 'claims' : 'claim' }])
+  expect(missing('Buyers without an order', 'SELECT count(*) FROM customer', ['client'])).toEqual(['Buyers without an order', { name: 'order', words: 'order' }])
+  // it reads them; a number reads them; the thing and its tables are one; each claim has its client; the query has the word as a column
+  for (const [question, query, read] of [
+    ['How many customers with an order sent a claim?', NEW, ['customer', 'order', 'claim']], ['How many claims for each order?', 'SELECT claims_per_order FROM customer', ['order', 'claim']],
+    ['How many clients ordered?', NEW, ['customer', 'order']], ['How many customers ordered?', 'SELECT count(DISTINCT no) FROM erp_customer', ['erp_customer', 'order']],
+    ['Why did clients write to us?', 'SELECT reason, claims FROM claim GROUP BY reason', ['claim']], ['Turnover by order', 'SELECT order_no, turnover FROM lines', ['order_line']],
+    ['How many people came?', NEW, ['customer', 'order']], ['', NEW, []],
+  ] as Array<[string, string, string[]]>) expect(missing(question, query, read)).toEqual([question, null])
+  expect(notLookedAt([], 'customers with a claim', NEW, [])).toBeNull()
+})
+test('sees that claims are counted where the model says customers', () => {
+  expect(countsOthers(TABLES, 'customers', 'claims')).toEqual({ said: 'customers', wanted: 'customer', counted: 'claims' })
+  // the thing, and not one of its tables
+  expect(countsOthers([...TABLES].reverse(), 'customers', 'orders')?.wanted).toBe('customer')
+  for (const [said, counted] of [['customers', 'customers'], ['customers', 'clients'], ['client', 'Customers'], ['customers', null], [null, 'claims'], ['customers', 'EUR'], ['%', 'claims'], ['active customers', 'claims'], ['', ''], ['people', 'claims']] as const) expect([said, counted, countsOthers(TABLES, said, counted)]).toEqual([said, counted, null])
 })
 test('sees which word of the question the company has explained, and the query does not say', () => {
   const word = (term: string, more: object = {}) => ({ term, note: `What ${term} means.`, entry: `word/${term.toLowerCase().replaceAll(' ', '-')}`, ...more })

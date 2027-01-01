@@ -67,6 +67,38 @@ export function notChosen(tables: readonly TableNames[], question: string, query
   return null
 }
 
+/**
+ * "How many customers ordered for the first time in 2026 and sent a claim in the same year?" counted without one look at the claims: half of the question is missing, and the number looks right.
+ * `read`: the tables that the query and its numbers read. Null: the query has all that the question names, or says its word itself. What a table that is read leads to is not missing: each claim has its
+ * customer, and whoever asks for which reasons customers complain wants the claims.
+ */
+export function notLookedAt(tables: readonly TableNames[], question: string, query: string, read: readonly string[]): { name: string; words: string } | null {
+  const names = new Set(read)
+  const isRead = ({ name, parts }: TableNames): boolean => names.has(name) || parts.some((part) => names.has(part)) || tables.some((thing) => names.has(thing.name) && thing.parts.includes(name))
+  const led = new Set(tables.filter(isRead).flatMap(({ leadsTo }) => leadsTo ?? []))
+  const written = wordsOf(query.replaceAll('_', ' '))
+  for (const word of wordsOf(question)) {
+    if (written.some((one) => isSame(one, word))) continue
+    const meant = tables.filter(({ words }) => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && isSame(only, word) }))
+    if (meant.length > 0 && !meant.some((table) => isRead(table) || led.has(table.name))) return { name: meant[0]!.name, words: word }
+  }
+  return null
+}
+
+/**
+ * "How many customers have an open claim?" answered with how many claims are open: the model says itself that its number is of customers, and the number of the company that it took counts claims. One
+ * customer can have several. `said`: what the model wrote as the unit, `counted`: the unit that the map has for the number. Null: both are the same, or one of them is no table of the map.
+ */
+export function countsOthers(tables: readonly TableNames[], said: string | null, counted: string | null): { said: string; wanted: string; counted: string } | null {
+  if (said === null || counted === null) return null
+  const called = (unit: string): TableNames[] => { const own = wordsOf(unit); return own.length !== 1 ? [] : tables.filter(({ words }) => words.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, own[0]!) })) }
+  const [wanted, got] = [called(said), called(counted)]
+  // the thing and the tables that it brings together are one
+  const isOne = (one: TableNames, other: TableNames): boolean => one.name === other.name || one.parts.includes(other.name) || other.parts.includes(one.name)
+  if (wanted.length === 0 || got.length === 0 || wanted.some((one) => got.some((other) => isOne(one, other)))) return null
+  return { said, wanted: (wanted.find(({ parts }) => parts.length > 0) ?? wanted[0]!).name, counted }
+}
+
 const LANGUAGES = new Intl.DisplayNames('en', { type: 'language' })
 /** The words of a map can be German, and then an English question was asked back in German. The language of the person, in English. Null: both are the same, or one of them is too short to say. */
 export function otherLanguage(said: string, question: string): string | null {

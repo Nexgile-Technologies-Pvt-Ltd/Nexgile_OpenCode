@@ -210,7 +210,7 @@ class Reader {
 
   /** What stands behind `EXISTS (` and `IN (`, and the bracket behind it. */
   private chosen(of: Extract<AskedExpr, { kind: 'name' }> | null, begin: number): AskedExpr {
-    if (this.isInside) this.fail('more_than_one', 'Only one SELECT can stand inside of the query, and not another one in it. Bring its tables together with JOIN.')
+    if (this.isInside) this.fail('more_than_one', 'Only one SELECT can stand inside of the query, and not another one in it. Bring its tables together with JOIN, or write the two beside each other, each with a link to the table outside: EXISTS (…) AND NOT EXISTS (…).')
     this.isInside = true
     this.take()
     const isDistinct = this.word('distinct')
@@ -440,7 +440,7 @@ class Reader {
       case 'sign': {
         if (token.text === '*') return { kind: 'all', table: null, from, to }
         if (token.text !== '(') return this.fail('unexpected', ['?', ':', '@', '$'].includes(token.text) ? 'A value has no place holder. Write it out.' : `This is not expected here: ${this.shown(token)}.`, token)
-        if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice.')
+        if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
         const inside = this.expr()
         if (this.isSign(',')) this.fail('unexpected', 'A list stands behind IN alone.')
         const end = this.next
@@ -456,7 +456,12 @@ class Reader {
     if (this.isSign('.')) {
       this.take()
       const field = this.take()
-      if (this.isSign('.')) this.fail('unknown_field', 'A column has one name with its table in front: order.region. A schema or a database never stands there.', { from, to: field.to })
+      if (this.isSign('.')) {
+        const own = this.ahead(1)
+        // o.customer.is_test: the way over a link, as a package writes it
+        const way = field.kind === 'word' && own.kind === 'word' ? ` For a column of another table bring it in with JOIN ${field.written} ON …, and write ${field.written}.${own.written}.` : ''
+        this.fail('unknown_field', `A column has one name with its table in front: order.region. A schema or a database never stands there.${way}`, { from, to: field.to })
+      }
       if (field.kind === 'sign' && field.text === '*') return { kind: 'all', table: token.written, from, to: field.to }
       if (field.kind !== 'word') this.fail('unexpected', 'The name of a column has to stand here.', field)
       if (this.isSign('(')) this.fail('not_allowed', 'A function has no schema in front.', { from, to: field.to })

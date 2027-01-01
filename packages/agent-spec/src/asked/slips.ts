@@ -30,13 +30,23 @@ const sideOf = (path: string): string => path.slice(0, path.lastIndexOf('.'))
 /** In a question about numbers over several sources a column is `[object, field]`. */
 const columnsOf = (expr: Expr): Array<readonly string[]> => [...partsOf(expr)].flatMap((part) => (part.kind === 'reference' && part.reference.root === 'row' ? [part.reference.path] : []))
 /** Whether anything but the rows that are looked for is of some day: a condition, one of a single number, or what each line stands for. */
+/** The same expression without `is_missing(left_at)`. */
+function beyondMissing(expr: Expr): Expr {
+  switch (expr.kind) {
+    case 'not': case 'minus': return { ...expr, of: beyondMissing(expr.of) }
+    case 'compare': case 'math': case 'logic': return { ...expr, left: beyondMissing(expr.left), right: beyondMissing(expr.right) }
+    case 'call': return { ...expr, args: expr.name === 'is_missing' ? [] : expr.args.map(beyondMissing) }
+    default: return expr
+  }
+}
 function isOfSomeDay({ where, tables, keys, columns, having, across }: CheckedQuestion, { tables: all, overThings }: Askable): boolean {
   if (across?.asked.some(({ wanted: { day, days } }) => day !== null || days !== null)) return true
   const ids = new Map(tables.map(({ as, id }) => [as, id]))
-  const paths = [where, having, ...columns.map(({ from }) => ('formula' in from ? from.formula : null))].flatMap((one) => (one ? columnsIn(one) : []))
+  // whether a day stands there at all is no time
+  const paths = [where, having, ...columns.map(({ from }) => ('formula' in from ? from.formula : null))].flatMap((one) => (one ? columnsIn(beyondMissing(one)) : []))
   const grouped = keys.flatMap((key) => (key.kind === 'part' || key.kind === 'field' ? [key.field] : []))
   return [...paths, ...grouped].some((path) => isDay(all.find(({ id }) => id === ids.get(sideOf(path)))?.fields[path.slice(path.lastIndexOf('.') + 1)]))
-    || (across?.asked ?? []).some(({ wanted }) => wanted.where !== null && columnsOf(wanted.where.expr).some(([object, field]) => isDay(overThings?.map.objects[object!]?.fields[field!])))
+    || (across?.asked ?? []).some(({ wanted }) => wanted.where !== null && columnsOf(beyondMissing(wanted.where.expr)).some(([object, field]) => isDay(overThings?.map.objects[object!]?.fields[field!])))
 }
 /** The numbers of a question that have a day of their own, and so are another number in each month. */
 const withDays = ({ used }: CheckedQuestion, { numbers, overThings }: Askable): Array<Pick<AskableNumber, 'title' | 'written'>> => used.numbers.flatMap((id): Array<Pick<AskableNumber, 'title' | 'written'>> => {
@@ -57,10 +67,13 @@ export function ofAllDays(question: CheckedQuestion, askable: Askable): string[]
 function alwaysCounted(question: CheckedQuestion, askable: Askable): string | null {
   const { used, chosen = [] } = question
   const inside = new Map(chosen.flatMap((one) => one.tables.map(({ as, id }) => [as, id] as const)))
-  if (used.periods.length === 0 || used.periods.some(({ field }) => !inside.has(sideOf(field))) || isOfSomeDay(question, askable)) return null
+  // `during(l.written_at, '2026')`, and `l.written_at >= '2026-01-01'`, which says the same
+  const chosenBy = chosen.flatMap(({ tables, where }) => (where === null ? [] : columnsIn(beyondMissing(where)).filter((path) => isDay(askable.tables.find(({ id }) => id === tables.find(({ as }) => as === sideOf(path))?.id)?.fields[path.slice(path.lastIndexOf('.') + 1)]))))
+  const days = [...used.periods.map(({ field }) => field), ...chosenBy]
+  if (days.length === 0 || days.some((field) => !inside.has(sideOf(field))) || isOfSomeDay(question, askable)) return null
   const titles = withDays(question, askable).map(({ title }) => title)
   if (titles.length === 0) return null
-  const names = [...new Set(used.periods.map(({ field }) => askable.tables.find(({ id }) => id === inside.get(sideOf(field)))?.name ?? sideOf(field)))]
+  const names = [...new Set(days.map((field) => askable.tables.find(({ id }) => id === inside.get(sideOf(field)))?.name ?? sideOf(field)))]
   return `${COUNTED_ALWAYS}: the time in this query chooses only among the rows of ${names.join(' and ')}, and ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'has' : 'have'} none here.`
 }
 
@@ -82,6 +95,8 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
       if (own.table !== table.id || own.fields.length !== 1 || own.fields[0] !== field) continue
       const whole = tables.find(({ id }) => id === other.table)
       if (!whole?.thing || whole.key.length !== 1) continue
+      // an order is one order, whatever leads to it. Only a table that the thing is made of has two rows for one of them
+      if (table.key.length === 1 && table.key[0] === field && !whole.thing.parts.some((part) => part.table.id === table.id)) continue
       const place = placeOf(whole, other.fields[0]!)
       if (!whole.thing.parts.some((part) => (part.table.id === table.id || part.table.id === place.object) && saysWhichRow(part.key))) continue
       return [`${COUNTED_NUMBERS} "${field}" of ${table.name}: two of them can stand for one and the same of "${whole.title}", and then it counts twice. To count each once, join ${whole.name} and take ${whole.name}.${whole.key[0]}.`]
@@ -168,6 +183,6 @@ function ownNamesElsewhere({ isGrouped, keys, tables: used }: CheckedQuestion, {
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
-  const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE)
+  const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
   return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable)].filter((one) => one !== null)
 }

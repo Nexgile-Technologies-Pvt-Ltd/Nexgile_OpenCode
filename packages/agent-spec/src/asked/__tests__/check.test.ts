@@ -125,11 +125,22 @@ describe('names', () => {
 
   test('a number of the company inside of a sum or a condition is named as one, so that the next query has it alone', () => {
     const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. A condition over it stands in HAVING.`
-    expect(said("select sum(turnover) from order where during(order_day, 'last month')")).toEqual([words('turnover')])
+    expect(said('select avg(turnover) from order')).toEqual([words('turnover')])
     expect(said('select region from order where turnover > 100')).toEqual([words('turnover')])
     expect(said('select region, turnover from order group by region having turnover > 100')).toEqual([])
     // of a column that is in no table nothing else is said than before
     expect(said('select sum(turnovr) from order')[0]).toStartWith('unknown_field: There is no column "turnovr" in order.')
+  })
+
+  test('where only the lines are counted, a line may stand for what may be shown and not grouped', () => {
+    const query = "select customer_no from customer where city = 'Bonn' group by customer_no"
+    const of = (text: string, isCounted: boolean) => { const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 10, isCounted }); return found.ok ? [] : found.problems.map(({ message }) => message.split('.')[0]!) }
+    expect([of(query, true), of(query, false)]).toEqual([[], ['Nothing may be grouped by "customer_no"']])
+    // what nobody may touch stays closed, and what may only join two tables: a line for each of them would show them all
+    expect(of('select count(*) from order group by bank_account', true)).toEqual(['No question may touch "bank_account", in no form'])
+    const closed = { ...ASKABLE, tables: ASKABLE.tables.map((one) => (one.id === 'customer' ? { ...one, fields: { ...one.fields, customer_no: { ...one.fields['customer_no']!, agents_may: ['join' as const] } } } : one)) }
+    const found = checkQuestion(query, closed, { today: TODAY, limit: 10, isCounted: true })
+    expect(found.ok).toBe(false)
   })
 
   test('all mistakes of a query are said at once, and at most five', () => {
@@ -225,6 +236,11 @@ describe('conditions', () => {
     expect(where("date_trunc('quarter', order_day) > '2026-01-01'")).toBe('(t0.order_day > 2026-03-31)')
     expect(where("order_day >= date_trunc('month', current_date) - interval '1 month' and order_day < date_trunc('month', now())")).toBe('((t0.order_day >= 2027-05-01) and (t0.order_day < 2027-06-01))')
     for (const day of ["current_date - 7", "dateadd(day, -7, getdate())", "date_sub(curdate(), interval 7 day)", "date_add(current_date, interval '-7' day)", "date '2027-05-25'", 'date(2027, 5, 25)', "current_date - interval '1 week'", "today() - 7"]) expect([day, where(`order_day >= ${day}`)]).toEqual([day, '(t0.order_day >= 2027-05-25)'])
+    // the words of days stand where a day stands, when they are one day
+    for (const day of ["'today'", "during('today')", "during('2027-06-01')", "date('today')"]) expect([day, where(`order_day >= ${day}`)]).toEqual([day, '(t0.order_day >= 2027-06-01)'])
+    expect(where("order_day < 'yesterday'")).toBe('(t0.order_day < 2027-05-31)')
+    expect(said("select count(*) from order where order_day >= during('this month')")).toEqual(["bad_date: These are no day, or several of them. Write the one that is meant: today(), or '2027-06-01'."])
+    expect(said('select count(*) from order where order_day >= today')[0]).toContain('There is no column "today" in order. The day of today is today().')
     expect(said("select count(*) from order where during(order_day, 'Q3')")[0]).toStartWith('bad_date: Nobody knows which days "Q3" are. There are \'today\'')
     expect(said("select count(*) from order where date_trunc('month', order_day) = '2026-02-05'")).toEqual(['wrong_type: The first day of a month has to stand beside this.'])
     // yes and no are compared as people write them
@@ -287,6 +303,44 @@ describe('numbers', () => {
   })
 })
 
+describe('the first and the last day of many rows, in HAVING', () => {
+  const first = (having: string, where = "state <> 'cancelled'") => `select region from order where ${where} group by region having ${having}`
+  const having = (query: string): unknown => JSON.parse(JSON.stringify(asked(query).having, (key, value: unknown) => ((key === 'from' || key === 'to') && typeof value === 'number' ? undefined : value)))
+  test('is compared with a day, in each way that SQL has for it', () => {
+    // 2026-01-01 is so many days after the Monday from which they are counted
+    expect(having(first("min(order_day) >= '2026-01-01'"))).toEqual({
+      kind: 'compare', op: '>=', left: { kind: 'call', name: 'min', args: [{ kind: 'call', name: 'days_between', args: [{ kind: 'literal', type: 'date', value: '1900-01-01' }, { kind: 'reference', reference: { root: 'row', path: ['t0.order_day'] } }] }] },
+      right: { kind: 'literal', type: 'whole', value: '46021' },
+    })
+    expect(Date.parse('1900-01-01') + 46_021 * 86_400_000).toBe(Date.parse('2026-01-01'))
+    const between = having(first("min(order_day) between '2026-01-01' and '2026-12-31'"))
+    for (const same of ["min(order_day) >= '2026-01-01' and min(order_day) <= '2026-12-31'", "during(min(order_day), '2026')"]) expect([same, having(first(same))]).toEqual([same, between])
+    for (const good of ["'2026-01-01' <= min(order_day)", "max(order_day) < today() - 90", 'min(order_day) <> max(order_day)', "count(*) > 2 and not max(order_day) >= '2026-06-01'"]) expect([good, said(first(good))]).toEqual([good, []])
+    expect(said("select region, min(order_day) as first from order group by region having first >= '2026-01-01'")).toEqual([])
+  })
+  test('and with nothing else', () => {
+    for (const wrong of ['min(order_day) > 3', 'max(order_day) = count(*)']) expect([wrong, said(first(wrong))]).toEqual([wrong, ["not_allowed: A day is compared with a day here: HAVING min(order_day) >= '2026-01-01'."]])
+    expect(said(first("count(*) > '2026-01-01'"))).toEqual(['wrong_type: A sum, a count or a number has to stand here.'])
+    expect(said(first("during(count(*), '2026')"))).toHaveLength(1)
+  })
+  test('of rows of which WHERE has taken these days already says nothing: each group has it', () => {
+    const empty = (having: string, where: string) => said(first(having, where)).map((one) => one.slice(0, 62))
+    const says = (what: string) => [`not_allowed: ${what} looks only at the rows that WHERE leaves, and`.slice(0, 62)]
+    for (const where of ["during(order_day, '2026')", "order_day >= '2026-01-01'", "order_day > '2025-12-31'", "order_day = '2026-03-01'", "state = 'open' and during(order_day, '2026-Q3')"]) {
+      for (const having of ["min(order_day) >= '2026-01-01'", "min(order_day) > '2025-12-31'", "during(min(order_day), '2026')"]) expect([where, having, empty(having, where)]).toEqual([where, having, says('min(order_day)')])
+    }
+    expect(empty("max(order_day) <= '2026-12-31'", "order_day < '2027-01-01'")).toEqual(says('max(order_day)'))
+    // the first one since 2024 can well be of 2026, the last one is another question, and so is another column
+    for (const [having, where] of [["min(order_day) >= '2026-01-01'", "order_day >= '2024-01-01'"], ["min(order_day) >= '2026-02-01'", "during(order_day, '2026')"], ["max(order_day) >= '2026-01-01'", "during(order_day, '2026')"], ["min(order_day) <= '2026-01-31'", "during(order_day, '2026')"], ["min(order_day) >= '2026-01-01'", "order_day <= '2026-12-31'"]] as const) expect([having, where, empty(having, where)]).toEqual([having, where, []])
+  })
+  test('EXISTS has another place', () => {
+    for (const having of ["min(order_day) >= '2026-01-01' and exists (select 1 from complaint k where k.about_no = order.order_no)", 'not exists (select 1 from complaint k where k.about_no = order.order_no)']) {
+      const found = checkQuestion(first(having), { ...ASKABLE, isAcross: true }, { today: TODAY, limit: 10 })
+      expect([having, found.ok || found.problems.map(({ message }) => message)]).toEqual([having, ['EXISTS and IN (SELECT …) choose rows, so they stand in WHERE, before GROUP BY. HAVING compares sums and counts.']])
+    }
+  })
+})
+
 describe('what is counted without a number of the company', () => {
   const notes = (query: string): string[] => asked(query).notes
   const note = "Counted without a number of the company: most of them take only the rows of order with state != 'cancelled', and this question says nothing about that."
@@ -309,9 +363,9 @@ describe('what most numbers of other tables say of these rows', () => {
     const late = 'from complaint k join order o on k.about_no = o.order_no join customer c on c.customer_no = o.customer'
     for (const open of [`select count(distinct c.customer_no) ${late}`, `select c.segment, count(*) ${late} group by c.segment having count(*) > 1`]) expect([open, notes(open)]).toEqual([open, [note]])
     // the orders leave them out as well, and once is enough
-    for (const open of ['select count(distinct c.customer_no)', 'select count(*)']) expect(notes(`${open} from order o join customer c on c.customer_no = o.customer where o.state <> 'open'`)).toEqual([note.replace('of customer with city', 'of order with customer.city')])
+    for (const open of ['select count(distinct c.customer_no)', 'select count(*)']) expect(notes(`${open} from order o join customer c on c.customer_no = o.customer where o.state = 'open'`)).toEqual([note.replace('of customer with city', 'of order with customer.city')])
     for (const closed of [
-      "select count(*) from customer where city = 'Hamburg'", 'select customer.city, count(*) from order join customer where state <> \'open\' group by customer.city having count(*) > 1',
+      "select count(*) from customer where city = 'Hamburg'", 'select customer.city, count(*) from order join customer where state = \'open\' group by customer.city having count(*) > 1',
       // a complaint is counted here, and its customer only splits it
       `select c.segment, count(*) ${late} group by c.segment`,
     ]) expect([closed, notes(closed)]).toEqual([closed, []])

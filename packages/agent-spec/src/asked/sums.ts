@@ -1,0 +1,79 @@
+/**
+ * What a small model writes again and again in place of a number of the company, also after it was told not to (PRV-7, #2515). Where the two can only mean the same, a program takes the number: it was
+ * approved, it needs no second way of counting, and nobody has to ask once more.
+ */
+import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
+import type { AskedExpr, AskedQuery } from './parse.ts'
+import { numbersOfRows } from './rows.ts'
+import { wordOf } from './scope.ts'
+
+type Call = Extract<AskedExpr, { kind: 'call' }>
+/** One sum, or a count of rows, and nothing worked out of it. */
+const ADDS_UP = /^(?:sum\([^()]*\)|count\(\))$/
+
+const tablesOf = ({ from, joins }: AskedQuery, { tables }: Askable): Array<{ called: string; table: AskableTable }> =>
+  [...(from ? [from] : []), ...joins].flatMap(({ name, as }) => tables.filter((one) => wordOf(one.name) === wordOf(name)).map((table) => ({ called: as ?? name, table })))
+/** A column that is called like the number is the column. */
+const isColumnOf = (tables: ReadonlyArray<{ table: AskableTable }>, name: string): boolean => tables.some(({ table: { fields } }) => Object.keys(fields).some((one) => wordOf(one) === wordOf(name)))
+
+/** The query with another thing in the place of some of its functions over rows. `change` says null for one that stays. */
+function changed(query: AskedQuery, change: (call: Call) => AskedExpr | null): AskedQuery {
+  const made = (expr: AskedExpr): AskedExpr => {
+    switch (expr.kind) {
+      case 'call': return change(expr) ?? { ...expr, args: expr.args.map(made) }
+      case 'math': case 'compare': case 'logic': return { ...expr, left: made(expr.left), right: made(expr.right) }
+      case 'minus': case 'not': return { ...expr, of: made(expr.of) }
+      case 'between': return { ...expr, of: made(expr.of), low: made(expr.low), high: made(expr.high) }
+      default: return expr
+    }
+  }
+  return { ...query, items: query.items.map((item) => ({ ...item, expr: made(item.expr) })), having: query.having && made(query.having), orderBy: query.orderBy.map((one) => ({ ...one, expr: made(one.expr) })) }
+}
+/** The number, with the FILTER that stood behind the function. */
+const inPlaceOf = (call: Call, name: string): AskedExpr => (call.only === null ? { kind: 'name', table: null, name, from: call.from, to: call.to } : { ...call, name, args: [], isDistinct: false })
+
+/**
+ * `sum(turnover)`, where turnover is a number of the company and adds up already. Nothing else can be meant, because a number brings its own rows. Not for a share, an average or how many different ones
+ * there are: those cannot be added up, and the refusal says so.
+ */
+export function withoutDoubleSums(query: AskedQuery, askable: Askable): AskedQuery {
+  const names = new Set([...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ written }) => ADDS_UP.test(written.formula)).map(({ name }) => wordOf(name)))
+  if (names.size === 0) return query
+  const tables = tablesOf(query, askable)
+  return changed(query, (call) => {
+    const [of, ...more] = call.args
+    return call.name === 'sum' && !call.isDistinct && more.length === 0 && of?.kind === 'name' && of.table === null && names.has(wordOf(of.name)) && !isColumnOf(tables, of.name) ? inPlaceOf(call, of.name) : null
+  })
+}
+
+/** "claims" is the plural of "claim", and "new customers" is none of "customer". */
+function isCalledLike(one: string, other: string): boolean {
+  const [a, b] = [wordOf(one), wordOf(other)].sort((left, right) => left.length - right.length) as [string, string]
+  return a.length >= 4 && b.length - a.length <= 3 && b.startsWith(a.slice(0, Math.max(4, a.length - 1)))
+}
+const dayOfNumber = (number: AskableNumber | AskableAcross): string | null => ('day' in number ? number.day : (number.number?.parts[0]?.day?.field ?? null))
+
+/**
+ * `count(DISTINCT claim.claim_no)`, where "Claims" counts every claim: the same lines, and the number also knows by what it can be split. Null: nothing of the query is one. A number with a condition
+ * counts other rows. And "New customers" counts every customer too, by the day on which they came: it is the same only for whoever asks about this day.
+ */
+export function withOwnCounts(text: string, query: AskedQuery, askable: Askable): AskedQuery | null {
+  const tables = tablesOf(query, askable)
+  const said = wordOf(text)
+  const rowsOf = ({ name, isDistinct, args: [of, ...more] }: Call): AskableTable | undefined => {
+    if (name !== 'count' || more.length > 0) return undefined
+    if (!isDistinct) return (of === undefined || of.kind === 'all') && tables.length === 1 ? tables[0]!.table : undefined
+    if (of?.kind !== 'name') return undefined
+    const own = tables.filter(({ called, table }) => (of.table === null ? Object.hasOwn(table.fields, of.name) : wordOf(called) === wordOf(of.table)))
+    return own.length === 1 && own[0]!.table.key.length === 1 && own[0]!.table.key[0] === of.name ? own[0]!.table : undefined
+  }
+  let isOne = false
+  const made = changed(query, (call) => {
+    const table = rowsOf(call)
+    const [number, ...others] = table === undefined ? [] : numbersOfRows(askable, table).filter((one) => one.written.where === null && (isCalledLike(one.name, table.name) || said.includes(wordOf(dayOfNumber(one) ?? '\0'))) && !isColumnOf(tables, one.name))
+    if (!number || others.length > 0) return null
+    isOne = true
+    return inPlaceOf(call, number.name)
+  })
+  return isOne ? made : null
+}

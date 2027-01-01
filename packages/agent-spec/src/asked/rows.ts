@@ -7,6 +7,7 @@ import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
 import { allOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
+import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
 import { dayIn, unitIn } from './days.ts'
 import type { AskedExpr, CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
@@ -81,6 +82,15 @@ export interface PeriodUsed extends Days {
   field: string
 }
 
+/** The numbers of the company that count the rows of a table, each row once. Those that nobody may ask here are none of them. */
+export const numbersOfRows = ({ numbers, overThings }: Askable, { id }: AskableTable): Array<AskableNumber | AskableAcross> =>
+  [...numbers, ...(overThings?.numbers ?? []).filter(({ number }) => number !== null)].filter(({ table, written }) => table === id && written.formula === 'count()')
+/** The one that counts the rows of a table of this query, all of them if there is one. */
+export function countOf({ askable, used }: Scope): { name: string; table: string } | null {
+  const of = used.flatMap(({ table }) => numbersOfRows(askable, table).map(({ name, written }) => ({ name, table: table.id, where: written.where })))
+  return of.find(({ where }) => where === null) ?? of[0] ?? null
+}
+
 export class Rows {
   /** The days that words stand for, so that an answer can name them. */
   readonly periods: PeriodUsed[] = []
@@ -124,7 +134,8 @@ export class Rows {
 
   /** A share of the rows that have another row: only a number of the company takes EXISTS behind it. */
   private besideFilter(): string {
-    const name = this.scope.askable.numbers.find(({ table }) => this.scope.used.some((used) => used.table.id === table))?.name
+    // who counts rows is told the number that counts them, and not one that adds up something else
+    const name = (countOf(this.scope) ?? this.scope.askable.numbers.find(({ table }) => this.scope.used.some((used) => used.table.id === table)))?.name
     return name === undefined ? '' : ` Only a number of the company takes it in its FILTER: ${name} FILTER (WHERE EXISTS (…)) / ${name}.`
   }
 

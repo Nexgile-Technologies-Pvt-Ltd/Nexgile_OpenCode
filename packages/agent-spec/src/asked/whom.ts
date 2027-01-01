@@ -1,0 +1,80 @@
+/**
+ * "Which active customers had a claim": there is a number "Active customers", and a small model writes it as if it were a column of the customer (PRV-7, #2515). A number says how many and not who.
+ * But whoever it counts can be read out of it: those with an order of the last 90 days that was not cancelled. So the program writes this condition, with its days, and nobody guesses them. In the same
+ * way `overdue > 0` of a customer is an invoice that nobody has paid.
+ */
+import { type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable, openColumns } from './askable.ts'
+import { conditionsOf, inAQuestion, NAME, NO_COLUMN } from './usual.ts'
+
+/** What the rows of such a number are called inside of EXISTS. */
+const ROW = 'counted'
+/** One function over one column, or over the rows. A share has rows above and below the line, and nobody knows which are meant. */
+const PLAIN = /^(sum|count|count_different)\((?:(?:([\w-]+)\.)?([\w-]+))?\)$/
+
+/** What a formula and a question call the same. */
+const OF_ROWS = new Set(['days_between', 'hours_between', 'minutes_between', 'year', 'quarter', 'month', 'day', 'weekday', 'lower', 'today'])
+
+export interface Whom {
+  whom: AskableTable
+  condition: string
+  /** The number counts them. Else they are those who have a row that it counts, or whose amount it adds up. */
+  isThem: boolean
+}
+type Side = AskableLink['from']
+/** From a row to the one row of the other table. */
+interface Way { mine: Side; theirs: Side }
+const isOnly = (fields: readonly string[], field: string): boolean => fields.length === 1 && fields[0] === field
+
+/** As a condition of a question about them. Null: nobody can say it in one, or the number is none of them, such as the one for how many countries there are. `asked`: the tables of the question. */
+export function whomItCounts({ tables, links }: Askable, number: AskableNumber | AskableAcross, asked: readonly AskableTable[] = []): Whom | null {
+  const [, how, of, field] = PLAIN.exec(number.written.formula) ?? []
+  const parts = 'number' in number ? (number.number?.parts ?? null) : []
+  const open = (wanted: string | null | undefined): AskableTable | undefined => tables.find(({ id, seen }) => id === wanted && seen !== null)
+  const rows = open(number.table)
+  if (how === undefined || parts === null || parts.length > 1 || !rows) return null
+  const both = links.filter(({ when }) => when === null).flatMap(({ from, to, many }) => [{ mine: from, theirs: to, isToOne: many === 'from' || many === 'none' }, { mine: to, theirs: from, isToOne: many === 'to' || many === 'none' }])
+  const toOne = both.filter(({ mine, isToOne }) => isToOne && mine.table === rows.id)
+  const isThem = how === 'count_different'
+  // it counts by what stands for each of them: the key there, or the column here that holds it
+  const ways = isThem ? toOne.filter(({ mine, theirs }) => (of === undefined || of === rows.id ? isOnly(mine.fields, field!) : of === theirs.table && (isOnly(theirs.fields, field!) || isOnly(open(of)?.key ?? [], field!)))) : toOne.filter(({ theirs }) => asked.some(({ id }) => id === theirs.table))
+  // the table of a source and the thing to which it belongs are the same customers, and a question is about the thing
+  const things = ways.filter(({ theirs }) => open(theirs.table)?.thing)
+  const [way, ...others] = things.length > 0 ? things : ways
+  const whom = open(way?.theirs.table)
+  if (!way || others.length > 0 || !whom) return null
+
+  const all = conditionsOf(number.written.where ?? '')
+  // a choice between several conditions is not taken apart
+  if (all.length === 0 && number.written.where !== null) return null
+  const [inside, outside]: [string[], string[]] = [[], []]
+  const joined = new Map<string, string>()
+  /** What `invoice` is called in the query: it stands beside the rows when one link alone leads there. */
+  const beside = (id: string): boolean => {
+    if (joined.has(id)) return true
+    const table = open(id)
+    const [link, ...more] = both.filter(({ mine, theirs }) => mine.table === rows.id && theirs.table === id)
+    if (!table || table === whom || !link || more.length > 0) return false
+    joined.set(id, `JOIN ${table.name} ON ${link.mine.fields.map((one, at) => `${table.name}.${link.theirs.fields[at]!} = ${ROW}.${one}`).join(' AND ')}`)
+    return true
+  }
+  const own = new Set(openColumns(rows))
+  const columns = new Set(tables.flatMap((table) => openColumns(table).map((name) => `${table.id}.${name}`)))
+  for (const one of all.map(inAQuestion)) {
+    // any other function of a formula is none of the columns, and then nobody knows how a question says the same
+    const named = [...new Set([...one.matchAll(NAME)].flatMap(({ 0: word, index }) => (word.startsWith("'") || NO_COLUMN.has(word.toLowerCase()) || (OF_ROWS.has(word) && one[index + word.length] === '(') ? [] : [word])))]
+    if (named.length === 0 || !named.every((word) => own.has(word) || columns.has(word))) return null
+    const about = new Set(named.map((word) => (word.includes('.') ? word.slice(0, word.indexOf('.')) : rows.id)))
+    if (about.size === 1 && about.has(whom.id)) { outside.push(one.replaceAll(`${whom.id}.`, `${whom.name}.`)); continue }
+    if (about.has(whom.id) || ![...about].every((id) => id === rows.id || beside(id))) return null
+    inside.push(one.replace(NAME, (word, at: number) => (!named.includes(word) || one[at + word.length] === '(' ? word : !word.includes('.') ? `${ROW}.${word}` : word.startsWith(`${rows.id}.`) ? `${ROW}${word.slice(rows.id.length)}` : word)))
+  }
+  // an order without an invoice has no amount of one
+  if (!isThem && of !== undefined && of !== rows.id && !beside(of)) return null
+  const [part] = parts
+  if (part?.looksBack !== undefined && part.day !== null) {
+    if (!own.has(part.day.field)) return null
+    inside.push(`during(${ROW}.${part.day.field}, 'last ${part.looksBack} to date')`)
+  }
+  const to = way.mine.fields.map((one, at) => `${ROW}.${one} = ${whom.name}.${way.theirs.fields[at]!}`)
+  return { whom, isThem, condition: [...outside, `EXISTS (SELECT 1 FROM ${[`${rows.name} ${ROW}`, ...joined.values()].join(' ')} WHERE ${[...to, ...inside].join(' AND ')})`].join(' AND ') }
+}

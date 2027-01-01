@@ -65,7 +65,11 @@ ERP and Support, and gets one number out of both.
   program makes the plan and asks the sources, as [One question over several sources](questions-over-several-sources.md) says: all or nothing, in the name of this person, with one line in the
   record for the whole question.
 - **How many things fit** ("how many customers were sent more than 50,000 euros?") is how many rows such a question gives, one for each of them. The program counts them, and takes no more than
-  1,000: when there are more, or when the question has a `LIMIT` or a `CASE`, there is no number, and the model has to ask in another way.
+  1,000: when there are more, or when the question has a `LIMIT` or makes up its lines with a `CASE`, there is no number, and the model has to ask in another way. Nobody reads these lines, so they may be
+  grouped by a column that is only shown, such as the number of a customer. A question without `GROUP BY` that gives numbers alone is no list of lines: its number is the answer.
+- **The second way never takes a right number away by a mistake of its own.** When only the second way is not understood, the model hears that, and that its question is fine. When it is wrong once more, it is left out, and the card says that
+  the number was counted in one way. Two ways that give different numbers give none, as before.
+- **A number that was counted, and only asked about, is not lost.** When the rounds end with a mistake in something newer, this number is given with what there is to say of it.
 - **A card shows one number, or the numbers of one row.** Several whole-company numbers of one unit ("how many letters in December, and how many in November?") stand on the card one below the other, each with
   its name. Of two numbers for each region ("how much did each region buy, and how many complaints did they have?") the card shows one, and says beside it which one it is and what has to be asked by
   itself. The time on the card is the one of what it shows: when one of the numbers that stand there has no day it says none, also when the question is about December.
@@ -115,6 +119,10 @@ one of its other words. The model hears the same of every other question. When i
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
+| Something that a person names and the model never looks at: new customers "who sent a claim", without the claims | The model is told once. A table that each row leads to is not missing, such as the customer of a claim |
+| The number of claims, where the model itself says that customers are counted | The model is told once that a customer can have several. The unit on the card is that of what was counted |
+| A sum of its own, where the number of the company leaves rows out that are in it | The model is told once which rows these are. Nothing is said where both count the same |
+| `state <> 'done'`, where most numbers of the company leave out the cancelled ones | It leaves something out, and not the same, so the model is told once |
 | 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days, and also when it is counted with a statement of one source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
 | Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
 | A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |

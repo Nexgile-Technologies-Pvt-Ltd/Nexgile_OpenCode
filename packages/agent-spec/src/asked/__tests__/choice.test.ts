@@ -104,6 +104,17 @@ describe('what is refused, with what to write', () => {
     expect(found.code).toBe(code as typeof found.code)
     expect(found.message).toContain(words)
   })
+  test('rows of one table beside others of the same: the name of the table is the one around EXISTS when the inner one has another, and both begin with what they lead to', () => {
+    const { message } = refused('select count(*) from invoice where during(invoice.day, \'2026\') and not exists (select 1 from invoice a where a.customer_no = invoice.customer_no and a.day < \'2026-01-01\')')
+    expect(message).toContain('Both are rows of invoice, and no link leads from one of them to another. Begin with what both lead to: FROM customer, with one EXISTS for each of them: EXISTS (SELECT 1 FROM invoice a WHERE a.customer_no = customer.account_no AND …).')
+    // and what it says to write is understood
+    good("select count(*) from customer where exists (select 1 from invoice where invoice.customer_no = customer.account_no and during(invoice.day, '2026')) and not exists (select 1 from invoice where invoice.customer_no = customer.account_no and invoice.day < '2026-01-01')")
+  })
+  test('a name that stands inside of EXISTS and is used outside of it, with the way to count these rows', () => {
+    const { message, at } = refused(`select c.country from customer c where exists (select 1 from invoice i where i.customer_no = c.account_no) group by c.country having avg(i.net_amount) < 3`)
+    expect([message, at]).toEqual(['"i" stands inside of EXISTS alone, where its rows only choose, and nothing outside can name it. For a count, a sum or an average of them, as in HAVING avg(i.…) < 3, bring invoice in with JOIN and leave the EXISTS out.', 'i.net_amount'])
+    expect(refused(`select nobody.name from customer c where exists (${INVOICE})`).message).toContain('"nobody" is no table of this query.')
+  })
   test('of a table of which the person sees nothing', () => {
     const closed = askableOf({ ...COMPANY, objects: { ...COMPANY.objects, invoice: { ...COMPANY.objects.invoice!, questions: { ...COMPANY.objects.invoice!.questions!, rows: [{ who: 'role:nobody', all: true }] } } } }, IDS, () => true, ['finance-lead'], ACROSS)
     expect(refused(`${CUSTOMERS} exists (${INVOICE})`, closed)).toMatchObject({ code: 'no_rows' })

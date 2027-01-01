@@ -344,6 +344,9 @@ const plain = (statement: string): string => statement.replace(/\s+/g, ' ').repl
 
 export type MadeAnswer = { card: AnswerCard; words: string } | Problem;
 
+/** For an agent that can say so. On the page Ask nobody can, so it is told something else there. */
+export const SAY_WHERE_FROM = 'Only when both are right in their own way, say in because where the difference comes from.';
+
 /** The card of an answer. `problem`: why there is none, for whoever asked. A difference between the two ways is a problem until `because` says where it comes from. */
 export function makeAnswer({ look, asked, checked, notes, isAgain = false, notTaken }: { look: AnswerLook; asked: AnswerSource; checked: AnswerSource | null; notes: readonly AnswerNote[]; /** A page that asks again. What differs is shown, and nobody can say why. What was said of the numbers of before (their time, up to when the data goes, why) is not said of these. */ isAgain?: boolean; notTaken?: AnswerCard['notTaken'] }): MadeAnswer {
   if (checked && plain(checked.statement) === plain(asked.statement)) return { problem: 'Both questions have the same statement, so the second one proves nothing. Count in another way: from another table, by another column, or as a sum of parts.' };
@@ -357,7 +360,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false, notTa
   // asked again, a second way that says nothing any more is shown as one that does not say the same
   const check = compared && 'problem' in compared ? { isSame: false, value: null, words: compared.problem } : compared;
   if (check && !check.isSame && look.because === null && !isAgain) {
-    return { problem: `The two ways of counting differ: ${check.words}. Do not give a number yet. Look for the reason: rows that count twice after a join, rows that are deleted or a test, NULL, time zones, the ends of the period. Correct the one that is wrong and ask again. Only when both are right in their own way, say in because where the difference comes from.` };
+    return { problem: `The two ways of counting differ: ${check.words}. Do not give a number yet. Look for the reason: rows that count twice after a join, rows that are deleted or a test, NULL, time zones, the ends of the period. Correct the one that is wrong and ask again. ${SAY_WHERE_FROM}` };
   }
   const state = check === null ? ('none' as const) : check.isSame ? ('same' as const) : ('differs' as const);
   const { points, value, change } = first;
