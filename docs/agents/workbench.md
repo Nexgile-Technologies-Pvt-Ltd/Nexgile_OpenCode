@@ -111,14 +111,15 @@ What commands may reach stands in a connection of the kind `web`, in the setting
 
 ```yaml
 kind: web
-sites: [files.example.com]
-programs: true
-packages:
-  pypi: { address: https://pypi.org/simple }
-  npm:
-    address: https://npm.example.com/all
-    only: [typescript, "@acme/*"]
-    login: { name: agents }
+settings:
+  sites: [files.example.com]
+  programs: true
+  packages:
+    pypi: { address: https://pypi.org/simple }
+    npm:
+      address: https://npm.example.com/all
+      only: [typescript, "@acme/*"]
+      login: { name: agents }
 secrets:
   packages.npm: { env: NPM_PASSWORD }   # or `stored`: an administrator gives it on the page
 ```

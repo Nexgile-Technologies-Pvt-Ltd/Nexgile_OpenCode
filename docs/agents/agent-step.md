@@ -27,7 +27,7 @@ input:
   properties: { letter: { type: string, format: file } }
   required: [letter]
 
-# the step behind the question
+# workflows/letters.yaml: the step behind the question
 - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${steps.ask-letter.output.letter}" } }
 ```
 

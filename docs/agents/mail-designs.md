@@ -104,10 +104,13 @@ Load nothing on that page that comes from others, such as programs that count vi
 ## In a package
 
 ```yaml
-mail:
-  design: suppliers
-  texts:
-    en: { subject: Please check the new price, text: We have a new price for ${input.item}. Is it right? }
+# workflows/new-prices.yaml
+- id: ask-supplier
+  kind: ask
+  mail:
+    design: suppliers
+    texts:
+      en: { subject: Please check the new price, text: "We have a new price for ${input.item}. Is it right?" }
 ```
 
 When the design is not in the Runtime, the page of the release says so before it is activated, and the emails look as the area has chosen. The field works in both kits, in the canvas and in the code view, as `mail` does.
