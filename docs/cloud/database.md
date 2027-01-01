@@ -2855,6 +2855,8 @@ The base tables:
 - `0836_company_map_watched_numbers.sql` (USE-6, [watched numbers](company-map-watched-numbers.md)) adds `company_map_number_watches`, `company_map_number_hears` and `company_map_number_looks`, on the tenant
   convention with `guest_limit`: which number of the company map a person watches, with its limit and its times, who hears of it besides them, and what each look found, once for each time that was due. A value
   of a number stands there, and no row of a source. Gone with the person's membership. Expand only: new tables, which the previous release does not know.
+- `0837_references_without_an_index.sql` (no transaction) gives two references of 0833 and 0836 an index, as `0384` did for others: what names a workspace in `pull_requests`, and who hears of a watched
+  number in `company_map_number_hears`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
