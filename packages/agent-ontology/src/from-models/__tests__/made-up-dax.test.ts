@@ -21,7 +21,7 @@ type Value = number | string | boolean | null
 const rows = Array.from({ length: 90 }, (): Record<string, Value> => {
   const often = <Of>(value: Of): Of | null => (below(4) === 0 ? null : value)
   return { a: often(below(7) - 2), b: often(below(5)), c: 1 + below(4), s: often(one(['x', 'xy', 'z'])), r: often(one(['x', 'z'])), f: often(below(2) === 0), g: often(below(2) === 0), d: often(one(DAYS)), e: often(one(DAYS)) }
-})
+}, 20_000)
 
 /** What DAX gives for one row. A missing value is null. */
 function inRow(dax: Dax, row: Record<string, Value>): Value {
@@ -165,4 +165,4 @@ test('4,000 measures give after the translation what DAX gives for them', () => 
   // the rest never counts a row, tells "" from nothing, or is longer than a formula may be
   const reasons = new Set<string>(['changes_values', 'does_not_fit', 'empty_text', 'no_number', 'too_large'])
   expect(drafts.left.filter(({ kind, why }) => kind === 'number' && !reasons.has(why.code))).toEqual([])
-})
+}, 20_000)

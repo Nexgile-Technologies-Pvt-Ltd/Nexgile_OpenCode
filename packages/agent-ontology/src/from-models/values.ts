@@ -17,15 +17,27 @@ export const textsOf = (value: unknown): string[] => listOf(value).flatMap((one)
 /** YAML takes a hundred times longer to read than JSON. */
 export const MOST_OF_A_FILE = 8_000_000
 
-/** The value of one file. YAML holds JSON too, but a large JSON file is read by the faster way. */
-export function valueOf({ path, text }: ModelFile): { ok: true; value: unknown } | Extract<ReadModel, { ok: false }> {
+/** The value of one file. YAML holds JSON too, but a large JSON file is read by the faster way. `before`: so many lines of the file stand before this text. */
+export function valueOf({ path, text }: ModelFile, before = 0): { ok: true; value: unknown } | Extract<ReadModel, { ok: false }> {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (/^\s*[[{]/.test(clean)) { try { return { ok: true, value: JSON.parse(clean) as unknown } } catch { /* it may be YAML all the same */ } }
   if (clean.length > MOST_OF_A_FILE) return refuse('too_large', `"${path}" has ${clean.length.toLocaleString('en-US')} characters, and a YAML file has at most ${MOST_OF_A_FILE.toLocaleString('en-US')}.`, { file: path })
-  const first = yamlOf(path, clean)
+  if (isTooDeep(clean)) return refuse('not_readable', `"${path}" cannot be read: it is too deep.`, { file: path })
+  const first = yamlOf(path, clean, before)
   if (first.ok) return first
   const indented = withIndent(clean)
-  return indented === clean ? first : yamlOf(path, indented)
+  return indented === clean ? first : yamlOf(path, indented, before)
+}
+
+/** So many brackets in one another. A model has less than twenty, and the library for YAML takes seconds until it gives up. */
+const DEEPEST = 1_000
+function isTooDeep(text: string): boolean {
+  let depth = 0
+  for (let at = 0; at < text.length; at++) {
+    const sign = text.charCodeAt(at)
+    if (sign === 0x5b || sign === 0x7b) { if (++depth > DEEPEST) return true } else if ((sign === 0x5d || sign === 0x7d) && depth > 0) depth--
+  }
+  return false
 }
 
 /**
@@ -56,13 +68,14 @@ function withIndent(text: string): string {
   }).join('\n')
 }
 
-function yamlOf(path: string, clean: string): { ok: true; value: unknown } | Extract<ReadModel, { ok: false }> {
+function yamlOf(path: string, clean: string, before: number): { ok: true; value: unknown } | Extract<ReadModel, { ok: false }> {
   const lines = new LineCounter()
   try {
     const document = parseDocument(clean, { lineCounter: lines, uniqueKeys: false, merge: true, prettyErrors: false, logLevel: 'silent', schema: 'core', version: '1.2' })
     const [error] = document.errors
     if (error) {
-      const { line, col } = lines.linePos(error.pos[0])
+      const { line: own, col } = lines.linePos(error.pos[0])
+      const line = own + before
       return refuse('not_readable', `"${path}" cannot be read: ${error.message.split('\n')[0]!.slice(0, 200)} (line ${line}, character ${col})`, { file: path, line })
     }
     return { ok: true, value: document.toJS({ maxAliasCount: 1000 }) as unknown }

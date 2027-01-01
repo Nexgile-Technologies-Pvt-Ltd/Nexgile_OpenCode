@@ -2,7 +2,7 @@
 import type { ColumnKind } from '../from-sql/describe.ts'
 import { titleFrom, wordsOf } from '../from-sql/names.ts'
 import { unitOf } from './days.ts'
-import type { Left, Place, Said, TheirField, TheirTable } from './model.ts'
+import type { Left, Lies, Place, Said, TheirField, TheirLink, TheirTable } from './model.ts'
 import type { Columns, Found, Names, Notes } from './scope.ts'
 import { readSql, type Sql, type SqlOptions } from './sql/parse.ts'
 import type { ColumnName } from './tree.ts'
@@ -90,10 +90,39 @@ export function addField(table: TheirTable, field: Field, left: Left[]): void {
 /** The fields that a table has already, by their column. */
 const known = new WeakMap<TheirTable, Map<string, TheirField>>()
 
+/** One spelling for the columns of each table of a database, also when several tables of a model are the same one there: `ORDER_ID` and `order_id` are one column. */
+export class Spellings {
+  private readonly tables = new Map<string, Map<string, string>>()
+  for(lies: Lies | null, id: string): (column: string) => string {
+    const place = JSON.stringify(lies ? [lies.database, lies.schema, lies.name].map((part) => part && part.toLowerCase()) : id)
+    const known = this.tables.get(place) ?? new Map<string, string>()
+    this.tables.set(place, known)
+    return (column) => {
+      const before = known.get(column.toLowerCase())
+      if (before !== undefined) return before
+      known.set(column.toLowerCase(), column)
+      return column
+    }
+  }
+}
+
+/** Two links between the same tables say what one end is to the other: "ship date". `ends` are the tables of a link, as they lie in the database. */
+export function withRoles(links: readonly { link: TheirLink; ends: string }[]): TheirLink[] {
+  const count = Map.groupBy(links, ({ ends }) => ends)
+  return links.map(({ link, ends }) => (count.get(ends)!.length > 1 ? { ...link, role: link.name.replaceAll('_', ' ').toLowerCase() } : link))
+}
+
+/** So many days are named, when several could be the one. */
+const MOST_NAMED = 5
 /** The day by which the numbers of a table count over time. A model that has several does not say which one. */
 export function onlyDay(days: readonly (ColumnName | null)[], columns: Columns, notes: Notes): ColumnName | null {
-  const found = [...new Map(days.flatMap((day) => { const kind = day && columns.kindOf(day); return day && (kind === undefined || kind === 'date' || kind === 'moment') ? [[day.field, day] as const] : [] })).values()]
-  if (found.length > 1) notes.add('which_day', found.slice(0, 5).map(({ field }) => field).join(', '))
-  return found.length === 1 ? found[0]! : null
+  const found = new Map<string, ColumnName>()
+  for (const day of days) {
+    const kind = day && columns.kindOf(day)
+    if (day && (kind === undefined || kind === 'date' || kind === 'moment')) found.set(day.field, day)
+    if (found.size === MOST_NAMED) break
+  }
+  if (found.size > 1) notes.add('which_day', [...found.keys()].join(', '))
+  return found.size === 1 ? [...found.values()][0]! : null
 }
 

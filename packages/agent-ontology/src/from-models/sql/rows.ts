@@ -69,6 +69,12 @@ function asCondition({ name, args }: Extract<Sql, { is: 'call' }>): Sql | null {
 /** `day` and `'day'`. */
 const wordIn = (sql: Sql | undefined): string => (sql?.is === 'text' ? sql.text : sql?.is === 'name' && sql.parts.length === 1 ? sql.parts[0]!.text : '')
 
+/** `30`, and an interval of so many days. */
+function daysIn(sql: Sql): number | null {
+  const number = sql.is === 'call' && sql.name === 'interval' ? sql.args[0]! : sql
+  return number.is === 'number' && /^\d{1,6}$/.test(number.text) ? Number(number.text) : null
+}
+
 /** So many fields that are each made of the next one. */
 const DEEPEST = 20
 
@@ -307,8 +313,8 @@ export class Rows {
   private withDay(op: CompareOp, name: ColumnName, value: string, byDay: boolean): Expr {
     const kind = this.columns.kindOf(name)
     const of = this.as(name, 'date')
-    if (byDay || kind === 'date' || op === '>=' || op === '<') return this.guarded(op, of, day(value), [name])
-    if (kind === undefined) { this.notes.add('day_unknown', name.field); return this.guarded(op, of, day(value), [name]) }
+    if (byDay || (kind === 'date' && !this.columns.isLearned(name)) || op === '>=' || op === '<') return this.guarded(op, of, day(value), [name])
+    if (kind === undefined || kind === 'date') { this.notes.add('day_unknown', name.field); return this.guarded(op, of, day(value), [name]) }
     // only the very first moment of the day is on the other side now, and it is said
     if (op === '==' || op === '!=') throw new Untold('time_of_day')
     this.notes.add('from_midnight', name.field)
@@ -356,8 +362,8 @@ export class Rows {
       case 'math': {
         // current_date - 30
         if (sql.op === '+' || sql.op === '-') {
-          const [left, right] = [this.maybeToday(sql.left), sql.right]
-          if (left && right.is === 'number' && /^\d{1,5}$/.test(right.text)) return { is: 'today', plus: left.plus + (sql.op === '+' ? 1 : -1) * Number(right.text) }
+          const [left, days] = [this.maybeToday(sql.left), daysIn(sql.right)]
+          if (left && days !== null) return { is: 'today', plus: left.plus + (sql.op === '+' ? 1 : -1) * days }
         }
         return this.numberSide(sql)
       }
@@ -406,7 +412,7 @@ export class Rows {
     // dateadd(day, -30, current_date), and date_sub(current_date, 30) of Databricks
     const isShort = args.length === 2 && /^date_?(?:add|sub)$/.test(name)
     if (isShort || ((name === 'dateadd' || name === 'date_add') && args.length === 3 && unitOf(wordIn(args[0])) === 'day')) {
-      const [side, by] = [this.side(args[isShort ? 0 : 2]!), this.number(args[1]!, [])]
+      const [side, by] = [this.side(args[isShort ? 0 : 2]!), this.number(args[1]!.is === 'call' && args[1]!.name === 'interval' ? args[1]!.args[0]! : args[1]!, [])]
       const days = by.kind === 'literal' ? Number(by.value) * (name.endsWith('sub') ? -1 : 1) : Number.NaN
       if (!Number.isInteger(days) || Math.abs(days) > 99_999) throw new Untold('function', name)
       if (side.is === 'today') return { is: 'today', plus: side.plus + days }

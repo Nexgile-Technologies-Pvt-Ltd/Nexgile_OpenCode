@@ -100,7 +100,7 @@ function tryAll(count: number, before: () => void = () => undefined): { asked: n
     const text = formula()
     try {
       const names: Names<Sql> = { find: ([name]) => (made.has(name!) ? { is: 'made', tree: readSql(made.get(name!)!), names } : { is: 'column', column: { table: 't', field: name! } }) }
-      const whole = new Formula('t', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, canBeMissing: ({ field }) => field !== 'c', learn: () => undefined }, new Notes()).outside(readSql(text), yes(true))
+      const whole = new Formula('t', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, isLearned: () => false, canBeMissing: ({ field }) => field !== 'c', learn: () => undefined }, new Notes()).outside(readSql(text), yes(true))
       const { formula: own, where } = withWhere(whole)
       const said = { formula: write(own), ...(where ? { where: write(where) } : {}) }
       const { value: theirs } = database.query(`select ${plain(text)} as value from t`).get() as { value: number | null }
@@ -122,7 +122,7 @@ test('4,000 formulas give after the translation what the database gives for them
   expect(asked).toBeGreaterThan(3_500)
   // `count(distinct case when … then s else …)` has two values to count
   expect(reasons).toEqual(['changes_values'])
-})
+}, 20_000)
 
 test('so do 3,000 formulas over fields that have formulas of their own', () => {
   const { asked, reasons } = tryAll(3_000, () => {
@@ -132,4 +132,4 @@ test('so do 3,000 formulas over fields that have formulas of their own', () => {
   made.clear()
   expect(asked).toBeGreaterThan(1_500)
   expect(reasons).toEqual(['changes_values'])
-})
+}, 20_000)

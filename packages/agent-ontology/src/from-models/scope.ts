@@ -12,6 +12,8 @@ export interface Columns {
   isKnown(column: ColumnName): boolean
   /** False only when the source itself says that the column is always filled. */
   canBeMissing(column: ColumnName): boolean
+  /** Only the use in a formula says what it holds. */
+  isLearned(column: ColumnName): boolean
   /** A formula uses it so. Of a column that nobody knows better, this is what its draft says. */
   learn(column: ColumnName, kind: ColumnKind): void
 }

@@ -7,7 +7,7 @@
  *
  * A view that exists only in the database is written as YAML by `SYSTEM$READ_YAML_FROM_SEMANTIC_VIEW`.
  */
-import { addField, columnBehind, lazy, madeBy, onlyDay, type Field } from './fields.ts'
+import { addField, columnBehind, lazy, madeBy, onlyDay, Spellings, withRoles, type Field } from './fields.ts'
 import { emptyModel, refuse, type Left, type Lies, type ModelFile, type Place, type ReadModel, type Said, type TheirModel, type TheirTable, type Translated } from './model.ts'
 import { Ids, Nested } from './nested.ts'
 import type { Columns, Found, Names, Notes } from './scope.ts'
@@ -40,8 +40,8 @@ interface Sheet {
   why: Untold | null
   fields: Map<string, RowField[]>
   metrics: Map<string, Metric[]>
-  /** The spelling of each column that is known. Snowflake takes `order_id` and `ORDER_ID` for the same. */
-  letters: Map<string, string>
+  /** The column as it was written first. Snowflake takes `order_id` and `ORDER_ID` for the same. */
+  spell: (column: string) => string
   uniqueKeys: string[][]
   /** The columns that hold its days, once somebody has asked. */
   days?: (ColumnName | null)[]
@@ -89,8 +89,7 @@ class SnowflakeReader {
   private readonly ids = new Ids()
   private readonly nested = new Nested<Metric>()
   private readonly byId = new Map<string, Sheet>()
-  /** One spelling for the columns of each table of the database, also when two views name it. */
-  private readonly spellings = new Map<string, Map<string, string>>()
+  private readonly spellings = new Spellings()
   private readonly model: TheirModel
 
   constructor(model: TheirModel) { this.model = model }
@@ -137,10 +136,7 @@ class SnowflakeReader {
     })()
     const why = lies ? null : base === undefined ? (hasImports || has(one, 'is_imported') ? new Untold('another_file', name) : new Untold('not_readable', 'nothing says where the table lies')) : new Untold('made_table')
     const table: TheirTable = { id: this.ids.for(name), name, place, lies, fields: [], key: [], ...saidIn(one) }
-    const spelling = JSON.stringify(lies ? [lies.database, lies.schema, lies.name].map((part) => part && small(part)) : table.id)
-    const letters = this.spellings.get(spelling) ?? new Map<string, string>()
-    this.spellings.set(spelling, letters)
-    const sheet: Sheet = { table, view, why, fields: new Map(), metrics: new Map(), letters, uniqueKeys: [] }
+    const sheet: Sheet = { table, view, why, fields: new Map(), metrics: new Map(), spell: this.spellings.for(lies, table.id), uniqueKeys: [] }
     add(view.sheets, name, sheet)
     this.byId.set(table.id, sheet)
     if (why) this.leave('table', name, place, why.why.code, why.why.name, definition)
@@ -192,18 +188,11 @@ class SnowflakeReader {
     add((sheet ?? view).metrics, name, { name, place, expr, sql: lazy(expr, SNOWFLAKE), group: one, sheet, view })
   }
 
-  /** The column as it was written first. */
-  private letters({ letters }: Sheet, name: string): string {
-    const before = letters.get(small(name))
-    if (before !== undefined) return before
-    letters.set(small(name), name)
-    return name
-  }
   /** Keys and links name a column, or a field that is one. */
   private physical(sheet: Sheet, name: string): string {
     const fields = sheet.fields.get(small(name)) ?? []
     for (const field of fields) { try { const behind = columnBehind(field); if (behind && !behind.isDay && behind.column.table === sheet.table.id) return behind.column.field } catch (error) { if (!(error instanceof Untold)) throw error } }
-    return this.letters(sheet, name)
+    return sheet.spell(name)
   }
 
   private finishTable(sheet: Sheet): void {
@@ -235,10 +224,9 @@ class SnowflakeReader {
       const isOne = ({ uniqueKeys }: Sheet, of: readonly string[]) => uniqueKeys.some((key) => key.length > 0 && key.every((column) => of.includes(column)))
       // columns that nobody calls unique make a link from many to many, as Snowflake takes it
       const many = MANY[small(filled(get(one, 'relationship_type')) ?? '')] ?? (isOne(to, other) ? (isOne(from, own) ? 'none' : 'from') : isOne(from, own) ? 'to' : 'both')
-      return [{ name, place, from: { table: from.table.id, columns: own }, to: { table: to.table.id, columns: other }, many, ...saidIn(one), ends: JSON.stringify([from.table.lies, to.table.lies]) }]
+      return [{ link: { name, place, from: { table: from.table.id, columns: own }, to: { table: to.table.id, columns: other }, many, ...saidIn(one) }, ends: JSON.stringify([from.table.lies, to.table.lies]) }]
     })
-    const count = Map.groupBy(made, ({ ends }) => ends)
-    for (const { ends, ...link } of made) this.model.links.push(count.get(ends)!.length > 1 ? { ...link, role: link.name.replaceAll('_', ' ').toLowerCase() } : link)
+    for (const link of withRoles(made)) this.model.links.push(link)
   }
 
   private number(metric: Metric): void {
@@ -300,7 +288,7 @@ class SnowflakeReader {
         if (found) return once(found, isInRow)
         if (of === null && view.variables.has(small(name))) throw new Untold('parameter', name)
         if (of === null && view.byGroup.has(small(name))) throw new Untold('by_group')
-        return { is: 'column', column: { table: table.id, field: this.letters(sheet, name) } }
+        return { is: 'column', column: { table: table.id, field: sheet.spell(name) } }
       },
     }
   }

@@ -27,6 +27,7 @@ export const REASONS = {
   changed_table: { text: 'Its table is changed by steps before it is counted: {name}', instead: 'view' },
   made_table: { text: 'Its table is made by a formula or a query, and no source has it', instead: 'view' },
   query_inside: { text: 'Has a query of its own inside', instead: 'ask' },
+  counts_twice: { text: 'Counts a row of "{name}" once for each row of the tables below it', instead: 'write' },
   by_group: { text: 'Adds up by groups first, such as per customer', instead: 'ask' },
   over_rows: { text: 'Looks at the rows before or after, such as a rank or a running total', instead: 'ask' },
   no_number: { text: 'Gives a text or a day, not a number', instead: 'ask' },
@@ -67,6 +68,7 @@ export const REASONS = {
   settings: { text: 'Settings of the other program', instead: 'nothing' },
   about_all: { text: 'Says something about the whole model, and the map has no place for it', instead: 'nothing' },
   sample_values: { text: 'Single values of the source are not kept here', instead: 'nothing' },
+  all_columns: { text: 'Every column of "{name}", and the map has the columns from the source itself', instead: 'connect' },
   no_part: { text: 'Holds no part of the model', instead: 'nothing' },
   unknown: { text: 'This part of the format is not known here: {name}', instead: 'nothing' },
 } as const satisfies Record<string, Reason>
@@ -99,6 +101,7 @@ export const NOTES = {
   day_unknown: 'Nobody knows here whether {name} holds a day or a time. With a time, the last day may count differently.',
   empty_is: 'The model shows {name} where there are no rows. Here it shows that there is nothing.',
   empty_is_zero: 'The model shows 0 where there are no rows. Here it shows that there is nothing.',
+  only_joined: 'The model leaves a row out when it has no partner in the other table: {name}. Here it counts when its key is filled.',
   hidden: 'The model hides this number from people. It may be only a step of another one.',
   same_name: 'This file has another number with the same name: {name}.',
 } as const

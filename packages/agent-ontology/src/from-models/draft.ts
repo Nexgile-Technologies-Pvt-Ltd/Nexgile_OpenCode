@@ -154,6 +154,7 @@ class Known implements Columns {
   }
   isKnown({ table }: ColumnName): boolean { return this.described.has(table) }
   canBeMissing(name: ColumnName): boolean { return this.column(name)?.nullable ?? true }
+  isLearned({ table, field }: ColumnName): boolean { return !this.described.has(table) && this.said.get(table)?.get(field)?.kind === undefined }
   learn(name: ColumnName, kind: ColumnKind): void {
     if (this.described.has(name.table)) return
     const own = this.learned.get(name.table) ?? new Map<string, ColumnKind>()
@@ -204,7 +205,9 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   for (const table of model.tables) {
     const match = matches.get(table.id)
     const place = match ? JSON.stringify(['known', match.source, match.database ?? '', match.table.schema, match.table.name]) : table.lies === null ? JSON.stringify(['made', table.id]) : JSON.stringify(['said', liesAs(table.lies).toLowerCase()])
-    byPlace.set(place, [...(byPlace.get(place) ?? []), table])
+    const before = byPlace.get(place)
+    if (before) before.push(table)
+    else byPlace.set(place, [table])
   }
   const finds: Find[] = []
   const tables = new Map<string, Table>()
@@ -243,6 +246,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
 
   // the links
   let linksTaken = 0
+  const said = new Set<string>()
   for (const link of model.links) {
     const [from, to] = [tables.get(link.from.table), tables.get(link.to.table)]
     const stays = (code: WhyCode, name?: string) => left.push({ kind: 'link', name: link.title ?? link.name, place: link.place, why: name === undefined ? { code } : { code, name } })
@@ -254,6 +258,10 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     if (fromFields!.length > PACKAGE_LIMITS.keyParts) { stays('link_by_formula'); continue }
     const role = lineFrom(link.role)
     linksTaken++
+    // several files can say the same about two tables
+    const same = JSON.stringify([from.content.id, to.content.id, link.many, ...fromFields!.map((name, at) => [name, toFields![at]]).sort()])
+    if (said.has(same)) continue
+    said.add(same)
     finds.push({
       kind: 'link',
       content: {

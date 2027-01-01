@@ -2,6 +2,7 @@
  * Reads a formula or a condition that is written in SQL, as the files of several programs hold them. It is a small part of the language, the one that
  * a formula of the map can say, and it refuses everything else with the reason. Nothing is run, and no name is looked up here.
  */
+import { unitOf } from '../days.ts'
 import type { Found } from '../scope.ts'
 import { Untold } from '../why.ts'
 
@@ -53,7 +54,7 @@ export interface SqlOptions {
 const SPACE = /(?:\s+|--[^\n]*(?:\n|$))+/y
 const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/iy
 const NAME = /[\p{L}_][\p{L}\p{N}_$]*/uy
-const SIGN = /<=>|::|<>|!=|<=|>=|\|\||[-+*/%<>=(),.[\]:;{}?@&|^~!#]/y
+const SIGN = /<=>|::|<>|!=|==|<=|>=|\|\||[-+*/%<>=(),.[\]:;{}?@&|^~!#]/y
 /** What stands in the text where something of another language was. No file can hold it: the reader of each format takes these signs out first. */
 export const HOLE = '\u0001'
 const HOLES = /\u0001(\d{1,6})\u0001/y
@@ -104,7 +105,7 @@ function tokensOf(text: string, { doubleQuotes = 'name', backslash = false }: Sq
   return [...tokens, { is: 'end', text: '', at: text.length }]
 }
 
-const COMPARE: Record<string, Extract<Sql, { is: 'compare' }>['op']> = { '=': '==', '<>': '!=', '!=': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
+const COMPARE: Record<string, Extract<Sql, { is: 'compare' }>['op']> = { '=': '==', '==': '==', '<>': '!=', '!=': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
 /** Words that end a value, so that they are no name. */
 const KEPT: ReadonlySet<string> = new Set('and or not in is like ilike rlike regexp between case when then else end as from where group having order limit union select on join distinct all any exists filter within over escape'.split(' '))
 
@@ -296,10 +297,20 @@ class Reader {
         if (after.is === 'sign' && after.text === '(') break
         this.at++
         return { is: 'call', name: word, args: [] }
-      case 'interval': if (after.is === 'text' || after.is === 'number') throw new Untold('function', 'interval'); break
+      case 'interval': if (after.is !== 'text' && after.is !== 'number') break; this.at += 2; return this.interval(after.text)
     }
     if (KEPT.has(word)) this.unexpected()
     return this.named()
+  }
+
+  /** `interval '30 days'`, `interval 30 days` and `interval '1' week`, as a number of days. */
+  private interval(text: string): Sql {
+    const [, size, inside] = /^\s*(\d{1,5})\s*([a-z]*)\s*$/i.exec(text) ?? []
+    const word = this.next
+    if (inside === '' && word.is === 'name') this.at++
+    const unit = unitOf(inside || (word.is === 'name' ? word.text : ''))
+    if (size === undefined || (unit !== 'day' && unit !== 'week')) throw new Untold('function', 'interval')
+    return { is: 'call', name: 'interval', args: [{ is: 'number', text: String(Number(size) * (unit === 'week' ? 7 : 1)) }] }
   }
 
   private case(): Sql {

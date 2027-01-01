@@ -118,7 +118,11 @@ export class Formula {
     if (/^(?:count_if|countif)$/.test(name) && args.length === 1) { const one = each(); return count(all(when, this.condition(one)), this.tableIn(one)) }
     if (name === 'sum_if' || name === 'sumif') return args.length === 2 ? this.sum(each(), all(when, this.condition(second!))) : this.no(name)
     if ((name === 'min' || name === 'max') && args.length === 1) return this.end(name, each(), when)
-    if ((name === 'measure' || name === 'agg') && args.length === 1) return this.outside(first!, when)
+    if ((name === 'measure' || name === 'agg') && args.length === 1) {
+      const asked = first!.is === 'name' ? first!.parts.map(({ text }) => text) : null
+      if (asked && this.names.find(asked, false).is !== 'number') throw new Untold('not_in_file', asked.join('.'))
+      return this.outside(first!, when)
+    }
     if (name === 'div0' || name === 'div0null') { this.notes.add('zero_instead'); return this.divided(args, when, name) }
     if (name === 'try_divide' || name === 'safe_divide') return this.divided(args, when, name)
     if (name === 'round' || name === 'truncate' || name === 'ceil' || name === 'floor') {

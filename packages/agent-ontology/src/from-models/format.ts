@@ -1,8 +1,9 @@
 /** Which program wrote these files. A name tells little, `model.yaml` can be any of four, so the first lines of what is in them count. */
+import { isMetricViewSql } from './databricks.ts'
 import type { ModelFile, ModelFormat } from './model.ts'
 
-/** The files of a folder that can hold a part of a model. Everything else of a repository is not read. */
-export const isModelFile = (path: string): boolean => /\.(?:ya?ml|json|tmdl|bim)$/i.test(path) && !/(?:^|\/)(?:node_modules|dbt_packages|dbt_modules|\.git|\.github|\.venv|venv|logs|__MACOSX)\//.test(path)
+/** The files of a folder that can hold a part of a model. Everything else of a repository is not read, and SQL only when its name speaks of metrics. */
+export const isModelFile = (path: string): boolean => /(?:\.(?:ya?ml|json|tmdl|bim)|metric[^/]{0,200}\.sql)$/i.test(path) && !/(?:^|\/)(?:node_modules|dbt_packages|dbt_modules|\.git|\.github|\.venv|venv|logs|__MACOSX)\//.test(path)
 
 const LONGEST_NAME = 200
 /** The fields that stand at the beginning of the lines of a YAML file, or on the outside of a JSON file. */
@@ -27,6 +28,7 @@ function outside(text: string): ReadonlySet<string> {
 
 function formatOfOne({ path, text }: ModelFile): ModelFormat | null {
   if (/\.(?:tmdl|bim)$/i.test(path)) return 'power_bi'
+  if (isMetricViewSql(text)) return 'databricks'
   const names = outside(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
   const has = (...wanted: string[]) => wanted.every((name) => names.has(name))
   if (has('compatibilityLevel') || (has('model') && /"model"\s*:\s*\{/.test(text) && /"tables"\s*:\s*\[/.test(text))) return 'power_bi'
