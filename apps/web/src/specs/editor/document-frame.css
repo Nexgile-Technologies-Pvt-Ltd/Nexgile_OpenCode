@@ -972,6 +972,8 @@
   line-height: 1.7;
 
   &:focus-visible { box-shadow: none; }
+  /* A text that is only read has no caret: a line says where the keyboard is (#2497) */
+  &[contenteditable="false"]:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
   & > :first-child { margin-block-start: 0; }
   & :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.35; }
 }
