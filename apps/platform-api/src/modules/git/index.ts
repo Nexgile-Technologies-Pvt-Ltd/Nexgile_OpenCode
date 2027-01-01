@@ -5,7 +5,7 @@
  * For later issues:
  * - `tokens.installationToken` with the named sets of github/permission-sets.ts (PLT-15 `runner`, SAG-06
  *   `drift_check`, SPC-13 `spec_export`, SPC-12 `spec_pr_sync`, SPC-09 `spec_link_check`);
- * - `botIdentity()` (PLT-15, RUN-03): the App's bot login, user id and commit identity;
+ * - `botLogin` and `botIdentity(token)` (PLT-15, RUN-03): the App's bot login, user id and commit identity;
  * - `bus` (event-bus.ts): every routed webhook as a `GitEvent` (SPC-12, SAG-04, SAG-06, HND-02, RUN-08, PLT-15, PLT-06);
  * - `registerRepositoriesRemovedHook` (hooks.ts, PLT-07).
  *
@@ -21,7 +21,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { RepositoryRights } from '../repository-rights/service.ts'
 import { gitEventBus, type GitEventBus } from './event-bus.ts'
 import { AppJwtSigner } from './github/app-jwt.ts'
-import { createBotIdentity, type BotIdentity } from './github/bot.ts'
+import { botLoginOf, createBotIdentity, type BotIdentity } from './github/bot.ts'
 import { GitHubClient } from './github/client.ts'
 import { dbTokenStore, InstallationTokenService, type TokenStore } from './github/tokens.ts'
 
@@ -59,8 +59,13 @@ export interface GitServices {
   app: GitHubAppConfig | null
   signer: AppJwtSigner | null
   tokens: InstallationTokenService | null
-  /** Throws `github_app_not_configured` (503) when the App is not configured. */
-  botIdentity(): Promise<BotIdentity>
+  /** The App's bot login, which its slug says; null when the App is not configured. */
+  botLogin: string | null
+  /**
+   * Asked with a token of one of its installations: a GitHub Enterprise Server in private mode tells nobody else.
+   * Throws `github_app_not_configured` (503) when the App is not configured.
+   */
+  botIdentity(token: string): Promise<BotIdentity>
   bus: GitEventBus
   queue: JobQueue
   db: Db
@@ -96,7 +101,8 @@ export function createGitServices(options: GitServicesOptions): GitServices {
     app,
     signer,
     tokens,
-    botIdentity: () => (bot ? bot() : Promise.reject(githubNotConfigured())),
+    botLogin: app ? botLoginOf(app.slug) : null,
+    botIdentity: (token) => (bot ? bot(token) : Promise.reject(githubNotConfigured())),
     bus: options.bus ?? gitEventBus,
     queue: createJobQueue(db),
     db,

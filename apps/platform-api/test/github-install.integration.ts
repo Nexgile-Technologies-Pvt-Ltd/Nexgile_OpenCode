@@ -496,7 +496,7 @@ describe('without the App', () => {
       expect(sync.status).toBe(503)
       expect((await w.call(owner, 'GET', `/api/v1/orgs/${orgId}/repositories`)).status).toBe(200)
       expect((await w.call(owner, 'GET', `/api/v1/orgs/${orgId}/git/installations`)).body).toEqual({ items: [] })
-      await expect(w.deps.git.botIdentity()).rejects.toThrow('not configured')
+      await expect(w.deps.git.botIdentity('ghs_none')).rejects.toThrow('not configured')
     } finally {
       await w.close()
     }

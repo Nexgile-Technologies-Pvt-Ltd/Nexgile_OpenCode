@@ -1,7 +1,9 @@
 /**
  * The App's bot account (PLT-05 step 5, for PLT-15 and RUN-03): commits and pull requests the agent makes with an
  * installation token show `<slug>[bot]` as their author. `login` is `<GITHUB_APP_SLUG>[bot]`; `userId` is the bot's
- * GitHub user id from `GET /users/<login>` (a public read: no credentials), read once and kept for the process;
+ * GitHub user id from `GET /users/<login>`, read once and kept for the process. It is asked with a token of one of the
+ * App's installations: github.com would tell anybody, a GitHub Enterprise Server in private mode tells nobody without
+ * one (401), and without the id a workspace gets no commit identity and so no checkout (CTL-10);
  * the commit e-mail is `<userId>+<login>@users.noreply.github.com`, the address GitHub links to the bot (GitHub Docs,
  * "Setting your commit email address": `ID+USERNAME@users.noreply.github.com`).
  */
@@ -23,15 +25,15 @@ export function botIdentityOf(login: string, userId: number): BotIdentity {
 }
 
 /**
- * `botIdentity()` reads the bot's id once; a failed read is not kept, so the next call tries again. Throws the
+ * `botIdentity(token)` reads the bot's id once; a failed read is not kept, so the next call tries again. Throws the
  * client's errors (callers answer 503 when GitHub is unavailable).
  */
-export function createBotIdentity(client: GitHubClient, slug: string): () => Promise<BotIdentity> {
+export function createBotIdentity(client: GitHubClient, slug: string): (token: string) => Promise<BotIdentity> {
   const login = botLoginOf(slug)
   let known: Promise<BotIdentity> | null = null
-  return () => {
+  return (token) => {
     known ??= client
-      .request<{ id?: unknown; login?: unknown }>({ endpoint: 'users.get', path: `/users/${encodeURIComponent(login)}`, auth: { kind: 'none' }, rateLimitKey: 'app' })
+      .request<{ id?: unknown; login?: unknown }>({ endpoint: 'users.get', path: `/users/${encodeURIComponent(login)}`, auth: { kind: 'token', token } })
       .then((res) => {
         const id = res.data?.id
         if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw new Error(`GitHub answered GET /users/${login} without a user id`)

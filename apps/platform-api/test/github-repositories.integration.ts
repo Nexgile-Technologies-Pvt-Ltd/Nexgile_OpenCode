@@ -6,6 +6,8 @@
  * table scan, and GitHub going away. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createBotIdentity } from '../src/modules/git/github/bot.ts'
+import { GitHubClient } from '../src/modules/git/github/client.ts'
 import { enqueueSync } from '../src/modules/git/github/sync.ts'
 import { GitHubTokenRefusedError } from '../src/modules/git/github/tokens.ts'
 import { BIG_REPOS, githubWorld, type GitHubWorld } from './helpers/github-world.ts'
@@ -267,13 +269,19 @@ describe('installation tokens', () => {
     expect(refused.status).toBe(403)
   })
 
-  test('botIdentity() is the App bot with its noreply address', async () => {
-    expect(await g.w.deps.git.botIdentity()).toEqual({
+  test('botIdentity() is the App bot with its noreply address, also on a GitHub Enterprise Server that tells nobody without a token', async () => {
+    const t = await g.w.deps.git.tokens!.installationToken({ orgId: g.org.id, installationId: inst42, repositoryIds: [await repoId(50_001)], permissionSet: 'runner', purpose: 'runner' })
+    const bot = {
       login: 'nexgile-test[bot]',
       userId: 100001042,
       commitName: 'nexgile-test[bot]',
       commitEmail: '100001042+nexgile-test[bot]@users.noreply.github.com',
-    })
+    }
+    expect(g.w.deps.git.botLogin).toBe(bot.login)
+    expect(await g.w.deps.git.botIdentity(t.token)).toEqual(bot)
+    const server = new GitHubClient({ apiUrl: `${g.fake.webUrl}/api/v3`, webUrl: g.fake.webUrl })
+    await expect(server.request({ endpoint: 'users.get', path: '/users/nexgile-test%5Bbot%5D', auth: { kind: 'none' } })).rejects.toThrow('Requires authentication')
+    expect(await createBotIdentity(server, 'nexgile-test')(t.token)).toEqual(bot)
   })
 })
 
