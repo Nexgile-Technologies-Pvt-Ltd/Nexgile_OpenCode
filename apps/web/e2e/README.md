@@ -197,6 +197,18 @@ something else, `new`: another field stands in its place, `gone`: there is none)
 nobody wrote, and which showed for a moment what had stood there before the change. A field of a form that closes with the change is `gone`
 rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
 
+### Whoever opens a window again
+
+```bash
+NEXGILE_E2E_OPENS_AGAIN=/tmp/opens-again.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+Somebody saves in a window, sees that they forgot something, and opens it again at once. A page that knows only from its next answers what was
+saved shows them the values of before, and sends these when they press "Save" (`@nexgile/ui/opens-again`). With this switch each page of the web app
+and of the Console presses the button of a window once more as soon as the window is gone after a change, while the next answers are on their way,
+and a line of the file says which `field` `shows` what stood there before, and what was `saved`. Then the second window is closed. A page is right when it takes
+what it shows from the answer to the change, or opens the window when the next answer is there. Tests may be red with it, because answers come later.
+
 ### What is seen after a press
 
 ```bash
