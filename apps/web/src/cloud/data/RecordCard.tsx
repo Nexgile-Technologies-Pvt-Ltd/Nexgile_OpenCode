@@ -31,7 +31,7 @@ export function RecordCard({ connection }: { connection: DataConnection }) {
   const rows = useRows<DataQuestion>(
     JSON.stringify([connectionId, query, state]), (page, signal) => platform.call('data.questions', { params: { orgId, connectionId }, query: { ...page, ...(query && { query }), ...(state && { state }) } }, { signal }), ({ id }) => id,
   )
-  usePeriodicRefresh(rows.again, rows.items?.some((one) => one.state === 'running') ? REREAD_SOON_MS : REREAD_MS)
+  usePeriodicRefresh(() => { if (!rows.reading) rows.again() }, rows.items?.some((one) => one.state === 'running') ? REREAD_SOON_MS : REREAD_MS)
   const isFiltered = query !== '' || state !== ''
   const isEmpty = rows.items?.length === 0
   return (

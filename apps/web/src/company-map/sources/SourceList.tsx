@@ -63,7 +63,7 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
       throw error
     }
   }, ({ key }) => key)
-  usePeriodicRefresh(() => { if (isShown) rows.again() }, REREAD_MS)
+  usePeriodicRefresh(() => { if (isShown && !rows.reading) rows.again() }, REREAD_MS)
   const changes = useChanges(null, isShown)
   // the list stays while one source is open. What somebody did there is in it when they come back, and not after the next look
   const wasShown = useRef(isShown)
