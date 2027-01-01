@@ -430,8 +430,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     return err
   }
 
-  /** `requestRunning` under the workspace's lock, with its `workspace.started` row; true when it changed. */
-  const askToRun = (orgId: string, workspaceId: string, reason: StartReason, actor: StartActor): Promise<boolean> =>
+  /** `requestRunning` under the workspace's lock, with its `workspace.started` row: whether it changed, and whether it ran already. */
+  const askToRun = (orgId: string, workspaceId: string, reason: StartReason, actor: StartActor): Promise<{ changed: boolean; runs: boolean }> =>
     db.withOrg(
       orgId,
       async (tx) => {
@@ -450,7 +450,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
             tx,
           )
         } else await markWorkspaceActive(tx, [workspaceId], new Date(now())) // somebody uses it: no other takes its place (resting-agents.ts)
-        return changed
+        return { changed, runs: !changed && ws.state === 'running' }
       },
       { name: 'runners.ensure_running' },
     )
@@ -609,15 +609,20 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         // Whoever comes here waits for a runner now. Work that can wait has asked for its place before.
         if (answer.state === 'waiting') throw busyError(answer, config.runners.maxRunningRunners)
       } else await askToRun(orgId, workspaceId, reason, actor)
-      // Kicked even when it already should run: a workspace that waits for the next pass gets its step now.
-      await services.kick(orgId, workspaceId)
-      for (;;) {
+      for (let isKicked = false; ;) {
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'runners.ensure_running_poll' })
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting') throw new WorkspaceUnavailableError('deleted')
         // One that failed before and was asked to run just now still says `failed` until the reconciler's first step.
         if (ws.state === 'failed' && ws.desiredState !== 'running') throw new WorkspaceUnavailableError('failed')
         const running = await runningRunner(orgId, ws)
         if (running) return running
+        // Kicked even when it already should run: a workspace that waits for the next pass gets its step now. One that runs needs none, and
+        // is asked for with every message of every thread (LST-4).
+        if (!isKicked) {
+          isKicked = true
+          await services.kick(orgId, workspaceId)
+          continue
+        }
         if (Date.now() >= deadline) throw new WorkspaceUnavailableError('timeout')
         await waitForState(workspaceId, Math.min(pollMs, Math.max(1, deadline - Date.now())))
       }
@@ -629,8 +634,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         const answer = await inLine(orgId, workspaceId, { reason, actor })
         return answer.state === 'waiting' ? 'waiting' : answer.isNew ? 'woken' : 'already'
       }
-      const changed = await askToRun(orgId, workspaceId, reason, actor)
-      await services.kick(orgId, workspaceId)
+      const { changed, runs } = await askToRun(orgId, workspaceId, reason, actor)
+      if (!runs) await services.kick(orgId, workspaceId)
       return changed ? 'woken' : 'already'
     },
     async runningEndpoint(orgId, workspaceId) {

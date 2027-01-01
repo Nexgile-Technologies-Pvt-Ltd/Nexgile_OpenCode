@@ -812,6 +812,16 @@ describe('ensureRunning', () => {
     expect(answer.runnerInstanceId).toBe((await instances(ws.id)).at(-1)?.id)
     expect((await events(ws.id)).some((e) => e.to_state === 'starting' && e.reason === 'connect')).toBe(true)
     await expect(driven.ensureRunning(A(), Bun.randomUUIDv7(), 'connect')).rejects.toMatchObject({ reason: 'not_found' })
+    // one that runs needs no look after it, and is asked for with every message (LST-4)
+    const looks = async () => Number((await w.t.admin`select count(*) as n from jobs where kind = 'runner.reconcile' and payload->>'workspace_id' = ${ws.id}`)[0].n)
+    const before = await looks()
+    for (let n = 0; n < 5; n++) expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).toBe(answer.runnerInstanceId)
+    expect([await driven.wake(A(), ws.id, 'platform_call'), await looks()]).toEqual(['already', before])
+    // one whose runner has died is looked after at once
+    fake.kill((await row(ws.id)).provider_ref)
+    w.clock.now += 1_000
+    expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).not.toBe(answer.runnerInstanceId)
+    await driven.idle()
   })
 })
 

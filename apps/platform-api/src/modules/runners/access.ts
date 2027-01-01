@@ -29,7 +29,7 @@ import type { RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
 import { memberIdOf, registerResourceGrantResolver, type ResourceGrantResolver } from '../../authz/authorize.ts'
-import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingAcross, standingOfRow } from '../../authz/own-roles.ts'
+import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { WorkspaceRow } from './store.ts'
@@ -61,7 +61,7 @@ const isOpenToPeople = (kind: MachineKind): boolean => kind === 'interactive' ||
 
 async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<RoleRow | null> {
   const rows = await tx.named('runners.access_role')<RoleRow>`
-    select w.kind, a.role, ${standingAcross(tx)} as who,
+    select w.kind, a.role, case when m.user_id is not null then ${standingOfRow(tx)} end as who,
       w.state = 'deleted' or coalesce(p.state = 'deleted', false) as is_deleted,
       'deleted' in (w.desired_state, coalesce(p.desired_state, '')) or w.state in ('deleting', 'deleted') or coalesce(p.state in ('deleting', 'deleted'), false) as is_going
     from workspaces w
