@@ -49,6 +49,10 @@ describe('what a chat reads', () => {
     expect([card(), card({ ownRows: true })].map((one) => payloadOf(one).ownRows)).toEqual([undefined, true])
     expect(plain(answerInChat('t', card({ value: '12.5', unit: 'EUR', change: null, period: null, check: { state: 'differs', statement: null, value: '13', how: null, because: null } }), 'UTC'))).toContain('**€12.50**\n\nasked 4 Jan 2027, 07:00 (UTC)\n\nCounted in two ways that differ: the second one gives €13.')
     expect(plain(answerInChat('t', card({ check: { state: 'none', statement: null, value: null, how: null, because: null } }), 'UTC'))).toContain('Counted in one way only.')
+    // USE-3: the company map has checked its formula, so it is not called one that was counted in one way, as its card does not call it that
+    const ofMap = card({ checkedNumber: 'turnover', check: { state: 'none', statement: null, value: null, how: null, because: null } })
+    expect(plain(answerInChat('t', ofMap, 'UTC'))).toEndWith('\n\nA checked number of the company map.')
+    expect([payloadOf(ofMap).isChecked, 'isChecked' in payloadOf(card({ check: ofMap.check })), 'isChecked' in payloadOf(card({ checkedNumber: 'turnover' }))]).toEqual([true, false, false])
   })
   test('of several rows is the first ten of them', () => {
     const points = { labels: Array.from({ length: 12 }, (_, n) => `Land ${n}`), series: [{ name: '', values: Array.from({ length: 12 }, (_, n) => (n === 1 ? null : String(n * 1000))) }], isCut: false }

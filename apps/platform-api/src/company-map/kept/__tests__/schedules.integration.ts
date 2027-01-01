@@ -31,7 +31,7 @@ describe('each Monday at 8 over two sources', () => {
     await k.to(MONDAY)
     expect([await k.work(), await k.work()]).toEqual([1, 0])
     const told = await k.told()
-    expect(told).toEqual([{ type: 'data.answer', who: colleague.userId, payload: expect.objectContaining({ pageId: page.id, title: 'Turnover of the regions', value: turnoverOf(12), unit: 'EUR', period: 'Last month, 2026-12-01 to 2026-12-31', askedAt: MONDAY, ofMap: true }) }])
+    expect(told).toEqual([{ type: 'data.answer', who: colleague.userId, payload: expect.objectContaining({ pageId: page.id, title: 'Turnover of the regions', value: turnoverOf(12), unit: 'EUR', period: 'Last month, 2026-12-01 to 2026-12-31', askedAt: MONDAY, ofMap: true, check: 'none', isChecked: true }) }])
     expect(JSON.stringify(told)).not.toMatch(/SELECT|sales\.|changes/)
     expect((await k.schedule(page, one.id, colleague)).runs).toEqual([expect.objectContaining({ dueAt: MONDAY, state: 'sent', reason: null, endedAt: MONDAY, mapVersion: { at: expect.any(String), number: null } })])
     expect(await k.a.sql<Array<{ id: string; isProgram: boolean }>>`select distinct user_id as id, is_program as "isProgram" from data_questions where asked_at = ${MONDAY}::timestamptz`).toEqual([{ id: colleague.userId, isProgram: true }])

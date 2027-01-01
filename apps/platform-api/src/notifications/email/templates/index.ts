@@ -153,7 +153,7 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
       ...from.map(({ source, at, says }) => line(`${source}, ${moment(at)}: ${says}`)),
       ...below.map(line),
       ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
-      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
+      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.isChecked ? 'ofMap' : data.check}` },
       ...mapChangesInWords({ ...data, after: data.change || data.rows.length > 0 ? 'anew' : 'differs' }, say, readerLocale('en-GB'), data.timeZone).map(line),
     ],
     action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },

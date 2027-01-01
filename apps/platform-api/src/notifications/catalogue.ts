@@ -1961,6 +1961,8 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** A number that the company map has approved: it is not counted in a second way (USE-3). */
+      isChecked: z.literal(true).optional(),
       /** Only the rows that this person may see were counted (ACR-5). */
       ownRows: z.literal(true).optional(),
       /** ACR-6: the sources with their times and rows, and which rows found no partner in another one. */

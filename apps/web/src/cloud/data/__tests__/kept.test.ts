@@ -68,6 +68,8 @@ describe('words', () => {
     const run = (state: 'waiting' | 'sent' | 'left_out' | 'failed', reason: string | null, nextTryAt: string | null = null) => ({ id: ONE, dueAt: '2027-01-04T07:00:00.000Z', state, reason, message: null, endedAt: null, nextTryAt })
     const states = [scheduleState({ paused: null, runs: [] }), scheduleState({ paused: null, runs: [run('waiting', null)] }), scheduleState({ paused: null, runs: [run('waiting', 'away')] }), ...(['person', 'no_right', 'no_place'] as const).map((paused) => scheduleState({ paused, runs: [run('waiting', null)] }))]
     expect(states.map(({ key }) => t(key))).toEqual(['On', 'Asking now', 'Waiting for the database', 'Paused', 'Stopped', 'Stopped'])
+    // over several sources it waits for one of them, and "the database" would be none of them
+    expect(t(scheduleState({ paused: null, runs: [{ ...run('waiting', 'away'), awaySource: 'ERP' }] }).key)).toBe('Waiting for a source')
     const runs = [run('waiting', null), run('waiting', 'away', '2027-01-04T07:15:00.000Z'), run('sent', null), run('sent', 'no_rows'), ...['away', 'late', 'paused', 'something new', null].map((reason) => run('left_out', reason)), ...['no_right', 'no_place', 'other', null].map((reason) => run('failed', reason))]
     for (const one of runs) {
       const { key, values } = runWords(one, t)

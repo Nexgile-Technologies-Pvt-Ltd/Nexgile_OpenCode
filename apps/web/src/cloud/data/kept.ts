@@ -71,7 +71,7 @@ export function placeWords({ goesTo }: Pick<DataSchedule, 'goesTo'>, t: TFunctio
 export function scheduleState({ paused, runs }: Pick<DataSchedule, 'paused' | 'runs'>): Said {
   if (paused === 'person') return { key: 'web.data.clock.state.paused', tone: 'quiet' }
   if (paused !== null) return { key: `web.data.clock.state.${paused}`, tone: 'bad' }
-  return runs[0]?.state === 'waiting' ? { key: runs[0].reason === 'away' ? 'web.data.clock.state.waits' : 'web.data.clock.state.asks', tone: 'busy' } : { key: 'web.data.clock.state.on', tone: 'good' }
+  return runs[0]?.state === 'waiting' ? { key: runs[0].reason !== 'away' ? 'web.data.clock.state.asks' : runs[0].awaySource === undefined ? 'web.data.clock.state.waits' : 'web.data.clock.state.waitsOf', tone: 'busy' } : { key: 'web.data.clock.state.on', tone: 'good' }
 }
 const LEFT_OUT = new Set(['away', 'late', 'paused'])
 /** The time alone on the day on which it was due. */

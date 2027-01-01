@@ -138,6 +138,7 @@ Each person orders this for themselves, and only they see and change it. The ans
   out: the schedule says which.
 - A question that fails is told to whoever ordered it with the reason. A channel only reads that there is no answer.
 - A channel or a chat that is not there any more stops the schedule, and the person is told in the app.
+- A number that the company map has approved is called **a checked number** in the message too, and not one that was counted in one way.
 - **With several sources** the answer waits until all of them have answered, tried again for at most 12 hours, and is sent whole or not at all. The page says which source did not answer, and when it came
   after all. When something changed in the map since the last time, the next answer says it once.
 - On a locked phone the first line of such a mail is the question, and never the number.
