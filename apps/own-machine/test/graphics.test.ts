@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { MachineFacts } from '@nexgile/platform-client/schemas/own-machines'
 import type { DockerExec } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { Cards, cardsAmong, cardsFrom, factOf, nvidiaCardsFrom, type CardsOptions } from '../src/graphics.ts'
-import { Refusal } from '../src/work.ts'
+import { Refusal } from '../src/refusal.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'cards-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))

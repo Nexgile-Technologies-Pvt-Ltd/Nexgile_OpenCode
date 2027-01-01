@@ -9,12 +9,13 @@ import { readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { rootCertificates } from 'node:tls'
 import { GraphicsCardKind, MACHINE_LIMITS, MachineLabel, MachineName } from '@nexgile/platform-client/schemas/own-machines'
+import type { MachineSystem } from '@nexgile/platform-client/schemas/workspaces'
 import { z } from 'zod'
 import { parseAllowEntry, readMachineNetworks } from '../../cloud-runner/src/egress-allow-list.ts'
+import { PLACES, systemHere } from './native/system.ts'
 import { goesDirect } from './way.ts'
 
-export const SETTINGS_FILE = '/etc/nexgile-machine/settings.json'
-export const FOLDER = '/var/lib/nexgile-machine'
+export const { settings: SETTINGS_FILE, folder: FOLDER } = PLACES[systemHere()]
 /** Longer, and the path of a workspace's socket below it is more than Linux takes. */
 const FOLDER_CHARS = 45
 
@@ -100,7 +101,11 @@ export interface Settings extends SettingsFile {
   /** Where the program keeps what it knows: its key, its versions, the workspaces' sockets, the snapshots. */
   folder: string
   file: string
+  system: MachineSystem
 }
+
+/** MCH-11: these speak of containers. */
+const ONLY_LINUX = ['isolation', 'runtime', 'graphics', 'phones'] as const
 
 /** The problems of a file, one line each, with the place and without the value. */
 function linesOf(error: z.ZodError): string[] {
@@ -112,7 +117,7 @@ function linesOf(error: z.ZodError): string[] {
   })
 }
 
-export function readSettings(file: string, folder: string): Settings {
+export function readSettings(file: string, folder: string, system: MachineSystem = systemHere()): Settings {
   if (!isAbsolute(folder) || folder.length > FOLDER_CHARS || /[,\s]/.test(folder)) throw new Problem(`The folder has to be a path from the root of at most ${FOLDER_CHARS} letters, without commas and spaces.`)
   let text: string
   try {
@@ -128,7 +133,9 @@ export function readSettings(file: string, folder: string): Settings {
   }
   const read = SettingsFile.safeParse(value)
   if (!read.success) throw new Problem(`${file}: ${linesOf(read.error).join('; ')}.`)
-  return { ...read.data, folder, file }
+  const odd = system === 'linux' ? undefined : ONLY_LINUX.find((name) => name in (value as object))
+  if (odd) throw new Problem(`${file}: "${odd}" is only for machines with Linux.`)
+  return { ...read.data, folder, file, system }
 }
 
 /** What to trust, PEM: the well-known certificates and the company's. Null: the well-known ones, as every program has them. */

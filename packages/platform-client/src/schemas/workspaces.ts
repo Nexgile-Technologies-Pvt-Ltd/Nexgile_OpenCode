@@ -162,6 +162,10 @@ export type WorkspacePlace = z.infer<typeof WorkspacePlace>
  */
 export const WORKSPACE_MACHINE_STATES = ['works', 'away', 'removed', 'waits', 'no_pool'] as const
 /** MCH-9 (docs/cloud/own-machines.md). */
+/** MCH-11 (#2336): what a workspace, or a machine that an organisation connected itself, runs on. Our cloud has Linux alone. */
+export const MACHINE_SYSTEMS = ['linux', 'windows', 'macos'] as const
+export type MachineSystem = (typeof MACHINE_SYSTEMS)[number]
+
 export const WorkspaceMachine = z.strictObject({
   kind: z.literal('own_machines'),
   state: z.enum(WORKSPACE_MACHINE_STATES),
@@ -208,6 +212,8 @@ export const Workspace = z.strictObject({
   line: WorkspacePlace.optional(),
   /** MCH-9: only one on a machine that the organisation connected itself; absent: our cloud. */
   runsOn: WorkspaceMachine.optional(),
+  /** MCH-11: absent: Linux. */
+  system: z.enum(MACHINE_SYSTEMS).optional(),
 })
 
 export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })
@@ -232,6 +238,12 @@ export const CreateWorkspaceBody = z.strictObject({
   runsOn: z.enum(['cloud', 'own_machines']).optional(),
   /** MCH-10: a pool of the organisation's machines, in place of `runsOn`. Without either, the rules of the pools decide. */
   poolId: Id.optional(),
+  /** MCH-11: the system that it is for, for good. Another one than Linux runs only on a machine that the organisation connected itself. */
+  system: z.enum(MACHINE_SYSTEMS).optional(),
+}).refine(body => !(body.personal && body.system && body.system !== 'linux'), {
+  path: ['system'], message: 'A personal workspace runs on Linux',
+}).refine(body => !(body.runsOn === 'cloud' && body.system && body.system !== 'linux'), {
+  path: ['system'], message: 'Our cloud runs Linux only',
 }).refine(body => !(body.personal && (body.runsOn || body.poolId)), {
   path: ['runsOn'], message: 'A personal workspace has no choice of its place',
 }).refine(body => !(body.runsOn && body.poolId), {

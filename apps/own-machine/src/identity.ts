@@ -72,5 +72,13 @@ export function writeWhole(path: string, text: string, mode = 0o600): void {
     closeSync(file)
   }
   chmodSync(beside, mode)
-  renameSync(beside, path)
+  for (let tries = 0; ; tries++) {
+    try {
+      return renameSync(beside, path)
+    } catch (err) {
+      // Windows, while another program reads the one that is there
+      if (process.platform !== 'win32' || tries === 50) throw err
+      Bun.sleepSync(20)
+    }
+  }
 }

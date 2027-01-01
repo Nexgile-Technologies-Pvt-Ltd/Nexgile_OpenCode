@@ -3,19 +3,15 @@
  */
 import { mkdirSync } from 'node:fs'
 
-import type { MachineFacts, MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
-import { MACHINE_PROTOCOL } from '@nexgile/platform-client/schemas/own-machines'
-import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
 import { ask, controlServer, type Status } from './control.ts'
-import { machineDocker } from './docker.ts'
 import { Doors } from './doors.ts'
-import { diskOf, dockerInfo, Load, type DockerInfo } from './facts.ts'
-import { Cards } from './graphics.ts'
+import type { Host } from './host.ts'
 import { readIdentity, writeIdentity, type Identity } from './identity.ts'
-import { Images } from './images.ts'
 import { Line } from './line.ts'
+import { linuxHost } from './linux.ts'
 import { errorWords, type Log } from './log.ts'
-import { MACHINE_LABEL, machineOf } from './machine.ts'
+import type { machineOf } from './machine.ts'
+import { nativeHost } from './native/native.ts'
 import { NEW_VERSION, Programs } from './programs.ts'
 import { certificatesOf, doorsIn, Problem, proxyFor, type CompanyProxy, type Settings } from './settings.ts'
 import { Updates } from './updates.ts'
@@ -50,14 +46,6 @@ export function identityFor(settings: Settings): Identity {
   return identity
 }
 
-/** What this machine has for workspaces. In a container Docker's folder is not to be seen, and ours is. */
-export function factsOf(docker: DockerInfo, folder: string, { processors, memoryGiB }: Settings['limits'], graphicsCards: MachineFacts['graphicsCards']): MachineFacts {
-  const memoryMiB = Math.min(docker.memoryMiB, memoryGiB ? memoryGiB * 1_024 : Number.POSITIVE_INFINITY)
-  return { architecture: docker.architecture, processors: Math.min(docker.processors, processors ?? docker.processors), memoryMiB, diskGiB: diskOf([docker.folder, folder]).totalGiB, graphicsCards }
-}
-
-export const selfOf = (settings: Settings, docker: DockerInfo, facts: MachineFacts): MachineSelf => ({ system: 'linux', systemVersion: docker.system, facts, labels: settings.labels, isolation: settings.isolation, version: VERSION, protocol: MACHINE_PROTOCOL })
-
 /** Works until `signal`, or until a newer version takes its place or the machine was paired again. Resolves with the exit code. */
 export async function work(settings: Settings, proxy: CompanyProxy | null, signal: AbortSignal, log: Log): Promise<number> {
   const { folder } = settings
@@ -65,40 +53,31 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   // the one before may still finish its work
   for (const until = performance.now() + BEFORE_MS; await ask(folder, 'status'); await Bun.sleep(250)) if (performance.now() > until) throw new Problem(`Another nexgile-machine runs with ${folder} already.`)
-  const exec = machineDocker
-  const docker = await dockerInfo(exec)
-  if (docker.oddUsers) throw new Problem(`Docker here runs in the mode "${docker.oddUsers}", in which the disks of workspaces cannot be mounted. Use Docker without it.`)
-  const confinement = confinementOf(settings)
-  await loadAppArmor(settings, docker)
   const way = wayOf(settings, proxy)
   const programs = new Programs(folder)
-  const images = new Images({ folder, exec, way, architecture: docker.architecture, own: settings.image, tryOut: (image) => tryOut(exec, image, confinement, docker, folder), log }, VERSION)
-
-  const doors: Doors = new Doors(doorsIn(folder), { begin: (header) => line.begin(header), log })
-  const cards = new Cards({ exec, settings, confinement, labels: { [MACHINE_LABEL]: identity.machineId }, image: () => images.current, log })
-  const machine = machineOf({ machineId: identity.machineId, settings, proxy, certificates: way.ca, confinement, cards, doors, exec, image: () => images.current, knows: (image) => images.knows(image) })
+  const isNative = settings.system !== 'linux'
+  const doors: Doors = new Doors(doorsIn(folder), { begin: (header) => line.begin(header), log }, isNative ? 'port' : 'socket')
+  const host: Host = await (isNative ? nativeHost : linuxHost)({ settings, proxy, way, identity, doors, log })
+  const { machine, images } = host
   const works = new Work(machine, log)
 
   const over = new AbortController()
   let isNew = false
   const again = () => ((isNew = true), over.abort())
-  const updates = new Updates({ way, settings, programs, images, version: VERSION, architecture: docker.architecture, busy: () => works.busy, leave: again, log })
+  const updates = new Updates({ way, settings, programs, images, version: VERSION, architecture: host.architecture, busy: () => works.busy, leave: again, log })
   signal.addEventListener('abort', () => over.abort(), { once: true })
   // who watches this program was killed: its next start brings another worker, and two are one too many
   const watcher = process.ppid
   const watched = setInterval(() => process.ppid !== watcher && over.abort(), 500)
 
-  // the runners that went on while no program ran find their door again, before they are asked for. A gateway whose runner was not made yet, or is gone, has the
-  // folder of its door, too: with that folder away, the next runner behind it would never reach Nexgile
-  const [there, gateways] = await Promise.all([machine.runners.listManaged(), machine.runners.listWorkspaceResources!()])
-  const living = new Set([...there.map((r) => r.workspaceId), ...gateways])
+  // the runners that went on while no program ran find their door again, before they are asked for
+  const living = new Set(await host.living())
   for (const workspace of living) doors.open(workspace)
   for (const workspace of doors.all()) if (!living.has(workspace)) doors.close(workspace)
 
   let looking: Promise<void> | null = null
-  const lookAtCards = () => (looking ??= cards.look().catch((err) => log.warn('cards.failed', errorWords(err))).finally(() => (looking = null)))
-  const refresh = setInterval(lookAtCards, FACTS_MS)
-  const load = new Load([docker.folder, folder])
+  const lookAgain = () => (looking ??= host.look().catch((err) => log.warn('facts.failed', errorWords(err))).finally(() => (looking = null)))
+  const refresh = setInterval(lookAgain, FACTS_MS)
   let isPaused: boolean | null = null
   let steady: ReturnType<typeof setTimeout> | undefined
   let unknownSince: number | null = null
@@ -107,8 +86,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
     way,
     identity,
     keep: (mine) => writeIdentity(folder, mine),
-    self: () => selfOf(settings, docker, factsOf(docker, folder, settings.limits, cards.facts)),
-    report: async () => (void (cards.isStale && lookAtCards()), { load: load.now(), image: images.current, update: images.current ? updates.state : { ...updates.state, problem: updates.imageProblem ? oneLine(updates.imageProblem) : updates.state.problem } }),
+    self: () => host.self(),
+    report: async () => (void (host.isStale && lookAgain()), { load: host.load(), image: images.current, update: images.current ? updates.state : { ...updates.state, problem: updates.imageProblem ? oneLine(updates.imageProblem) : updates.state.problem } }),
     onAsked: (stream, header) => works.asked(stream, header),
     onConnected(welcome) {
       unknownSince = null
@@ -139,17 +118,17 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
     image: images.current,
     imageProblem: updates.imageProblem,
     update: updates.state,
-    load: load.now(),
-    cards: cards.facts,
+    load: host.load(),
+    cards: [...host.cards],
     runners: (await machine.runners.listManaged()).length,
     busy: works.busy,
   })
   const control = controlServer(folder, { status, update: () => updates.look(true), again })
 
   // with an image that is here already the platform hears of it in the first report
-  await Promise.race([images.look().catch(() => {}).then(lookAtCards), stopped(over.signal)])
+  await Promise.race([images.look().catch(() => {}).then(lookAgain), stopped(over.signal)])
   if (!over.signal.aborted) {
-    log.info('machine.started', { version: VERSION, machine: identity.machineId, workspaces: there.length })
+    log.info('machine.started', { version: VERSION, machine: identity.machineId, workspaces: living.size })
     line.start()
     updates.start()
     await stopped(over.signal)

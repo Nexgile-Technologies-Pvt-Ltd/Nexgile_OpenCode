@@ -118,6 +118,8 @@ export interface WsRpcServerOptions {
    * request reaches its handler.
    */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
+  /** What the handler gets in place of the arguments that came (the cloud runner on a company's own system, whose folders lie elsewhere, MCH-11). */
+  argumentsFor?: (ctx: RequestContext, args: unknown[]) => unknown[]
   /**
    * Called when a request arrives, before `authorizeRequest` (the cloud runner's metrics and spans, RUN-12). The
    * check and the handler run inside the returned `run`, and `end` gets `OK` or the error code the client got
@@ -193,6 +195,7 @@ export class WsRpcServer implements RpcServer {
   private readonly authenticateToken: ((token: string) => Promise<Principal | null>) | null
   private readonly canReceivePush: WsRpcServerOptions['canReceivePush']
   private readonly authorizeRequest: WsRpcServerOptions['authorizeRequest']
+  private readonly argumentsFor: WsRpcServerOptions['argumentsFor']
   private readonly instrumentRequest: WsRpcServerOptions['instrumentRequest']
   private readonly validateSessionCookie: ((cookieHeader: string | null) => Promise<boolean>) | null
   private readonly serverId: string
@@ -219,6 +222,7 @@ export class WsRpcServer implements RpcServer {
     this.authenticateToken = opts?.authenticateToken ?? null
     this.canReceivePush = opts?.canReceivePush
     this.authorizeRequest = opts?.authorizeRequest
+    this.argumentsFor = opts?.argumentsFor
     this.instrumentRequest = opts?.instrumentRequest
     this.validateSessionCookie = opts?.validateSessionCookie ?? null
     this.serverId = opts?.serverId ?? 'local'
@@ -859,7 +863,7 @@ export class WsRpcServer implements RpcServer {
     let handlerTimer: ReturnType<typeof setTimeout> | undefined
     try {
       const result = await Promise.race([
-        within(() => handler(ctx, ...(args ?? []))),
+        within(() => handler(ctx, ...(this.argumentsFor?.(ctx, args ?? []) ?? args ?? []))),
         new Promise<never>((_, reject) => {
           handlerTimer = setTimeout(() => reject(new Error(`Handler timeout: ${channel} (${handlerTimeoutMs}ms)`)),
             handlerTimeoutMs)

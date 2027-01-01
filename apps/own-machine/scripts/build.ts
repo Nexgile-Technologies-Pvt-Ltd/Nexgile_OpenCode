@@ -1,12 +1,12 @@
 /**
  * MCH-9 (#2334): builds `nexgile-machine` as one program for each kind of processor, with the runtime in it, so that nothing but Docker has to be installed beside
- * it. Into `dist/machine/` of the repository: `nexgile-machine-linux-x64`, `nexgile-machine-linux-arm64` and `THIRD_PARTY_LICENSES.txt`.
- * `bun scripts/build.ts [linux-x64 …]` builds some of them only. ./release.ts makes and signs what an installation serves from it.
+ * it. Into `dist/machine/` of the repository: `nexgile-machine-linux-x64`, `nexgile-machine-linux-arm64`, those for Windows and macOS (MCH-11), and
+ * `THIRD_PARTY_LICENSES.txt`. `bun scripts/build.ts [linux-x64 …]` builds some of them only. ./release.ts makes and signs what an installation serves from it.
  */
-import { chmodSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-export const TARGETS = { 'linux-x64': 'bun-linux-x64-baseline', 'linux-arm64': 'bun-linux-arm64' } as const
+export const TARGETS = { 'linux-x64': 'bun-linux-x64-baseline', 'linux-arm64': 'bun-linux-arm64', 'windows-x64': 'bun-windows-x64-baseline', 'macos-arm64': 'bun-darwin-arm64', 'macos-x64': 'bun-darwin-x64-baseline' } as const
 export type Target = keyof typeof TARGETS
 
 const HERE = resolve(import.meta.dir, '..')
@@ -24,6 +24,8 @@ export function compileArgs(target: Target | null, to: string, version?: string)
 export async function compile(target: Target | null, to: string, version?: string): Promise<void> {
   const made = Bun.spawn([process.execPath, ...compileArgs(target, to, version)], { cwd: HERE, stdout: 'ignore', stderr: 'inherit' })
   if ((await made.exited) !== 0) throw new Error(`the program for ${target ?? 'this computer'} could not be built`)
+  // Bun gives a program for Windows its ending; the release calls all of them alike, and platform-api serves it with the ending (`releases.ts`)
+  if (!to.endsWith('.exe') && existsSync(`${to}.exe`)) renameSync(`${to}.exe`, to)
   chmodSync(to, 0o755)
 }
 
