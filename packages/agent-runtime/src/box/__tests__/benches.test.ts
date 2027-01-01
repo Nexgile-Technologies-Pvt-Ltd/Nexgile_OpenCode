@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { BenchAnswer, BenchAsk, BenchCall, BenchSaid } from '../../contracts/index.ts'
 import { RemoteBoxes } from '../remote.ts'
 import { serveBoxes } from '../service.ts'
-import { hasOwnBenches, LIMITS_OF_BENCH, ownBenches, type OwnBenches } from '../testing/own-benches.ts'
+import { BENCH_DRIVER, hasOwnBenches, LIMITS_OF_BENCH, ownBenches, type OwnBenches } from '../testing/own-benches.ts'
 
 const MB = 1024 * 1024
 const callOf = (id: string, more: Partial<BenchCall> = {}): BenchCall => ({ id, image: 'general', sites: [], never: [], packages: [], repositories: [], author: null, limits: { memory: 1000 * MB, disk: 100 * MB, processes: 200, processors: 1 }, keepSeconds: 60, ...more })
@@ -94,6 +94,30 @@ describe.skipIf(!hasOwnBenches)('a workbench', () => {
     await done({ do: 'look', id: 'kind', after: 0, wait: 5000 })
     await done({ do: 'stop', id: 'kind', why: 'person' })
     expect(await end('kind')).toMatchObject({ why: 'person', text: 'ready\nsaved\n' })
+  })
+
+  test('nothing that stands behind a program begins when it is ended, whichever hears of it first', async () => {
+    // the program is told before its shell, and a long time passes until the next one is told, as on a machine with much to do
+    const slow = `
+import importlib.util, os, signal, subprocess, sys, time
+spec = importlib.util.spec_from_file_location("bench", sys.argv[1])
+bench = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bench)
+for what in (signal.SIGTERM, signal.SIGKILL):
+    shell = subprocess.Popen(["/bin/bash", "-c", "sleep 77.7; echo late"], stdout=subprocess.PIPE, text=True)
+    while not (below := open(f"/proc/{shell.pid}/task/{shell.pid}/children").read().split()):
+        time.sleep(0.01)
+    job = bench.Job.__new__(bench.Job)
+    job.pids = [int(below[0]), shell.pid]
+    kill = os.kill
+    os.kill = lambda pid, one: (kill(pid, one), time.sleep(0.2))
+    job.tell(what)
+    os.kill = kill
+    print(what.name, repr(shell.communicate()[0]), shell.returncode)
+`
+    const { stdout, stderr } = Bun.spawnSync(['python3', '-B', '-c', slow, BENCH_DRIVER])
+    expect(text(stderr)).toBe('')
+    expect(text(stdout)).toBe("SIGTERM '' -15\nSIGKILL '' -9\n")
   })
 
   test('programs in the background go on, and what a command leaves behind without a word does not', async () => {
