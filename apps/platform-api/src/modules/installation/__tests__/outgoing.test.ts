@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { OUTGOING_KINDS, type OutgoingKind } from '@nexgile/platform-client'
+import type { PlatformConfig } from '../../../config.ts'
 import { fetchOut, isClosed, leave, OutgoingClosed, setClosed } from '../gate.ts'
 import { closedKinds } from '../installation.ts'
 import { OUTGOING, SWITCHED } from '../outgoing.ts'
@@ -104,12 +105,13 @@ describe('the gate', () => {
   })
 
   test('where several organisations share the product only the setting closes; in an installation of its own our services are off at first', () => {
-    const config = (singleOrg: boolean, closed: OutgoingKind[] = []) => ({ singleOrg, installation: { ...NO_INSTALLATION, closed } })
+    const config = (singleOrg: boolean, closed: OutgoingKind[] = [], provider = 'smtp') => ({ singleOrg, installation: { ...NO_INSTALLATION, closed }, email: { provider } as PlatformConfig['email'] })
     expect(closedKinds(config(false), null)).toEqual([])
     expect(closedKinds(config(false, ['mail']), [{ kind: 'chat', isOn: false }])).toEqual(['mail'])
     expect(closedKinds(config(true), [])).toEqual(['updates', 'error_reports'])
     expect(closedKinds(config(true, ['push']), [{ kind: 'updates', isOn: true }, { kind: 'push', isOn: true }, { kind: 'chat', isOn: false }, { kind: 'sign_in', isOn: false }])).toEqual(['error_reports', 'push', 'chat'])
     expect(closedKinds(config(true), null)).toEqual([...SWITCHED])
+    expect(closedKinds(config(true, [], 'none'), [{ kind: 'mail', isOn: true }])).toEqual(['updates', 'error_reports', 'mail'])
     expect(SWITCHED).not.toContain('sign_in')
   })
 })

@@ -1,7 +1,7 @@
 /**
  * The gate for calls that leave the installation (CTL-10): each of them names its kind (outgoing.ts) and is refused while that kind is closed.
  *
- * What is closed belongs to the process, as the addresses of its settings do: `main.ts` sets it at the start, `state.ts` again whenever an administrator
+ * What is closed belongs to the process, as the addresses of its settings do: `main.ts` sets it at the start, `installation.ts` again whenever an administrator
  * switches one. Where several organisations share the product, only `PLATFORM_OUTGOING_OFF` closes anything.
  */
 import type { OutgoingKind } from '@nexgile/platform-client'

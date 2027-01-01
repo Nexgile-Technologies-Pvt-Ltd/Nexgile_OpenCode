@@ -205,6 +205,8 @@ export default function NotificationPreferencesTab() {
         </div>
       )}
 
+      {snap.emailIsOff && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-preferences-no-email="">{t('web.notifications.preferences.noEmail')}</p>}
+
       <p id={mandatoryNote} className="sr-only">{t('web.notifications.mandatory')}</p>
 
       {snap.status === 'ready' &&

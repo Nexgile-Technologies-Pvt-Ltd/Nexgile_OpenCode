@@ -41,13 +41,13 @@ export interface Changer {
 
 const atFirst = (kind: OutgoingKind): boolean => OUTGOING[kind].atFirst !== 'off'
 
-/** What the gate closes: what the setting closes, and what is off. `switched` null: nobody knows yet. */
-export function closedKinds(config: Pick<PlatformConfig, 'singleOrg' | 'installation'>, switched: readonly { kind: string; isOn: boolean }[] | null): OutgoingKind[] {
+/** What the gate closes: what the setting closes, what is off, and email where there is no mail server. `switched` null: nobody knows yet. */
+export function closedKinds(config: Pick<PlatformConfig, 'singleOrg' | 'installation' | 'email'>, switched: readonly { kind: string; isOn: boolean }[] | null): OutgoingKind[] {
   const { closed } = config.installation
   if (!config.singleOrg) return [...closed]
   if (switched === null) return [...SWITCHED]
   const said = new Map(switched.map(({ kind, isOn }) => [kind, isOn]))
-  return SWITCHED.filter((kind) => closed.includes(kind) || !(said.get(kind) ?? atFirst(kind)))
+  return SWITCHED.filter((kind) => closed.includes(kind) || (kind === 'mail' && config.email.provider === 'none') || !(said.get(kind) ?? atFirst(kind)))
 }
 
 const hostOf = (address: string): string[] => {
@@ -155,6 +155,9 @@ export class Installation {
     if (config.installation.closed.includes(kind)) throw new ApiError('conflict', 'Whoever runs this installation closed it (PLATFORM_OUTGOING_OFF). Only they can open it.', { details: { reason: 'locked' } })
     if (isOn && OUTGOING[kind].addresses(config) === null) {
       throw new ApiError('conflict', `The installation names nobody to whom this could go (${OUTGOING[kind].settings.join(', ') || 'there is no setting yet'}).`, { details: { reason: 'not_set_up' } })
+    }
+    if (!isOn && kind === 'mail' && config.identity.emailSignIn && !config.identity.clientId) {
+      throw new ApiError('conflict', 'People sign in here with a code that an email brings, and there is no other way in (PLATFORM_OIDC_CLIENT_ID).', { details: { reason: 'only_sign_in' } })
     }
     if (await writeSwitched(tx, kind, isOn, changer.userId, new Date(now()), atFirst(kind))) {
       await auditSink.record({

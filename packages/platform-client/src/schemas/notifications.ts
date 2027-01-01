@@ -76,6 +76,8 @@ export const NotificationPreferences = z.strictObject({
   items: z.array(NotificationPreference).max(1000),
   /** What organisations of the person have fixed for everybody: it is sent, whatever the switch says (EVA-8). */
   fixed: z.array(z.strictObject({ orgId: Id, type: NotificationTypeName, channel: NotificationChannelSchema })).max(1000).optional(),
+  /** Set where no email goes out at all, whatever a switch says: an installation without a mail server, or one in which an administrator switched email off (CTL-10). */
+  emailIsOff: z.literal(true).optional(),
 })
 export type NotificationPreferences = z.infer<typeof NotificationPreferences>
 

@@ -110,6 +110,16 @@ function scripted(put: (items: PreferenceRow[], n: number) => Promise<{ items: P
 }
 
 describe('PreferencesStore', () => {
+  test('an installation that sends no email says so, and no longer as soon as it does (CTL-10)', async () => {
+    const answers = [{ items: [], emailIsOff: true }, { items: [] }]
+    const store = new PreferencesStore({ client: { call: async () => answers.shift() } as never, failed: () => {} })
+    expect(store.snapshot().emailIsOff).toBe(false)
+    await store.load()
+    expect(store.snapshot()).toMatchObject({ status: 'ready', emailIsOff: true })
+    await store.load()
+    expect(store.snapshot().emailIsOff).toBe(false)
+  })
+
   test('a change shows at once, is sent as its own row, and the answer becomes what is shown; "Saved" counts up', async () => {
     let release!: () => void
     const { store, calls } = scripted(async items => {

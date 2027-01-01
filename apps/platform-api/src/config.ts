@@ -532,14 +532,15 @@ export interface FileTransfersConfig {
   uploadMaxMb: number
 }
 
-export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
+export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp', 'none'] as const
 export type EmailProviderKind = (typeof EMAIL_PROVIDERS)[number]
 
 /** Email (PLT-12 step 6). */
 export interface EmailConfig {
   /**
    * PLATFORM_EMAIL_PROVIDER: `log` (files in `dir`; the default in development), `memory` (the default in test) or
-   * `smtp` (the default in staging and production, which refuse the other two).
+   * `smtp` (the default in staging and production, which refuse the first two). `none`: an installation for one organisation that has no mail server
+   * (docs/cloud/single-customer.md#without-a-mail-server).
    */
   provider: EmailProviderKind
   /** PLATFORM_SMTP_URL (or `_FILE`): `smtp://` or `smtps://`, with the user name and password in production. Never logged. */
@@ -2551,9 +2552,14 @@ const MAILBOX = /^(?:[^\x00-\x1f\x7f<>]{0,200} <[^\s<>@]{1,64}@[A-Za-z0-9.-]{1,2
 
 /** The email section (PLT-12 step 6). */
 function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): EmailConfig {
+  const isNone = e.PLATFORM_EMAIL_PROVIDER === 'none'
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const provider: EmailProviderKind = e.PLATFORM_EMAIL_PROVIDER ?? (e.NEXGILE_ENV === 'test' ? 'memory' : e.NEXGILE_ENV === 'development' ? 'log' : 'smtp')
-  if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
+  if (isNone) {
+    if (e.PLATFORM_SINGLE_ORG !== '1') problems.push('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
+    if (e.PLATFORM_EMAIL_SIGNIN !== false) problems.push('PLATFORM_EMAIL_PROVIDER: with none nobody gets a code to sign in with: set PLATFORM_EMAIL_SIGNIN=0')
+    if (e.PLATFORM_SMTP_URL !== undefined) problems.push('PLATFORM_SMTP_URL: names a mail server, and PLATFORM_EMAIL_PROVIDER says that there is none')
+  } else if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
   let smtpUrl: string | null = null
   if (e.PLATFORM_SMTP_URL !== undefined) {
     let url: URL | null = null
@@ -2570,7 +2576,7 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
     }
   }
   if (provider === 'smtp' && e.PLATFORM_SMTP_URL === undefined) problems.push('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
-  if (strict && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
+  if (strict && !isNone && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
   const from = e.PLATFORM_EMAIL_FROM ?? DEV_EMAIL_FROM
   if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
@@ -3402,6 +3408,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
   const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems)
+  if (installation.closed.includes('mail') && identity.emailSignIn && !identity.clientId) problems.push('PLATFORM_OUTGOING_OFF: with mail nobody gets a code to sign in with, and there is no other sign-in: set PLATFORM_OIDC_CLIENT_ID, or leave mail open')
   const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
   const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)

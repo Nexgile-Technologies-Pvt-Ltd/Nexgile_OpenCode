@@ -337,7 +337,10 @@ the default limits in the time `email-outbox.integration.ts` prints (the fake cl
   sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
   TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
   for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
-  `production` accepts only `smtp`.
+  `production` accepts only `smtp` and `none`.
+- `none`: an installation of its own [without a mail server](single-customer.md#without-a-mail-server). No email is
+  put into `email_outbox`, so none waits, and whatever asks for one says that none goes out. The same happens while
+  an administrator has the outgoing connection `mail` switched off.
 
 The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
 

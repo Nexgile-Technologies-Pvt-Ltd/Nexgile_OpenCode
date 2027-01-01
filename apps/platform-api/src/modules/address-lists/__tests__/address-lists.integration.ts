@@ -6,6 +6,7 @@ import { agentWith } from '../../../../test/helpers/ask-agent.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { type Answer, type Person, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService } from '../../../flags/flags.ts'
+import { setClosed } from '../../installation/gate.ts'
 import { AddressLists } from '../address-lists.ts'
 import { comesFrom } from '../came-from.ts'
 import { type AddressWorld, addressWorld, HOME, listOf, OFFICE, OFFICE_RANGE, setSwitch } from './world.ts'
@@ -372,6 +373,18 @@ describe('the way back of an owner', () => {
   const send = (who = people().owner, ip = HOME, orgId = a.ctx.orgA.id) => a.from(ip, who, 'POST', '/api/v1/me/ways-back', { orgId })
   const use = (token: string, who = people().owner, ip = HOME) => a.from(ip, who, 'POST', '/api/v1/me/ways-back/use', { token })
   const linkOf = (i = -1) => /\/way-back#token=([A-Za-z0-9_-]{43})/.exec(a.mail.at(i)!.text)![1]!
+
+  test('an installation that sends no email says so instead of promising one, and keeps nothing (CTL-10)', async () => {
+    await a.save()
+    setClosed(['mail'])
+    try {
+      expect(said(await send())).toEqual([409, 'conflict', 'no_email'])
+    } finally {
+      setClosed([])
+    }
+    expect(a.mail).toEqual([])
+    expect(await a.w.t.admin`select id from org_address_ways_back where org_id = ${a.ctx.orgA.id}`).toHaveLength(0)
+  })
 
   test('by email, once, for the browser that used it, for an hour, and in the audit log', async () => {
     await a.save()

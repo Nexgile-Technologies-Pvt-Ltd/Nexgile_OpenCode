@@ -4,6 +4,7 @@
  * it at once, since the invitation itself is made and its link has to reach the person another way.
  */
 import type { Db, Tx } from '@nexgile/db'
+import { isClosed } from '../../modules/installation/gate.ts'
 import type { NotificationType } from '../catalogue.ts'
 import { suppressionOf } from './suppressions.ts'
 
@@ -23,7 +24,8 @@ export async function invitationEmailsSent(tx: Tx, address: string, now: number)
 }
 
 /** Whether the email of an invitation made now goes out. Not why: that is about the person invited, or other organisations. */
-export function invitationEmailGoesOut(db: Db, address: string, now: number): Promise<boolean> {
+export async function invitationEmailGoesOut(db: Db, address: string, now: number): Promise<boolean> {
+  if (isClosed('mail')) return false
   return db.system('email.send', async (tx) => {
     const suppressed = await suppressionOf(tx, address)
     if (suppressed === 'bounce' || suppressed === 'complaint') return false

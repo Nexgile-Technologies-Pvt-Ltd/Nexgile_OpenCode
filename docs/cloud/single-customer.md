@@ -103,6 +103,23 @@ connections of the organisation.
 
 **A person's browser reports no errors** in such an installation, however the web app was built: the web app is told that it stands in one when a person signs in, and asks nobody before.
 
+### Without a mail server
+
+`PLATFORM_EMAIL_PROVIDER=none` says that there is none. The platform then starts without `PLATFORM_SMTP_URL`, and the line **Your mail server** is not set up. Switching that line off on the page does
+the same. No email waits for a server that never comes, and nothing says that one is on its way:
+
+| What would be an email | What happens without one |
+|---|---|
+| An invitation, and a step of the setup for a colleague | Whoever invites gets the link and sends it themselves |
+| Messages about work, tokens, budgets and incidents | They stand in the app, and go to phones and chat programs where people chose that. The notification settings say that no email goes out |
+| The code for signing in by email | It is not offered. People need the company's sign-in, so `none` and `PLATFORM_OUTGOING_OFF=mail` stop the start without one, and the page refuses to switch email off |
+| The way back of an Owner whose address is not on the [list of addresses](allowed-addresses.md) | Another Owner adds the address. Keep two Owners |
+| "It is live" to people outside who wrote feedback | They are not told and not counted as told |
+| A test of a [mail design](../agents/mail-designs.md) | The button says that there is none |
+
+What goes only by email to people outside, or has no place in the app, is not said at all: that an organisation will be deleted, and the message of the day about findings (it can be switched on in
+the app).
+
 ## Versions: update, check, go back
 
 An installation gets a new version the way the hosted product deploys ([deploy.md](deploy.md)): the same images,

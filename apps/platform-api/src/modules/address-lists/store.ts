@@ -12,6 +12,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { knownLanguage, type StoredLanguages } from '../../languages/index.ts'
 import { sha256 } from '../identity/tokens.ts'
+import { isClosed } from '../installation/gate.ts'
 import { ADDRESS_LISTS_CHANNEL } from './address-lists.ts'
 
 /** Who changes the list, or comes back, for the audit log. */
@@ -182,6 +183,7 @@ export async function beginWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor
   if (me.suspended) throw new ApiError('org_suspended')
   if (!isOwner(me.role)) throw new ApiError('forbidden', 'Only an owner of the organisation has a way back by email. Ask one of them.')
   if (!me.email) throw new ApiError('conflict', 'Your account has no email address to which the link could go.', { details: { reason: 'no_email' } })
+  if (isClosed('mail')) throw new ApiError('conflict', 'This installation sends no email, so there is no way back by email. Ask another owner to add your address to the list.', { details: { reason: 'no_email' } })
   const [sent] = await tx.named('address_lists.way_sent')<{ id: string; expires_at: Date }>`
     select id, expires_at from org_address_ways_back
     where org_id = ${tx.orgId} and user_id = ${actor.userId} and used_at is null and sent_at > ${new Date(now.getTime() - SAME_LINK_MS)} and expires_at > ${now}`

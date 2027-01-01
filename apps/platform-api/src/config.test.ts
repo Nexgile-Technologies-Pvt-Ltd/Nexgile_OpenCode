@@ -1588,6 +1588,23 @@ describe('email settings (PLT-12)', () => {
     expect(all({ PLATFORM_EMAIL_PROVIDR: 'smtp' })).toContain('PLATFORM_EMAIL_PROVIDR is not a platform-api setting')
   })
 
+  test('an installation for one organisation can do without a mail server, when nobody signs in with a code by email', () => {
+    const own = { ...noEmail, ...prod, PLATFORM_SINGLE_ORG: '1', PLATFORM_EMAIL_PROVIDER: 'none', PLATFORM_EMAIL_SIGNIN: '0' }
+    const refused = (env: Record<string, string>) => problems({ ...own, ...env }, noEmail).join('\n')
+    expect(load(own).email).toMatchObject({ provider: 'none', smtpUrl: null })
+    expect(refused({ PLATFORM_SINGLE_ORG: '0' })).toBe('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
+    expect(refused({ PLATFORM_EMAIL_SIGNIN: '1' })).toContain('set PLATFORM_EMAIL_SIGNIN=0')
+    expect(refused({ PLATFORM_SMTP_URL: 'smtps://mail.example.com' })).toContain('PLATFORM_SMTP_URL: names a mail server')
+    const { PLATFORM_EMAIL_SIGNIN: _, ...silent } = own
+    expect(problems(silent, noEmail).join('\n')).toContain('set PLATFORM_EMAIL_SIGNIN=0')
+  })
+
+  test('an installation whose only sign-in is the code by email cannot close email', () => {
+    const { PLATFORM_OIDC_CLIENT_ID: _, ...codeOnly } = { ...BASE, ...prod, PLATFORM_OUTGOING_OFF: 'mail' }
+    expect(problems(codeOnly, {}).join('\n')).toContain('PLATFORM_OUTGOING_OFF: with mail nobody gets a code')
+    expect(load({ ...codeOnly, PLATFORM_OIDC_CLIENT_ID: 'acme' }).installation.closed).toEqual(['mail'])
+  })
+
   test('PLATFORM_SMTP_URL_FILE is read like the other secrets; the startup line shows the SMTP host, never the URL', () => {
     const file = join(dir, 'smtp-url')
     writeFileSync(file, 'smtps://mailer:pa55-from-file@smtp.example.com\n')
