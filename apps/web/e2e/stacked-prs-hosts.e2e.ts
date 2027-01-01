@@ -86,7 +86,11 @@ test.describe('a stack of pull requests on the other code hosts @gitlab', () => 
 
         // from below, each after its checks
         await made.ci(first!.number, 'passed')
-        await card.getByTestId('stack-merge').click()
+        // The same person hears of the tests beside this one: such a notice may lie over the button, and it stays as long as the mouse is on it
+        await expect(async () => {
+          await page.mouse.move(0, 0)
+          await card.getByTestId('stack-merge').click({ timeout: 2_000 })
+        }).toPass({ timeout: 120_000, intervals: [5_000] })
         for (const [i, one] of [first!, second!, third!].entries()) {
           if (made.mergeByHand) {
             // the chat says that no token may merge there; once a person did, the app goes on with the next part
