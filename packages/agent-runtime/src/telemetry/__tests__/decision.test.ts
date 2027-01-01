@@ -107,6 +107,9 @@ describe('a person who was refused by a rule', () => {
       ['Total', '240.00 EUR', 'Look at the invoice'], ['Refunded', '0.00 EUR', 'Look at the invoice'], ['Currency', 'EUR', 'Look at the invoice'], ['Status', 'open', 'Look at the invoice'],
     ])
     expect(record.data[4]!.from).toEqual([{ kind: 'agent', title: 'Read the letter' }])
+    // whoever hears the table hears with each value what it is
+    const heads = [...decisionPage(record, { language: 'en', names: {}, reviewers: [] }).matchAll(/<tr><th scope="row">(.*?)<\/th>/g)].map(([, name]) => name!.replace(/<[^>]+>/g, ''))
+    expect(heads).toEqual(record.data.map(({ name }) => name))
     expect(record.ai).toEqual([{ title: 'Read the letter', wrote: ['Invoice id', 'Amount', 'Reason'], models: ['model-a'], times: 1 }])
   })
 

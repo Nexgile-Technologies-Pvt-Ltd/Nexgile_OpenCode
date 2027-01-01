@@ -87,6 +87,8 @@ export function SkillList({ card, chosen, onChoose, onPackage }: SkillsProps) {
   const isLong = useIsLong(skills.length > FEW)
   const columns = COLUMNS[onChoose ? 'yes' : 'no']
   const isNothing = shown.length === 0 && gone.length === 0
+  // below the name of the card, and below the title of the page where there is none
+  const Title = card ? 'h3' : 'h2'
   return (
     <div className="mt-3 min-w-0">
       {isLong && (
@@ -97,7 +99,7 @@ export function SkillList({ card, chosen, onChoose, onPackage }: SkillsProps) {
       )}
       <div className={`border-b border-subtle pb-2 text-label text-secondary ${columns}`}>
         {onChoose && <span className="max-sm:hidden" />}
-        <h3 id={title}>{t('a2a.skills')}</h3>
+        <Title id={title}>{t('a2a.skills')}</Title>
         <span aria-hidden className="max-sm:hidden">
           {t('a2a.skill.countsAs')}
         </span>

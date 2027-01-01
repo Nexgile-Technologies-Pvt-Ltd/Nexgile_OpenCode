@@ -115,9 +115,9 @@ function OneKind({ id, reads, label, ours, tested, wrong, set }: PartProps & { i
   return (
     <li aria-labelledby={heading} data-kind={id} className="space-y-3 rounded-lg border border-subtle p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h5 id={heading} className="min-w-0 text-label font-semibold wrap-anywhere">
+        <h4 id={heading} className="min-w-0 text-label font-semibold wrap-anywhere">
           {visible(kind.label)}
-        </h5>
+        </h4>
         <Button aria-label={t('bases.graph.close.named', { label: visible(kind.label) })} onClick={() => set('reads', withoutKind(reads, id))}>
           {t('bases.graph.close')}
         </Button>

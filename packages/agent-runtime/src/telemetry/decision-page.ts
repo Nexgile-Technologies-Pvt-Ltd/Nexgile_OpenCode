@@ -59,7 +59,7 @@ const STYLE = [
   'h1{font-size:1.625rem;line-height:1.25}h2{font-size:1.125rem;margin:1.75rem 0 .5rem}p,ul,ol{margin:.5rem 0}li+li{margin-top:.5rem}',
   '.decision{font-size:1.25rem;border-left:4px solid #1a1a1a;padding-left:1rem}.note{border:1px solid #767676;padding:.75rem 1rem}',
   'dl{display:grid;grid-template-columns:minmax(8rem,max-content) 1fr;gap:.25rem 1rem}dt{color:#595959}dd{margin:0}',
-  'table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:.375rem .75rem .375rem 0;border-bottom:1px solid #c6c6c6}td{white-space:pre-line}',
+  'table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:.375rem .75rem .375rem 0;border-bottom:1px solid #c6c6c6}td,tbody th{white-space:pre-line;font-weight:400}',
   '.inside{margin-top:3rem;border-top:4px solid #1a1a1a}@media print{body{margin:0;font-size:11pt}.inside{break-before:page;border:0;margin:0}tr,li{break-inside:avoid}}',
   '@media(max-width:30rem){dl{grid-template-columns:1fr}dd{margin-bottom:.5rem}table{table-layout:fixed}}',
 ].join('')
@@ -134,7 +134,7 @@ export function decisionPage(record: DecisionRecord, { language, names, reviewer
     `<h2>${escape(t.who)}</h2>${who}`,
     ai.length === 0 ? '' : `<ul>${ai.map(({ title, wrote }) => `<li>${foreign(t.wrote(title, wrote.length === 0 ? t.nothing : wrote.join(', ')))}</li>`).join('')}</ul><p>${escape(followsAi ? t.aiDecided : restsOnAi ? t.aiUsed : t.aiOnly)}</p>`,
     `<h2>${escape(t.data)}</h2>`,
-    data.length === 0 ? `<p>${escape(t.noData)}</p>` : `<table><thead><tr>${[t.name, t.value, t.from].map((name) => `<th scope="col">${escape(name)}</th>`).join('')}</tr></thead><tbody>${data.map((one) => `<tr><td>${foreign(one.name)}</td><td>${foreign(one.value)}</td><td>${from(one.from)}</td></tr>`).join('')}</tbody></table>`,
+    data.length === 0 ? `<p>${escape(t.noData)}</p>` : `<table><thead><tr>${[t.name, t.value, t.from].map((name) => `<th scope="col">${escape(name)}</th>`).join('')}</tr></thead><tbody>${data.map((one) => `<tr><th scope="row">${foreign(one.name)}</th><td>${foreign(one.value)}</td><td>${from(one.from)}</td></tr>`).join('')}</tbody></table>`,
     record.moreData === 0 ? '' : `<p>${escape(t.moreData(record.moreData))}</p>`,
     `<h2>${escape(t.wrong)}</h2><p>${escape(t.review(roleInWords(review.role)))}</p>${line(review.how)}<p>${escape(t.number)} <strong>${escape(record.runId)}</strong></p>`,
   ]

@@ -239,6 +239,7 @@ function Chosen({ area, run, file, version, onVersion, page, events, values, wor
           area={area}
           file={file}
           title={title}
+          level="h3"
           about={(id) => (
             <>
               {id === file.id ? <Facts file={file} words={words} times={times} /> : <FactsOfVersion key={id} area={area} version={id} words={words} times={times} />}
