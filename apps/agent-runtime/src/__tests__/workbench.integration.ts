@@ -356,6 +356,15 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect(told()[2]).toContain('"name":"tabulate"')
     expect(told()[3]).toContain('Nobody knows this one.')
     expect(await runs.bench(run)).toMatchObject({ allowed: [{ from: 'pypi', name: 'Tabulate' }], refused: 1 })
+    // a page at a time, each goes on before the last act of the one before
+    const whole = (await runs.acts(run)).map(({ number }) => number)
+    const turned: number[] = []
+    for (let before: number | undefined, more = true; more; before = turned.at(-1)) {
+      const page = (await call(program, who.dora, 'GET', `${AREA}/runs/${run}/workbenches/acts?step=repair&limit=3${before === undefined ? '' : `&before=${before}`}`)).body
+      turned.push(...page.acts.map(({ number }: { number: number }) => number))
+      more = page.hasMore
+    }
+    expect(turned).toEqual(whole)
     expect(await acts(run)).toEqual([
       'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package Tabulate (pypi) asks', 'Dora run ls given done', 'ask_for_package Tabulate (pypi) done', 'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package evil (pypi) asks', 'ask_for_package evil (pypi) refused',
     ])

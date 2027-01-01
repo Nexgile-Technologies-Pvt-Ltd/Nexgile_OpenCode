@@ -258,6 +258,13 @@ describe('who sees what', () => {
       after = `&after=${findings.at(-1)!.id}`
     }
     expect([seen.length, new Set(seen).size]).toEqual([7, 7])
+    // somebody closes the last one of a page while it is read: the next page goes on behind it and does not begin again
+    const open = async (after: string) => StudioFindingsAudit.parse(await w.j.ok(w.A.owner, 'GET', `/findings/audit?state=new&limit=3${after}`))
+    await w.say(seen[2]!, { state: 'dismissed', why: 'We do it like that.' })
+    const next = await open(`&after=${seen[2]}`)
+    expect([next.findings.map(({ id }) => id), next.total, next.isMore]).toEqual([seen.slice(3, 6), 6, true])
+    // behind the last one there is nothing, and there are still six
+    expect(await open(`&after=${seen[6]}`)).toMatchObject({ findings: [], total: 6, isMore: false })
   })
 
   test('of another organisation nothing, not even that it is there', async () => {

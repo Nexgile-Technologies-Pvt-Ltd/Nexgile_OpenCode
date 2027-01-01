@@ -5,6 +5,7 @@ import {
 } from '@nexgile/platform-client'
 import { csvFile, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../../specs/work-items/export-csv.ts'
+import { isBehind } from '../findings-store.ts'
 import { textList } from '../../lists.ts'
 import { person } from '../../projects/store.ts'
 
@@ -39,7 +40,7 @@ function rowsOf(tx: OrgTx, { projectId, state, severity, after, limit }: Omit<St
     from all_of f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id join studio_runtimes r on r.org_id = f.org_id and r.id = f.runtime_id left join users g on g.id = f.given_to
     left join lateral (select by_user, token_id from studio_finding_events e where e.org_id = f.org_id and e.finding_id = f.id and f.state in ('repaired', 'dismissed') and e.what in ('state', 'taken', 'arrived') order by e.at desc, e.id desc limit 1) e on true
     left join users b on b.id = e.by_user
-    where f.nth > coalesce((select nth from all_of where id = ${after ?? null}::uuid), 0) order by f.nth limit ${limit}`)
+    where ${isBehind(tx, after)} order by f.nth limit ${limit}`)
 }
 
 const json = (row: Row): StudioAuditedFinding => ({
@@ -50,9 +51,11 @@ const json = (row: Row): StudioAuditedFinding => ({
 
 export async function auditedFindings(tx: OrgTx, { limit, ...query }: StudioFindingsAuditQuery): Promise<StudioFindingsAudit> {
   const rows = await rowsOf(tx, { ...query, limit: limit + 1 })
+  // nothing is left behind the last one that the reader has, and there are still as many as there are
+  const total = (rows[0] ?? (query.after === undefined ? undefined : (await rowsOf(tx, { ...query, after: undefined, limit: 1 }))[0]))?.total ?? 0
   const projects = await forNobody(tx, () => tx.named('studio.findings.audited_projects')<{ id: string; title: string }>`
     select p.id, p.title from studio_projects p where p.org_id = ${tx.orgId} and exists (select 1 from studio_findings f where f.org_id = p.org_id and f.project_id = p.id) order by lower(p.title), p.id limit ${L.choices}`)
-  return { findings: rows.slice(0, limit).map(json), total: rows[0]?.total ?? 0, isMore: rows.length > limit, projects }
+  return { findings: rows.slice(0, limit).map(json), total, isMore: rows.length > limit, projects }
 }
 
 const COLUMNS = ['id', 'project', 'runtime', 'area', 'agent', 'kind', 'severity', 'state', 'cases', 'runs', 'openedAt', 'firstAt', 'lastAt', 'givenTo', 'until', 'repairedAt', 'repairedIn', 'by'] as const

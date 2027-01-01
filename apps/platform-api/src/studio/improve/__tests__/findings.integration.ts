@@ -127,6 +127,21 @@ describe('a mistake', () => {
   })
 })
 
+test('a page goes on behind the last one of the page before, also when somebody has closed that one since then', async () => {
+  await w.look(Array.from({ length: 7 }, (_, nth) => w.group(`Mistake ${nth}`, [nth + 1])))
+  const all = (await w.list(`projectId=${w.project}`)).findings.map(({ id }) => id)
+  const first = await w.list(`projectId=${w.project}&limit=3`)
+  expect([first.findings.map(({ id }) => id), first.total, first.isMore]).toEqual([all.slice(0, 3), 7, true])
+  await w.say(all[2]!, { state: 'dismissed', why: 'We do it like that.' })
+  const second = await w.list(`projectId=${w.project}&limit=3&after=${all[2]}`)
+  expect([second.findings.map(({ id }) => id), second.total, second.isMore]).toEqual([all.slice(3, 6), 6, true])
+  const last = await w.list(`projectId=${w.project}&limit=3&after=${all[5]}`)
+  expect([last.findings.map(({ id }) => id), last.isMore]).toEqual([all.slice(6), false])
+  // a word, and one that was never there: from the beginning
+  expect((await w.list(`projectId=${w.project}&q=mistake&after=${all[5]}`)).findings).toHaveLength(1)
+  expect((await w.list(`projectId=${w.project}&after=${crypto.randomUUID()}`)).findings).toHaveLength(6)
+})
+
 describe('that is repaired', () => {
   test('is watched: a release with the repair that does it again opens the same finding', async () => {
     const one = w.group(NAME, [2, 3])
