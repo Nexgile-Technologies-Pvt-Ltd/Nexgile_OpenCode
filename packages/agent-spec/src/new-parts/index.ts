@@ -37,7 +37,7 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
  */
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   // the sides of a link that goes across sources
-  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', company_map: 'map' },
+  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', missing: 'map', 'missing.beside': 'map', 'missing.no_number': 'map', company_map: 'map' },
   // the kind is new itself, and this field came later
   numbers: { rates: 'map', thing: 'map', company_map: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },

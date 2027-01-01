@@ -57,7 +57,10 @@ const kindOf = ({ properties = {} }: JsonSchema) => `, ${String(properties.kind?
 const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies')
 
 /** What a person fills in: another value of what the form offers. */
+/** A fixed word of a search of the web, which has its own form and is no text of several lines. The check of the format says so for each other text (web.ts). */
+const OF_THE_WEB: Readonly<Record<string, string>> = { since: 'week', until: '2027-03-31', country: 'DE', language: 'de' }
 function filled({ input, value, name }: FormField): Json | undefined {
+  if (input.kind === 'text' && input.form === 'lines' && typeof name === 'string' && name in OF_THE_WEB) return OF_THE_WEB[name]
   switch (input.kind) {
     case 'choice': return input.options.find((one) => one !== value) ?? input.options[0]
     case 'number': return input.least ?? input.most ?? 7
