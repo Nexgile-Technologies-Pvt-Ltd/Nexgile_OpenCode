@@ -20,8 +20,6 @@ import { NotRead } from './parts'
 import { dataProblem } from './words'
 
 const UNITS = ['day', 'week', 'month', 'quarter', 'year'] as const satisfies readonly CompanyMapNumberUnit[]
-/** The most that the list of numbers gives at once. */
-const MOST = 100
 export interface NumberChoice { during: DataPagePeriod | null; by: string | null }
 
 const LINES: ReadonlyArray<[RegExp, CompanyMapNumberUnit]> = [[/^\d{4}-\d\d$/, 'month'], [/^\d{4}[- ]Q[1-4]$/i, 'quarter'], [/^\d{4}$/, 'year'], [/^\d{4}-\d\d-\d\d/, 'day']]
@@ -50,7 +48,7 @@ export function UseNumberDialog({ place: { client, orgId }, page, onSaved, onOld
   const taking = useStep()
   const isBusy = trying.busy || taking.busy
   const offers = useAnswer(`${orgId}|${number}`, async (signal) => {
-    const { numbers } = await client.call('companyMapNumbers.list', { params: { orgId }, query: { search: number, limit: MOST } }, { signal })
+    const { numbers } = await client.call('companyMapNumbers.list', { params: { orgId }, query: { id: number } }, { signal })
     return { offer: numbers.find((one) => one.id === number) ?? null }
   })
   const offer = offers.isOther ? null : (offers.value?.offer ?? null)

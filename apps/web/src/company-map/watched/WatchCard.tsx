@@ -9,6 +9,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, SECTION_TITLE } from '../../studio/layout'
 import { useMapText } from '../../studio/ontology/map-text'
+import { type NumbersClient, offerOf, watchesOf } from '../number-ahead'
 import { mapPath } from '../paths'
 import { keepWatch, keptWatch } from './kept'
 import { WatchForm } from './WatchForm'
@@ -24,13 +25,11 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
   const headId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const { orgId, slug, client } = place
-  const read = useAnswer(`${orgId} ${id} ${revision}`, async (signal) => {
-    const [{ watches, total }, { numbers }] = await Promise.all([
-      client.call('companyMapWatched.list', { params: { orgId }, query: { numberId: id } }, { signal }), client.call('companyMapNumbers.list', { params: { orgId }, query: { search: id, limit: 100 } }, { signal }),
-    ])
+  const read = useAnswer(`${orgId} ${id} ${revision}`, async () => {
+    const [watches, offer] = await Promise.all([watchesOf(client, orgId, id, revision), offerOf(client as typeof client & NumbersClient, orgId, id, revision)])
     // it was saved, and only the answer got lost
     if (watches.some((one) => one.id === keptWatch(orgId, id, 0)?.id)) { keepWatch(orgId, id, null); setAdding(false) }
-    return { watches, total, offer: numbers.find((one) => one.id === id) ?? null }
+    return { watches, offer }
   })
   const { value, again, reading, put } = read
   const [isAdding, setAdding] = useState(() => keptWatch(orgId, id, 0) !== null)

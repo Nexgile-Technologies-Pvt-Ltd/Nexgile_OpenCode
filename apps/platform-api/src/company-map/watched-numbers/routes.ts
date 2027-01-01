@@ -25,11 +25,10 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { giveNumber, NoValue } from '../numbers/give.ts'
-import type { NumberOffer } from '../numbers/offers.ts'
 import { endUse, reportUse } from '../versions/uses.ts'
 import { lookNow, ownRowsIn, type WatchEnv, whyNothing } from './clock.ts'
 import { goalsOfNumber } from './goals.ts'
-import { type Hearing, hearingOf } from './hearing.ts'
+import { type Hearing, hearingOf, hearingsOf } from './hearing.ts'
 import { holds, quietUntil } from './judge.ts'
 import * as store from './store.ts'
 
@@ -61,19 +60,13 @@ const ruleOf = ({ is, limit }: Pick<store.WatchRow, 'is' | 'limit'>): NumberWatc
 const limitOf = (rule: NumberWatchRule): string | null => (rule.is === 'no_value' ? null : rule.is === 'changes' ? String(rule.percent) : rule.limit)
 
 /** What these people are called, and who of them may ask for each number. Somebody who is not in the organisation any more is not among them. */
-async function peopleAs(env: WatchEnv, tx: OrgTx, ids: readonly string[]): Promise<(ids: readonly string[], numberId: string) => Promise<NumberWatch['people']>> {
+async function peopleAs(tx: OrgTx, ids: readonly string[], hearings: ReturnType<typeof hearingsOf>): Promise<(ids: readonly string[], numberId: string) => Promise<NumberWatch['people']>> {
   const rows = ids.length === 0 ? [] : await tx.named('company_map.watched_names')<{ id: string; name: string }>`
     select u.id, left(coalesce(nullif(u.display_name, ''), u.primary_email::text, ''), 300) as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = any(${textArray(ids)}::uuid[])`
   const names = new Map(rows.map(({ id, name }) => [id, name]))
-  const known = new Map<string, Promise<Hearing | null>>()
   return async (of, numberId) => {
     const all: NumberWatch['people'] = []
-    for (const id of of) {
-      if (!names.has(id)) continue
-      const key = `${id}/${numberId}`
-      if (!known.has(key)) known.set(key, hearingOf(env, tx, id, numberId))
-      all.push({ id, name: names.get(id)!, mayAsk: (await known.get(key)!) !== null })
-    }
+    for (const id of of) if (names.has(id)) all.push({ id, name: names.get(id)!, mayAsk: (await hearings(id))(numberId) !== null })
     return all.sort((a, b) => (a.name < b.name ? -1 : 1))
   }
 }
@@ -83,8 +76,9 @@ async function viewsOf(env: WatchEnv, tx: OrgTx, userId: string, rows: readonly 
   const hearers = await store.hearersOf(tx, ids)
   const tasks = Map.groupBy(await store.tasksOf(tx, ids), ({ watchId }) => watchId)
   const lasts = await store.looksOf(tx, ids, 1)
-  const people = await peopleAs(env, tx, [...new Set([...hearers.values()].flatMap((one) => one.people))])
-  const offers = new Map<string, NumberOffer | null>()
+  const hearings = hearingsOf(env, tx, rows.map(({ numberId }) => numberId))
+  const people = await peopleAs(tx, [...new Set([...hearers.values()].flatMap((one) => one.people))], hearings)
+  const mine = rows.length > 0 ? await hearings(userId) : () => null
   const rooms = new Map<string, NumberWatch['rooms'][number]>()
   const wanted = [...new Set([...hearers.values()].flatMap((one) => one.rooms))]
   if (wanted.length > 0) {
@@ -94,8 +88,7 @@ async function viewsOf(env: WatchEnv, tx: OrgTx, userId: string, rows: readonly 
   }
   const views: NumberWatch[] = []
   for (const row of rows) {
-    if (!offers.has(row.numberId)) offers.set(row.numberId, (await hearingOf(env, tx, userId, row.numberId))?.offer ?? null)
-    const offer = offers.get(row.numberId)!
+    const offer = mine(row.numberId)?.offer ?? null
     const last = lasts.get(row.id)?.[0]
     views.push({
       id: row.id, number: { id: row.numberId, title: offer && offer.title, unit: offer && offer.unit, noDays: offer && offer.noDays, hasRows: offer !== null && offer.table !== null },
@@ -183,7 +176,7 @@ export function companyMapWatchedHandlers(deps: AppDeps, env: WatchEnv = dataEnv
             and (coalesce(u.display_name, '') || ' ' || coalesce(u.primary_email::text, '')) ilike all (${textArray(words)}::text[])
           order by lower(coalesce(nullif(u.display_name, ''), u.primary_email::text)) collate "C", m.user_id limit ${L.peopleFound + 1}`
         const ids = rows.slice(0, L.peopleFound).map(({ id }) => id)
-        return { people: await (await peopleAs(env, tx, ids))(ids, numberId), isMore: rows.length > L.peopleFound }
+        return { people: await (await peopleAs(tx, ids, hearingsOf(env, tx, [numberId])))(ids, numberId), isMore: rows.length > L.peopleFound }
       }),
     },
     'companyMapWatched.try': {
@@ -218,9 +211,11 @@ export function companyMapWatchedHandlers(deps: AppDeps, env: WatchEnv = dataEnv
     'companyMapWatched.goals': {
       authz: ASK, rateLimit: READS, audit: null,
       handle: (ctx, { params: { numberId } }) => inOrg(ctx, async (tx, userId) => {
+        // the map is opened only when there is something to read
+        const goals = await goalsOfNumber(tx, userId, numberId, L.goals)
         // one that gives no answer at the moment is still theirs, and its goals say why they have no value
-        const mayRead = (await hearingOf(env, tx, userId, numberId)) !== null || (await whyNothing(tx, userId, numberId)) === 'no_answer'
-        return { goals: mayRead ? await goalsOfNumber(tx, userId, numberId, L.goals) : [] }
+        const mayRead = goals.length > 0 && ((await hearingOf(env, tx, userId, numberId)) !== null || (await whyNothing(tx, userId, numberId)) === 'no_answer')
+        return { goals: mayRead ? goals : [] }
       }),
     },
     'companyMapWatched.add': {

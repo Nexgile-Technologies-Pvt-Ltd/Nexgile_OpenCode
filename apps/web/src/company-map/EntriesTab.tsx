@@ -43,10 +43,11 @@ import { LeadingFields } from './leads/LeadingFields'
 import { readAhead, type LeadsClient } from './leads/use-leading'
 import { FromNotes, useNotesOf } from './notes/FromNotes'
 import type { NotesClient } from './notes/words'
+import { readNumberAhead, type NumbersClient } from './number-ahead'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
 import { mapPath, notesPath, PROPOSALS } from './paths'
 import { problemWords } from './problem-words'
-import { type NumbersClient, SplitBy } from './SplitBy'
+import { SplitBy } from './SplitBy'
 import type { WatchClient } from './watched/tasks'
 import { NumberAtWork } from './watched/NumberAtWork'
 import { Uses, placesIn } from './versions/Uses'
@@ -128,6 +129,8 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   // a link to a thing: its fields come together with it
   const isThing = openKey?.kind === 'thing'
   useEffect(() => { if (leads && isThing && openKey && !isShown) readAhead(leads, org.orgId, openKey.id) }, [leads, org.orgId, openText]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each address
+  const isNumber = openKey?.kind === 'number' && memberAllows(org, 'data.ask')
+  useEffect(() => { if (numbers && isNumber && openKey && !isShown) readNumberAhead(numbers, watches, org.orgId, openKey.id) }, [numbers, org.orgId, openText]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each address
   /** The entry whose form is open. */
   const [writes, setWrites] = useState<string | null>(null)
   const again = useRef<ReturnType<typeof setTimeout> | null>(null)

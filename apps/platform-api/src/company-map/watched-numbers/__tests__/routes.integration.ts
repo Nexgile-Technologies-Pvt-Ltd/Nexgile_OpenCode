@@ -1,6 +1,8 @@
 /** USE-6 (#2470): the routes of the numbers that somebody watches: a watch is its person's alone, each field is checked, and what cannot be told to others is refused before it is kept. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { authHeaders } from '../../../../test/helpers/sign-in.ts'
+import { addMember, BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { hearingOf, hearingsOf } from '../hearing.ts'
 import { DAY, dayOf, plus, SEVEN, START, type WatchedWorld, watchedWorld } from './watched-world.ts'
 
 let m: WatchedWorld
@@ -61,6 +63,23 @@ describe('what can be watched', () => {
     }
     for (const body of ['', '[]', '{', 'null']) expect([body, (await m.call(m.editor, 'POST', m.at(), body === '' ? undefined : JSON.parse(body === '{' ? '{}' : body))).status]).toEqual([body, 400])
     expect((await m.must(m.editor, 'GET', m.at())).total).toBe(0)
+  })
+  test('a body that is empty, broken, in another encoding, of another type or too large is refused, and nothing is kept', async () => {
+    const one = await m.watch()
+    const good = JSON.stringify(m.body())
+    const utf16 = new Uint8Array(new Uint16Array([...good].map((letter) => letter.charCodeAt(0))).buffer)
+    const wrong: Array<[string, string | Uint8Array<ArrayBuffer>, number, string?]> = [
+      ['nothing', '', 400], ['half of it', good.slice(0, 40), 400], ['a list', '[]', 400], ['UTF-16', utf16, 400], ['bytes that are no text', new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]), 400],
+      ['a form', 'numberId=on-time', 415, 'application/x-www-form-urlencoded'], ['5 MB', JSON.stringify({ ...m.body(), timeZone: 'x'.repeat(5_000_000) }), 413],
+    ]
+    for (const [method, path] of [['POST', m.at()], ['POST', m.at('/try')], ['PATCH', m.at(`/${one.id}`)]] as const) {
+      for (const [what, body, status, type = 'application/json'] of wrong) {
+        const res = await m.x.w.fetch(`${BASE}${path}`, { method, headers: { ...authHeaders(m.editor, new URL(BASE).origin), 'content-type': type }, body })
+        const text = await res.text()
+        expect([method, path, what, res.status, text.length < 4_000]).toEqual([method, path, what, status, true])
+      }
+    }
+    expect([(await m.must(m.editor, 'GET', m.at())).total, (await m.one(one.id)).watch.version]).toEqual([1, 1])
   })
   test('a number without days of its own, and one of several tables, have no days and no rows to choose', async () => {
     const no = async (more: object) => (await m.call(m.editor, 'POST', m.at(), m.body({ numberId: 'complaints', days: null, rule: { is: 'over', limit: '5' }, ...more } as never))).body.error?.details?.[0]
@@ -196,6 +215,33 @@ describe('the lists', () => {
     const pieces = await m.must(m.editor, 'GET', m.at('?numberId=pieces'))
     expect([pieces.total, pieces.watches.map(({ id }: { id: string }) => id)]).toEqual([1, [ids[7]]])
   }, 60_000)
+  test('the map is opened once for all who may ask the same sources, however many people and numbers a page has', async () => {
+    const people = [m.editor, colleague, m.admin, m.owner, m.viewer, m.x.outsider].map(({ userId }) => userId)
+    const numbers = ['on-time', 'pieces', 'complaints', 'no-such']
+    await m.x.env.db.withOrg(m.x.A, async (tx) => {
+      const asked: string[] = []
+      const counted = new Proxy(tx, { get: (target, key) => (key === 'named' ? (name: string) => { asked.push(name); return target.named(name) } : Reflect.get(target, key)) })
+      const hearings = hearingsOf(m.x.env, counted, numbers)
+      const said = new Map<string, boolean[]>()
+      for (const id of [...people, ...people]) { const may = await hearings(id); said.set(id, numbers.map((number) => may(number) !== null)) }
+      // one for the two editors, and one for whoever looks after the databases. The viewer may ask for nothing, and somebody of another organisation is nobody here
+      expect(asked.filter((name) => name === 'company_map.head_that_counts')).toHaveLength(2)
+      for (const id of people) for (const [at, number] of numbers.entries()) expect([id, number, said.get(id)![at]]).toEqual([id, number, (await hearingOf(m.x.env, tx, id, number)) !== null])
+      expect([m.editor, m.admin, m.viewer, m.x.outsider].map(({ userId }) => said.get(userId))).toEqual([[true, true, true, false], [true, true, true, false], [false, false, false, false], [false, false, false, false]])
+      // each of them as themselves, also where two have the same map
+      expect((await hearings(colleague.userId))('pieces')!.who.userId).toBe(colleague.userId)
+    })
+    // two with the same role, of whom one may not ask the ERP any more: what the other one sees is not theirs
+    await m.set(m.erp, { audience: { of: 'people', people: [colleague.userId] } })
+    await m.x.env.db.withOrg(m.x.A, async (tx) => {
+      for (const order of [[colleague, m.editor], [m.editor, colleague]]) {
+        const hearings = hearingsOf(m.x.env, tx, numbers)
+        const said = new Map<Person, boolean[]>()
+        for (const who of order) { const may = await hearings(who.userId); said.set(who, numbers.map((number) => may(number) !== null)) }
+        expect([said.get(colleague), said.get(m.editor)]).toEqual([[true, true, true, false], [false, false, true, false]])
+      }
+    })
+  })
   test('people are found by name or address, and it stands beside each whether they may hear the value', async () => {
     const people = async (search: string) => (await m.must(m.editor, 'GET', m.at(`/people?numberId=on-time&search=${encodeURIComponent(search)}`))).people as Array<{ id: string; mayAsk: boolean }>
     expect(await people('colleague')).toMatchObject([{ id: colleague.userId, mayAsk: true }])

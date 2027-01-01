@@ -25,8 +25,7 @@ export async function numbersWorld({ withinMs }: { withinMs?: number } = {}) {
   const world = {
     ...m, mapPath: map,
     /** A new token of a person, or of the organisation with a role. */
-    async token(who: Person, { numbers, scopes = ['company_map:ask'], role, orgId = x.A, status = 201 }: { numbers?: unknown; scopes?: string[]; role?: 'admin' | 'editor' | 'viewer'; orgId?: string; status?: number } = {}) {
-      const name = `program ${++count}`
+    async token(who: Person, { name = `program ${++count}`, numbers, scopes = ['company_map:ask'], role, orgId = x.A, status = 201 }: { name?: string; numbers?: unknown; scopes?: string[]; role?: 'admin' | 'editor' | 'viewer'; orgId?: string; status?: number } = {}) {
       const answer: Answer = await x.api.call(who, 'POST', role ? `/api/v1/orgs/${orgId}/api-tokens` : `/api/v1/orgs/${orgId}/me/api-tokens`, { name, scopes, ...(role && { role }), ...(numbers !== undefined && { numbers }) })
       if (answer.status !== status) throw new Error(`a token answered ${answer.status} ${answer.text.slice(0, 1_000)}`)
       return { name, id: answer.body?.apiToken?.id as string, secret: answer.body?.token as string, answer, call: world.with(answer.body?.token) }

@@ -180,6 +180,9 @@ describe('nobody reads a value that is not theirs', () => {
   test('whoever set it lost the right, left the workspace or is somebody of another organisation: nothing is asked', async () => {
     await asks()
     const before = await questions()
+    // somebody who may ask for the number, and is not in this workspace
+    expect((await goals(m.admin)).length + (await m.must(m.admin, 'GET', `/api/v1/orgs/${m.x.A}/company-map/numbers`)).numbers.filter(({ id }: { id: string }) => id === 'on-time').length).toBe(1)
+    expect(await asks({}, { who: m.admin })).toMatchObject({ line: 'no', why: 'closed' })
     await m.set(m.erp, { audience: { of: 'people', people: [m.admin.userId] } })
     expect(await asks()).toMatchObject({ line: 'no', why: 'closed' })
     expect(await asks({}, { who: m.admin })).toMatchObject({ line: 'no', why: 'closed' })

@@ -57,6 +57,7 @@ export interface AskingAcross {
   chatId?: string | null
   /** Whether the person is still where they ask, such as in the workspace of the chat. Their right to ask is looked at here, whatever this says. */
   isHere?: (tx: OrgTx) => Promise<boolean>
+  /** What the record calls it. A long one is cut. */
   title: string
   /** One SELECT over the names of the map. */
   question: string
@@ -189,8 +190,11 @@ const heard = <T>(work: (isAgain: boolean) => Promise<T>): Promise<T> => work(fa
   return work(true)
 })
 
+/** As the record takes it. What is asked can have a longer name, such as a number with one of 200 characters. */
+const shortTitle = (title: string): string => { const said = kept(title); return said.length > DATA_LIMITS.titleChars ? `${said.slice(0, DATA_LIMITS.titleChars - 1).replace(/[\ud800-\udbff]$/, '')}…` : said }
+
 export const askAcross = (env: PairsEnv, { title, question, ...asking }: AskingAcross, signal: AbortSignal): Promise<AskedAcross> =>
-  patiently(() => asked(env, { ...asking, title: kept(title), question: kept(question) }, signal), { forMs: AWAY_MS })
+  patiently(() => asked(env, { ...asking, title: shortTitle(title), question: kept(question) }, signal), { forMs: AWAY_MS })
 
 async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal): Promise<AskedAcross> {
   const { orgId, userId, id } = asking
