@@ -19,6 +19,7 @@ import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { bringPath } from '../promotions/words'
 import type { BranchAction } from './dialogs'
@@ -93,13 +94,14 @@ function Deleted({ client, params, deleted, mayChange, onDone }: Pick<BranchesPr
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: string; error: unknown } | null>(null)
   const press = usePress(problemOf)
+  const once = useOnce()
   const bringBack = async ({ id, name }: StudioBranch) => {
     if (busy !== null) return
     const now = press()
     setBusy(id)
     setFailed(null)
     try {
-      await client.call('studio.branches.bringBack', { params: { ...params, branchId: id } })
+      await once(id, (idempotencyKey) => client.call('studio.branches.bringBack', { params: { ...params, branchId: id } }, { idempotencyKey }))
       onDone(t('studio.branches.done.back', { name }))
     } catch (error) {
       setFailed({ id, error })

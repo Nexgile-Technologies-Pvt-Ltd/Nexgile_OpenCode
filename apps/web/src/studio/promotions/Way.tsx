@@ -19,6 +19,7 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { useOnce } from '../once'
 import { studioProjectPath, studioWaysPath } from '../paths'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
@@ -129,13 +130,14 @@ function AddValue({ client, params, around, onClose, onDone }: { client: StudioC
     return client.call('studio.ways.settings', { params, query: { search: search.trim() } }, { signal })
   }, [client, params, search]))
   const press = usePress(problemOf)
+  const once = useOnce()
   const take = async (file: string, path: string[]) => {
     if (busy) return
     const now = press()
     setBusy(`${file} ${path.join(' ')}`)
     setFailed(null)
     try {
-      onDone(await client.call('studio.ways.addValue', { params, body: { file, path } }))
+      onDone(await once([file, path], (idempotencyKey) => client.call('studio.ways.addValue', { params, body: { file, path } }, { idempotencyKey })))
     } catch (caught) {
       setFailed(caught)
       setBusy(null)

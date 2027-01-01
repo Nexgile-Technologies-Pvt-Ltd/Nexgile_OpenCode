@@ -28,6 +28,7 @@ import { useGap } from '../gaps'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
 import type { AsFile } from '../notes/use-notes'
+import { useOnce } from '../once'
 import { studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { ALSO_VIEWS, newerWords, progressWords, useProgress } from '../progress/progress'
 import { StepBar } from '../progress/StepBar'
@@ -220,6 +221,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   // A failure here says nothing: the view asks again when it is shown, and tells the person then
   useEffect(() => void load().catch(() => undefined), [load])
   const [asked, setAsked] = useState<DialogAction | null>(null)
+  const once = useOnce()
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void store.look(isLive === true)
@@ -247,7 +249,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const asFile: AsFile | undefined = hasFiles ? { save: () => setAsked('saveAsFile'), takeIn: mayEdit ? () => setAsked('takeIn') : null } : undefined
   const bringBack = async () => {
     const gone = deletedBranch(error)
-    if (gone) await client.call('studio.branches.bringBack', { params: { orgId: org.orgId, projectId: gone.main, branchId: projectId } })
+    if (gone) await once(gone, (idempotencyKey) => client.call('studio.branches.bringBack', { params: { orgId: org.orgId, projectId: gone.main, branchId: projectId } }, { idempotencyKey }))
     else await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
     await store.readAfter()
   }

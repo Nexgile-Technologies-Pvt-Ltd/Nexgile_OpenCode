@@ -189,12 +189,13 @@ export function AskDialog({ client, params, lock, onClose, onDone }: DialogProps
 export function UnlockDialog({ client, params, lock, onClose, onDone }: DialogProps & { lock: StudioLock }) {
   const { t } = useTranslation()
   const press = usePress(problemOf)
+  const once = useOnce()
   const part = partWords(t, lock)
   return (
     <ConfirmDialog
       name="studio-unlock" title={lock.path === '' ? t('studio.locks.unlock.title') : t('studio.locks.unlock.titlePart', { part })} confirmLabel={t('studio.locks.unlock.button')} busyLabel={t('studio.locks.unlock.busy')}
       description={<><p>{lockedBy(t, lock)}: <q dir="auto" className="wrap-anywhere">{written(lock.reason)}</q></p><p>{t('studio.locks.unlock.text')}</p></>} describe={lockProblem} onClose={onClose}
-      onConfirm={() => press().watch(client.call('studio.locks.unlock', { params: { ...params, lockId: lock.id } }).then((locks) => onDone(locks, t('studio.locks.said.unlocked', { part }))))}
+      onConfirm={() => press().watch(once(lock.id, (idempotencyKey) => client.call('studio.locks.unlock', { params: { ...params, lockId: lock.id } }, { idempotencyKey })).then((locks) => onDone(locks, t('studio.locks.said.unlocked', { part }))))}
     />
   )
 }

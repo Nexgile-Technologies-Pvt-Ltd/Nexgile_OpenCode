@@ -3,8 +3,11 @@
  * service is away, and what counts as deleted. The rest: apps/web/e2e/studio/lost-answers.e2e.ts.
  */
 import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { ROUTES } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { Problem } from '../changes/parts'
 import { makeOnce } from '../once'
@@ -77,4 +80,27 @@ test('what is not there any more is deleted, and nothing else counts as that', a
   expect(await untilGone(Promise.resolve(undefined))).toBeUndefined()
   expect(await untilGone(Promise.reject({ code: 'not_found', status: 404 }))).toBeUndefined()
   for (const error of [lost, { code: 'forbidden', status: 403 }, { code: 'conflict', status: 409 }]) await expect(untilGone(Promise.reject(error))).rejects.toBe(error)
+})
+
+/** The text between the bracket before `at` and the one that closes it. */
+const callAround = (text: string, at: number): string => {
+  const start = text.lastIndexOf('(', at)
+  let depth = 0
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    if (text[i] === ')' && --depth === 0) return text.slice(start, i + 1)
+  }
+  return text.slice(start)
+}
+
+test('every change whose answer the service gives again is sent with a key', () => {
+  const src = join(import.meta.dir, '../..')
+  const knowsKeys = new Set(Object.entries(ROUTES).filter(([id, route]) => id.startsWith('studio.') && route.idempotency === 'supported').map(([id]) => id))
+  const found = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.test\./.test(file)).flatMap((file) => {
+    const text = readFileSync(join(src, file), 'utf8')
+    return [...text.matchAll(/\bcall\(\s*'(studio\.[A-Za-z.]+)'/g)].filter(([, id]) => knowsKeys.has(id!)).map(({ 1: id, index }) => ({ id, file, call: callAround(text, index + 5) }))
+  })
+  expect(found.length).toBeGreaterThan(100)
+  // `options`: the key comes from whoever asks for the change, one line above
+  expect(found.filter(({ call }) => !/\b(idempotencyKey|options)\b/.test(call)).map(({ id, file }) => `${id} in ${file}`)).toEqual([])
 })
