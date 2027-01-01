@@ -338,8 +338,11 @@ expect: { output: ["\${output.by} == 'team'"] }
 ]
 const dialog = (page: Page) => page.locator('[data-settings-dialog]')
 const tool = (page: Page, name: string) => page.locator(`[data-table-tool="${name}"]`)
+/** The address of the test sets of a project. */
+const SETS = /\/studio\/projects\/[^/]+\/tests$/
 
-test('columns are added, renamed and taken out, and rows get other names: what uses them is named and follows', async ({ page, org }) => {
+test('columns are added, renamed and taken out, and rows get other names: what uses them is named and follows', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
   const project = await makeProject(page.request, org, 'Invoices', [approvers(ROWS), ...USES])
   await page.goto(tablesPath(org, project, RULE))
   await checked(page)
@@ -420,6 +423,18 @@ test('columns are added, renamed and taken out, and rows get other names: what u
 
   // Out with a column: the places that use it are named first, and "no" keeps it
   await page.locator('[data-cell="1:5"]').click()
+  // While nobody knows which settled cases have it, it does not go, and the dialog says what could not be read
+  await page.route(SETS, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }))
+  await tool(page, 'change-column').click()
+  const missing = dialog(page).locator('[data-field-missing]')
+  await expect(missing).toContainText(en('studio.tests.sets.title'))
+  await expect(dialog(page).locator('[data-column-remove]')).toBeDisabled()
+  await page.unroute(SETS)
+  await missing.getByRole('button', { name: en('common.retry') }).click()
+  await expect(missing).toHaveCount(0)
+  await expect(dialog(page).locator('[data-column-remove]')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
   await tool(page, 'change-column').click()
   await dialog(page).locator('[data-column-remove]').click()
   await expect(dialog(page)).toContainText('One place of this project uses this column')
@@ -612,7 +627,8 @@ test('two people make a table with the same id: both are kept, and a phone has r
   expect(files.get('ontology/rules/who-approves-2.yaml')).toContain('by: board')
 })
 
-test('typed values and the settled cases of a test set say what the table on the page decides', async ({ page, org }) => {
+test('typed values and the settled cases of a test set say what the table on the page decides', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
   const project = await makeProject(page.request, org, 'Invoices', [approvers(ROWS)])
   const client = platformClient(page.request)
   const params = { orgId: org.id, projectId: project.id }
@@ -624,8 +640,16 @@ test('typed values and the settled cases of a test set say what the table on the
   const { read } = await client.call('studio.tests.lookPast', { params: { ...params, setId: set.id }, body })
   await client.call('studio.tests.keepPast', { params: { ...params, setId: set.id }, body: { ...body, seen: read!.seen } })
 
+  // Settled cases that cannot be read are not left out without a word: one press brings the choice
+  await page.route(SETS, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }))
   await page.goto(tablesPath(org, project, RULE))
   await checked(page)
+  const missing = page.locator('[data-field-missing]')
+  await expect(missing).toContainText(en('studio.tables.try.from'))
+  await page.unroute(SETS)
+  await missing.getByRole('button', { name: en('common.retry') }).click()
+  await expect(page.locator('[data-try-from]')).toBeVisible()
+  await expect(missing).toHaveCount(0)
   // Before anything is typed, nothing is said. A half of the values is no answer either way
   await expect(page.locator('[data-try-decided], [data-try-refused]')).toHaveCount(0)
   await page.locator('[data-value-field="country"]').fill('DE')
@@ -768,6 +792,9 @@ test('each role, another organisation, a phone, both themes, and long, Arabic, C
   await shot(page, 'phone')
   await grid(page).scrollIntoViewIfNeeded()
   await page.locator('[data-cell="0:1"]').click()
+  // below the table stands the whole text of the cell, also after a long name of its column
+  await expect(page.locator('[data-cell-text]')).toHaveText('about 5')
+  expect(await page.locator('[data-cell-bar] > p').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   await shot(page, 'phone-table')
   await press(page, '< 1000', 'Enter')
   await expect(editor(page)).toHaveAttribute('data-table-errors', '0')

@@ -44,17 +44,20 @@ const counted = (count: number) => ({ count, number: formatNumber(count) })
 function Newer({ client, project, table, onEffect }: Pick<FromLibraryProps, 'client' | 'project'> & { table: StudioDecisionTableInfo; onEffect(own: string): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
-  const { value } = useRead(useCallback(async (signal: AbortSignal) => {
+  const { value, error, reading, again } = useRead(useCallback(async (signal: AbortSignal) => {
     const effect = await client.call('studio.decisionTables.effect', { params: { orgId, projectId: project.id, tableId: table.id } }, { signal })
     onEffect(effect.own)
     return effect
   }, [client, orgId, project.id, table.id, table.version, onEffect])) // eslint-disable-line react-hooks/exhaustive-deps -- another version has another effect
   const words = value?.before ? differenceWords(t, ruleOf(value.before), ruleOf(value.after)) : ''
   return (
-    <p className="text-label-sm text-secondary wrap-anywhere" data-library-newer={table.version} data-ready={value ? '' : undefined}>
-      {t('studio.tableLibrary.panel.newer', { version: formatNumber(table.version!) })} {words}
-      {value && value.tests.failed > 0 && <span className="font-medium text-foreground" data-library-tests={value.tests.failed}> {t('studio.tableLibrary.panel.testsFail', counted(value.tests.failed))}</span>}
-    </p>
+    <>
+      <p className="text-label-sm text-secondary wrap-anywhere" data-library-newer={table.version} data-ready={value ? '' : undefined}>
+        {t('studio.tableLibrary.panel.newer', { version: formatNumber(table.version!) })} {words}
+        {value && value.tests.failed > 0 && <span className="font-medium text-foreground" data-library-tests={value.tests.failed}> {t('studio.tableLibrary.panel.testsFail', counted(value.tests.failed))}</span>}
+      </p>
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+    </>
   )
 }
 

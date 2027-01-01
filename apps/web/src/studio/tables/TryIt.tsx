@@ -11,7 +11,7 @@ import { choiceOf, sameChoice, sidesOf, type RuleResult, type TableDraft } from 
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS, LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
+import { FieldMissing, FOCUS, LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import { FIELD, LABEL, ValueField } from '../tests/parts'
@@ -53,7 +53,8 @@ export function TryIt({ client, params, version, rule, draft, part = null, onDec
   const id = useId()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project is a reason to ask again
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
-  const { value: tests } = useKept(ask)
+  const answer = useKept(ask)
+  const tests = answer.value
   const sets = (tests?.sets ?? []).filter(({ tests: of }) => of.kind === 'rule' && of.id === rule.id)
   const [chosen, setChosen] = useState('')
   const set = sets.find((one) => one.id === chosen)
@@ -65,6 +66,7 @@ export function TryIt({ client, params, version, rule, draft, part = null, onDec
   const shared = { rule, draft, part, ...asked, onDecided, onShow, isWide }
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {!tests && <FieldMissing answer={answer} label={t('studio.tables.try.from')} />}
       {sets.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-from`} className={LABEL}>{t('studio.tables.try.from')}</label>

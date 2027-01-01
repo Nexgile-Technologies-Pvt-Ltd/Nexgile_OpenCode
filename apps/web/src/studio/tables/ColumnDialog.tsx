@@ -11,6 +11,8 @@ import type { ColumnSaid, TableColumn } from '@nexgile/agent-spec/tables'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { FieldMissing } from '../changes/parts'
+import type { Answer } from '../changes/use-read'
 import { RemoveDialog } from '../edit/RemoveDialog'
 import { UsedBy } from '../edit/UsedBy'
 import { eachOnce } from '../edit/uses'
@@ -35,11 +37,11 @@ export interface ColumnDialogProps {
   onClose(): void
 }
 
-/** The test sets of the project whose cases have the fields of this rule. */
-function useTestSets(client: StudioClient, params: ColumnDialogProps['params'], rule: string): string[] {
+/** The test sets of the project whose cases have the fields of this rule. `value` is null: nobody knows yet. */
+function useTestSets(client: StudioClient, params: ColumnDialogProps['params'], rule: string): Answer<string[]> {
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params])
-  const { value } = useKept(ask)
-  return (value?.sets ?? []).filter(({ tests }) => tests.kind === 'rule' && tests.id === rule).map(({ title }) => title)
+  const answer = useKept(ask)
+  return { ...answer, value: answer.value && answer.value.sets.filter(({ tests }) => tests.kind === 'rule' && tests.id === rule).map(({ title }) => title) }
 }
 
 export function ColumnDialog({ client, params, rule, files, columns, column, onSay, onRemove, onClose }: ColumnDialogProps) {
@@ -50,7 +52,8 @@ export function ColumnDialog({ client, params, rule, files, columns, column, onS
   const [isGoing, setIsGoing] = useState(false)
   const set = (next: Partial<ColumnForm>) => setForm({ ...form, ...next })
   const { column: said, wrong } = useMemo(() => readForm(form, columns, column), [form, columns, column])
-  const sets = useTestSets(client, params, rule)
+  const inSets = useTestSets(client, params, rule)
+  const sets = inSets.value ?? []
   /** In the files, it still has the name that it had when they were saved. */
   const inFiles = column ? (column.was ?? column.name) : null
   const uses = useMemo(() => (column && inFiles !== null ? eachOnce(usesOfRule(files, rule, { kind: column.kind, name: inFiles })) : []), [files, rule, column, inFiles])
@@ -80,7 +83,7 @@ export function ColumnDialog({ client, params, rule, files, columns, column, onS
       description={<p>{t(form.kind === 'input' ? 'studio.tables.columns.about.input' : 'studio.tables.columns.about.output')}</p>}
       actions={
         <>
-          {column && <DangerButton onClick={remove} disabled={amounts.length > 0} className="me-auto" data-column-remove="">{t('studio.tables.columns.remove')}</DangerButton>}
+          {column && <DangerButton onClick={remove} disabled={amounts.length > 0 || inSets.value === null} className="me-auto" data-column-remove="">{t('studio.tables.columns.remove')}</DangerButton>}
           <SecondaryButton onClick={onClose}>{t('common.cancel')}</SecondaryButton>
           {!column && <SecondaryButton onClick={({ currentTarget }) => { say(true); toFirstWrong(currentTarget.form) }} data-column-say-more="">{t('studio.tables.columns.doAddMore')}</SecondaryButton>}
           <PrimaryButton type="submit" data-column-say="">{t(column ? 'studio.tables.columns.doChange' : 'studio.tables.columns.doAdd')}</PrimaryButton>
@@ -131,6 +134,8 @@ export function ColumnDialog({ client, params, rule, files, columns, column, onS
           <UsedBy uses={uses} />
         </div>
       )}
+      {/* Who takes it out or renames it has to hear first which sets have it */}
+      {column && inSets.value === null && <FieldMissing answer={inSets} label={t('studio.tests.sets.title')} />}
       {isRenamed && sets.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere" data-column-sets={sets.length}>{t('studio.tables.columns.inSets', { count: sets.length, sets: formatList(sets) })}</p>}
       <p role="alert" className="text-label-sm text-destructive empty:hidden">{isFull ? t('studio.tables.columns.full', { most: formatNumber(PACKAGE_LIMITS.fields) }) : ''}</p>
     </SettingsDialog>

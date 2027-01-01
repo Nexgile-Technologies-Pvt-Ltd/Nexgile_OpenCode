@@ -530,6 +530,17 @@ test('slow answers, answers that fail and a sign-in that ends: the page says so,
     await again.first().click()
     await expect(page.locator(is)).toBeVisible()
   }
+  // only what the newer version would change cannot be read: it says so in its place, and one press brings it
+  const EFFECT = /\/decision-tables\/[^/]+\/effect$/
+  await page.route(EFFECT, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no', requestId: 'r' } } }))
+  await page.reload()
+  await expect(panel(page).locator('[data-studio-problem]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-library-newer="2"][data-ready]')).toHaveCount(0)
+  await page.unroute(EFFECT)
+  await panel(page).getByRole('button', { name: en('common.retry') }).click()
+  await expect(page.locator('[data-library-newer="2"][data-ready]')).toBeVisible()
+  await expect(panel(page).locator('[data-studio-problem]')).toHaveCount(0)
+
   // the difference, and a press that fails: what was chosen is there, and the second press works
   answer = 'fails'
   await page.locator('[data-library-difference]').click()

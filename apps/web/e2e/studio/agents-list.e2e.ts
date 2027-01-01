@@ -560,6 +560,12 @@ test.describe('with folders, tags and people', () => {
       }
       await shot(page, `width-${width}`)
     }
+    // on a small phone what the list is filtered by can be read whole, with the button that keeps the list below it
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openRegistry(page, org, { owner: 'nobody', folder: 'none' })
+    await expect(page.locator('[data-registry-keep]')).toBeVisible()
+    await expect(page.locator('[data-filter-open] > span')).toHaveCount(2)
+    expect(await page.locator('[data-filter-open] > span').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   })
 
   test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org }, testInfo) => {

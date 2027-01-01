@@ -61,7 +61,7 @@ export function FilterBar({ client, orgId, said, filters, onFilters }: FilterBar
   }
 
   return (
-    <ul role="list" aria-label={t('studio.registry.filter.bar')} className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-registry-filters={chips.length}>
+    <ul role="list" aria-label={t('studio.registry.filter.bar')} className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-sm:basis-full" data-registry-filters={chips.length}>
       {chips.map((chip) => {
         const words = chipWords(t, chip, filters, said)
         const isFlag = wayOf(chip) === 'flag'
