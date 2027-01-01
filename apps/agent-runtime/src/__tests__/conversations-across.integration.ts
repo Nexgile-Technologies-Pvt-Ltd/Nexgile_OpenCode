@@ -288,6 +288,9 @@ test('with the part off, a release whose agent asks several sources is not activ
     expect(activated).toMatchObject({ kind: 'refused', message: expect.stringContaining('Questions across sources') })
     // one that asks a single system needs the part not
     expect((await lampsIn(other, { files: lampsFiles({ systems: ['crm'] }), connections: ['crm'] })).activated).toMatchObject({ kind: 'active' })
+    // the page of the connection is as it was before there was such a part: no word of a map, though the release has one
+    const { status, body } = await (await lampsAsker(() => other, 'Ada without the part', ['administrator'])).ask('GET', '/connections/crm/uses')
+    expect([status, body.map, body.packages.length > 0]).toEqual([200, [], true])
     await other.stop()
   } finally { await off.drop() }
 })
