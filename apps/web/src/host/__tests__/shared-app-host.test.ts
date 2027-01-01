@@ -8,7 +8,7 @@ import { hostRoleAllows, installAppHost, resetAppHostForTests, useRoleAllows, us
 import { answerOf } from '@/host/test/hook-answer'
 import type { HostCapabilities, HostWorkspaceMenu } from '@/host/types'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
-import { channelMinRole, roleChanged, sharedAppHost, standingKey, workspaceAccessOf } from '../shared-app-host'
+import { channelMinRole, GOAL_GUIDE, roleChanged, sharedAppHost, standingKey, workspaceAccessOf } from '../shared-app-host'
 import { WEB_HOTKEY_DEFAULTS } from '../hotkey-defaults'
 import { webCrashReporter, webLogger } from '../shell-host'
 
@@ -20,7 +20,7 @@ afterEach(() => resetAppHostForTests())
 describe('sharedAppHost', () => {
   test('the web host\'s API and capabilities, the web logger and crash reporter, posix files, the web shortcuts', () => {
     const host = sharedAppHost(web)
-    expect(host).toEqual({ api: web.api, capabilities: web.capabilities, logger: webLogger, crash: webCrashReporter, filesPlatform: 'posix', hotkeyDefaults: WEB_HOTKEY_DEFAULTS })
+    expect(host).toEqual({ api: web.api, capabilities: web.capabilities, logger: webLogger, crash: webCrashReporter, filesPlatform: 'posix', hotkeyDefaults: WEB_HOTKEY_DEFAULTS, goalGuide: GOAL_GUIDE })
     expect('workspaceMenu' in host).toBe(false)
     expect('workspaceAccess' in host).toBe(false)
   })

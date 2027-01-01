@@ -550,6 +550,8 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** Where the guide says how the goal of a workstream works (AUT-7). Not set on desktop, which has no such goals. */
+  goalGuide?: string
   /** CTL-12: the person's own use beside the box and the costs. Not set on desktop, where nobody but the person pays. */
   ownUse?: HostOwnUse
   /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */

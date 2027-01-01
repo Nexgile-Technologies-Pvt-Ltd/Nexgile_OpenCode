@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { CHAT_LAYOUT } from '@/config/layout'
-import { useRoleAllows } from '@/host'
+import { peekAppHost, useRoleAllows } from '@/host'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { GoalChannels } from './GoalChannels'
@@ -50,6 +50,7 @@ export function GoalPage({ side, ...props }: GoalPageProps & { side: ReactNode }
   const { t } = useTranslation()
   const { state } = props
   const { view, error } = state
+  const goalGuide = peekAppHost()?.goalGuide
   return (
     <div className="@container/goal relative min-h-0 flex-1 overflow-y-auto" data-testid="goal-page">
       <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex min-h-full w-full min-w-0 flex-col gap-4 px-4 py-4 @min-[600px]/goal:px-6 @min-[600px]/goal:py-6')}>
@@ -61,6 +62,7 @@ export function GoalPage({ side, ...props }: GoalPageProps & { side: ReactNode }
             {error !== null && <NotRead error={error} onAgain={state.refresh} />}
             {view.file ? <Goal key={view.file.goal.id} {...props} view={view} file={view.file} side={side} /> : <NoGoal {...props} view={view} />}
             <Past view={view} />
+            {goalGuide && <a href={goalGuide} target="_blank" rel="noreferrer noopener" className="w-fit rounded-sm text-label text-accent underline underline-offset-2" data-goal-guide="">{t('projectGoal.guide')}</a>}
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center gap-2 text-label text-tertiary" role="status">

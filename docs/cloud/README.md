@@ -45,6 +45,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 
 ## Tasks and threads from outside
 
+- [Work that starts by itself](automations.md): the guide that the app shows
 - [Start a task from outside](start-a-task.md)
 - [Threads that start outside the app](threads-from-outside.md)
 - [Start and follow threads from another AI tool](threads-from-other-tools.md)
