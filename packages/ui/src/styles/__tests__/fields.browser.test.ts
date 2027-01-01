@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { compile } from 'tailwindcss'
+import { renderRawInlineMermaidSvg } from '../../components/markdown/mermaid-raw-svg'
 import { palePartsOf } from '../../lib/pale-parts'
 
 const read = (file: string) => readFileSync(join(import.meta.dir, '..', file), 'utf8')
@@ -60,6 +61,29 @@ describe.skipIf(typeof browser === 'string')('what has no words can be seen', ()
       // the accent itself is too pale in light, as a bar and as a dot, on white and on grey
       await page.locator('body').evaluate((body) => { for (const one of body.querySelectorAll('.bg-accent')) (one as HTMLElement).style.backgroundColor = 'var(--accent)' })
       expect(await palePartsOf(page)).toHaveLength(theme === 'light' ? 4 : 0)
+    } finally {
+      await page.close()
+    }
+  })
+
+  test.each(['light', 'dark'])('so do the arrows of a diagram and the edges of its boxes, in %s', async (theme) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      const drawings = ['flowchart LR\n  A[Phone] -->|calls| B[Mast]', 'sequenceDiagram\n  Shop->>Card: Pay', 'erDiagram\n  SHOP ||--o{ ORDER : has'].map((code) => renderRawInlineMermaidSvg(code)).join('')
+      await page.setContent(`<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles}</style></head><body class="bg-background">${GROUNDS.slice(0, 3).map((ground) => `<div class="${ground}">${drawings}</div>`).join('')}</body></html>`)
+      expect(await page.locator('svg [marker-end]').count()).toBeGreaterThanOrEqual(6)
+      expect(await palePartsOf(page)).toEqual([])
+      const [box, control] = await page.evaluate(() => {
+        const one = document.querySelector('.node rect')!, edge = document.body.appendChild(document.createElement('i'))
+        edge.style.color = 'var(--border-control)'
+        return [getComputedStyle(one).stroke, getComputedStyle(edge).color] as const
+      })
+      expect(box).toBe(control)
+      // words too: a table without columns says so in the faintest colour of the drawing
+      expect(drawings.match(/--_text-faint: var\(--_text-muted\);/g)).toHaveLength(3)
+      // the grey of before is told
+      await page.locator('svg').evaluateAll((all) => { for (const one of all) (one as SVGElement).style.setProperty('--line', 'var(--foreground-30)') })
+      expect((await palePartsOf(page)).length).toBeGreaterThan(0)
     } finally {
       await page.close()
     }

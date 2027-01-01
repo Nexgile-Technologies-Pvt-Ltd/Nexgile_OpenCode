@@ -25,6 +25,7 @@ const STYLE = `body { background: #fff; margin: 20px } input, select, textarea {
 const sign = (color: string) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 2L14 14" stroke="${color}" stroke-width="2"/></svg>`
 const bar = (color: string) => `<div style="height: 6px; width: 200px; background: #e5e5e5"><i style="display: block; height: 100%; width: 60%; background: ${color}"></i></div>`
 const dot = (color: string, more = 'aria-hidden="true"') => `<span ${more} style="display: inline-block; width: 8px; height: 8px; background: ${color}"></span>`
+const arrow = (color: string) => `<svg width="90" height="20"><text x="0" y="9">Calls</text><path d="M0 12h90" fill="none" stroke="${color}" marker-end="url(#head)"/></svg>`
 
 describe.skipIf(typeof browser === 'string')('what is too pale without words', () => {
   let page: Page | null = null
@@ -47,6 +48,7 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     ['a dot whose words can only be heard', `<p><span title="Unread">${dot('#9dd')}<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Unread</span></span> Ada</p>`, 'a dot is too pale (1.5 on #ffffff): span "Unread" (.)'],
     ['a dot with a name', `<p>${dot('#9dd', 'role="img" aria-label="New"')} Ada</p>`, 'a sign is too pale (1.5 on #ffffff): span "New" (.)'],
     ['a small chart', `<svg role="img" aria-label="Opened" width="90" height="20" fill="none"><polyline points="0,9 90,2" stroke="#ccc"/></svg>`, 'a sign is too pale (1.6 on #ffffff): svg "Opened" (.)'],
+    ['an arrow', `${arrow('#ccc')}`, 'an arrow is too pale (1.6 on #ffffff): path "" (.)'],
   ])('%s is told', async (_, body, said) => {
     expect(await found(body)).toEqual([said].flat())
   })
@@ -122,6 +124,6 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
       <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>
-      ${bar('#00796b')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
+      ${bar('#00796b')} ${arrow('#777')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
   })
 })

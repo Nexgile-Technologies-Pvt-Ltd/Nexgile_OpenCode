@@ -8,14 +8,15 @@
 import { renderMermaidSVG } from 'beautiful-mermaid'
 import { normalizeMermaidSource, withoutMermaidFontImports } from './mermaid-source'
 
+/** An arrow and the edge of a box say something without words, so they have 3 to 1 in every theme. */
 export const INLINE_MERMAID_COLORS = {
   bg: 'var(--background)',
   fg: 'var(--foreground)',
   accent: 'var(--accent)',
-  line: 'var(--foreground-30)',
+  line: 'var(--border-control)',
   muted: 'var(--muted-foreground)',
   surface: 'var(--foreground-3)',
-  border: 'var(--foreground-20)',
+  border: 'var(--border-control)',
 } as const
 
 /** The SVG with its web-font imports removed; throws the parser's error when the source does not parse. */
@@ -24,5 +25,6 @@ export function renderRawInlineMermaidSvg(code: string): string {
     ...INLINE_MERMAID_COLORS,
     transparent: true,
     interactive: true,
-  }))
+  // its faintest words, such as "(no attributes)", have less than 2 to 1: they take the colour of the quiet ones
+  })).replace(/--_text-faint:[^;]*;/, '--_text-faint: var(--_text-muted);')
 }

@@ -5,7 +5,7 @@
  * - the edge of a field, or its ground, against what is around it
  * - a box to tick, a switch and a round choice that the app draws itself
  * - the sign on a button that has no words
- * - how far a bar is filled, the thumb of a switch, and a dot or a drawing whose words can only be heard
+ * - how far a bar is filled, the thumb of a switch, an arrow in a drawing, and a dot or a drawing whose words can only be heard
  * - with `stops`: the line of the focus, at so many presses of Tab from where the page is now. In a menu the arrow keys go and not Tab, and in the
  *   list under a field the focus stays in the field: there it is the entry on which one stands
  * - with `chosen`: what says that a tab, a filter or a row is the chosen one, against one beside it that is not. Bold words, a tick, a line or a strong
@@ -222,7 +222,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (best < least) say('the sign of a button', one, best)
   }
   for (const one of document.querySelectorAll('span, div, i')) {
-    if (one.childNodes.length > 0 || !isSeen(one) || one.closest('[aria-disabled="true"], :disabled, [inert]')) continue
+    // what pulses or turns is at its palest for a moment only
+    if (one.childNodes.length > 0 || !isSeen(one) || one.closest('[aria-disabled="true"], :disabled, [inert]') || one.getAnimations({ subtree: true }).length > 0) continue
     const track = one.parentElement!
     const behind = area(track)
     const color = getComputedStyle(one).backgroundColor
@@ -237,6 +238,11 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
       const best = stands(color, one, behind)
       if (best < least && at && !hasWords(at) && !at.matches('button, a[href], [role="switch"], [role="checkbox"], [role="radio"]')) say('a dot', at, best)
     }
+  }
+  for (const one of document.querySelectorAll('svg :is([marker-start], [marker-end])')) {
+    const behind = area(one.parentElement)
+    const best = behind && isSeen(one.closest('svg')!) ? bestOf([one], behind) : least
+    if (best < least) say('an arrow', one, best)
   }
   for (const one of document.querySelectorAll('[role="img"]')) {
     const behind = area(one.parentElement)
