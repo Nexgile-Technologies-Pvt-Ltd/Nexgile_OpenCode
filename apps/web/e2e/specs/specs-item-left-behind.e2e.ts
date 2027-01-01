@@ -1,0 +1,88 @@
+/**
+ * WRK-1 (#1881): a field of a work item saves when it is left, and the press that leaves it can be a link to another page. When that change is
+ * then not stored, its person is told on the page where they are, and nothing that they wrote is lost.
+ *
+ * - From the item beside its list: the corner says which item it was, the way back leads to it, and it has the words again with Retry.
+ * - From a cell of the list: Try again in the corner sends the same change, from any page.
+ */
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const TITLE = 'Table for baskets'
+const said = (page: Page) => page.locator('[data-sonner-toast]').filter({ hasText: en('specs.workItems.sheet.leftBehind', { key: 'SHOP-1' }) })
+const row = (page: Page) => page.locator('[data-work-item-row="SHOP-1"]')
+
+/** Every change to an item is answered late, and with 503 while `down` says so. */
+async function slowChanges(page: Page): Promise<{ down: boolean; sent: number }> {
+  const state = { down: true, sent: 0 }
+  await page.route(/\/work-items\/[^/?]+$/, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    state.sent += 1
+    const isDown = state.down
+    await new Promise((done) => setTimeout(done, 700))
+    if (!isDown) return route.fallback()
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Not now.' } }) })
+  })
+  return state
+}
+
+async function open(page: Page, team: SpecsTeam): Promise<{ stored(): Promise<{ title: string; priority: string }> }> {
+  const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
+  const client = clientOf(team)
+  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: TITLE } })
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items?view=all`, row(page))
+  return { stored: () => client.call('specs.workItems.get', { params: { orgId: team.orgId, key: 'SHOP-1' } }) }
+}
+const otherPage = (page: Page) => page.getByRole('link', { name: 'Requirements', exact: true }).first().click()
+
+test('a title that is not stored after a press on a link is said on the other page, and the item has it again', async ({ browser, page, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/503/)
+  const team = await specsTeam(browser, [])
+  const { stored } = await open(page, team)
+  const changes = await slowChanges(page)
+  await row(page).locator('[data-work-item-title]').click()
+  const sheet = page.locator('[data-side-sheet="item:SHOP-1"]')
+  await sheet.locator('[data-item-field-open="title"]').click()
+  await sheet.locator('[data-item-field="title"]').fill(`${TITLE} of every shop`)
+  await otherPage(page)
+  await expect(page).toHaveURL(/\/SHOP\/(?!items)/)
+  await expect(said(page)).toBeVisible()
+  await expectNoSeriousViolations(page, { include: '[data-sonner-toast]' })
+  expect((await stored()).title).toBe(TITLE)
+
+  // the way back: the words are there, and the corner says no more what the page says
+  await said(page).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: 'SHOP-1' }) }).click()
+  const item = page.locator('[data-work-item="SHOP-1"]')
+  await expect(item).toContainText(`${TITLE} of every shop`)
+  await expect(said(page)).toHaveCount(0)
+  changes.down = false
+  await item.locator('[data-item-retry]').click()
+  await expect.poll(async () => (await stored()).title).toBe(`${TITLE} of every shop`)
+  await expect(item.locator('[data-item-retry]')).toHaveCount(0)
+  expect(changes.sent).toBe(2)
+})
+
+test('a cell of the list that is not stored after a press on a link is said on the other page, and Try again there stores it', async ({ browser, page, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/503/)
+  const team = await specsTeam(browser, [])
+  const { stored } = await open(page, team)
+  const changes = await slowChanges(page)
+  await row(page).locator('[data-cell-edit="priority"]').selectOption('high')
+  await otherPage(page)
+  const again = said(page).getByRole('button', { name: en('specs.views.tryAgain') })
+  await expect(again).toBeVisible()
+  // it fails once more, and is said once more
+  const refused = page.waitForResponse((answer) => answer.status() === 503)
+  await again.click()
+  await refused
+  await expect(again).toBeVisible()
+  expect(changes.sent).toBe(2)
+  expect((await stored()).priority).not.toBe('high')
+  changes.down = false
+  await again.click()
+  await expect.poll(async () => (await stored()).priority).toBe('high')
+  await expect(said(page)).toHaveCount(0)
+  expect(changes.sent).toBe(3)
+})

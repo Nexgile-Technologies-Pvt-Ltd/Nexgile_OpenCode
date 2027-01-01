@@ -125,7 +125,7 @@ function ItemPage({ org, project, itemKey, client, first, lookups, memory, steps
 function WalkedItem({ org, project, itemKey, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; client: SpecsClient }) {
   const { lookups, reload } = useItemLookups(client, org.orgId, project)
   // what was begun in an item is there again when the person comes back to it
-  const memories = useItemMemories()
+  const memories = useItemMemories(org)
   const { walk, state, isWalk } = useItemsWalk(client, org, itemKey)
   const { t } = useTranslation()
   const onRead = useCallback((item: WorkItemDetail) => walk.knows({ id: item.key, key: item.key, title: item.title }, item), [walk])

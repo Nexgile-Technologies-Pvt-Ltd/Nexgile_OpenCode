@@ -72,7 +72,7 @@ export function EpicRow({ epic, place, open, onToggle, children }: { epic: Epic;
 function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; list: RefObject<HTMLElement | null>; onChanged(): void }) {
   const sheet = useSheet()
   const open = sheet?.kind === 'item' ? sheet.id : null
-  const memories = useItemMemories()
+  const memories = useItemMemories(org)
   const { lookups, reload } = useItemLookups(client, org.orgId, project)
   const keys = useItemsShown(list, open !== null)
   const neighbours = useNeighbours(keys, open)

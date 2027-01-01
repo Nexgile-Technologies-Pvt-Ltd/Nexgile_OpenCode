@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type WorkItemDetail, type WorkItemListItem } from '@nexgile/platform-client'
 import { bulkBackOf } from '../model/bulk-back'
-import { failureKind, READ_ALL_PAGES, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
+import { failureKind, READ_ALL_PAGES, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery, type TableStoreOptions, type WriteFailure } from '../model/table-store'
 import { NONE } from '../model/sections'
 import { viewerTimeZone } from '../model/query-url'
 
@@ -322,6 +322,36 @@ describe('edits', () => {
     expect(store.getSnapshot().sections[0]!.items[0]).toMatchObject({ priority: 'high', version: 2 })
     expect(store.getSnapshot().sections[0]!.items[0]).not.toHaveProperty('links')
     expect(store.getSnapshot().saving.size).toBe(0)
+  })
+
+  test('a change that fails when nobody looks at the list any more is told elsewhere, and can be sent again from there', async () => {
+    let down = true
+    const { client, calls } = fakeClient((c) => {
+      if (c.id !== 'specs.workItems.update') return { items: [item(1)], nextCursor: null }
+      if (down) throw err(503, 'unavailable')
+      return { ...item(1), status: 'in_review', version: 2 }
+    })
+    const unheard: WriteFailure[] = []
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, { onUnheard: (failure) => unheard.push(failure) })
+    const leave = store.subscribe(() => {})
+    store.setQuery(Q, new Set())
+    await flush()
+    await store.edit('id-1', { status: 'in_review' }, { status: 'in_review' })
+    expect(unheard).toEqual([])
+    const away = store.edit('id-1', { status: 'in_review' }, { status: 'in_review' })
+    leave()
+    await away
+    expect(unheard).toHaveLength(1)
+    expect(unheard[0]).toMatchObject({ kind: 'notSaved', keys: ['NEX-1'] })
+    // it fails once more, and is told once more
+    unheard[0]!.retry!()
+    await flush()
+    expect(unheard).toHaveLength(2)
+    down = false
+    unheard[1]!.retry!()
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.workItems.update')).toHaveLength(4)
+    expect(unheard).toHaveLength(2)
   })
 
   test('a 503 puts the row back and keeps the change for Try again, which sends it again', async () => {

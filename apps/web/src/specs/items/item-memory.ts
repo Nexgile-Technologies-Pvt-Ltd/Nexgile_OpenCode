@@ -7,8 +7,11 @@
  *   stored a moment later is taken out of its box all the same.
  * - `ItemMemories` has one memory for each item of a list. It says whether anything would be lost when the sheet closes, and
  *   which changes failed after the person had gone on.
+ * - A change that is refused when its page is not open any more (a field saves when it is left, also by a link) is said in the corner, and
+ *   its memory waits for the person: the item has their words again, with Retry, wherever they open it next (`waiting`).
  */
-import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { takeBackSaid, tellLeftBehind } from './told-elsewhere'
 import { SaveTurns } from '../hooks/save-turns'
 import type { WorkItemProblem } from './errors'
 import type { ItemChange } from './model'
@@ -47,7 +50,12 @@ export class ItemMemory {
   private state = NOTHING
   private readonly listeners = new Set<() => void>()
 
-  constructor(private readonly onChange: () => void = () => {}) {}
+  constructor(private onChange: () => void = () => {}) {}
+
+  /** The memory goes on in another list, or on the page of the item. */
+  moveTo(onChange: () => void): void {
+    this.onChange = onChange
+  }
 
   now = (): MemoryState => this.state
 
@@ -112,10 +120,21 @@ interface MemoriesState {
   refused: readonly LeftBehind[]
 }
 
+/** What was refused after its page had gone, by organisation and item. */
+const waiting = new Map<string, ItemMemory>()
+
 export class ItemMemories {
   private readonly all = new Map<string, ItemMemory>()
   private readonly listeners = new Set<() => void>()
   private state: MemoriesState = { isBegun: false, refused: [] }
+  private isAway = false
+
+  /** `org`: whose items they are, for what is refused after the page has gone. */
+  constructor(
+    private readonly org: { orgId: string; slug: string } | null = null,
+    private readonly tell = tellLeftBehind,
+    private readonly takeBack = takeBackSaid,
+  ) {}
 
   now = (): MemoriesState => this.state
 
@@ -126,8 +145,29 @@ export class ItemMemories {
 
   of(key: string): ItemMemory {
     let memory = this.all.get(key)
-    if (!memory) this.all.set(key, (memory = new ItemMemory(() => this.changed())))
+    if (memory) return memory
+    memory = waiting.get(this.nameOf(key))
+    if (memory) {
+      memory.moveTo(() => this.changed())
+      // It is drawn now, and the list around it is told after that
+      queueMicrotask(() => {
+        this.takeBack(key)
+        this.changed()
+      })
+    } else memory = new ItemMemory(() => this.changed())
+    this.all.set(key, memory)
     return memory
+  }
+
+  /** The page is open. */
+  arrive(): void {
+    this.isAway = false
+  }
+
+  /** The page goes. What is refused by now was said on it, and the person was asked; what is still on its way is said elsewhere. */
+  leave(): void {
+    this.isAway = true
+    for (const [key, memory] of this.all) if (waiting.get(this.nameOf(key)) === memory) waiting.delete(this.nameOf(key))
   }
 
   /** The sheet closed, and the person knows that what was begun is lost. */
@@ -135,13 +175,24 @@ export class ItemMemories {
     for (const memory of this.all.values()) memory.forget()
   }
 
+  private nameOf(key: string): string {
+    return `${this.org?.orgId ?? ''}:${key}`
+  }
+
   private changed(): void {
     const all = [...this.all]
+    const before = this.state.refused
     this.state = {
       isBegun: all.some(([, memory]) => memory.isBegun),
       refused: all.flatMap(([key, memory]) => (memory.now().problem ? [{ key, problem: memory.now().problem! }] : [])),
     }
     for (const listener of [...this.listeners]) listener()
+    if (!this.isAway || !this.org) return
+    for (const { key, problem } of this.state.refused) {
+      if (before.some((one) => one.key === key && one.problem === problem)) continue
+      waiting.set(this.nameOf(key), this.of(key))
+      this.tell(this.org, key, problem)
+    }
   }
 }
 
@@ -153,8 +204,13 @@ export function onTheirWay(sending: readonly Sending[], version: number): ItemCh
 }
 
 /** The memories of a list, for as long as the list is there. */
-export function useItemMemories(): ItemMemories {
-  return useState(() => new ItemMemories())[0]
+export function useItemMemories(org: { orgId: string; slug: string }): ItemMemories {
+  const [memories] = useState(() => new ItemMemories({ orgId: org.orgId, slug: org.slug }))
+  useEffect(() => {
+    memories.arrive()
+    return () => memories.leave()
+  }, [memories])
+  return memories
 }
 
 export const useMemoriesNow = (memories: ItemMemories): MemoriesState => useSyncExternalStore(memories.subscribe, memories.now, memories.now)
