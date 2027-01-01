@@ -105,7 +105,7 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
   const { editor, admin } = x.P
   const map = async (who: Person, method: string, rest: string, body?: unknown, status = 200) => {
     const answer = await x.api.call(who, method, `/api/v1/orgs/${x.A}/company-map${rest}`, body)
-    expect([answer.status, answer.text.slice(0, 1_500)]).toEqual([status, expect.any(String)])
+    if (answer.status !== status) throw new Error(`${method} ${rest} answered ${answer.status} ${answer.text.slice(0, 1_500)}`)
     return answer.body
   }
   const approve = async (key: string) => { const { digest: seen, revision } = await map(admin, 'GET', `/entries/${key}`); await map(admin, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }) }

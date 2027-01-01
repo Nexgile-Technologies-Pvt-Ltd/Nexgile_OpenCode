@@ -14,6 +14,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
+import { sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -228,6 +229,7 @@ class Check {
     if (sorted.length === 0 && isGrouped) sorted.push(...this.keys.map((_, key) => ({ by: { key }, isDescending: false })))
     this.hints()
     const partly = this.onlySomeRows()
+    if (isGrouped || chosen.length > 0) this.countedMore()
     return {
       ok: true, always,
       question: {
@@ -235,6 +237,15 @@ class Check {
         used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly },
         notes: [...this.notes],
       },
+    }
+  }
+
+  /** Who counts without a number of the company hears what these numbers leave out: of the rows that are counted, and of those that are looked for. */
+  private countedMore(): void {
+    if (this.numbers.size > 0) return
+    for (const { table } of new Set([...this.scope.used.slice(0, 1), ...this.choices.used()])) {
+      const note = sayUnusual(this.scope.askable, table, this.text)
+      if (note !== null) this.notes.add(note)
     }
   }
 
@@ -320,9 +331,18 @@ class Check {
     const { query } = this
     const numbers = [...query.items.map(({ expr }) => expr), ...query.orderBy.map(({ expr }) => expr), ...(query.having ? [query.having] : [])].flatMap((expr) => this.numbersIn(expr))
     const [first] = numbers
-    if (!first || first.day === null || numbers.some((one) => one.table !== first.table || one.day !== first.day)) return null
+    if (!first) return this.dayOfTable()
+    if (first.day === null || numbers.some((one) => one.table !== first.table || one.day !== first.day)) return null
     const used = this.scope.used.find(({ table }) => table.id === first.table)
     return used ? { used, name: first.day, field: used.table.fields[first.day]!, path: `${used.as}.${first.day}` } : null
+  }
+
+  /** Rows are counted here without a number of the company. Of one table, whose numbers all go by the same day, it is that one. Of two tables nobody can know which one is meant. */
+  private dayOfTable(): UsedColumn | null {
+    const [used, ...others] = this.scope.used
+    const days = new Set(this.scope.askable.numbers.flatMap((one) => (one.table === used?.table.id ? [one.day] : [])))
+    const [name] = days
+    return !used || others.length > 0 || days.size !== 1 || !name ? null : { used, name, field: used.table.fields[name]!, path: `${used.as}.${name}` }
   }
 
   // groups and rows

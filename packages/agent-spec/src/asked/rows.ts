@@ -29,6 +29,8 @@ export interface RowValue {
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
+/** TRUE and FALSE, as people write them too. */
+const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
 const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestampdiff'])
 /** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
 const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
@@ -141,10 +143,16 @@ export class Rows {
   private during(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
     const { args } = expr
     const isNamed = args[0] !== undefined && args[0].kind !== 'text'
-    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', 'Say which column holds the day: during(order_day, \'last month\').', expr))
+    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', `Say which column holds the day: ${this.daysHere(args[0])}.`, expr))
     const spans = args.slice(isNamed ? 1 : 0)
     if (spans.length === 0) this.fail('wrong_arguments', 'Say which days: during(order_day, \'last month\').', expr)
     return either(spans.map((span) => this.within(column, this.daysOf(span, column.path), span)))
+  }
+  /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. */
+  private daysHere(span: AskedExpr | undefined): string {
+    const words = span?.kind === 'text' ? span.value.slice(0, 60).replaceAll("'", "''") : 'last month'
+    const days = this.scope.used.flatMap(({ table, called }) => [...new Set(this.scope.askable.numbers.flatMap((one) => (one.table === table.id && one.day !== null ? [`${called}.${one.day}`] : [])))])
+    return (days.length === 0 ? ['order_day'] : days.slice(0, 4)).map((one) => `during(${one}, '${words}')`).join(' or ')
   }
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {
@@ -221,7 +229,7 @@ export class Rows {
         return wanted === null ? this.fail('wrong_type', 'A day has to stand beside a column that holds a day: \'2026-03-31\'.', given) : compare(TREE_OP[op], value.expr, day(wanted, given), spot)
       }
       case 'flag': {
-        const isYes = given.kind === 'flag' ? given.value : given.kind === 'number' && (given.value === '1' || given.value === '0') ? given.value === '1' : null
+        const isYes = given.kind === 'flag' ? given.value : given.kind === 'number' || given.kind === 'text' ? (YES_NO.get(given.value.trim().toLowerCase()) ?? null) : null
         if (isYes === null || (op !== '=' && op !== '<>')) return this.fail('wrong_type', 'This column says yes or no. Compare it with TRUE or FALSE.', given)
         return isYes === (op === '=') ? value.expr : not(value.expr)
       }

@@ -39,10 +39,10 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
+import { asksForShare, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
-const ROUNDS = 7
+const ROUNDS = 9
 const LOOK_MS = 50_000
 export const MAP_ASK_SECONDS = 150
 const LONGEST_MS = MAP_ASK_SECONDS * 1000
@@ -353,6 +353,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfZero = false
     /** They are told once of a time that the question names and the query does not. */
     let isToldOfTime = false
+    /** And once of a share that the question asks for, when the query gives amounts. */
+    let isToldOfShare = false
+    let isToldOfMore = false
     let isToldOfMuch = false
     let isCut = false
     for (let round = 1; round <= ROUNDS; round++) {
@@ -418,7 +421,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           continue
         }
         hasEnded = true
-        const end = await endOf(call.name, call.arguments)
+        const end = await endOf(call.name, call.arguments, round === ROUNDS)
         if ('ending' in end) return finish(row, end.ending)
         results.push({ text: end.tell, isError: true })
       }
@@ -432,7 +435,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     }
     return isUnsure ? finish(row, { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) }) : fail({ error: 'steps' })
 
-    async function endOf(tool: string, args: Record<string, unknown>): Promise<{ ending: Ending } | { tell: string }> {
+    /** `isLast`: nothing that it is told now is heard. A number that was counted in one way alone is given then, and the card says so. */
+    async function endOf(tool: string, args: Record<string, unknown>, isLast: boolean): Promise<{ ending: Ending } | { tell: string }> {
       if (tool === 'cannot_answer') {
         const reasons = (Array.isArray(args.reasons) ? args.reasons : []).flatMap((one): MapAnswer['reasons'] => {
           const { why, of } = (typeof one === 'object' && one !== null ? one : {}) as { why?: unknown; of?: unknown }
@@ -451,7 +455,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (options.length < 2) return { tell: 'Give two to four options in options, each a few words, without numbers, tables or addresses that the person did not name.' }
         return { ending: { result: 'which', which: { question: shown(args.question, 400, 'said', known, may, chain), options } } }
       }
-      return tool === 'count_with_map' && map ? countWithMap(args) : countOf(args)
+      return tool === 'count_with_map' && map ? countWithMap(args, isLast) : countOf(args)
     }
 
     /** What no statement may bring along, with the sentence for the model. */
@@ -512,7 +516,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return { ending: { result: 'card', card, connection: placeOf(source) } }
     }
 
-    async function countWithMap(args: Record<string, unknown>): Promise<{ ending: Ending } | { tell: string }> {
+    async function countWithMap(args: Record<string, unknown>, isLast: boolean): Promise<{ ending: Ending } | { tell: string }> {
       const said = saidIn(args)
       const [asks, check] = [said('query'), said('check_query')]
       if (asks === null || asks.length > DATA_LIMITS.statementChars || (check?.length ?? 0) > DATA_LIMITS.statementChars) return { tell: 'Give one SELECT in query.' }
@@ -545,8 +549,20 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days } = counted
-      if (numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
+      const { card, numbers, days, isMore } = counted
+      if (!isLast && numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
+      if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) {
+        isToldOfTime = true
+        return { tell: `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.` }
+      }
+      if (!isLast && !isToldOfMore && isMore !== null) {
+        isToldOfMore = true
+        return { tell: `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.` }
+      }
+      if (!isLast && !isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
+        isToldOfShare = true
+        return { tell: 'The question asks for a share or a change in percent, and query gives amounts or counts. Work it out in query: 100 * turnover FILTER (WHERE …) / turnover for a share, 100 * (now - before) / before for a change. When an amount was asked for after all, count again as it is.' }
+      }
       if (isWrittenDown(countedIn(query, plan.isCount === true).isCount ? `select count(*) from (${countedIn(query, true).query})` : countsOf(query, numbers), card.value, null)) { isUnsure = true; return { tell: 'The number stands in your query itself, so nothing was counted. Let the sources count it.' } }
       const unseen = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? unseenIn(query.replace(/\bduring\s*\([^)]*\)/gi, ' '), seen) : []
       if (unseen.length > 0) {

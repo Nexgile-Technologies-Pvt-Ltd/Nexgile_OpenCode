@@ -90,7 +90,7 @@ const CANNOT: Tool = {
         items: {
           type: 'object', required: ['why'],
           properties: {
-            why: { type: 'string', enum: MAP_ASK_REASONS.filter((why) => why !== 'unsure'), description: 'meaning: nobody has said what a word of the question means here, and you would have to guess. missing: the sources have nothing about it. future: it asks what will be. hidden: what it needs is hidden. list: it asks for entries such as names or addresses, and not for numbers. reason: it asks why something is so. change: it asks to change, send or start something. other: it is no question about what this organisation has, such as a greeting, the weather or general knowledge.' },
+            why: { type: 'string', enum: MAP_ASK_REASONS.filter((why) => why !== 'unsure'), description: 'meaning: nobody has said what a word of the question means here, and you would have to guess. missing: the sources have nothing about it. future: it asks what will be. hidden: what it needs is hidden. list: it asks for entries such as names or addresses, and not for numbers; the largest or the first few by a number, with this number, are no list and are counted. reason: it asks why something is so. change: it asks to change, send or start something. other: it is no question about what this organisation has, such as a greeting, the weather or general knowledge.' },
             of: textOrNull('The words of the question that this is about, exactly as they stand in it.'),
           },
         },
@@ -144,10 +144,11 @@ People of the organisation have written down and approved what their words and n
 4. Use count, with the SQL of one source, only for what the map does not have. The card then says that the number is not out of the company map.
 5. When a count is refused, you are told why. Put it right and count again. When the map says that two meanings are possible, or the question can mean two of its numbers, use ask_back.
 6. What the map names as giving no answer now: call count_with_map with it all the same, or cannot_answer with stopped. The app then says why there is no number. Never work it out in another way.
-7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
+7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. Never round: the app does it. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
 8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and say in no_check when there is no second way:
 - who ordered for the first time in spring, or has never ordered: SELECT count(*) FROM the customers, with one EXISTS or NOT EXISTS for each time that the question names. Who ordered in each of three years has three of them, and the answer is one number and not three
 - whose open invoices are more than their limit: GROUP BY the name of the customer HAVING sum(…) > max(the limit), and row: how_many
+- what the five largest customers complained about: SELECT the name, the number that is asked for FROM the customers GROUP BY the name ORDER BY turnover DESC LIMIT 5. The order is that of what makes them the largest, and value_column says which number is the answer
 - what share of the parcels had a complaint: 100 * parcels FILTER (WHERE EXISTS (…)) / parcels, where parcels is a number of the company
 Use cannot_answer with missing or meaning only when no column of the map holds it.
 9. What a line is called is a name that people use, and not a code: when a table has the names, JOIN it and group by them.

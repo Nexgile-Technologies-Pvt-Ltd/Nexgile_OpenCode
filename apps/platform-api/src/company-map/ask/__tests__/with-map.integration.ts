@@ -246,6 +246,29 @@ describe('a question over two systems', () => {
     expect((await ask('What was our whole turnover, seen in 2026?')).answer!.card).toMatchObject({ value: ALL, period: null })
   })
 
+  test('a share was asked for and an amount is counted: the model is told once, and is free to stay with it', async () => {
+    const [amount, share] = [withMap({ query: 'SELECT turnover FROM invoice' }), withMap({ query: 'SELECT 100 * turnover FILTER (WHERE turnover.amount > 0) / turnover AS share FROM invoice'.replace('turnover.amount', 'amount') })]
+    model.reset(first([amount], [share]))
+    const { answer } = await ask('What share of our turnover is above zero, in percent?')
+    expect(told()).toContain('The question asks for a share or a change in percent')
+    expect(answer!.card).toMatchObject({ statement: expect.stringContaining('100 * turnover') })
+    model.reset(first([amount], [amount]))
+    expect((await ask('What is our turnover, and how many percent is it of itself?')).answer!.card).toMatchObject({ value: ALL })
+    expect(model.asked).toHaveLength(2)
+  })
+
+  test('what a model counted in one way alone is asked about once more, and in its last round it is given as what it is', async () => {
+    const alone = withMap({ query: 'SELECT count(*) AS n FROM invoice', no_check: null })
+    model.reset(first([alone], [withMap({ query: 'SELECT count(*) AS n FROM invoice', no_check: 'No other table has them.' })]))
+    expect((await ask('How many invoices are there?')).answer!.card).toMatchObject({ value: String(INVOICES.length), check: { state: 'none' } })
+    expect(told()).toContain('you count by yourself')
+    // it never says why, and it has used up what it may ask: a right number is worth more than none
+    model.reset(first(...Array.from({ length: 9 }, () => [alone])))
+    const last = await ask('How many invoices did we ever write?')
+    expect(model.asked).toHaveLength(9)
+    expect(last.answer!.card).toMatchObject({ value: String(INVOICES.length), check: { state: 'none' } })
+  })
+
   test('the time on the card is that of the days which the program took', async () => {
     const day = Date.parse('2026-12-15T12:00:00Z')
     const before = w.x.w.clock.now
@@ -544,4 +567,33 @@ test('a word with two meanings is what this person chose in a chat (USE-1): said
   // what one person means is not what the map is measured by, nor what somebody else means
   expect((await asked('turnover_south', { isMeasured: true })).slice(1)).toEqual([1, false])
   expect((await asked('turnover_north', { who: w.admin })).slice(1)).toEqual([1, false])
+})
+
+test('who counts without a number of the company hears once what these numbers leave out, and once of another year than that of the question', async () => {
+  for (const id of ['open-complaints', 'customers-who-complain']) {
+    await w.write(`number/${id}`, { title: id.replaceAll('-', ' '), object: 'complaint', formula: id === 'open-complaints' ? 'count()' : 'count_different(account_no)', where: 'state == "open"' })
+    await w.approve(`number/${id}`)
+  }
+  const open = COMPLAINTS.filter(({ state }) => state === 'open').length
+  const all = withMap({ query: 'SELECT count(*) AS n FROM complaint', no_check: 'No other table has them.' })
+  model.reset(first([all], [withMap({ query: 'SELECT open_complaints FROM complaint' })]))
+  expect((await ask('How many complaints do we have?')).answer!.card).toMatchObject({ value: String(open) })
+  expect(told()).toContain("most of them take only the rows of complaint with state = 'open', and this question says nothing about that. Take the number of the company that fits")
+  // also where the rows are only looked for in another source, and who means all of them stays with it
+  const some = withMap({ query: 'SELECT turnover * 1 AS t FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no', no_check: 'One way.' })
+  model.reset(first([withMap({ query: 'SELECT count(*) AS n FROM account a WHERE EXISTS (SELECT 1 FROM complaint c WHERE c.account_no = a.account_no)', no_check: 'One way.' })], [all]))
+  expect((await ask('How many complained, whatever became of it?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length) })
+  expect(model.asked).toHaveLength(2)
+  model.reset(first([some]))
+  expect((await ask('What is our turnover, once more?')).answer!.card).toMatchObject({ value: ALL })
+  expect(model.asked).toHaveLength(1)
+
+  const now = w.x.w.clock.now
+  w.x.w.clock.now = Date.parse('2026-12-31T12:00:00Z')
+  try {
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('last year')" })], [withMap({ query: "SELECT turnover FROM invoice WHERE during('2026')" })]))
+    const { answer } = await ask('What did we turn over in 2026, all in all?')
+    expect(told()).toContain('The question names a year, and query counts other days ("last year" is 2025-01-01 to 2025-12-31')
+    expect(answer!.card).toMatchObject({ statement: expect.stringContaining("during('2026')") })
+  } finally { w.x.w.clock.now = now }
 })

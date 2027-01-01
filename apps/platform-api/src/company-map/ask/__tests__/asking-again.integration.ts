@@ -200,12 +200,13 @@ describe('who may ask, and what a request has to say', () => {
   test('whoever only reads, somebody outside, a token and nobody: refused, and the switch ends all of it', async () => {
     const body = { id: Bun.randomUUIDv7(), question: QUESTION }
     const calls: Array<[string, string, unknown?]> = [['POST', w.at(), body], ['GET', w.at('/questions')], ['DELETE', w.at('/questions')], ['DELETE', w.at(`/questions/${body.id}`)]]
-    // one that may ask the databases, and one that may not: what somebody asked is theirs alone, so no program reads or asks here
+    // one that may ask the databases, and one that may not: what somebody asked is theirs alone, so no program reads it.
+    // A program asks with the first one as its person does (`programs.integration.ts`), and hears with the second one that the right for it is missing.
     const tokens = [await mintToken(w.w, w.A, w.P.editor, ['org:read', 'data:read']), await mintToken(w.w, w.A, w.P.editor, ['org:read'])]
     for (const [method, path, sent] of calls) {
       expect([method, path, (await w.app.call(w.P.viewer, method, path, sent)).status]).toEqual([method, path, 403])
       expect([method, path, (await w.app.call(w.outsider, method, path, sent)).status]).toEqual([method, path, 404])
-      for (const token of tokens) expect([method, path, (await callWith(w.app, token, method, path, sent)).status]).toEqual([method, path, 401])
+      for (const [at, token] of tokens.entries()) if (method !== 'POST' || at === 1) expect([method, path, (await callWith(w.app, token, method, path, sent)).status]).toEqual([method, path, method === 'POST' ? 403 : 401])
       expect([method, path, (await w.app.request(path, { method, headers: { 'content-type': 'application/json' }, ...(sent ? { body: JSON.stringify(sent) } : {}) })).status]).toEqual([method, path, 401])
     }
     expect((await w.app.call(w.outsider, 'GET', w.at())).status).toBe(404)

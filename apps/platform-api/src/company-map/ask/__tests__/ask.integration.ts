@@ -273,7 +273,7 @@ describe('a model that makes something up', () => {
     w.model.reset(() => ({ calls: [['find_tables', { source: 'shop', words: 'customer' }]] }))
     const got = await w.ask('How many customers do we have?')
     expect(got.error).toBe('steps')
-    expect(w.model.asked).toHaveLength(7)
+    expect(w.model.asked).toHaveLength(9)
     expect(w.model.asked.at(-1)!.tools).toEqual(['count', 'cannot_answer', 'ask_back'])
   })
 })

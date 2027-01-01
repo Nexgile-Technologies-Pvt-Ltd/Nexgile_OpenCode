@@ -87,7 +87,7 @@ describe('a source that gives no rows', () => {
   test('before it is asked for a row leaves the others alone', async () => {
     for (const connection of ['warehouse', 'crm']) {
       const { outcome, failed, told, heard } = await ask(BOTH, {}, { about: { [connection]: { kind: 'failed', code: 'not_reachable', message: 'Away.' } as never } })
-      expect([outcome, failed, told, heard]).toMatchObject([{ kind: 'failed', code: 'not_reachable' }, connection, null, []])
+      expect([outcome, failed, told, heard]).toMatchObject([{ kind: 'failed', code: 'not_reachable' }, connection, { code: 'not_reachable', rows: null, together: null, parts: [{ times: 0, rows: 0 }, { times: 0, rows: 0 }] }, []])
     }
   })
 

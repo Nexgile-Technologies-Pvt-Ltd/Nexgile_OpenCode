@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { BusinessObject, PackageNumber } from '../../schema/index.ts'
 import { askableOf, checkQuestion, MOST_TOLD, QUERY_RULES, tellNamed, tellTables, type Askable } from '../index.ts'
 import { isWordFor } from '../words.ts'
-import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
+import { ASKABLE, FIGURES, said, TABLES, TODAY } from './world.ts'
 
 const COLUMNS = Array.from({ length: 40 }, (_, at) => `column_${at}`)
 /** Sixty tables of forty columns, among them the six of the example. */
@@ -41,8 +41,27 @@ describe('what a model is told', () => {
       const links = { ...FIGURES.links, 'order-channel': { ...Object.values(FIGURES.links)[0]!, id: 'order-channel', from: { object: 'order', fields: ['channel'] }, to: { object: 'channel-name', fields: ['code'] }, many: 'from', when: undefined } } as typeof FIGURES.links
       return tellTables(askableOf({ ...FIGURES, objects, links }, [...TABLES, 'channel-name'], TODAY), []).text
     }
-    expect(text()).toContain('- channel (text; show, group, join) What people call each of them stands in channel_name.name: JOIN it and group by that.')
+    expect(text()).toContain('- channel (text; show, group, join) What people call each of them stands in channel_name: JOIN channel_name ON channel_name.code = order.channel, and group by channel_name.name.\n')
     for (const [more, name] of [[{ agents_may: ['show', 'join'] }], [{ enum: ['web', 'shop', 'phone'] }], [{ value_words: [{ word: 'web', values: ['10'] }] }], [{}, { agents_may: ['show'] }], [{}, { agents_may: 'never' }]] as const) expect(text(more, name)).not.toContain('What people call each')
+  })
+  test('the names of a thing stand in a table of their own, one for each language: its number says where, and so does the refusal to group by it', () => {
+    const { product } = FIGURES.objects
+    const withNames = (key: string[], own: object = {}): typeof FIGURES => {
+      const { name: _name, ...fields } = product!.fields
+      const texts = { product_no: { type: 'string', agents_may: ['show', 'join'] }, language: { type: 'string', agents_may: ['show', 'group'], ...own }, name: { type: 'string', agents_may: ['show', 'group'] } }
+      const objects = { ...FIGURES.objects, product: { ...product!, fields }, 'product-name': { ...product!, id: 'product-name', title: 'Names of products', key, fields: texts, questions: { ...product!.questions!, also: [] } } } as unknown as Record<string, BusinessObject>
+      return { ...FIGURES, numbers: {}, objects, links: { ...FIGURES.links, 'name-product': { ...Object.values(FIGURES.links)[0]!, id: 'name-product', from: { object: 'product-name', fields: ['product_no'] }, to: { object: 'product', fields: ['product_no'] }, many: 'from', when: undefined } } } as typeof FIGURES
+    }
+    const askable = askableOf(withNames(['product_no', 'language']), [...TABLES, 'product-name'], TODAY)
+    const way = 'JOIN product_name ON product_name.product_no = product.product_no, and group by product_name.name. product_name has one row for each language, so choose one in WHERE (product_name.language = …): of several languages the one of the question.'
+    expect(tellTables(askable, []).text).toContain(`What people call each of them stands in product_name: ${way}`)
+    expect(said('select product_no, count(*) from product group by product_no', askable)).toEqual([`not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables. Write ${way}`])
+    expect(said("select product_name.name, count(*) from product join product_name on product_name.product_no = product.product_no where product_name.language = 'E' group by product_name.name", askable)).toEqual([])
+    // one name for each needs no choice, and a language that nobody may ask for can be chosen by nobody
+    expect(tellTables(askableOf(withNames(['product_no']), [...TABLES, 'product-name'], TODAY), []).text).toContain('and group by product_name.name.\n')
+    expect(tellTables(askableOf(withNames(['product_no', 'language'], { agents_may: 'never' }), [...TABLES, 'product-name'], TODAY), []).text).not.toContain('What people call each')
+    // where the name stands beside the number, nobody is sent away
+    expect(tellTables(askableOf({ ...withNames(['product_no', 'language']), objects: { ...withNames(['product_no', 'language']).objects, product: product! } } as typeof FIGURES, [...TABLES, 'product-name'], TODAY), []).text).not.toContain('What people call each')
   })
   test('what most numbers of a table leave out is said of the table, for whoever counts there without one', () => {
     const turnover = FIGURES.numbers.turnover!

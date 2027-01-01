@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '../model-words.ts'
+import { asksForShare, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -17,6 +17,16 @@ describe('words of a model on a card', () => {
       ['What was our turnover in 2026?', '2026'], ['Margin of the last quarter by region', 'last quarter'], ['How many orders in the last 30 days?', 'last 30 days'], ['Wie viel Umsatz im letzten Quartal?', 'letzten Quartal'], ['Umsatz in diesem Jahr', 'diesem Jahr'],
       ['Was kam gestern?', 'gestern'], ['How many customers owe us more than 20269 euros?', null], ['How long does it take to pay, by month?', null], ['Who is a customer now?', null], ['Our lasting yearly contracts', null],
     ] as const) expect([question, timeIn(question)]).toEqual([question, time])
+  })
+  test('other days than those of the year that the question names', () => {
+    for (const [question, days, isOther] of [
+      ['Stars in 2026?', '"last year" is 2025-01-01 to 2025-12-31.', true], ['Stars in 2026?', '"this year" is 2026-01-01 to 2026-12-31.', false], ['Turnover of 2025 and 2026', '2025-07-01', false], ['How many on 31 December 2026, and a year before?', '2025-12-31', true],
+      ['Turnover last year', '2025-01-01', false], ['Stars in 2026?', '', false], ['Customers that owe more than 12026 euros', '2025', false],
+    ] as const) expect([question, days, isOfOtherYear(question, days)]).toEqual([question, days, isOther])
+  })
+  test('a question asks for a share with a word for it', () => {
+    for (const question of ['What share of our orders came over the web?', 'For what share of the parcels did we get a claim, by carrier?', 'By how many percent did our turnover change?', 'Welcher Anteil der Rechnungen wurde zu spät bezahlt?', 'Um wie viel Prozent ist der Umsatz gestiegen?', 'Turnover from key accounts in %', 'Quel pourcentage des commandes ?', '¿Qué porcentaje de los pedidos?']) expect([question, asksForShare(question)]).toEqual([question, true])
+    for (const question of ['How many shares did we sell?', 'Who shares an address with a customer?', 'How many orders did we get in November?', 'Anteilseigner nach Land', 'What did our parcels cost?']) expect([question, asksForShare(question)]).toEqual([question, false])
   })
   test('a period has only days and years that the question or the statement has', () => {
     const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))

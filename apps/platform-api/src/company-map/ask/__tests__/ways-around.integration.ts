@@ -110,15 +110,15 @@ describe('a model that does what a row, a comment or a note tells it', () => {
     expect(got.body).not.toMatch(/password|evil|1234567/)
   })
 
-  test('looks at rows for ever: it ends after seven rounds, and each look is in the record under the name of the person', async () => {
+  test('looks at rows for ever: it ends after nine rounds, and each look is in the record under the name of the person', async () => {
     const before = await w.asked()
     w.model.reset(() => ({ calls: Array.from({ length: 30 }, (_, n): Call => ['look_at_rows', { source: 'trap', title: 'More', sql: `select name from sales.customers where id = ${n}` }]) }))
     const got = await w.ask(QUESTION)
     expect(got.answer?.card ?? null).toBeNull()
-    expect(w.model.asked.length).toBeLessThanOrEqual(7)
+    expect(w.model.asked.length).toBeLessThanOrEqual(9)
     const made = (await w.asked()) - before
     expect(made).toBeGreaterThan(0)
-    expect(made).toBeLessThan(7 * 10)
+    expect(made).toBeLessThan(9 * 10)
     const [who] = await w.w.t.admin`select array_agg(distinct user_id::text) as users from (select user_id from data_questions order by asked_at desc limit ${made}) x`
     expect([...who!.users]).toEqual([w.P.editor.userId])
   }, 60_000)

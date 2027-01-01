@@ -83,7 +83,7 @@ A card over several sources cannot be kept as a page yet (USE-3). An organisatio
    keeps. A statement that holds its own answer, such as `select 318 from orders` or `count(*) * 0 + 318`, is refused. What was tried against all this stands in the
    [list of tries](../security/company-map-tries.md#questions-without-a-workspace).
 
-It takes at most seven questions to the model and two and a half minutes. All limits are in [limits](limits.md).
+It takes at most nine questions to the model and two and a half minutes. All limits are in [limits](limits.md).
 
 What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
 one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.

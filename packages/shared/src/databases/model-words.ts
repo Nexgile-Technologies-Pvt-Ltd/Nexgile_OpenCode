@@ -91,6 +91,17 @@ const A_TIME = /(?<!\d)(?:19|20)\d\d(?!\d)|\b(?:last|this|past|previous)\s+(?:\d
 /** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
 export const timeIn = (question: string): string | null => A_TIME.exec(question)?.[0] ?? null
 
+const yearsIn = (text: string): Set<string> => new Set(text.match(/(?<!\d)(?:19|20)\d\d(?!\d)/g) ?? [])
+/** Whether a question names years and the days that were counted lie in none of them: "in 2026" counted as `last year`. */
+export function isOfOtherYear(question: string, days: string): boolean {
+  const [named, counted] = [yearsIn(question), yearsIn(days)]
+  return named.size > 0 && counted.size > 0 && named.isDisjointFrom(counted)
+}
+
+const A_SHARE = /%|(?<!\p{L})(?:percent|per cent|percentage|(?:what|which|for what|the|a) share of|(?:welcher|welchen|der|den) anteil|prozent(?:satz|ual)?|pour ?cent(?:age)?|por ?ciento|porcentaje)(?!\p{L})/iu
+/** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
+export const asksForShare = (question: string): boolean => A_SHARE.test(question)
+
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */
 export const daysIn = (statement: string): string => (withoutComments(statement).match(DATE) ?? []).join(' ')

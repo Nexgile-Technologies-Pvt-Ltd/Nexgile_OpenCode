@@ -41,6 +41,7 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers"
       "id": "turnover",
       "title": "Turnover",
       "description": "Made up.",
+      "also": [],
       "unit": "EUR",
       "noDays": null,
       "splits": [{ "by": "customer.region", "title": "region (Customer)", "way": [], "isPrivate": false }],
