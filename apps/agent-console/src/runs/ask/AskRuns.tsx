@@ -2,6 +2,7 @@
  * "Ask about runs" beside the list (OBS-6): a person asks in their own words, and each number in the answer opens the runs behind it. The Runtime does the work
  * (docs/agents/run-questions.md); the conversation is for one person and one day.
  */
+import { InBrackets } from '@nexgile/ui/in-brackets'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { AgentTile } from '../../chat/pages/AgentTile.tsx'
@@ -381,7 +382,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
                 <>
                   {' '}
                   <span lang={texts.language} className="rounded bg-kind-unclear-tint px-1.5 py-0.5 text-label-sm whitespace-nowrap">
-                    {t('runs.ask.notProven')}
+                    <InBrackets>{t('runs.ask.notProven')}</InBrackets>
                   </span>
                 </>
               )}{' '}

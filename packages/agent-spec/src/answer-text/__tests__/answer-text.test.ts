@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type Block, blocksOf, holdsWords, type Inline, inlineOf, readOut, wordsOf } from '../index.ts'
+import { type Block, blocksOf, headsOf, holdsWords, type Inline, inlineOf, readOut, wordsOf } from '../index.ts'
 
 /** A short way to write what comes out: `<b>`, `<i>`, `<s>`, `<code>` and `[1]`. */
 const shortInline = (parts: readonly Inline[]): string => parts.map((part) => {
@@ -61,6 +61,11 @@ describe('the blocks of an answer', () => {
     expect(short(blocksOf('- a\n1. b'))).toEqual([[['-', 'a']], [[1, 'b']]])
     expect(short(blocksOf('-1 is less than 0\n+49 30 123'))).toEqual(['-1 is less than 0\n+49 30 123'])
     expect(short(blocksOf('* **bold** first\n* second'))).toEqual([[['-', '<b>bold</b> first'], ['-', 'second']]])
+  })
+
+  test('a table says by its heads of what it is, without marks, signs of sources and empty cells', () => {
+    const [table] = blocksOf('| **Invoice** | | Total [source 2] | `net` |\n|--|--|--|--|\n| 1 | 2 | 3 | 4 |')
+    expect(table!.kind === 'table' && headsOf(table)).toBe('Invoice, Total, net')
   })
 
   test('tables, with a line in a cell, and with too many and too few cells', () => {

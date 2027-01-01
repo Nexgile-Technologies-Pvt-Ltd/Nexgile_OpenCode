@@ -1,9 +1,10 @@
 /** The words of an agent, drawn from the parts that `@nexgile/agent-spec/answer-text` finds: nothing in them is a link, a picture or a program. The signs of the sources become marks. */
 import { Fragment, memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Block, blocksOf, type Inline, type Item } from '@nexgile/agent-spec/answer-text'
+import { type Block, blocksOf, headsOf, type Inline, type Item } from '@nexgile/agent-spec/answer-text'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TrySource } from '@nexgile/agent-spec/studio-link'
+import { InBrackets } from '@nexgile/ui/in-brackets'
 import { FOCUS } from '../../changes/parts'
 import { sourceWords } from './chat-words'
 
@@ -45,8 +46,8 @@ export const AnswerText = memo(function AnswerText({ text, sources, isWritten, o
       }
       case 'table':
         return (
-          // it scrolls to the side on a phone, so the keyboard has to reach it
-          <div key={key} role="region" aria-label={t('studio.try.chat.table')} tabIndex={0} className={`max-w-full overflow-x-auto rounded-md border border-border ${FOCUS}`}>
+          // it scrolls to the side on a phone, so the keyboard has to reach it. A conversation has many, so each says of what it is
+          <div key={key} role="group" aria-label={[t('studio.try.chat.table'), written(headsOf(block))].filter((words) => words !== '').join(': ')} tabIndex={0} className={`max-w-full overflow-x-auto rounded-md border border-border ${FOCUS}`}>
             <table className="w-full text-start text-label-sm">
               <thead><tr>{block.head.map((cell, index) => <th key={index} dir="auto" className="border-b border-border px-2 py-1 text-start font-medium">{inline(cell)}</th>)}</tr></thead>
               <tbody>{block.rows.map((row, at) => <tr key={at}>{row.map((cell, index) => <td key={index} dir="auto" className="px-2 py-1 align-top">{inline(cell)}</td>)}</tr>)}</tbody>
@@ -65,13 +66,19 @@ export const AnswerText = memo(function AnswerText({ text, sources, isWritten, o
   )
 })
 
-const MARK = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label-sm leading-tight font-medium text-accent'
+/** Not a flexbox: what is copied out of one gets a new line at each of its parts, in the middle of the sentence. */
+const MARK = 'mx-0.5 inline-block max-w-60 rounded-full bg-accent-tint px-2 align-baseline text-label-sm leading-6 font-medium text-accent'
 
 function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: TrySource | undefined }) {
   const { t } = useTranslation()
   const title = source ? sourceWords(t, source) : ''
-  const words = <><span className="sr-only">{t('studio.try.chat.source.word')} </span>{number}{title !== '' && <bdi className="truncate">{title}</bdi>}</>
+  const words = (
+    <span className="inline-block max-w-full truncate align-bottom">
+      <span className="sr-only">{t('studio.try.chat.source.word')} </span>
+      <InBrackets>{number}{title !== '' && <> <bdi>{title}</bdi></>}</InBrackets>
+    </span>
+  )
   // its number has come, and what it stands for not yet
   if (!source || !onSource) return <span className={MARK} title={title || undefined}>{words}</span>
-  return <button type="button" title={title} onClick={() => onSource(source)} className={`${MARK} hover:underline pointer-coarse:min-h-8 ${FOCUS}`} data-source={number}>{words}</button>
+  return <button type="button" title={title} onClick={() => onSource(source)} className={`${MARK} hover:underline pointer-coarse:leading-8 ${FOCUS}`} data-source={number}>{words}</button>
 }

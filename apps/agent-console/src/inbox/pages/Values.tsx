@@ -217,7 +217,7 @@ export function LongText({ text: given, label = '', nameFile, first = FIRST_SIGN
       {isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
-        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
+        <div tabIndex={0} role="group" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
           <Signs text={text} nameFile={named} />
         </div>
       ) : (

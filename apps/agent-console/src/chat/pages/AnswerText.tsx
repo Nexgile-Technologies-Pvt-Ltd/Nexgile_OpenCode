@@ -3,7 +3,8 @@ import { Fragment, memo, type ReactNode } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { type Block, blocksOf, type Inline, type Item, wordsOf } from '@nexgile/agent-spec/answer-text'
+import { InBrackets } from '@nexgile/ui/in-brackets'
+import { type Block, blocksOf, headsOf, type Inline, type Item, wordsOf } from '@nexgile/agent-spec/answer-text'
 import { markSentences, withWords } from '../../sentences/marks.ts'
 import { heldOf, isUnsourced, type Opened, type Sentence, sourcesOfSentence } from '../held.ts'
 import { type AnswerMessage, type Part, partsOf, textOf } from '../talk.ts'
@@ -84,8 +85,8 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
       }
       case 'table':
         return (
-          // it scrolls to the side on a phone, so the keyboard has to reach it
-          <div key={key} role="region" aria-label={t('chat.table')} tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-subtle">
+          // it scrolls to the side on a phone, so the keyboard has to reach it. A conversation has many, so each says of what it is
+          <div key={key} role="group" aria-label={[t('chat.table'), visible(headsOf(block))].filter((words) => words !== '').join(': ')} tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-subtle">
             <table>
               <thead>
                 <tr>{block.head.map((cell, index) => <th key={index} dir="auto" className="text-start">{inline(cell)}</th>)}</tr>
@@ -122,11 +123,13 @@ export function takenAlong(texts: Texts, answer: AnswerMessage): string {
   return [wordsOf(text, (number) => `[${number}]`), ...(cited.length > 0 ? [`${texts.t('chat.copy.sources')}\n${cited.join('\n')}`] : [])].join('\n\n')
 }
 
-const MARK = 'mx-0.5 inline-flex max-w-[min(15rem,calc(100%-0.25rem))] min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
+/** Not a flexbox: what is copied out of one gets a new line at each of its parts, in the middle of the sentence. */
+const MARK = 'mx-0.5 inline-block max-w-[min(15rem,calc(100%-0.25rem))] rounded-full bg-accent-tint px-2 align-baseline text-label leading-6 font-medium text-accent'
 
 const UNSOURCED = 'rounded-sm bg-info-tint box-decoration-clone'
-const NO_SOURCE = 'mx-0.5 inline-flex min-h-6 items-center rounded-full bg-info-tint px-2 align-baseline text-label leading-tight font-medium'
-const HAS_SOURCE = 'mx-0.5 inline-flex max-w-[min(15rem,calc(100%-0.25rem))] min-h-6 items-center rounded-full bg-success-tint px-2 align-baseline text-label leading-tight font-medium'
+const NO_SOURCE = 'mx-0.5 inline-block rounded-full bg-info-tint px-2 align-baseline text-label leading-6 font-medium'
+const HAS_SOURCE = 'mx-0.5 inline-block max-w-[min(15rem,calc(100%-0.25rem))] rounded-full bg-success-tint px-2 align-baseline text-label leading-6 font-medium'
+const ONE_LINE = 'inline-block max-w-full truncate align-bottom'
 const SIGN = /\[source \d{1,6}\]/
 
 /** What stands behind a sentence. One whose sources the agent has named itself needs no second sign. */
@@ -138,21 +141,21 @@ function SentenceMarks({ held, sentence, text, cited, onSource }: Pick<AnswerTex
   if (is === 'none' || is === 'unknown') {
     const opened: Opened = { kind: 'unsourced', is, text: spoken(text), missing, says, sources }
     return (
-      <button type="button" data-sentence={is} onClick={({ currentTarget }) => onSource(opened, currentTarget)} className={`${NO_SOURCE} hover:underline pointer-coarse:min-h-8`}>
-        {texts.t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}
+      <button type="button" data-sentence={is} onClick={({ currentTarget }) => onSource(opened, currentTarget)} className={`${NO_SOURCE} hover:underline pointer-coarse:leading-8`}>
+        <InBrackets>{texts.t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}</InBrackets>
       </button>
     )
   }
   return sources.map(({ name, opens }, index) => {
     const words = (
-      <>
+      <span className={ONE_LINE}>
         <span className="sr-only">{texts.t('chat.source')} </span>
-        <bdi className="truncate">{name}</bdi>
-      </>
+        <InBrackets><bdi>{name}</bdi></InBrackets>
+      </span>
     )
     if (!opens) return <span key={index} data-sentence={is} className={HAS_SOURCE}>{words}</span>
     return (
-      <button key={index} type="button" data-sentence={is} title={name} onClick={({ currentTarget }) => onSource(opens, currentTarget)} className={`${HAS_SOURCE} hover:underline pointer-coarse:min-h-8`}>
+      <button key={index} type="button" data-sentence={is} title={name} onClick={({ currentTarget }) => onSource(opens, currentTarget)} className={`${HAS_SOURCE} hover:underline pointer-coarse:leading-8`}>
         {words}
       </button>
     )
@@ -164,16 +167,18 @@ function SourceMark({ number, source, own, onSource }: Pick<AnswerTextProps, 'on
   const texts = useTexts()
   const title = source ? sourceTitle(texts, source) : ''
   const words = (
-    <>
+    <span className={ONE_LINE}>
       <span className="sr-only">{texts.t('chat.source')} </span>
-      {number}
-      {title !== '' && <bdi className="truncate">{title}</bdi>}
-    </>
+      <InBrackets>
+        {number}
+        {title !== '' && <> <bdi>{title}</bdi></>}
+      </InBrackets>
+    </span>
   )
   // its number has come, and what it stands for not yet
   if (!source) return <span className={MARK}>{words}</span>
   return (
-    <button type="button" data-source={number} title={title || undefined} onClick={({ currentTarget }) => onSource(own?.() ?? source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
+    <button type="button" data-source={number} title={title || undefined} onClick={({ currentTarget }) => onSource(own?.() ?? source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:leading-8`}>
       {words}
     </button>
   )

@@ -51,6 +51,7 @@
     "./tooltip": "./src/components/tooltip.tsx",
     "./tool-parsers": "./src/lib/tool-parsers.ts",
     "./send-key": "./src/lib/send-key.ts",
+    "./in-brackets": "./src/components/InBrackets.tsx",
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./ui/styled-dropdown": "./src/components/ui/StyledDropdown.tsx",
     "./context": "./src/context/index.ts",

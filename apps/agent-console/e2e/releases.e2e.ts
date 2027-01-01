@@ -271,7 +271,7 @@ test('an auditor reads everything and has no button, and the Runtime refuses the
   await page.goto(`${bench.address}/areas/lake/releases/${releaseId}`)
   await expect(region(page, 'What it does that the active one does not')).toContainText('Limit')
   await main(page).getByRole('button', { name: 'Show the report' }).click()
-  await expect(region(page, 'The report of its tests').getByRole('region')).toContainText('The rules')
+  await expect(region(page, 'The report of its tests').getByRole('group')).toContainText('The rules')
   await expectAccessible(page)
   await expect(main(page).getByRole('button', { name: /Activate|Retire|Delete|Stop/ })).toHaveCount(0)
   const headers = { origin: new URL(bench.address).origin }

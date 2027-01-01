@@ -400,7 +400,7 @@ function ReportText({ area, release }: { area: string; release: string }) {
   const known = useAnswer('releases.report', { params: { area, release } }, { every: 60 * 60_000 })
   return (
     <KnownPart known={known}>
-      <pre tabIndex={0} role="region" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
+      <pre tabIndex={0} role="group" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
         {known.data && visible(known.data.markdown)}
       </pre>
     </KnownPart>
