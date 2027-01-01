@@ -14,12 +14,13 @@ import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-serve
 import { setUpFakeModel } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { actions } from '@nexgile/app-ui/renderer/actions/definitions.ts'
+import { isActionHidden } from '@nexgile/app-ui/renderer/actions/types.ts'
 
 // "mod" in keybindings.json: Cmd on macOS, Ctrl elsewhere. Playwright's ControlOrMeta is the same key.
 const MOD = 'ControlOrMeta'
 const MOD_LABEL = process.platform === 'darwin' ? '⌘' : 'Ctrl'
-// Every action in the registry, the Editor ones (#18) included
-const ACTION_COUNT = Object.keys(actions).length
+// Every action in the registry, the Editor ones (#18) included, but for those of All work, which comes with a sign-in to the cloud
+const ACTION_COUNT = Object.values(actions).filter(action => !isActionHidden(action, { threads: true, allWork: false })).length
 
 let llm: FakeLlmServer
 
