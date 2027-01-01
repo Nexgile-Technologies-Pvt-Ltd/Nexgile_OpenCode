@@ -597,6 +597,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'approvals.role': 'of the installation',
   'approvals.stand_in_role': 'of the installation',
   'approvals.state': 'a word of ours',
+  'approvals.clock': 'a word of ours',
   'approvals.rule': 'of the package',
   'approvals.effect': 'a word of ours',
   'approvals.amount': 'how much was decided, for the record of the decision',

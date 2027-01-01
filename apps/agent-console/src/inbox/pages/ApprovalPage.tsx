@@ -137,7 +137,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
         <CaseLine area={place.area} run={view.run} />
         {view.state === 'open' && view.goesAt === null && (
           <p>
-            <Until until={view.until} times={times} now={now} />
+            <Until until={view.until} times={times} now={now} clock={view.clock} />
           </p>
         )}
       </div>

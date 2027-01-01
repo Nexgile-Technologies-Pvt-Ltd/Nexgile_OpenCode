@@ -267,6 +267,7 @@ export const LATE = [
   'usage',
   'websearch',
   'work',
+  'workTime',
   'workbenches',
   'written',
   'wrong',
