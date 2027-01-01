@@ -389,7 +389,7 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
   async function* recognisePages(bytes: Uint8Array, contentType: string, pages: readonly number[], signal: AbortSignal | undefined): AsyncGenerator<PageResult> {
     const left = [...pages]
     // No page may take longer than the service's limit for one, as often as it tries, and the first waits for the transfer and the start too
-    const waitMs = TRIES_IN_TIME * (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs
+    const waitMs = TRIES_IN_TIME.reduce<number>((all, one) => all + one, 0) * (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs
     for await (const line of patientLines('/v1/recognise', bytes, contentType, signal, { [PAGES_HEADER]: pages.join(',') }, waitMs)) {
       const result = parsePageResult(line)
       if (!result || result.page !== left[0]) break
