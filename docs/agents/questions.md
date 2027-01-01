@@ -454,6 +454,27 @@ What is refused, each time with a sentence that says what to write instead:
 Questions belong to the part `questions` of the Runtime. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or whoever runs the Runtime writes `features: [questions]` in the [settings of the area](runtime.md#new-parts-of-an-area). Until then, a
 release with such a read is not active there.
 
+### Up to when a table goes
+
+A warehouse or a copy is often filled at 02:00, once a week, or when the month is closed, and some nights the filling fails. "How much did we sell today?" then gets a 0 that is right for the database and
+wrong for the person. So when a question asks for days up to today, or for days of the last twelve months, the Runtime also asks for the newest rows of this table. When the table ends too early, the agent is told so beside the answer:
+
+> The newest "ordered_at" of the rows of "order" is 2026-12-29 18:02, so there is none of 2027-01-01, which was asked for. It looks like this when a table is filled at night or once a week, or when its
+> last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.
+
+- **When it is said.** Nothing at all of a time that was asked for is there, such as today or this week. Or a part is missing: more than three hours that are at least a twentieth of that time, or more than
+  three days, and more than is usual between the newest hundred rows of this table. So a list of contracts with one in ten days is not called old after a week. In an answer with a line for each month or
+  week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
+- **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
+  said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.
+- **Whose rows.** They are those that the person may see, and the sentence says so when that is not all of them.
+- **What it costs.** One more small question, for the newest 100 values of one column within a year. An index on the day answers it at once. Its answer is kept, so a table that is up to date is asked again
+  after an hour at the earliest, or when the newest row is too old for a question. It has two seconds (ten in a warehouse) and the limits of the connection. When it does not get through, the
+  answer stands without this sentence. It is not in the record as a question of its own; the sentence is, with the answer.
+- **A table from a file** has the same sentence, and says that nobody has brought a newer file.
+
+Nothing tells the Runtime what a job has written at night: it sees only the rows. If one branch of ten was not filled, the table still has rows of today, and nothing is said.
+
 ### What the person sees
 
 In a [conversation](conversations.md) of the Console the answer stands there in these parts:

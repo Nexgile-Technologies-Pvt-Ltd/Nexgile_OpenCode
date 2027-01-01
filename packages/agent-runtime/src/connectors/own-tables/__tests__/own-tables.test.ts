@@ -126,6 +126,18 @@ describe('the tables of a package', () => {
     expect(heard).toEqual([{ areaId: 'sales', caseId: 'case-1', personId: 'mia', timeZone: 'UTC' }])
   })
 
+  test('a file that ends before the days of the question says up to when it goes, and one that goes far enough says nothing', async () => {
+    const days = (from: string, count: number) => Array.from({ length: count }, (_, at) => new Date(Date.parse(from) + at * 86_400_000).toISOString().slice(0, 10))
+    const targetsOf = (all: string[]) => createOwnTables({ tables: { ...TARGETS.tables, 'targets-2026': `Country,Quarter,Target (EUR),New customers,Agreed on,Final\n${all.map((day) => `DE,2026-Q2,10,1,${day},true`).join('\n')}\n` } }, { now: NOW })
+    const said = async (all: string[], query: string): Promise<string[]> => {
+      const outcome = await targetsOf(all).read(callFor(TARGETS, ['target', 'office'], query) as ToolCall)
+      return outcome.kind === 'done' ? outcome.notes.filter((note) => note.includes('agreed_on')) : [outcome.code]
+    }
+    const thisMonth = "select count(*) from target where agreed_on >= '2026-06-01'"
+    expect(await said(days('2026-05-02', 30), thisMonth)).toEqual(['The newest "agreed_on" of the rows of "target" is 2026-05-31, so there is none of 2026-06-01 to 2026-06-15, which was asked for. The table is a file, and nobody has brought a newer one. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.'])
+    expect(await said(days('2026-05-20', 27), thisMonth)).toEqual([])
+  })
+
   test('they are only read, and only by a question', async () => {
     const call = callFor(TARGETS, ['target', 'office'], 'select count(*) from target') as ToolCall
     expect(await own.write(call)).toEqual({ kind: 'refused', code: 'read_only', message: 'The tables of a package are only read.' })
