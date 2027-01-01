@@ -8,6 +8,8 @@ between two of them](versions-page.md), and [its folder in Git](git.md#the-page)
 
 The start page of Studio lists the projects, the one that was changed last first. From six projects on there is **Find a project**: it shows those
 with all of the words in the name or the description, and the words stand in the address (`/o/<organisation>/studio?search=refund`).
+So do the words and the filters of the other lists on the pages of Studio: they are still there after a reload and when somebody comes back to the
+list, and a link to it shows somebody else the same lines.
 
 **Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
 one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the

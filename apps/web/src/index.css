@@ -206,6 +206,10 @@ html {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+  /* The notices stand beside the frame. Their own rules for less motion leave out the list that holds them. */
+  [data-sonner-toaster] {
+    transition: none !important;
+  }
 }
 
 /* The shell's own pages (Specs, settings): a field that draws no focus state of its own shows the focus ring. Their

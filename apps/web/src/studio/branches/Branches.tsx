@@ -15,6 +15,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { focusMenuButton, menuRow, SpecMenu } from '../../specs/components/SpecMenu'
 import { comparisonPath } from '../changes/comparison'
 import { LINK, SaidHere } from '../changes/parts'
+import { useFindInAddress } from '../find-in-address'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
@@ -138,7 +139,7 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
   const main = branches[0]!
   const here = branches.find((branch) => branch.id === params.projectId) ?? main
   const into = list.next ? branches.find((branch) => branch.id === list.next) : here.isMain ? branches.find((branch) => branch.id !== here.id) : main
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('branch')
   const [most, setMost] = useState(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const found = useMemo(() => (words.trim() === '' ? branches : branches.filter(({ name }) => holdsWords(words, name))), [branches, words])

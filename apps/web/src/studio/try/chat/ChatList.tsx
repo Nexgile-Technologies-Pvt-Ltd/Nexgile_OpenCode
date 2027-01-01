@@ -8,6 +8,7 @@ import { usePeriodicRefresh } from '../../../settings/components/use-periodic-re
 import { ShellLink } from '../../../shell/ShellLink'
 import { LINK, MoreButton, Problem, Reading, SaidHere } from '../../changes/parts'
 import { useOlder } from '../../changes/use-pages'
+import { useFindInAddress } from '../../find-in-address'
 import type { StudioClient } from '../../home-store'
 import { dollars } from '../../runtimes/runtime-words'
 import { useKept } from '../../tests/use-kept'
@@ -26,8 +27,8 @@ export const eachOnce = (lines: readonly Line[]): StudioTryChatLine[] => [...new
 const TYPING_MS = 250
 
 export function ChatList({ client, params, model, refreshMs, hrefOf, onMove, onRead }: { client: StudioClient; params: { orgId: string; projectId: string }; model: PackageModel; refreshMs: number; hrefOf(to: Partial<TryPlace>): string; onMove(): void; onRead(): void }) {
-  const [typed, setTyped] = useState('')
-  const [asked, setAsked] = useState('')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [asked, setAsked] = useState(typed)
   useEffect(() => {
     const wait = setTimeout(() => setAsked(typed.trim()), TYPING_MS)
     return () => clearTimeout(wait)

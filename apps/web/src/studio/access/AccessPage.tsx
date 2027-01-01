@@ -36,6 +36,7 @@ import { ACCESS_FLAG, accessProblem, ROLE } from './access-words'
 import { AccessStore, readParts } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
+import { useWordsInAddress } from '../find-in-address'
 
 const REFRESH_MS = 15_000
 
@@ -113,7 +114,7 @@ const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => pr
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('project')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.shut', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
   const [wanted, setWanted] = useState<StudioShutProject | null>(null)
@@ -188,7 +189,7 @@ export function GroupDialog({ group, of, busy, error, onSend, onClose }: { group
 function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('group')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.list', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, groupsOf, q)
   usePeriodicRefresh(() => void again(), REFRESH_MS)
@@ -246,7 +247,7 @@ const FEW_PEOPLE = 8
 function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
   const total = value?.first.total ?? 0

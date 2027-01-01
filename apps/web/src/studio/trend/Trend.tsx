@@ -32,6 +32,7 @@ import { lookOf, ONE_LINE, Sample } from './looks'
 import { DRAWN_JUDGES, FIRST_JUDGES, judgesOf, keyOfJudge, linesOf, MEASURES, pointsOf, scaleOf, SPANS, type Measure, type Span } from './values'
 import { changedWords, costWords, judgeWords, pointWords, rightWords, sayValue, timeOf } from './words'
 import './trend.css'
+import { useFindInAddress } from '../find-in-address'
 
 /** So many lines of the table at first, and with each press. */
 const PAGE = 50
@@ -172,7 +173,7 @@ function Table({ reports, hrefOf, onMove }: { reports: readonly StudioTrendRepor
   const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useFindInAddress('find')
   const [most, setMost] = useState(PAGE)
   const lines = useMemo(() => (isOpen ? reports.map((report) => ({ report, changed: changedWords(t, report) })) : []), [isOpen, reports, t])
   const found = lines.filter(({ report: { version, release, read }, changed }) => holdsWords(search, String(version), release?.version ?? '', read ? t(`studio.trend.result.${read.result}`) : t('studio.trend.unread'), ...changed, ...(read?.numbers.judges.map(({ title }) => title) ?? [])))

@@ -1,5 +1,5 @@
 /** A comparison in sentences (STU-7): what is riskier first, then what else changed, what is safer, and "only the form changed" folded in. */
-import { memo, useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
+import { memo, useDeferredValue, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CircleHelp, ShieldCheck, TriangleAlert } from 'lucide-react'
@@ -8,6 +8,7 @@ import type { StudioChange, StudioComparison, StudioQuote, StudioTouched, Studio
 import { formatList, formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { useFindInAddress } from '../find-in-address'
 import { countOf, filterSections, sectionsOf, type Entry, type Group, type Place, type Section, type SectionName, type TitlesOf } from './comparison'
 import { FOCUS, LINK, makerLine, makerWords } from './parts'
 import { NoteLines } from './NoteLines'
@@ -213,7 +214,7 @@ function Notes({ comparison: { from, to, of, changes, total, unreadable, format 
 export function Sentences({ of, talk, titles }: { of: Pick<StudioComparison, 'changes' | 'total' | 'form' | 'notes'>; talk: Talk; titles: TitlesOf }) {
   const { t } = useTranslation()
   const searchId = useId()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useFindInAddress('find')
   const wanted = useDeferredValue(query)
   const { changes, form, notes } = of
   const sections = useMemo(() => sectionsOf(of, t, titles), [of, t, titles])
