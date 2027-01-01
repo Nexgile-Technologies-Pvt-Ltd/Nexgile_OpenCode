@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { GitHubError, GitHubRateLimitError } from '../../modules/git/github/client.ts'
 import type { AllWorkEntry, PullRequestEntry } from '@nexgile/platform-client'
 import { takeWork } from '../../cowork/all-work/store.ts'
+import { openedByChat } from '../chats.ts'
 import { JobRegistry } from '../../jobs/registry.ts'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { look, LOOK_JOB, registerPullRequestJobs, sweep, WORK_MS } from '../jobs.ts'
@@ -343,7 +344,7 @@ describe('what waits for whom', () => {
     const agents = await x.list(`view=agents&repositoryId=${id}`, me)
     const [{ name }] = (await x.w.t.admin`select display_name as name from users where id = ${me.userId}`) as [{ name: string }]
     expect(agents.items.map((i) => [i.title, i.author.agent]).sort()).toEqual([
-      ['By a thread of a workspace, in the name of a person', { forName: null, threadId: null }], ['By a thread', { forName: name, threadId }],
+      ['By a thread of a workspace, in the name of a person', { forName: 'Zoe', threadId: null }], ['By a thread', { forName: name, threadId }],
       ['By our App, as GraphQL calls it', { forName: null, threadId: null }], ['By our App', { forName: null, threadId: null }],
     ])
     expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title)).toEqual(['By a thread'])
@@ -403,6 +404,18 @@ describe('what waits for whom', () => {
     expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title).sort()).toEqual(['The chat first', 'The pull request first'])
     expect((await x.list(`view=mine&repositoryId=${id}`, colleague)).items).toEqual([])
     expect((await x.page(id, 1, colleague)).author.agent).toEqual({ forName, threadId: null })
+
+    // an agent opened this one in the name of the person who worked in my workspace: it is an agent's, and not mine for that
+    const [{ workspaceId }] = (await x.w.t.admin`select agent_workspace_id as "workspaceId" from pull_requests where repository_id = ${id} and number = 1`) as [{ workspaceId: string }]
+    host.open({ title: 'In their name', headRef: 'named', author: person('zoe'), openedAt: bot.openedAt })
+    await x.w.t.db.withOrg(x.A, (tx) => openedByChat(tx, { workspaceId, repositoryId: id, number: 5, title: 'In their name', body: '', head: 'named', base: 'main', draft: false, url: 'https://github.com/northwind/chats/pull/5', nodeId: null, author: 'zoe' }, new Date(x.w.clock.now)))
+    x.w.clock.now += 61 * MINUTE
+    await x.list()
+    await x.work()
+    const named = (await x.list(`view=agents&repositoryId=${id}`, me)).items.find((i) => i.title === 'In their name')
+    expect(named?.author).toEqual({ name: 'Zoe', isProgram: false, isMe: false, agent: { forName: 'Zoe', threadId: null } })
+    expect((await x.page(id, 5, me)).author.agent).toEqual({ forName: 'Zoe', threadId: null })
+    expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title)).not.toContain('In their name')
   })
 })
 

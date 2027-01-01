@@ -391,16 +391,16 @@ const isPerson = (tx: OrgTx, accounts: readonly HostAccount[], id: ReturnType<Or
 
 /**
  * Whose agent opened `p`: the thread or the run of a work item that has it as its pull request and was there before it (a thread that a person starts on the pull
- * request of somebody else did not open it), a chat or a thread of the app in a workspace (`chats.ts`), a repair of a found weakness, or anything of ours that
- * opened it as our App. A thread is known by its branch too, also when it works in the name of a person. GitHub's GraphQL calls a bot by its name without
- * "[bot]" (`isBotLogin`).
+ * request of somebody else did not open it), a chat or a thread of the app in a workspace (`chats.ts`; one in a person's name is that person's, whoever has the
+ * workspace), a repair of a found weakness, or anything of ours that opened it as our App. A thread is known by its branch too, also when it works in the name of
+ * a person. GitHub's GraphQL calls a bot by its name without "[bot]" (`isBotLogin`).
  */
 export const byAgent = (tx: OrgTx, botLogin: string | null) => tx.fragment`lateral (
   select a.thread_id, a.for_user, a.rank from (
     (select t.id as thread_id, t.acts_for as for_user, 1 as rank from cowork_threads t
       where t.org_id = p.org_id and t.repository_id = p.repository_id and t.pr_number = p.number and t.created_at <= coalesce(p.opened_at, 'infinity') order by t.created_at, t.id limit 1)
     union all (select null, w.requested_by, 2 from work_item_runs w where w.org_id = p.org_id and w.pr_url = p.url and w.created_at <= coalesce(p.opened_at, 'infinity') order by w.created_at, w.id limit 1)
-    union all (select null, w.owner_user_id, 3 from workspaces w where w.org_id = p.org_id and w.id = p.agent_workspace_id)
+    union all (select null, case when p.by_program then w.owner_user_id end, 3 from workspaces w where w.org_id = p.org_id and w.id = p.agent_workspace_id)
     union all (select null, null, 4 from security_repairs s where s.org_id = p.org_id and s.repository_id = p.repository_id and s.pr_number = p.number limit 1)
     union all (select null, null, 5 where starts_with(p.head_ref, ${THREAD_BRANCH_PREFIX})
       or (r.provider = 'github' and (lower(p.author_login) = lower(${botLogin}::text) or (p.by_program and lower(p.author_login || '[bot]') = lower(${botLogin}::text)))))

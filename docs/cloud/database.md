@@ -2845,7 +2845,7 @@ The base tables:
 - `0832_cowork_task_messages_counted.sql` (LST-4, [limits under load](limits-under-load.md#what-was-found-and-repaired)) tells PostgreSQL that a task of `cowork_task_messages` is in one workspace and a
   workspace in one organisation (`create statistics`), and counts the table anew. Without it a plan that is made once for every task reads all messages that the task ever kept for each new one.
 - `0833_pull_request_chats.sql` (PRQ-5, [read a pull request](read-pull-requests.md)) adds `pull_requests.agent_workspace_id`: in whose workspace the chat or the thread was that wrote a pull request which a
-  program opened. Null for every other one. Expand only.
+  program opened, or which an agent opened in the name of a person. Null for every other one. Expand only.
 - `0834_data_turns.sql` (ACR-9, [the budget of a source](data-connections.md#the-budget-of-a-source)) adds, on the tenant convention with `guest_limit`, two tables. `data_turns`: one short line for each
   question that waits for its turn at a source or has it, over every copy of platform-api, and only so long. `data_source_load`: how a source is at the moment, which is its work of the last hour by the
   minute, since when it gives no answer, and whether it is slower than usual. Both go with the connection, and neither has a row, a statement or a name. `data_connections` gets `at_once`, `hour_minutes`

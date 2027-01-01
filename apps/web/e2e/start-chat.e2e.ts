@@ -8,6 +8,7 @@
  * - An answer goes on as a spec, and as a routine where Studio is on: its words are in the box there.
  */
 import type { Page } from '@playwright/test'
+import { offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
@@ -89,6 +90,36 @@ test.describe('the box', () => {
     await repository(page).click()
     await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
   })
+})
+
+test('in a low window the choice of a repository keeps below the title of the chat, however much stands in the box', async ({ page, org, fakeGithub }) => {
+  const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
+  await page.goto(`/o/${org.slug}/agents/open`)
+  await words(page).fill(Array.from({ length: 14 }, (_, n) => `Line ${n + 1} of the task`).join('\n'))
+  await attach(page, note('one.log', '1'), note('two.log', '2'), note('three.log', '3'))
+  await expect(page.locator('[data-chat-file]')).toHaveCount(3)
+  const panel = page.getByRole('dialog', { name: en('cloud.cowork.direct.repository'), exact: true })
+  const close = panel.getByRole('button', { name: en('common.close'), exact: true })
+  const ready = panel.getByRole('button', { name: en('common.done'), exact: true })
+  /** What a mouse would meet in the middle of it is the thing itself, and not something that lies over it. */
+  const lies = (part: typeof close) => part.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const met = document.elementFromPoint(x + width / 2, y + height / 2)
+    return !!met && (el === met || el.contains(met))
+  })
+  for (const height of [1000, 800, 720, 640, 560, 480, 400]) {
+    await page.setViewportSize({ width: 1280, height })
+    await repository(page).click()
+    await expect(panel.getByRole('radio')).toHaveCount(3)
+    for (const part of [panel.getByRole('heading').first(), close, ready]) await expect.poll(() => lies(part), `${height} px: in sight`).toBe(true)
+    const code = choice(page, `${account}/hello-world`)
+    await code.scrollIntoViewIfNeeded()
+    await code.check()
+    if (height === 720 || height === 560) await shot(page, `start-low-${height}`)
+    await close.click()
+    await expect(panel).toHaveCount(0)
+    await chat(page).getByRole('button', { name: en('cloud.cowork.direct.clearRepo') }).click()
+  }
 })
 
 test('nobody connected a repository or an AI model: the page says who can, and a viewer reads why there is no box', async ({ page, org, addMember, signInAs, browser }) => {
@@ -348,6 +379,43 @@ test.describe('from the box to the answer', () => {
     await steps.getByRole('button', { name: en('cloud.answer.toSpec') }).click()
     await expect(page.getByText(`${en('cloud.answer.file')}.md`)).toBeVisible()
     await expect(page.getByRole('textbox', { name: en('specs.start.title') })).toHaveValue('')
+  })
+
+  test('the question stands beside each command that waits: allowed there, only the command that waits still needs an answer', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+    const commands = ['echo one > one.txt', 'echo two > two.txt', 'echo three > three.txt']
+    const model = await scriptedModel(body => {
+      const bash = offeredToolName(body, /(^|_)bash$/i)
+      const next = commands.find(command => !JSON.stringify(body).includes(command))
+      return bash && next ? { toolCalls: [{ name: bash, arguments: { command: next } }] } : { text: 'All three are written.' }
+    })
+    await shareModel(org, model)
+    await page.goto(`/o/${org.slug}/agents/open`)
+    await words(page).fill('Write three files')
+    await repository(page).click()
+    await choice(page, installed.repositories[0]!.fullName).check()
+    await done(page).click()
+    await send(page).click()
+    await expect(chat(page)).toContainText(en('cloud.cowork.direct.approval'), { timeout: 180_000 })
+    await openTask(page)
+
+    const yes = page.getByRole('button', { name: en('chat.permissionYes'), exact: true })
+    const waits = (command: string) => page.locator('[data-message-box]').filter({ hasText: command })
+    await expect(waits(commands[0]!)).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await shot(page, 'trust-beside-command')
+    await yes.click()
+    await expect(waits(commands[1]!)).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toBeVisible()
+    await trust(page).getByRole('button', { name: en('chat.repositoryTrust.allow'), exact: true }).click()
+    await expect(trust(page)).toHaveCount(0, { timeout: 30_000 })
+    // the command that was asked about before still waits for its own answer, and the one after it asks no more
+    await expect(waits(commands[1]!)).toBeVisible()
+    await yes.click()
+    await expect(page.getByText('All three are written.').first()).toBeVisible({ timeout: 60_000 })
+    await expect(yes).toHaveCount(0)
   })
 
   test('put off, the question stays away in this chat and the agent works without the commands', async ({ page, org, fakeGithub, fakeModel }) => {

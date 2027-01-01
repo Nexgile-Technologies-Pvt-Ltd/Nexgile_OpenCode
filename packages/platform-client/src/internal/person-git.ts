@@ -72,6 +72,8 @@ export const RunnerPersonGit = z.object({
   /** Where the person links their accounts, for a link in the chat. */
   accountsPage: z.url({ protocol: /^https?$/ }).max(2048),
   servers: z.array(RunnerPersonGitServer).max(20),
+  /** `RunnerPersonPullRequest` may say `isByChat`. Left out by a platform that does not take it. */
+  takesByChat: z.boolean().optional(),
 })
 export type RunnerPersonGit = z.infer<typeof RunnerPersonGit>
 
@@ -102,6 +104,8 @@ export const RunnerPersonPullRequest = z.strictObject({
   head: Branch,
   base: Branch,
   draft: z.boolean().default(false),
+  /** The agent of a chat opens it, and not the person with a button or in a shell of their own. */
+  isByChat: z.boolean().optional(),
 })
 export type RunnerPersonPullRequest = z.input<typeof RunnerPersonPullRequest>
 

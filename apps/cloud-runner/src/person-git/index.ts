@@ -494,7 +494,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const head = branchOf(pull.head, repository.fullName.slice(0, repository.fullName.indexOf('/')))
     if (head === null) throw new Error('The branch of the pull request has to be in the repository itself, not in a fork of it.')
     try {
-      const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head })
+      const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head, ...(at.answer.takesByChat && turns.has(id) ? { isByChat: true } : {}) })
       keepOpened(pageOf(done.url), { as: 'person', name: acting.person.name })
       logEvent('git.person_pull', { result: 'ok', provider: server.provider, number: done.number })
       return done
