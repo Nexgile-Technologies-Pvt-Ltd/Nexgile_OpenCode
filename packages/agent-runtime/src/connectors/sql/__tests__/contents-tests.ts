@@ -1,5 +1,6 @@
 /** What a list of tables and columns holds, asked in the same words of each of the six systems that a chat can ask (WIS-4). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SqlConnection, TableDescription, TableName } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject } from '../../../contracts/index.ts'
 import { ASKED_SYSTEMS, askOver, contentsOf, type AskedSystemName, type Contents, secretOf, SessionPool, SqlSettingsSchema } from '../alone/index.ts'
 import { AROUND } from './world.ts'
@@ -21,12 +22,17 @@ export interface ContentsShop {
 }
 
 /** As the platform does it: over connections of its own, with the parts that its image has. */
-export async function contentsFor(system: AskedSystemName, { settings: given, password }: ContentsShop['connect'], most = { mostTables: 1_000, mostColumns: 1_000 }): Promise<Contents> {
+export const contentsFor = (system: AskedSystemName, connect: ContentsShop['connect'], most = { mostTables: 1_000, mostColumns: 1_000 }): Promise<Contents> => withSystem(system, connect, (connection) => contentsOf(system, connection, most))
+
+/** All that the reader of the system says about these tables. */
+export const describedFor = (system: AskedSystemName, connect: ContentsShop['connect'], tables: readonly TableName[]): Promise<TableDescription[]> => withSystem(system, connect, async (connection) => (await ASKED_SYSTEMS[system].reader(connection, 'shop').describe(tables)).tables)
+
+async function withSystem<T>(system: AskedSystemName, { settings: given, password }: ContentsShop['connect'], work: (connection: SqlConnection) => Promise<T>): Promise<T> {
   const settings = SqlSettingsSchema.parse(given)
   const one = ASKED_SYSTEMS[system]
   const pool = new SessionPool(2, (signal) => one.open(settings as never, secretOf(settings, password), signal, { ...AROUND, kept: new Map() }))
   try {
-    return await contentsOf(system, askOver(pool, { connections: 2, timeoutMs: 15_000, waitMs: 60_000, title: one.title }), most)
+    return await work(askOver(pool, { connections: 2, timeoutMs: 15_000, waitMs: 60_000, title: one.title }))
   } finally {
     pool.close()
   }
