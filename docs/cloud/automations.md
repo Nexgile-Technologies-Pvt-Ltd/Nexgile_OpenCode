@@ -48,6 +48,7 @@ Every task has limits from the beginning, also when nobody sets any. They stand 
 
 - A run ends with the step that reaches its limit, so it can cost at most one step more.
 - What is above a limit is skipped or waits, as you choose, and the owner of the workspace gets one message a day about it.
+- When one account opens more than ten pull requests or issues within an hour, as a program that renews packages can, the next ones start nothing. **What came in** says so.
 - **Raise for today** makes room until midnight. Only the owner of the workspace changes limits. An agent cannot.
 - The money that the organisation allows a person holds besides. Whichever is reached first counts.
 

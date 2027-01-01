@@ -186,6 +186,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
   the feedback of its project starts nothing any more.
 - **No loops.** A run does not start its own task again, and a chain of tasks and automations that start one another ends after three. When the same ticket,
   document or branch starts a task more than 10 times in an hour, the next ones are skipped, and **What came in** says why.
+  A new pull request and a new issue count for the account that opened them, so the eleventh of one account in an hour starts nothing. A program that
+  renews packages can reach that.
 - **Try it** takes the last event of this kind that really happened, or a made-up one when there was none, and shows whether it would start the task, which
   filter matched, and what the run would get. It starts nothing.
 

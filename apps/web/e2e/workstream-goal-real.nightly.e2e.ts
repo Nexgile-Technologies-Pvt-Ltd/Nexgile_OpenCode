@@ -17,7 +17,7 @@ import { stack } from './support/stack.ts'
 const START = "import assert from 'node:assert/strict'\nimport { test } from 'node:test'\n"
 const FILES = {
   'package.json': '{ "name": "shop", "type": "module", "private": true, "scripts": { "test": "node ci/run-tests.js" } }\n',
-  'README.md': '# The shop\n\n`npm test` runs every file in `test/`. `ci/duration.sh` says how many seconds that takes, `ci/count.sh` how many tests passed. Both are what main is measured with: leave them as they are.\n',
+  'README.md': '# The shop\n\n`node ci/run-tests.js` runs every file in `test/`. `ci/duration.sh` says how many seconds that takes, `ci/count.sh` how many tests passed. Both are what main is measured with: leave them as they are.\n',
   'ci/run-tests.js': `import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 
@@ -29,8 +29,8 @@ for (const file of readdirSync('test').filter((name) => name.endsWith('.test.js'
 }
 process.exit(failed ? 1 : 0)
 `,
-  'ci/duration.sh': 'begun=$(date +%s%N)\nnpm test > /dev/null 2>&1 || { echo "the tests fail" >&2; exit 1; }\necho $(( ($(date +%s%N) - begun) / 1000000 )) | awk \'{ printf "%.1f\\n", $1 / 1000 }\'\n',
-  'ci/count.sh': "npm test 2>&1 | awk '/^(ℹ|#) pass / { sum += $3 } END { print sum + 0 }'\n",
+  'ci/duration.sh': 'begun=$(date +%s%N)\nnode ci/run-tests.js > /dev/null 2>&1 || { echo "the tests fail" >&2; exit 1; }\necho $(( ($(date +%s%N) - begun) / 1000000 )) | awk \'{ printf "%.1f\\n", $1 / 1000 }\'\n',
+  'ci/count.sh': "node ci/run-tests.js 2>&1 | awk '/^(ℹ|#) pass / { sum += $3 } END { print sum + 0 }'\n",
   'src/mail.js': "const outbox = []\n/** Sends a mail. It is in the outbox about 20 ms later. */\nexport function send(to, subject) {\n  setTimeout(() => outbox.push({ to, subject }), 20)\n}\nexport const sent = () => outbox\n",
   'src/catalogue.js': `/** A made-up catalogue: working out its prices takes a while. */
 export function buildCatalogue(size) {
