@@ -44,7 +44,7 @@ import type { CheckerParts } from '@nexgile/agent-runtime/connection-checks'
 import type { ProverParts } from '@nexgile/agent-runtime/connection-proofs'
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
-import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
+import { Installation, isNotOurs, OwnObjects, workedElsewhere } from '@nexgile/agent-runtime/recovery'
 import { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace } from '@nexgile/agent-runtime/organization-rules'
 import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
@@ -130,6 +130,7 @@ import { ModelsBefore } from './models-before.ts'
 import { PriceDates } from './price-dates.ts'
 import { createPrograms } from './programs-part.ts'
 import { createPublicAgents, createVisitorProofs, OpenAgents, type PublicAgentsTimes } from './public-agents-part.ts'
+import { placeOf } from './place.ts'
 import { createRecovery } from './recovery-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
 import { DEVELOPMENT_ROUTES } from './routes/development.ts'
@@ -234,6 +235,8 @@ export interface ProgramOptions {
   insteadOf?: ConnectorsParts['insteadOf']
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
+  /** The address is given by whoever runs the program, and may be another one at each start: nobody is asked whether the Runtime has moved. */
+  mayMove?: boolean
   /** Where a made-up system reaches this program, when it is not at its address in the settings. */
   addressNow?: () => string
   /** The same for the functions of workers that a step calls. */
@@ -492,6 +495,17 @@ const NOT_OURS =
   'is not the object store of this database: the mark of the Runtime, installation/mark.json, is not there. A disk that is not mounted looks like this, and a bucket with another name or prefix. Name the one of before. Nothing was changed. Are its bytes lost for good, say so with the command "recovery restored --back-to <time>" (docs/agents/restore.md)'
 
 /**
+ * A copy of the database has the keys, the schedules and the open work of the first Runtime. Started beside it, it would do all of it a second time. The two cannot
+ * have one address, so a program that finds another one in its database does not start before somebody has said whether this is the same Runtime.
+ */
+async function checkOwnAddress(settings: Settings, store: Store): Promise<void> {
+  const before = await workedElsewhere(store, placeOf(settings))
+  if (before) throw new SettingsError([{ field: 'address', message: sayWorkedElsewhere(before) }])
+}
+const sayWorkedElsewhere = ({ address, until }: { address: string; until: Date }): string =>
+  `is not the address at which this Runtime has worked: that was ${address}, until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Nothing was changed. Is this the same Runtime at a new address, say so with the command "recovery moved". Is it a copy, for example to try something, say so with "recovery apart --from ${address}": it takes away every key and everything else with which a copy would do the work of the first one a second time (docs/agents/copies.md)`
+
+/**
  * The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. While it has
  * open cases the program does not start: nobody could see them or answer for them, and what they need stood in the settings that are gone.
  */
@@ -579,6 +593,8 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     clockOfAll = clock
     await checkOwnKeys(settings, store, log)
     await checkOwnObjects(settings, store, clock)
+    // whoever gives it its address knows that it moves, and a developer has one of each
+    if (!settings.development && !options.mayMove) await checkOwnAddress(settings, store)
     await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)
@@ -696,7 +712,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       lookAtDatabase: (area, connection, questions, signal) => connectors.lookAtDatabase(area, connection, questions, signal),
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
-    const { part: recovery, installation, recoveries, doneSince } = createRecovery({ isDevelopment: settings.development !== null, store, objects, questions, keys: settings.encryptionKeys, copies, clock, log })
+    const { part: recovery, installation, recoveries, doneSince } = createRecovery({ isDevelopment: settings.development !== null, place: placeOf(settings), store, objects, questions, keys: settings.encryptionKeys, copies, clock, log })
     const whyNotApp = studioRules && ((pkg: string, app: string) => studioRules.whyNotApp(pkg, app))
     const observations = new StoredObservations({ store, keys: settings.encryptionKeys, daysOf: (area) => areaSettings.of(area, 'observationDays') })
     const saidAmounts = new SaidAmounts({ store, keys: settings.encryptionKeys, observations, files: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }) })

@@ -2,10 +2,10 @@
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
-import { fileMailer, InboxClockwork, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
+import { fileMailer, InboxClockwork, MailRefused, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { PlanDesk } from '@nexgile/agent-runtime/plans'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { hasSignedInSince, readWhereabouts, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
@@ -30,7 +30,32 @@ export interface Inbox {
   part: Part
 }
 
-const mailerOf = (mail: MailSettings): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : smtpMailer(mail))
+const mailerOf = (mail: MailSettings, store: Store): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : onlyToTesters(smtpMailer(mail), store))
+
+/**
+ * Of a Runtime that was made from a copy of another one, only who has signed in there gets an email: it knows everybody whom the first one knows, and a question
+ * out of a test would look to them like the real one.
+ */
+function onlyToTesters(mailer: Mailer, store: Store): Mailer {
+  // nobody sets a Runtime apart while it works
+  let apart: Promise<Date | null> | null = null
+  const since = (): Promise<Date | null> =>
+    (apart ??= store.asAdministrator(async (tx) => (await readWhereabouts(tx))?.apart?.at ?? null, 'mail.apart').catch((err: unknown) => {
+      apart = null
+      throw err
+    }))
+  return {
+    async send(mail) {
+      const at = await since()
+      if (at !== null && !(await store.asAdministrator((tx) => hasSignedInSince(tx, mail.to, at), 'mail.tester'))) {
+        throw new MailRefused('This Runtime was made from a copy of another one. It writes only to people who have signed in here since.', 'not_signed_in_at_the_copy')
+      }
+      await mailer.send(mail)
+    },
+    check: () => mailer.check(),
+    close: () => mailer.close(),
+  }
+}
 
 /** `isInTests`: the tests of a package, in which nobody gets an email and every address may stand there. */
 export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; log: Log; clock: Clock }): Inbox {
@@ -41,7 +66,7 @@ export function createInbox(base: { settings: Settings; store: Store; record: Re
   const [approvals, questions] = [new PostgresApprovals(deps), new PostgresQuestions(deps)]
   // one for everything, so that a mail server sees one program
   let mailer: Mailer | null = null
-  const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail))
+  const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail, store))
   const shared: Inbox['mailer'] = settings.mail && { send: (mail) => open()!.send(mail) }
   const desk = new OutsideDesk(deps, { questions, approvals, mailer: shared })
   return { approvals, questions, plans: new PlanDesk(deps), outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, open, settings, log) }

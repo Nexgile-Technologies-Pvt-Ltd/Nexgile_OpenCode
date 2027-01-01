@@ -9,6 +9,8 @@ export interface Mark {
   /** The lives that this one has replaced. */
   known: string[]
   beat: number
+  /** It was made for a copy that goes to another address: nobody is asked there whether the Runtime has moved. */
+  moves?: true
 }
 
 const MARK_KEY = 'installation/mark.json'
@@ -36,10 +38,10 @@ function markIn(bytes: Uint8Array): Mark {
   } catch {
     return UNREADABLE
   }
-  const { life, known, beat } = mark ?? {}
-  return typeof life === 'string' && Array.isArray(known) && Number.isSafeInteger(beat) ? { life, known, beat: beat! } : UNREADABLE
+  const { life, known, beat, moves } = mark ?? {}
+  return typeof life === 'string' && Array.isArray(known) && Number.isSafeInteger(beat) ? { life, known, beat: beat!, ...(moves === true && { moves }) } : UNREADABLE
 }
-const bytesOf = ({ life, known, beat }: Mark): Uint8Array => new TextEncoder().encode(JSON.stringify({ life, known, beat } satisfies Mark))
+const bytesOf = ({ life, known, beat, moves }: Mark): Uint8Array => new TextEncoder().encode(JSON.stringify({ life, known, beat, ...(moves && { moves }) } satisfies Mark))
 
 export async function writeMark(objects: ObjectStore, mark: Mark, { isWaiting = false } = {}): Promise<void> {
   await objects.put(isWaiting ? waitingKey(mark.life) : MARK_KEY, bytesOf(mark))
@@ -54,8 +56,11 @@ const FAR = 1_000_000
 export function markForACopy(path: string, bytes: Uint8Array): Uint8Array | null {
   if (path !== MARK_KEY) return null
   const mark = markIn(bytes)
-  return mark === UNREADABLE ? null : bytesOf({ ...mark, beat: mark.beat + FAR })
+  return mark === UNREADABLE ? null : bytesOf({ ...mark, beat: mark.beat + FAR, moves: true })
 }
+
+/** Of a copy that somebody was given to take it somewhere else. */
+export const mayMove = (mark: Mark | null): boolean => mark?.moves === true
 
 /**
  * What the mark says about this database. `ours`: all is well, or there is none yet. `older`: the mark is ahead, so this is an older copy.

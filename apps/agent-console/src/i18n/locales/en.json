@@ -15624,6 +15624,8 @@
   "requests.wrong.why": "Choose why not all of it was done.",
   "restore.backTo": "It is as it was on {{at}}.",
   "restore.cancel": "Not now",
+  "restore.copy.more": "It was made from the Runtime at {{from}}, and set apart on {{since}}. What you do here happens only here. It sends emails only to people who have signed in here since.",
+  "restore.copy.title": "This is a copy, to try something",
   "restore.look.more": "Everything here is as it was at the moment that was asked for. Nothing works in this copy: it sends nothing and starts nothing, and nothing in it can be changed.",
   "restore.look.title": "This is a copy to look at",
   "restore.more": "Runs go on. But whatever they change in a business system waits, because it may have been done already. An operator compares first, and then opens the area.",

@@ -997,6 +997,11 @@ export async function beginRecoveries(tx: AdminTx, recovery: { id: string; why: 
   return rows.map(({ area }) => area).sort()
 }
 
+/** Nobody waits for an operator any more: what the copy was made for is another thing. */
+export async function endOpenRecoveries(tx: AdminTx, { at, by }: { at: Date; by: string }): Promise<void> {
+  await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = ${by}, reason = 'The copy was set apart.', look_until = ${at}, told_at = coalesce(told_at, ${at}) where opened_at is null`
+}
+
 /** Everybody signs in again. After a restore, a session that was ended since the backup would be there again. */
 export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
   return (await sqlOf(tx)`update sign_ins set ended_at = ${at} where ended_at is null returning 1 as ok`).length

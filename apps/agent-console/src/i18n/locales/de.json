@@ -15624,6 +15624,8 @@
   "requests.wrong.why": "Wählen Sie, warum nicht alles getan wurde.",
   "restore.backTo": "Sie ist auf dem Stand vom {{at}} Uhr.",
   "restore.cancel": "Nicht jetzt",
+  "restore.copy.more": "Sie stammt von der Runtime unter {{from}} und wurde am {{since}} von ihr getrennt. Was Sie hier tun, geschieht nur hier. E-Mails bekommt nur, wer sich seitdem hier angemeldet hat.",
+  "restore.copy.title": "Das ist eine Kopie zum Ausprobieren",
   "restore.look.more": "Hier ist alles so, wie es zu dem gewünschten Zeitpunkt war. In dieser Kopie arbeitet nichts: Sie sendet nichts und startet nichts, und in ihr lässt sich nichts ändern.",
   "restore.look.title": "Das ist eine Kopie zum Ansehen",
   "restore.more": "Läufe gehen weiter. Aber was sie in einem Geschäftssystem ändern wollen, wartet, denn es kann schon geschehen sein. Wer den Betrieb verantwortet, vergleicht zuerst und öffnet dann den Bereich.",

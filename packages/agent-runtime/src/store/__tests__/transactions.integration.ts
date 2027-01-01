@@ -196,7 +196,8 @@ test('what changes a row, locks one or tells somebody something counts as writin
 
   // Each function that the store calls in any statement, and that the server does not know as one that only reads
   const folder = join(import.meta.dir, '..')
-  const words = new Set([...new Glob('*.ts').scanSync(folder)].flatMap((file) => [...readFileSync(join(folder, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').matchAll(/\b([a-z_]\w*)\s*\(/g)].map(([, name]) => name!)))
+  // what stands behind a dot is a function of ours, such as `Math.random()`
+  const words = new Set([...new Glob('*.ts').scanSync(folder)].flatMap((file) => [...readFileSync(join(folder, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').matchAll(/(?<![.\w])([a-z_]\w*)\s*\(/g)].map(([, name]) => name!)))
   const functions = (await owner`
     select distinct p.proname::text as name from pg_proc p where p.provolatile = 'v' and p.prokind in ('f', 'p') and p.prorettype <> 'trigger'::regtype and p.proname = any(string_to_array(${[...words].join(',')}, ','))`) as Array<{ name: string }>
   const strings = (text: string) => Object.assign([text], { raw: [text] }) as unknown as TemplateStringsArray

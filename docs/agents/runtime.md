@@ -21,7 +21,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `keys` | `keys list` says what still needs each key of `encryptionKeys`, and `keys renew` encrypts everything anew with the first one, while the programs work: [change-secrets.md](change-secrets.md#the-encryption-key) |
-| `recovery` | After the database came back from a backup: says what waits, and opens an area again, also without the Console: [restore.md](restore.md#what-an-operator-does) |
+| `recovery` | After the database came back from a backup: says what waits, and opens an area again, also without the Console: [restore.md](restore.md#what-an-operator-does). `recovery moved` and `recovery apart` say whether a Runtime has a new address or is a copy: [copies.md](copies.md) |
 | `rules` | Says which version of [the rules of the whole organization](content-rules.md) holds, takes one from its signed file, and ends it |
 | `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |
 | `boxes` | `boxes serve` is the service that makes sealed boxes for code, a program of its own with [settings of its own](sealed-box.md#settings-of-the-service). `boxes template` puts the sealed box into [an account at E2B](outside-places.md#connect-e2b). `boxes state` says how it is, and `boxes try` runs a program in a box ([sealed-box.md](sealed-box.md#try-a-program)) |
@@ -245,16 +245,17 @@ No line says what a secret is.
 
 ### When the settings change while cases are open
 
-The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
+The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Five lines hold them up, or the start:
 
 | You change | What happens to the cases that are open |
 | --- | --- |
 | The object store, or its `folder`, `bucket`, `container` or `prefix` | The program does not start, and says so: their values and the packages lie in the one of before. The same words come when a disk is not mounted. [What to do](restore.md#the-object-store-is-another-one) |
+| The `address`, to another name, port or path | The program does not start before somebody has said whether this is the same Runtime at a new address or a copy of it: [copies.md](copies.md) |
 | An area is gone, or has another id | The program does not start while it has open cases, and says how many: nobody could see them any more. Put the area back. To close it for good, first end its cases with a [stop](stops.md) of the area that ends them. An area without open cases is closed at the start: nothing new starts in it, and its record stays (`areas_closed` in the log) |
 | A connection is gone, has another name or another `kind` | It is gone at the next start, with where its secret is (`connections_removed`). A case that comes to it waits there, before anybody is asked and before anything is sent, and goes on when it is back |
 | An area has no model for a role, or a model with a wrong name, key or no price, or `exchangeRates` lacks the currency of a budget | An agent that comes to it [waits](agent-step.md#a-model-that-is-away) and goes on by itself when it is right |
 
-For the last two, the program looks at its start at each release that is active or has open runs. When the settings do not have a connection, a model or a currency that it needs, the log has `release_lacks` with the names, and the operators read it under **Problems**. Other roles, another time zone, other numbers of days, another address or `forTests` end no case. With another address, or with `https` in place of `http`, people sign in again.
+For the last two, the program looks at its start at each release that is active or has open runs. When the settings do not have a connection, a model or a currency that it needs, the log has `release_lacks` with the names, and the operators read it under **Problems**. Other roles, another time zone, other numbers of days or `forTests` end no case. With `https` in place of `http`, people sign in again.
 
 A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings: each one works with the connections of its own file, whatever the database says. A row of the database that says something else about a connection or the place of its secret stands in the log as `connection_is_not_as_set`, with the area, the name and when the row was changed. While you start several programs with changed settings one after the other, this is normal for a moment. At any other time somebody has written into the database: find out who.
 
@@ -564,7 +565,7 @@ The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mc
 
 The part `stops` carries out what an operator has stopped: [stops.md](stops.md). In the log, `stops.run_not_ended` and `stops.run_not_told` name a run that could not be ended or told, and `stops.round_failed` says that the database was away. Each is tried again after two seconds. Nothing new begins in the meantime, because each step asks by itself.
 
-The part `recovery` compares the database with the object store every ten seconds, and holds the actions of all areas when the database came back from a backup: [restore.md](restore.md). In the log, `database_came_back` says why and since when, `actions_wait_after_restore` at each start that an area still waits, `area_opened` who opened one, `installation_not_compared` that the database or the object store was away and `installation_compared_again` that it is back, and `object_store_is_another` that the object store is not the one of this database any more.
+The part `recovery` compares the database with the object store every ten seconds, and holds the actions of all areas when the database came back from a backup: [restore.md](restore.md). In the log, `database_came_back` says why and since when, `actions_wait_after_restore` at each start that an area still waits, `area_opened` who opened one, `installation_not_compared` that the database or the object store was away and `installation_compared_again` that it is back, `object_store_is_another` that the object store is not the one of this database any more, and `runtime_is_a_copy` that this Runtime was [set apart](copies.md) from another one.
 
 ## What it deletes by itself
 

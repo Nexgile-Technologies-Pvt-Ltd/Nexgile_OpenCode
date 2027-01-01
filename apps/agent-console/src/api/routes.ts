@@ -10017,6 +10017,10 @@ export interface ApiRoutes {
       } | null
       timeZone: string
       isLook: boolean
+      copy: {
+        from: string
+        since: string
+      } | null
     }
   }
   /** Lets the actions of the area leave again after a restore. Those that their business system does not show are done now. */

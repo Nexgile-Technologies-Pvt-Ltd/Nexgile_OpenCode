@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ObjectStore } from '../../store/index.ts'
 import { markForACopy, readMark, whatMarkSays, writeMark } from '../index.ts'
+import { mayMove } from '../mark.ts'
 
 const mark = (life: string, beat: number, known: string[] = []) => ({ life, beat, known })
 const row = (life: string, beat: number, known: string[] = []) => ({ life, beat, known })
@@ -55,7 +56,9 @@ describe('the mark in the object store', () => {
 test('the mark for a copy that goes into another Runtime: that one finds itself an older one, whatever the first does', () => {
   const path = 'installation/mark.json'
   const copy = JSON.parse(new TextDecoder().decode(markForACopy(path, new TextEncoder().encode(JSON.stringify(mark('a', 7, ['z']))))!)) as ReturnType<typeof mark>
-  expect(copy).toEqual({ life: 'a', known: ['z'], beat: expect.any(Number) })
+  expect(copy).toEqual({ life: 'a', known: ['z'], beat: expect.any(Number), moves: true })
+  // whoever was given it starts it at another address, and is not asked why
+  expect([mayMove(copy), mayMove(mark('a', 7)), mayMove(null)]).toEqual([true, false, false])
   // the database was read some beats before its objects, or right after the last one
   for (const beat of [5, 7, 8, 50_000]) expect(whatMarkSays(row('a', beat, ['z']), copy)).toBe('older')
   // everything else goes along as it is
