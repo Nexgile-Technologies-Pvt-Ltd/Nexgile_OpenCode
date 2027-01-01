@@ -1818,6 +1818,7 @@
   "agents.tool.noApproval": "Niemand muss vorher Ja sagen.",
   "agents.tool.noLimit": "Es hat kein Limit, und das ist der Grund: {{reason}}",
   "agents.tool.read": "Er darf mit „{{tool}}“ in „{{connection}}“ lesen.",
+  "agents.tool.read.several": "Er darf mit „{{tool}}“ in {{connections}} lesen, auch mit einer Frage über mehrere davon.",
   "agents.tool.refused": "Er nennt „{{tool}}“, aber keine Regel erlaubt es. Jeder Aufruf wird abgelehnt.",
   "agents.tool.reversible": "„{{undo}}“ nimmt es zurück.",
   "agents.tool.rule": "Er darf die Regel „{{tool}}“ fragen.",

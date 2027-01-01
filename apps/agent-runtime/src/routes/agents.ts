@@ -96,6 +96,8 @@ const Tool = Named.extend({
   connection: z.string().nullable(),
   /** The connection of the area behind it. Null: nobody gave it to this agent. */
   account: z.string().nullable(),
+  /** The further sources of a read that asks several in one question. */
+  also: z.array(z.object({ connection: z.string(), account: z.string().nullable() })),
   /** Only its helpers use it. */
   isForHelpers: z.boolean(),
   /** No policy of the package allows it, so it is always refused. */

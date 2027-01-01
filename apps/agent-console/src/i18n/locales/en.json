@@ -1818,6 +1818,7 @@
   "agents.tool.noApproval": "Nobody has to say yes before.",
   "agents.tool.noLimit": "It has no limit, and this is the reason: {{reason}}",
   "agents.tool.read": "It may use “{{tool}}” to read in “{{connection}}”.",
+  "agents.tool.read.several": "It may use “{{tool}}” to read in {{connections}}, also with one question over several of them.",
   "agents.tool.refused": "It names “{{tool}}”, but no policy allows it. Every call is refused.",
   "agents.tool.reversible": "“{{undo}}” takes it back.",
   "agents.tool.rule": "It may ask the rule “{{tool}}”.",

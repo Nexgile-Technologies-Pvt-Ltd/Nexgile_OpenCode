@@ -65,8 +65,8 @@ async function while_(statement: string, back: string, work: () => Promise<void>
   try { await work() } finally { await world.admin.unsafe(back); await end() }
 }
 /** The same, worked out by hand over the schemas of the systems: a client, an account and a customer of the ERP are one company when the digits of their numbers are the same. */
-const byHand = async (): Promise<string[][]> =>
-  ((await world.admin.unsafe(`
+const byHand = async (of = world): Promise<string[][]> =>
+  ((await of.admin.unsafe(`
     with client as (select id, nullif(ltrim(regexp_replace(ref, '[^0-9]', '', 'g'), '0'), '') as no from support.clients),
       open as (select distinct c.no from support.claims q join client c on c.id = q.client_id where q.closed_at is null and c.no is not null),
       account as (select region, ltrim(regexp_replace(account_no, '[^0-9]', '', 'g'), '0') as no from crm.accounts)
@@ -253,6 +253,35 @@ test('with the part off, a release whose agent asks several sources is not activ
     await other.stop()
   } finally { await off.drop() }
 })
+
+test('two companies in one program ask the same at the same time, and each gets the lines of its own systems', async () => {
+  await program.stop() // this process can hold one program
+  const other = await LampsWorld.open({ seed: 4_711, secrets: 'OTHER' })
+  const both = await createInstallation(world.settingsWith(other))
+  try {
+    const one = await both.start({ fetch: world.desk.fetch, clock: lampsClock(), env: { ...world.env, ...other.env } })
+    for (const areaId of ['finance', 'sales']) expect((await lampsIn(one, { areaId })).activated).toMatchObject({ kind: 'active' })
+    const right = { finance: await byHand(), sales: await byHand(other) }
+    expect(right.finance).not.toEqual(right.sales)
+    const askers = await Promise.all((['finance', 'sales'] as const).flatMap((area) => [0, 1, 2].map(async (n) => ({ area, who: await lampsAsker(() => one, `${area} ${n}`, ['staff'], area) }))))
+    for (let round = 0; round < 3; round++) {
+      const answers = await Promise.all(askers.map(async ({ area, who }) => ({ area, rows: (await askedBy(who, ORDERS_WITH_CLAIMS)).view.data.rows })))
+      expect(answers.map(({ area, rows }) => [area, rows.sort()])).toEqual(answers.map(({ area }) => [area, [...right[area]].sort()]))
+    }
+    // every query went to the systems of its own area, with its own logins
+    const own = (w: LampsWorld) => w.admin.unsafe(`select count(*)::int as n from pg_stat_activity where datname = current_database() and usename like 'lamps_%' and usename not like '%' || $1`, [w.login('crm').slice(-8)])
+    expect([await own(world), await own(other)].map(([row]) => row.n)).toEqual([0, 0])
+    // nobody sees the talk of the other area, also with its address
+    const [{ who: here }, , , { who: there }] = askers as [typeof askers[0], typeof askers[0], typeof askers[0], typeof askers[0]]
+    const { talk } = await askedBy(here, ORDERS_WITH_CLAIMS)
+    expect((await there.ask('GET', `/conversations/${talk.conversation}/messages?after=0&limit=100`)).status).toBe(404)
+    expect((await call(one, there.who, 'GET', `/api/v1/areas/finance/conversations/${talk.conversation}/messages?after=0&limit=100`)).status).toBeGreaterThanOrEqual(403)
+    await one.stop()
+  } finally {
+    await both.drop()
+    await other.stop()
+  }
+}, 180_000)
 
 test('two programs answer together, and one of them is killed again and again: each question has its one answer', async () => {
   let settings = ''

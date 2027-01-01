@@ -49,19 +49,21 @@ export class LampsWorld {
   private readonly end = randomBytes(4).toString('hex')
   private readonly database = `lumina_lamps_${this.end}`
   private readonly url: URL
+  private readonly secrets: string
   private made: Promise<void> | undefined
 
-  /** Its systems are made by `install`, and everything that stands in settings is known before. */
-  constructor(size: Size = 'small') {
+  /** Its systems are made by `install`, and everything that stands in settings is known before. `seed`: another company. `secrets`: the beginning of the names of its passwords. */
+  constructor({ size = 'small', seed, secrets = 'LAMPS' }: { size?: Size; seed?: number; secrets?: string } = {}) {
     const adminUrl = process.env.TEST_DATABASE_URL
     if (!adminUrl) throw new Error('TEST_DATABASE_URL is missing: a PostgreSQL of this machine (docs/cloud/database.md)')
-    this.company = makeCompany({ size })
+    this.company = makeCompany({ size, ...(seed !== undefined && { seed }) })
+    this.secrets = secrets
     this.url = Object.assign(new URL(adminUrl), { pathname: `/${this.database}` })
     this.admin = new SQL(this.url.href, { max: 4 })
     this.desk.script = lampsSay
   }
-  static async open(): Promise<LampsWorld> {
-    const world = new LampsWorld()
+  static async open(...options: ConstructorParameters<typeof LampsWorld>): Promise<LampsWorld> {
+    const world = new LampsWorld(...options)
     await world.install()
     return world
   }
@@ -82,14 +84,17 @@ export class LampsWorld {
   login(system: SystemName): string {
     return loginOf(system, this.end)
   }
+  private secretOf(system: SystemName): string {
+    return `${this.secrets}_${system.toUpperCase()}`
+  }
   get env(): Record<string, string> {
-    return Object.fromEntries(SYSTEMS.map((system) => [secretOf(system), this.passwords[system]]))
+    return Object.fromEntries(SYSTEMS.map((system) => [this.secretOf(system), this.passwords[system]]))
   }
   /** The connections of an area, for its settings. `more`: what each of them says besides. */
   connections(more = ''): string {
     const { hostname, port } = this.url
     return SYSTEMS.map((system) =>
-      `      ${system}: { kind: sql, settings: { system: postgresql, host: "${hostname.replace(/^\[|\]$/g, '')}", port: ${port || '5432'}, database: ${this.database}, user: ${this.login(system)}, tls: "off" }${more}, secret: { env: ${secretOf(system)} } }\n`).join('')
+      `      ${system}: { kind: sql, settings: { system: postgresql, host: "${hostname.replace(/^\[|\]$/g, '')}", port: ${port || '5432'}, database: ${this.database}, user: ${this.login(system)}, tls: "off" }${more}, secret: { env: ${this.secretOf(system)} } }\n`).join('')
   }
   /** What stands in the settings about the models: the made-up one, for these areas. */
   models(...areas: string[]): string {
@@ -100,6 +105,10 @@ export class LampsWorld {
   settings = (text: string, parts: Parameters<typeof withFeatures> = ['chat', 'connections', 'questions', 'across']): string =>
     `${withFeatures(...parts)(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:\n${this.connections()}$&`)}${this.models('finance')}network: { noProxy: [127.0.0.1] }\n`
 
+  /** The same settings with a second company in the area `sales`. */
+  settingsWith = (other: LampsWorld) => (text: string): string =>
+    this.settings(text).replace(/^  sales:\n/m, `$&    connections:\n${other.connections()}`).replace(/^    finance: (\{ main: .*)\n/m, '$&    sales: $1\n')
+
   async stop(): Promise<void> {
     await this.desk.stop()
     const isMade = await this.made?.then(() => true, () => true)
@@ -109,7 +118,6 @@ export class LampsWorld {
   }
 }
 const loginOf = (system: SystemName, end: string): string => `lamps_${system}_${end}`
-const secretOf = (system: SystemName): string => `LAMPS_${system.toUpperCase()}`
 
 /** A release has to have a test. Nobody runs this one here. */
 const TEST = `id: knows-the-orders\ntitle: Somebody asks for the orders\nagent: ${LAMPS.agent}\nperson: { account: mia, roles: [role:staff] }\ninput: {}\nexpect: { state: done }\n`

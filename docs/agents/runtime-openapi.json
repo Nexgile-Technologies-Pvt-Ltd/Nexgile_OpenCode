@@ -36187,6 +36187,28 @@
                                   "null"
                                 ]
                               },
+                              "also": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "connection": {
+                                      "type": "string"
+                                    },
+                                    "account": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "connection",
+                                    "account"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "isForHelpers": {
                                 "type": "boolean"
                               },
@@ -36366,6 +36388,7 @@
                               "description",
                               "connection",
                               "account",
+                              "also",
                               "isForHelpers",
                               "isRefused",
                               "change"

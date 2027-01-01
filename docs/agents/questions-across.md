@@ -159,6 +159,14 @@ An agent with this read needs the right to each of these connections, and the ch
 
 **What the record says.** Each query that a source got, as for one source ([record](record.md)), with its part of the question, and at the end how many rows and bytes came from each, how long each took, and how long it took to put them together. No row is in it, and of the keys that went from one source to the next only how many there were. The Console and **Try it** show the sources of an answer one by one.
 
+**Numbers that are made of several sources** work in the same way ([Numbers that are made of several sources](#numbers-that-are-made-of-several-sources)). Each of their sums is asked where it lies. The sums have one time limit together and stand as one question in the record, with each query that a source got.
+
+**What it costs in time.** Over the five systems of the made-up company, each with a login of its own, 98 questions took 137 ms beside the time of the sources in the middle, and 19 of 20 of them less than 232 ms.
+
+**Which sources.** Any that an agent can ask about tables: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, MongoDB, Snowflake, Databricks, BigQuery, Redshift, and the tables that lie in the package. Each of them was tried beside a PostgreSQL, with the same rows and the same answer. The warehouses were made-up ones that speak as the real ones do.
+
+**What the page of an agent says.** Under what an agent may do, a read over several sources is listed with each of its connections, and a stop can be put on any of them.
+
 **Nothing of it goes to our cloud.** The plan is made in the Runtime, the sources are asked from there, and the closed process runs on the same machine. A Runtime without the internet answers in the same way.
 
 **When the closed process does not start.** It comes with the Runtime. It needs the library of DuckDB for the processor of the machine, and a system that lets a program give up its files and connections ([What holds it back](#what-holds-it-back)). The image of the Runtime has both. Where it does not start, the part cannot be turned on, and the page **New parts** says why.
