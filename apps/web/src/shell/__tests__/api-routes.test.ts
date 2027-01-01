@@ -71,6 +71,13 @@ describe('the routes the shell starts with', () => {
     })
   }
 
+  test('no page of a project waits for the list of all ready connections, which has 800 KB and grows with each of them', () => {
+    for (const entry of ['studio/routes.tsx', 'studio/project/ProjectPage.tsx', 'studio/ontology/MapView.tsx', 'studio/code/check-worker.ts', 'studio/as-file/reading-worker.ts']) {
+      const listed = [...loadedWith(entry)].filter(([, code]) => /^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-connectors\/(?:catalogue|all)'/m.test(code))
+      expect(listed.map(([name]) => name), entry).toEqual([])
+    }
+  })
+
   test('their schemas bring few others: one import between two areas put those of everything a requirement is connected with before every page', () => {
     const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
     expect(groups).toContain('GUEST_ORGS_ROUTES')
@@ -171,6 +178,15 @@ describe('the routes the shell starts with', () => {
     expect(Object.keys(ROUTES).filter((id) => /^studio(Link)?\./.test(id) && !Object.hasOwn(STUDIO_AREA_ROUTES, id))).toEqual([])
     await client.call('orgs.list', {}).catch(() => undefined)
     expect(client.routes).toBe(ROUTES)
+  })
+
+  test('the schemas of Studio bring hardly any of Specs: the questions of its assistant once brought half of them, before each page of Studio', () => {
+    const own = [...readFileSync(resolve(SCHEMAS, '../studio-routes.ts'), 'utf8').matchAll(/ from '\.\/schemas\/([\w-]+\.ts)'/g)].map(([, name]) => name!)
+    expect(own.length).toBeGreaterThan(50)
+    const others = [...withTheirs(own)].filter((name) => !name.startsWith('studio')).sort()
+    // 13 on 1 January 2027, and 76 the day before: of 2.2 MB nobody needed 1.1
+    expect(others.length, others.join(' ')).toBeLessThanOrEqual(18)
+    expect(others.filter((name) => name.startsWith('specs')), 'what both need stands in a small file of its own').toEqual(['specs-agent-questions.ts', 'specs-agent-readiness.ts', 'specs-taken.ts'])
   })
 
   test("a call of the company map loads the map's routes alone", async () => {
