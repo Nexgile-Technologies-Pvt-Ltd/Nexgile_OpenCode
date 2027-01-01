@@ -138,6 +138,8 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? waitingOf(about) : 0
   useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
+  /** Somebody came for a group of a draft, and nothing of it waits any more. */
+  const isDraftDecided = filters.draft !== null && filters.state === 'open' && filters.search === ''
   const isBeside = openKey !== null || page !== null || isFinished
   // on a phone the entry lies in the place of the list: whoever goes back finds the list where they left it
   const last = useRef<MapKey | null>(null)
@@ -166,7 +168,7 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
           <MapList
             snapshot={listed} open={openKey} hrefOf={hrefOf} onOpen={() => go.current()} onFilters={(next) => onFilters({ ...filters, ...next })} onMore={() => void list.more()} onRetry={() => void list.read(filters)}
             chosen={chosen} onChoose={may.approve ? choose : null} onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
-            bar={<>{filters.draft !== null && <OfDraft slug={org.slug} draft={filters.draft} isGroup={filters.group !== null} onAll={() => onFilters({ ...filters, draft: null, group: null })} />}<FiltersBar snapshot={listed} onFilters={onFilters} /></>} rowOf={(item, isWithOthers) => <Row item={item} isWithOthers={isWithOthers} />}
+            bar={<>{filters.draft !== null && <OfDraft slug={org.slug} draft={filters.draft} isGroup={filters.group !== null} onAll={() => onFilters({ ...filters, draft: null, group: null })} />}<FiltersBar snapshot={listed} onFilters={onFilters} /></>} empty={isDraftDecided ? t('companyMap.agent.only.empty') : null} rowOf={(item, isWithOthers) => <Row item={item} isWithOthers={isWithOthers} />}
           />
         </MapWords.Provider>
       </div>
@@ -259,7 +261,7 @@ function Entries({ org, client, matches, versions, notes, pathOf, isExample = fa
         {openKey === null && page === null && about && (
           <EmptyState icon={MapIcon} data-map-start={waiting}>
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('companyMap.start.title')}</h2>
-            <p className="max-w-md text-label text-secondary">{waiting === 0 ? t('studio.map.start.nothing') : t(may.approve ? 'companyMap.start.waiting' : 'companyMap.start.waitingView', { count: waiting, number: formatNumber(waiting) })}</p>
+            <p className="max-w-md text-label text-secondary">{waiting === 0 ? t('studio.map.start.nothing') : isFinished && isDraftDecided ? t('companyMap.agent.only.rest', { count: waiting, number: formatNumber(waiting) }) : t(may.approve ? 'companyMap.start.waiting' : 'companyMap.start.waitingView', { count: waiting, number: formatNumber(waiting) })}</p>
             {!done && <p className="max-w-md text-label-sm text-secondary">{t('companyMap.start.about')}</p>}
             {first && <PrimaryButton onClick={() => { go.current(); navigateShell(hrefOf(first)) }} data-map-begin="">{t(may.approve && waiting > 0 ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && filters.draft !== null && <p><ShellLink href={mapPath(org.slug, `drafts/run/${filters.draft}`)} className={`${LINK} ${THUMB}`} data-to-draft="">{t('companyMap.agent.toDraft')}</ShellLink></p>}

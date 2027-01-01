@@ -61,6 +61,9 @@ test('each of the nine kinds is written with its form, approved by somebody else
   const customer = await writeTable(page, org, 'customers', 'Customer in the shop', 'Somebody who has bought something, or has an account.')
   expect([order, customer]).toEqual(['object/order-of-a-customer', 'object/customer-in-the-shop'])
 
+  // whoever may write and ask the sources does not have to write all of it
+  await page.locator('[data-map-draft]').click()
+  await expect(page.locator('[data-map-drafts="new"]').getByRole('heading', { level: 2 })).toHaveText(en('companyMap.agent.start.title'))
   await begin(page, org, 'thing', 'Customer', 'A person or a company that buys from us.')
   await pick(page, 'in', 'cust', /Customer in the shop/)
   await expect(page.locator('[data-thing-part]')).toHaveCount(1)
@@ -245,7 +248,7 @@ test('who may only read, who may not ask the source, and another organisation', 
     expect(await rows(theirs)).toEqual([])
     await expect(theirs.getByText(en('companyMap.find.nothingForYou'))).toBeVisible()
     await expect(theirs.locator('[data-quick="open"]')).toHaveCount(0)
-    await expect(theirs.locator('[data-map-new]')).toHaveCount(0)
+    await expect(theirs.locator('[data-map-new], [data-map-draft]')).toHaveCount(0)
     await openEntries(theirs, org, 'page=new&make=word')
     await expect(theirs.getByText(en('companyMap.write.mayNot'))).toBeVisible()
     const write = await theirs.request.post(`/api/v1/orgs/${org.id}/company-map/entries`, { data: { kind: 'word', content: { title: 'Mine' } }, failOnStatusCode: false })

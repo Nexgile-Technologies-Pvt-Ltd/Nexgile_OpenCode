@@ -92,7 +92,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     if (!names.has(source)) names.set(source, new Names(from.tables.filter(({ readable }) => readable)))
     const declared = declaredKey(table)
     const found: FoundKey | null = declared ? { columns: declared, by: 'key' } : key ? { columns: [...key], by: 'match', rows: table.rows.count ?? 0 } : null
-    const find = objectDraft({ name: from.connection }, names.get(source)!, table, { key: found, linked: used.get(placeIn(source, placeOf(table))) ?? new Set(), at, ...(from.asks ? { ask: from.connection } : {}) })
+    const find = objectDraft({ name: from.connection }, names.get(source)!, table, { key: found, linked: used.get(placeIn(source, placeOf(table))) ?? new Set(), at, ...(from.asks ? { ask: from.connection, rowsAtSource: true } : {}) })
     const id = wish('object', find.content.id!, idFrom(`${from.connection} ${find.content.id}`, 'object'))
     const content = { ...find.content, id }
     finds.object.push({ ...find, kind: 'object', content })

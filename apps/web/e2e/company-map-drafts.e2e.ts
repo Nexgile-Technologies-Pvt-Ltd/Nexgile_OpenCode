@@ -95,6 +95,7 @@ test('from an empty map to a group on which somebody decided, without having wri
     await page.locator('[data-decide="approve"]').first().click()
     await expect.poll(async () => (await readRun(page, org, runId)).groups[0]!.entries.filter(({ isOpen }) => isOpen).length, { timeout: 30_000 }).toBe(left - 1)
   }
+  await expect(page.locator('[data-map-empty]')).toHaveText(words('only.empty'))
   await page.locator('[data-to-draft]').click()
   await expect(page.locator('[data-group]').first()).toContainText(words('group.done'))
   await shot(page, 'decided')

@@ -95,7 +95,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
               const rule = Object.fromEntries(Object.entries(part).filter(([field]) => !(ABOUT_PART as readonly string[]).includes(field)))
               const about = Object.fromEntries(ABOUT_PART.flatMap((field) => (part[field] === undefined ? [] : [[field, part[field]]])))
               return (
-                <li key={name} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-thing-part={name}>
+                <li key={name} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-thing-part={name} data-field={`in.${name}`}>
                   <div className="flex min-w-0 items-start justify-between gap-2">
                     <p dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{titleOf(one)}</p>
                     <button type="button" aria-label={t('companyMap.write.thing.removePart', { name: titleOf(one) })} disabled={disabled} onClick={() => onChange(withoutParts(content, [name]))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-part-remove=""><X aria-hidden="true" className="size-4" /></button>
@@ -126,7 +126,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
       {(parts.length > 1 || content.leading !== undefined) && (
         <Labelled group="leading" label={t('studio.form.label.leading')} hint={t('companyMap.write.thing.leadingHint')}>
           {(ids) => (
-            <select {...ids} value={textOf(content.leading)} disabled={disabled} onChange={({ target }) => onChange(withField(content, 'leading', target.value || undefined))} className={INPUT} data-thing-leading="">
+            <select {...ids} value={textOf(content.leading)} disabled={disabled} onChange={({ target }) => onChange(withField(content, 'leading', target.value || undefined))} className={INPUT} data-field="leading" data-thing-leading="">
               <option value="">{t('studio.map.questions.form.choose')}</option>
               {parts.map((one) => <option key={one.name} value={one.name}>{titleOf(one)}</option>)}
             </select>

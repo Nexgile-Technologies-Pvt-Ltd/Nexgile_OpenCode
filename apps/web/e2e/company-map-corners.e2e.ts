@@ -9,6 +9,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { layoutProblems } from './support/layout.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { seedPeople } from './support/budgets.ts'
 import { platformClient } from './support/platform.ts'
 import { giveRole, makeRole, ROLES_FLAG, rolesOn } from './support/roles.ts'
 import { en } from './support/session-checks.ts'
@@ -126,6 +127,50 @@ test('a right that is lost in the middle: nothing is saved, and what was typed s
     await openEntry(theirs, org, 'word/return')
     await expect(decide(theirs, 'approve')).toHaveCount(0)
   })
+})
+
+test('a question that is open is answered where it is asked: the form opens at that field, and not at its beginning', async ({ page, org }) => {
+  const ask = (field: string) => ({ kind: 'question' as const, code: `about_${field.replace(/\W/g, '_')}`, field, risk: 'middle' as const, text: `What about ${field}?` })
+  const { time_zone: _clock, ...questions } = ORDER.questions
+  const source = { kind: 'database', ref: 'company', place: 'shop.orders' }
+  const customer = { id: 'shop-customer', title: 'Shop customer', table: 'shop.customers', key: ['id'], fields: { id: { type: 'string', title: 'Number' }, state: { type: 'string', title: 'State' } } }
+  await sendDrafts(page, org, [
+    { kind: 'object', content: { ...ORDER, questions, source }, open: ['questions.time_zone', 'key', 'fields.total', 'table', 'questions'].map(ask) },
+    { kind: 'object', content: { ...customer, source: { ...source, place: 'shop.customers' } } },
+    { kind: 'number', content: { ...TURNOVER, source: { ...source, place: 'shop.orders.total' } }, open: ['formula', 'known'].map(ask) },
+    { kind: 'thing', content: { id: 'buyer', title: 'Buyer', in: { crm: { object: 'shop-customer', key: 'id' }, erp: { object: 'shop-order', key: 'id' } }, source: { ...source, place: 'crm and erp' } }, open: ['in.erp', 'leading', 'leads', 'title'].map(ask) },
+  ])
+  const PLACES: ReadonlyArray<readonly [entry: string, field: string, there: string]> = [
+    ['object/shop-order', 'questions.time_zone', '[data-object-clock]'], ['object/shop-order', 'key', '[data-change-group="key"] *'], ['object/shop-order', 'fields.total', '[data-change-column="total"] *'],
+    ['object/shop-order', 'table', '[data-change-group="table"] *'], ['object/shop-order', 'questions', '[data-write="questions"] *'],
+    ['number/turnover', 'formula', '[data-change-group="formula"] *'], ['number/turnover', 'known', '[data-change-group="known"] *'],
+    ['thing/buyer', 'in.erp', '[data-thing-part="erp"] *'], ['thing/buyer', 'leading', '[data-thing-leading]'], ['thing/buyer', 'leads', '[data-change-group="leads"] *'], ['thing/buyer', 'title', '[data-write="title"]'],
+  ]
+  for (const [entry, field, there] of PLACES) {
+    await openEntry(page, org, entry)
+    await page.locator(`[data-answer-point="${field}"]`).first().click()
+    await expect(page.locator(there).and(page.locator(':focus')), `${entry}: ${field}`).toBeInViewport()
+  }
+})
+
+test('among 500 people one is found by name, and looks after the entry', async ({ page, org }) => {
+  await seedPeople(org, 500)
+  await sendDrafts(page, org, [word('takings', 'Takings')])
+  await openEntry(page, org, 'word/takings')
+  await openForm(page, 'give').click()
+  const give = page.locator('[data-give-entry]')
+  await give.getByRole('radio', { name: en('studio.map.give.person') }).check()
+  const people = give.getByRole('combobox')
+  await expect.poll(() => people.locator('option').count()).toBeGreaterThanOrEqual(500)
+  const last = (await people.locator('option').last().textContent())!
+  // whoever types the name on the closed list gets there
+  await people.focus()
+  await page.keyboard.type(last)
+  await expect(people.locator('option:checked')).toHaveText(last)
+  await decide(page, 'give').click()
+  await expect(page.locator('main')).toContainText(en('studio.map.done.give', { title: 'Takings' }))
+  const { ownerPerson } = await readEntry(page, org, 'word/takings')
+  expect(ownerPerson && last.startsWith(ownerPerson.name ?? '')).toBe(true)
 })
 
 /** Tab until this has the focus, which is always seen. */

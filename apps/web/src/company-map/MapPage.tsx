@@ -2,11 +2,11 @@
  * The company map, `/o/:orgSlug/map/:tab` (#2424, docs/cloud/company-map-graph.md): one page with a tab for each way to look at it. The tabs stand in
  * `tabs.ts`, what the whole page says of the map beside its name in `MapFacts`. Behind the switch `cloud.company_map`.
  */
-import { Plus } from 'lucide-react'
+import { Bot, Plus } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows } from '@nexgile/platform-client'
-import { PRIMARY_BUTTON_CLASS } from '../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../pages/page-parts'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -28,6 +28,7 @@ const ExamplePage = lazy(() => import('./example/ExamplePage'))
 const MapTours = lazy(() => import('./tours/MapTours'))
 
 const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current]:bg-background aria-[current]:font-semibold'
+const BUTTON = 'min-h-9 gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 const PILL = 'rounded-full bg-background px-2.5 py-0.5 text-label-sm font-medium tabular-nums'
 
 export interface MapFrameProps {
@@ -38,11 +39,13 @@ export interface MapFrameProps {
   hrefOf(tab: string, search?: string): string
   /** Whose map it is, where it is not the one of the organisation. */
   name?: string
+  /** They may ask sources, so the agent can draft for them when they may write too. */
+  mayAsk?: boolean
   /** What is said above every tab. */
   children?: ReactNode
 }
 
-export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }: MapFrameProps) {
+export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = false, children }: MapFrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [facts, setFacts] = useState<MapFacts | null>(null)
@@ -66,7 +69,12 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
           {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
             ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
             : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
-          {facts?.mayWrite && hasEntries && !tab.hasButton && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto min-h-9 gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
+          {facts?.mayWrite && hasEntries && !tab.hasButton && (
+            <div className="ms-auto flex min-w-0 flex-wrap gap-2">
+              {mayAsk && tabs.some(({ id }) => id === 'drafts') && <ShellLink href={hrefOf('drafts/new')} className={`${SECONDARY_BUTTON_CLASS} ${BUTTON}`} data-map-draft=""><Bot aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.agent.start.do')}</span></ShellLink>}
+              <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ${BUTTON}`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>
+            </div>
+          )}
           <div ref={setHead} className="ms-auto flex min-w-0 flex-wrap gap-2 empty:hidden" data-map-head="" />
         </div>
         {children}
@@ -96,7 +104,7 @@ export default function MapPage({ params }: ShellPageProps) {
   if (!tab && name !== '') return <NotFoundPage />
   return (
     <>
-      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} /></MapSources>
+      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
       <Suspense fallback={null}><MapTours /></Suspense>
     </>
   )

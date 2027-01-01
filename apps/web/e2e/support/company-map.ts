@@ -61,7 +61,7 @@ export const ORDER = {
 export const TURNOVER = { id: 'turnover', title: 'Turnover', description: 'The totals of all orders.', object: 'shop-order', formula: 'sum(total)', unit: 'EUR', day: 'ordered_at' }
 const fromCompany = (place: string) => ({ kind: 'database', ref: 'company', place })
 /** What a program found, put into the map by a person. */
-export const sendDrafts = (page: Page, org: TestOrg, entries: ReadonlyArray<{ kind: CompanyMapKind; content: Record<string, unknown>; area?: string }>) =>
+export const sendDrafts = (page: Page, org: TestOrg, entries: ReadonlyArray<{ kind: CompanyMapKind; content: Record<string, unknown>; area?: string; open?: ReadonlyArray<{ kind: 'question' | 'guess' | 'warning'; code: string; field?: string; risk: 'low' | 'middle' | 'high'; text: string }> }>) =>
   platformClient(page.request).call('companyMap.drafts', { params: { orgId: org.id }, body: { from: 'e2e', owner: 'role:sales-head', valid: { from: '2027-01-01', until: null }, entries: entries.map(({ content, ...one }) => ({ ...one, content: { source: fromCompany(String(content.table ?? 'shop.orders')), ...content } })) as never } })
 /** One after the other, by the person whose page it is: each of them is a version. */
 export const approveAll = async (page: Page, org: TestOrg, keys: readonly string[]) => {

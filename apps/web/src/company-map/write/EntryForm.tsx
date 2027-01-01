@@ -106,6 +106,13 @@ export interface EntryFormProps {
   onCancel(): void
 }
 
+/** Where a field is written, such as `questions.time_zone` or `fields.total`: its own place, or else the part that it belongs to. */
+function placeOf(root: HTMLElement, field: string): HTMLElement | null {
+  const [name = '', part = ''] = field.split('.').map((one) => CSS.escape(one))
+  const places = [`[data-field="${CSS.escape(field)}"]`, ...(name === 'fields' && part !== '' ? [`[data-change-column="${part}"]`] : []), `[data-change-group="${name}"], [data-field="${name}"], [data-write="${name}"]`]
+  return places.reduce<HTMLElement | null>((found, place) => found ?? root.querySelector<HTMLElement>(place), null)
+}
+
 export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, meanwhile = null, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
@@ -216,17 +223,22 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
     return id === null ? said : { id, ...said }
   }
 
-  // Whoever opens a form begins with its first field; whoever came for one field begins there. A form that is there again after a reload leaves the focus to the entry
-  const isBack = useRef(first !== null)
+  // Whoever opens a form begins with its first field, and whoever came for one field there, as soon as it can be used: what can be chosen in it may still be read.
+  // A form that is there again after a reload leaves the focus to the entry
+  const reached = useRef<typeof about | 'back' | undefined>(first !== null ? 'back' : undefined)
   useEffect(() => {
     const root = form.current
-    if (!root || isBack.current) return
-    const name = about?.field?.split('.')[0]
-    const wanted = about?.field ? root.querySelector<HTMLElement>(`[data-change-column="${CSS.escape(about.field.split('.')[1] ?? '')}"], [data-change-group="${CSS.escape(name ?? '')}"], [data-field="${CSS.escape(name ?? '')}"], [data-write="${CSS.escape(name ?? '')}"]`) : null
-    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button') ?? root.querySelector<HTMLElement>('input, textarea')
-    target?.focus()
-    if (wanted) target?.scrollIntoView({ block: 'center' })
-  }, [about])
+    if (!root || reached.current === 'back' || reached.current === about) return
+    const begins = root.querySelector<HTMLElement>('input, textarea')
+    const wanted = about?.field ? placeOf(root, about.field) : begins
+    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button')
+    const isSomewhere = root.contains(document.activeElement) && document.activeElement !== begins
+    if (target && !isSomewhere && !target.matches(':disabled')) {
+      target.focus()
+      if (target !== begins) target.scrollIntoView({ block: 'center' })
+    } else if (!isSomewhere) return begins?.focus()
+    reached.current = about
+  })
 
   const save = (approve: boolean) => {
     if (busy) return
@@ -248,7 +260,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
     set('valid', textOf(next.from) === '' && textOf(next.until) === '' ? undefined : { ...next, until: next.until ?? null })
   }
   return (
-    <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
+    <form ref={form} noValidate onInput={() => { if (reached.current !== 'back') reached.current = about }} onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
       {id !== null && !words && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
       {isOlder && meanwhile === null && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
       {meanwhile !== null && meanwhile.theirs.length + meanwhile.both.length > 0 && (

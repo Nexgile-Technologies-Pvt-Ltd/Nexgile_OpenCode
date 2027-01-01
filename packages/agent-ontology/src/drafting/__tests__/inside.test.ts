@@ -123,6 +123,8 @@ describe('what of it is written as drafts', () => {
     const finds = findsInside(inside.drafts, { ...options, map: EMPTY_MAP, only: new Set(['dbo.KNA1', 'dbo.VBAK']) })
     expect(finds.objects.map(({ table: place }) => place).sort()).toEqual(['dbo.KNA1', 'dbo.VBAK'])
     for (const { find } of finds.objects) expect(find.content).toMatchObject({ source: { kind: 'database', ref: 'erp' }, questions: { connection: 'erp' } })
+    // who sees which rows is said at the source, so nobody is asked for it here
+    expect(finds.objects.flatMap(({ find }) => find.open ?? []).filter(({ code }) => code === 'rows_of_roles')).toEqual([])
     expect(finds.links).toHaveLength(1)
     const ids = new Map(finds.objects.map(({ table: place, find }) => [place, find.content.id]))
     expect(finds.links[0]!.find.content).toMatchObject({ from: { object: ids.get('dbo.VBAK') }, to: { object: ids.get('dbo.KNA1') } })

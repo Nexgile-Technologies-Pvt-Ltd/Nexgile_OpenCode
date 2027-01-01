@@ -198,12 +198,12 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
               <button type="button" disabled={disabled} onClick={() => onChange({ ...withClock(asked(content, source), browserTimeZone()) })} className={TEXT_BUTTON} data-let-ask="">{t('companyMap.write.object.letAsk')}</button>
             </Notice>
           ) : !saysRoles && (
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2" data-write="questions">
               <WordsField name="questions-also" label={t('studio.form.label.questions_also')} hint={t('companyMap.write.object.alsoHint')} value={itemsOf(questions.also)} disabled={disabled} onChange={(words) => onChange({ ...content, questions: withField(questions, 'also', words.length > 0 ? words : undefined) })} />
               {(hasTimes(content) || clock !== '') && (
                 <Labelled label={t('studio.map.drafts.standing.clock')} hint={t('companyMap.write.object.clockHint')}>
                   {(ids) => (
-                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="">
+                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="" data-field="questions.time_zone">
                       <option value="">{t('studio.map.questions.form.choose')}</option>
                       {timeZones(clock || 'UTC').map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
                     </select>

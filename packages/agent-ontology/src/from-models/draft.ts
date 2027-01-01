@@ -452,7 +452,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   }
   const saidOf = new Map(theirs.flatMap(({ fields }) => fields).toReversed().map((field) => [columnIn(described, field.column), field.description]))
   const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = saidOf.get(column.name); return said === undefined || said.trim() === '' ? column : { ...column, comment: said } }) }
-  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected' })
+  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected', rowsAtSource: true })
   const content = draft.content as EntryContent & { fields: Record<string, FieldDraft>; questions?: { connection?: string; also?: string[] } }
   for (const [column, said] of meaning) {
     const field = content.fields[fieldForColumn(content, column) ?? '']
@@ -464,7 +464,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   for (const column of table.known?.closed ?? []) { const field = content.fields[fieldForColumn(content, column) ?? '']; if (field) field.agents_may = 'never' }
   const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOfTable(other), ...(other.also ?? [])])], title)
   if (content.questions && also.length > 0) content.questions.also = also
-  const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
+  const open = [...(draft.open ?? [])]
   if (source === null) {
     delete content.questions
     content.table = liesAs(first.lies) || first.name
