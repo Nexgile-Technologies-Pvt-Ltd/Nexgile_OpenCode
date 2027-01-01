@@ -174,7 +174,7 @@ repository that it names there. `refused` says why an organisation does not let 
 | `permissionMode` | `safe` changes nothing, `ask` asks before each change, `guarded` works as the threads of the workspace do. It only takes rights away |
 | `budgetUsd` | What it may spend. Without one it has the usual budget of your organisation |
 | `baseBranch` | The branch it starts from. Without one it is the default branch |
-| `openPullRequest` | `true`: it opens a pull request when it is done. It never merges one |
+| `openPullRequest` | `false`: its changes stay on its branch. Without it, or with `true`, it opens a pull request when it changed something. It never merges one |
 | `changes` | Changes that are at no host yet, see [below](#changes-that-you-did-not-push) |
 | `callbackUrl` | An address that hears of each change, see below |
 

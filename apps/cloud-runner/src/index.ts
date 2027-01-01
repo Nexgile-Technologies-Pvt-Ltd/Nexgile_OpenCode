@@ -495,7 +495,7 @@ const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
 // until it is below 90% again. The status push goes out once the engine listens.
 let pushStatus: ((state: DiskState) => void) | null = null
 /** Sends a heartbeat at once, so the platform hears of a full or freed disk without waiting for the next beat. */
-let beatNow: (() => void) | null = null
+let beatNow: (() => Promise<unknown>) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
   // Every 30 s (tests scale it with NEXGILE_RUNNER_TEST_TIME_SCALE, as the volume's and the keys' timings)
@@ -503,7 +503,7 @@ const disk = createDiskWatch({
   onChange: (state) => {
     logEvent('runner.disk', { diskFull: state.full, data: state.data, tmp: state.tmp }, state.full ? 'error' : 'info')
     pushStatus?.(state)
-    beatNow?.()
+    void beatNow?.()
   },
 })
 disk.start()
@@ -1810,6 +1810,7 @@ const tunnels = new RunnerTunnels({
     : null,
   shells: () => personShells,
   isOn: tunnelsAreOn,
+  hearWhatIsOn: async () => { await beatNow?.() },
   isReady: () => isReadyForUpgrades(),
   isLeaving: () => runnerState.draining || runnerState.stopping,
 })
@@ -2578,7 +2579,7 @@ if (platformApi && session) {
   })
   void heartbeat.beat()
   const beats = heartbeat
-  beatNow = () => { void beats.beat() }
+  beatNow = () => beats.beat()
   beatSoon = () => beats.beatSoon()
 }
 

@@ -26,7 +26,8 @@ export interface CloudArgs {
   title?: string
   mode?: (typeof MODES)[keyof typeof MODES]
   budgetUsd?: number
-  isPullRequest: boolean
+  /** Without a word the platform decides: it opens one */
+  isPullRequest?: boolean
   isWatched: boolean
   /** What becomes of work that is not at the host; without a word a person is asked */
   isPushed: boolean
@@ -81,7 +82,8 @@ const FLAGS: readonly Flag[] = [
     args.mode = mode
   } },
   { names: ['--max-cost'], value: 'US dollars', of: ['run'], help: 'Stop when it has cost so much', set: (args, value) => { args.budgetUsd = amount('--max-cost', value) } },
-  { names: ['--pull-request'], of: ['run'], help: 'Open a pull request when it is done', set: (args) => { args.isPullRequest = true } },
+  { names: ['--pull-request'], of: ['run'], help: 'Open a pull request when it is done, as it does without a word', set: (args) => { args.isPullRequest = true } },
+  { names: ['--no-pull-request'], of: ['run'], help: 'Open none: the changes stay on its branch', set: (args) => { args.isPullRequest = false } },
   { names: ['--title'], value: 'name', of: ['run'], help: 'Its name; without one the beginning of the task', set: (args, value) => { args.title = value } },
   { names: ['--context'], value: 'file', of: ['run'], help: 'A text to read, such as the end of a log; can be written several times', set: (args, value) => { args.context.push(value) } },
   { names: ['--key'], value: 'text', of: ['run'], help: 'The same key starts one thread, however often this is run', set: (args, value) => { args.key = value } },
@@ -109,7 +111,7 @@ const FLAGS: readonly Flag[] = [
 
 export function parseCloudArgs(argv: string[]): CloudArgs {
   const args: CloudArgs = {
-    command: 'help', rest: [], behind: 0, isJson: false, isHere: false, isPullRequest: false, isWatched: false, isPushed: false, isSent: false, isWithout: false, context: [], hasNoInput: false,
+    command: 'help', rest: [], behind: 0, isJson: false, isHere: false, isWatched: false, isPushed: false, isSent: false, isWithout: false, context: [], hasNoInput: false,
     isWaiting: false, isEveryone: false, isAnswer: false, isStat: false, isCheck: false, isRemove: false,
   }
   const words: string[] = []

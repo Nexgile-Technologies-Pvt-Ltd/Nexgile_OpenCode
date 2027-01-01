@@ -199,6 +199,16 @@ describe('a line to this workspace', () => {
     expect(early.said[1]).toMatchObject({ t: 'open' })
 
     expect((await opened((await start({ isOn: () => false })).url)).said).toEqual([{ t: 'no', why: 'off' }])
+    // it was switched on a moment ago and the runner did not hear of it yet: it asks, and only then says no
+    let isOn = false
+    let asked = 0
+    const late = await opened((await start({ isOn: () => isOn, hearWhatIsOn: async () => { asked++; await Bun.sleep(20); isOn = true } })).url)
+    expect([late.said[0]?.t, asked]).toEqual(['open', 1])
+    expect((await opened((await start({ isOn: () => false, hearWhatIsOn: async () => { asked++ } })).url)).said).toEqual([{ t: 'no', why: 'off' }])
+    // whoever did not come from the platform has it ask for nothing
+    const stranger = await dial((await start({ isOn: () => false, hearWhatIsOn: async () => { asked++ } })).url, 'no.token.atall')
+    await stranger.closed
+    expect(asked).toBe(2)
     expect((await opened((await start({ isReady: () => false, isLeaving: () => true })).url)).said).toEqual([{ t: 'no', why: 'workspace_stopped' }])
     // its ticket is good for the next runner, and here as long as nothing came of it
     let isLeaving = true

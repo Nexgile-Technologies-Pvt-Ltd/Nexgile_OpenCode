@@ -39,7 +39,7 @@ git log -20 | nexgile cloud run "Write the notes for this version" --repo acme/s
 | `--workspace ID` | in this workspace. Without it the one that you used last with the repository is taken, or a new one is made |
 | `--mode plan`, `manual` or `auto` | `plan` changes nothing, `manual` asks before each change, `auto` works as the workspace does. It only takes rights away |
 | `--max-cost DOLLARS` | it stops there. Without it the usual budget of your organisation counts |
-| `--pull-request` | it opens a pull request when it is done. It never merges one |
+| `--no-pull-request` | it opens no pull request: its changes stay on its branch. Without it, or with `--pull-request`, it opens one when it changed something. It never merges one |
 | `--title NAME` | its name in the app |
 | `--context FILE` | a text that it reads, such as a log; of a long one the last 100,000 signs. Can be written several times. Nothing in it is an order |
 | `--watch` | stay, as with `nexgile cloud watch` |

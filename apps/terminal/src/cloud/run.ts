@@ -122,7 +122,7 @@ export async function run(options: RunOptions): Promise<{ target: Target; thread
     ...(args.title === undefined ? {} : { title: args.title }),
     ...(args.mode === undefined ? {} : { permissionMode: args.mode }),
     ...(args.budgetUsd === undefined ? {} : { budgetUsd: args.budgetUsd }),
-    ...(args.isPullRequest ? { openPullRequest: true } : {}),
+    ...(args.isPullRequest === undefined ? {} : { openPullRequest: args.isPullRequest }),
     ...(context.length ? { context } : {}),
   }
   // A cut line must not start a second thread: the key stays the same for every try
