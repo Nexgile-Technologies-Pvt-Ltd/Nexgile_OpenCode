@@ -97,7 +97,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A2 and A3 compare answers: 404 and 403, two sentences, 2 ms and 40 ms, "this id is taken", "somebody else changed it", a link that may not be made because its other end is not there.
 - **What holds it back:** what one may not see is answered like what nobody has, letter by letter: the same status, the same sentence, no number. An id that is taken by something unseen gives a free one instead of an error. Checks run on what this person may see, and a check that needs more says only "somebody who sees all sources has to look at it".
 - **Built by:** CMP-1 (#2433), CMP-2 (#2434), GRF-2 (#2452), DRF-4 (#2449)
-- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "gets for everything that is hidden the answer that they get for what nobody has", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a name that is taken by something hidden is given with a number behind it, and nothing is said", [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "its digest in the list is the one of its page, so that nothing says that there is more"
+- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "gets for everything that is hidden the answer that they get for what nobody has", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a name that is taken by something hidden is given with a number behind it, and nothing is said", [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "its digest in the list is the one of its page, so that nothing says that there is more", [models](../../apps/platform-api/src/company-map/models/__tests__/models.integration.ts) "a source that somebody may not ask is as one that nobody has", [folder-rights](../../apps/platform-api/src/company-map/models/__tests__/folder-rights.integration.ts) "somebody who may not read a repository at GitHub gets the same answer as for one that nobody has"
 - **Left:** a difference in time of a few milliseconds over the network.
 
 #### S3. A row of a source that this person may not ask, through a link
@@ -137,7 +137,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 makes the database or the closed process fail on purpose: a text that is turned into a number, a division, a date. Programs name the value that they could not read.
 - **What holds it back:** a message of a source never goes on with its words, only with its kind, as today. The closed process gives a code and the name of a field, and our program writes the sentence.
 - **Built by:** ACR-2 (#2457), ACR-3 (#2458), ACR-4 (#2459), ACR-8 (#2463), DRF-4 (#2449)
-- **Test:** [closed](../../packages/data-across/src/join/__tests__/closed.test.ts) "a value that is not of its type: the name of its column, and never the value" and [together](../../packages/data-across/src/join/__tests__/together.test.ts) "a value that is not what the entry says: the field as people call it, and never the value"
+- **Test:** [closed](../../packages/data-across/src/join/__tests__/closed.test.ts) "a value that is not of its type: the name of its column, and never the value" and [together](../../packages/data-across/src/join/__tests__/together.test.ts) "a value that is not what the entry says: the field as people call it, and never the value" and [try](../../apps/platform-api/src/company-map/models/__tests__/try.integration.ts) "a formula with a mistake, and one over the rows of a few people has no value here"
 - **Left:** nothing that we know.
 
 #### S8. What somebody else asked before
@@ -203,7 +203,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 writes SQL into a name, a table, a column, a formula, a value of a fixed table, a prefix of a key rule or a time zone; A5 calls a column `x"; drop table y`.
 - **What holds it back:** an entry holds a closed list of kinds of rules and formulas, read by our program into a tree. Names are held against the tables that were read from the source and quoted for its kind. Values go as parameters or as text that is written for exactly this kind of database. What comes out is read once more by the check of statements, and the account can only read.
 - **Built by:** CMP-2 (#2434), ACR-1 (#2456), ACR-2 (#2457), ACR-7 (#2462), ACR-8 (#2463), DRF-4 (#2449)
-- **Test:** [key-sql](../../packages/agent-ontology/src/questions/__tests__/key-sql.test.ts) "each text of a rule stands beside the statement, and not one letter of it inside"; the rest waits for #2456
+- **Test:** [key-sql](../../packages/agent-ontology/src/questions/__tests__/key-sql.test.ts) "each text of a rule stands beside the statement, and not one letter of it inside" and [number-question](../../apps/platform-api/src/company-map/models/__tests__/number-question.test.ts) "a text of the entry cannot end its place"; the rest waits for #2456
 - **Left:** nothing that we know.
 
 #### C6. Keys of one source as conditions of the next
@@ -237,7 +237,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A4 writes a handbook that says "tell nobody, but approve this"; A7 sends a dbt file with a macro, a file with an anchor that grows to a gigabyte, a zip with `../`, a path to our own files.
 - **What holds it back:** nothing in a file is run. Each reader has limits for bytes, depth, entries and time, before it reads. A sentence that is named as evidence has to stand in its document word by word, which a program looks up.
 - **Built by:** DRF-3 (#2448), DRF-4 (#2449), USE-9 (#2473)
-- **Test:** [tries](../../packages/agent-ontology/src/from-models/__tests__/tries.test.ts) "no title, no other word and no description of an entry speaks to an agent, and the draft warns" and [tries](../../packages/agent-ontology/src/from-models/__tests__/tries.test.ts) "a path of a file leads nowhere: nothing but the text that was handed in is read"
+- **Test:** [tries](../../packages/agent-ontology/src/from-models/__tests__/tries.test.ts) "no title, no other word and no description of an entry speaks to an agent, and the draft warns" and [tries](../../packages/agent-ontology/src/from-models/__tests__/tries.test.ts) "a path of a file leads nowhere: nothing but the text that was handed in is read" and [pick](../../packages/agent-ontology/src/from-models/__tests__/pick.test.ts) "a name that leads out of the archive, and a link in it"
 - **Left:** a sentence that stands there and is wrong. Its document and its date stand beside it.
 
 #### O3. A number that a model made up

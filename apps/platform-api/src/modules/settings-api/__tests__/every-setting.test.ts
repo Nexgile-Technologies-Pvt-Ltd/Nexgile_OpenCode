@@ -49,6 +49,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'a number of the company map is counted before and after a change, and nothing of it is kept': ['companyMapVersions.values'],
   'a question of one person to the company map, and their own list of them': ['companyMap.ask', 'companyMap.ask.forget', 'companyMap.ask.forgetAll'],
   'one meaning in the company map: programs put in drafts with the scope company_map:write, and whoever approves one has read it': ['companyMap.create', 'companyMap.change', 'companyMap.decide', 'companyMap.decideMany', 'companyMap.drafts', 'companyMap.compare', 'companyMapGraph.save'],
+  'a model of another program is read and compared, comes into the company map as drafts, and its numbers are tried: an entry is no setting, and programs put in drafts with the scope company_map:write': ['companyMapModels.tables', 'companyMapModels.compare', 'companyMapModels.take', 'companyMapModels.try'],
   'where a box stands in the picture of the company map': ['companyMapGraph.place'],
   'an earlier state of the company map counts again, and whoever brings it back has read what changes': ['companyMapVersions.back'],
   'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],

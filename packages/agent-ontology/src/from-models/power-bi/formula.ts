@@ -173,7 +173,7 @@ export class DaxFormula {
     }
     const cases = casesOf(dax)
     if (cases) return this.chosen(cases, place)
-    return refuseCall(name)
+    return refuseCall(dax)
   }
 
   /** `IF` outside of the rows decides by a result. Only the guard of a division says nothing of its own: `IF([b] = 0, BLANK(), [a] / [b])`. */
@@ -299,7 +299,7 @@ export class DaxFormula {
         break
       case 'KEEPFILTERS': if (first) return this.table(first, place)
     }
-    return refuseCall(name)
+    return refuseCall(dax)
   }
 
   private noMeasureInFilter(dax: Dax, table: string, place: Place): void {
@@ -347,7 +347,7 @@ export class DaxFormula {
     }
     if (dax.is === 'call' && !/^(?:AND|OR|NOT|ISBLANK|CONTAINSSTRING|CONTAINSSTRINGEXACT|IF|SWITCH)$/.test(dax.name)) {
       if (isTable(dax)) { const rows = this.table(dax, { ...place, filters: [] }); return { on: rows.different ? new Set([this.nameOf(rows.different)]) : null, names: this.namesIn(dax, place), when: rows.when, keeps: true } }
-      refuseCall(dax.name)
+      refuseCall(dax)
     }
     this.lookFor(dax, place)
     const on = this.columnsIn(dax, place)

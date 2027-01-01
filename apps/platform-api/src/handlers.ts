@@ -47,6 +47,7 @@ import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './mo
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
 import { matchHandlers } from './company-map/matches/handlers.ts'
+import { companyModelHandlers } from './company-map/models/handlers.ts'
 import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
@@ -375,6 +376,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...companyMapGraphHandlers(deps),
     ...companyMapVersionHandlers(deps),
     ...companyMapValueHandlers(deps),
+    ...companyModelHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),

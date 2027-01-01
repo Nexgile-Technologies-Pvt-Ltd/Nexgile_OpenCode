@@ -4,7 +4,7 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES } from '@nexgile/platform-client'
 import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
@@ -62,6 +62,16 @@ test('every route that decides is for a person with a session, and a new one tha
     // and nobody hands the rights of somebody else on
     expect([id, /\b(?:viewerOf|deciderOf|SignedIn\.of)\(ctx\)/.test(handler)]).toEqual([id, true])
   }
+})
+
+test('a model of another program comes in by a person who is signed in and may write, and nothing of it is a decision', () => {
+  const text = code.get('company-map/models/handlers.ts')!
+  for (const { id, auth } of Object.values(COMPANY_MODEL_ROUTES)) {
+    expect([id, auth]).toEqual([id, 'session'])
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapModels\./)[0]!
+    expect([id, /authz: WRITE(?:_BY_ITSELF)?,/.test(handler), /\b(?:viewerOf|deciderOf)\(ctx\)/.test(handler)]).toEqual([id, true, true])
+  }
+  expect(having(/\bsettle\(|\bdecision: 'approve'/, /^company-map\/models\//)).toEqual([])
 })
 
 test('the versions: nobody goes back without the right to approve and a session, and going back takes the way of every decision', () => {

@@ -203,6 +203,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapGraph.save` (POST /api/v1/orgs/:orgId/company-map/graph/changes) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
 | `companyMapGraph.texts` (GET /api/v1/orgs/:orgId/company-map/graph/texts) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
 | `companyMapGraph.tryLink` (POST /api/v1/orgs/:orgId/company-map/graph/try-link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
+| `companyMapModels.compare` (POST /api/v1/orgs/:orgId/company-map/models/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
+| `companyMapModels.folder` (GET /api/v1/orgs/:orgId/company-map/models/folder) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
+| `companyMapModels.list` (GET /api/v1/orgs/:orgId/company-map/models) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
+| `companyMapModels.tables` (POST /api/v1/orgs/:orgId/company-map/models/tables) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
+| `companyMapModels.take` (POST /api/v1/orgs/:orgId/company-map/models/take) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
+| `companyMapModels.try` (POST /api/v1/orgs/:orgId/company-map/models/try) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
 | `companyMapVersions.back` (POST /api/v1/orgs/:orgId/company-map/versions/back) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.changes` (GET /api/v1/orgs/:orgId/company-map/versions/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.entry` (GET /api/v1/orgs/:orgId/company-map/versions/entry) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
@@ -3170,6 +3176,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `companyMap.drafts` | request | 32 MiB | — | 413 `payload_too_large` | CMP-1 |
 | A request body of `companyMap.try` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
 | A request body of `companyMapGraph.save` | request | 32 MiB | — | 413 `payload_too_large` | GRF-2 |
+| A request body of `companyMapModels.compare` | request | 32 MiB | — | 413 `payload_too_large` | DRF-4 |
+| A request body of `companyMapModels.tables` | request | 5 MiB | — | 413 `payload_too_large` | DRF-4 |
+| A request body of `companyMapModels.take` | request | 32 MiB | — | 413 `payload_too_large` | DRF-4 |
 | A request body of `environments.create` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `environments.update` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
@@ -4703,6 +4712,18 @@ CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes,
 | Boxes of the graph that are moved at once | request | 2,000 | — | 400 `validation_failed` | GRF-1 |
 | Entries that somebody changed in the graph and saves at once | request | 300 | — | 400 `validation_failed` | GRF-2 |
 | What hangs on an entry that somebody changes in the graph | request | 3,000 entries and 16 MiB | — | 422 `limit_reached` (`details.limit`: `company_map_texts`) | GRF-2 |
+
+## Models of other programs for the company map
+
+DRF-4 ([company-map-models.md](company-map-models.md)): what a model of another program may hold that comes into the map.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| The files of a model | file or folder | 25 MiB together, 3,000 files | — | the page says so before it reads them; a folder of a repository answers 409 `conflict` (`details.reason`: `too_large` or `too_many_files`) | DRF-4 |
+| Tables of a model that are looked for | request | 5,000 | — | 400 `validation_failed` | DRF-4 |
+| Entries that come in at once | request | 32 MiB, as from every program | — | 413 `payload_too_large` | DRF-4 |
+| Models that the map remembers, to bring in a newer file | organisation | 500 | — | the oldest one goes out of the list, and its entries stay | DRF-4 |
+| Numbers that are tried in their source | request | 5 | — | 400 `validation_failed`; a number for which no time is left says so, and can be tried again | DRF-4 |
 
 ## Matches of the company map
 

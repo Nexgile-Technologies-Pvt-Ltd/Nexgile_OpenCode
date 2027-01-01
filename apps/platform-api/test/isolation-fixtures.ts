@@ -11393,6 +11393,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapVersions.back': companyMapVersionFixture({ body: (at) => ({ to: at, seen: at }) }),
   'companyMapVersions.uses': companyMapVersionFixture({ query: (entries) => ({ entries }) }),
   'companyMapVersions.values': companyMapVersionFixture({ body: (at) => ({ id: 'a-secret-number', before: { at }, after: { at } }) }),
+  'companyMapModels.list': {
+    setup: async (ctx) => {
+      const { key, ids } = await aCompanySource(ctx)
+      const name = `a secret model of A ${++n}`
+      await ctx.world.t.admin`insert into company_map_models (org_id, name, format, came_from, sources, numbers_taken, numbers_left, taken_by, taken_at) values (${A(ctx)}, ${name}, 'dbt', 'files', ${`{${key}}`}::text[], 3, 1, ${ctx.members.A.editor.userId}, now())`
+      return { input: { params: { orgId: A(ctx) } }, ids: [...ids, name] }
+    },
+  },
+  'companyMapModels.tables': companySourcesFixture(({ table }) => ({ tables: [{ name: table }] })),
+  'companyMapModels.compare': companyMapFixture({ namesNothing: true, body: ({ source }) => ({ name: 'By B', format: 'dbt', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: source } } }] }) }),
+  'companyMapModels.take': companyMapFixture({ namesNothing: true, body: ({ source }) => ({ name: 'By B', format: 'dbt', from: { kind: 'files' }, entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: source } } }] }) }),
+  'companyMapModels.try': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ numbers: [id] }) }),
+  'companyMapModels.folder': {
+    setup: async (ctx) => {
+      const { repoId, fullName } = await aInstallation(ctx)
+      const query = { repositoryId: repoId }
+      return { input: { params: { orgId: A(ctx) }, query }, ids: [fullName], mixed: { params: { orgId: B(ctx) }, query } }
+    },
+  },
   'studio.map.list': studioMapFixture(),
   'studio.map.settings': studioMapFixture({ body: () => ({ peopleForFinal: 1 }) }),
   'studio.map.reviewers': studioMapFixture(),

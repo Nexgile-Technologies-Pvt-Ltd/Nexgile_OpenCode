@@ -15,9 +15,12 @@ import { readOssie } from './ossie.ts'
 import { readPowerBi } from './power-bi/index.ts'
 import { isSemanticViewSql, readSnowflake } from './snowflake.ts'
 
-export { draftFromModel, lineFrom, type Counted, type FromModel, type KnownTable, type ModelDrafts, type NumberFound } from './draft.ts'
+export { draftFromModel, lineFrom, type Counted, type FromModel, type KnownTable, type ModelDrafts, type NumberFound, type TableAt } from './draft.ts'
+export { sameFormula } from './tree.ts'
 export { formatOf, isModelFile } from './format.ts'
 export { FORMAT_NAMES, MODEL_FORMATS, PART_KINDS, type Left, type Lies, type ModelFile, type ModelFormat, type ModelRefusal, type PartKind, type Place, type ReadModel, type TheirModel } from './model.ts'
+export { pickModel, PICK_LIMITS, type Chosen, type NotPicked, type Picked } from './pick.ts'
+export { describedFrom, knownTable, type ReadTable } from './tables.ts'
 export { INSTEAD, NOTES, REASONS, sayNote, sayWhy, type Instead, type Note, type NoteCode, type Why, type WhyCode } from './why.ts'
 
 const READERS: Record<ModelFormat, (files: readonly ModelFile[]) => ReadModel> = { dbt: readDbt, power_bi: readPowerBi, snowflake: readSnowflake, databricks: readDatabricks, ossie: readOssie }

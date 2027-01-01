@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { addEntry, approve, changeContent, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type Find, type MapEntry } from '../index.ts'
+import { addEntry, approve, changeContent, compareDrafts, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type Find, type MapEntry } from '../index.ts'
 import { approved, AT, content, done, FINDER, LATER, LENA, table, tested, TODAY, TOM } from './helpers.ts'
 
 const find = (name: string, more: Record<string, unknown> = {}, ref = 'stockly'): Find => ({ kind: 'object', content: { title: name, source: table(`public.${name}`, ref), fields: { id: { type: 'integer' } }, ...more } })
@@ -114,6 +114,49 @@ describe('what a person wrote or approved', () => {
     const { map, report } = await merge(added.map, [find('invoice')])
     expect(report).toMatchObject({ added: [], proposed: ['object/bill'] })
     expect(only(map).content.title).toBe('bill')
+  })
+})
+
+describe('a find of which a person says that it is this entry', () => {
+  const theirs = (more: Record<string, unknown> = {}) => find('turnover', { source: { kind: 'code', ref: 'model', place: 'metrics.turnover' }, note: 'theirs', ...more })
+  const say = (map: BusinessMap, finds: Find[], onto: [number, string][]) => mergeDrafts(map, finds, FINDER, LATER, {}, undefined, new Map(onto))
+
+  test('waits beside what a person approved, and the next one from there finds the entry by itself', async () => {
+    const signed = await approved(only(await start(find('invoice', { owner: 'role:finance-head' }))))
+    const map = put(await start(find('invoice', { owner: 'role:finance-head' })), signed)
+    // without a word it is another entry
+    expect((await merge(map, [theirs()])).report.added).toEqual(['object/turnover'])
+    const { map: next, report } = await say(map, [theirs()], [[0, 'object/invoice']])
+    expect(report).toMatchObject({ added: [], proposed: ['object/invoice'], placed: ['object/invoice'] })
+    expect(only(next)).toMatchObject({ state: 'approved', content: signed.content, proposals: [{ content: { id: 'invoice', note: 'theirs' } }] })
+    const taken = put(next, takeProposal(only(next), only(next).proposals![0]!.digest, TOM, LATER)!)
+    expect(only(taken)).toMatchObject({ state: 'draft', content: { id: 'invoice', note: 'theirs', owner: 'role:finance-head' }, inUse: { content: signed.content } })
+    expect((await merge(taken, [theirs()])).report).toMatchObject({ unchanged: ['object/invoice'], added: [], proposed: [] })
+    expect((await merge(taken, [theirs({ note: 'newer' })])).report).toMatchObject({ proposed: ['object/invoice'], added: [] })
+  })
+
+  test('is written anew where nobody touched the draft of a machine, and what names it follows', async () => {
+    const map = await start(find('invoice'))
+    const { map: next, report } = await say(map, [theirs(), { kind: 'link', content: { id: 'l', title: 'l', source: { kind: 'code', ref: 'model', place: 'l' }, from: { object: 'turnover', fields: ['id'] }, to: { object: 'turnover', fields: ['id'] }, many: 'none' } }], [[0, 'object/invoice']])
+    expect(report).toMatchObject({ updated: ['object/invoice'], added: ['link/l'] })
+    expect(next.entries[1]!.content).toMatchObject({ from: { object: 'invoice' }, to: { object: 'invoice' } })
+  })
+
+  test('is a new one when that entry is not there, is of another kind, or belongs to another find already', async () => {
+    const map = await start(find('invoice'))
+    for (const key of ['object/gone', 'number/invoice', '']) expect((await say(map, [theirs()], [[0, key]])).report.added).toEqual(['object/turnover'])
+    expect((await say(map, [theirs(), find('invoice')], [[0, 'object/invoice']])).report).toMatchObject({ added: ['object/turnover'], unchanged: ['object/invoice'] })
+    const two = await say(map, [theirs(), theirs({ source: { kind: 'code', ref: 'model', place: 'metrics.other' } })], [[0, 'object/invoice'], [1, 'object/invoice']])
+    expect(two.report).toMatchObject({ updated: ['object/invoice'], added: ['object/turnover'] })
+    const gone = removeEntry(map, 'object', 'invoice', TOM, AT)
+    if (!gone.ok) throw new Error(gone.message)
+    expect((await say(gone.map, [theirs()], [[0, 'object/invoice']])).report.added).toEqual(['object/turnover'])
+  })
+
+  test('is compared with that entry before anybody takes it', async () => {
+    const map = await start(find('invoice'))
+    expect(await compareDrafts(map, [theirs()], FINDER, LATER, new Map([[0, 'object/invoice']]))).toMatchObject([{ becomes: 'updated', id: 'invoice', before: { content: { id: 'invoice' } }, content: { id: 'invoice', note: 'theirs' } }])
+    expect(await compareDrafts(map, [theirs()], FINDER, LATER)).toMatchObject([{ becomes: 'added', id: 'turnover' }])
   })
 })
 

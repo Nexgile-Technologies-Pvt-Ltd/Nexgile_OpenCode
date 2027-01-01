@@ -14,6 +14,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [MADE]: [
     // ONE-3: who started a match of the company map
     'company_match_runs.person_id',
+    // DRF-4: who took a model of another program into the company map
+    'company_map_models.taken_by',
     'agent_commits.user_id',
     'ai_test_results.created_by',
     'ai_test_set_versions.imported_by',

@@ -56,7 +56,7 @@ describe('the made-up shop', () => {
       'number Time Intelligence: Current: calculation_group', 'number Time Intelligence: Last year: calculation_group',
       'number Pieces since november: several_tables (Order Lines, Calendar)', 'number Orders above the average: query_inside',
       'number Sales YTD: over_time', 'number Sales last year: over_time', 'number Growth: over_time', 'number Running sales: over_time', 'number Share of all: share_of_all', 'number Rank of the customer: over_rows',
-      'number Chosen status: chosen_filter', 'number Sales by day of shipping: other_link', 'number Sales by price of the product: several_tables (RELATED)', 'number Names of the customers: list', 'number Sales as text: no_number',
+      'number Chosen status: chosen_filter', 'number Sales by day of shipping: other_link', 'number Sales by price of the product: several_tables (Products)', 'number Names of the customers: list', 'number Sales as text: no_number',
       'number Traffic light: own_result', 'number Middle order: function (MEDIAN)', 'number Best three: over_rows', 'number Orders with their customers: changed_table (Expanded Customers)', 'number Days of the calendar: date_table',
       'number Products of a clean category: changed_table (Trimmed Text)', 'number Round and round: circle (Round and round)', 'number Round and round again: circle (Round and round again)', 'number Broken: not_readable (it ends too early)',
       'number Gone: not_in_file (Orders[Turnover])', 'number Customers with orders: function (a measure for each row)', 'number Orders of week 50: function (WEEKNUM)', 'number Sales of companies: several_tables (Order, Customer)',
@@ -185,7 +185,7 @@ describe('formulas', () => {
     const drafts = draft([bim({ it: 'CALCULATE(SUM(Orders[net]), Orders[ordered_on] >= DATE(2026, 1, 1))' })], [])
     expect(said(drafts, 'it')).toBe('sum(net) where ordered_on >= 2026-01-01')
     expect(drafts.numbers[0]!.notes.map(({ code }) => code)).toEqual(['replaces_filter', 'day_unknown', 'which_day'])
-    expect(drafts.unmatched).toEqual([{ table: 'Order', lies: 'public.orders', in: [] }])
+    expect(drafts.unmatched).toEqual([{ id: 'Orders', table: 'Order', lies: 'public.orders', fits: [] }])
   })
 })
 

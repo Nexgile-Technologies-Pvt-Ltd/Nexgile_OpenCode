@@ -406,6 +406,7 @@ import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
+import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
@@ -1722,6 +1723,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerMatchExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
+    registerCompanyModelExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

@@ -14,7 +14,7 @@ import {
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
-import { closedNeeds, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
+import { closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, sourceNames, type Node } from './needs.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
@@ -200,6 +200,15 @@ export async function readEntries(tx: OrgTx, keys: readonly CompanyMapKey[] | nu
     select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`e`)}
       and ${open ? isVisible(tx, open, 'entries', tx.fragment`e.needs`) : tx.fragment`true`}
     order by e.kind, e.entry_id`
+  return rows.map(fromRow)
+}
+
+/** The objects that name one of these sources, by its key, and are not out. */
+export async function objectsOfSources(tx: OrgTx, keys: readonly string[], open: OpenSources): Promise<MapRow[]> {
+  if (keys.length === 0) return []
+  const rows = await tx.named('company_map.objects_of_sources')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind = 'object' and e.state <> 'removed' and e.sources && ${textList(tx, keys.map((key) => `${DATABASE}${key}`))} and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+    order by e.entry_id`
   return rows.map(fromRow)
 }
 

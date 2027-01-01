@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { compareDrafts, EMPTY_MAP, mergeDrafts, type BusinessMap, type MapEntry } from '../../entry/index.ts'
+import type { Source } from '@nexgile/agent-spec/schema'
+import type { EntryContent } from '../../entry/index.ts'
 import { approved, FINDER, LATER } from '../../entry/__tests__/helpers.ts'
 import { shopSource } from '../../../bench/models/index.ts'
 import type { TableDescription } from '../../from-sql/describe.ts'
-import { draftFromModel, readModel, type KnownTable, type ModelDrafts } from '../index.ts'
+import { draftFromModel, knownTable, readModel, type KnownTable, type ModelDrafts, type TableAt } from '../index.ts'
 
 const AT = '2027-01-04'
 const draft = (text: string, tables: readonly KnownTable[] = shopSource(), ref = 'shop', readAt = AT): ModelDrafts => {
@@ -26,7 +28,7 @@ const table = (name: string, columns: string[], more: Partial<TableDescription> 
 describe('its tables', () => {
   test('that no source has come in, and say so, also in each number', () => {
     const made = draft(semantic(), [])
-    expect(made.unmatched).toEqual([{ table: 'Order', lies: 'orders', in: [] }])
+    expect(made.unmatched).toEqual([{ id: 'orders', table: 'Order', lies: 'orders', fits: [] }])
     const object = only(made, 'object')
     expect(object.content).toMatchObject({ title: 'Order', table: 'orders', key: ['id'], source: { kind: 'code', ref: 'shop', place: 'semantic_models.orders' } })
     expect(object.content.questions).toBeUndefined()
@@ -43,9 +45,32 @@ describe('its tables', () => {
     const lies = (relation: string) => draft(semantic({ model: '"x"', more: `node_relation: ${relation}` }), inBoth)
     expect(lies('{ alias: orders, schema_name: SALES, database: copy }').numbers[0]!.source).toBe('copy')
     expect(lies('{ alias: orders, schema_name: public, database: gone }').numbers[0]!.source).toBe('shop')
-    expect(lies('{ alias: orders, schema_name: sales, database: gone }').unmatched).toEqual([{ table: 'Order', lies: 'gone.sales.orders', in: [] }])
+    expect(lies('{ alias: orders, schema_name: sales, database: gone }').unmatched).toEqual([{ id: 'orders', table: 'Order', lies: 'gone.sales.orders', fits: [] }])
     // nobody guesses which of two it is
-    expect(draft(semantic(), [...shopSource('a'), ...shopSource('b')]).unmatched).toEqual([{ table: 'Order', lies: 'orders', in: ['a', 'b'] }])
+    expect(draft(semantic(), [...shopSource('a'), ...shopSource('b')]).unmatched).toEqual([{ id: 'orders', table: 'Order', lies: 'orders', fits: [{ source: 'a', schema: 'public', name: 'orders' }, { source: 'b', schema: 'public', name: 'orders' }] }])
+  })
+  test('of which several have the name are taken as a person says', () => {
+    const read = readModel([{ path: 'model.yml', text: semantic() }])
+    if (!read.ok) throw new Error(read.message)
+    const tables = [...shopSource('a'), ...shopSource('b'), ...shopSource('b').map((one) => ({ ...one, table: { ...one.table, schema: 'old' } }))]
+    const made = (which: TableAt | null, among = tables) => draftFromModel({ model: read.model, ref: 'shop', readAt: AT, tables: among, which: new Map([['orders', which]]) })
+    expect(made({ source: 'b', schema: 'old', name: 'orders' })).toMatchObject({ unmatched: [], numbers: [{ source: 'b' }] })
+    expect(only(made({ source: 'b', schema: 'old', name: 'orders' }), 'object').content.table).toBe('old.orders')
+    expect(made({ source: 'a', schema: 'public', name: 'orders' })).toMatchObject({ unmatched: [], numbers: [{ source: 'a' }] })
+    // none of them, one that is not there, and "none" for the only one
+    expect(made(null).unmatched[0]!.fits).toHaveLength(3)
+    expect(made({ source: 'c', schema: 'public', name: 'orders' })).toMatchObject({ unmatched: [{ id: 'orders' }], numbers: [{ source: null }] })
+    expect(made(null, shopSource('a'))).toMatchObject({ unmatched: [{ id: 'orders', fits: [{ source: 'a' }] }], numbers: [{ source: null }] })
+  })
+  test('with a column that somebody closed give no number over it, and agents never see it', () => {
+    const read = (shown: string) => shopSource().map(({ table }) => knownTable({ source: 'shop', system: 'postgresql', table: { ...table, about: null, rows: null, primaryKey: ['id'], references: [], columns: table.columns.map(({ name, type }) => ({ name, type, about: null, shown: table.name === 'orders' && name === 'total' ? shown : 'all' })) } }))
+    for (const shown of ['nothing', 'whether', 'last_four']) {
+      const made = draft(semantic(), read(shown))
+      expect(made.numbers).toEqual([])
+      expect(made.left).toMatchObject([{ kind: 'number', name: 'turnover', why: { code: 'closed_column', name: '"total"' } }])
+      expect(only(made, 'object').content.fields).toMatchObject({ total: { agents_may: 'never' } })
+    }
+    expect(draft(semantic(), read('all')).numbers).toHaveLength(1)
   })
   test('that the map has already keep their object, and only the numbers are new', () => {
     const [object] = draft(semantic()).finds
@@ -53,6 +78,66 @@ describe('its tables', () => {
     const made = draft(semantic(), shopSource().map((one) => (one.table.name === 'orders' ? { ...one, object: mine } : one)))
     expect(made.finds.map(({ kind }) => kind)).toEqual(['number'])
     expect(only(made, 'number').content).toMatchObject({ object: 'sale', formula: 'sum(amount)' })
+  })
+  describe('that the map has already get what the model says about them', () => {
+    const SAYS = { more: 'label: Sale\n    description: Every sale of the shop', dimensions: '{ name: total, type: categorical, label: Amount, description: With tax }, { name: id, type: categorical, label: No }' }
+    const plain = (): EntryContent => structuredClone(only(draft(semantic({ metrics: '' })), 'object').content) as EntryContent
+    const bring = (object: EntryContent, more: Partial<KnownTable> = {}, says: Parameters<typeof semantic>[0] = SAYS) => draft(semantic(says), shopSource().map((one) => (one.table.name === 'orders' ? { ...one, object, ...more } : one)))
+    const own = (made: ModelDrafts) => made.left.filter(({ why }) => why.code === 'own_words').map(({ name, said }) => [name, said])
+
+    test('as a draft that nobody has touched: the words of the model are better', () => {
+      const made = bring({ ...plain(), title: 'T_ORDERS', description: 'Made by a model of ours' }, { isUntouched: true })
+      const object = only(made, 'object')
+      expect(object.content).toMatchObject({ title: 'Sale', description: 'Every sale of the shop', fields: { total: { title: 'Amount', description: 'With tax', agents_may: ['show', 'add_up'] }, id: { title: 'No' } } })
+      expect((object.content.source as { kind: string; ref: string }[]).map(({ kind, ref }) => `${kind} ${ref}`)).toEqual(['database shop', 'code shop'])
+      expect(own(made)).toEqual([])
+      expect(only(made, 'number').content).toMatchObject({ object: 'order', formula: 'sum(total)' })
+      expect(made.finds[made.numbers[0]!.find]!.kind).toBe('number')
+    })
+    test('as one of a person: only what is missing, and the rest is listed', () => {
+      const mine = { ...plain(), title: 'Our order' } as EntryContent
+      const made = bring(mine)
+      expect(only(made, 'object').content).toMatchObject({ title: 'Our order', description: 'Every sale of the shop', fields: { total: { title: 'Amount', agents_may: (mine.fields as Record<string, { agents_may: string[] }>).total!.agents_may } } })
+      expect(own(made)).toEqual([['orders', 'Sale']])
+      expect(made.counts.tables).toEqual({ there: 1, taken: 1, left: 0 })
+    })
+    test('and nothing when it says nothing new, so the next time is no news', () => {
+      const first = only(bring(plain(), { isUntouched: true }), 'object').content as EntryContent
+      for (const more of [{}, { isUntouched: true }, { found: first }]) {
+        const again = bring(first, more)
+        expect(again.finds.map(({ kind }) => kind)).toEqual(['number'])
+        expect(again.numbers[0]!.find).toBe(0)
+        expect(own(again)).toEqual([])
+      }
+    })
+    test('a column that the source describes too has the words of the model, also the next time', () => {
+      const inSource = (known: KnownTable): KnownTable => ({ ...known, table: { ...known.table, columns: known.table.columns.map((column) => (column.name === 'total' ? { ...column, comment: 'net amount in eur' } : column)) } })
+      const sources = shopSource().map((one) => (one.table.name === 'orders' ? inSource(one) : one))
+      const first = only(draft(semantic(SAYS), sources), 'object').content as EntryContent
+      expect(first.fields).toMatchObject({ total: { description: 'With tax' } })
+      const again = draft(semantic(SAYS), sources.map((one) => (one.table.name === 'orders' ? { ...one, object: first, isUntouched: true, found: first } : one)))
+      expect([again.finds.map(({ kind }) => kind), again.left.filter(({ why }) => why.code === 'own_words')]).toEqual([['number'], []])
+    })
+    test('later only what it says otherwise now, and never over the words of a person', () => {
+      const first = only(bring(plain(), { isUntouched: true }), 'object').content as EntryContent
+      const approvedNow = { ...structuredClone(first), fields: { ...(first.fields as object), id: { ...(first.fields as Record<string, object>).id, title: 'Number of the order' } } } as EntryContent
+      const later = { ...SAYS, more: 'label: Sale\n    description: Every sale, also those that came back', dimensions: '{ name: total, type: categorical, label: Amount, description: With tax }, { name: id, type: categorical, label: Nr }' }
+      const made = bring(approvedNow, { found: first }, later)
+      expect(only(made, 'object').content).toMatchObject({ title: 'Sale', description: 'Every sale, also those that came back', fields: { id: { title: 'Number of the order' } } })
+      expect(own(made)).toEqual([['orders.id', 'Nr']])
+      // another program found it last: nobody knows then whether the words are a person's
+      expect(own(bring(approvedNow, { found: { ...first, source: (first.source as Source[])[0]! } }, later))).toEqual([['orders', 'Every sale, also those that came back'], ['orders.id', 'Nr']])
+    })
+    test('an object that leaves the column out says so, and one without a source is not written', () => {
+      const { total: _total, ...fields } = plain().fields as Record<string, object>
+      expect(bring({ ...plain(), fields } as EntryContent).left).toContainEqual(expect.objectContaining({ kind: 'number', why: { code: 'does_not_fit', name: 'the object "Order" has no field for the column "total"' } }))
+      expect(bring({ ...plain(), source: undefined } as EntryContent).finds.map(({ kind }) => kind)).toEqual(['number'])
+    })
+    test('another table with its name gets another id', () => {
+      const text = `semantic_models:\n  - { name: sale_line, model: ref('sale_lines'), entities: [{ name: l, type: primary, expr: id }], measures: [{ name: n, agg: count, expr: id }] }\n  - { name: orders, model: ref('orders'), entities: [{ name: order, type: primary, expr: id }], measures: [{ name: total, agg: sum }] }\nmetrics:\n  - { name: lines, type: simple, type_params: { measure: n } }\n  - { name: turnover, type: simple, type_params: { measure: total } }`
+      const made = draft(text, [{ source: 'shop', table: table('sale_lines', ['id']) }, { source: 'shop', table: table('orders', ['id', 'total']), object: { ...plain(), id: 'sale-line' } as EntryContent }])
+      expect(made.finds.filter(({ kind }) => kind !== 'link').map(({ kind, content }) => [kind, content.id, content.object])).toEqual([['object', 'sale-line-2', undefined], ['number', 'lines', 'sale-line-2'], ['number', 'turnover', 'sale-line']])
+    })
   })
   test('a number over a column that the source does not have is listed', () => {
     const made = draft(semantic(), [{ source: 'shop', table: table('orders', ['id', 'amount']) }])

@@ -2801,6 +2801,9 @@
   "company_map_asked": {
     "optional": true
   },
+  "company_map_models": {
+    "optional": true
+  },
   "company_map_places": {
     "optional": true
   },

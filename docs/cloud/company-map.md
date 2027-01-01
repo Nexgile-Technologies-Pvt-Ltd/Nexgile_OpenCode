@@ -49,6 +49,7 @@ They put in drafts, and nothing else. A file that says "approved" gives a draft.
 
 - New finds become drafts.
 - What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
+- What dbt, Power BI, Snowflake or Databricks know already [comes in as drafts](company-map-models.md), out of the files of that model.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
 - What somebody took out stays out. The entry says that it was found again.

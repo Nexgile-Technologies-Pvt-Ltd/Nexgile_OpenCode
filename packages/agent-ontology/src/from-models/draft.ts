@@ -6,7 +6,8 @@ import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { MAX_EXPRESSION_LENGTH, type Expr } from '@nexgile/agent-spec/expr'
 import { PACKAGE_LIMITS, textProblem, type Source } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
-import type { EntryContent } from '../entry/entry.ts'
+import { contentTextOrNull } from '../entry/canonical.ts'
+import type { EntryContent, EntryFields } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
@@ -29,6 +30,19 @@ export interface KnownTable {
   table: TableDescription
   /** The object that the map has for it. */
   object?: EntryContent
+  /** Nobody has touched that object since a machine wrote it, and nobody approved it: what the company says in its own model is better. */
+  isUntouched?: boolean
+  /** What a machine found last for that object. */
+  found?: EntryFields
+  /** Columns of it that somebody closed, in whole or in part. No number counts them. */
+  closed?: ReadonlySet<string>
+}
+/** One table of one source. */
+export interface TableAt {
+  source: string
+  database?: string
+  schema: string
+  name: string
 }
 
 export interface FromModel {
@@ -37,6 +51,8 @@ export interface FromModel {
   ref: string
   readAt: string
   tables?: readonly KnownTable[]
+  /** Which table a person chose where several have the name that the model says, by the id of the table in the model. Null: none of them. */
+  which?: ReadonlyMap<string, TableAt | null>
 }
 
 /** A number that came in, with everything that a person compares before it is taken. */
@@ -65,8 +81,8 @@ export interface ModelDrafts {
   finds: Find[]
   numbers: NumberFound[]
   left: Left[]
-  /** Tables of the model that no connected source has, or that more than one has. */
-  unmatched: { table: string; lies: string; in: string[] }[]
+  /** Tables of the model that no connected source has (`fits` is empty), or several have: then a person says which one is meant. `id`: what `which` calls it. */
+  unmatched: { id: string; table: string; lies: string; fits: TableAt[] }[]
   counts: { tables: Counted; fields: Counted; links: Counted; numbers: Counted }
 }
 
@@ -124,6 +140,8 @@ interface Table {
   /** The object of the map, or the draft of it. */
   content: EntryContent
   find: Find | null
+  /** Whether the draft may say what agents may do with this field. Where a person said it, or approved it, that stays. */
+  mayGive(field: string): boolean
 }
 
 const liesAs = (lies: Lies | null): string => (lies === null ? '' : [lies.database, lies.schema, lies.name].filter((part) => part !== undefined).join('.'))
@@ -163,7 +181,10 @@ class Known implements Columns {
   learnedIn(table: string): ReadonlyMap<string, ColumnKind> { return this.learned.get(table) ?? new Map() }
 }
 
-export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromModel): ModelDrafts {
+const tableAt = ({ source, database, table: { schema, name } }: KnownTable): TableAt => ({ source, ...(database === undefined ? {} : { database }), schema, name })
+const isAt = (one: KnownTable, at: TableAt): boolean => one.source === at.source && one.database === at.database && one.table.schema === at.schema && one.table.name === at.name
+
+export function draftFromModel({ model, ref, readAt, tables: known = [], which = new Map() }: FromModel): ModelDrafts {
   const left: Left[] = [...model.left]
   const format = FORMAT_NAMES[model.format]
   // the map finds an entry again by its place, so two parts with one name have to have two
@@ -183,8 +204,10 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   const unmatched: ModelDrafts['unmatched'] = []
   for (const table of model.tables) {
     const fits = table.lies === null ? [] : fitting(table.lies, known)
-    matches.set(table.id, fits.length === 1 ? fits[0]! : null)
-    if (fits.length !== 1) unmatched.push({ table: titleOfTable(table), lies: liesAs(table.lies), in: fits.map(({ source }) => source) })
+    const chosen = which.get(table.id)
+    const one = fits.length === 1 && chosen !== null ? fits[0]! : chosen ? fits.find((fit) => isAt(fit, chosen)) ?? null : null
+    matches.set(table.id, one)
+    if (one === null) unmatched.push({ id: table.id, table: titleOfTable(table), lies: liesAs(table.lies), fits: fits.map(tableAt) })
   }
   const columns = new Known(model, matches)
 
@@ -222,6 +245,8 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     ids.set(`${kind}/${id}`, ids.get(`${kind}/${id}`) ?? 1)
     return id
   }
+  // what the map has already keeps its id, whatever comes before it in the file
+  for (const match of matches.values()) if (match?.object) ids.set(`object/${match.object.id}`, 1)
   const usedBy = Map.groupBy(translated.flatMap(({ formula, day }) => [...columnsOf(formula), ...(day ? [day] : [])]), ({ table }) => table)
   for (const given of byPlace.values()) {
     // the one that has all rows, and the most to say, gives its name to the object
@@ -229,18 +254,18 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     const [first] = theirs as [TheirTable]
     const match = matches.get(first.id) ?? null
     const described = match?.table ?? describedBy(theirs, columns, joined, usedBy)
-    const table: Table = { theirs, known: match, described, content: { id: '', title: '' }, find: null }
-    if (match?.object) table.content = match.object
+    const table: Table = { theirs, known: match, described, content: { id: '', title: '' }, find: null, mayGive: () => true }
+    if (match?.object) withTheirWords(table, match, { ref: lineFrom(ref, PACKAGE_LIMITS.value)!, ofModel: sourceIn(first.place), left })
     else {
       const find = objectOf(table, names, { readAt, format, source: match?.source ?? null, linked: new Set(theirs.flatMap(({ id }) => [...(joined.get(id) ?? [])])), sourceIn })
       find.content.id = idOf(find.content.title, 'object')
       table.find = find
       table.content = find.content as EntryContent
-      finds.push(find)
     }
+    if (table.find) finds.push(table.find)
     for (const { id, fields } of theirs) {
       tables.set(id, table)
-      for (const field of fields) if (fieldForColumn(table.content, columnIn(described, field.column)) === null) left.push({ kind: 'field', name: `${first.name}.${field.column}`, place: field.place, why: described.columns.length > PACKAGE_LIMITS.fields ? { code: 'too_many_fields' } : { code: 'does_not_fit', name: `its table has no column "${field.column}"` } })
+      for (const field of fields) if (fieldForColumn(table.content, columnIn(described, field.column)) === null) left.push({ kind: 'field', name: `${first.name}.${field.column}`, place: field.place, why: isGone(table, field.column) ? { code: 'does_not_fit', name: `its table has no column "${field.column}"` } : described.columns.length > PACKAGE_LIMITS.fields ? { code: 'too_many_fields' } : { code: 'does_not_fit', name: `${notInObject(table)} "${field.column}"` } })
     }
   }
 
@@ -291,7 +316,9 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     const [table] = over as [Table]
     if (table.known === null && table.theirs.every(({ lies }) => lies === null)) { stays('made_table'); continue }
     const gone = used.filter((name) => fieldForColumn(table.content, columnIn(table.described, name.field)) === null)
-    if (gone.length > 0) { stays('does_not_fit', `its table has no column ${[...new Set(gone.map(({ field }) => `"${field}"`))].join(', ')}`); continue }
+    if (gone.length > 0) { stays('does_not_fit', `${gone.some(({ field }) => isGone(table, field)) ? 'its table has no column' : notInObject(table)} ${[...new Set(gone.map(({ field }) => `"${field}"`))].join(', ')}`); continue }
+    const closed = [...used, ...(day ? [day] : [])].flatMap(({ table: of, field }) => { const column = columnIn(table.described, field); return tables.get(of) === table && table.known?.closed?.has(column) ? [`"${column}"`] : [] })
+    if (closed.length > 0) { stays('closed_column', [...new Set(closed)].join(', ')); continue }
     const fieldOf = ({ field }: ColumnName): string => fieldForColumn(table.content, columnIn(table.described, field))!
     const { formula, where } = withWhere(whole)
     const [formulaText, whereText] = [write(formula, fieldOf), where && write(where, fieldOf)]
@@ -319,7 +346,10 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   const countOf = (kind: Left['kind'], taken: number): Counted => { const stayed = left.filter((one) => one.kind === kind).length; return { there: taken + stayed, taken, left: stayed } }
   const fields = model.tables.reduce((sum, table) => sum + table.fields.length, 0)
   const fieldsGone = left.filter(({ kind, why: { code } }) => kind === 'field' && (code === 'too_many_fields' || code === 'does_not_fit')).length
-  return { finds, numbers, left: left.map(clean), unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
+  // an object of the map to which the model adds nothing is no news
+  const isNews = finds.map((find) => { const known = knownOf.get(find); return known === undefined || contentTextOrNull({ ...known, source: undefined }) !== contentTextOrNull({ ...(find.content as EntryContent), source: undefined }) })
+  const placeNow = isNews.map(((at) => (is: boolean) => (is ? at++ : -1))(0))
+  return { finds: finds.filter((_, at) => isNews[at]), numbers: numbers.map((number) => ({ ...number, find: placeNow[number.find]! })), left: left.map(clean), unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
 }
 
 /** What stays out is read by a person who decides, so nothing in it may hide or turn a text, and no name fills the page. */
@@ -327,6 +357,55 @@ const clean = ({ name, place, why, said, ...one }: Left): Left => ({
   ...one, name: lineFrom(name) ?? 'No name', place: { file: lineFrom(place.file, PACKAGE_LIMITS.value) ?? '?', at: lineFrom(place.at, PACKAGE_LIMITS.value) ?? '?' },
   why: why.name === undefined ? why : { ...why, name: lineFrom(why.name, PACKAGE_LIMITS.value) ?? '?' }, ...(said === undefined ? {} : { said: quoteFrom(said) }),
 })
+
+/** For the find of an object that the map has already: that object. */
+const knownOf = new WeakMap<Find, EntryContent>()
+
+/**
+ * The object of the map with what the model says about it. What a person wrote or approved stays as it is: only what is missing is added, and what this model said last and says
+ * otherwise now. Words of the model that stay out for that reason are listed.
+ */
+function withTheirWords(table: Table, { object, isUntouched = false, found }: KnownTable, { ref, ofModel, left }: { ref: string; ofModel: Source; left: Left[] }): void {
+  const sources = (content: EntryFields): Source[] => (Array.isArray(content.source) ? content.source : content.source ? [content.source as Source] : [])
+  const content = structuredClone(object!)
+  const last = found && sources(found).some((one) => one.kind === 'code' && one.ref === ref) ? found : undefined
+  const lastFields = last === undefined ? {} : fieldsIn(last as EntryContent)
+  const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other)
+  const say = (group: { title?: string; description?: string }, before: { title?: string; description?: string } | undefined, field: 'title' | 'description', text: string | undefined, what: Pick<Left, 'name' | 'place'>, isBetter: boolean) => {
+    if (text === undefined || text === group[field]) return
+    if (group[field] === undefined || isBetter || (before !== undefined && same(before[field], group[field]))) group[field] = text
+    else left.push({ kind: 'other', ...what, why: { code: 'own_words' }, said: text })
+  }
+  const { theirs, described } = table
+  const [first] = theirs as [TheirTable]
+  const title = first.isPart || isOrder(first.title) ? undefined : lineFrom(first.title)
+  say(content, last as { title?: string } | undefined, 'title', title, { name: first.name, place: first.place }, isUntouched)
+  say(content as { description?: string }, last as { description?: string } | undefined, 'description', first.isPart ? undefined : descriptionFrom(first.description).description, { name: first.name, place: first.place }, isUntouched)
+  const add = (group: { also?: string[] }, words: readonly (string | undefined)[], name: string) => { const all = otherWords([...(group.also ?? []), ...words], name); if (all.length > (group.also?.length ?? 0)) group.also = all }
+  const questions = content.questions as { also?: string[] } | undefined
+  if (questions) add(questions, [...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOfTable(other), ...(other.also ?? [])])], content.title)
+  const fields = fieldsIn(content)
+  for (const { fields: all } of theirs) for (const field of all) {
+    const name = fieldForColumn(content, columnIn(described, field.column))
+    const own = name === null ? undefined : fields[name]
+    if (!own) continue
+    const what = { name: `${first.name}.${field.column}`, place: field.place }
+    say(own, lastFields[name!], 'title', isOrder(field.title) ? undefined : lineFrom(field.title), what, isUntouched)
+    say(own, lastFields[name!], 'description', descriptionFrom(field.description).description, what, false)
+    add(own, field.also ?? [], own.title ?? field.column)
+  }
+  for (const column of table.known?.closed ?? []) { const field = fields[fieldForColumn(content, column) ?? '']; if (field && isUntouched) field.agents_may = 'never' }
+  if (!sources(content).some((one) => one.kind === 'code' && one.ref === ref)) content.source = [...sources(content), ofModel]
+  table.content = content
+  table.mayGive = (name) => isUntouched || (last !== undefined && same(lastFields[name]?.agents_may, fields[name]?.agents_may))
+  // one without a source could not be found again by its place, so nothing is said about it
+  if (sources(object!).length === 0) { table.content = object!; return }
+  table.find = { kind: 'object', content }
+  knownOf.set(table.find, object!)
+}
+/** Whether the source has no such column. Else it is the object of the map that leaves it out. */
+const isGone = ({ described }: Table, column: string): boolean => !described.columns.some(({ name }) => name === columnIn(described, column))
+const notInObject = ({ content }: Table): string => `the object "${content.title}" has no field for the column`
 
 /** The column as the source writes it, when a file writes its letters in another way. */
 function columnIn(table: TableDescription, name: string): string {
@@ -370,7 +449,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
     if (!meaning.has(column) && (own !== undefined || also.length > 0)) meaning.set(column, { ...(own === undefined ? {} : { title: own }), ...(also.length > 0 ? { also } : {}) })
   }
   const saidOf = new Map(theirs.flatMap(({ fields }) => fields).toReversed().map((field) => [columnIn(described, field.column), field.description]))
-  const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = saidOf.get(column.name); return said === undefined || column.comment !== undefined ? column : { ...column, comment: said } }) }
+  const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = saidOf.get(column.name); return said === undefined || said.trim() === '' ? column : { ...column, comment: said } }) }
   const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected' })
   const content = draft.content as EntryContent & { fields: Record<string, FieldDraft>; questions?: { connection?: string; also?: string[] } }
   for (const [column, said] of meaning) {
@@ -379,6 +458,8 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
     if (said.title !== undefined) field.title = said.title
     if (said.also) field.also = said.also
   }
+  // what is closed in the source is closed for agents, whatever its name says
+  for (const column of table.known?.closed ?? []) { const field = content.fields[fieldForColumn(content, column) ?? '']; if (field) field.agents_may = 'never' }
   const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOfTable(other), ...(other.also ?? [])])], title)
   if (content.questions && also.length > 0) content.questions.also = also
   const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
@@ -406,13 +487,13 @@ const withAllRights = (content: EntryContent) => Object.fromEntries(Object.entri
 const holdsDay = (content: EntryContent, name: string): boolean => { const field = fieldsIn(content)[name]; return field?.type === 'string' && (field.format === 'date' || field.format === 'date-time') }
 
 /** The company adds this column up already, so its draft says that agents may. What is about a person stays "never", and a person decides. */
-function giveRights({ find, content }: Table, formula: Expr, where: Expr | null, day: string | undefined): void {
+function giveRights({ find, content, mayGive }: Table, formula: Expr, where: Expr | null, day: string | undefined): void {
   // what a person wrote in the map stays as it is
   if (!find) return
   const fields = fieldsIn(content)
   const give = (name: string, right: 'show' | 'group' | 'add_up') => {
     const field = fields[name]
-    if (!field || field.agents_may === 'never') return
+    if (!field || field.agents_may === 'never' || !mayGive(name)) return
     field.agents_may = [...new Set([...(field.agents_may ?? ['show' as const]), right])]
   }
   const nameOf = ({ field }: ColumnName) => fieldForColumn(content, field) ?? field

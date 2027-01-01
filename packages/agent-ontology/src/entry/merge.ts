@@ -80,6 +80,12 @@ export function originOf(kind: EntryKind, content: { source?: Source | Source[] 
 
 type Program = Extract<Actor, { kind: 'program' }>
 
+/**
+ * What a person said about finds that come from another place than the entry with the same meaning: this find (its place in the list) is that entry (`number/turnover`). From then on
+ * the entry belongs to the place of the find, so that the next one from there finds it again. An entry of another kind, or one that is not there, counts as not said.
+ */
+export type Onto = ReadonlyMap<number, string>
+
 /** Where each find belongs, and what the map calls it. Nothing is written yet. */
 interface Places {
   placed: Placed[]
@@ -90,7 +96,7 @@ interface Places {
   keys: (string | null)[]
 }
 
-function placesOf(existing: BusinessMap, found: readonly Find[]): Places {
+function placesOf(existing: BusinessMap, found: readonly Find[], onto: Onto = new Map()): Places {
   const { entries, removed } = existing
   const report: Places = { placed: [], idOf: () => undefined, twice: [], withoutSource: 0, keys: [] }
   const places = new Map<string, { list: 'entries' | 'removed'; index: number }>()
@@ -98,6 +104,22 @@ function placesOf(existing: BusinessMap, found: readonly Find[]): Places {
   // An entry of a person has no `origin`, but it may name the same place as its source.
   entries.forEach((entry, index) => remember(entry.origin ?? originOf(entry.kind, entry.content) ?? undefined, { list: 'entries', index }))
   removed.forEach((entry, index) => remember(entry.origin, { list: 'removed', index }))
+  // what belongs to another find already is not given away
+  const said = new Map<number, number>()
+  if (onto.size > 0) {
+    const named = new Map(entries.map((entry, index) => [keyOf(entry), index]))
+    const given = new Set(found.flatMap((find) => {
+      const base = originOf(find.kind, find.content) ?? ''
+      return [base, apartFrom(base, find.content.id ?? idFrom(find.content.title, find.kind))].flatMap((origin) => { const place = places.get(origin); return place?.list === 'entries' ? [place.index] : [] })
+    }))
+    for (const [index, key] of onto) {
+      const entry = named.get(key)
+      const find = found[index]
+      if (entry === undefined || !find || entries[entry]!.kind !== find.kind || given.has(entry)) continue
+      given.add(entry)
+      said.set(index, entry)
+    }
+  }
   const taken = new Map<EntryKind, Set<string>>()
   const takenOf = (kind: EntryKind) => {
     let ids = taken.get(kind)
@@ -122,7 +144,7 @@ function placesOf(existing: BusinessMap, found: readonly Find[]): Places {
     const before = seen.get(origin)
     if (before) { if (before.text !== text) report.twice.push(wish); report.keys.push(keyAt.get(origin) ?? null); continue }
     seen.set(origin, { wish, text })
-    const place = places.get(origin)
+    const place = places.get(origin) ?? (said.has(index) ? { list: 'entries' as const, index: said.get(index)! } : undefined)
     const id = place ? (place.list === 'entries' ? entries[place.index]!.content.id : removed[place.index]!.id) : freeId(wish, takenOf(find.kind))
     takenOf(find.kind).add(id)
     placed.push({ index, find, wish, id, origin, text, place })
@@ -167,10 +189,10 @@ function withNamed(chosen: ReadonlySet<number>, namedBy: (index: number) => numb
  * `only`: the places in the list of the finds that a person chose, when they take over one after the other. The new entries that these name
  * come along. The others change nothing, but they have to be in the list, because the chosen ones name them.
  */
-export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, standing: Standing = {}, only?: ReadonlySet<number>): Promise<{ map: BusinessMap; report: MergeReport }> {
+export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, standing: Standing = {}, only?: ReadonlySet<number>, onto?: Onto): Promise<{ map: BusinessMap; report: MergeReport }> {
   const entries = [...existing.entries]
   const removed = [...existing.removed]
-  const { placed, idOf, twice, withoutSource, keys } = placesOf(existing, found)
+  const { placed, idOf, twice, withoutSource, keys } = placesOf(existing, found, onto)
   const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice, withoutSource, placed: keys, sameNames: [] }
   const chosen = only && withNamed(only, newOnesNamedBy(placed))
 
@@ -211,8 +233,8 @@ export interface Compared {
 }
 
 /** What `mergeDrafts` would do with each find, for a person who decides first. Null: the find has no source, or came twice. Nothing changes. */
-export async function compareDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string): Promise<(Compared | null)[]> {
-  const { placed, idOf } = placesOf(existing, found)
+export async function compareDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, onto?: Onto): Promise<(Compared | null)[]> {
+  const { placed, idOf } = placesOf(existing, found, onto)
   const namedBy = newOnesNamedBy(placed)
   const result = found.map((): Compared | null => null)
   for (const one of placed) {
@@ -251,7 +273,7 @@ function heirsOf(finds: readonly { wish: string; base: string | null; text: stri
  * What a machine found, as text, to see whether it is news. How many values matched is not: in a database that people work with, 97 in a
  * hundred are 96 tomorrow, and an owner must not get a proposal for that.
  */
-function newsText({ source, ...content }: Find['content']): string {
+export function newsText({ source, ...content }: Find['content']): string {
   const steady = (one: Source): Source => (one.found_by?.share === undefined ? one : { ...one, found_by: { ...one.found_by, share: undefined } })
   return contentText({ ...content, id: '', ...(source === undefined ? {} : { source: Array.isArray(source) ? source.map(steady) : steady(source) }) })
 }
@@ -277,7 +299,7 @@ function withOpen<Of extends { open?: OpenPoint[] }>(entry: Of, open: OpenPoint[
 const standingText = (content: EntryContent): string => JSON.stringify([content.owner, content.valid?.from, content.valid?.until, clockOf(content)])
 
 /** Its own draft, which no person has touched. An approved version may stand beside it. */
-const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
+export const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
 
 async function joined(entry: MapEntry, { content, open, text, origin }: { content: EntryContent; open: OpenPoint[]; text: string; origin: string }, by: Actor, at: string, standing: Standing): Promise<{ entry: MapEntry; how: 'unchanged' | 'updated' | 'proposed' }> {
   const isNews = entry.lastFound !== text

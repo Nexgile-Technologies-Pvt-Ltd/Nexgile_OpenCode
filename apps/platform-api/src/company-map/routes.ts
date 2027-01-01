@@ -37,7 +37,7 @@ const NO_ROW = { none: 'changes nothing: it says what would be wrong with a text
 
 const LAST_EVENT = /^[0-9]{1,19}$/
 
-function doerOf(ctx: RequestContext): Doer {
+export function doerOf(ctx: RequestContext): Doer {
   const { actorType, actorId } = auditActor(ctx.principal)
   return { audit: { type: actorType, id: actorId }, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null } }
 }

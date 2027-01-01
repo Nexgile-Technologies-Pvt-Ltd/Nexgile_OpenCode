@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
+  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -556,6 +556,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapGraph.tryLink', 'GRF-2'],
   ['companyMapGraph.save', 'GRF-2'],
   ['companyMapGraph.*', 'GRF-1'],
+  ['companyMapModels.*', 'DRF-4'],
   ['companyMapVersions.*', 'CMP-7'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -2816,6 +2817,24 @@ function companyMapArea(): LimitArea {
   }
 }
 
+/** DRF-4: a model of another program (docs/cloud/company-map-models.md). */
+function companyModelArea(): LimitArea {
+  const m = COMPANY_MODEL_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'DRF-4' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Models of other programs for the company map',
+    intro: 'DRF-4 ([company-map-models.md](company-map-models.md)): what a model of another program may hold that comes into the map.',
+    limits: [
+      row('The files of a model', 'file or folder', `${bytes(m.folderBytes)} together, ${num(m.files)} files`, 'the page says so before it reads them; a folder of a repository answers 409 `conflict` (`details.reason`: `too_large` or `too_many_files`)'),
+      row('Tables of a model that are looked for', 'request', num(m.tables), invalid),
+      row('Entries that come in at once', 'request', `${bytes(COMPANY_MAP_LIMITS.draftBytes)}, as from every program`, '413 `payload_too_large`'),
+      row('Models that the map remembers, to bring in a newer file', 'organisation', num(m.models), 'the oldest one goes out of the list, and its entries stay'),
+      row('Numbers that are tried in their source', 'request', num(m.tries), `${invalid}; a number for which no time is left says so, and can be tried again`),
+    ],
+  }
+}
+
 /** ONE-3: lists without a common number that are matched (docs/agents/matching.md). */
 function mapMatchArea(): LimitArea {
   const m = MAP_MATCH_LIMITS
@@ -3723,6 +3742,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     dataArea(),
     sourcesArea(),
     companyMapArea(),
+    companyModelArea(),
     mapMatchArea(),
     threadsArea(config),
     studioArea(),

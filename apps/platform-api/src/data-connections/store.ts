@@ -286,6 +286,23 @@ export async function tablesCalled(tx: OrgTx, connectionId: string, said: string
   return (exact.length > 0 ? exact : [...rows]).slice(0, limit).map(({ isExact: _, ...row }) => row)
 }
 
+/**
+ * What may be asked in these databases under one of these names, in small letters, whatever their case is there, also where each person gets only their own rows. A reference stays only when its other end
+ * may be asked too. At most `limit`, those of one database together.
+ */
+export async function tablesWithNames(tx: OrgTx, connectionIds: readonly string[], names: readonly string[], limit: number): Promise<Array<TableRow & { connectionId: string }>> {
+  if (connectionIds.length === 0 || names.length === 0) return []
+  const rows = await tx.named('data.tables_with_names')<TableRow & { connectionId: string }>`
+    select t.connection_id as "connectionId", ${tableColumns(tx)} from data_tables t
+    where t.org_id = ${tx.orgId} and t.connection_id = any(${textArray(connectionIds)}::uuid[]) and t.state in ('seen', 'own_rows') and lower(t.name) = any(${textArray(names)}::text[])
+    order by t.connection_id, t.schema_name, t.name limit ${limit}`
+  const ends = [...new Map(rows.flatMap(({ connectionId, references }) => (references ?? []).map(({ to }) => [`${connectionId}\n${to.schema}\n${to.name}`, { connection: connectionId, schema: to.schema, name: to.name }] as const))).entries()]
+  const seen = new Set((ends.length === 0 ? [] : await tx.named('data.ends_seen')<{ connection: string; schema: string; name: string }>`
+    select t.connection_id as connection, t.schema_name as schema, t.name from jsonb_to_recordset(${JSON.stringify(ends.map(([, end]) => end))}::text::jsonb) as x(connection uuid, schema text, name text)
+      join data_tables t on t.org_id = ${tx.orgId} and t.connection_id = x.connection and t.schema_name = x.schema and t.name = x.name and t.state in ('seen', 'own_rows')`).map(({ connection, schema, name }) => `${connection}\n${schema}\n${name}`))
+  return rows.map((row) => ({ ...row, references: row.references && row.references.filter(({ to }) => seen.has(`${row.connectionId}\n${to.schema}\n${to.name}`)) }))
+}
+
 /** Those whose names stand in the record of a question. */
 export async function tablesNamed(tx: OrgTx, connectionId: string, names: readonly string[]): Promise<DataTableName[]> {
   if (names.length === 0) return []

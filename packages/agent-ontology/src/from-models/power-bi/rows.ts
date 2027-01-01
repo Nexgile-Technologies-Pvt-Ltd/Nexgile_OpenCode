@@ -58,10 +58,11 @@ const REASONS: readonly (readonly [RegExp, WhyCode])[] = [
   [/^(?:SUMMARIZE|SUMMARIZECOLUMNS|ADDCOLUMNS|SELECTCOLUMNS|GROUPBY|CROSSJOIN|GENERATE|GENERATEALL|UNION|INTERSECT|EXCEPT|NATURALINNERJOIN|NATURALLEFTOUTERJOIN|DATATABLE|ROW)$/, 'query_inside'],
 ]
 const OVER_ROWS = /^(?:SUM|AVERAGE|MIN|MAX|COUNT|COUNTA|DISTINCTCOUNT|COUNTROWS|MEDIAN|CALCULATE|(?:SUM|AVERAGE|MIN|MAX|COUNT|MEDIAN)X)$/
-export function refuseCall(name: string): never {
+export function refuseCall({ name, args: [first] }: Extract<Dax, { is: 'call' }>): never {
   const code = REASONS.find(([names]) => names.test(name))?.[1]
   if (code === undefined) throw new Untold('function', name)
-  throw code === 'several_tables' ? new Untold(code, name) : new Untold(code)
+  // the table that it looks into says more than the name of the function
+  throw code === 'several_tables' ? new Untold(code, (first?.is === 'column' ? first.table : first?.is === 'name' ? first.name : undefined) ?? name) : new Untold(code)
 }
 
 /** A part of a sum: its value, the columns that have to be filled for it, and the rows for which it counts. */
@@ -210,7 +211,7 @@ export class DaxRows {
   /** `in` tells a missing value from 0, other than `=`. */
   private within({ of, list, like = 'strict' }: Extract<Dax, { is: 'in' }>): Expr {
     const rows = this.setOf(list)
-    if (rows === null) { if (list.is === 'call') refuseCall(list.name); throw new Untold('query_inside') }
+    if (rows === null) { if (list.is === 'call') refuseCall(list); throw new Untold('query_inside') }
     const sides = of.map((one) => this.side(one))
     if (rows.some((row) => row.length !== sides.length)) throw new Untold('not_readable', 'the list after IN has other columns')
     const [only] = sides
@@ -545,7 +546,7 @@ export class DaxRows {
       }
       return [{ sign: 1, value: call('days_between', end(from), end(to)), of, when }]
     }
-    return refuseCall(name)
+    return refuseCall(dax)
   }
 
   /** `price - discount` stays one value when none of its columns can be missing, because it reads better. */
