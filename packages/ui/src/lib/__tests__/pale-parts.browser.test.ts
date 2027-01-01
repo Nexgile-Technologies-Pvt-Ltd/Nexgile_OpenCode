@@ -55,6 +55,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(body)).toEqual([said].flat())
   })
 
+  test('a list to choose from is found by what is chosen; one where nothing is chosen yet needs its edge', async () => {
+    const list = (chosen: string) => `<select class="pale" aria-label="Status"><option value="">${chosen}</option><option>Done</option></select>`
+    expect(await found(list('Any'))).toEqual([])
+    expect(await found(list(''))).toEqual([expect.stringContaining('select "Status" (.pale)')])
+  })
+
   test('a cell that can be changed where it stands is found by what is in it; an empty one is not', async () => {
     const cell = (value: string) => `<input style="border-color: transparent" aria-label="Labels" data-cell-edit="labels" value="${value}">`
     expect(await found(cell('checkout'))).toEqual([])
