@@ -3,8 +3,8 @@
  * rows that the roles of the person open, and a tree comes out from which the connector writes the query of the database. Nothing of what the model wrote
  * goes further but values and titles.
  */
-import { askableOf, checkQuestion, exampleOf, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
-import { isObjectLink, isObjectNumber, whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import { type AcrossSources, askableOf, checkQuestion, everyTableOf, exampleOf, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
+import { connectionsOfRead, isObjectNumber, objectsAsked, whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { AskedOperation } from '../connectors/sql/operation.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { type AskableGiven, namesInMap } from '../own-tables/index.ts'
@@ -15,6 +15,8 @@ export interface Asks {
   map: MapEntries
   /** The business objects that a question can be about. */
   ids: readonly string[]
+  /** A question may go to several sources: to these, and it can be about these things. Not there: to the one connection of the read. */
+  across?: AcrossSources
   limit: number
   person?: 'row_rules'
   behind?: string
@@ -26,22 +28,27 @@ export interface Asks {
   entries: readonly Entry[]
 }
 
-export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, entryOf: (kind: 'object' | 'link' | 'number', id: string) => Entry): Asks | null {
+export function asksOf(read: Pick<Read, 'call' | 'connection'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'> & Partial<Pick<AgentPackage, 'things'>>, entryOf: (kind: 'object' | 'link' | 'number' | 'thing', id: string) => Entry): Asks | null {
+  const { call } = read
   if (!('question' in call)) return null
-  // `things` and `across` belong to a question over several sources, and no source hears of them
-  const { question: ids, limit, person, behind, given_tables: isGiven = false, things: _things, across: _across, ...others } = call
+  const { question: ids, limit, person, behind, given_tables: isGiven = false, things = [], across: sources, ...others } = call
+  const across = sources === undefined ? null : { things, connections: connectionsOfRead(read) }
+  // the parts of a thing are objects, also when no question can be about them by themselves
+  const all = pkg.things ?? {}
+  const reached = across ? objectsAsked(read, { objects: pkg.objects, things: all }).map(({ id }) => id) : ids
   const only = <T>(all: Readonly<Record<string, T>>, fits: (one: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([, one]) => fits(one)))
   const map: MapEntries = {
-    objects: Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
-    // what names a thing goes across sources, and this tool asks one
-    links: only(pkg.links, (link) => isObjectLink(link) && ids.includes(link.from.object) && ids.includes(link.to.object)),
-    numbers: only(pkg.numbers, (number) => isObjectNumber(number) && ids.includes(number.object)),
+    objects: Object.fromEntries(reached.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
+    // one that names a thing goes across sources, so it counts only where several are asked
+    links: only(pkg.links, ({ from, to }) => [from, to].every(({ object, thing }) => (object === undefined ? thing !== undefined && things.includes(thing) : reached.includes(object)))),
+    numbers: only(pkg.numbers, (number) => isObjectNumber(number) && reached.includes(number.object)),
     // no question rests on one: they only say whether it follows one of them
     examples: pkg.examples,
+    ...(across && { things: Object.fromEntries(things.flatMap((id) => (Object.hasOwn(all, id) ? [[id, all[id]!] as const] : []))) }),
   }
-  const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id))]
+  const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id)), ...Object.keys(map.things ?? {}).map((id) => entryOf('thing', id))]
   const given = isGiven ? { taken: namesInMap(pkg) } : null
-  return { map, ids, limit, ...(person && { person }), ...(behind && { behind }), given, others: others as JsonObject, entries }
+  return { map, ids, ...(across && { across }), limit, ...(person && { person }), ...(behind && { behind }), given, others: others as JsonObject, entries }
 }
 
 export interface Asker {
@@ -52,9 +59,9 @@ export interface Asker {
 const KIND = { objects: 'object', links: 'link', numbers: 'number', things: 'thing' } as const
 
 /** What this person may ask about on this day. `isOff`: the entries that nobody may use today, such as `number/turnover`. */
-export function askableFor({ map, ids }: Pick<Asks, 'map' | 'ids'>, isOff: ReadonlySet<string>, roles: readonly string[], day: string): Askable {
+export function askableFor({ map, ids, across }: Pick<Asks, 'map' | 'ids' | 'across'>, isOff: ReadonlySet<string>, roles: readonly string[], day: string): Askable {
   const isInUse: InUse = (part, id) => (part === 'examples' ? whyNotInUse(map.examples[id]!, day) === null : !isOff.has(`${KIND[part]}/${id}`))
-  return askableOf(map, ids, isInUse, roles)
+  return askableOf(map, ids, isInUse, roles, across)
 }
 
 export interface AskedQuery {
@@ -75,7 +82,7 @@ export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, 
   const operation: AskedOperation = {
     ...asks.others,
     asks: question,
-    tables: [...new Set(question.tables.map(({ id }) => id))].map((id) => {
+    tables: [...new Set(everyTableOf(question).map(({ id }) => id))].map((id) => {
       const { place, key, fields, zone, seen } = askable.tables.find((one) => one.id === id)!
       // the check lets no question through to a table of which this person sees nothing
       if (!seen) throw new Error(`Nobody has said which rows of "${id}" this person sees.`)

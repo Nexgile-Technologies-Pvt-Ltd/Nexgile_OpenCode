@@ -158,6 +158,12 @@ export class RowsWriter {
     return this.sql.exactly ? `${first} and ${keyIsOneOf(engine, this.sql.exactly(text), keys, put)}` : first
   }
 
+  /** The same for somebody who reads the query: which column, and how many keys. */
+  amongShown({ columns, rule, keys }: Among): string {
+    const names = columns.map((path) => this.column(path).name).join(', ')
+    return `${rule === null ? names : `common_key(${names})`} in (/* ${keys.length.toLocaleString('en-US')} ${keys.length === 1 ? 'key' : 'keys'} */)`
+  }
+
   /** `wanted`: whether it has to be true, or not true. "not (a and b)" becomes "not a or not b", so that each part says for itself what an empty column means. */
   private asked(expr: Expr, wanted: boolean): string {
     switch (expr.kind) {

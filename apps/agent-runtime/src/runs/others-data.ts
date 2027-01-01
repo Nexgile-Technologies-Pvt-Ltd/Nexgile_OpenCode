@@ -158,6 +158,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.read':
     case 'file.rows':
     case 'file.shown':
+    // how many rows each system gave, and none of them
+    case 'database.put_together':
     // how long a list was, and how it was written
     case 'lists.sent':
     case 'lists.read':

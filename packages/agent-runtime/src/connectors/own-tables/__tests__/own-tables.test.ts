@@ -29,7 +29,7 @@ const TARGETS = fixture('targets')
 
 /** The call as the gateway makes it for a question of this person. */
 function callFor(pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, ids: string[], query: string, { roles = ['finance-lead'], today = TODAY, asker = MIA, limit = 1000 }: { roles?: readonly string[]; today?: string; asker?: typeof MIA; limit?: number } = {}): ToolCall | string {
-  const asks = asksOf({ call: { question: ids, limit } as never }, pkg, (kind, id) => ({ entry: `${kind}/${id}`, digest: null, isApproved: true, valid: { from: '2020-01-01', until: null } }))!
+  const asks = asksOf({ connection: 'our-files', call: { question: ids, limit } as never }, pkg, (kind, id) => ({ entry: `${kind}/${id}`, digest: null, isApproved: true, valid: { from: '2020-01-01', until: null } }))!
   const made = askedOperation(asks, askableFor(asks, new Set(), roles, today), { true: query, shown: query }, { ...asker, roles }, () => today)
   if (!made.ok) return made.message
   return { areaId: 'sales', connection: 'our-files', operation: made.operation as unknown as JsonObject, input: { query }, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 }

@@ -167,6 +167,7 @@ export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-end
 export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure, SETTINGS_AWAY } from './failure.ts'
+export { whyNotAcross } from './across/index.ts'
 export { hasLinkedFiles, linkedSystemOf } from './linked/index.ts'
 export { needsNoSecret } from './settings.ts'
 export { connectionWithSecret, rowNow } from './together.ts'

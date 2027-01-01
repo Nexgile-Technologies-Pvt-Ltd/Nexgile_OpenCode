@@ -105,6 +105,7 @@ export type RunEvent =
   | OutsideEnded
   | ContentChecked
   | DatabaseAsked
+  | DatabasePutTogether
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
@@ -1652,6 +1653,8 @@ interface DatabaseAsked {
   sql: string
   /** As texts. What the area hides stands here as a sign, and the address of the person who asks as "person.email". */
   values: string[]
+  /** Of a question over several sources (#2459): which part of it this is, `p0`. Not there: the source knows all of it. Keys of another source stand in neither `sql` nor `values`. */
+  part?: string
   /** The business objects, links and numbers of the map that it rests on. */
   tables: string[]
   links: string[]
@@ -1669,6 +1672,45 @@ interface DatabaseAsked {
   /** Of documents (KNW-6): the steps of the query in one short line, and what each of them did. Not there: it is SQL, or it was written before #2160. */
   brief?: string
   way?: WayStep[]
+}
+
+/**
+ * What several sources gave for one question was put together in a closed process, or it did not come that far (#2459). Beside it stands one `database.asked` for each query. It says how many
+ * rows and keys there were, and holds none of them and no value.
+ */
+interface DatabasePutTogether {
+  type: 'database.put_together'
+  v: 1
+  requestKey: string
+  /** The things of the map that the question is about: each lies in several sources. */
+  things: string[]
+  sources: Array<{
+    /** As in `database.asked`. */
+    id: string
+    /** Of the package. */
+    connection: string
+    /** What it was asked about, in the words of the map: `Order line and Order`. */
+    title: string
+    /** The business objects. */
+    tables: string[]
+    /** That came from the source, and the signs in them. */
+    rows: number
+    bytes: number
+    /** How often it was asked. 0: the part before had no key, so there was nothing to ask for. */
+    times: number
+    /** Only for what belongs to so many keys of another part. Null: for all of its rows. */
+    keys: { count: number; from: string } | null
+    /** From the first question to the last row. */
+    ms: number
+  }>
+  /** Of the answer. Null: there is none. */
+  rows: number | null
+  /** From the question to the answer. */
+  ms: number
+  /** Of the closed process: its own work, and the most memory that it held. Null: it gave no answer. */
+  together: { ms: number; memoryBytes: number } | null
+  /** Why there is no answer, as in `action.failed`. Null: there is one. */
+  code: string | null
 }
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
@@ -1955,6 +1997,7 @@ export const RUN_EVENTS = {
   'outside.ended': [1],
   'content.checked': [1],
   'database.asked': [1],
+  'database.put_together': [1],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],

@@ -183,11 +183,16 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   )
 }
 
-/** The last query with which this request asked a database. Null: it asked none. */
-export async function placeOfQuery(tx: AreaTx, { runId, requestKey }: Pick<ReceiptPlace, 'runId' | 'requestKey'>): Promise<number | null> {
-  const row = one(await sqlOf(tx)<{ number: number | null }>`
-    select max(number) as number from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'database.asked' and details->>'requestKey' = ${requestKey}`)
-  return row?.number ?? null
+/**
+ * The last query with which this request asked a database. Of a question over several sources: all of their queries, and how the rows were put together. In the order of the record. None: it
+ * asked no database.
+ */
+export async function placesOfQueries(tx: AreaTx, { runId, requestKey }: Pick<ReceiptPlace, 'runId' | 'requestKey'>): Promise<number[]> {
+  const rows = all(await sqlOf(tx)<{ number: number; isPart: boolean }>`
+    select number, type = 'database.put_together' or details->>'part' is not null as "isPart" from run_events
+    where area_id = ${tx.area} and run_id = ${runId} and type in ('database.asked', 'database.put_together') and details->>'requestKey' = ${requestKey} order by number`)
+  const last = rows.at(-1)
+  return last === undefined ? [] : last.isPart ? rows.filter(({ isPart }) => isPart).map(({ number }) => number) : [last.number]
 }
 
 /** The last word of each step about the sentences of its answer (SAF-5), as numbers of events, in their order. `before`: only what was written before this event. */

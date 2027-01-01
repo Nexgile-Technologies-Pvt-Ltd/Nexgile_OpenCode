@@ -254,6 +254,20 @@ describe('activate', () => {
     expect((await installed(await testRelease(key, { files: exampleFiles('sales'), version: '2.0.0' }), parts)).missing.features).toEqual([])
   })
 
+  test('one of whose questions may go to several sources, needs that part, and is not activated without it (#2459)', async () => {
+    const change: Record<string, [string, string]> = { 'connections.yaml': ['connections:\n', 'connections:\n  crm: { kind: sql, title: The CRM, access: itself }\n'], 'ontology/reads/ask-figures.yaml': ['  limit: 1000', '  across: [crm]\n  limit: 1000'] }
+    await inArea(async (tx) => { for (const name of ['warehouse', 'crm']) await putConnection(tx, { name, kind: 'sql', settings: {}, by: 'mia', at: NOW }) })
+    const withParts = (...features: string[]) => releasesWith([key.trust], { features: () => features })
+    const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('figures'), version: '3.0.0', change }), withParts('connections', 'questions'))
+    expect(missing).toMatchObject({ connections: [], features: ['across'] })
+    const activated = (parts: StoredReleases) => parts.activate({ areaId: area, releaseId: release.id, ...by })
+    expect(await activated(withParts('connections', 'questions'))).toMatchObject({
+      kind: 'refused', reason: 'missing_features', names: ['across'],
+      message: 'This release uses the part "across" of the Runtime, and it is switched off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Questions across sources". Whoever runs the Runtime can do the same with "features: [across]" in its settings file.',
+    })
+    expect(await activated(withParts('connections', 'questions', 'across'))).toMatchObject({ kind: 'active' })
+  })
+
   test('that writes files, in a step or by an agent, needs that part (FIL-4)', async () => {
     const parts = releasesWith([key.trust], { features: () => [] })
     expect((await installed(await testRelease(key, { files: exampleFiles('supplier-claims') }), parts)).missing.features).toEqual(['files', 'memory'])

@@ -49,10 +49,6 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
     const message = said(() => (checkedWorkflow(model, id), null))
     if (message) problems.push({ file: `workflows/${id}.yaml`, code: 'wrong_value', message })
   }
-  // asking them comes in the next part of this task (#2459). Until then such a release is not taken, because a question that asks one source of several has a wrong answer
-  for (const { id, call } of Object.values(model.reads)) {
-    if ('question' in call && call.across) problems.push({ file: `ontology/reads/${id}.yaml`, code: 'wrong_value', message: `The read "${id}" asks several sources in one question ("across"), and this version of the Runtime cannot do that yet. Write a read for each source.` })
-  }
   return [...problems, ...waiting].slice(0, MOST_PROBLEMS)
 }
 
@@ -159,6 +155,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
   // or it does something with links, dates, times, ages or numbers of devices (docs/agents/personal-data.md)
   organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined || asksForChosen(pkg),
+  // its agents ask several sources in one question (docs/agents/questions-across.md)
+  across: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call && call.across !== undefined),
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area

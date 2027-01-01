@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { isOpen } from '../access.ts'
-import { asNodes, ownNeeds, sourceNames } from '../needs.ts'
+import { asNodes, namesIn, ownNeeds, sourceNames } from '../needs.ts'
 import { cutThing } from '../parts.ts'
 
 const open = (...keys: string[]) => ({ all: false, keys: new Set(keys) })
@@ -44,4 +44,17 @@ test('a part needs the source that it says and those of its object: saying anoth
 
 test('a thing whose parts nobody can read is no thing that everybody sees', () => {
   for (const parts of [undefined, {}, 'crm', { crm: 'account' }]) expect(ownNeeds('thing', thing({ in: parts, source: { kind: 'database', ref: 'erp' } }), objects)).toEqual(['erp'])
+})
+
+test('an example over several sources rests on every table in its query, also on those behind EXISTS and IN, and on the thing', () => {
+  const fields = (...names: string[]) => Object.fromEntries(names.map((name) => [name, { type: 'text' }]))
+  const known = asNodes([
+    { kind: 'object', content: { id: 'account', fields: fields('no', 'name') } as unknown as EntryContent }, { kind: 'object', content: { id: 'open-invoice', fields: fields('customer', 'state') } as unknown as EntryContent },
+    { kind: 'thing', content: thing({ in: { crm: { object: 'account', key: 'no', fields: { town: 'city' } } } }) },
+  ])
+  const names = (query: string) => namesIn('example', { id: 'e', title: 'e', query } as unknown as EntryContent, known).map(({ kind, id }) => `${kind}/${id}`)
+  for (const inside of ["EXISTS (SELECT 1 FROM open_invoice i WHERE i.customer = c.no AND i.state = 'open')", "NOT EXISTS (SELECT 1 FROM open_invoice i WHERE i.customer = c.no)", "c.no IN (SELECT i.customer FROM open_invoice i WHERE i.state = 'open')"]) {
+    expect([inside, names(`SELECT c.name, c.town, turnover FROM customer c WHERE ${inside} GROUP BY c.name, c.town`).sort()]).toEqual([inside, ['number/turnover', 'object/open-invoice', 'thing/customer']])
+  }
+  expect(names('SELECT a.name FROM account a')).toEqual(['object/account'])
 })

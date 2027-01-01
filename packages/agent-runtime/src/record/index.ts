@@ -16,3 +16,4 @@ export { type EventInput, NotRecorded, openCase, openCaseKey, type OpenedCase, o
 export { createRecordSigner, createRecordVerifier, currentSigner, marksOf, type RecordSigner, type RecordVerifier, SIGNING_KEY_BYTES, signersOf } from './signing.ts'
 export { type AreaCheck, type CheckOptions, type OwnCheck, type RunCheck, verifyArea, verifyOwnRecord, verifyRecord } from './verify.ts'
 export { PrivatePartLost } from './private-part.ts'
+export { allTexts, sourcesAsked } from './sources-asked.ts'

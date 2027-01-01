@@ -242,13 +242,14 @@ class PostgresSession implements Session {
       await this.run(read, values)
       if (person?.hasRowRules) await this.checkRowRules(person.everyTable)
       const before = request.allowed && (await this.readSoFar())
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, request.into)
       let columns: Column[] = []
       for (let isMore = true; isMore; ) {
-        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.all.length)} from nexgile_read`)
+        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.count)} from nexgile_read`)
         columns = await this.columnsOf(batch.fields)
         isMore = batch.rows.length > 0
         for (const row of batch.rows) isMore = rows.add(row)
+        await rows.room
       }
       const ms = Math.round(performance.now() - began)
       const used = before && { statedBytes: stated, readBytes: readSince(before, await this.readSoFar()), ms }

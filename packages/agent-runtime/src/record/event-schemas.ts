@@ -945,6 +945,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       system: name,
       sql: personal(longText),
       values: personal(z.array(z.string()).max(10_000)),
+      part: name.optional(),
       tables: z.array(name).max(1_000),
       links: z.array(name).max(1_000),
       numbers: z.array(name).max(1_000),
@@ -955,6 +956,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       partly: z.array(name).max(1_000).optional(),
       brief: longText.optional(),
       way: personal(z.array(wayStep).max(1_000).optional()),
+    }),
+  },
+  'database.put_together': {
+    1: z.strictObject({
+      type: z.literal('database.put_together'),
+      v: v1,
+      requestKey: name,
+      things: z.array(name).max(1_000),
+      sources: z.array(z.strictObject({ id: name, connection: name, title: name, tables: z.array(name).max(1_000), rows: count, bytes: count, times: count, keys: z.strictObject({ count, from: name }).nullable(), ms: count })).max(1_000),
+      rows: count.nullable(),
+      ms: count,
+      together: z.strictObject({ ms: count, memoryBytes: count }).nullable(),
+      code: name.nullable(),
     }),
   },
   'other_agent.told': {

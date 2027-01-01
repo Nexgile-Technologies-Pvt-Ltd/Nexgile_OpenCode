@@ -102,19 +102,20 @@ const NO_ROOM: ReadonlySet<unknown> = new Set([146, 292, 4568, 10_334, 16_819, 1
 /** A collection that is spread over several machines, in a version that does not look into such a one. */
 const IS_SPREAD: ReadonlySet<unknown> = new Set([28_769, 51_069])
 
-export async function askMongo(db: Db, { question, limit, label, timeoutMs, mostBytes }: PipelineRequest, signal: AbortSignal): Promise<Omit<RawAnswer, 'behindSeconds'>> {
+export async function askMongo(db: Db, { question, limit, label, timeoutMs, mostBytes, into }: PipelineRequest, signal: AbortSignal): Promise<Omit<RawAnswer, 'behindSeconds'>> {
   const begin = performance.now()
   const leftMs = () => Math.max(1, Math.ceil(begin + timeoutMs - performance.now()))
   // it was looked at when it was made. Here it is about what leaves
   onlyAsks(question.stages, question.others)
   const looked = await lookedAt(db, question, mostBytes, { signal }, leftMs)
   if (looked && looked.bytes > mostBytes) throw tooManyBytes('MongoDB', looked.bytes, mostBytes)
-  const rows = new Rows(limit)
+  const rows = new Rows(limit, into)
   const cursor = db.collection(question.collection).aggregate(pipelineFrom(question.stages), { ...AS_KEPT, collation: EACH_LETTER, allowDiskUse: false, maxTimeMS: leftMs(), signal, ...(label && { comment: labelText(label) }) } as AggregateOptions)
   try {
     for await (const document of cursor) {
       const cells = docFrom(document)
       if (!rows.add(question.names.map((name) => cellOf(cells.get(name)).text))) break
+      if (rows.room) await rows.room
     }
   } catch (error) {
     if (error instanceof MongoServerError && NO_ROOM.has(codeOf(error))) throw new SqlFailure('refused', 'too_much', 'The database needs more memory for this question than it gives to one.')

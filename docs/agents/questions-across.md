@@ -2,7 +2,7 @@
 
 "Which customers of the CRM have open invoices in the ERP?" No single database can answer that. A **plan** says which source is asked for which part and in which order, and the parts meet in one place: the **closed process**. This page says how a plan is made, what the closed process does, what holds it back, what the limits are and what somebody reads when there is no answer. It is for the people who run a Runtime or the platform, and for developers who use it.
 
-Cowork asks with it ([one question over several sources](../cloud/questions-over-several-sources.md), behind the switch `cloud.company_map`). The questions of an agent of the Runtime come with ACR-4 of the plan (#2424). Questions about one source are on [their own page](questions.md) and stay as they are.
+Both sides ask in this way: the agents of a [Runtime](#in-a-runtime) in an area that has the part `across`, and Cowork ([one question over several sources](../cloud/questions-over-several-sources.md)) behind the switch `cloud.company_map`. Questions about one source are on [their own page](questions.md) and stay as they are.
 
 ## The plan
 
@@ -135,6 +135,33 @@ One process waits for the next question for 5 minutes. It holds about 90 MB. Whe
 "Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these.
 
 What the answer says by itself, without a word of a model: that amounts were changed and with which table of rates, since when a source has something, and for how many lines there is no number, and why.
+
+## In a Runtime
+
+**Turn it on.** The part `across` ("Questions across sources") is off in every area, as every [new part](new-parts.md). It stands on `connections` and `questions`. A release with a read that asks several sources cannot be activated in an area without it, and the refusal names the part. When an administrator turns it off later, a question over one source is still answered, and one over several is refused with the same words.
+
+**In the package** a read names its first connection, the others under `across`, and the things under `things` ([package format](package-format.md)):
+
+```yaml
+id: ask-sales
+title: Ask about customers, orders and tickets
+connection: shop
+call:
+  question: [order, order_line, product]
+  across: [crm, support]
+  things: [customer]
+  limit: 200
+```
+
+An agent with this read needs the right to each of these connections, and the check of a package warns about one from which nothing can be asked.
+
+**How each source is asked.** As in any other question, over the connection of the area and with its account, or with the one of the person where the connection says `access: person`. So the database sees a login that it knows, the rules of a database about rows hold, and the limits of each connection count for each part. What holds for a read holds for every source of it, before the first one hears of the question: a stop of the area or of one connection, the rights of the agent, the classes of information, the access of the person, and the rows that the roles of this person may see. Is one of them missing, no source is asked.
+
+**What the record says.** Each query that a source got, as for one source ([record](record.md)), with its part of the question, and at the end how many rows and bytes came from each, how long each took, and how long it took to put them together. No row is in it, and of the keys that went from one source to the next only how many there were. The Console and **Try it** show the sources of an answer one by one.
+
+**Nothing of it goes to our cloud.** The plan is made in the Runtime, the sources are asked from there, and the closed process runs on the same machine. A Runtime without the internet answers in the same way.
+
+**When the closed process does not start.** It comes with the Runtime. It needs the library of DuckDB for the processor of the machine, and a system that lets a program give up its files and connections ([What holds it back](#what-holds-it-back)). The image of the Runtime has both. Where it does not start, the part cannot be turned on, and the page **New parts** says why.
 
 ## For developers
 

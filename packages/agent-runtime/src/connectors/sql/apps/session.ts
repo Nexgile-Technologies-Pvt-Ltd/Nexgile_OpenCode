@@ -74,7 +74,7 @@ export class AppSession implements Session {
 
   // --- a question ---
 
-  async read({ question, limit, person, timeoutMs, taken }: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
+  async read({ question, limit, person, timeoutMs, taken, into }: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
     const { app, options: { workOut, zone, mostCalls = MOST_CALLS } } = this
     if (person?.hasRowRules) throw refused('no_row_rules', `${app.title} does not know for whom it is read, so its rules about rows cannot be used. Name the field with the person in the call ("person: { column: … }"), or connect it with each person's own sign-in.`)
     const begun = performance.now()
@@ -94,11 +94,12 @@ export class AppSession implements Session {
       const left = Math.max(1_000, timeoutMs - (performance.now() - begun))
       const { columns, rows, more } = await workOut({ sql: planned.reading.sql, tables, limit, zone, timeoutMs: left }, inTime)
       if (question.kind === 'query' && !question.isRead) checkNames(columns.map(({ name }) => name))
-      const given = new Rows(limit)
+      const given = new Rows(limit, into)
       for (const row of rows) given.add(row)
+      const answer = given.answer
       return {
         columns: question.kind === 'table' ? this.named(question, columns) : columns,
-        rows: given.answer.rows, more: more || given.answer.more, behindSeconds: null,
+        rows: answer.rows, more: more || answer.more, behindSeconds: null,
         notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`, ...(app.client.notes ?? [])],
         used: { statedBytes: null, readBytes: bytes, ms: Math.round(performance.now() - begun), calls },
       }

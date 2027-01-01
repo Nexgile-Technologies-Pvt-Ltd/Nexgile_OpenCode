@@ -185,7 +185,7 @@ class MongoSession implements Session {
         ...(label && { comment: labelText(label) }),
       }
       for (const filter of filtersOf(asked, this.filterOptions(collection))) {
-        const before = rows.all.length
+        const before = rows.count
         let isEmptyBefore = false
         const ask = (last: readonly string[]) =>
           this.each(collection, filter, { ...options, last, limit: limit + 1 - before, maxTimeMS: Math.max(1, Math.ceil(end - performance.now())) }, within, (document) => {

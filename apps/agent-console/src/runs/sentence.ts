@@ -161,9 +161,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.taken_away':
       return say('plain', sentence('runs.story.fileTakenAway', { connection: words.quoted(event.connection) }), fact('runs.fact.there', event.there || null))
     case 'database.asked': {
-      const { connection, system, person, sql, values, tables, limits, example, partly } = event
-      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null)]
+      const { connection, system, person, sql, values, tables, limits, example, partly, part } = event
+      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null), fact('runs.fact.sourcePart', part ?? null)]
       return say('plain', sentence(system === 'tables' ? 'runs.story.filesAsked' : 'runs.story.databaseAsked', { connection: words.quoted(connection), who: words.person(person) }), ...about, fact('runs.fact.mostRead', limits.bytes === null ? null : sizeOf(words.texts.language, limits.bytes)))
+    }
+    case 'database.put_together': {
+      const { sources, rows, ms } = event
+      const { language } = words.texts
+      const number = new Intl.NumberFormat(language)
+      const gave = sources.map(({ id, connection, title, rows: count, times, ms: own }) => (times === 0 ? words.t('runs.value.sourceNotAsked', { part: id, connection, title }) : words.t('runs.value.sourceGave', { part: id, connection, title, count, rows: number.format(count), time: lengthIn(language, own) })))
+      const values = { systems: words.list([...new Set(sources.map(({ connection }) => words.quoted(connection)))]), count: rows ?? 0, lines: number.format(rows ?? 0) }
+      return say(rows === null ? 'bad' : 'plain', sentence(rows === null ? 'runs.story.notPutTogether' : 'runs.story.putTogether', values), fact('runs.fact.sourcesGave', gave), fact('runs.fact.took', lengthIn(language, ms)))
     }
     case 'other_agent.told': {
       const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }

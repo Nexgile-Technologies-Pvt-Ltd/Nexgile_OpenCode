@@ -3266,6 +3266,67 @@
       },
       "private": "AAE7KLflcYEzp+o6kumuYUROojU1Y8K3zEB5SGugx4xWd4cYpIh2AtSCOLo07LkBiTxkgpC2yPlvaBMJlWu1LogTQcxl",
       "digest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593"
+    },
+    {
+      "number": 123,
+      "key": "example-123",
+      "at": "2026-12-04T10:02:03.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.put_together",
+      "v": 1,
+      "previousDigest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593",
+      "details": {
+        "type": "database.put_together",
+        "v": 1,
+        "requestKey": "ask-sales",
+        "things": [
+          "customer"
+        ],
+        "rows": 12,
+        "ms": 420,
+        "together": {
+          "ms": 38,
+          "memoryBytes": 41000000
+        },
+        "code": null,
+        "sources": [
+          {
+            "id": "p0",
+            "connection": "warehouse",
+            "title": "Order and Order line",
+            "tables": [
+              "order",
+              "order-line"
+            ],
+            "rows": 8200,
+            "bytes": 310000,
+            "times": 1,
+            "keys": null,
+            "ms": 210
+          },
+          {
+            "id": "p1",
+            "connection": "support",
+            "title": "Ticket",
+            "tables": [
+              "ticket"
+            ],
+            "rows": 640,
+            "bytes": 52000,
+            "times": 2,
+            "keys": {
+              "count": 1800,
+              "from": "p0"
+            },
+            "ms": 130
+          }
+        ]
+      },
+      "private": null,
+      "digest": "863ed057689ac149bbedf0d61d40e3be4b27bb560981187499c4a98c46510886"
     }
   ]
 }

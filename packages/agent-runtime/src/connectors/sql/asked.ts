@@ -4,12 +4,13 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type QuestionTable } from '@nexgile/agent-ontology/questions'
+import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable } from '@nexgile/agent-ontology/questions'
+import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
 import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
 import { onlyFixedReads, SqlFailure } from './failure.ts'
-import type { AskedOperation, AskedTable } from './operation.ts'
+import { type AskedOperation, type AskedTable, keysInWords } from './operation.ts'
 import { isOfDocuments, MOST_MEGABYTES, type SqlSettings } from './settings.ts'
 import type { Allowed } from './stated.ts'
 import { bytesOf } from './warehouse/asked.ts'
@@ -69,7 +70,7 @@ function notDescribed(error: unknown): unknown {
 export function unseenIn({ asks, tables }: AskedOperation, unseen: ReadonlyMap<string, readonly string[]>): string[] {
   const named = new Set([...asks.keys.flatMap((key) => ('field' in key ? [key.field] : [])), ...referencesIn(asks)].map((name) => {
     const [as, ...field] = name.split('.')
-    return `${asks.tables.find((one) => one.as === as)?.id}.${field.join('.')}`
+    return `${everyTableOf(asks).find((one) => one.as === as)?.id}.${field.join('.')}`
   }))
   return tables.flatMap(({ id, fields }) => {
     const missing = Object.entries(fields).filter(([name, { column = name }]) => named.has(`${id}.${name}`) && unseen.get(id)?.includes(column)).map(([name]) => `"${name}"`)
@@ -93,31 +94,36 @@ export type MadeQuestion = Made & {
   limit: number
 }
 
-export function madeFor({ asks, tables, asker, limit: usual }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
+export function madeFor({ asks, tables, asker, limit: usual, part }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
   if (settings.system === 'dynamodb') throw onlyFixedReads('DynamoDB')
   const limit = Math.min(asks.limit, settings.most_rows ?? Infinity)
-  const byAlias = new Map(asks.tables.map(({ as, id }): [string, QuestionTable] => {
+  const byAlias = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone, seen } = tables.find((one) => one.id === id)!
     return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: settings.time_zone ?? 'UTC', to: zone ?? 'UTC' }, seen: seen.where }]
   }))
   const mostBytes = mostBytesOf(settings)
-  const asking = { today: asks.today, person: asker, most: Math.min(usual, settings.most_rows ?? Infinity) }
+  const among = part?.among ?? null
+  const usually = { today: asks.today, person: asker, most: Math.min(usual, settings.most_rows ?? Infinity) }
+  // a database of documents has no such engine, and takes the keys as they are
+  const asking = { ...usually, ...(among && { among: { ...among, engine: settings.system as KeyEngine } }) }
   try {
     if (isOfDocuments(settings)) {
-      const { collection, stages, first, others, names, values, read, nothing, brief, way } = writePipeline({ ...asks, limit }, byAlias, asking)
+      const made = writePipeline({ ...asks, limit }, byAlias, asking)
+      const { collection, stages, first, others, names, read, nothing } = made
+      const { stages: shown, values, brief, way } = among ? writePipeline({ ...asks, limit }, byAlias, usually) : made
       return {
         pipeline: { collection, stages, first, others, names },
-        asked: { system: settings.system, sql: pipelineText(collection, stages), values, mostBytes, brief, way },
+        asked: { system: settings.system, sql: `${pipelineText(collection, shown)}${among ? `\n${keysInWords(among)}` : ''}`, values, mostBytes, brief, way },
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
         limit,
       }
     }
     const sql = QUESTION_SQL[settings.system]
-    const { parts, values, read } = writeQuestion(sql, { ...asks, limit }, byAlias, asking)
+    const { parts, values, read, shown = { parts, values } } = writeQuestion(sql, { ...asks, limit }, byAlias, asking)
     return {
       question: { kind: 'query', parts: parts.map((part) => (typeof part === 'number' ? { parameter: String(part) } : part)), values: new Map(values.map((value, at) => [String(at), value])) },
-      asked: { system: settings.system, sql: parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values, mostBytes },
+      asked: { system: settings.system, sql: shown.parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values: shown.values, mostBytes },
       allowed: mostBytes === null ? null : { mostBytes, tables: new Map([...byAlias].map(([as, { table }]) => [as, { schema: table.schema, name: table.name }])) },
       lines: (rows) => rows.map((cells) => read(cells)),
       limit,

@@ -3,9 +3,11 @@
  * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
  */
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from '@nexgile/agent-ontology/questions'
-import type { CheckedColumn, CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf } from '@nexgile/agent-spec/asked'
 import { clockAt, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
+import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import type { Columns } from '@nexgile/agent-spec/meanings'
+import type { KeyReading } from '@nexgile/agent-spec/schema'
 
 export type AnswerValue = string | number | boolean | null
 export interface AnswerTable {
@@ -17,6 +19,8 @@ export interface AnswerTable {
   seen: Expr | null
 }
 export interface AnswerAsker { today: string; person?: { id: string; email: string | null } }
+/** Only the rows that belong to one of these keys, which another source has given. `columns`: of the question, such as `t0.customer_no`. Several only with a rule. */
+export interface AnswerAmong { columns: readonly string[]; rule: KeyReading | null; keys: readonly string[] }
 
 type Line = Readonly<Record<string, Readonly<Record<string, AnswerValue>> | null>>
 type Side = { is: 'text' | 'day' | 'flag'; value: string | null } | { is: 'number'; value: Exact | null }
@@ -25,9 +29,13 @@ const isBlank = (value: string | null): boolean => value === null || value.trim(
 const small = (value: string): string => value.toUpperCase().toLowerCase()
 const order = (a: Exact, b: Exact): number => { const { over } = minus(a, b); return over === 0n ? 0 : over < 0n ? -1 : 1 }
 
+/** So many digits an exact number has where a program goes on with it. */
+const ALL_DIGITS = 38
+
 /** The lines of the answer in the order that the question asks for, at most one more than its limit. */
-export function answerOf(question: CheckedQuestion, tables: (id: string) => AnswerTable, asker: AnswerAsker): Array<Array<string | null>> {
-  const ids = new Map(question.tables.map(({ as, id }) => [as, id]))
+export function answerOf(question: CheckedQuestion, tables: (id: string) => AnswerTable, asker: AnswerAsker, among: AnswerAmong | null = null): Array<Array<string | null>> {
+  const isPart = question.isPart === true
+  const ids = new Map(everyTableOf(question).map(({ as, id }) => [as, id]))
   const place = (path: string): [as: string, name: string] => { const at = path.indexOf('.'); return at < 0 ? ['', path] : [path.slice(0, at), path.slice(at + 1)] }
   const shape = (path: string) => { const [as, name] = place(path); const table = tables(ids.get(as)!); return { ...(table.fields[name] as { type: string; format?: string }), zone: table.zone } }
 
@@ -108,8 +116,10 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
   const sees = (as: string, row: Readonly<Record<string, AnswerValue>>): boolean => { const { seen } = tables(ids.get(as)!); return seen === null || holds(namedFor(seen, as), { [as]: row }) }
 
   // the rows of the first table, and beside them those of each other one
-  let lines: Line[] = tables(question.tables[0]!.id).rows.filter((row) => sees('t0', row)).map((row) => ({ t0: row }))
-  for (const { as, id, isOptional, on } of question.tables.slice(1)) {
+  const [first] = question.tables as [CheckedTable]
+  let lines: Line[] = tables(first.id).rows.filter((row) => sees(first.as, row)).map((row) => ({ [first.as]: row }))
+  /** What a line becomes with the rows of one more table. */
+  const withRowsOf = ({ as, id, isOptional, on }: CheckedTable): ((line: Line) => Line[]) => {
     const { pairs, only } = on!
     const own = pairs.map(([a, b]) => (place(a)[0] === as ? [a, b] : [b, a]) as [string, string])
     const byKey = new Map<string, Array<Readonly<Record<string, AnswerValue>>>>()
@@ -121,13 +131,23 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       if (same) same.push(row)
       else byKey.set(key, [row])
     }
-    lines = lines.flatMap((line) => {
+    return (line) => {
       const values = own.map(([, name]) => line[place(name)[0]]?.[place(name)[1]] ?? null)
       const found = (values.includes(null) ? [] : (byKey.get(JSON.stringify(values)) ?? [])).map((row): Line => ({ ...line, [as]: row })).filter((both) => only === null || holds(only, both))
       return found.length > 0 ? found : isOptional ? [{ ...line, [as]: null }] : []
-    })
+    }
   }
+  for (const table of question.tables.slice(1)) lines = lines.flatMap(withRowsOf(table))
   if (question.where) lines = lines.filter((line) => holds(question.where!, line))
+  for (const { isNot, tables: others, where } of question.chosen ?? []) {
+    const steps = others.map(withRowsOf)
+    lines = lines.filter((line) => steps.reduce((all, step) => all.flatMap(step), [line]).some((one) => where === null || holds(where, one)) !== isNot)
+  }
+  if (among) {
+    const keyOfLine = commonKeyOf(among, (path) => shape(path), (path, line: Line) => { const [as, name] = place(path); return line[as]?.[name] ?? null }, (value, zone) => local(value, zone).day)
+    const keys = new Set(among.keys)
+    lines = lines.filter((line) => { const key = keyOfLine(line); return key !== null && keys.has(key) })
+  }
 
   type Cell = { text: string | null; rank: Exact | string | null }
   const keyOf = (key: CheckedKey, column: CheckedColumn | undefined, line: Line): Cell => {
@@ -138,18 +158,18 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     if (key.kind === 'number') { const number = numberOf(key.expr, line); return { text: number && shown(number, column, true), rank: number } }
     const [as, name] = place(key.field)
     const value = line[as]?.[name] ?? null
-    if (value === null || (typeof value === 'string' && isBlank(value))) return { text: null, rank: null }
+    if (value === null || (!isPart && typeof value === 'string' && isBlank(value))) return { text: null, rank: null }
     const { type, format, zone } = shape(key.field)
     if (key.kind === 'part') { const day = format === 'date-time' ? local(value, zone).day : String(value); const text = partOfDay(key.part, day); return { text, rank: /^\d+$/.test(text) ? exactOf(text) : text } }
     if (type === 'boolean') return { text: String(value), rank: exactOf(value === true ? '1' : '0') }
     if (format === 'date-time') { const { day, minutes } = local(value, zone); const text = `${day} ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; return { text, rank: text } }
-    if (type === 'integer' || format === 'decimal') { const number = exactOf(String(value))!; return { text: written(number, 10), rank: number } }
+    if (type === 'integer' || format === 'decimal') { const number = exactOf(String(value))!; return { text: written(number, isPart ? ALL_DIGITS : 10), rank: number } }
     return { text: String(value), rank: String(value) }
   }
   const shown = (number: Exact, column: CheckedColumn | undefined, isDivided: boolean): string => {
     if (column?.kind === 'day') return writeDay(parseDay('1900-01-01')! + Number(number.over / number.under))
     if (column && column.digits !== null) return writtenWith(number, column.digits)
-    return isDivided ? written(number, /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, 10)
+    return isDivided ? written(number, /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, isPart ? ALL_DIGITS : 10)
   }
   /** What a formula comes to over these rows, and whether something was divided in it. */
   const worked = (expr: Expr, group: readonly Line[]): Exact | null => {
@@ -205,6 +225,21 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     const number = worked(column.from.formula, group.lines)
     return number && shown(number, column, isDivision(column.from.formula))
   }))
+}
+
+/** The key of a line as the other source writes it. Null: it has none, and belongs to nobody. */
+function commonKeyOf<L>({ columns, rule }: AnswerAmong, shapeOf: (path: string) => { type: string; format?: string; zone: string }, valueOf: (path: string, line: L) => AnswerValue, dayOf: (value: AnswerValue, zone: string) => string): (line: L) => string | null {
+  const shapes = columns.map(shapeOf)
+  const isNumber = ({ type, format }: { type: string; format?: string }): boolean => type === 'integer' || format === 'decimal'
+  const textAt = (at: number, line: L): string | null => {
+    const value = valueOf(columns[at]!, line)
+    if (value === null) return null
+    return isNumber(shapes[at]!) ? written(exactOf(String(value))!, ALL_DIGITS) : shapes[at]!.format === 'date-time' ? dayOf(value, shapes[at]!.zone) : String(value)
+  }
+  if (rule === null) return (line) => textAt(0, line)
+  const fields = columns.map((path) => path.slice(path.indexOf('.') + 1))
+  const make = commonKeyMaker(fields, rule, new Set(fields.filter((_, at) => isNumber(shapes[at]!))))
+  return (line) => make(columns.map((_, at) => textAt(at, line)))
 }
 
 const isDivision = (expr: Expr): boolean => (expr.kind === 'math' ? expr.op === '/' || isDivision(expr.left) || isDivision(expr.right) : expr.kind === 'minus' ? isDivision(expr.of) : expr.kind === 'call' && expr.name === 'average')

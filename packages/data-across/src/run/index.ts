@@ -28,6 +28,8 @@ export interface Source {
   ask(part: PlanPart, among: AmongKeys | null, signal: AbortSignal): AsyncIterable<readonly Row[]>
   /** The most keys that go into one question to this connection. With more of them it is asked several times, one after the other. */
   mostKeys(connection: string): number
+  /** Whether each question reads the whole table, whatever it asks for, as a warehouse without an index does. Not there: it finds the rows of a key. */
+  readsWhole?(connection: string): boolean
   /**
    * Whether big and small letters are the same for the database behind this connection, as they are for most that run on MySQL or SQL Server. Then they are so in the last step too: `Open` and
    * `open` are one state wherever a condition is looked at. What goes from one source to another is a key, and for that the key rules of the map count. Not there: each letter counts.
@@ -89,9 +91,11 @@ export function portionsOf(keys: readonly string[], most: number): string[][] {
 }
 
 /**
- * A key that is made by a rule has no index, so each portion of keys reads the whole table. Of one that is not large it is less work to give all of its rows than to be read this often.
+ * A key that is made by a rule has no index, so each portion of keys reads the whole table. Of one that is not large it is less work to give all of its rows than to be read this often, and a
+ * large one is not read more often than that for one question.
  */
 const PORTIONS_LIKE_ALL = 4
+const MOST_PORTIONS = 20
 const NOT_LARGE = 500_000
 
 /** `plan.last` is there: a question to one source is asked as it always was. */
@@ -120,11 +124,12 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     if (keys === null) return null
     const values = await given.get(keys.part)!.promise
     const isSmall = keys.tooMany === 'all' && part.expected !== null && part.expected <= NOT_LARGE
-    const most = (rule: KeyReading | null): number => (rule !== null && isSmall ? Math.min(keys.atMost, PORTIONS_LIKE_ALL * source.mostKeys(part.connection)) : keys.atMost)
+    const readsWhole = source.readsWhole?.(part.connection) === true
+    const most = (rule: KeyReading | null): number => (rule !== null || readsWhole ? Math.min(keys.atMost, (isSmall ? PORTIONS_LIKE_ALL : MOST_PORTIONS) * source.mostKeys(part.connection)) : keys.atMost)
     const [first] = keys.pairs.map((pair) => ({ pair, values: values?.get(pair.field) ?? null })).filter((one) => one.values !== null && one.values.length <= most(one.pair.rule)).sort((a, b) => b.values!.length - a.values!.length)
     if (first) return { columns: first.pair.columns, rule: first.pair.rule, keys: first.values! }
     if (keys.tooMany === 'all') return null
-    throw new Ended('too_many_keys', `"${byId.get(keys.part)!.title}" gives more than ${limits.keys.toLocaleString('en-US')} keys, and "${part.title}" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
+    throw new Ended('too_many_keys', `"${byId.get(keys.part)!.title}" gives more than ${Math.min(...keys.pairs.map(({ rule }) => most(rule))).toLocaleString('en-US')} keys, and "${part.title}" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
   }
 
   async function* rowsOf(part: PlanPart): AsyncGenerator<readonly Row[]> {

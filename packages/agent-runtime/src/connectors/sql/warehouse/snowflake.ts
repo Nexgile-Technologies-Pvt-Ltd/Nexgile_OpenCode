@@ -304,7 +304,7 @@ export class Snowflake implements Warehouse {
   }
 
   /** Sends one statement and takes its answer. `isLong`: its number comes at once, and then somebody looks again and again, so that it can be ended soon. */
-  private async run({ text, values }: Made, { rows: limit, timeoutMs, label }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { handle: string }> {
+  private async run({ text, values }: Made, { rows: limit, timeoutMs, label, into }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { handle: string }> {
     const { database, schema, warehouse, role } = this.settings
     const requestId = randomUUID()
     const body = {
@@ -332,13 +332,14 @@ export class Snowflake implements Warehouse {
       const answer = said.body as Body
       const { rowType, partitionInfo, numRows } = answer.resultSetMetaData!
       const cells = rowType.map(({ type }) => snowflakeCell(type.toLowerCase()))
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, into)
       take: for (const [part, { rowCount }] of partitionInfo.entries()) {
         const { data } = part === 0 ? answer : await this.part(handle!, part, rowCount, signal)
         if (data?.length !== rowCount) throw lostPart()
         for (const row of data) if (!rows.add(row.map((cell, at) => (cell === null ? null : cells[at]!(cell))))) break take
+        await rows.room
       }
-      if (rows.all.length < Math.min(numRows, limit + 1)) throw lostPart()
+      if (rows.count < Math.min(numRows, limit + 1)) throw lostPart()
       return { columns: rowType.map(columnOf), ...rows.answer, handle: handle! }
     } catch (error) {
       // one that has ended takes this without a word

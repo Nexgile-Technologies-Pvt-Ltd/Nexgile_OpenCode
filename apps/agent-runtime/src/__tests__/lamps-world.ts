@@ -1,0 +1,122 @@
+/**
+ * Lumina Lamps, the made-up company (`infra/dev/company`), with an agent that asks all five of its systems (ACR-4): each system has a connection, a login and a schema of its own in one PostgreSQL. Its
+ * model is made up and follows a script (`helpdesk.ts`).
+ */
+import { randomBytes } from 'node:crypto'
+import { SQL } from 'bun'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { filesOfAgent, LAMPS } from '../../../../infra/dev/company/agent.ts'
+import { installInPostgres, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../../../infra/dev/company/install.ts'
+import { LAST_DAY } from '../../../../infra/dev/company/numbers.ts'
+import { type Company, makeCompany } from '../../../../infra/dev/company/truth.ts'
+import type { Program } from '../program.ts'
+import { addPerson } from './callers.ts'
+import { figuresClock } from './figures-world.ts'
+import { type Heard, HelpdeskWorld, type Says, Talker } from './helpdesk.ts'
+import { installedRelease } from './installed-release.ts'
+import { withFeatures } from './test-program.ts'
+
+/** On the last day of the company, when its map counts too. */
+export const lampsClock = (): Clock => figuresClock(`${LAST_DAY}T09:00:00Z`)
+
+const OPEN = "exists (select 1 from claim_letter q where q.client_id = c.id and q.closed_at is null)"
+/** What somebody asks, and how one who knows the map writes it. The first one whose words stand in the message counts. */
+export const LAMPS_QUERIES: ReadonlyArray<readonly [RegExp, string, sentence: string]> = [
+  [/open claim/i, `select c.region, count(distinct o.order_no) as orders from "order" o join customer c on c.customer_no = o.customer_no where o.state <> 'X' and ${OPEN} group by 1 order by 2 desc`, 'Most of these orders come from the **North** [source 1].'],
+  [/parcel/i, 'select c.country, count(*) as parcels from parcel s join customer c on c.customer_no = s.customer_key group by 1 order by 2 desc', 'Most parcels go to Germany [source 1].'],
+  [/how many customers/i, 'select count(*) as customers from account', 'This many [source 1].'],
+]
+/** `Get it wrong first` in a message: the first query names something that no map has. */
+export function lampsSay({ asked, answers, isSummary }: Heard): Says {
+  if (isSummary) return '- The person has asked about orders (message 1)'
+  const said = asked.at(-1) ?? ''
+  const exactly = /^Ask exactly: (.+)$/m.exec(said)?.[1]
+  const [, query, sentence] = exactly === undefined ? (LAMPS_QUERIES.find(([words]) => words.test(said)) ?? []) : [null, exactly, 'This is what the systems say [source 1].']
+  if (query === undefined) return 'I cannot answer this from these tables.'
+  const queries = [...(/Get it wrong first/.test(said) ? ['select sum(secret_margin) from "order"'] : []), query]
+  if (answers.length < queries.length) return { tool: LAMPS.read, input: { query: queries[answers.length]! } }
+  return / lines?\b.*Each has:|No line\./.test(answers.at(-1)!) ? sentence! : 'There is no answer to this now.'
+}
+
+export class LampsWorld {
+  /** Its model, and what it has heard. */
+  readonly desk = new HelpdeskWorld()
+  private constructor(
+    readonly company: Company, readonly url: string, readonly admin: SQL, private readonly database: string, private readonly end: string,
+    /** What nobody may read anywhere. */ readonly passwords: Readonly<Record<SystemName, string>>,
+  ) {
+    this.desk.script = lampsSay
+  }
+
+  static async open(): Promise<LampsWorld> {
+    const adminUrl = process.env.TEST_DATABASE_URL
+    if (!adminUrl) throw new Error('TEST_DATABASE_URL is missing: a PostgreSQL of this machine (docs/cloud/database.md)')
+    const end = randomBytes(4).toString('hex')
+    const database = `lumina_lamps_${end}`
+    const company = makeCompany()
+    const { url } = await installInPostgres({ adminUrl, database, company })
+    const admin = new SQL(url, { max: 4 })
+    const passwords = Object.fromEntries(SYSTEMS.map((system) => [system, `pw-${randomBytes(9).toString('hex')}`])) as Record<SystemName, string>
+    for (const system of SYSTEMS) {
+      const [login, schema] = [loginOf(system, end), `"${SCHEMAS[system]}"`]
+      // the rules of two systems about rows are for the logins of the company, and this one sees all of its system
+      await admin.unsafe(`create role ${login} login bypassrls password '${passwords[system]}'; grant usage on schema ${schema} to ${login}; grant select on all tables in schema ${schema} to ${login}`)
+    }
+    await admin.unsafe('analyze')
+    return new LampsWorld(company, url, admin, database, end, passwords)
+  }
+
+  login(system: SystemName): string {
+    return loginOf(system, this.end)
+  }
+  get env(): Record<string, string> {
+    return Object.fromEntries(SYSTEMS.map((system) => [secretOf(system), this.passwords[system]]))
+  }
+  /** The connections of an area, for its settings. `more`: what each of them says besides. */
+  connections(more = ''): string {
+    const { hostname, port } = new URL(this.url)
+    return SYSTEMS.map((system) =>
+      `      ${system}: { kind: sql, settings: { system: postgresql, host: "${hostname.replace(/^\[|\]$/g, '')}", port: ${port || '5432'}, database: ${this.database}, user: ${this.login(system)}, tls: "off" }${more}, secret: { env: ${secretOf(system)} } }\n`).join('')
+  }
+  /** What stands in the settings about the models: the made-up one, for these areas. */
+  models(...areas: string[]): string {
+    const own = '{ main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }'
+    return `models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "${this.desk.origin}/v1", key: none }\n  areas:\n${areas.map((area) => `    ${area}: ${own}\n`).join('')}`
+  }
+  /** The settings of the area `finance` with these systems. `parts`: what is switched on there. */
+  settings = (text: string, parts: Parameters<typeof withFeatures> = ['chat', 'connections', 'questions', 'across']): string =>
+    `${withFeatures(...parts)(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:\n${this.connections()}$&`)}${this.models('finance')}network: { noProxy: [127.0.0.1] }\n`
+
+  async stop(): Promise<void> {
+    await this.desk.stop()
+    for (const system of SYSTEMS) await this.admin.unsafe(`drop owned by ${this.login(system)}; drop role ${this.login(system)}`)
+    await this.admin.close()
+    await removeFromPostgres(process.env.TEST_DATABASE_URL!, this.database)
+  }
+}
+const loginOf = (system: SystemName, end: string): string => `lamps_${system}_${end}`
+const secretOf = (system: SystemName): string => `LAMPS_${system.toUpperCase()}`
+
+/** A release has to have a test. Nobody runs this one here. */
+const TEST = `id: knows-the-orders\ntitle: Somebody asks for the orders\nagent: ${LAMPS.agent}\nperson: { account: mia, roles: [role:staff] }\ninput: {}\nexpect: { state: done }\n`
+export const lampsFiles = (options: Parameters<typeof filesOfAgent>[0] = {}): Map<string, Uint8Array> =>
+  new Map([...filesOfAgent(options), [`tests/knows-the-orders.yaml`, TEST] as const].map(([path, text]) => [path, new TextEncoder().encode(text)]))
+
+/** Installs the release, and activates it when `isActive`. */
+export async function lampsIn(program: Program, { areaId = 'finance', files = lampsFiles(), connections = SYSTEMS }: { areaId?: string; files?: Map<string, Uint8Array>; connections?: readonly string[] } = {}) {
+  const { releases, identities, clock } = program.runtime
+  const now = clock.now().getTime()
+  const releaseId = await installedRelease(program, { files, tested: { madeAt: new Date(now - 3_600_000) } }, areaId)
+  const activated = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  if (activated.kind === 'refused') return { releaseId, activated }
+  const sponsor = await addPerson(program, 'Sponsor', { [areaId]: ['builder'] }, { endsAt: new Date(now + 30 * 86_400_000) })
+  const until = new Date(now + 30 * 86_400_000).toISOString().slice(0, 10)
+  const given = await identities.put(areaId, { kind: 'agent', package: LAMPS.package, id: LAMPS.agent, sponsor: sponsor.id, until, connections: Object.fromEntries(connections.map((name) => [name, name])) }, { kind: 'person', id: 'test' })
+  if (given.kind === 'refused') throw new Error(given.message)
+  return { releaseId, activated }
+}
+/** Somebody who asks. */
+export async function lampsAsker(program: () => Program, name: string, roles: string[] = ['staff'], area = 'finance'): Promise<Talker> {
+  const endsAt = new Date(program().runtime.clock.now().getTime() + 30 * 86_400_000)
+  return new Talker(program, await addPerson(program(), name, { [area]: roles }, { endsAt }), area, { package: LAMPS.package, agent: LAMPS.agent })
+}

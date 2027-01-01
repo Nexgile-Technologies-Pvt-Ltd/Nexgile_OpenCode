@@ -17,6 +17,12 @@ const ANSWER = { columns: [{ title: 'Name', kind: 'text' }, { title: 'Turnover',
 const RAN = {
   system: 'postgresql', sql: 'select 1', values: [], tables: ['order', 'customer'], numbers: ['turnover'], today: '2027-06-01', most: { rows: 1000, bytes: 500_000_000 }, ms: 4, readBytes: 1, statedBytes: 1,
 } as unknown as NonNullable<TryTool['query']>
+/** The same where the customers lie in another source, and one question may go to both. */
+const SEVERAL = {
+  ...model, connections: { ...model.connections!, connections: { ...model.connections!.connections, crm: { kind: 'sql', title: 'The CRM', access: 'itself' } } },
+  reads: { ...model.reads, 'ask-figures': { ...model.reads['ask-figures']!, call: { ...model.reads['ask-figures']!.call, across: ['crm'] } } },
+  objects: { ...model.objects, customer: { ...model.objects.customer!, questions: { ...model.objects.customer!.questions!, connection: 'crm' } } },
+} as typeof model
 const ask = (more: Partial<TryTool> = {}): TryTool => tool({ key: 'ask', id: 'ask-figures', input: { value: { query: QUERY } }, output: { value: ANSWER }, query: RAN, ...more })
 const turnOf = (tools: TryTool[]): TurnOfModel => {
   const said = answer(talk('Example, Ltd has bought the most.'), { more: { tools } })
@@ -61,6 +67,15 @@ describe('the rows that have to come back', () => {
     expect(isWorkedOut(model, [tool({ key: 'x' })], new Map([['warehouse', new Map()]]))).toBe(false)
   })
 
+  test('of several sources each one has its rows in the test, or its table came as a file', () => {
+    const crm = [ask()]
+    expect(isWorkedOut(SEVERAL, crm, new Map([['warehouse', new Map()]]))).toBe(false)
+    expect(isWorkedOut(SEVERAL, crm, new Map([['warehouse', new Map()], ['crm', new Map()]]))).toBe(true)
+    const withFile = { ...SEVERAL, connections: { ...SEVERAL.connections!, connections: { ...SEVERAL.connections!.connections, crm: { kind: 'tables', access: 'itself' } } } } as unknown as typeof model
+    expect(isWorkedOut(withFile, crm, new Map([['warehouse', new Map()]]))).toBe(true)
+    expect(databasesOf(withFile, crm).map(({ connection }) => connection)).toEqual(['warehouse'])
+  })
+
   test('can be none at all: nothing may be found', () => {
     expect(make([ask()], { rows: { isWanted: true, inOrder: true, text: '' } }).talk![0]).toEqual({ says: 'Who has bought the most?', answer: { rows: [] } } as never)
     expect(holdsAnything({ ...NOTHING_WANTED, rows: { isWanted: true, inOrder: false, text: '' } })).toBe(false)
@@ -84,6 +99,19 @@ describe('rows that somebody makes up for the tables of a database', () => {
     const rows = emptyRows(database!)
     expect(rows.get('order')).toBe('order_no,order_day,customer,sales_person,region,net_amount,state,shipped_day\n')
     expect(rows.get('customer')).toBe('customer_no,name\n')
+  })
+
+  test('each source of a question has tables of its own', () => {
+    expect(databasesOf(SEVERAL, [ask()]).map(({ connection, title, tables }) => [connection, title, tables.map(({ id }) => id)])).toEqual([['warehouse', 'The data warehouse', ['order']], ['crm', 'The CRM', ['customer']]])
+    // an answer over several sources is written down whole, unless each of them has its rows
+    const start = (...names: string[]) => {
+      const madeUp: MadeUpTexts = new Map(databasesOf(SEVERAL, [ask()]).filter(({ connection }) => names.includes(connection)).map((one) => [one.connection, emptyRows(one)]))
+      const turns = testedTurns([turnOf([ask()])])
+      const made = chatTestOf({ ...FIGURES, model: SEVERAL }, { agent: 'figures', as: { roles: ['finance-lead'] } }, turns, new Map([[turns[0]!.group, NOTHING_WANTED]]), 'x', () => null, madeUp)
+      const { recorded } = TestSchema.parse(parse(made.text.ok ? made.text.text : ''))
+      return recorded?.map((one) => 'read' in one && one.read)
+    }
+    expect([start(), start('crm'), start('warehouse', 'crm')]).toEqual([['ask-figures'], ['ask-figures'], undefined])
   })
 
   test('take the place of what it answered, and the rest of the test stays', () => {

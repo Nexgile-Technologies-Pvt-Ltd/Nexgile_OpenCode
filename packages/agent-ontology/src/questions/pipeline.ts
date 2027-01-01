@@ -45,6 +45,8 @@ export interface WrittenPipeline {
 
 /** Without an index a collection is read whole for each row beside it. So many documents are read at once. */
 const FEW_DOCUMENTS = 1_000
+/** With more keys of another source than this, every document is read: the rows that do not belong to them change nothing. */
+const MOST_KEYS = 1_000
 
 /** `orders.lines[]`: the list `lines[]` in the documents of `orders`. */
 export const placeIn = ({ name, list }: TableDescription): { collection: string; list: string } => (list ? { collection: list.of, list: list.path } : { collection: name, list: '' })
@@ -85,7 +87,7 @@ export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<str
   const rest = wheres.filter((expr) => !isAbout(expr, first.as)).map((expr) => rows.condition(expr))
   const lines = new Lines(question, rows)
 
-  const look = firstLook(rows, [...seen(first), ...wheres.map((expr) => ({ expr })), ...question.tables.slice(1).filter(({ as, isOptional }) => same.has(as) && !isOptional).flatMap((table) => [...(table.on!.only ? [{ expr: table.on!.only }] : []), ...seen(table)])], (as) => same.has(as))
+  const look = firstLook(rows, [...amongKeys(asking.among, rows), ...seen(first), ...wheres.map((expr) => ({ expr })), ...question.tables.slice(1).filter(({ as, isOptional }) => same.has(as) && !isOptional).flatMap((table) => [...(table.on!.only ? [{ expr: table.on!.only }] : []), ...seen(table)])], (as) => same.has(as))
 
   const rowsAt = (as: string, root: string): Part => rowsIn(rows, as, placeIn(tables.get(as)!.table).list, root)
   const isList = (as: string): boolean => placeIn(tables.get(as)!.table).list !== ''
@@ -114,6 +116,18 @@ export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<str
   // a list is taken apart by the step that reads the fields, which says nothing to a person
   brief.splice(look ? 1 : 0, 0, ...new Set(lists.map((list) => `$unwind ${withoutLists(list)}`)))
   return { collection, stages, first: look, others: beside, values, names: lines.names, read: lines.read, nothing: lines.nothing, brief: brief.join('  '), way: wayOf(question, values, asking.most) }
+}
+
+/** The keys of another source are only looked for in the filter in front, where an index can help. What it lets through is not looked at again, and may be too much. */
+function amongKeys(among: Asking['among'], rows: DocumentRows): Array<{ expr: Expr }> {
+  const [column, ...others] = among?.columns ?? []
+  // a key that is made of fields by a rule has no index
+  if (!among || column === undefined || others.length > 0 || among.rule !== null || among.keys.length > MOST_KEYS) return []
+  const at = { from: 0, to: 0 }
+  const { sort } = rows.field(column)
+  const type = sort === 'number' ? 'decimal' : sort === 'text' ? 'text' : 'date'
+  const of: Expr = { kind: 'reference', reference: { root: 'row', path: [column] }, ...at }
+  return [{ expr: { kind: 'call', name: 'one_of', args: [of, ...among.keys.map((value): Expr => ({ kind: 'literal', type, value, ...at }))], ...at } }]
 }
 
 const at = (root: string) => (path: string): string => `${root}${path}`
@@ -209,7 +223,7 @@ class Lines {
     const having = !isOne && question.having ? this.condition(question.having) : null
     const keyAt = (name: string): string => (question.isGrouped ? `$_id.${name}` : `$${name}`)
     const order = question.order.map(({ by: what, isDescending }) => ({ ...('key' in what ? { part: keyAt(keys[what.key]!), mayBeEmpty: true } : this.written(what.formula)), isDescending }))
-    const ordered = isOne ? [] : [...order, ...(question.isGrouped ? keys.map((name) => ({ part: keyAt(name) as Part, mayBeEmpty: true, isDescending: false })) : [])].filter((one, index, all) => all.findIndex((other) => bare(other.part) === bare(one.part)) === index)
+    const ordered = isOne ? [] : [...order, ...(question.isGrouped && !question.isPart ? keys.map((name) => ({ part: keyAt(name) as Part, mayBeEmpty: true, isDescending: false })) : [])].filter((one, index, all) => all.findIndex((other) => bare(other.part) === bare(one.part)) === index)
 
     // each column of the answer, and those of a formula that is worked out here
     const back = new Map<string, Part>()
@@ -220,10 +234,10 @@ class Lines {
       if ('key' in source) {
         const [key, name] = [question.keys[source.key]!, keys[source.key]!]
         const cell = place(name, keyAt(name))
-        return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[cell] ?? null)
+        return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[cell] ?? null, question.isPart)
       }
       const { uses, read } = asks[index]!
-      return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided)
+      return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart)
     })
     for (const one of [...asks, keeps]) for (const index of one?.uses.functions ?? []) functionPlaces.set(index, place(this.functions[index]!.name, `$${this.functions[index]!.name}`))
 

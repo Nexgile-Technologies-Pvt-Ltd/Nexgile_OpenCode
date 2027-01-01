@@ -26,8 +26,10 @@
  */
 import type { DoorsOf } from '@nexgile/agent-connectors/proof'
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
+import { type AskableTable, everyTableOf } from '@nexgile/agent-spec/asked'
 import {
   KINDS_FOR_WORK,
   ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
@@ -56,6 +58,7 @@ import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
+import { type AskedAcross, askAcross, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
 import { askableFor, askedOperation, BAD_QUERY, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
@@ -416,9 +419,10 @@ export class Gateway implements ActionGateway {
         return this.read(p)
       }
       // it ended between our look and the call
-      if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, request.forPerson!)
+      const failed = seen.source === undefined ? tool : { ...tool, connection: systemsOf(tool).find(({ name }) => name === seen.source)! }
+      if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(failed.connection.name)!, request.forPerson!)
       if (seen.code === NO_WORKER) await this.worker(p, tool, input.value, true)
-      await this.repaired(p, tool, seen.code)
+      await this.repaired(p, failed, seen.code)
       if (seen.code === HELD_BACK) await this.stop(p, tool)
       if (seen.code === ASKS_BACK && (await this.isAnswered(p, tool, back))) return this.read(p)
       if (seen.kind === 'not_sent' && seen.code === SETTINGS_AWAY) throw notNow(seen.message)
@@ -467,8 +471,6 @@ export class Gateway implements ActionGateway {
   /** A question that a model wrote (DAT-5). It is held against the map as it can be used today, with the rows that the person who asks may see. */
   private async question(p: Passage, asking: Asking, tool: PreparedRead, asks: Asks, input: JsonObject, forPerson: string | null, { id, shown }: { id: string | null; shown: JsonObject }): Promise<Seen> {
     const refused = (code: string, message: string): Seen => ({ kind: 'refused', code, message })
-    // no release with such a read is taken yet (`releases/check.ts`), and a question to one source of several has a wrong answer
-    if (tool.others.length > 0) return refused('several_sources', 'This version of the Runtime cannot ask several sources in one question yet.')
     const { areaId } = p.request.scope
     const person = id === null ? null : await this.parts.facts.person(areaId, id)
     // which rows somebody sees stands in the map for each role. Without a person there is no role, and so no row
@@ -478,11 +480,53 @@ export class Gateway implements ActionGateway {
     const ofPackage = askableFor(asks, await this.off(p, asks.entries), person.roles, this.today(p))
     // the files are found again for each question, so one that is gone is not asked any more, and nobody asks for that of somebody else
     const given = asks.given && this.parts.caseFiles ? askableGiven((await this.parts.caseFiles.givenTables({ areaId, caseId: p.request.scope.caseId, personId: id, timeZone: p.run.timeZone }, asking.signal)).tables, asks.given.taken, p.run.timeZone) : null
-    const made = askedOperation(asks, given ? withGiven(ofPackage, given) : ofPackage, query, { ...person, id }, (zone) => dayOf(now, zone ?? p.run.timeZone), given?.places)
+    const askable = given ? withGiven(ofPackage, given) : ofPackage
+    const made = askedOperation(asks, askable, query, { ...person, id }, (zone) => dayOf(now, zone ?? p.run.timeZone), given?.places)
     if (!made.ok) return refused(BAD_QUERY, made.message)
+    if (asks.across) return this.across(p, asking, tool, { asks, made, tables: askable.tables, input, query })
     const { operation } = made
     const note = (sent: AskedDatabase): Promise<void> => this.writeAsked(p, tool, made, sent, query)
     return this.systems.read({ ...asking, asked: note }, { ...tool, operation: operation as unknown as JsonObject }, input, forPerson)
+  }
+
+  /**
+   * A question that may go to several sources (docs/agents/questions-across.md). What the gateway has looked at before holds for every one of them: the stops, the rights, the settings and the
+   * access of the person. Here each source gets its own part, over the way of every other read, and the record says what each of them was asked and how it was put together.
+   */
+  private async across(p: Passage, asking: Asking, tool: PreparedRead, { asks, made, tables, input, query }: { asks: Asks; made: Extract<Made, { ok: true }>; tables: readonly AskableTable[]; input: JsonObject; query: AskedQuery }): Promise<Seen> {
+    const { question, operation: whole } = made
+    const { forPerson } = p.request
+    const sourceOf = (name: string): PreparedRead => {
+      const { own, ...connection } = tool.others.find((one) => one.name === name) ?? { ...tool.connection, own: tool.own }
+      return { ...tool, connection, own, ...(name !== tool.connection.name && { inTries: null }) }
+    }
+    const all: AskedAcross = {
+      question, tables, asker: whole.asker, limit: asks.limit, outputSchema: tool.output as unknown as JsonObject,
+      // the rules of a database about rows hold for a person whom it knows, and it knows nobody who comes with the account of the connection
+      others: (name) => ({ ...(asks.person && sourceOf(name).connection.access === 'person' && { person: asks.person }), ...(asks.behind && { behind: asks.behind }) }),
+    }
+    const planned = planOf(all)
+    if (!planned.ok) return notPlanned(planned)
+    const { plan } = planned
+    const [only] = plan.parts
+    // one source knows all of it, and it is asked as if there were no other
+    if (plan.last === null && question.chosen === undefined && only) {
+      const source = sourceOf(only.connection)
+      const operation = { ...asks.others, ...operationOf(only, all) }
+      const seen = await this.systems.read({ ...asking, asked: (sent) => this.writeAsked(p, source, { ...made, operation }, sent, query) }, { ...source, operation: operation as unknown as JsonObject }, input, personOf(source, forPerson))
+      return seen.kind === 'done' ? seen : { ...seen, source: only.connection }
+    }
+    // the part can go off while a release that needs it is active
+    if (!this.parts.mayAskAcross?.(p.request.scope.areaId)) return { kind: 'refused', code: 'several_sources', message: `This question needs several sources, and questions over several sources are off in this area. Ask one of them alone. ${howToTurnOn(['across'])}` }
+    return this.systems.across(asking, { ...tool, operation: whole as unknown as JsonObject }, input, forPerson, {
+      sourceOf,
+      asked: (source, operation, part, sent) => this.writeAsked(p, source, { ...made, operation }, sent, query, part),
+      work: async (sources, signal) => {
+        const { outcome, failed, told } = await askAcross(all, plan, sources, { signal, now: () => this.parts.clock.now() })
+        if (told) await this.writeTogether(p, [...new Set(everyTableOf(question).map(({ id }) => id))].filter((id) => tables.some((table) => table.id === id && table.thing !== undefined)), told)
+        return { outcome, failed }
+      },
+    })
   }
 
   /** Those of these entries of the map that nobody may use today. A question can do without them. */
@@ -1701,19 +1745,28 @@ export class Gateway implements ActionGateway {
   }
 
   /** The query that has gone to a database for a question. The same one twice, after a start of this program, stands there once. */
-  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes, brief, way }: AskedDatabase, query: AskedQuery): Promise<void> {
+  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes, brief, way }: AskedDatabase, query: AskedQuery, part?: string): Promise<void> {
     const { scope, requestKey } = p.request
     const { areaId, caseId } = scope
     const recorded = recordedValues(values, asked, query)
+    // a part has tables that the question does not name itself, such as those of a thing
+    const partly = part === undefined ? question.used.partly : asked.tables.flatMap(({ id, seen }) => (seen.where === null ? [] : [id]))
     // the rules of the area for what an agent and the record may see hold for the values of a question as for its answer
     const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, sent: p.shown, about: aboutOf(p.request, p.run) })
     const event: RunEvent = {
-      type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
-      person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(question.used.partly.length > 0 && { partly: question.used.partly }),
+      type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), ...(part !== undefined && { part }), links: question.used.links, numbers: question.used.numbers,
+      person: asked.asker.id, today: question.today, limits: { rows: asked.asks.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(partly.length > 0 && { partly }),
       ...(brief !== undefined && { brief }), ...(way && { way }),
     }
-    const digest = inputDigest({ system, sql, values }).slice(0, 16)
+    const digest = inputDigest({ system, sql, values, ...(part !== undefined && { part }) }).slice(0, 16)
     await this.parts.record.append({ scope, eventKey: `${requestKey}/database/${digest}`, actor: { kind: 'system' }, event })
+  }
+
+  /** How an answer over several sources was put together: what each of them gave, and no row, no value and no key. Each try of the same request has its own. */
+  private async writeTogether(p: Passage, things: string[], { parts, rows, ms, together, code }: PutTogether): Promise<void> {
+    const { scope, requestKey } = p.request
+    const event: RunEvent = { type: 'database.put_together', v: 1, requestKey, things, sources: parts, rows, ms, together, code }
+    await this.parts.record.append({ scope, eventKey: `${requestKey}/together/${inputDigest(event as unknown as Json).slice(0, 16)}`, actor: { kind: 'system' }, event })
   }
 
   /** What was said to an agent of another platform, and what it said to that, each once. As everywhere, with signs in place of what the area hides. */

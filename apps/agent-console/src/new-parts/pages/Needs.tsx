@@ -18,6 +18,7 @@ const PLACES: Readonly<Record<Need['kind'], { guide: string; pages: readonly str
   studio: { guide: 'connect-studio', pages: ['studio'] },
   mail: { guide: 'runtime', pages: [] },
   office: { guide: 'files#files-of-old-office-programs', pages: [] },
+  closed_process: { guide: 'questions-across#in-a-runtime', pages: [] },
 }
 
 const LINK = 'underline underline-offset-2'

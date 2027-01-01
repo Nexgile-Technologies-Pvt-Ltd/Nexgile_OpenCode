@@ -459,6 +459,7 @@
                               "type": "string",
                               "enum": [
                                 "a2a",
+                                "across",
                                 "alerts",
                                 "answer_sources",
                                 "app_sources",
@@ -5215,6 +5216,7 @@
                         "type": "string",
                         "enum": [
                           "a2a",
+                          "across",
                           "alerts",
                           "answer_sources",
                           "app_sources",
@@ -174601,6 +174603,7 @@
                             "type": "string",
                             "enum": [
                               "a2a",
+                              "across",
                               "alerts",
                               "answer_sources",
                               "app_sources",
@@ -174675,6 +174678,7 @@
                               "type": "string",
                               "enum": [
                                 "a2a",
+                                "across",
                                 "alerts",
                                 "answer_sources",
                                 "app_sources",
@@ -174728,7 +174732,8 @@
                                     "workbench_box",
                                     "studio",
                                     "mail",
-                                    "office"
+                                    "office",
+                                    "closed_process"
                                   ]
                                 },
                                 "must": {
@@ -174866,6 +174871,7 @@
                         "type": "string",
                         "enum": [
                           "a2a",
+                          "across",
                           "alerts",
                           "answer_sources",
                           "app_sources",
@@ -175080,7 +175086,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 36,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -175089,6 +175095,7 @@
                           "type": "string",
                           "enum": [
                             "a2a",
+                            "across",
                             "alerts",
                             "answer_sources",
                             "app_sources",
@@ -175358,6 +175365,7 @@
               "type": "string",
               "enum": [
                 "a2a",
+                "across",
                 "alerts",
                 "answer_sources",
                 "app_sources",
@@ -175630,6 +175638,7 @@
               "type": "string",
               "enum": [
                 "a2a",
+                "across",
                 "alerts",
                 "answer_sources",
                 "app_sources",
@@ -216101,6 +216110,193 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "sources": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "string",
+                                    "maxLength": 20
+                                  },
+                                  "connection": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  "system": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 40
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sql": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 120000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "values": {
+                                    "anyOf": [
+                                      {
+                                        "maxItems": 10000,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 120000
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "rows": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "bytes": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "times": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "keys": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "from": {
+                                            "type": "string",
+                                            "maxLength": 20
+                                          }
+                                        },
+                                        "required": [
+                                          "count",
+                                          "from"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "ms": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "connection",
+                                  "title",
+                                  "system",
+                                  "sql",
+                                  "values",
+                                  "rows",
+                                  "bytes",
+                                  "times",
+                                  "keys",
+                                  "ms"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "together": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "ms": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "memoryBytes": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "ms",
+                                    "memoryBytes"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "most": {
                               "type": "object",

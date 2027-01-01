@@ -56,8 +56,8 @@ test('an agent needs the right to each of them, and hears which one it lacks', a
   }
   expect(leaves()).toEqual([])
   await give(every)
-  // it goes on, up to what this version cannot do yet
-  expect(codeOf(await w.gateway.act(ask()))).toBe('refused several_sources')
+  // it goes on to the question itself, which is about nothing that the map of this package has
+  expect(codeOf(await w.gateway.act(ask()))).toBe('refused bad_query')
 })
 
 test('a stop of any of them holds the question, also by the name that the connection has in the area', async () => {
@@ -69,7 +69,7 @@ test('a stop of any of them holds the question, also by the name that the connec
   }
   expect(leaves()).toEqual([])
   w.stop = ({ connection }) => (connection === 'ledgerly' ? STOP : null)
-  expect(codeOf(await w.gateway.act(ask()))).toBe('refused several_sources')
+  expect(codeOf(await w.gateway.act(ask()))).toBe('refused bad_query')
 })
 
 test('the policy hears that it is done for a person only when every source has the access of the person', async () => {
@@ -92,9 +92,4 @@ test('the policy hears that it is done for a person only when every source has t
   } finally {
     w.policy = answer
   }
-})
-
-test('one source of two is never asked alone: this version says that it cannot do it', async () => {
-  expect(await w.gateway.act(ask())).toMatchObject({ kind: 'refused', code: 'several_sources', message: 'This version of the Runtime cannot ask several sources in one question yet.' })
-  expect(w.trace.filter((part) => part.startsWith('system'))).toEqual([])
 })
