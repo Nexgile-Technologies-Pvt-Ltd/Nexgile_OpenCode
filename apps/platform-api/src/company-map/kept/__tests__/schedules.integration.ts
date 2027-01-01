@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { DataPage } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { COMPANY_MAP_FLAG } from '../../sources/env.ts'
-import { type KeptWorld, keptWorld, MONDAY, NEXT_MONDAY, turnoverOf } from './kept-world.ts'
+import { BY_MONTH, type KeptWorld, keptWorld, MONDAY, NEXT_MONDAY, turnoverOf } from './kept-world.ts'
 
 let k: KeptWorld
 let colleague: Person
@@ -36,6 +36,27 @@ describe('each Monday at 8 over two sources', () => {
     expect((await k.schedule(page, one.id, colleague)).runs).toEqual([expect.objectContaining({ dueAt: MONDAY, state: 'sent', reason: null, endedAt: MONDAY, mapVersion: { at: expect.any(String), number: null } })])
     expect(await k.a.sql<Array<{ id: string; isProgram: boolean }>>`select distinct user_id as id, is_program as "isProgram" from data_questions where asked_at = ${MONDAY}::timestamptz`).toEqual([{ id: colleague.userId, isProgram: true }])
     expect(await k.a.x.audits(k.a.crm.id)).toContainEqual(expect.objectContaining({ action: 'data.answer_sent', details: expect.objectContaining({ connection: 'CRM', sources: 2, page: page.id, person: colleague.userId, to: 'me' }) }))
+  })
+
+  test('in the nights in which the clocks change it is asked once, and on the first of a month "last month" is that of the place', async () => {
+    const all = await k.keep({ question: BY_MONTH, title: 'Turnover by month' })
+    // half past two is not there in the night to 28 March, and is there twice in the night to 31 October
+    const nights = await k.order(all, { when: { days: [7] }, time: '02:30' })
+    const first = await k.order(page, { when: { monthDay: 1 }, time: '00:30' })
+    // the day before in London, and the new year in Berlin
+    await k.to('2026-12-31T23:30:00.000Z')
+    expect(await k.work()).toBe(1)
+    expect((await k.told()).map(({ payload }) => payload)).toEqual([expect.objectContaining({ value: turnoverOf(12), period: 'Last month, 2026-12-01 to 2026-12-31' })])
+    await k.a.x.call(k.a.editor, 'DELETE', k.at(page.id, `/schedules/${first.id}`), undefined, 200)
+    for (const [due, wallAgain] of [['2027-03-28T01:30:00.000Z', '2027-03-28T00:30:00.000Z'], ['2027-10-31T00:30:00.000Z', '2027-10-31T01:30:00.000Z']] as const) {
+      await k.a.x.w.t.admin`update data_schedules set next_at = ${due}::timestamptz where id = ${nights.id}`
+      const before = (await k.told()).length
+      const both = [due, wallAgain].toSorted()
+      const asked: number[] = []
+      for (const moment of both) { await k.to(moment); asked.push(await k.work()) }
+      expect([due, asked.reduce((sum, one) => sum + one, 0), (await k.told()).length - before]).toEqual([due, 1, 1])
+      expect((await k.schedule(all, nights.id)).nextAt).toBe(due.startsWith('2027-03') ? '2027-04-04T00:30:00.000Z' : '2027-11-07T01:30:00.000Z')
+    }
   })
 
   test('one source does not answer at 8: it waits, says which one, and the whole answer comes later, once', async () => {
