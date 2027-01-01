@@ -1,6 +1,7 @@
 /** What a new entry begins with, and what is sent of it (CMP-4). */
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import type { Fields } from '../../studio/ontology/questions/form-parts'
+import { isGroup, keepUnsent, unsentOf } from '../../studio/unsent'
 
 /** What a form of this kind begins with: nothing that counts is chosen for the person. */
 const START: Readonly<Record<CompanyMapKind, Fields>> = {
@@ -24,4 +25,14 @@ export function bodyOf(kind: CompanyMapKind, content: Record<string, unknown>, {
   const table = typeof content.table === 'string' ? content.table.trim() : ''
   const from = kind === 'object' && source.trim() !== '' ? { kind: 'database', ref: source.trim(), ...(table !== '' && { place: table }) } : fromPerson(me)
   return { kind, content: { ...content, ...(owner !== null && { owner }), source: from }, ...(area.trim() !== '' && { area: area.trim() }) }
+}
+
+/** Where the words of a new entry wait in the tab until it is saved. `map`: the name of its calls. */
+export const newPlace = (map: string, kind: CompanyMapKind): string => `map.${map}.new.${kind}`
+
+const hasFormula = (kept: unknown): kept is unknown => isGroup(kept) && isGroup(kept.writing) && isGroup(kept.writing.content) && typeof kept.writing.content.formula === 'string' && kept.writing.content.formula.trim() !== ''
+/** The form of a new number, begun by another page with what it knows. A number that somebody is writing there already stays. */
+export function beginNew(map: string, kind: 'number', content: Fields, me: Me): void {
+  const place = newPlace(map, kind)
+  if (unsentOf(place, hasFormula) === null) keepUnsent(place, { writing: { content: { ...startOf(kind), ...content }, text: null }, owner: { to: 'person', role: '', person: me?.id ?? '' }, area: '', source: '' })
 }

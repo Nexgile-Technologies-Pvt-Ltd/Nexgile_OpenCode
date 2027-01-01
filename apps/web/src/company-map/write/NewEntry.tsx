@@ -17,7 +17,7 @@ import { INPUT, Labelled, type Fields } from '../../studio/ontology/questions/fo
 import { isGroup, isText, keepUnsent, unsentOf } from '../../studio/unsent'
 import type { CompanyMapCalls } from '../map'
 import { EntryForm, type Writing } from './EntryForm'
-import { bodyOf, startOf } from './new'
+import { bodyOf, newPlace, startOf } from './new'
 
 /** What most people come to write first. */
 const ORDER = ['number', 'word', 'thing', 'link', 'match', 'object', 'rule', 'example', 'read', 'action'] as const satisfies readonly CompanyMapKind[]
@@ -77,7 +77,7 @@ export interface NewEntryProps {
 export function NewEntry({ kind, calls, client, orgId, roles, areas, sources, mayApprove, hrefOf, onMade, onCancel }: NewEntryProps) {
   const t = useMapText()
   const id = useId()
-  const place = `map.${calls.name}.new.${kind}`
+  const place = newPlace(calls.name, kind)
   const me = sessionStore.snapshot().session?.user
   const none: Kept = { writing: null, owner: { to: 'person', role: '', person: me?.id ?? '' }, area: '', source: '' }
   const [start] = useState<Fields>(() => startOf(kind))

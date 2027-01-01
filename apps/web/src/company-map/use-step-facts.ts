@@ -14,8 +14,8 @@ export function readStepFacts(client: StepClient, orgId: string, mayAsk: boolean
   return Promise.allSettled([entries, asked])
 }
 
-/** Nothing is known while it is read, and when it cannot be read: then the steps say what to do, and not what is done. */
-export function useStepFacts(client: StepClient, orgId: string, mayAsk: boolean): Partial<StepFacts> {
+/** Nothing is known while it is read, and when it cannot be read: then the steps say what to do, and not what is done. `turn`: another one reads again, and what was known stays meanwhile. */
+export function useStepFacts(client: StepClient, orgId: string, mayAsk: boolean, turn: unknown = null): Partial<StepFacts> {
   const [read, setRead] = useState<{ of: string; facts: Partial<StepFacts> } | null>(null)
   useEffect(() => {
     const stop = new AbortController()
@@ -23,6 +23,6 @@ export function useStepFacts(client: StepClient, orgId: string, mayAsk: boolean)
       if (!stop.signal.aborted) setRead((before) => ({ of: orgId, facts: { ...(before?.of === orgId && before.facts), ...facts } }))
     })
     return () => stop.abort()
-  }, [client, orgId, mayAsk])
+  }, [client, orgId, mayAsk, turn])
   return read?.of === orgId ? read.facts : {}
 }

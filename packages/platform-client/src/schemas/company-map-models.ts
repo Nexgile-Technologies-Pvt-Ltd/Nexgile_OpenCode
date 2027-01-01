@@ -129,7 +129,7 @@ export type CompanyModelTake = z.input<typeof CompanyModelTake>
 export const CompanyModelTaken = z.strictObject({
   drafted: CompanyMapDrafted,
   /** The numbers of the model that are in the map now, as the map calls them. */
-  numbers: z.array(z.string()).max(COMPANY_MAP_LIMITS.entries),
+  numbers: z.array(z.strictObject({ id: z.string(), title: z.string() })).max(COMPANY_MAP_LIMITS.entries),
   /** So many stayed out because nobody has chosen yet. */
   undecided: Count,
 })

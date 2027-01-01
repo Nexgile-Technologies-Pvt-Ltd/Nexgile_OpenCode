@@ -72,6 +72,7 @@ export async function takeModel(env: MapEnv, tx: OrgTx, act: Decider, sent: z.ou
   }, read)
 
   const numbers = model.finds.flatMap(({ kind }, at) => (kind === 'number' ? [at] : []))
+  const titleOf = new Map(read.taken.places.map((at, index) => [at, String(read.taken.finds[index]!.content.title)]))
   const isIn = (at: number): boolean => placed[at] !== null && !stay(at) && compared.get(at)?.becomes !== 'stayRemoved'
   const there = new Map(read.rows.map((row) => [keyFor(row), row]))
   const given = new Set(model.finds.flatMap(({ kind, content }) => (kind === 'object' ? [content.id] : [])))
@@ -83,7 +84,7 @@ export async function takeModel(env: MapEnv, tx: OrgTx, act: Decider, sent: z.ou
   return {
     drafted,
     // one that only waits beside an entry is not what the map says now
-    numbers: numbers.filter((at) => isIn(at) && (!ours.get(at)?.isSame || takes.has(at))).map((at) => placed[at]!.slice('number/'.length)),
+    numbers: numbers.filter((at) => isIn(at) && (!ours.get(at)?.isSame || takes.has(at))).map((at) => ({ id: placed[at]!.slice('number/'.length), title: titleOf.get(at)! })),
     undecided: undecided.size,
   }
 }

@@ -55,7 +55,7 @@ describe('taking it in', () => {
       ['object', 'order', 'added', null], ['object', 'customer', 'added', null], ['link', 'order-customer', 'added', null], ['number', 'turnover', 'added', null], ['number', 'number-of-orders', 'added', null], ['number', 'average-order', 'added', null], ['number', 'customers', 'added', null],
     ])
     expect(drafts.left.map(({ name }) => name)).toEqual(['Customers in Berlin'])
-    expect(taken).toMatchObject({ drafted: { added: 7, updated: 0, proposed: 0, notReadable: 0, noSuchSource: 0 }, numbers: ['turnover', 'number-of-orders', 'average-order', 'customers'], undecided: 0 })
+    expect(taken).toMatchObject({ drafted: { added: 7, updated: 0, proposed: 0, notReadable: 0, noSuchSource: 0 }, numbers: [{ id: 'turnover', title: 'Turnover' }, { id: 'number-of-orders', title: 'Number of orders' }, { id: 'average-order', title: 'Average order' }, { id: 'customers', title: 'Customers' }], undecided: 0 })
     for (const key of await w.keys()) expect([key, (await w.entry(key)).state]).toEqual([key, 'draft'])
     expect(await w.entry('number/turnover')).toMatchObject({ content: { title: 'Turnover', object: 'order', formula: 'sum(total)' }, origins: [{ kind: 'code', ref: 'Shop model', place: 'metrics.turnover' }] })
     expect(await w.entry('object/order')).toMatchObject({ content: { table: 'sales.orders', questions: { connection: 'erp' } }, origins: [{ kind: 'database', ref: 'erp' }, { kind: 'code', ref: 'Shop model' }] })
@@ -78,7 +78,7 @@ describe('taking it in', () => {
     expect(again.entries.map(({ at }) => at)).not.toContain(brought.drafts.finds.findIndex(({ content }) => String(content.title).startsWith('Night')))
     expect(again.entries).toHaveLength(6)
     const taken = await w.take({ ...brought, compared: again })
-    expect([taken.drafted.added, taken.drafted.notReadable, taken.numbers.includes('customers')]).toEqual([6, 1, false])
+    expect([taken.drafted.added, taken.drafted.notReadable, taken.numbers.some(({ id }) => id === 'customers')]).toEqual([6, 1, false])
     expect((await w.keys('&kind=number'))).toHaveLength(3)
   })
 
@@ -108,12 +108,12 @@ describe('taking it in', () => {
     const { compared, taken } = await w.bring(newer)
     const one = compared.entries.find(({ id }) => id === 'turnover')!
     expect(one).toMatchObject({ becomes: 'proposed', ours: { id: 'turnover', state: 'approved', isSame: true, says: 'other' }, choice: null })
-    expect([taken.drafted.proposed, taken.undecided, taken.numbers.includes('turnover')]).toEqual([1, 0, false])
+    expect([taken.drafted.proposed, taken.undecided, taken.numbers.some(({ id }) => id === 'turnover')]).toEqual([1, 0, false])
     const waits = await w.entry('number/turnover')
     expect([waits.state, waits.content.formula, waits.proposals.map(({ changes }) => changes.find(({ path }) => path[0] === 'formula')?.after)]).toEqual(['approved', 'sum(total)', ['average(total)']])
 
     const chosen = await w.bring(newer, { choices: { Turnover: 'theirs' } })
-    expect(chosen.taken.numbers).toContain('turnover')
+    expect(chosen.taken.numbers.map(({ id }) => id)).toContain('turnover')
     const mine = await w.entry('number/turnover')
     expect([mine.state, mine.content.formula, mine.proposals]).toEqual(['draft', 'average(total)', []])
     // what counts is the approved one until then, for everybody who only reads
@@ -176,7 +176,7 @@ describe('a number that the map has already', () => {
   test('take theirs: ours says what the model says, as a draft', async () => {
     await ours()
     const { taken } = await w.bring(DBT, { choices: { Turnover: 'theirs' } })
-    expect([taken.undecided, taken.numbers]).toEqual([0, ['turnover']])
+    expect([taken.undecided, taken.numbers]).toEqual([0, [{ id: 'turnover', title: 'Turnover' }]])
     const now = await w.entry('number/turnover')
     expect([now.state, now.content.formula, now.content.where ?? null, now.content.description]).toEqual(['draft', 'sum(total)', null, 'All orders.'])
     // from then on it is the number of this model
@@ -186,12 +186,13 @@ describe('a number that the map has already', () => {
 
   test('two numbers: the new one has the name of the model in its own, also when a newer file comes', async () => {
     const mine = await ours()
-    await w.bring(DBT, { choices: { Turnover: 'both' } })
+    const { taken } = await w.bring(DBT, { choices: { Turnover: 'both' } })
     const both = (await w.keys('&kind=number')).filter((key) => key.includes('turnover'))
     expect(both).toHaveLength(2)
     expect((await w.entry('number/turnover')).digest).toBe(mine.digest)
     const beside = await w.entry(both.find((key) => key !== 'number/turnover')!)
     expect([beside.content.title, beside.state]).toEqual(['Turnover (Shop model)', 'draft'])
+    expect(taken.numbers).toContainEqual({ id: beside.content.id as string, title: 'Turnover (Shop model)' })
     const again = await w.bring(AVERAGE)
     expect([again.compared.entries.find(({ id }) => id === beside.content.id)!.becomes, (await w.entry(`number/${beside.content.id}`)).content]).toMatchObject(['updated', { title: 'Turnover (Shop model)', formula: 'average(total)' }])
     expect((await w.keys('&kind=number')).filter((key) => key.includes('turnover'))).toHaveLength(2)
