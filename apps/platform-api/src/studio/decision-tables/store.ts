@@ -173,12 +173,12 @@ export async function firstVersion(tx: OrgTx, name: string): Promise<number> {
   return row!.version
 }
 
-/** The same as numbers, for all tables of the library. */
+/** The same as numbers, for all tables of the library. Without the bounds of the folder the database reads every file of every project, because it knows a path only after the table. */
 export const countsInProjects = (tx: OrgTx): Promise<Array<{ name: string; version: number; projects: number }>> =>
   tx.named('studio.decision_tables.count_in_projects')`
     select name, version, count(*)::int as projects from (
       select t.name, ${VERSION(tx)} as version from studio_decision_tables t
-        join studio_files f on f.org_id = ${tx.orgId} and f.to_version is null and f.path = 'ontology/rules/' || t.name || '.yaml'
+        join studio_files f on f.org_id = ${tx.orgId} and f.to_version is null and f.path >= 'ontology/rules/' and f.path < 'ontology/rules0' and f.path = 'ontology/rules/' || t.name || '.yaml'
       where t.org_id = ${tx.orgId} and (select p.branch_of is null and p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
     where version is not null group by name, version`
 
