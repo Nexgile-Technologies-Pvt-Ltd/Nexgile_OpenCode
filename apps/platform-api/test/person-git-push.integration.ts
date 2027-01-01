@@ -560,6 +560,26 @@ describe('our bot, in an organisation where people do only what they may at GitH
     expect((await audits('git.bot_push')).at(-1)).toMatchObject({ details: { refs: 1, people: 1, reason: 'no_write' } })
   })
 
+  test('while the App is suspended, or lacks a right, nothing is pushed or called a fault of ours: it is said who sees to it', async () => {
+    await link(eddie)
+    await ready()
+    const [dir, token] = [await clone(), await access(eddie)]
+    const [was] = await admin()`select permissions from git_installations where org_id = ${g.org.id}`
+    const tries = async (says: string) => {
+      const { code, said } = await push(dir, token, 'refs/heads/work/suspended')
+      expect([code === 0, said]).toEqual([false, expect.stringMatching(new RegExp(`${says}.*an owner or admin must see to it`))])
+      const res = await fetch(`${addressOf()}/info/lfs/objects/batch`, { method: 'POST', headers: { authorization: `Basic ${btoa(`x:${token}`)}`, 'content-type': 'application/vnd.git-lfs+json' }, body: JSON.stringify({ operation: 'upload', objects: [{ oid: 'a'.repeat(64), size: 1 }] }) })
+      expect([res.status, await res.text()]).toEqual([403, expect.stringContaining(says)])
+      expect(branchAt('work/suspended')).toBeNull()
+    }
+    await admin()`update git_installations set suspended_at = now() where org_id = ${g.org.id}`
+    await tries('App is suspended on GitHub')
+    await admin()`update git_installations set suspended_at = null, permissions = ${{ metadata: 'read' }}::jsonb where org_id = ${g.org.id}`
+    await tries('App has not all the rights on GitHub')
+    await admin()`update git_installations set permissions = ${was.permissions}::jsonb where org_id = ${g.org.id}`
+    expect((await push(dir, token, 'refs/heads/work/suspended')).code).toBe(0)
+  })
+
   test('without an account there they are asked to link it, and one that GitHub took back is linked again', async () => {
     await makePublic(true)
     expect(refusalOf(await bot([eddie]))).toEqual([409, 'account_needed', 'not_linked'])

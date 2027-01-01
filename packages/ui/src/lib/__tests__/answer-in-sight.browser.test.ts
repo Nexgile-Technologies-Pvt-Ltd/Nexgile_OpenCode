@@ -140,6 +140,30 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
+  test('stays in sight when the page gives the keyboard back to the button; whoever goes back to it by themselves is not moved', async () => {
+    const question = `<dialog id="in">Sign in</dialog><div id="why" role="alert"></div><div style="height: 900px"></div><button id="go">Go</button>${'<button>Other</button>'.repeat(3)}`
+    const gives = `const go = document.getElementById('go')
+      go.addEventListener('click', () => {
+        go.disabled = true
+        document.getElementById('in').showModal()
+        setTimeout(() => { document.getElementById('in').close(); document.getElementById('why').textContent = 'It was not done.'; go.disabled = false; setTimeout(() => go.focus(), 30) }, 50)
+      })`
+    await on(page(question, gives, false), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      expect((await at(tab)).isSeen).toBe(false)
+    })
+    await on(page(question, gives), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      expect([await at(tab), await tab.evaluate(() => document.activeElement?.id)]).toEqual([{ isSeen: true, moved: 0 }, 'go'])
+      await tab.keyboard.press('Tab')
+      await tab.keyboard.press('Shift+Tab')
+      await rest(tab)
+      expect([await at(tab, 'go'), (await at(tab)).isSeen]).toEqual([{ isSeen: true, moved: expect.any(Number) }, false])
+    })
+  }, 30_000)
+
   test('nothing moves for whoever has gone on: with a key, the wheel, or a click beside it', async () => {
     const slow = SAYS.replace("'It was not done.'", "'It was not done.', 400")
     for (const goOn of [

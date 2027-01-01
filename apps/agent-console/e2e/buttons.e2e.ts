@@ -59,8 +59,8 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   const press = (): Promise<void> => (opened.file ? opened.button().setInputFiles(opened.file) : opened.button().press('Enter'))
   const before = await opened.count()
   if (opened.file) await opened.button().focus()
-  // the press would bring it into sight, and then it lies somewhere else
-  if (!opened.file) await opened.button().scrollIntoViewIfNeeded()
+  // the press would bring it into sight, and then it lies somewhere else. At the lower edge, as for whoever has scrolled until they see it: what comes below it is not in the window
+  if (!opened.file) await opened.button().evaluate((one) => one.scrollIntoView({ block: 'end', behavior: 'instant' }))
   const place = opened.file ? null : await opened.button().boundingBox()
   await press()
   return { ...opened, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
@@ -68,6 +68,21 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
 
 /** One of these sentences of the page, or none. */
 const saysOneOf = (page: Page, keys: readonly string[]): Promise<string[]> => page.locator('body').innerText().then((text) => keys.filter((key) => text.includes(TEXTS[key]!)))
+
+/** Who sees the page does not have to look for what went wrong: the sentence, or its beginning, is in the window, and nothing lies over it. */
+const isInSight = (page: Page, says: readonly string[]): Promise<boolean> =>
+  page.evaluate((sentences) => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!sentences.some((one) => node!.textContent!.includes(one))) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const { left, top } = range.getClientRects()[0] ?? { left: -1, top: -1 }
+      const there = document.elementFromPoint(left + 2, top + 2)
+      if (there && top >= 0 && (there.contains(node) || node.parentElement!.contains(there))) return true
+    }
+    return false
+  }, says.map((key) => TEXTS[key]!))
 
 const hasKeyboard = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)
 
@@ -104,6 +119,7 @@ async function expectDone({ page, shows, count, before, endsSession, hears }: Wr
 async function expectSecondPress(wrong: Wrong & { before: number }, says: readonly string[]): Promise<void> {
   const { page, written, words, count, before, press, sent } = wrong
   await expect.poll(() => saysOneOf(page, says)).toHaveLength(1)
+  await expect.poll(() => isInSight(page, says)).toBe(true)
   expect(await saysOneOf(page, NOT_KNOWN)).toEqual([])
   expect(await count()).toBe(before)
   if (written) await expect(written()).toHaveValue(words!)

@@ -6,6 +6,9 @@
  * So a box with `role="alert"` that comes or changes after a press is brought into the window, by no more than it takes. Nothing moves as soon
  * as the person has gone on: with a key, the wheel or a finger, or to another page. What the press has opened is read from its beginning: a
  * sentence in it, such as the one of a picture that cannot be shown, moves nothing. `data-not-yet` stands on a sentence that answers no press.
+ *
+ * When the page gives the keyboard back to the button, such as after a question to sign in again, the browser brings that one into the window,
+ * and the sentence above a long form leaves it. Then the sentence is brought back: the button is pressed again once it has been read.
  */
 
 /** No answer takes longer: after it, a sentence that comes is about something else. */
@@ -31,6 +34,11 @@ export function installAnswerInSight(): () => void {
     for (let one = box.parentElement; one; one = one.parentElement) if (added.has(one) && one.textContent!.length - box.textContent!.length > MUCH) return true
     return false
   }
+  const show = (): void => {
+    told = told.filter((box) => box.isConnected && box.offsetHeight > 1)
+    // the first one is the last to move the page, so it is seen if there is no room for all
+    for (const box of [...told].reverse()) box.scrollIntoView(NEAREST)
+  }
   const look = (changes: MutationRecord[]): void => {
     if (!press || press.page !== location.pathname || performance.now() - press.at > LONGEST_MS) return goneOn()
     for (const { addedNodes } of changes) for (const one of addedNodes) added.add(one)
@@ -42,9 +50,8 @@ export function installAnswerInSight(): () => void {
       return words !== '' && box.offsetHeight > 1 && !isOfOpened(box)
     })
     if (news.length === 0) return
-    told = [...told.filter((box) => !news.includes(box)), ...news].filter((box) => box.isConnected && box.offsetHeight > 1)
-    // the first one is the last to move the page, so it is seen if there is no room for all
-    for (const box of [...told].reverse()) box.scrollIntoView(NEAREST)
+    told = [...told.filter((box) => !news.includes(box)), ...news]
+    show()
     // the form has led to the field that is wrong: that is where the person goes on
     const at = document.activeElement
     if (at && at !== document.body && at !== press.on && !told.some((box) => at.contains(box))) at.scrollIntoView(NEAREST)
@@ -66,6 +73,8 @@ export function installAnswerInSight(): () => void {
     watcher.observe(document.body, { childList: true, characterData: true, subtree: true })
   }
 
+  // the browser moves the page only after it has told of the focus
+  document.addEventListener('focusin', ({ target }) => { if (target === press?.on) queueMicrotask(() => { if (press) show() }) }, { capture: true, signal })
   for (const sign of ['pointerdown', 'wheel', 'touchmove'] as const) document.addEventListener(sign, goneOn, { capture: true, passive: true, signal })
   // Enter in a field sends too, and not every form has a button that is pressed with it
   document.addEventListener('keydown', ({ key, target }) => (key === 'Enter' ? pressed(target) : goneOn()), { capture: true, signal })
