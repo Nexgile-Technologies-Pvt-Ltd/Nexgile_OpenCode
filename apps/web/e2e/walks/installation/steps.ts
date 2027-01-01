@@ -22,7 +22,7 @@ export async function personAt(browser: Browser, asked: Set<string>): Promise<{ 
 }
 
 /** At the company's own sign-in, which a page led to. `name`: as it stands there. */
-async function signInThere(page: Page, name: string): Promise<void> {
+export async function signInThere(page: Page, name: string): Promise<void> {
   await page.waitForURL((url) => url.host === COMPANY.login)
   await page.getByRole('button', { name: new RegExp(name) }).click()
   await page.waitForURL((url) => url.host === SITE.app)

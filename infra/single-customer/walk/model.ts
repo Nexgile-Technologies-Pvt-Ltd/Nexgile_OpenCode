@@ -28,7 +28,8 @@ export function walkModel(): (body: unknown) => FakeTurn | undefined {
     // a person pressed "Merge it", which is said to the thread
     const merge = lastUserText(body).match(/Merge pull request #(\d+)/)
     if (merge) return results === 0 ? { toolCalls: [{ name: bash, arguments: { command: `gh pr merge ${merge[1]} --merge` } }] } : { content: 'It is merged.' }
-    const note = JSON.stringify(body).match(/Write note (\d+)\./)?.[1]
+    const [, note, opens] = JSON.stringify(body).match(/Write note (\d+)(, and open a pull request)?\./) ?? []
+    const finished = { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Fixed greet so that an empty name greets the world, and pushed the branch.', did: 'Changed src/greet.ts, one line.' } }] }
     switch (results) {
       case 0: if (note) return { toolCalls: [{ name: bash, arguments: { command: `echo "Note ${note}" >> NOTES.md` } }] }
         return { toolCalls: [{ name: edit, arguments: { path: 'src/greet.ts', edits: [{ oldText: 'return `Hello, ${name}!`', newText: "return `Hello, ${name.trim() || 'world'}!`" }] } }] }
@@ -37,7 +38,12 @@ export function walkModel(): (body: unknown) => FakeTurn | undefined {
         const branch = toolResultTexts(body).flatMap((text) => text.match(THREAD_BRANCH) ?? []).at(-1)
         return branch ? { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] } : { content: 'I do not know my branch.' }
       }
-      case 3: return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Fixed greet so that an empty name greets the world, and pushed the branch.', did: 'Changed src/greet.ts, one line.' } }] }
+      case 3: {
+        if (!opens) return finished
+        const branch = toolResultTexts(body).flatMap((text) => text.match(THREAD_BRANCH) ?? []).at(-1)
+        return { toolCalls: [{ name: bash, arguments: { command: `gh pr create --base main --head ${branch} --title "${TASK} (${note})" --body "As the nightly build asked."` } }] }
+      }
+      case 4: return opens ? finished : { content: 'Reported.' }
       default: return { content: 'Reported.' }
     }
   }

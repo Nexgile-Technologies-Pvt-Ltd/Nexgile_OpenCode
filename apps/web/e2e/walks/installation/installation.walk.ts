@@ -17,6 +17,7 @@ import { Installation } from '../../../../../infra/single-customer/walk/installa
 import { TASK } from '../../../../../infra/single-customer/walk/model.ts'
 import { type Asked, COMPANY, SITE, type Seen } from '../../../../../infra/single-customer/walk/names.ts'
 import { ClosedNetwork } from '../../../../../infra/single-customer/walk/network.ts'
+import { startedByAProgram, whoMayWhat } from './people.ts'
 import { APP, BROWSER_ARGS, comeIn, connectGitHub, connectModel, makeWorkspace, merge, pairMachine, personAt, threadToPullRequest } from './steps.ts'
 
 const STATE = process.env.WALK_STATE ?? resolve(import.meta.dirname, '../../../../../infra/.data/single-customer/walk')
@@ -101,6 +102,19 @@ test('a thread repairs the failing test, and a person merges its pull request', 
   await openWorkspace()
   await threadToPullRequest(page)
   await merge(page)
+})
+
+test('each role holds at both copies of the platform, in a browser and with a token, and whoever leaves is out at the next step', async ({ browser }) => {
+  const answered = (route: string) => ['platform-1', 'platform-2'].map((copy) => net.compose(['logs', '--no-log-prefix', copy], { quiet: true }).out.split(` ${route} `).length - 1)
+  await openWorkspace()
+  await whoMayWhat({ browser, owner: page, slug: SLUG, workspace, asked, answered })
+})
+
+test('a program of the company starts a thread with a token, and a person merges what it made', async () => {
+  inst.admin('flags', 'set', 'cloud.start_outside', '--enabled', 'true', '--percent', '100', '--reason', 'The walk', '--operator', OPERATOR)
+  const title = `${TASK} (7)`
+  await page.goto(await startedByAProgram(page, SLUG, workspace, 'acme/hello-world', { title, task: 'Write note 7, and open a pull request.' }))
+  await merge(page, title)
 })
 
 test('the settings say which version runs and to whom it goes out, and a line closes at once', async () => {

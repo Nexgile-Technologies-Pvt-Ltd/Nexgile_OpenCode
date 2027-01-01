@@ -397,6 +397,9 @@ bun infra/single-customer/walk/images.ts
 cd apps/web && bunx playwright test --config e2e/walks/installation/playwright.config.ts      # WALK_PROXY=1: through a proxy alone
 ```
 
+On the way, people with every role come in through the company's sign-in, and a program of the company starts a thread with a token. Each of them tries what they may not do, past the pages and
+at both copies of the platform (`people.ts` beside the walk).
+
 It needs Docker with 12 GB of memory and 30 GB of disk, and takes about a quarter of an hour.
 
 ## Nothing goes home
