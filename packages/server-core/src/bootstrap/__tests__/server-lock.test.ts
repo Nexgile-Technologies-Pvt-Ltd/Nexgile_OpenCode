@@ -8,10 +8,11 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseProcStatStartTicks } from '../lock-identity.ts'
 
 const HEADLESS = pathToFileURL(join(import.meta.dir, '..', 'headless-start.ts')).href
 const made: string[] = []
@@ -55,6 +56,20 @@ describe.skipIf(process.platform !== 'linux')('the server lock and PIDs numbered
       made.push(live)
       writeFileSync(join(live, '.server.lock'), JSON.stringify({ pid: holder.pid, startedAt: Date.now(), execName }))
       expect(acquire(live).out).toContain(`refused: Another server instance is already running (PID ${holder.pid})`)
+
+      // A container that was killed a moment after it started, and started again: the same PID, the same program, and less than two seconds between
+      // them. The moment at which the writer started tells them apart (MCH-8)
+      const ticks = parseProcStatStartTicks(readFileSync(`/proc/${holder.pid}/stat`, 'utf-8'))!
+      const again = mkdtempSync(join(tmpdir(), 'server-lock-again-'))
+      made.push(again)
+      const lock = (startTicks: number) => writeFileSync(join(again, '.server.lock'), JSON.stringify({ pid: holder.pid, startedAt: Date.now(), execName, startTicks }))
+      lock(ticks - 90)
+      const taken = acquire(again).out
+      expect(taken).toContain(`warn: [bootstrap] Lock PID ${holder.pid} is alive but started after the lock was written`)
+      expect(JSON.parse(/acquired \d+ (\{.*\})/.exec(taken)![1]!).startTicks).toBeGreaterThan(ticks)
+      // the writer itself is still refused
+      lock(ticks)
+      expect(acquire(again).out).toContain('refused: Another server instance is already running')
     } finally {
       holder.kill('SIGKILL')
     }
