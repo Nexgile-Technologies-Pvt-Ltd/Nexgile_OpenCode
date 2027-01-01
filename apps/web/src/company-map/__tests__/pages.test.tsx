@@ -235,8 +235,17 @@ describe('the forms', () => {
     }
   })
 
-  test('a new entry holds from the day of the person on', () => {
-    expect(startOf('number', new Date(2027, 0, 2, 0, 5)).valid).toEqual({ from: '2027-01-02', until: null })
+  test('a new entry counts at once wherever the person is: it holds from the earlier of their day and the day in UTC', () => {
+    const was = process.env.TZ
+    try {
+      for (const [zone, at, from] of [['Australia/Sydney', '2027-01-01T20:00:00Z', '2027-01-01'], ['America/Los_Angeles', '2027-01-02T03:00:00Z', '2027-01-01'], ['Europe/Berlin', '2027-01-02T09:00:00Z', '2027-01-02']] as const) {
+        process.env.TZ = zone
+        expect([zone, startOf('number', new Date(at)).valid]).toEqual([zone, { from, until: null }])
+      }
+    } finally {
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
   })
 
   test('only somebody who is alone in the organisation can save and approve at once', () => {

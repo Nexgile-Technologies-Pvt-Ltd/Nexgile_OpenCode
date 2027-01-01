@@ -528,6 +528,8 @@ test('with the keyboard only, at a browser zoom of 200 %: the period, a month be
   await page.keyboard.press('ArrowRight')
   await expect(page).not.toHaveURL(/period=/)
   await tabTo(page, page.locator('[data-use-earlier]'))
+  // what there is before is known once the month is read
+  await expect(page.locator('[data-use-earlier]')).toHaveAttribute('aria-disabled', 'false')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-use-earlier]')).toBeFocused()
   await expect(page).toHaveURL(/at=/)

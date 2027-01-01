@@ -8,7 +8,8 @@ setupI18n()
 const t = i18n.getFixedT('en') as unknown as typeof i18n.t
 const zone = process.env.TZ
 process.env.TZ = 'UTC'
-afterAll(() => { process.env.TZ = zone })
+// "undefined" would be no zone, and the next file that changes it could not go back
+afterAll(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
 
 const KNA1 = { schema: 'dbo', name: 'KNA1' }
 const fit = (column: string | null, more: Partial<CompanyMapSourceChange['fits'][number]> = {}): CompanyMapSourceChange['fits'][number] => ({ table: KNA1, column, isAtSamePlace: true, isSameType: true, because: null, ...more })

@@ -32,7 +32,7 @@ import { useWhileOn } from '../../while-on'
 import { AgentNotes } from './AgentNotes'
 import { REFRESH_MS } from './AgentPage'
 import { OwnerFields, ownerInput, Refused, rolesOf, tagsOf, useOrgPeople, type OwnerDraft, type OwnerKind } from './dialogs'
-import { EMPTY_NEW, fieldsOf, inputOf, isSame, keptOf, placeOf, type Fields, type NewFields } from './outside-fields'
+import { EMPTY_NEW, fieldsOf, hasEnded, inputOf, isSame, keptOf, placeOf, type Fields, type NewFields } from './outside-fields'
 import { nameOfField, OutsideForm } from './OutsideForm'
 import { Header, Noted, Said, Section } from './parts'
 import { conflictOf, registryProblem } from './registry-words'
@@ -177,7 +177,6 @@ const isWeb = (address: string): boolean => /^https?:\/\//i.test(address) && URL
 function About({ outside, now }: { outside: StudioOutsideAgent; now: number }) {
   const { t } = useTranslation()
   const { purpose, does, sees, platform: of, address, contractUntil, cardAddress } = outside
-  const hasEnded = contractUntil !== null && contractUntil < new Date(now).toISOString().slice(0, 10)
   return (
     <Section title={t('studio.registry.outside.what')} name="outside">
       <p dir="auto" className="max-w-4xl text-label whitespace-pre-line wrap-anywhere">{written(purpose)}</p>
@@ -186,7 +185,7 @@ function About({ outside, now }: { outside: StudioOutsideAgent; now: number }) {
         <Said label={t('studio.registry.outside.sees')} name="sees"><span className="whitespace-pre-line">{written(sees)}</span></Said>
         <Said label={t('studio.registry.outside.platform')} name="platform">{written(of)}</Said>
         <Said label={t('studio.registry.outside.address')} name="address">{address === '' ? '–' : isWeb(address) ? <a href={address} target="_blank" rel="noopener noreferrer" className={LINK}>{written(address)}</a> : written(address)}</Said>
-        <Said label={t('studio.registry.outside.contractUntil')} name="contract">{contractUntil === null ? '–' : hasEnded ? <span className="font-medium text-destructive">{t('studio.registry.outside.ended', { day: formatDay(contractUntil) })}</span> : formatDay(contractUntil)}</Said>
+        <Said label={t('studio.registry.outside.contractUntil')} name="contract">{contractUntil === null ? '–' : hasEnded(contractUntil, now) ? <span className="font-medium text-destructive">{t('studio.registry.outside.ended', { day: formatDay(contractUntil) })}</span> : formatDay(contractUntil)}</Said>
         <Said label={t('studio.registry.outside.cardAddress')} name="card">{cardAddress === null ? t('studio.registry.outside.noCardAddress') : written(cardAddress)}</Said>
       </dl>
       <p className="text-label-sm text-secondary">{t('studio.registry.outside.notSeen')}</p>

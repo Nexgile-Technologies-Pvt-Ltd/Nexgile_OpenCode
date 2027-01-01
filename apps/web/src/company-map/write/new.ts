@@ -1,5 +1,6 @@
 /** What a new entry begins with, and what is sent of it (CMP-4). */
 import type { CompanyMapKind } from '@nexgile/platform-client'
+import { dayHere } from '../../format'
 import { serverNow } from '../../server-clock'
 import type { Fields } from '../../studio/ontology/questions/form-parts'
 import { isGroup, keepUnsent, unsentOf } from '../../studio/unsent'
@@ -9,7 +10,8 @@ const START: Readonly<Record<CompanyMapKind, Fields>> = {
   number: { title: '', formula: '' }, link: { title: '', from: { object: '', fields: [''] }, to: { object: '', fields: [''] } }, object: { title: '' }, rule: { title: '' }, example: { title: '' }, read: { title: '' }, action: { title: '' }, thing: { title: '' }, word: { title: '' },
   match: { title: '', from: { object: '' }, to: { object: '' }, compare: [] },
 }
-const dayOf = (now: Date): string => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+/** An entry counts by the day in UTC. In the morning in Sydney that is still the day before, and what holds "from today on" would count for nobody until eleven o'clock. So: the earlier of both days. */
+const dayOf = (now: Date): string => [dayHere(now.getTime()), now.toISOString().slice(0, 10)].sort()[0]!
 
 /** It holds from today on. The person may say another day. */
 export const startOf = (kind: CompanyMapKind, now = new Date(serverNow())): Fields => ({ ...START[kind], valid: { from: dayOf(now), until: null } })
