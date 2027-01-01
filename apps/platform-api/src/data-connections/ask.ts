@@ -19,7 +19,7 @@ import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { type DataEstimate, type DataPrice, type DataReason, type DataRows, isDataApp, ownAccountBy } from '@nexgile/platform-client'
+import { type DataEstimate, type DataPrice, type DataProof, type DataReason, type DataRows, isDataApp, ownAccountBy } from '@nexgile/platform-client'
 import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
@@ -346,23 +346,25 @@ async function closeForWriting(env: DataEnv, orgId: string, row: store.Connectio
   }, { name: 'data.not_proven' })
 }
 
-/** After so long without an answer from there, a question that did not get through is a reason to look anew. */
-const LOOK_ANEW_MS = 60_000
-/** A table or a column is not there: what was read just before that says nothing about it, unless it is as new as this. */
-const READ_ANEW_MS = 10_000
+/** What a question found out about the connection: it got through, it did not, or a table or a column that was there is not there. */
+type Found = 'there' | 'away' | 'changed'
+/** After so long that is a reason to look anew: when the last look said the same, when it said the other, and when it says nothing about it. */
+const LOOK_ANEW_MS = { same: 60_000, other: 5_000, changed: 10_000 }
 /**
  * CMP-3: the database did not answer, or refused the account, or it answers again. The check says it to everybody within a minute, and not only with the next one that is due. One
  * that runs, or has just said it, is enough, however many ask. CMP-8: the same when a table or a column is not there that was there when the database was read last.
  */
-export async function lookAnew(env: Pick<DataEnv, 'db' | 'queue' | 'now'>, orgId: string, { id, placeVersion }: Pick<store.ConnectionRow, 'id' | 'placeVersion'>, enough = LOOK_ANEW_MS): Promise<void> {
+export async function lookAnew(env: Pick<DataEnv, 'db' | 'queue' | 'now'>, orgId: string, { id, placeVersion }: Pick<store.ConnectionRow, 'id' | 'placeVersion'>, found: Found): Promise<void> {
   await env.db.withOrg(orgId, async (tx) => {
     await store.lockConnection(tx, id)
     const now = await store.connectionById(tx, id)
     const at = env.now()
-    if (!now || now.placeVersion !== placeVersion || now.isPaused || (now.checkUntil !== null && now.checkUntil.getTime() > at) || (now.proof !== null && at - Date.parse(now.proof.at) < enough)) return
+    if (!now || now.placeVersion !== placeVersion || now.isPaused || (now.checkUntil !== null && now.checkUntil.getTime() > at)) return
+    if (now.proof !== null && at - Date.parse(now.proof.at) < LOOK_ANEW_MS[found === 'changed' ? found : isGood(now.proof) === (found === 'there') ? 'same' : 'other']) return
     await beginCheck(env, tx, id)
   }, { name: 'data.look_anew' })
 }
+const isGood = ({ steps }: DataProof): boolean => steps.every(({ state }) => state !== 'no')
 /** `isOwn`: with the account of one person. That it is refused says nothing about the connection. */
 const isNoWay = ({ reason }: NoAnswer, isOwn: boolean): boolean => reason === 'not_reachable' || (reason === 'sign_in' && !isOwn)
 
@@ -375,7 +377,7 @@ const READ_WAIT_MS = 20_000
 async function whyGone(env: DataEnv, orgId: string, { row, statement, used, own }: Pick<Read, 'row' | 'statement' | 'used' | 'own'>, no: NoAnswer, signal: AbortSignal): Promise<{ no: NoAnswer; isSure: boolean } | null> {
   if (own !== null || no.state !== 'failed' || !(no.reason === 'no_right' || ((no.reason === 'no_table' || no.reason === 'no_column') && wasThere(no.message, used)))) return null
   try {
-    await lookAnew(env, orgId, row, READ_ANEW_MS)
+    await lookAnew(env, orgId, row, 'changed')
     for (const until = performance.now() + READ_WAIT_MS; performance.now() < until && !signal.aborted; await Bun.sleep(250)) {
       const now = await env.db.withOrg(orgId, async (tx) => ((await store.connectionById(tx, row.id))?.checkId === null ? store.allTables(tx, row.id) : null), { name: 'data.why_gone' })
       if (now === null) continue
@@ -416,7 +418,7 @@ export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'con
     signal.throwIfAborted()
     if (error instanceof MayWrite && !read?.own) await closeForWriting(env, orgId, row)
     const no = failed(error, null, row.limits.bytes, read?.own != null)
-    if (isNoWay(no, read?.own != null)) await lookAnew(env, orgId, row)
+    if (isNoWay(no, read?.own != null)) await lookAnew(env, orgId, row, 'away')
     return said((read && (await whyGone(env, orgId, read, no, signal))?.no) ?? no, no.statedBytes)
   } finally {
     // to count the records of a system is a call too
@@ -481,7 +483,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     if (signal.aborted) return notAsked(new NoAnswer('stopped', 'stopped', 'The question was stopped before it was asked.'), names)
     if (error instanceof MayWrite && !isOwn()) await closeForWriting(env, orgId, row)
     const no = failed(error, null, row.limits.bytes, isOwn())
-    if (isNoWay(no, isOwn())) await lookAnew(env, orgId, row)
+    if (isNoWay(no, isOwn())) await lookAnew(env, orgId, row, 'away')
     const gone = await whyGone(env, orgId, read, no, signal)
     return { ...(await notAsked(gone?.no ?? no, names)), hasChanged: gone?.isSure ?? false }
   }
@@ -542,7 +544,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     ms ||= Math.round(performance.now() - begun)
   }
   const asked = await ended(no, answer)
-  if (no ? isNoWay(no, isOwn()) : row.proof?.steps.some(({ state }) => state === 'no')) await lookAnew(env, orgId, row)
+  if (no ? isNoWay(no, isOwn()) : row.proof !== null && !isGood(row.proof)) await lookAnew(env, orgId, row, no ? 'away' : 'there')
   return gone?.isSure ? { ...asked, hasChanged: true } : asked
 
   async function ended(why: NoAnswer | null, given: RawAnswer | null): Promise<Asked> {

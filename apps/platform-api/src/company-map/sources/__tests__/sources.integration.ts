@@ -354,7 +354,8 @@ describe('what happens to a way', () => {
     await shop.admin.query(`alter role ${shop.reader} nologin`)
     try {
       m.x.env.sessions.forget(m.A, made.id)
-      m.w.clock.now += 120_000
+      // also when it was looked at a moment ago, and was there then
+      m.w.clock.now += 10_000
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).reason).toBe('sign_in')
       expect((await m.get(made.id)).isChecking).toBe(true)
       // once, however many ask
@@ -373,7 +374,7 @@ describe('what happens to a way', () => {
     const before = m.now().toISOString()
     await m.w.t.admin`update data_connections set proof = ${JSON.stringify({ at: before, onlyReads: false, version: null, warnings: [], steps: [{ name: 'reach', state: 'no', code: 'not_reachable', message: 'x' }] })}::text::jsonb where id = ${made.id}`
     expect((await m.source('shop')).state).toBe('not_ready')
-    m.w.clock.now += 120_000
+    m.w.clock.now += 10_000
     expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).state).toBe('ok')
     expect(await m.work()).toBe(1)
     expect((await m.source('shop')).state).toBe('ready')
