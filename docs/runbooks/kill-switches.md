@@ -1356,7 +1356,8 @@ organisations are sent.
 
 ### specs.full_depth
 
-The plan "Specs in full depth" (#2219): **on for every organisation** (WLK-5, #2287), with the old way behind it until the flag expires. It is not listed as a kill
+The plan "Specs in full depth" (#2219): **on for every organisation** since 1 January 2027 (WLK-5, #2287), with the old way behind it until the flag expires.
+The change is commit `42519f284b`; its title speaks of the channels of workstreams by mistake. It is not listed as a kill
 switch, because it goes away with the code of before, but it is turned off like one: for one organisation, or for all, in seconds and without a deploy.
 Nothing that somebody wrote is lost by it, in either direction. While it is on:
 
