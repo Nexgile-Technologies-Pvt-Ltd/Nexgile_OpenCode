@@ -20146,6 +20146,7 @@
   "specs.changes.export.effort": "Effort (person days)",
   "specs.changes.export.key": "Request",
   "specs.changes.export.newDate": "New date",
+  "specs.changes.export.olderFixes": "{{count}} older urgent fixes are not in this file. The page “Urgent fixes” has a file for each quarter.",
   "specs.changes.export.quarter": "Quarter",
   "specs.changes.export.reason": "Reason",
   "specs.changes.export.release": "Measured against",
