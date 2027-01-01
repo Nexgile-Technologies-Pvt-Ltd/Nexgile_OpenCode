@@ -166,6 +166,18 @@ describe('ways out over the disk', () => {
     expect(await why(files.read({ do: 'read', path: 'vimrc' }, never))).toBe('done')
   })
 
+  test.if(POSIX)('single files of the keys as links into the picked folder, also before the file is there', async () => {
+    writeFileSync(join(folder, 'my-key'), 'SECRET')
+    symlinkSync(join(folder, 'my-key'), join(home, '.ssh', 'id_rsa'))
+    symlinkSync('../Documents/Mybukir/later', join(home, '.ssh', 'authorized_keys'))
+    expect(await why(files.read({ do: 'read', path: 'my-key' }, never))).toBe('outside')
+    expect(await why(write('my-key', 'mine', sha('SECRET')))).toBe('outside')
+    expect((await files.search({ do: 'search', words: 'secret', where: 'both' }, never)).matches).toEqual([])
+    expect(readFileSync(join(folder, 'my-key'), 'utf8')).toBe('SECRET')
+    expect(await why(write('later', 'mine', null))).toBe('outside')
+    expect(existsSync(join(folder, 'later'))).toBe(false)
+  })
+
   test('a home folder that is a link itself: its keys count at their real place, also those that are not there yet', async () => {
     const link = join(base, 'olivia')
     symlinkSync(home, link, 'junction')
