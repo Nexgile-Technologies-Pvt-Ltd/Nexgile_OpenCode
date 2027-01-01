@@ -236,7 +236,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk,
         </div>
       </div>
       {atOnce.length > 0 && <p id="take-over-means" className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-means="">{t('specs.takeOver.all.means')}</p>}
-      <TakeBar many={many} place={place} />
+      <TakeBar many={many} place={place} mayTake={list.mayTake} />
       <SaidLine said={pages.said} place={place} />
       <SentLine said={sending.said} />
       <WhoMay pages={list} />

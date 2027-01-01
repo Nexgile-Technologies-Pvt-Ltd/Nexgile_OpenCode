@@ -42323,6 +42323,7 @@
   "specs.takeOver.all.goOn": "You can go on working meanwhile.",
   "specs.takeOver.all.lookedAt": "A second agent still looks at it. Try again when it is finished.",
   "specs.takeOver.all.mayNot": "You may not create it. Somebody who may create pages here can accept it.",
+  "specs.takeOver.all.mayNotUndo": "You can only read here by now, so nothing was taken back.",
   "specs.takeOver.all.means": "A page has no flag when nothing contradicts it, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at it. A change has none when nobody else changed the page in the last day.",
   "specs.takeOver.all.moreNamed_one": "{{n}} more",
   "specs.takeOver.all.moreNamed_other": "{{n}} more",

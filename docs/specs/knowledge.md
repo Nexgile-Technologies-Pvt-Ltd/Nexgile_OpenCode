@@ -97,7 +97,8 @@ With more than five files it opens **the list of the files that are being added*
 - **Before anything is sent** the page looks at every file. One that is empty, too large, of another type or here already is named, and is not sent.
   When there is not enough room for all of them, you decide once: the first ones that fit, or none.
 - **The list** says how many files are ready, being read, waiting, or need you, about how long it takes, and what was read of each file:
-  84 pages, 12 slides, 48 minutes. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
+  84 pages, 12 slides, 48 minutes. It also says which one is **a new version of the file with this name**; of two files added together with the same
+  name and folder, the first is **replaced by a later file with the same name**, and stays under its **versions**. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
   of them at once, try them all again, or leave them out.
 - **Go on working** meanwhile. Other pages of the app can be opened in the same tab, and a message says when all files are read. Keep the tab
   open until everything is sent: your browser asks before it closes it. What was sent stays, and is read also when no page is open.

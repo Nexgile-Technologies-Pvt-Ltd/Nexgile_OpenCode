@@ -152,6 +152,13 @@ export function countsOf(entries: readonly AddEntry[]): AddCounts {
   }
   return counts
 }
+/** Beside the title: how many are being added; once it is over, how many were. What was refused, or could not be sent, was not. */
+export function addedOf(entries: readonly AddEntry[]): { isWorking: boolean; count: number; bytes: number } {
+  const { looking, waits, sending, reading, all, bytes } = countsOf(entries)
+  if (looking + waits + sending + reading > 0) return { isWorking: true, count: all, bytes }
+  const arrived = entries.filter((e) => e.state === 'sent')
+  return { isWorking: false, count: arrived.length, bytes: arrived.reduce((sum, e) => sum + e.size, 0) }
+}
 
 /** How far all of it is, 0 to 100: a file that is sent is half done, and one that is read, or needs somebody, is done. */
 export function donePercent(entries: readonly AddEntry[]): number {

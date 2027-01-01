@@ -261,10 +261,8 @@ test('a double press, two tabs at the same moment and a reload in the middle: ev
   expect(await made(team, project.id)).toEqual([])
 })
 
-test('two people take over pages of the same names at the same moment: each is there once; what somebody writes in stays; who may only read by now takes nothing back', async ({ page, browser, specsTeam, consoleGuard }) => {
+test('two people take over pages of the same names at the same moment: each is there once; what somebody writes in stays; who may only read by now takes nothing back', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
-  // refused: the one who may only read by now
-  consoleGuard.allow(/status of 403/)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   const { project, home } = await shop(team)
   await addProjectMember(team, project.id, EDDIE, 'editor')
@@ -291,7 +289,7 @@ test('two people take over pages of the same names at the same moment: each is t
 
   // whoever has more of them takes them back while the other one writes in one
   const [[first], [second]] = (await count(page)) >= (await count(eddies)) ? [both[0], both[1]] : [both[1], both[0]]
-  const title = (await taken(first).first().getByRole('heading').innerText()).trim()
+  const title = (await taken(first).first().locator('[dir=auto]').innerText()).trim()
   const held = (await parts()).find((d) => d.name === title.toLowerCase().replace(' ', '-'))!
   const writing = await second.context().newPage()
   await openShown(writing, team, `${home}/features/${held.name}`, writing.locator('[data-editor-ready]'))
@@ -312,8 +310,8 @@ test('two people take over pages of the same names at the same moment: each is t
   await all(eddies).click()
   await expect(bar(eddies, 'done')).toBeVisible(soon)
   await addProjectMember(team, project.id, EDDIE, 'viewer')
-  await undo(eddies).click({ timeout: 5000 }).catch(() => undefined)
   await expect(undo(eddies)).toHaveCount(0, soon)
+  await expect(bar(eddies, 'done')).toBeVisible()
   expect((await made(team, project.id)).map((d) => d.name)).toContain('the-last-one')
 })
 

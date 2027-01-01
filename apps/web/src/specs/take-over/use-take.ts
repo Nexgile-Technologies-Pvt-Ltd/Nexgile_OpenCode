@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createIdempotencyKey, type PagesToTake, type PageTake, type PageToTake } from '@nexgile/platform-client'
 import { announceAppliedProposal } from '../agent/chat/applied'
 import { chatTabs } from '../agent/chat/tabs'
+import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { laterTake, takeProblem, type PageRef, type PagesOf } from './model'
@@ -83,7 +84,7 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
       setOwn(now)
       if (!isAtWork(now)) tell()
     } catch (error) {
-      setProblem(takeProblem(error))
+      setProblem(what === 'undo' && codeOf(error) === 'forbidden' ? { key: 'specs.takeOver.all.mayNotUndo' } : takeProblem(error))
       latest.current()
     } finally {
       working.current = false

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PERSONAL_DATA_KINDS, type KnowledgeFile, type KnowledgePersonalData } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, phaseOf, replacedIn, sampleOf, sharedAbove, stateWords, timeLeft } from '../adding/entry-words'
+import { addedOf, countsOf, donePercent, folderWords, headingOf, needGroups, needOf, phaseOf, replacedIn, sampleOf, sharedAbove, stateWords, timeLeft } from '../adding/entry-words'
 import type { AddEntry } from '../adding/line'
 import { decisionFor } from '../adding/decide-all'
 import { knowledgeFile } from './fixtures/adding-server'
@@ -46,6 +46,15 @@ describe('a file that takes the place of another', () => {
     expect([...replacedIn([first, second, third])]).toEqual([first.id, second.id])
     // one that was here already, or was not taken, has no file of its own
     expect(replacedIn([entry({ state: 'same' }), entry({ state: 'refused' }), entry({ state: 'waits' })]).size).toBe(0)
+  })
+})
+
+describe('beside the title', () => {
+  test('all of them while they are added; once it is over only those that arrived', () => {
+    const [read, refused, failed, same] = [entry({ file: { status: 'ready' } }), entry({ state: 'refused', refused: { for: 'type' } }), entry({ state: 'failed' }), entry({ state: 'same' })]
+    expect(addedOf([read, refused, same, waits()])).toEqual({ isWorking: true, count: 3, bytes: 300 })
+    expect(addedOf([read, refused, failed, same])).toEqual({ isWorking: false, count: 1, bytes: 100 })
+    expect(addedOf([refused, same])).toEqual({ isWorking: false, count: 0, bytes: 0 })
   })
 })
 
