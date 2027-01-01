@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { writeWhole } from '../identity.ts'
 import { errorWords, type Log } from '../log.ts'
-import { startedAs, type AccountFacts, type Command, type Started } from './account.ts'
+import { guardedAs, startedAs, type AccountFacts, type Command, type Started } from './account.ts'
 import { freePorts, relay } from './door.ts'
 import { endTree } from './tree.ts'
 
@@ -211,7 +211,7 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
     for (let failures = 0; !over.signal.aborted; failures++) {
       if (failures > 0) await Bun.sleep(Math.min(10_000, 200 * 2 ** failures))
       if (over.signal.aborted) return
-      guard = start(gatewayCommand, output)
+      guard = start(guardedAs(account, gatewayCommand), output)
       const code = await guard.exited
       if (!over.signal.aborted) log.warn('gateway.ended', { workspace: what.workspaceId, code })
     }

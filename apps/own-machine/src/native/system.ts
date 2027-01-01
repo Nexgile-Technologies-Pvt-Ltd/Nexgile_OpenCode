@@ -28,11 +28,16 @@ export const foldersIn = (folder: string) => ({
   /** The disks, one for each workspace, which belong to the agent's account. */
   disk: (workspaceId: string) => join(folder, 'w', workspaceNameOf(workspaceId)),
   disks: join(folder, 'w'),
+  /** Which workspace each disk is of: beside them, where no agent changes it. */
+  owners: join(folder, 'owners'),
   /** What a keeper reads and writes, for root alone. */
   runner: (runnerInstanceId: string) => join(folder, 'runners', runnerNameOf(runnerInstanceId)),
   runners: join(folder, 'runners'),
   /** The programs of the runner, by version. */
   packages: join(folder, 'packages'),
+  /** What a runner gets for one start (its token, its certificate), which the agent's account may read until the runner has it. */
+  given: (runnerInstanceId: string) => join(folder, 'given', runnerNameOf(runnerInstanceId)),
+  givens: join(folder, 'given'),
   snapshots: join(folder, 'snapshots'),
   /** What is being taken away: out of everybody's reach first. */
   gone: join(folder, 'gone'),

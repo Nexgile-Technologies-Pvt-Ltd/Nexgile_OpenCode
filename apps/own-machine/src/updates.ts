@@ -198,8 +198,8 @@ export class Updates {
     log.info('update.began', { version: next })
     await this.tidy(next)
     try {
-      const name = `nexgile-machine-linux-${architecture}`
-      const file = join(settings.folder, 'incoming', `${name}-${next}`)
+      const name = `nexgile-machine-${settings.system}-${architecture}`
+      const file = join(settings.folder, 'incoming', `${name}-${next}${settings.system === 'windows' ? '.exe' : ''}`)
       mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 })
       await fetchFile(way, release, name, file, this.over.signal)
       chmodSync(file, 0o700)

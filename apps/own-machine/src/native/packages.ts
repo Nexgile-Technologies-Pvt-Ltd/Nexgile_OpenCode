@@ -5,13 +5,14 @@
  * As with the image, one counts once it was tried here: the runner answers its version, as the agent's account. Until one counts the platform gives this machine no
  * work. The platform knows it by the checksum of its file, in the form of an image's id.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import type { Release } from '../../../platform-api/src/modules/own-machines/wire/release.ts'
 import { writeWhole } from '../identity.ts'
 import { Fetching, fetchFile, type RunnerPrograms } from '../images.ts'
 import type { Log } from '../log.ts'
+import { IS_PACKED } from '../programs.ts'
 import { Problem } from '../settings.ts'
 import type { Way } from '../way.ts'
 import { foldersIn, type NativeSystem } from './system.ts'
@@ -57,6 +58,18 @@ const packageOfSource = (): RunnerPackage => ({
   gh: Bun.which('gh'),
   programs: null,
 })
+
+/** The packages of the repository find each other by these links (scripts/runner-package.ts says why the file has none). */
+export function linkPackages(folder: string): void {
+  const app = join(folder, 'app')
+  for (const [name, path] of z.array(z.tuple([z.string(), z.string()])).parse(JSON.parse(readFileSync(join(folder, 'links.json'), 'utf8')))) {
+    const at = join(app, 'node_modules', name)
+    mkdirSync(dirname(at), { recursive: true })
+    rmSync(at, { force: true, recursive: true })
+    if (process.platform === 'win32') symlinkSync(join(app, path), at, 'junction')
+    else symlinkSync(relative(dirname(at), join(app, path)), at)
+  }
+}
 
 export interface PackagesOptions {
   folder: string
@@ -127,7 +140,7 @@ export class Packages implements RunnerPrograms {
     const { own } = this.o
     if (own !== undefined && own !== SOURCE) throw new Problem('"image" in the settings names an image of Docker. Workspaces on this system have none: take it out of the file.')
     if (own === SOURCE) {
-      if (import.meta.path.startsWith('/$bunfs/') || /[/\\]~BUN[/\\]/.test(import.meta.path)) throw new Problem('"image": "source" is for a program that runs from its source code.')
+      if (IS_PACKED) throw new Problem('"image": "source" is for a program that runs from its source code.')
       return this.try(SOURCE_ID)
     }
     const id = this.known[this.version]
@@ -160,9 +173,12 @@ export class Packages implements RunnerPrograms {
       rmSync(beside, { recursive: true, force: true })
       throw new Fetching(/no space left|not enough space/i.test(said2) ? 'no_space' : 'fetch_failed', `the runner could not be unpacked: ${said2.trim().split('\n').at(-1)?.slice(0, 200) ?? ''}`)
     }
+    linkPackages(beside)
     chmodSync(beside, 0o755)
     chmodSync(foldersIn(folder).packages, 0o755)
     renameSync(beside, to)
+    // those of Windows hold the whole path
+    if (process.platform === 'win32') linkPackages(to)
     const id = `sha256:${said.sha256}`
     this.write({ ...this.known, [release.version]: id })
     return this.start(id)

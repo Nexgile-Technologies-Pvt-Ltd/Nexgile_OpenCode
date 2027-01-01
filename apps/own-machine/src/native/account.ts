@@ -32,6 +32,8 @@ export interface Account {
   ready(): Promise<void>
   /** A new folder that belongs to the account alone. */
   give(folder: string): Promise<void>
+  /** Everything in a folder of the account is its own, too: what was copied there belongs to whoever copied it. */
+  take(folder: string): Promise<void>
   facts(): AccountFacts
   /** Whether somebody is signed in with it, which the Screen panel needs. */
   isSignedIn(): Promise<boolean>
@@ -53,7 +55,7 @@ export const run: Run = async (argv, { input, timeoutMs = 60_000 } = {}) => {
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { code, out: out.trim(), err: err.trim() }
 }
-const must = async (run: Run, argv: readonly string[], what: string, opts?: { input?: string }): Promise<string> => {
+const must = async (run: Run, argv: readonly string[], what: string, opts?: { input?: string; timeoutMs?: number }): Promise<string> => {
   const r = await run(argv, opts)
   if (r.code !== 0) throw new Problem(`${what}: ${(r.err || r.out || `exit ${r.code}`).split('\n').at(-1)?.slice(0, 300)}`)
   return r.out
@@ -63,10 +65,14 @@ export class SameAccount implements Account {
   readonly name = null
   ready = async () => {}
   give = async (folder: string) => void mkdirSync(folder, { recursive: true, mode: 0o700 })
+  take = async () => {}
   facts = (): AccountFacts => ({ kind: 'same' })
   isSignedIn = async () => true
   remove = async () => {}
 }
+
+/** A disk with very many files. */
+const TAKE_MS = 10 * 60_000
 
 /** Above those that System Settings gives to people, and not shown at the sign-in. */
 const FIRST_UID = 560
@@ -118,6 +124,10 @@ export class MacAccount implements Account {
     chownSync(folder, this.known.uid, this.known.gid)
   }
 
+  async take(folder: string): Promise<void> {
+    await must(this.run_, ['/usr/sbin/chown', '-hR', `${this.known.uid}:${this.known.gid}`, folder], 'The files could not be given to the account', { timeoutMs: TAKE_MS })
+  }
+
   facts(): AccountFacts {
     return { kind: 'macos', name: this.name, ...this.known }
   }
@@ -152,6 +162,16 @@ export class WindowsAccount implements Account {
     if (!this.host) throw new Error('the account was not made ready')
     mkdirSync(folder, { recursive: true })
     await this.host.ask(['give', this.name, folder])
+    await this.own(folder)
+  }
+
+  /** Git works in no folder that belongs to somebody else. */
+  private own(folder: string, ...more: string[]): Promise<string> {
+    return must(run, [`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\icacls.exe`, folder, '/setowner', this.name, ...more, '/C', '/L', '/Q'], 'The files could not be given to the account', { timeoutMs: TAKE_MS })
+  }
+
+  async take(folder: string): Promise<void> {
+    await this.own(folder, '/T')
   }
 
   facts(): AccountFacts {
@@ -167,6 +187,13 @@ export class WindowsAccount implements Account {
     this.host ??= await windowsHost(this.folder)
     await this.host.ask(['remove-account', this.name])
   }
+}
+
+/** How a keeper starts the gateway: as one of the system's own accounts, which may open connections and nothing else here. */
+export function guardedAs(account: AccountFacts, command: Command): Started {
+  if (account.kind === 'same') return command
+  // `daemon`, which every Mac has
+  return account.kind === 'macos' ? { ...command, uid: 1, gid: 1 } : { ...command, argv: [account.host, 'start-service', command.cwd, ...command.argv] }
 }
 
 /** How a keeper starts `command` as the account. */

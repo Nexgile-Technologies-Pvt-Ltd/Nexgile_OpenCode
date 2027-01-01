@@ -33,8 +33,8 @@ export type ProgramState = z.infer<typeof State>
 const Alive = z.object({ version: Version, at: z.iso.datetime() })
 
 /** The program is one file with the runtime in it; from the source code it is Bun with a file. */
-const isPacked = import.meta.path.startsWith('/$bunfs/')
-export const thisProgram = (): string[] => (isPacked ? [process.execPath] : [process.execPath, Bun.main])
+export const IS_PACKED = import.meta.path.startsWith('/$bunfs/') || /^[A-Z]:[/\\]~BUN[/\\]/.test(import.meta.path)
+export const thisProgram = (): string[] => (IS_PACKED ? [process.execPath] : [process.execPath, Bun.main])
 
 export class Programs {
   private readonly file: string
@@ -60,7 +60,7 @@ export class Programs {
   }
 
   pathOf(version: string): string {
-    return join(this.folder, 'programs', version, 'nexgile-machine')
+    return join(this.folder, 'programs', version, process.platform === 'win32' ? 'nexgile-machine.exe' : 'nexgile-machine')
   }
 
   private has(version: string): boolean {
@@ -125,6 +125,14 @@ export class Programs {
     } catch {
       return
     }
-    for (const version of there) if (!keep.includes(version)) rmSync(join(this.folder, 'programs', version), { recursive: true, force: true })
+    for (const version of there) {
+      if (keep.includes(version)) continue
+      try {
+        rmSync(join(this.folder, 'programs', version), { recursive: true, force: true })
+      } catch (err) {
+        // a workspace without a container may still be watched by that version, and Windows keeps the file of a program that runs
+        if (process.platform !== 'win32') throw err
+      }
+    }
   }
 }

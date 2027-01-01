@@ -5,9 +5,10 @@
 //   host service <program> [argument ...]        runs as a service: starts the program and ends it by closing its input
 //   host account <name>                          makes the account when it is not there and gives it the password from the input
 //   host start <name> <folder> <program> [...]   starts a program as the account; the first line of the input is its password, the rest is the program's own
+//   host start-service <folder> <program> [...]  starts a program as the system's account LocalService, which has hardly any rights
 //   host signed-in <name>                        yes, when somebody is signed in with the account
 //   host give <name> <folder>                    the folder belongs to the account, the system and the administrators, and to nobody else
-//   host lock <folder>                           the folder belongs to the system and the administrators
+//   host lock <folder>                           the folder is for the system and the administrators
 //   host share <folder>                          as lock, and every user may read it
 //   host network <name> on|off                   on: the account reaches nothing outside of this machine
 //   host remove-account <name>
@@ -40,6 +41,7 @@ static class Host
                 case "service": ServiceBase.Run(new MachineService(Rest(args, 1))); return 0;
                 case "account": Account(args[1], ReadLine()); return 0;
                 case "start": return Starter.Start(args[1], ReadLine(), args[2], Rest(args, 3));
+                case "start-service": return Starter.Start(null, null, args[1], Rest(args, 2));
                 case "signed-in": Console.Out.WriteLine(Starter.SessionOf(args[1]) >= 0 ? "yes" : "no"); return 0;
                 case "give": Give(args[2], SidOf(args[1]), FileSystemRights.FullControl); return 0;
                 case "lock": Give(args[1], null, FileSystemRights.Read); return 0;
@@ -156,6 +158,8 @@ static class Host
         security.SetAccessRuleProtection(true, false);
         foreach (WellKnownSidType type in new WellKnownSidType[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
             security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(type, null), FileSystemRights.FullControl, below, PropagationFlags.None, AccessControlType.Allow));
+        // whoever looks for where a path leads asks each folder above it, and may not list what is in it
+        if (who == null) security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAttributes | FileSystemRights.Traverse, InheritanceFlags.None, PropagationFlags.None, AccessControlType.Allow));
         if (who != null) security.AddAccessRule(new FileSystemAccessRule(who, rights, below, PropagationFlags.None, AccessControlType.Allow));
         Directory.SetAccessControl(folder, security);
     }
@@ -315,8 +319,13 @@ static class Starter
     {
         IntPtr token = IntPtr.Zero;
         string desktop = "";
-        int session = SessionOf(name);
-        if (session >= 0 && Native.WTSQueryUserToken(session, out token)) desktop = "winsta0\\default";
+        int session = name == null ? -1 : SessionOf(name);
+        if (name == null)
+        {
+            // 5: as a service; its profile is there at all times
+            if (!Native.LogonUser("LocalService", "NT AUTHORITY", null, 5, 0, out token)) throw new Win32Exception();
+        }
+        else if (session >= 0 && Native.WTSQueryUserToken(session, out token)) desktop = "winsta0\\default";
         else
         {
             // 2: as somebody who sits there; 0: by the way of this system

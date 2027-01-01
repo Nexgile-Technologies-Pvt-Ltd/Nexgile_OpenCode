@@ -35,7 +35,7 @@ import type { Machine } from './work.ts'
 
 export const MACHINE_LABEL = 'nexgile.machine'
 /** As the platform calls the place of a machine's snapshots (`MACHINE_REGION`). */
-const REGION = 'own-machine'
+export const REGION = 'own-machine'
 
 /** What of a runner's variables is the platform's to say. */
 const FROM_PLATFORM = /^(?:TZ|GITHUB_(?:API|WEB)_URL|NEXGILE_[A-Z0-9_]+)$/
@@ -47,7 +47,7 @@ export function variablesFor(env: Readonly<Record<string, string>>, local: boole
   return Object.fromEntries(Object.entries(env).filter(([name]) => FROM_PLATFORM.test(name) && (!OF_MACHINE.test(name) || OF_NETWORK.has(name) || (local && name.startsWith('NEXGILE_DEV_')))))
 }
 
-const TLS = { cert: 'rpc-tls.crt', key: 'rpc-tls.key' } as const
+export const TLS = { cert: 'rpc-tls.crt', key: 'rpc-tls.key' } as const
 /** Where Debian's programs look for whom they trust. */
 const TRUSTED = '/etc/ssl/certs/ca-certificates.crt'
 
