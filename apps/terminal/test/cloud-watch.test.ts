@@ -14,13 +14,19 @@ let output: MadeUpOutput
 let person: MadeUpPerson
 /** When set, nothing of the network arrives */
 let isAway = false
+/** When set, an answer with this in its address takes as long as the promise */
+let late: [words: string, until: Promise<unknown>] | null = null
 beforeEach(() => {
   cloud = startMadeUpCloud()
   threads = cloud.threads = new MadeUpThreads()
   isAway = false
+  late = null
   client = openCloud({} as never, { NEXGILE_TOKEN: 'ngp_made-up', NEXGILE_API: `${cloud.url}/api/v1` }, (async (input: string | URL | Request, init?: RequestInit) => {
     if (isAway) throw new TypeError('fetch failed')
-    return fetch(input, init)
+    const answer = await fetch(input, init)
+    const address = input instanceof Request ? input.url : String(input)
+    if (late && address.includes(late[0])) await late[1]
+    return answer
   }) as typeof fetch)
   output = madeUpOutput()
   person = new MadeUpPerson()
@@ -78,6 +84,7 @@ describe('a person at the terminal', () => {
     const thread = working(question('Which one?', ['The first', 'The second', 'Both']))
     const ending = begin(thread)
     await person.answers('', '1 to 3')
+    expect(person.isForgotten).toBe(1)
     await person.answers('2')
     await until(() => threads.asks('threads.send').length === 1, 2_000, () => 'nothing was sent')
     expect(threads.asks('threads.send')[0]!.body).toEqual({ answer: 'The second' })
@@ -86,6 +93,28 @@ describe('a person at the terminal', () => {
     await person.answers('7')
     await until(() => threads.asks('threads.send').length === 2, 2_000, () => 'nothing was sent')
     expect(threads.asks('threads.send')[1]!.body).toEqual({ answer: '7' })
+    threads.change(thread.id, DONE)
+    expect(await ending).toBe(0)
+  })
+
+  test('the last words before a question stand above it, also when they come over a slow line', async () => {
+    const thread = working()
+    const ending = begin(thread)
+    await until(() => threads.asks('threads.messages').length > 0, 2_000, () => 'Nobody looks at the messages.')
+    let go = () => {}
+    late = ['/messages', new Promise<void>((done) => { go = done })]
+    const before = threads.asks('threads.messages').length
+    // This look finds nothing yet, and while its answer is on the way the thread writes and asks
+    await until(() => threads.asks('threads.messages').length > before, 2_000, () => 'Nobody looks again.')
+    const looks = threads.asks('threads.read').length
+    threads.say(thread.id, 'agent', 'I found two ways.')
+    threads.change(thread.id, question('Which one?'))
+    await until(() => threads.asks('threads.read').length > looks || threads.asks('threads.messages').length > before + 1, 300, () => '').catch(() => {})
+    late = null
+    go()
+    await person.answers('the first')
+    expect(person.text.indexOf('I found two ways.')).toBeGreaterThanOrEqual(0)
+    expect(person.text.indexOf('I found two ways.')).toBeLessThan(person.text.indexOf('Which one?'))
     threads.change(thread.id, DONE)
     expect(await ending).toBe(0)
   })
@@ -226,6 +255,17 @@ describe('the network', () => {
     await expect(ending).rejects.toThrow('There is no such thread.')
   })
 
+  test('too many calls are no end either: it waits as long as it is told', async () => {
+    const thread = working()
+    let calls = 0
+    threads.refusals.set('threads.messages', () => (++calls < 6 ? Response.json({ error: { code: 'rate_limited', message: 'Too many', requestId: 'req_1' } }, { status: 429, headers: { 'retry-after': '0' } }) : null))
+    const ending = begin(thread)
+    threads.say(thread.id, 'agent', 'I look at it.')
+    await person.sees('I look at it.', 15_000)
+    threads.change(thread.id, DONE)
+    expect(await ending).toBe(0)
+  }, 30_000)
+
   test('without a person nobody waits for ever', async () => {
     const thread = working()
     isAway = true
@@ -243,6 +283,9 @@ describe('without a terminal', () => {
     expect(await ending).toBe(0)
     expect(output.outs).toEqual(['The export has the time of the shop.', PULL_REQUEST.url])
     expect(output.notes).toEqual(['▸ bash: npm test', '✓ finished, pull request #216, checks green   0.52 US dollars'])
+    // What a program passes on may end in a terminal
+    expect(await begin(threads.add({ ...DONE, pullRequest: null, report: 'red\u001b[31m\u0007' }), { person: null })).toBe(0)
+    expect(output.outs.at(-1)).toBe('red')
   })
 
   test.each([

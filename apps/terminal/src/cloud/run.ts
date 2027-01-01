@@ -18,8 +18,8 @@ const MOST_CONTEXT = 100_000
 /** What a person at the terminal is asked on the way; null: nobody sits here. */
 export interface RunAsking {
   choose: Choose
-  /** Yes, unless they say no; null: they went away */
-  confirm: (question: string) => Promise<boolean | null>
+  /** Yes, unless they say no; null: they went away. `fact` is what the question is about. */
+  confirm: (fact: string, question: string) => Promise<boolean | null>
 }
 
 export interface RunOptions {
@@ -49,7 +49,7 @@ async function decide({ args, asking, say }: RunOptions, { commits, files }: Not
   if (!asking) throw new UsageError(`${what} ${are} not pushed. Say what becomes of ${commits + files.length === 1 ? 'it' : 'them'}: --send-changes, ${commits && !args.isPushed ? '--push, ' : ''}or --without-changes.`)
   if (files.length) say(listed(files))
   if (!commits || args.isPushed) {
-    const isWanted = await asking.confirm(`${what} ${are} not pushed. Send ${commits + files.length === 1 ? 'it' : 'them'} along?`)
+    const isWanted = await asking.confirm(`${what} ${are} not pushed.`, `Send ${commits + files.length === 1 ? 'it' : 'them'} along?`)
     if (isWanted === null) throw new FailedError('Nothing was started.')
     return { isPushed: args.isPushed && commits > 0, isSent: isWanted }
   }

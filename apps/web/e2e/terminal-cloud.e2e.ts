@@ -104,7 +104,7 @@ test('from a folder with unpushed work to a pull request, and home again @slow',
     expect(computer.git('shop', 'status', '--porcelain', '--untracked-files=all')).toBe(' M src/export.sh\n?? .env\n?? notes/zone.md')
 
     // ── the list, and the change comes home beside what the person did meanwhile ──
-    const list = JSON.parse((await computer.run(['cloud', 'list', '--json'])).out) as Array<{ id: string; state: string; title: string; door: string; cost_usd: number }>
+    const list = JSON.parse((await computer.run(['cloud', 'list', '--json', '--org', org.slug])).out) as Array<{ id: string; state: string; title: string; door: string; cost_usd: number }>
     expect(list).toEqual([expect.objectContaining({ state: 'finished', title: 'Export in the time zone of the shop', door: 'cli' })])
     const id = list[0]!.id.slice(0, 13)
     const diff = await computer.run(['cloud', 'diff', id])
@@ -173,6 +173,16 @@ test('a build server: its numbers, a question without a person, and a token that
     expect(await computer.run(['cloud', 'watch', id], { env: theirs })).toMatchObject({ code: 1, out: '', said: expect.stringContaining('that you may see') })
     expect(await computer.run(['cloud', 'run', 'x', '--repo', repo], { env: theirs })).toMatchObject({ code: 1, out: '', said: expect.stringContaining('you may not start threads there') })
 
+    // A token that may only read, of somebody who may start threads: it names the right that is missing
+    const { request: owner } = await signedInRequestContext(org.owner.email)
+    const { token: reads } = await platformClient(owner).call('me.apiTokens.create', { params: { orgId: org.id }, body: { name: 'reads', scopes: ['threads:read'], expiresInDays: 1 } })
+    await owner.dispose()
+    const reading = { NEXGILE_API: stack.web, NEXGILE_TOKEN: reads }
+    expect(await computer.run(['cloud', 'logs', id], { env: reading })).toMatchObject({ code: 0, out: expect.stringContaining('> Berlin') })
+    for (const args of [['run', 'x', '--repo', repo], ['send', id, 'More'], ['stop', id]]) {
+      expect(await computer.run(['cloud', ...args], { env: reading }), args[0]).toMatchObject({ code: 1, out: '', said: expect.stringContaining('threads:write') })
+    }
+
     // Ctrl+C leaves the thread at work; a token that is taken back ends the watching at once, with words
     const long = computer.start(['cloud', 'run', 'Take your time', '--repo', repo, '--watch', '--json'], { env })
     await expect.poll(() => long.out, { timeout: LONG }).toContain('"state":"working"')
@@ -180,7 +190,7 @@ test('a build server: its numbers, a question without a person, and a token that
     long.kill('SIGINT')
     expect(await long.code).toBe(130)
     const watching = computer.start(['cloud', 'watch', at], { env })
-    await expect.poll(async () => (JSON.parse((await computer.run(['cloud', 'list', '--json', '--state', 'working'], { env })).out) as unknown[]).length, { timeout: LONG }).toBe(1)
+    await expect.poll(async () => (JSON.parse((await computer.run(['cloud', 'list', '--json', '--state', 'working', '--org', org.slug], { env })).out) as unknown[]).length, { timeout: LONG }).toBe(1)
     await asOwner(org, (client) => client.call('orgs.apiTokens.revoke', { params: { orgId: org.id, tokenId } }))
     expect(await watching.code).toBe(1)
     expect(watching.said).toContain('does not know the token in NEXGILE_TOKEN')

@@ -120,6 +120,22 @@ describe('what stays here', () => {
     expect(patch).not.toContain('SECRET')
   })
 
+  test('a submodule: its new commit does not go along, and its name is said', async () => {
+    const { mine, clone } = repos()
+    clone('part').write({ 'part.ts': 'p\n' }).commit('Part')
+    mine.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', '../part', 'part')
+    mine.commit('With a part')
+    mine.git('push', '-q')
+    const inside = new (mine.constructor as new (path: string) => Folder)(join(mine.path, 'part'))
+    inside.git('config', 'user.name', 'Made Up')
+    inside.git('config', 'user.email', 'made-up@shop.test')
+    inside.write({ 'part.ts': 'newer\n' }).commit('Newer')
+    mine.write({ 'a.ts': 'mine\n' })
+    const { files, left, pack } = await look(mine)
+    expect([files, left]).toEqual([['a.ts'], [{ path: 'part', why: 'it is a repository of its own (a submodule)' }]])
+    expect((await pack())!.patch).not.toContain('Subproject')
+  })
+
   test('ignored files', async () => {
     const { mine } = repos({ '.gitignore': 'dist/\n' })
     mine.write({ 'dist/a.js': 'x\n' })

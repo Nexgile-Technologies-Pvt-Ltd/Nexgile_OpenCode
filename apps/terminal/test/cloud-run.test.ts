@@ -42,7 +42,7 @@ const person = (answer: number | boolean | null): RunAsking & { questions: strin
   return {
     questions,
     choose: async (title, options) => { questions.push([title, ...options].join(' | ')); return answer as number | null },
-    confirm: async (question) => { questions.push(question); return answer as boolean | null },
+    confirm: async (fact, question) => { questions.push(`${fact} ${question}`); return answer as boolean | null },
   }
 }
 
@@ -73,6 +73,12 @@ describe('what is asked of the platform', () => {
     const { thread } = await start(['x', '--repo', 'acme/shop'])
     expect([threads.threads.length, threads.asks('threads.start').length, thread.created]).toEqual([1, 3, false])
     expect(new Set(threads.asks('threads.start').map((one) => one.key)).size).toBe(1)
+    // A platform that is being renewed answers nothing for longer than the client itself tries
+    const before = threads.asks('threads.start').length
+    threads.refusals.set('threads.start', () => (threads.asks('threads.start').length - before < 5 ? 'away' : null))
+    await start(['y', '--repo', 'acme/shop'])
+    const tries = threads.asks('threads.start').slice(before)
+    expect([threads.threads.length, tries.length >= 5, new Set(tries.map((one) => one.key)).size]).toEqual([2, true, 1])
     const ids = [await start(['y', '--repo', 'acme/shop', '--key', 'k1']), await start(['y', '--repo', 'acme/shop', '--key', 'k1']), await start(['y', '--repo', 'acme/shop'])].map((one) => one.thread.id)
     expect([ids[0] === ids[1], ids[0] === ids[2]]).toEqual([true, false])
   }, 20_000)
@@ -107,6 +113,16 @@ describe('what is asked of the platform', () => {
     // What the program itself sees before it goes out is said the same way, without a word of schemas
     const own = await failure(start(['x', '--repo', 'acme/shop', '--title', 'T'.repeat(300)]))
     expect(own.message).toMatch(/^This cannot be sent\. title: /)
+  })
+
+  it('a token without the right: the right is named, and what is no name of one is not repeated', async () => {
+    const no = (details: unknown) => threads.refusals.set('threads.start', () => Response.json({ error: { code: 'forbidden', message: 'This token does not have the scope this route needs.', details, requestId: 'req_2' } }, { status: 403 }))
+    no({ requiredScopes: ['threads:write'] })
+    expect((await failure(start(['x', '--repo', 'acme/shop']))).message).toBe('This token does not have the scope this route needs. It needs threads:write. (req_2)')
+    for (const details of [undefined, null, {}, { requiredScopes: [] }, { requiredScopes: 'threads:write' }, { requiredScopes: [7, null] }]) {
+      no(details)
+      expect((await failure(start(['x', '--repo', 'acme/shop']))).message).toBe('This token does not have the scope this route needs. (req_2)')
+    }
   })
 })
 
@@ -188,6 +204,20 @@ describe('with the folder', () => {
     other.git('push', '-q')
     expect(await failure(start(['x', '--here', '--push']))).toBeInstanceOf(FailedError)
     expect([threads.asks('threads.start'), repos.host.git('log', '-1', '--format=%s', 'main')]).toEqual([[], 'Theirs'])
+  })
+
+  it('what does not go along is named, and so is a host that has more than this folder', async () => {
+    repos.mine.write({ 'a.ts': 'mine\n', '.env': 'SECRET=1\n' })
+    await start(['x', '--here', '--send-changes'])
+    expect(said).toEqual(['These stay here:\n  .env: it may hold a key'])
+    expect(JSON.stringify(sentBody())).not.toContain('SECRET')
+    repos.mine.git('checkout', '-q', '--', 'a.ts')
+    const other = repos.clone('other')
+    other.write({ 'a.ts': 'theirs\n' }).commit('Theirs')
+    other.git('push', '-q')
+    repos.mine.git('fetch', '-q')
+    await start(['x', '--here', '--without-changes'])
+    expect(said.at(-1)).toBe('The thread begins with main as it is at the host, which is not what this folder holds.')
   })
 
   it('a repository that is not connected, one at no host, and no repository at all', async () => {

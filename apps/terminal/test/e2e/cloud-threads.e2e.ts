@@ -108,6 +108,7 @@ describe('with a token, as on a build server', () => {
   it('says what is wrong in one line, with the right number, and never the token', async () => {
     const { world, threads, env } = await shop()
     const thread = threads.add()
+    const others = [threads.add({ id: '0198b0b0-c001-7e5f-8a6b-1c2d3e4f5a6b' }), threads.add({ id: '0198b0b0-c002-7e5f-8a6b-1c2d3e4f5a6b' })]
     const cases: Array<[string[], number, string | RegExp, Record<string, string>?]> = [
       [['run', 'x'], 2, 'Where? --here takes the repository of this folder'],
       [['run', '--here'], 2, 'What is the thread to do?'],
@@ -118,6 +119,7 @@ describe('with a token, as on a build server', () => {
       [['list', '--branch', 'x'], 2, '--branch goes with nexgile cloud run.'],
       [['watch'], 2, 'Which thread?'],
       [['watch', '0198ffff'], 1, 'There is no thread 0198ffff that you may see.'],
+      [['stop', '0198b0b0'], 2, /^Several threads begin with 0198b0b0:\n  0198b0b0-c001-.*\n  0198b0b0-c002-/],
       [['watch', '../x'], 2, 'is no id of a thread'],
       [['list', '--org', 'globex-dev'], 2, 'You do not belong to an organisation globex-dev. There are: acme-dev.'],
       [['list'], 2, 'NEXGILE_API is no address', { NEXGILE_API: 'http://cloud.example.com' }],
@@ -132,6 +134,7 @@ describe('with a token, as on a build server', () => {
       expect(err.trim().split('\n').length).toBeLessThan(4)
       expect(err).not.toContain('made-up-token')
     })
+    expect([others.map((one) => threads.of(one.id).thread.state), threads.asks('threads.stop')]).toEqual([['finished', 'finished'], []])
     threads.refuse('threads.places', 401, 'unauthenticated', 'The token is not known')
     const unknown = await world.run(['cloud', 'list'], { env })
     expect([unknown.code, unknown.err]).toEqual([1, expect.stringContaining('does not know the token in NEXGILE_TOKEN')])

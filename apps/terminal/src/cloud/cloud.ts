@@ -70,9 +70,10 @@ async function runIt(given: Given): Promise<ExitCode> {
     say: (line) => output.note(line),
     asking: isWatched ? {
       choose: (title, options) => asked((prompter) => prompter.choose(title, options)),
-      confirm: (question) => asked(async (prompter) => {
+      confirm: (fact, question) => asked(async (prompter) => {
+        const words = output.text([[{ text: fact, style: { tone: 'warn' } }, { text: ` ${question} [Y/n] ` }]])
         for (;;) {
-          const typed = (await prompter.line(`${question} [Y/n] `))?.trim().toLowerCase()
+          const typed = (await prompter.line(words))?.trim().toLowerCase()
           if (typed === undefined) return null
           if (typed === '' || typed === 'y' || typed === 'yes') return true
           if (typed === 'n' || typed === 'no') return false
@@ -91,7 +92,7 @@ async function runIt(given: Given): Promise<ExitCode> {
     if (args.isWatched && !isWatched) output.note(text([line]))
     else output.lines([line])
     if (otherWorkspaces.length) output.note(`Other workspaces of yours hold the repository too: ${otherWorkspaces.map((one) => `${clean(one.name)} (${one.id})`).join(', ')}. --workspace takes one of them.`)
-    if (!args.isWatched) { output.note(`nexgile cloud watch ${id} shows it as it works.`); return EXIT.done }
+    if (!args.isWatched) { output.note(`nexgile cloud watch ${id} shows it as it works.${thread.link ? '' : `\nnexgile cloud open ${id} opens it in the browser.`}`); return EXIT.done }
   }
   return follow(given, { organisation: target.organisation, thread: started }, created)
 }
@@ -265,7 +266,7 @@ async function logs(given: Given): Promise<ExitCode> {
   }
   const shown = args.limit === undefined ? items : items.slice(-args.limit)
   if (args.isJson) for (const item of shown) output.out(JSON.stringify(messageJson(item)))
-  else output.lines(shown.flatMap(linesOf))
+  else output.lines(shown.flatMap((item) => linesOf(item, output.isTerminal ? process.stdout.columns || 80 : undefined)))
   if (notice === null) return EXIT.done
   const { report } = found.thread
   output.note(`${clean(notice)}${report && !args.isJson ? ' What it said last:' : ''}`)

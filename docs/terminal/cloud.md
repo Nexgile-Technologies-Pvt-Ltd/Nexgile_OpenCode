@@ -241,7 +241,7 @@ The `type` of a line of `watch`:
 |---|---|
 | "does not let the terminal start threads, or not yet" | the switches of [the next part](#for-the-one-who-runs-it) are off |
 | "The repository … is not connected" | whoever looks after the Git connections adds it in the settings, under **Git**. When your folder knows it under another address (a name of your own in `~/.ssh/config`), write `--repo owner/name` beside `--here` |
-| "The token lacks the scope …" | make a token with that right |
+| "This token does not have the scope this route needs. It needs `threads:write`." | make a token with the right that it names |
 | The thread waits for your trust | its workspace is new: open the link once and say whether you trust the repository |
 | "This folder does not have the commit …" | you are in a folder of another repository, or the branch is gone from the host |
 

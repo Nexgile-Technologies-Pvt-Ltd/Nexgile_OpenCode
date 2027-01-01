@@ -11,7 +11,7 @@ import type { Output } from '../output'
 import type { Prompter } from '../plain/prompt'
 import { clean, type Line } from '../screen/text'
 import { CloudAwayError, CloudRefusedError, type CloudClient } from './client'
-import { askLines, codeOf, endLine, isLong, linesOf, messageJson, snake, stateOf, text, threadJson } from './show'
+import { askLines, codeOf, endLine, isLong, linesOf, messageJson, sentences, snake, stateOf, text, threadJson } from './show'
 import { shortId, type Found } from './where'
 
 /** What a person uses to answer: the part of the `Prompter` that is needed here. */
@@ -155,7 +155,12 @@ class Watching {
       this.note(`… ${items.length - LAST} earlier ones: nexgile cloud logs ${shortId(this.thread.id)}`)
       items = items.slice(-LAST)
     }
-    this.show(items.flatMap(linesOf))
+    this.show(items.flatMap((item) => linesOf(item, this.cells)))
+  }
+
+  /** How wide the window is; nothing where no person sits at one. */
+  private get cells(): number | undefined {
+    return this.o.person ? process.stdout.columns || 80 : undefined
   }
 
   // ── what the thread wants of a person ──────────────────────────────────────
@@ -186,7 +191,7 @@ class Watching {
     this.question = key
     this.tell({ type: 'question', ...snake(question), link })
     const isHere = question.needs === 'question' || question.needs === 'blocked'
-    if (!this.o.isJson) this.show([[{ text: clean(question.text), style: { tone: 'warn' } }]])
+    if (!this.o.isJson) this.show(sentences(question.text, this.cells, 'warn'))
     if (!person) return this.nobody(isHere ? `It waits for an answer: nexgile cloud send ${shortId(this.thread.id)} --answer "…"` : `Decide it in the app: ${link ?? ''}`)
     if (isHere) this.begin(key, this.askQuestion(person, question.choices.map(clean)))
     else this.note(`Decide it in the app, and it goes on here: ${link ?? ''}`)
@@ -336,7 +341,7 @@ class Watching {
     // The last words of the thread are its report; they stand there already when they could be read
     const isSaid = this.said.some((one) => clean(one).trim().startsWith(report.slice(0, 500)))
     if (person) {
-      this.show([...(report && !isSaid ? report.split('\n').map((line): Line => [{ text: line }]) : []), endLine(thread), ...(thread.pullRequest ? [[{ text: `  ${thread.pullRequest.url}`, style: { tone: 'accent' } }] as Line] : [])])
+      this.show([...(report && !isSaid ? sentences(report, this.cells) : []), endLine(thread), ...(thread.pullRequest ? [[{ text: `  ${thread.pullRequest.url}`, style: { tone: 'accent' } }] as Line] : [])])
       return code
     }
     // For a program: the answer alone goes to the output

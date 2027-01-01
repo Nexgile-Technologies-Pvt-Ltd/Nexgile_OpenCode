@@ -53,12 +53,19 @@ function fieldsOf(details: unknown): string[] {
   }).slice(0, 5)
 }
 
+/** The rights that a 403 says a token lacks, such as `threads:write`. */
+function scopesOf(details: unknown): string[] {
+  const scopes = typeof details === 'object' && details !== null ? (details as { requiredScopes?: unknown }).requiredScopes : undefined
+  const names = Array.isArray(scopes) ? scopes.filter((one) => typeof one === 'string').slice(0, 5).map(clean) : []
+  return names.length > 0 ? [`It needs ${names.join(' and ')}.`] : []
+}
+
 function refused(host: string, route: string, { status, code, message, details, requestId, retryAfterSeconds }: CloudThreadsRefusal): Error {
   if (status === 429 || status >= 500) return new CloudAwayError(host, retryAfterSeconds)
   // The client itself compares what goes out with the API: there is no status then, and its words speak of a schema
   const said = status === 0 && code === 'validation_failed' ? 'This cannot be sent' : clean(message).replace(`${route}: `, '').trim()
   const sentence = said === '' ? `${host} refused this (${status}).` : /[.!?]$/.test(said) ? said : `${said}.`
-  return new CloudRefusedError([`${sentence[0]!.toUpperCase()}${sentence.slice(1)}`, ...fieldsOf(details), ...(requestId && status === 403 ? [`(${clean(requestId)})`] : [])].join(' '), { status, code })
+  return new CloudRefusedError([`${sentence[0]!.toUpperCase()}${sentence.slice(1)}`, ...fieldsOf(details), ...scopesOf(details), ...(requestId && status === 403 ? [`(${clean(requestId)})`] : [])].join(' '), { status, code })
 }
 
 /** Turns an answer of either way into the value or an error with words for a person. */

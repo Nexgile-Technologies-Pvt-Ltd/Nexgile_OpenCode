@@ -213,14 +213,24 @@ describe('a folder with work of the person', () => {
     ['a file where the thread made a folder', (f: Folder) => { f.write({ thing: 'mine\n' }) }, (f: Folder) => { f.write({ 'thing/a.ts': 'x\n' }) }, 'it is a file here'],
     ['a folder with a file of the person where the thread made a file of it', (f: Folder) => { f.write({ 'src/mine.ts': 'mine\n' }) }, (f: Folder) => { f.git('rm', '-q', '-r', 'src'); f.write({ src: 'x\n' }) }, 'src: it is a folder here'],
     ['a changed file that the thread made a folder of', (f: Folder) => { f.write({ 'src/old.ts': 'mine\n' }) }, (f: Folder) => { f.git('rm', '-q', 'src/old.ts'); f.write({ 'src/old.ts/a.md': 'x\n' }) }, 'src/old.ts: it is a file here'],
-    ['a link out of the folder', (f: Folder) => { symlinkSync('/tmp', join(f.path, 'thing')) }, (f: Folder) => { f.write({ 'thing/a.ts': 'x\n' }) }, 'it is a link here'],
+    ['a link out of the folder to one that has such a file', (f: Folder) => { f.git('init', '-q', '../outside'); new (f.constructor as new (path: string) => Folder)(join(f.path, '../outside')).write({ 'a.ts': 'outside\n' }); symlinkSync('../outside', join(f.path, 'thing')) }, (f: Folder) => { f.write({ 'thing/a.ts': 'x\n' }) }, 'thing: it is a link here'],
+    ['a link out of the folder', (f: Folder) => { symlinkSync('..', join(f.path, 'thing')) }, (f: Folder) => { f.write({ 'thing/a.ts': 'x\n' }) }, 'it is a link here'],
   ] as const)('%s: refused, and not even the other files change', async (_, mineMade, theirsMade, words) => {
     const { mine, thread } = repos()
     mineMade(mine)
     const before = mine.status
     await expect(bring(mine, thread((folder) => { theirsMade(folder); folder.write({ 'README.md': 'new\n' }) }))).rejects.toThrow(words)
     expect([mine.status, mine.read('README.md')]).toEqual([before, 'Read me\n'])
-    expect(existsSync('/tmp/a.ts')).toBe(false)
+    expect(existsSync(join(mine.path, '..', 'a.ts'))).toBe(false)
+  })
+
+  test('a file that somebody saves while this looks at it: nothing is written', async () => {
+    const { mine, thread } = repos({ ...FILES, '.gitattributes': 'README.md filter=saves\n' })
+    // Git runs this when it reads the file, which is after the time was taken and before anything is written
+    mine.git('config', 'filter.saves.clean', 'cat; echo saved >> README.md')
+    mine.write({ 'README.md': 'mine\n' })
+    await expect(bring(mine, thread((folder) => { folder.write({ 'README.md': 'theirs\n', 'src/old.ts': 'theirs\n' }) }))).rejects.toThrow('README.md changed while this looked at it. Nothing was written')
+    expect([mine.read('README.md').startsWith('mine\nsaved\n'), mine.read('README.md').includes('<<<'), mine.read('src/old.ts'), mine.git('stash', 'list')]).toEqual([true, false, 'old\n', ''])
   })
 
   test('on a system that takes README.md and Readme.md for the same file', async () => {

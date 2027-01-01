@@ -3,7 +3,7 @@ import type { CoworkThread } from '@nexgile/platform-client/schemas/cowork-threa
 import type { CoworkThreadAsk, CoworkThreadMessage } from '@nexgile/platform-client/schemas/cowork-threads-api'
 import { EXIT, type ExitCode } from '../exit-codes'
 import type { Tone } from '../screen/colors'
-import { clean, cleanVisibly, fit, pad, plain, width, type Line, type Piece } from '../screen/text'
+import { clean, cleanVisibly, fit, pad, plain, width, wrap, type Line, type Piece } from '../screen/text'
 import { ago } from '../talk/chats'
 import { dollars } from '../talk/money'
 import { shortId, type Organisation } from './where'
@@ -42,7 +42,8 @@ const PULL_REQUEST = { open: '', draft: ' (a draft)', merged: ' (merged)', close
 export const pullRequestOf = ({ pullRequest }: Pick<CoworkThread, 'pullRequest'>): string =>
   pullRequest ? `pull request #${pullRequest.number}${PULL_REQUEST[pullRequest.state]}${pullRequest.state === 'open' || pullRequest.state === 'draft' ? CHECKS[pullRequest.checks] : ''}` : ''
 
-const cost = ({ costKnown, costUsd }: CoworkThread): string => (costKnown ? dollars(costUsd) : '?')
+/** Nothing when nobody knows the price of its model. */
+const cost = ({ costKnown, costUsd }: CoworkThread): string => (costKnown ? dollars(costUsd) : '')
 
 /** One row for each thread; the title gives way when the window is narrow. */
 export function rowsOf(threads: Array<{ organisation: Organisation; thread: CoworkThread }>, cells: number, now: number): Line[] {
@@ -61,22 +62,44 @@ export function rowsOf(threads: Array<{ organisation: Organisation; thread: Cowo
     { text: ' ' }, ...pad([piece(row.id, 'accent')], id + 2),
     ...(org ? pad([piece(row.org, 'quiet')], org + 2) : []),
     ...pad([{ text: fit(row.title, title) }], title + 2),
-    ...(isNarrow ? [row.state] : [...pad([row.state], state + 2), piece(`${' '.repeat(time - width(row.ago))}${row.ago}  ${' '.repeat(money - width(row.cost))}${row.cost}`, 'quiet')]),
+    ...(isNarrow ? [row.state] : [...pad([row.state], state + 2), piece(`${' '.repeat(time - width(row.ago))}${row.ago}${money > 0 ? `  ${' '.repeat(money - width(row.cost))}${row.cost}` : ''}`, 'quiet')]),
   ])
 }
 
-/** What a step did, in one line. */
+/** What a step did, in one line, without the folder inside the workspace that each command begins with. */
 function stepLine(item: CoworkThreadMessage): string {
-  const what = clean(item.text).replace(/\s*\n\s*/g, ' ').trim()
+  const what = clean(item.text).replace(/\s*\n\s*/g, ' ').trim().replace(/^cd \/data\/\S+ (?:&&|;) /, '').replace(/\/data\/\S*?worktrees\/[\w.-]+(?:\/|(?=\s|$))/g, '').replace(/ · $/, '').trim()
   const tool = clean(item.tool ?? '')
   return what === '' ? tool : tool === '' ? what : `${tool}: ${what}`
 }
 
-export function linesOf(item: CoworkThreadMessage): Line[] {
-  if (item.from === 'step') return [[piece(`▸ ${stepLine(item)}${item.step === 'failed' ? '   failed' : ''}`, item.step === 'failed' ? 'bad' : 'quiet')]]
+/** Sentences break between two words. Code, tables and addresses wider than the window stay one line, so that they can be copied. */
+function wrapped(rows: string[], cells: number, tone?: Tone, name: Line = [], first: Line = [], rest: Line = []): Line[] {
+  let isCode = false
+  return rows.flatMap((text, i): Line[] => {
+    const before = i === 0 ? first : rest
+    const line: Line = [piece(text, tone), ...(i === 0 ? name : [])]
+    const isFence = /^\s*```/.test(text)
+    if (isFence) isCode = !isCode
+    const point = /^\s*(?:[-*]|\d+[.)]) +/.exec(text)?.[0] ?? ''
+    const room = cells - width(plain(before)) - point.length
+    if (isCode || isFence || /^(?: {4}|\t|\s*\|)/.test(text) || room < 20 || text.split(' ').some((word) => width(word) > room)) return [[...before, ...line]]
+    return wrap(line, cells, before, point ? [...rest, { text: ' '.repeat(point.length) }] : rest)
+  })
+}
+
+/** A text that stands by itself, such as a question or a report. */
+export const sentences = (words: string, cells = Number.POSITIVE_INFINITY, tone?: Tone): Line[] => wrapped(clean(words).trimEnd().split('\n'), cells, tone)
+
+/** `cells`: how wide the window is: a step stays one line, and words stay whole. */
+export function linesOf(item: CoworkThreadMessage, cells = Number.POSITIVE_INFINITY): Line[] {
+  if (item.from === 'step') {
+    const end = item.step === 'failed' ? '   failed' : ''
+    return [[piece(`▸ ${fit(stepLine(item), Math.max(20, cells - 2 - end.length))}${end}`, end ? 'bad' : 'quiet')]]
+  }
   const rows = `${clean(item.text).trimEnd()}${item.cut ? ' …' : ''}`.split('\n')
-  if (item.from === 'agent') return rows.map((text) => [{ text }])
-  return rows.map((text, i) => [piece(i === 0 ? '> ' : '  ', 'accent'), { text }, ...(i === 0 && item.name ? [piece(`   ${clean(item.name)}`, 'quiet')] : [])])
+  if (item.from === 'agent') return wrapped(rows, cells)
+  return wrapped(rows, cells, undefined, item.name ? [piece(`   ${clean(item.name)}`, 'quiet')] : [], [piece('> ', 'accent')], [{ text: '  ' }])
 }
 
 export const messageJson = (item: CoworkThreadMessage) =>
@@ -105,7 +128,7 @@ export const isLong = (lines: Line[]): boolean => lines.length > MOST_LINES
 /** How a thread ended, in one line. */
 export function endLine(thread: CoworkThread): Line {
   const { state, error, stoppedBy, pullRequest } = thread
-  if (state === 'finished') return [piece('✓', 'good'), { text: ` finished${pullRequest ? `, ${pullRequestOf(thread)}` : ''}` }, piece(`   ${cost(thread)} US dollars`, 'quiet')]
+  if (state === 'finished') return [piece('✓', 'good'), { text: ` finished${pullRequest ? `, ${pullRequestOf(thread)}` : ''}` }, ...(thread.costKnown ? [piece(`   ${cost(thread)} US dollars`, 'quiet')] : [])]
   if (error?.code === 'budget_reached') return [piece('✗', 'bad'), { text: ` stopped: its budget of ${dollars(thread.budgetUsd)} US dollars is spent` }]
   if (state === 'stopped') return [piece('✗', 'bad'), { text: ` stopped${stoppedBy?.name ? ` by ${clean(stoppedBy.name)}` : ''}` }]
   return [piece('✗', 'bad'), { text: ` failed${error?.message ? `: ${clean(error.message)}` : ''}` }]
