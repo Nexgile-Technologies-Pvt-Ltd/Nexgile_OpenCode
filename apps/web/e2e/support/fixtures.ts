@@ -52,7 +52,7 @@ import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, RequestGuard } from './guards.ts'
-import { rescueCutLoads } from './load.ts'
+import { leaveWhenLoaded, rescueCutLoads } from './load.ts'
 import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
@@ -546,6 +546,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
 
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
+    leaveWhenLoaded(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens

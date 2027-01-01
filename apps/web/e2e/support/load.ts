@@ -94,6 +94,32 @@ function interruptedByItself(error: unknown): boolean {
 /** The same while `page.reload()` waits: the load that Chromium began by itself ends ours. The page has its time to show, and then loads once more. */
 const endedByAnother = (error: unknown): boolean => error instanceof Error && error.message.includes('net::ERR_ABORTED')
 
+/** At most so long a test waits in Safari's engine until the files of the page that it leaves are there. */
+const FILES_MS = 5_000
+/** So long no file was on its way: the app reads ahead in several turns. */
+const QUIET_MS = 300
+
+/**
+ * In Safari's engine for Linux `page.goto` waits until the files of the page that it leaves are there. Whoever leaves while the app reads ahead, and
+ * many of them are on their way, loses the engine's network process in about one of three tries; the cookies of the test go with it, and the
+ * person is signed out ("WebKit encountered an internal error", or a 401 that nobody expects). Safari keeps its cookies on the disk.
+ */
+export function leaveWhenLoaded(page: Page): void {
+  if (page.context().browser()?.browserType().name() !== 'webkit') return
+  const onTheirWay = new Set<Request>()
+  let lastAt = -Infinity
+  page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/assets/')) onTheirWay.add(request) })
+  const onEnd = (request: Request) => { if (onTheirWay.delete(request)) lastAt = performance.now() }
+  page.on('requestfinished', onEnd)
+  page.on('requestfailed', onEnd)
+  const goto = page.goto.bind(page)
+  page.goto = async (...to) => {
+    const until = performance.now() + FILES_MS
+    while (performance.now() < until && (onTheirWay.size > 0 || performance.now() - lastAt < QUIET_MS)) await new Promise((resolve) => setTimeout(resolve, 50))
+    return goto(...to)
+  }
+}
+
 /** How long Safari's engine has until the server's answer for the page itself is there. */
 const UNANSWERED_MS = 30_000
 class Unanswered extends Error {}
