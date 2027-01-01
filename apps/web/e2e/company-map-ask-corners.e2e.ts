@@ -8,6 +8,7 @@
  * - With 1,000 questions the page stands within a second, and an answer with a scripted model within three.
  */
 import type { Page } from '@playwright/test'
+import { type MadeUpSentence, sayInTones, writtenDown } from '../../../infra/dev/made-up-speech.ts'
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import { setFlag } from './support/admin.ts'
 import { BUDGETS_FLAG, budgetsOn, seedSpend } from './support/budgets.ts'
@@ -15,6 +16,7 @@ import { after, answersWith, ask, askable, asked, before, byCountry, call, count
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
+import { madeUpMicrophone, say } from './support/microphone.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -109,6 +111,9 @@ test('who may not ask reads why, and never the name of a source; another organis
   await setCompanyMap(page, org, false)
   await line(page).fill(QUESTION)
   await line(page).press('Enter')
+  await expect(asked(page).getByRole('alert')).toHaveText(en('web.flags.disabled'))
+  await expect(asked(page)).toContainText(QUESTION)
+  await asked(page).getByRole('button', { name: en('common.close') }).click()
   await expect(page.locator('[data-ask-page]')).toHaveCount(0)
   await expect(page.locator('main')).toContainText(en('web.flags.disabled'))
   expect(await offers(page)).toBe(false)
@@ -149,7 +154,7 @@ test('nothing to ask, no model and no money: each says what to do, to who can do
     await openAsk(page, org)
     const one = await ask(page, QUESTION)
     await expect(one).toHaveAttribute('data-asked-state', 'failed')
-    await expect(one.getByRole('alert')).toContainText('$1')
+    await expect(one.getByRole('alert')).toContainText('1 US dollars')
     await expect(one).toContainText(QUESTION)
     await shot(page, 'no-money')
     await inBothThemes(page)
@@ -168,7 +173,9 @@ test('nothing to ask, no model and no money: each says what to do, to who can do
   }
 })
 
-test('Enter twice, leaving in the middle, Back and Forward, a reload and two tabs: one question, one answer', async ({ page, org, scriptedModel }) => {
+test('Enter twice, leaving in the middle, Back and Forward, a reload and two tabs: one question, one answer', async ({ page, org, scriptedModel, consoleGuard }) => {
+  // a question that was deleted in the other tab is asked for once
+  consoleGuard.allow(/status of 404/)
   const held: { promise: Promise<void>; go(): void } = (() => { let go = () => {}; const promise = new Promise<void>((done) => { go = done }); return { promise, go } })()
   let isHeld = true
   const model = await scriptedModel((body) => {
@@ -214,6 +221,20 @@ test('Enter twice, leaving in the middle, Back and Forward, a reload and two tab
   await expect(asked(page).locator('[data-answer-number]')).toHaveText(number!)
   await page.goForward()
   await expect(asked(page).locator('[data-asked-question]')).toContainText('by country')
+  // words that are not sent wait where they were typed: another question and another tab of the map take their line away
+  await after(page).fill('And in Poland?')
+  await line(page).fill('How many orders')
+  await page.getByRole('link', { name: en('companyMap.tabs.graph') }).click()
+  await expect(line(page)).toHaveCount(0)
+  await page.goBack()
+  await expect(line(page)).toHaveValue('How many orders')
+  await expect(after(page)).toHaveValue('And in Poland?')
+  await page.goBack()
+  await expect(after(page)).toHaveValue('')
+  await page.goForward()
+  await expect(after(page)).toHaveValue('And in Poland?')
+  await after(page).fill('')
+  await line(page).fill('')
   // a page that was loaded again counts by the way of before, without a model
   await page.reload()
   await ended(asked(page), 'card')
@@ -286,16 +307,20 @@ test('a stop, a model that fails, answers that take long, a server that falls an
     await ended(one, 'card')
   }
 
-  // the sign-in ends, with words in the line that goes on, and with the question that was just sent
-  await after(page).fill('And how many of them are in Germany since the first of June?')
-  await line(page).fill('How many customers came in July?')
-  await signInEnds(page, page.locator('[data-ask-line="new"] [data-ask]'))
+  // the sign-in ends while two lines hold words: both are there again
+  const [first, further] = ['How many customers came in July?', 'And how many of them are in Germany since the first of June?']
+  await after(page).fill(further)
+  await line(page).fill(first)
+  await signInEnds(page, before(page).first().locator('[data-forget]'))
   await signInAs(page, org.owner.email, pathOf(org))
   const kept = page.locator('[data-kept-typing]')
-  await expect(kept.getByText('And how many of them are in Germany since the first of June?')).toBeVisible({ timeout: 30_000 })
-  await expect(kept.getByText('How many customers came in July?')).toBeVisible()
-  await kept.locator('li').filter({ hasText: 'in July' }).locator('[data-kept-put-back]').click()
-  await expect(line(page)).toHaveValue('How many customers came in July?')
+  await expect(kept.getByText(further)).toBeVisible({ timeout: 30_000 })
+  await kept.locator('li').filter({ hasText: first }).locator('[data-kept-put-back]').click()
+  await expect(line(page)).toHaveValue(first)
+  // and once more with the question that was just sent, whose line is empty already
+  await signInEnds(page, page.locator('[data-ask-line="new"] [data-ask]'))
+  await signInAs(page, org.owner.email, pathOf(org))
+  await expect(kept.getByText(first)).toBeVisible({ timeout: 30_000 })
 })
 
 /** As long as a question may be to look at, with letters of several scripts and signs that a browser could take for its own. */
@@ -401,6 +426,7 @@ test('the whole way with the keyboard alone, with less movement: ask, go on, kee
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(last.locator('[data-wrong-said]')).toHaveText(words('wrongSaved'))
+  await expect(last.locator('[data-wrong-said]')).toBeFocused()
   await ended(last, 'card')
   expect((await platformClient(page.request).call('data.notes', { params: { orgId: org.id, connectionId } })).items.map(({ note }) => note)).toContain('Customers of our tests do not count.')
 
@@ -462,6 +488,31 @@ test('a personal space: one person has the whole of it, and no word is about an 
   }
 })
 
+test('a question is spoken: the microphone stands at the line, the words come into it, and Enter asks them', async ({ page, org, scriptedModel }) => {
+  const sentence = ['de', 0, 1, 2, 3, 4, 5, 6, 7] as MadeUpSentence
+  const spoken = writtenDown([sentence]).join(' ')
+  await setFlag('cloud.dictation_languages', '--allow-org', org.slug)
+  try {
+    await useModel(org, await scriptedModel(answersWith([[spoken, counted()]])))
+    await asOwner(org, (client) => client.call('ai.connections.create', { params: { orgId: org.id }, body: { slug: 'speech', name: 'Our speech service', presetId: 'openai', providerType: 'pi', workspaceScope: 'all', apiKey: 'made-up-key-0123456789' } }))
+    await madeUpMicrophone(page)
+    await openAsk(page, org)
+    await line(page).click()
+    await page.locator('[data-dictation-mic]').click()
+    await expect(page.locator('[data-dictation-bar]')).toHaveAttribute('data-dictation-bar', 'listening', { timeout: 30_000 })
+    await say(page, sayInTones([sentence], { sampleRate: 48_000 }), 48_000)
+    await expect(line(page)).toHaveValue(spoken, { timeout: 30_000 })
+    await shot(page, 'spoken')
+    await page.locator('[data-dictation-stop]').click()
+    await line(page).press('Enter')
+    await expect(asked(page).locator('[data-asked-question]')).toHaveText(spoken)
+    await ended(asked(page), 'card')
+    await expect(line(page)).toHaveValue('')
+  } finally {
+    await setFlag('cloud.dictation_languages', '--remove-allow-org', org.slug)
+  }
+})
+
 test('@speed with 1,000 questions the page stands within a second and finds one; an answer comes within three', async ({ page, org, scriptedModel }) => {
   test.setTimeout(300_000)
   await useModel(org, await scriptedModel((body) => (resultsOf(body) === 0 && questionOf(body).includes('look first') ? call('find_tables', { source: 'company', words: 'customers' }) : counted())))
@@ -476,11 +527,12 @@ test('@speed with 1,000 questions the page stands within a second and finds one;
   const find = page.getByRole('searchbox', { name: words('before.find') })
   for (let n = 0; n < 20; n += 1) {
     await page.goto('about:blank')
-    await since('page', async () => {
-      await page.goto(pathOf(org))
-      await expect(before(page)).toHaveCount(50)
-      await expect(line(page)).toBeVisible()
-    })
+    await page.goto(pathOf(org), { waitUntil: 'commit' })
+    // by the clock of the page: how often Playwright looks is no part of it
+    times.page.push(await page.evaluate(async () => {
+      while (document.querySelectorAll('[data-asked-before-one]').length < 50 || !document.querySelector('[data-ask-line="new"] textarea')) await new Promise(requestAnimationFrame)
+      return Math.round(performance.now())
+    }))
     await since('find', async () => {
       await find.fill(`week ${700 + n}?`)
       await expect(before(page)).toHaveCount(1)

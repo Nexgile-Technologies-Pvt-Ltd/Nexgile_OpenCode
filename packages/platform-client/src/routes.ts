@@ -1,7 +1,7 @@
 /**
  * ROUTES: the one route table of apps/platform-api, assembled from the schema files of each area.
  * Every endpoint issue adds its schema file under `schemas/` and its routes here (PLT-13 owns the route rules).
- * The routes of Studio stand in `studio-routes.ts`, which the web app also loads alone.
+ * The routes of Studio stand in `studio-routes.ts` and those of the company map in `company-map-routes.ts`, which the web app also loads alone.
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
@@ -78,13 +78,10 @@ import { PERSONAL_SECRET_ROUTES } from './schemas/personal-secrets.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { COMPANY_SOURCE_ROUTES } from './schemas/company-map-sources.ts'
-import { COMPANY_MAP_ROUTES } from './schemas/company-map.ts'
-import { COMPANY_MAP_GRAPH_ROUTES } from './schemas/company-map-graph.ts'
+import { COMPANY_MAP_AREA_ROUTES } from './company-map-routes.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
-import { MAP_ASK_ROUTES } from './schemas/company-map-ask.ts'
-import { MAP_MATCH_ROUTES } from './schemas/company-map-matches.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { HOSTED_CODE_ROUTES } from './schemas/hosted-code-index.ts'
@@ -318,13 +315,10 @@ export const ROUTES = {
   ...REPOSITORY_WIKI_ROUTES,
   ...HOSTED_CODE_ROUTES,
   ...COMPANY_SOURCE_ROUTES,
-  ...COMPANY_MAP_ROUTES,
-  ...COMPANY_MAP_GRAPH_ROUTES,
+  ...COMPANY_MAP_AREA_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,
-  ...MAP_ASK_ROUTES,
-  ...MAP_MATCH_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,

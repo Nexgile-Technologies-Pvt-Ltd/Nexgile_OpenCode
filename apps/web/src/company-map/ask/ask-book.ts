@@ -153,6 +153,8 @@ export class AskBook {
   private readonly listeners = new Set<() => void>()
   /** The one that was looked at last: whoever comes back to Ask finds it there. */
   last: string | null = null
+  /** Words that are not sent yet, by the question that they go on from, and by '' for a new one: another question or tab of the map takes their line away. */
+  readonly typed = new Map<string, string>()
 
   constructor(
     private readonly send: SendQuestion,
@@ -229,6 +231,7 @@ export class AskBook {
       this.running.get(id)?.abort()
       this.running.delete(id)
       this.rules.delete(id)
+      this.typed.delete(id)
     }
     if (this.last !== null && gone.has(this.last)) this.last = null
     this.asked = new Map([...this.asked].filter(([id]) => !gone.has(id)))

@@ -238,7 +238,9 @@ describe('shellModules', () => {
     const databases = readFileSync(resolve(src, 'cloud/data/host-databases.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/data/")
     const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
-    // The company map shows answers too (USE-10): its set holds every text that its own modules reach, so these as well
+    // The company map shows answers too (USE-10): its set holds every text that its own modules reach, so these as well, down to a page of Cowork from the list
+    const ofMap = [...new Glob('company-map/**/*.{ts,tsx}').scanSync({ cwd: src })].filter((name) => !name.includes('__tests__')).flatMap((name) => [...readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'(\.[^']*)'/gm)].map(([, path]) => `/apps/web/src${resolve('/', dirname(name), path!)}.tsx`))
+    expect(ofMap.filter((path) => COWORK_BOUNDARIES.includes(path))).toEqual([])
     const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data))\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')

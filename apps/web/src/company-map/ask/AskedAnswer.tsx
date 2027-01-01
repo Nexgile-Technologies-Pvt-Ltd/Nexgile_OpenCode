@@ -2,14 +2,15 @@
  * One question of Ask and what came of it (USE-10, docs/cloud/company-map-ask.md): what is done now, the number on its card with what can be done next, or why there is
  * none and what can be asked instead. The page of Ask and the chat of Cowork show the same.
  */
-import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, MessageSquareWarning, MoveRight } from 'lucide-react'
 import type { MapAnswer, MapAskReason } from '@nexgile/platform-client'
-import { MessageRuleBeforeSend } from '@/components/app-shell/input/structured/MessageRuleRequest'
+import { i18n } from '@nexgile/shared/i18n'
 import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
 import { ANSWER_BUTTON, DataAnswerCard } from '@nexgile/ui/data-answer'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
+import { withCoworkStrings } from '../../app-strings'
 import { WhyNot } from '../../cloud/data/kept-parts'
 import { LINK } from '../../cloud/looks'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -17,7 +18,9 @@ import { platform } from '../../shell/platform'
 import type { Asked, AskBook } from './ask-book'
 import { exampleLabel, exampleQuestion, reasonWords, stepWords } from './ask-words'
 
-const AnswerActions = lazy(() => import('../../cloud/data/AnswerActions'))
+// with the parts of the app that it stands on, which nobody needs for a question that no rule stops
+const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/structured/MessageRuleRequest').then((module) => ({ default: module.MessageRuleBeforeSend })))
+const AnswerActions = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions')))
 const WrongDialog = lazy(() => import('./WrongDialog'))
 
 export interface AskedPlace {
@@ -47,6 +50,10 @@ export function AskedAnswer({ book, asked, place, onAsk, onOff, hasQuestion = tr
 }) {
   const { t } = useTranslation()
   const id = useId()
+  // here, because the answer goes while it is asked again, and the button that had the focus with it
+  const [isWritten, setWritten] = useState(false)
+  const written = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (isWritten) written.current?.focus({ preventScroll: true }) }, [isWritten])
   const { question, state, answer, problem, asks, underRules } = asked
   const Box = hasQuestion ? 'article' : 'div'
   return (
@@ -59,7 +66,7 @@ export function AskedAnswer({ book, asked, place, onAsk, onOff, hasQuestion = tr
       {before}
       {hasQuestion && underRules && <UnderRulesNote underRules={underRules} className="self-start" />}
       {state === 'asking' && <Working book={book} asked={asked} />}
-      {state === 'rule' && asks && <MessageRuleBeforeSend asked={{ of: asks.of, names: asks.rules }} onAnswer={({ goesOn }) => book.answerRule(asked.id, goesOn)} onCancel={() => book.answerRule(asked.id, null)} />}
+      {state === 'rule' && asks && <Suspense fallback={null}><MessageRuleBeforeSend asked={{ of: asks.of, names: asks.rules }} onAnswer={({ goesOn }) => book.answerRule(asked.id, goesOn)} onCancel={() => book.answerRule(asked.id, null)} /></Suspense>}
       {state === 'stopped' && <div className={QUIET} data-asked-stopped=""><p className="text-label text-secondary">{t('companyMap.ask.stopped')}</p><Again book={book} id={asked.id} /></div>}
       {state === 'failed' && problem && !problem.isSilent && (
         <div className={QUIET} data-asked-problem="">
@@ -69,7 +76,8 @@ export function AskedAnswer({ book, asked, place, onAsk, onOff, hasQuestion = tr
               : !problem.isFinal && <Again book={book} id={asked.id} />}
         </div>
       )}
-      {state === 'done' && answer && <Answer book={book} asked={asked} answer={answer} place={place} onAsk={onAsk} />}
+      {state === 'done' && answer && <Answer asked={asked} book={book} answer={answer} place={place} onAsk={onAsk} onWrong={() => setWritten(false)} onWritten={() => { setWritten(true); book.again(asked.id) }} />}
+      <p ref={written} role="status" tabIndex={-1} className="rounded-sm text-label-sm text-secondary outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-wrong-said="">{isWritten ? t('companyMap.ask.wrongSaved') : null}</p>
     </Box>
   )
 }
@@ -91,10 +99,18 @@ function Working({ book, asked: { id, step } }: { book: AskBook; asked: Asked })
   )
 }
 
-function Answer({ book, asked: { id }, answer, place, onAsk }: { book: AskBook; asked: Asked; answer: MapAnswer; place: AskedPlace; onAsk(question: string, follows: string | null): void }) {
+function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten }: {
+  book: AskBook
+  asked: Asked
+  answer: MapAnswer
+  place: AskedPlace
+  onAsk(question: string, follows: string | null): void
+  /** Somebody begins to say what is right; `onWritten`: it is kept. */
+  onWrong(): void
+  onWritten(): void
+}) {
   const { t } = useTranslation()
   const [isWrong, setWrong] = useState(false)
-  const [said, setSaid] = useState<string | null>(null)
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
     return (
@@ -106,16 +122,15 @@ function Answer({ book, asked: { id }, answer, place, onAsk }: { book: AskBook; 
             <>
               <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
-              {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { setSaid(null); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
+              {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>
           }
         />
-        <p role="status" className="text-label-sm text-secondary empty:hidden" data-wrong-said="">{said}</p>
         {isWrong && connection && (
           <Suspense fallback={null}>
             <WrongDialog
               orgId={place.orgId} connection={connection} tables={card.tables} onClose={() => setWrong(false)}
-              onSaved={() => { setWrong(false); setSaid(t('companyMap.ask.wrongSaved')); book.again(id) }}
+              onSaved={() => { setWrong(false); onWritten() }}
             />
           </Suspense>
         )}

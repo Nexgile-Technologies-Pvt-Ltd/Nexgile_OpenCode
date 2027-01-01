@@ -6,8 +6,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useTranslation } from 'react-i18next'
 import type { MapAskStart } from '@nexgile/platform-client'
 import { canCreateWorkspace } from '../../cloud/agents/agents-model'
-import { dataSettingsPath } from '../../cloud/data/DataPage'
 import { NotRead } from '../../cloud/data/parts'
+import { dataSettingsPath } from '../../cloud/data/paths'
 import { CARD, LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
 import { formatList } from '../../format'
@@ -93,7 +93,7 @@ export default function AskPage({ rest }: MapTabProps) {
         {value.waits === null
           ? (
             <>
-              <AskLine isBig field={line} label={t('companyMap.ask.title')} placeholder={t('companyMap.ask.placeholder')} onAsk={ask} />
+              <AskLine isBig field={line} typed={{ in: book.typed, of: '' }} label={t('companyMap.ask.title')} placeholder={t('companyMap.ask.placeholder')} onAsk={ask} />
               {value.examples.length > 0 && (
                 <ul role="list" aria-label={t('companyMap.ask.examples')} className="flex min-w-0 flex-wrap justify-center gap-2" data-examples={value.examples.length}>
                   {value.examples.map((example) => <li key={`${example.kind} ${example.connection} ${example.text}`} className="max-w-full min-w-0"><button type="button" className={CHIP} title={exampleQuestion(example, t)} onClick={() => ask(exampleQuestion(example, t))} data-example={example.kind}><bdi className="line-clamp-2">{exampleLabel(example, t)}</bdi></button></li>)}
@@ -108,7 +108,7 @@ export default function AskPage({ rest }: MapTabProps) {
             {chain.map((one) => (
               <AskedAnswer key={one.id} book={book} asked={one} place={{ orgId, slug, goOn: mayChat ? (answer) => goOnInCowork({ userId, orgId, slug, answer }, t) : null, inCowork: mayChat ? (question) => askInCowork(slug, question) : null }} onAsk={ask} onOff={onOff} />
             ))}
-            {last?.state === 'done' && value.waits === null && <AskLine key={last.id} label={t('companyMap.ask.after')} placeholder={t('companyMap.ask.afterPlaceholder')} onAsk={(question) => ask(question, last.id)} />}
+            {last?.state === 'done' && value.waits === null && <AskLine key={last.id} typed={{ in: book.typed, of: last.id }} label={t('companyMap.ask.after')} placeholder={t('companyMap.ask.afterPlaceholder')} onAsk={(question) => ask(question, last.id)} />}
           </div>
         )}
         <p role="status" className="sr-only" data-answer-read="">{last?.state === 'done' ? saidOf(last.answer, t) : ''}</p>

@@ -1393,6 +1393,8 @@ describe('browser build', () => {
       './schemas/*': './src/schemas/*.ts',
       // Studio's part of it, which its pages load instead (`routesOf`)
       './studio-routes': './src/studio-routes.ts',
+      // and the company map's
+      './company-map-routes': './src/company-map-routes.ts',
       // CLI-4: the line between the terminal program and a workspace, which platform-api and the runner read
       './tunnel-line': './src/tunnel-line.ts',
     })

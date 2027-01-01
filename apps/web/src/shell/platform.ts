@@ -127,9 +127,10 @@ export interface WebPlatformClientOptions {
 
 /** What a page needs without the rest: the schemas of all routes take a browser nearly half a second. The bell is on every page. */
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
+const mapRoutes = async () => (await import('@nexgile/platform-client/company-map-routes')).COMPANY_MAP_AREA_ROUTES
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'me.notification': notificationRoutes }
 
 /** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
