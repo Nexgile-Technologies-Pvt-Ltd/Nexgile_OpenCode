@@ -1987,7 +1987,7 @@ commands in terminals of their own ("Nexgile: <command>"), as on the desktop. On
 `@nexgile/server-core/terminal` (the desktop's code) holds them all; `src/terminal.ts` sets it up and serves the 8
 `terminal` channels (`registerTerminalHandlers`, `push: 'attached'`).
 
-**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 22 in
+**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 24 in
 `/opt/node`): node-pty cannot run an interactive shell under Bun 1.3.10 (its read side ends on the first `EAGAIN`), so
 the runner starts one Node child process on the first terminal and speaks JSON lines to it
 (`src/terminal/pty-host-client.ts`). Every process a terminal starts goes through RUN-16's launcher with purpose
@@ -2050,7 +2050,7 @@ gets `terminal:exit`, and Restart starts a new one.
 minutes for one workspace; read that runner's `pty_host.exited` lines for the reason.
 
 **Tests.** `src/__tests__/terminal.test.ts` (fake PTYs and launcher), `terminal.integration.test.ts` (a runner with
-the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or node-pty),
+the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or later, or node-pty),
 `pty-host.integration.test.ts`, the image's `infra/runner/terminal-smoke.ts` (`infra/runner/README.md`, "Terminal
 smoke") and break-out check 26 (`infra/runner/breakout/checks/26-terminal.sh`: a terminal's `/proc` and environment).
 
@@ -2242,7 +2242,7 @@ folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it
 and `debug:output` to the client that started or restarted it and those that asked for its state. A disconnect
 closes the client's documents and detaches it from its debug sessions, which run on.
 
-- **Image.** Node.js 22 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
+- **Image.** Node.js 24 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
   (`package.json`): `typescript-language-server` 5.3.0, `typescript` 5.9.3 and `pyright` 1.1.414, whose
   `pyright-langserver` is linked into `/usr/local/bin`, so Python diagnostics work in every workspace without running
   anything from the repository. No Python is on the image's `PATH` (uv keeps its Python 3.12 in `/opt/uv/python` and
@@ -2293,7 +2293,7 @@ or an evaluated value. Metrics: `runner_language_servers{language}`, `runner_lsp
 **Tests.** `packages/server-core/src/lsp/__tests__/` and `src/debug/__tests__/` (the managers, the launcher,
 `cdp-connection`), `packages/server-core/src/handlers/rpc/__tests__/lsp.test.ts` and `debug.test.ts` (attached pushes,
 detach on disconnect), `src/__tests__/editor-services.test.ts` (paths, limits, output, the paused stop, logs and
-metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and Node.js 22).
+metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and the Node.js of `/usr/local/bin/node`).
 `infra/runner/editor-smoke.ts` checks the image (`bun run runner:image && bun run infra/runner/editor-smoke.ts
 --verbose`; `--model deepseek` adds `#problems` in a DeepSeek chat) or a running runner (`--url ws://127.0.0.1:9100
 --token "$(cat /tmp/runner-dev-token)" --verbose`).

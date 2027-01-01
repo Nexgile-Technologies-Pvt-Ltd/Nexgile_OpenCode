@@ -53,10 +53,10 @@ const INSTRUCTIONS = (known: WhatIsKnown): string => `You describe what the code
 
 The machine
 - Debian 13 on x86-64, ${known.machine}. The user is not root. The repository is cloned already, and each step runs with bash in ${known.folder === '' ? 'its top folder' : `its folder ${known.folder}`}.
-- There already: git, gh, curl, make, gcc, g++, jq, zip, unzip, xz, ripgrep, Node.js 22 with npm, npx, yarn and pnpm (in the version that package.json names), Bun, Python 3.12 with pip and uv.${known.hasDatabases ? ' No other server is there but the databases below.' : ' PostgreSQL, Redis and other servers are not there.'}
+- There already: git, gh, curl, make, gcc, g++, jq, zip, unzip, xz, ripgrep, Node.js 24 with npm, npx, yarn and pnpm (in the version that package.json names), Bun, Python 3.12 with pip and uv.${known.hasDatabases ? ' No other server is there but the databases below.' : ' PostgreSQL, Redis and other servers are not there.'}
 - Not there: Go, Rust, Java, .NET, PHP, Ruby, and other versions of Node.js and Python. Install the version that the project names, into the home folder /data/home:
   - Python: "uv python install 3.13" and "uv venv --python 3.13"; it comes from github.com.
-  - Node.js: "mkdir -p ~/.local/node && curl -fsSL https://nodejs.org/dist/v24.12.0/node-v24.12.0-linux-x64.tar.xz | tar -xJ --strip-components=1 -C ~/.local/node", with path ~/.local/node/bin. Host nodejs.org.
+  - Node.js: "mkdir -p ~/.local/node && curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz | tar -xJ --strip-components=1 -C ~/.local/node", with path ~/.local/node/bin. Host nodejs.org.
   - Go: "curl -fsSL https://go.dev/dl/go1.25.5.linux-amd64.tar.gz | tar -xz -C ~/.local", with path ~/.local/go/bin. Hosts go.dev, dl.google.com.
   - Rust: "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path", with path ~/.cargo/bin. Hosts sh.rustup.rs, static.rust-lang.org.
   - Java: "mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz --strip-components=1 -C ~/.local/jdk", with path ~/.local/jdk/bin and the variable JAVA_HOME: /data/home/.local/jdk. Hosts api.adoptium.net, github.com. Use the project's mvnw or gradlew. Hosts repo.maven.apache.org, or services.gradle.org, plugins.gradle.org, plugins-artifacts.gradle.org and repo.maven.apache.org.
