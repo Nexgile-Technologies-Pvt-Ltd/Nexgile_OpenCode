@@ -60,8 +60,8 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
   step('builds a project of this system, tests it, and opens its pull request with every byte as it was', async () => {
     const said = await tell(`RUN cp -R '${inShell(PROJECT)}/.' . && ${BUILD.command}`, 240_000)
     expect(said).toContain(BUILD.says)
-    await tell('PROPOSE Sell things :: true')
-    expect(world.gh.state.pullsOf(REPO).map((p) => p.title)).toEqual(['Sell things'])
+    const proposed = await tell('PROPOSE Sell things :: true')
+    expect(world.gh.state.pullsOf(REPO).map((p) => p.title), proposed).toEqual(['Sell things'])
     const sent = Bun.spawnSync(['git', '--git-dir', world.bare, 'show', `${one.branch}:${BUILD.file}`]).stdout
     expect(sent.equals(readFileSync(join(PROJECT, BUILD.file)))).toBe(true)
   }, 360_000)
