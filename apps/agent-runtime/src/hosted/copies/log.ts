@@ -142,6 +142,8 @@ export class LogCopies {
         await this.cover()
       }
       if (names.length === 0) break
+      // the machine ends: what still lies here waits for the next one
+      if (this.stopped.signal.aborted) return
       log.info('hosted_log_copied', { files: names.length })
     }
     await this.cover()

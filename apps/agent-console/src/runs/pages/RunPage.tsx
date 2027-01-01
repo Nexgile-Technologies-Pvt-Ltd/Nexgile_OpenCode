@@ -1,4 +1,5 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
@@ -11,11 +12,10 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Page, Waiting } from '../../ui/Page.tsx'
+import { Failed, Page, Waiting } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { toldSentence } from '../budget.ts'
@@ -23,6 +23,8 @@ import { lengthIn } from '../lengths.ts'
 import { OVER, type Followed } from '../follow.ts'
 import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
+import { hasAcross } from '../has-across.ts'
+import { hasPapers } from '../has-papers.ts'
 import { hasComputer } from '../has-computer.ts'
 import { hasPlan } from '../has-plan.ts'
 import { hasWorkbench } from '../has-workbench.ts'
@@ -38,14 +40,16 @@ import { beganAfterWait } from '../waited.ts'
 import { waitSentences } from '../waits.ts'
 import { LINE, runLinePath } from '../ways.ts'
 import { placeOf } from '../words.ts'
+import type { AcrossSourcesProps } from './AcrossSources.tsx'
+import type { PapersFoundProps } from './PapersFound.tsx'
 import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
 import type { PlanViewProps } from './PlanView.tsx'
-import { FileIsRead } from './FileIsRead.tsx'
-import { Proof } from './Proof.tsx'
+import type { FileIsReadProps } from './FileIsRead.tsx'
+import type { ProofProps } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
-import { RunTags } from './RunTags.tsx'
+import type { RunTagsProps } from './RunTags.tsx'
 import { StateMark } from './StateMark.tsx'
 import { Story } from './Story.tsx'
 import { useRunEvents } from './useRunEvents.ts'
@@ -61,6 +65,10 @@ const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan'
 const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'inbox.problem', 'inside', 'made', 'paper', 'written')).FilesView }
 /** Not everybody goes down to these three, and the picture needs none of them. */
 const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(import('./StepsView.tsx'), 'runs.depth', 'runs.fact', 'runs.problem', 'runs.steps')).StepsView }
+/** Only in a run that has asked several sources with one question. */
+const ACROSS = { path: 'runs/across', load: async () => (await withLateTexts(import('./AcrossSources.tsx'), 'figures', 'runs.across', 'runs.fact', 'runs.problem', 'runs.story', 'runs.values')).AcrossSources }
+/** Only in a run whose search has found documents that name customers of the company map. */
+const PAPERS = { path: 'runs/papers', load: async () => (await withLateTexts(import('./PapersFound.tsx'), 'runs.papers')).PapersFound }
 /** Only in a run with a step that plans its own work. */
 const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans', 'runs.fact', 'runs.problem', 'runs.scored', 'runs.steps')).PlanView }
 /** Only in a run with an agent that works on a computer. */
@@ -68,15 +76,21 @@ const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
 const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.depth', 'runs.fact', 'runs.lists', 'runs.problem', 'runs.values', 'times')).AgentsView }
-const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'runs.values', 'severity')).EventsView }
+const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.depth', 'runs.event', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'runs.values', 'severity')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
+/** Only while a run waits for the pages of a long scan. */
+const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
+/** Only those who may put words on a run, and it stands below what everybody reads first. */
+const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
 /** Only in an area where work is judged. */
-const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes')).RunClass }
+const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes', 'shell.nobodyElse')).RunClass }
 /** What judges and people say about it. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
 /** Only for a run that is tried again as a whole when it fails. */
 const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
+/** It stands below all else. */
+const PROOF = { path: 'runs/proof', load: async () => (await withLateTexts(import('./Proof.tsx'), 'runs.proof')).Proof }
 /** Drawn only for whoever asks for it. */
 const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'runs.fact', 'runs.problem', 'runs.steps')).RunPicture }
 const EVERY_MS = 3000
@@ -109,6 +123,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   const isPrint = depth === 'print'
   const mayDraw = isHere({ feature: 'runs' }, area)
   const isPicture = depth === 'picture' && mayDraw
+  const shownDepth = DEPTHS.find(([path]) => path !== '' && path === depth)
   /** How often it was played from its start. */
   const [starts, setStarts] = useState(0)
   const isOpen = run !== undefined && run.endedAt === null
@@ -148,6 +163,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   return (
     <Page
       title={run ? visible(nameOfRun(run)) : t('runs.one')}
+      open={isPicture ? t('runs.show.picture') : shownDepth ? t(shownDepth[1]) : null}
       known={known}
       actions={
         !isPrint && (
@@ -171,11 +187,11 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
-          {!isPrint && !isPicture && <RunTags area={area} known={known} />}
-          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
+          {!isPrint && !isPicture && run.facts?.tags && maySee({ needs: 'runs.tag' }, area.roles) && <OpenPage<RunTagsProps> page={TAGS} area={area} known={known} />}
+          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, serverNow()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
+          {followed.error ? <Failed error={followed.error} refresh={askEvents} /> : <Told area={area} me={me} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
-          {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
+          {!isPicture && <OpenPage<ProofProps> page={PROOF} area={area.id} run={id} isPrint={isPrint} />}
         </>
       )}
     </Page>
@@ -222,7 +238,7 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
   const facts: Array<[TextKey, React.ReactNode] | null> = [
     ['runs.head.state', <StateMark state={run.state} />],
     run.subject === null ? null : ['runs.head.case', <bdi>{visible(run.caseKey)}</bdi>],
-    ['runs.head.workflow', isOfCall(run) ? <>{names.workflows[run.workflow]}{schedule !== null && <> · <Link to={schedule} className="underline underline-offset-2">{t('runs.head.schedule')}</Link></>}</> : `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
+    ['runs.head.workflow', isOfCall(run) ? <>{visible(names.workflows[run.workflow] ?? '')}{schedule !== null && <> · <Link to={schedule} className="underline underline-offset-2">{t('runs.head.schedule')}</Link></>}</> : `${visible(names.workflows[run.workflow] ?? run.workflow)} (${run.package} ${release.version})`],
     ['runs.head.startedBy', starter],
     uses.length === 0
       ? null
@@ -287,6 +303,7 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
                 <StateMark state={child.state} />
               </li>
             ))}
+            {(run.moreChildren ?? 0) > 0 && <li className="text-secondary" data-more-runs>{t('runs.head.children.more', { count: run.moreChildren! })}</li>}
           </ul>,
         ],
   ]
@@ -315,7 +332,7 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
       )}
       <div className={`mt-3 max-w-3xl space-y-3 ${isShort ? 'mb-4' : ''}`}>
         <Waits waitsFor={run.waitsFor.filter(({ about }) => about !== 'file')} moment={times.moment} />
-        {run.waitsFor.map(({ id: file, name, pages }) => pages && <FileIsRead key={file} name={name} pages={pages} then="run" />)}
+        {run.waitsFor.map(({ id: file, name, pages }) => pages && <OpenPage<FileIsReadProps> key={file} page={READ} name={name} pages={pages} then="run" />)}
         {run.budget && <Notice title={t(run.budget.isCall ? 'runs.head.budget.call' : 'runs.head.budget')}>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me, moment: times.moment })}</Notice>}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
@@ -410,7 +427,7 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
     if (depth === 'picture' || depth === 'plan' || depth === 'computer' || depth === 'workbench') return null
     if (depth === 'agents') return <OpenPage page={AGENTS} area={area} run={run} events={events} words={words} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
-    if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} wanted={asked} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
+    if (depth === 'events') return <OpenPage page={EVENTS} events={events} run={run.id} index={indexRun(events, words.names)} words={words} wanted={asked} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
     return <Story items={depth === '' ? story : storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(wanted && { wanted })} {...(scores.size > 0 && { scores: { area: area.id, of: scores } })} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
   }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story, scores])
@@ -423,5 +440,11 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   if (depth === 'files') return <div className="mt-4">{shown}</div>
   if (!followed.isComplete && events.length === 0) return <Waiting />
   if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>
-  return <div className="mt-4">{shown}</div>
+  return (
+    <div className="mt-4">
+      {(depth === '' || depth === 'print') && hasAcross(events) && <OpenPage<AcrossSourcesProps> page={ACROSS} area={area.id} run={run.id} events={events} isGoing={run.endedAt === null} words={words} times={times} isPrint={depth === 'print'} />}
+      {(depth === '' || depth === 'print') && hasPapers(events) && <OpenPage<PapersFoundProps> page={PAPERS} area={area.id} run={run.id} events={events} words={words} times={times} isPrint={depth === 'print'} />}
+      {shown}
+    </div>
+  )
 }

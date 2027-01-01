@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { LOST_PROGRAM_LIMITS, PROGRAM_FIELD_KINDS, WANTED_KINDS, type FeatureRuleList, type LostProgram, type WrittenProgramDocument } from '@nexgile/platform-client'
 import * as model from '@nexgile/spec-model/program-screens'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { mp4, pad, png } from '../../__tests__/attachment-fixtures.ts'
 import * as world from './lost-world.ts'
 import { addScreen, aProgram, aProject, call, closeWorld, errorOf, field, get, good, openWorld, orgPath, P, screenBody, screenOf, TEST_ADDRESS, upload, uploadStart } from './lost-world.ts'
@@ -241,6 +242,20 @@ describe('tried values', () => {
 })
 
 describe('the document', () => {
+  test('takes the project before the program, as whoever starts a session of it does: neither waits for the other', async () => {
+    const { id: projectId } = await aProject()
+    const { at } = await recorded(projectId)
+    let made: ReturnType<typeof write> | undefined
+    await world.w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from spec_projects where id = ${projectId} for no key update`
+      made = write(projectId, at.programId)
+      expect(await answeredOrWaiting(world.w, made)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      await theirs`select 1 from lost_programs where id = ${at.programId} for update`
+    })
+    expect((await made!).created).toBe(true)
+  })
+
   test('says at its head that the source is lost, and each of its rules is observed and rests on what was seen', async () => {
     const { id: projectId } = await aProject()
     const { at, on, program } = await recorded(projectId)

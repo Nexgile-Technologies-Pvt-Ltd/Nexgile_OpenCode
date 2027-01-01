@@ -1,7 +1,8 @@
 /** Chats and addresses of an organisation that hear of findings, and what goes there, in the database (EVA-8; migration 0656_studio_findings_of_all.sql). Rules are in chats.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { StudioChatNews, StudioChatProblem, StudioFindingChatKind } from '@nexgile/platform-client'
-import { textList } from '../../lists.ts'
+import { textList, uuidList } from '../../lists.ts'
+import type { Without } from '../../../jobs/whose-turn.ts'
 
 export interface ChatRow {
   id: string
@@ -85,9 +86,9 @@ export interface DueSend {
   id: string
 }
 /** Across organisations, the one that waits longest first. */
-export const dueSends = (tx: Tx, now: Date, limit: number): Promise<DueSend[]> =>
+export const dueSends = (tx: Tx, now: Date, limit: number, without: Without = []): Promise<DueSend[]> =>
   tx.named('studio.findings.sends_due')<DueSend>`
-    select s.org_id as "orgId", s.id from studio_finding_sends s join organizations o on o.id = s.org_id and o.deleted_at is null and o.suspended_at is null where s.next_at <= ${now} order by s.next_at, s.id limit ${limit}`
+    select s.org_id as "orgId", s.id from studio_finding_sends s join organizations o on o.id = s.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null where s.next_at <= ${now} and s.org_id <> all(${uuidList(tx, without)}) order by s.next_at, s.id limit ${limit}`
 
 export interface HeldSend {
   id: string

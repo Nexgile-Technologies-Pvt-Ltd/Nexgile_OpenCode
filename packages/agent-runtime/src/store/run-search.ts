@@ -1,4 +1,5 @@
 /** Runs as people look for them (CNS-3): by the key of the case or a receipt, with whom they wait for, and the names that ids stand for. */
+import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
 import { runsThatFit } from './run-filter.ts'
@@ -15,13 +16,14 @@ export interface RunSearch extends Omit<RunFilter, 'ids'> {
  */
 export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[]> {
   const fit = runsThatFit(tx, search)
+  const key = spelled(search.text)
   const newest = partOf(tx)`order by r.created_at desc, r.id desc limit ${pageSize(search.limit)}`
   const rows = await sqlOf(tx)<{ id: string }>`
     with found as (
       (select r.id, r.created_at from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
-        where r.area_id = ${tx.area} and c.search_key ^@ lower(${search.text}) ${fit} ${newest})
+        where r.area_id = ${tx.area} and c.search_key ^@ lower(${key}) ${fit} ${newest})
       union
-      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${search.text}) ${fit} ${newest})
+      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${key}) ${fit} ${newest})
       union
       (select r.id, r.created_at from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
         where a.area_id = ${tx.area} and a.receipt = ${search.text} ${fit} ${newest})
@@ -115,9 +117,13 @@ export interface RunFacts {
   valuesDeleted: boolean
   /** The time for which the area keeps records was over, and the events are gone. */
   recordDeleted: boolean
-  /** The runs that this one started, the oldest first. At most 200. */
+  /** The runs that this one started, the oldest first. At most 200: of more, those that are not done stand first, because they are what somebody looks for. */
   children: Array<{ id: string; package: string; workflow: string; subject: string | null; state: RunState; /** The key of the step there that started it, or that of the call of an agent. Null for a run of long ago. */ step: string | null }>
+  /** So many that it started are not in `children`. */
+  moreChildren: number
 }
+
+const MOST_CHILDREN = 200
 
 export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts | null> {
   interface Raw {
@@ -135,22 +141,28 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where r.area_id = ${tx.area} and r.id = ${runId}`)
   if (!row) return null
-  const children = await sqlOf(tx)<RunFacts['children'][number]>`
-    select id, package, workflow, subject, state, parent_step as step from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
+  const children = all(await sqlOf(tx)<RunFacts['children'][number] & { all: number }>`
+    select id, package, workflow, subject, state, parent_step as step, "all" from (
+      select *, count(*) over ()::int as "all", row_number() over (order by state = 'done', created_at, id) as place from runs where area_id = ${tx.area} and parent_run_id = ${runId}
+    ) r where place <= ${MOST_CHILDREN} order by "all" > ${MOST_CHILDREN} and state = 'done', created_at, id`)
   return {
     release: { version: row.version, digest: row.digest, state: row.state },
     events: row.events,
     lastEventAt: row.last_event_at,
     valuesDeleted: row.values_deleted,
     recordDeleted: row.record_deleted,
-    children: all(children),
+    children: children.map(({ all: _, ...child }) => child),
+    moreChildren: (children[0]?.all ?? 0) - children.length,
   }
 }
 
-/** The names of people and of access keys. One that is not there any more is left out. */
+/**
+ * The names of people and of access keys, as colleagues read them: behind the name of a person whose name somebody else has too stands the address
+ * (`shown_name` of the database). One that is not there any more is left out.
+ */
 export async function namesOfIds(tx: AreaTx, ids: { people?: readonly string[]; keys?: readonly string[] }): Promise<{ people: Record<string, string>; keys: Record<string, string> }> {
   const sql = sqlOf(tx)
-  const people = ids.people?.length ? await sql<{ id: string; name: string }>`select id, name from people where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
+  const people = ids.people?.length ? await sql<{ id: string; name: string }>`select p.id, shown_name(p) as name from people p where p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
   const keys = ids.keys?.length ? await sql<{ id: string; name: string }>`select id, name from access_keys where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.keys)}::text::jsonb)))` : []
   const named = (rows: ReadonlyArray<{ id: string; name: string }>) => Object.fromEntries(rows.map(({ id, name }) => [id, name]))
   return { people: named(people), keys: named(keys) }

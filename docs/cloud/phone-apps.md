@@ -29,6 +29,8 @@ there: the button is grey and the panel says why. The state of December 2026:
 | --- | --- | --- |
 | [A machine of your own](own-machines.md) with a processor by Intel or AMD | **Yes**, with `"phones": true` in its settings | Its Docker passes `/dev/kvm` on to workspaces from the size `large` on. The machine is a real one, or a virtual one whose host passes virtualisation on ([which ones](#a-machine-for-it)). |
 | The same with `"isolation": "microvm"` | No | Each workspace is a virtual machine itself, and its kernel has no virtualisation to pass on. |
+| [A Mac of your own](own-machines-windows-macos.md#an-iphone-in-the-phone-panel) | **An iPhone**, with Xcode | No Android phone: the workspace runs without a container there, and the emulator needs one. |
+| [A Windows computer of your own](own-machines-windows-macos.md) | No | It has neither: Apple allows its simulator on a Mac only, and the emulator needs a container. |
 | Docker on a developer's computer (Linux) | **Yes**, with `RUNNER_DOCKER_KVM=on` | As above. |
 | Fly.io | No | Its Machines are virtual machines without virtualisation inside: ["we currently don't support nested virtualisation"](https://community.fly.io/t/nested-virtualization-on-fly-io/11778). |
 | Google Kubernetes Engine | No | The nodes can have it ([nested virtualisation](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/nested-virtualization)), but each workspace there is a virtual machine of its own (GKE Sandbox), which has none inside. |
@@ -115,26 +117,30 @@ taken over for itself.
 `ANDROID_HOME`, `adb` and the accepted licence are there for every command as soon as the organisation accepted it.
 
 - **Gradle** fetches the platform and the build tools of the project itself, from `dl.google.com` and `maven.google.com`: both are
-  in the network preset **Android builds** ([network-access.md](network-access.md)). A JDK is not in the image; the project's
-  [setup](environment-setup.md) installs it, or an agent.
+  in the network preset **Android builds** ([Network access](organisation-settings.md#network-access)). A JDK is not in the image; the project's
+  [setup](environments.md) installs it, or an agent.
 - `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Other
   tools that speak with a phone through `adb`, which a repository may bring, were not tried here.
 - **A server in the workspace.** An app finds a dev server that listens in the workspace at `10.0.2.2:<port>`, as with an
   emulator on a computer, and at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`.
-- Everything else the phone reaches goes through the workspace's [network rules](network-access.md), as everything in the workspace does.
+- Everything else the phone reaches goes through the workspace's [network rules](organisation-settings.md#network-access), as everything in the workspace does.
 
 ## iPhones
 
-Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no iPhones in the cloud. A Mac that you
-connect yourself is a task of its own ([#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336)),
-with the same panel and the same tool.
+Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no iPhones in the cloud. They run on
+[a Mac that you connect yourself](own-machines-windows-macos.md#an-iphone-in-the-phone-panel), with the same panel and the same tool.
 
 ## What a command can reach
 
 - The phone's program runs in a sandbox of its own: it alone gets `/dev/kvm`, it has the Android tools read-only, writes only the phones'
   folder, and does not see the workspace's files or secrets. A command of a thread or a terminal does not see `/dev/kvm`.
-- Its control channel (gRPC) is on the sandbox's own network, and the runner alone reaches it: the ports that commands get do not have it.
-  A command reaches the phone by `adb`, as a developer does.
+- A command reaches the phone by `adb`, as a developer does, and `adb` may do everything on it: see its screen, touch it, read what the
+  apps keep and what is typed. That goes on while a person or another thread has the phone: **Take over** holds up the agents' own tool,
+  not a command. So type nothing on a phone that the members of the workspace may not know.
+- The emulator's control channel (gRPC) is not among the ports that commands get. Whoever goes round through the phone, where the
+  emulator's own computer is `10.0.2.2`, finds it there, and can do no more with it than with `adb`.
+- Commands write in `~/.android` too. The runner follows no link there, and when a command put something else in the place of the folder of the
+  tools, they stay as they are: the log has `phone.tools_refused` with the reason. An app is installed from the file that was looked at, whatever takes its place meanwhile.
 - An app on the phone is a program that the workspace wrote, and reaches what the workspace reaches, no more.
 - **For whoever runs the machine:** with `/dev/kvm` a workspace's container reaches one more part of the machine's kernel. That is
   why it is off until its administrator turns it on, and why smaller workspaces never get it.

@@ -322,8 +322,8 @@ export class PublishedEdits {
     if (!suggestionId) return
     const actor = await this.actor(page.row)
     await this.inTx('edit_suggested', async (tx) => {
-      await editSuggested(tx, row.id, suggestionId)
       await resolveAnsweredThread(this.env.edits.comments, tx, actor, { threadId: row.threadId!, documentId: this.documentOf(page), note: this.t('specs.publishing.edits.suggested') })
+      await editSuggested(tx, row.id, suggestionId)
     })
     this.out.suggestions++
   }
@@ -342,7 +342,7 @@ export class PublishedEdits {
     const left = new Set(known.filter((e) => !gone.includes(e)).map((e) => e.threadId))
     const threads = new Set(gone.flatMap((e) => (e.state === 'open' && !e.suggestionId && e.threadId && !left.has(e.threadId) ? [e.threadId] : [])))
     await this.inTx('edits_gone', async (tx) => {
-      for (const threadId of threads) await resolveAnsweredThread(this.env.edits.comments, tx, actor, { threadId, documentId: this.documentOf(page), note: this.t('specs.publishing.edits.gone') })
+      for (const threadId of [...threads].toSorted()) await resolveAnsweredThread(this.env.edits.comments, tx, actor, { threadId, documentId: this.documentOf(page), note: this.t('specs.publishing.edits.gone') })
       await deleteEdits(tx, gone.map((e) => e.id))
     })
   }

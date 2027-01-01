@@ -18,6 +18,7 @@ import { workspaceGrantResolver } from '../../modules/runners/access.ts'
 import type { RunnerControl } from '../../modules/runners/control.ts'
 import { dataHandlers } from '../handlers.ts'
 import { DATA_DUE_JOB, registerDataJobs } from '../jobs.ts'
+import { rowsLeftIn, rowsLeftInLog } from '../../../test/helpers/planted.ts'
 import { dataRunnerHandlers } from '../runner-routes.ts'
 
 /** The world looks for it in every log, answer, job and audit row when it closes. */
@@ -109,7 +110,9 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}, more: (dep
 
   // ── jobs, by hand ──
   const registry = new JobRegistry()
-  registerDataJobs(registry, () => env)
+  /** What the service does after a check, for a test that needs it. */
+  const hooks: { afterCheck?: (orgId: string, connectionId: string) => Promise<unknown> } = {}
+  registerDataJobs(registry, () => env, async (orgId, connectionId) => hooks.afterCheck?.(orgId, connectionId))
   const queue = createJobQueue(w.t.db)
   const runJob = async (kind: string, orgId: string | null, payload: Record<string, unknown>) =>
     registry.get(kind)!.handler(payload as never, { jobId: Bun.randomUUIDv7(), kind, orgId, attempt: 1, maxAttempts: 3, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) } as JobContext)
@@ -150,14 +153,21 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}, more: (dep
     return id
   }
   /** As the runner of a workspace. */
-  const runner = (workspaceId: string, { orgId = A, app = api, signal }: { orgId?: string; app?: WorldApp; signal?: AbortSignal } = {}) => (path: 'data' | 'data/ask' | 'data/note', body: unknown) =>
+  const runner = (workspaceId: string, { orgId = A, app = api, signal }: { orgId?: string; app?: WorldApp; signal?: AbortSignal } = {}) => (path: 'data' | 'data/ask' | 'data/note' | 'data/map' | 'data/map-words' | 'data/ask-across' | 'data/map-numbers' | 'data/number', body: unknown) =>
     app.request(`/internal/v1/runner/${path}`, { listener: 'internal', method: 'POST', headers: { authorization: `Bearer runner-session:${orgId}:${workspaceId}`, 'content-type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) })
   const audits = async (id: string) => ((await w.t.admin`select action, actor_type as actor, outcome, details from audit_events where target_id = ${id} and action like 'data.%' order by occurred_at, id`) as Array<{ action: string; actor: string; outcome: string; details: Record<string, unknown> }>).map((row) => ({ ...row }))
+  /** A source that gave no answer is tried once in half a minute (ACR-9), by the clock of the database, which does not go with the one of the tests. This lets that time pass at all sources. */
+  const halfAMinute = () => w.t.admin`update data_source_load set tried_at = tried_at - interval '31 seconds'`
+  /** Places, `table.column`, in which the test itself wrote a value of a row, such as a question that names it. All others are searched for one when the world closes. */
+  const wrote: string[] = []
   return {
-    w, c, A, P, api, env, makeApp, flag, work, at, call, get, change, connected, ask, audits, workspace, runner, due: () => runJob(DATA_DUE_JOB, null, {}), runJob, outsider: c.members.B.owner,
+    wrote,
+    w, c, A, P, api, env, makeApp, flag, hooks, work, at, call, get, change, connected, ask, audits, workspace, runner, halfAMinute, due: () => runJob(DATA_DUE_JOB, null, {}), runJob, outsider: c.members.B.owner,
     close: async () => {
       for (const { sessions } of envs) sessions.close()
+      const left = [...rowsLeftInLog([...w.logs(), ...api.logs()]), ...(await rowsLeftIn(w.t.admin, wrote))]
       await w.close()
+      if (left.length > 0) throw new Error(`something of a customer's row was kept: ${left.join('; ')}`)
     },
   }
 }

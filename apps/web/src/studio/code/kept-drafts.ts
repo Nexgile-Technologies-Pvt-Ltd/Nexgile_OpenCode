@@ -9,6 +9,7 @@
  */
 import { STUDIO_DRAFTS_DATABASE } from '../../security/clear-browser-data'
 import type { TableDraft } from '@nexgile/agent-spec/tables'
+import { serverNow } from '../../server-clock'
 import type { TableRule } from '../tables/rule-file'
 import type { SentSave, ToDecide } from './code-store'
 
@@ -58,7 +59,7 @@ const doneOf = (transaction: IDBTransaction): Promise<void> => new Promise((reso
   transaction.onabort = transaction.onerror = () => reject(transaction.error)
 })
 
-export function draftKeeper(owner: DraftOwner, { databases = globalThis.indexedDB, locks = globalThis.navigator?.locks, now = Date.now }: { databases?: IDBFactory; locks?: LockManager; now?: () => number } = {}): DraftKeeper {
+export function draftKeeper(owner: DraftOwner, { databases = globalThis.indexedDB, locks = globalThis.navigator?.locks, now = serverNow }: { databases?: IDBFactory; locks?: LockManager; now?: () => number } = {}): DraftKeeper {
   const isOwn = (draft: KeptDraft) => draft.userId === owner.userId && draft.orgId === owner.orgId && draft.projectId === owner.projectId
   let connection: Promise<IDBDatabase> | null = null
   const connect = (): Promise<IDBDatabase> => {

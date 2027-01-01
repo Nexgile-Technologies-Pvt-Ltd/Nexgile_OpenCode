@@ -97,6 +97,9 @@ describe('a file that is refused says where, never the value', () => {
     expect(await fault('name,value,unit,period,machine\nSearch,1,ms,2026-11-30,4\n')).toEqual(['column_unknown', { column: 'machine' }])
     expect(await fault(`${HEAD}\nSearch,1,ms\n`)).toEqual(['cells', { row: 2 }])
     expect(await read('name,value,unit,period,\nSearch,1,ms,2026-11-30,\n')).toMatchObject({ rows: 1 })
+    // Excel ends its lines earlier where the last columns of 16 rows are empty, and another program writes more separators than headings
+    expect(await read('name;value;unit;period;source\r\nSearch;1;ms;2026-11-30\r\nSearch;3;ms;2026-11-30;the log\r\nSearch;2;ms;2026-11-30;;\r\n')).toMatchObject({ rows: 3, series: [{ values: 3 }] })
+    expect(await fault('name,value,unit,period\nSearch,1,ms,2026-11-30,Berlin\n')).toEqual(['cells', { row: 2 }])
   })
   test('people', async () => {
     expect(await fault('name,value,unit,period,operator\nSearch,1,ms,2026-11-30,anna@web-post.test\n')).toEqual(['personal_data', { column: 'operator', row: 2 }])

@@ -36,8 +36,23 @@ describe('the page', () => {
     expect([...html.matchAll(/data-search-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(['all', 'requirements', 'designs', 'knowledge', 'feedback', 'work', 'tests', 'comments', 'code', 'skills'])
     expect(tagWith(html, 'data-search-tab="all"')).toMatch(/aria-selected="true".*tabindex="0"/i)
     expect(tagWith(html, 'data-search-tab="knowledge"')).toMatch(/aria-selected="false".*tabindex="-1"/i)
+    // Firefox makes a box that scrolls a stop of its own
+    expect(tagWith(html, 'data-search-tabs')).toMatch(/tabindex="-1"/i)
     expect(textOf(html)).toContain('Knowledge 1 1 result')
     expect(textOf(html)).toContain('Designs 0 0 results')
+  })
+
+  test('before the first numbers each tab keeps the room of one, so that none moves away under the pointer; not without a question, and not for code', () => {
+    const rooms = (html: string) => html.split('data-search-tab-room').length - 1
+    const nothing: EverywhereState = { ...answered([]), page: null, items: [] }
+    const waiting = page({}, { ...nothing, status: 'loading' })
+    expect(rooms(waiting)).toBe(9)
+    expect(waiting.slice(waiting.indexOf('data-search-tab="code"'), waiting.indexOf('data-search-tab="skills"'))).not.toContain('data-search-tab-room')
+    // the first picture, before the page began to ask
+    expect(rooms(page({}, { ...nothing, status: 'idle' }))).toBe(9)
+    expect(rooms(page({ words: '' }, { ...nothing, status: 'idle' }))).toBe(0)
+    expect(rooms(page({}, { ...nothing, status: 'error' }))).toBe(0)
+    expect(rooms(page({}, answered(items)))).toBe(0)
   })
 
   test('a place that this person has not got has no tab', () => {

@@ -146,7 +146,7 @@ export class QuoteBook {
 
 /** Words in one line, as a person reads them. */
 export function inOneLine(text: string): string {
-  return withoutStrange(text.replace(/\r\n?/g, '\n'))
+  return withoutStrange(text.replace(/\r\n?|\f/g, '\n'))
     .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
     .replace(/(\p{Ll})-[ \t]*\s*\n\s*(?=\p{Ll})/gu, '$1')
     .replace(/^\s*(?:#{1,6}|>|[-*+•])\s+/, '')

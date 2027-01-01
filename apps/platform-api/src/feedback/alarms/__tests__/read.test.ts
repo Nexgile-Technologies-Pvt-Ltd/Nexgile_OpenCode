@@ -39,7 +39,7 @@ const UNDERSTOOD: Record<string, [AlarmTool, ...Expected[]]> = {
   'sentry-3-new-issue': ['sentry', ['firing', 'Invoices: MemoryError: out of memory', 'Invoices', null, 'fatal', '2026-12-28T09:58:02.000Z', null]],
   'datadog-1-usual-form': ['datadog', ['firing', 'Queue of the invoices is long', null, 'production', null, '2026-12-28T09:52:10.000Z', null]],
   'datadog-2-more-variables': ['datadog', ['firing', 'Search answers slowly', 'search', 'production', 'P2', '2026-12-28T09:55:00.000Z', null]],
-  'datadog-3-recovered': ['datadog', ['resolved', 'Search answers slowly', 'search', 'production', 'P2', '2026-12-28T10:25:00.000Z', null]],
+  'datadog-3-recovered': ['datadog', ['resolved', 'Search answers slowly', 'search', 'production', 'P2', '2026-12-28T10:25:00.000Z', '2026-12-28T10:25:00.000Z']],
   'pagerduty-1-triggered': ['pagerduty', ['firing', 'Payment service: Card payments fail for 12 % of customers', 'Payment service', null, 'P1', '2026-12-28T09:47:59.000Z', null]],
   'pagerduty-2-resolved': ['pagerduty', ['resolved', 'Payment service: Card payments fail for 12 % of customers', 'Payment service', null, 'P1', '2026-12-28T09:47:59.000Z', '2026-12-28T10:30:09.501Z']],
   'pagerduty-3-key-of-its-own': ['pagerduty', ['firing', 'Backups: Nightly backup did not finish', 'Backups', null, 'low', '2026-12-28T09:47:59.000Z', null]],
@@ -119,6 +119,17 @@ describe('what a tool says besides', () => {
     expect(alarmsOf({ event: { id: '1', event_type: 'pagey.ping', resource_type: 'pagey', occurred_at: '2026-12-28T10:00:00Z', agent: null, client: null, data: { message: 'Hello', type: 'ping' } } }).alarms).toEqual([])
     expect(one(triggered).ownId).toBeNull()
     expect(one(example('pagerduty-3-key-of-its-own')).ownId).toBe('key:backup/nightly')
+  })
+  test('which end belongs to which beginning, and when both were, only where the tool says it', () => {
+    const order = (name: string) => [one(example(name)).run, one(example(name)).saidAt?.toISOString() ?? null]
+    expect(['pagerduty-1-triggered', 'pagerduty-2-resolved', 'datadog-2-more-variables', 'datadog-3-recovered', 'sentry-2-metric-alert-resolved'].map(order)).toEqual([
+      ['incident:PGR0VU2', '2026-12-28T09:48:00.123Z'],
+      ['incident:PGR0VU2', '2026-12-28T10:30:09.501Z'],
+      ['monitor:91827364|service:search', '2026-12-28T09:55:00.000Z'],
+      ['monitor:91827364|service:search', '2026-12-28T10:25:00.000Z'],
+      ['incident:24', '2026-12-28T10:30:00.000Z'],
+    ])
+    for (const name of ['alertmanager-1-firing', 'grafana-1-firing', 'grafana-3-older-version', 'sentry-1-issue-alert', 'sentry-3-new-issue', 'own-1']) expect([name, one(example(name)).run]).toEqual([name, null])
   })
 })
 

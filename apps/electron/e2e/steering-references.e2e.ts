@@ -17,6 +17,7 @@ import { expect, test } from './support/fixtures'
 import { trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
+import { steeringRow } from './support/steering'
 
 const REPLY = 'Noted the references.'
 
@@ -107,7 +108,7 @@ test('steering files include the files and folders they reference', async ({ lau
 
   // The steering file's page lists its references and whether each resolves
   await openCustomizeEntry(window, 'Steering')
-  await window.getByRole('button', { name: 'api (Workspace, Always)' }).click()
+  await steeringRow(window, 'api', 'Always').click()
   await expect(window.getByText('File references')).toBeVisible()
   await expect(window.locator('[data-steering-reference="api/openapi.yaml"]')).toContainText('Found')
   await expect(window.locator('[data-steering-reference="src/components"]')).toContainText('Found')

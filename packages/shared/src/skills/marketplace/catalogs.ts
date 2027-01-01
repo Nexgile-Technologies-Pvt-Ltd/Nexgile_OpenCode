@@ -26,7 +26,7 @@ import { withBrowseFallback } from '../../search/browse-fallback.ts';
 import { createHash } from 'crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { CONFIG_DIR } from '../../config/paths.ts';
 import { SMITHERY_REGISTRY_ID, hostOfUrl, liveRegistryUrl } from '../../catalog/live.ts';
 import { SOURCE_NAMES } from './types.ts';

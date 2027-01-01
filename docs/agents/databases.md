@@ -6,7 +6,7 @@ The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
 - Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server, MongoDB, DynamoDB and most warehouses have no such transaction, and on Oracle, MySQL, MariaDB and Redshift a statement such as `create table` or `truncate` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
-- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB.
+- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB. With the first row that is too much it ends, so a table with whole files in it does not fill the memory of the Runtime: read its other columns. A server that is no database and sends without an end is left at once, and the test of the connection says so.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
 | Database | Versions | How the account signs in | Rules about rows for a person |
@@ -70,6 +70,9 @@ at_once: 5                     # reads at the same time; the others wait
 
 - The password is no part of the settings. It is read again for each read, so a changed one works at once.
 - A read above `at_once` waits in line, for at most 15 seconds. After that it does not reach the database, and the message says `was not asked: 5 reads were open`.
+- The next one in the line is a read of the run with the fewest open reads, and then whoever asked first. So a run that asks ten things at once keeps nobody waiting.
+- Each copy of the Runtime has its own `at_once`. Does [Cowork](../cloud/data-connections.md#the-budget-of-a-source) ask the same database, that one counts for itself. The page **Sources** of the
+  company map shows both numbers.
 - `tls: off` is for a database on the same machine. Then nothing is encrypted, also not the password.
 - The check of a connection tells an administrator when the account can change data, or when rules about rows do not hold for it.
 
@@ -185,7 +188,7 @@ The settings are those of PostgreSQL with `system: mysql` or `system: mariadb`, 
 
 - An account that may do more than read is refused with the right that is too much, also when the right comes from a role. `FILE` is such a right, because it writes files of the server. `CREATE TEMPORARY TABLES` is none: nobody else sees them, and no query with `create` is run.
 - With `sign_in: certificate` the account shows a certificate (`require x509` or `require subject '…'`). Then the secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…", "password": "…"}`, and `certificate` holds the certificate and its key as PEM, one below the other. The two parts with a password are left out when there is none.
-- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too.
+- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too. Tables in an older set of letters (`latin1`, `utf8mb3`) are asked in their own letters and their own order of them, so their index is used; a letter that such a table cannot hold is in none of its rows.
 - MySQL and MariaDB have no rules about rows, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
 - `tinyint(1)` and `bit(1)` can be yes and no, because `boolean` becomes the first one there.
 - A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note.
@@ -462,7 +465,7 @@ A [question in plain language](questions.md#how-a-question-runs) is a query that
 and what it would read is compared with `most_megabytes` of the connection:
 
 ```yaml
-kind: postgresql               # also mysql, mariadb and mongodb, and the warehouses above
+system: postgresql             # also mysql, mariadb and mongodb, and the warehouses above
 most_megabytes: 500            # without it, 500
 ```
 
@@ -471,7 +474,7 @@ most_megabytes: 500            # without it, 500
 - MongoDB says whether it has an index for the first step of a question. With one, the documents that fit are counted, up to the limit. Without one it is the whole collection. The Runtime makes bytes
   of it with the size of the collection (`$collStats`). A view has no size, and there the time alone is the limit.
 - SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. DynamoDB takes no [questions in plain language](questions.md#why-dynamodb-takes-no-questions).
-- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
+- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small, also [the newest 20 rows](questions.md#how-a-question-runs) of all.
 
 ## Reads in the name of a person
 
@@ -512,6 +515,21 @@ grant view definition on object::rules.tickets to agent_reader;
 ```
 
 SQL Server compares in its own way in a rule or a query, and can take a letter for a similar one. So a person whose name has other signs than those of English gets such a read refused. With `person: { column: owner }` it works for every name.
+
+## The newest rows of a large table
+
+A read such as "the newest 50 tickets" (`order: [{ column: created_at, direction: down }]`, `limit: 50`) is there in a few thousandths of a second when the table has an index on this column. Without
+one the database sorts the whole table, and after five seconds it ends the read. The same index helps a [question in plain language](questions.md#how-a-question-runs).
+
+Rows with nothing in this column stand at the end of an answer, in both directions. An index has them where its system puts them, so this is what each one needs:
+
+| System | The newest first (`down`) | The oldest first (`up`) |
+| --- | --- | --- |
+| PostgreSQL | An index on the column. Are there fewer rows than the read asks for, it is asked once more with the empty ones | An index on the column |
+| SQL Server, MySQL, MariaDB | An index on the column | An index, and the column is `not null` or the read has a condition on it |
+| Oracle | An index, and the column is `not null` or the read has a condition on it | The same |
+
+A condition on the column is one such as `{ column: created_at, is: at_least, value: 2027-01-01 }`. It leaves out the empty rows, so nobody has to look for them.
 
 ## Times
 

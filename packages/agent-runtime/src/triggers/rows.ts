@@ -146,6 +146,22 @@ export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentP
   await putChatAgents(tx, packageName, talks.map(({ id, title, description, chat }) => ({ agent: id, title, description: description ?? null, openTo: chat.open_to.map(roleName) })))
 }
 
+/** A schedule or an address for events that the area has made. */
+export interface OfArea {
+  kind: 'schedule' | 'event_address'
+  id: string
+  title: string | null
+  workflow: string
+}
+/** Which of those that work now would stand still if new runs of the package took this release, or none. It is what `followRelease` would do, before anybody does it. */
+export async function stillWithout(tx: AreaTx, packageName: string, pkg: AgentPackage | null): Promise<OfArea[]> {
+  return (await listTriggers(tx, packageName)).flatMap((row): OfArea[] => {
+    if (!isOwn(row) || row.byArea === null || (row.kind !== 'schedule' && row.kind !== 'event')) return []
+    const goesOn = pkg !== null && (row.kind === 'schedule' ? whyNotByClock(pkg, row.workflow) : whyNotByEvent(pkg, row.workflow)) === null
+    return goesOn ? [] : [{ kind: row.kind === 'schedule' ? 'schedule' : 'event_address', id: row.id, title: areaPartOf(row)?.title ?? null, workflow: row.workflow }]
+  })
+}
+
 export const WORKFLOW_GONE = 'schedule.workflow_gone'
 function goneWords(row: TriggerRow, pkg: AgentPackage | null): string {
   const why = !pkg ? `no release of "${row.package}" is active any more` : `the active release of "${row.package}" ${isOwn(row) && whyNotByClock(pkg, row.workflow) !== 'no_such_workflow' ? `has the workflow "${row.workflow}" in a way that the clock cannot start` : `does not have ${isOwn(row) ? `the workflow "${row.workflow}"` : 'this start'} any more`}`

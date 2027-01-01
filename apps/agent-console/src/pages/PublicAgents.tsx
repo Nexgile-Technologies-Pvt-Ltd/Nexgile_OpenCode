@@ -1,5 +1,6 @@
 /** `areas/<area>/public-agents`: the agents with which people without an account talk. `public-agents/<id>`: one of them (docs/agents/public-agents.md). */
-import { useRef, useState } from 'react'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { AgentCard } from '../public-agents/pages/AgentCard.tsx'
 import { OpenAgent } from '../public-agents/pages/Dialogs.tsx'
@@ -7,6 +8,7 @@ import { OneAgent } from '../public-agents/pages/OneAgent.tsx'
 import { nameOf, type OfAgents, type OpenedAgent } from '../public-agents/words.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { useOpened } from '../state/use-opened.ts'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { GuideLink } from '../ui/GuideLink.tsx'
@@ -34,7 +36,7 @@ function All({ area: { id: area, roles } }: { area: AreaOfMe }) {
   const search = address.query().get('search')?.trim() ?? ''
   const all = (data?.agents ?? []).toSorted((one, other) => Number(one.state === 'closed') - Number(other.state === 'closed'))
   const isLong = useIsLong(search !== '' || all.length > FEW)
-  const found = all.filter((one) => [nameOf(one), one.name, ...one.sites].some((text) => text.toLowerCase().includes(search.toLowerCase())))
+  const found = all.filter((one) => [nameOf(one), one.name, ...one.sites].some((text) => lookedFor(text).includes(lookedFor(search))))
   return (
     <Page
       title={t('public.title')}
@@ -76,7 +78,7 @@ function All({ area: { id: area, roles } }: { area: AreaOfMe }) {
 
 function Cards({ area, known, agents, mayChange }: OfAgents & { agents: OpenedAgent[]; mayChange: boolean }) {
   const { t } = useTexts()
-  const [shown, setShown] = useState(AT_ONCE)
+  const [shown, setShown] = useOpened('agents', AT_ONCE)
   const list = useRef<HTMLDivElement>(null)
   const more = agents.length - shown
   return (

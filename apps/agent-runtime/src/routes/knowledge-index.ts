@@ -81,7 +81,7 @@ const Test = z.object({
           /** Null: the area has no such model. */
           name: z.string().nullable(),
           size: z.number().nullable(),
-          problem: z.enum(['no_model', 'away', 'late', 'kept', 'no_vector']).nullable(),
+          problem: z.enum(['no_model', 'away', 'stopped', 'late', 'kept', 'no_vector']).nullable(),
           /** So many parts were looked for by their own text, and so many of them were found. */
           tried: z.int(),
           found: z.int(),

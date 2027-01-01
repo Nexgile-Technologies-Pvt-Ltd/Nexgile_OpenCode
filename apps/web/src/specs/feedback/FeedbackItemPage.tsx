@@ -33,7 +33,9 @@ import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { PageBar } from '../components/PageBar'
-import { ShellLink, SkeletonRows } from '../components/parts'
+import { notRead } from '../components/choices'
+import type { SpecsProblem } from '../specs-errors'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
@@ -69,6 +71,8 @@ export interface FeedbackItemViewProps {
   projectKey: string
   item: FeedbackItem
   themes: readonly Theme[]
+  /** Says that the themes could not be read, with Retry. */
+  themesUnread?: ReactNode
   canTriage: boolean
   now: number
   busy?: boolean
@@ -83,6 +87,8 @@ export interface FeedbackItemViewProps {
   bodyRef?: RefObject<HTMLParagraphElement>
   /** **Quote in theme**, for people who may triage. */
   quoteForm?: ReactNode
+  /** Nobody knows yet whether there is a theme that a quote can go to. */
+  isQuoteFormOnTheWay?: boolean
   /** The documents that mention it. */
   mentionedIn?: ReactNode
   /** AUT-6: what an agent found out about the alarm. */
@@ -231,6 +237,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {props.decide}
           {item.application && props.files}
 
+          {props.isQuoteFormOnTheWay && <div data-answer-waits="" />}
           {(item.quotes.length > 0 || props.quoteForm) && (
             <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes" icon={Quote}>
               <div aria-live="polite" className="empty:sr-only">{props.quoted && <Notice tone="info">{t('specs.feedback.quotes.quoted', { key: props.quoted })}</Notice>}</div>
@@ -267,6 +274,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
                   <ThemeOptions themes={shownThemes} />
                 </LabelledSelect>
               </div>
+              {props.themesUnread}
               {item.status !== 'duplicate' && <DuplicateForm key={item.id} itemId={item.id} busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
               {props.opensNext}
             </Section>
@@ -310,12 +318,18 @@ interface ItemControllerProps {
   opensNext?: ReactNode
 }
 
+const NO_THEMES: readonly Theme[] = []
+
 function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onMove, onChanged, round, first = null, firstThemes, onItem, decide, opensNext }: ItemControllerProps) {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
   const me = useSession().session?.user.id ?? ''
   const [load, setLoad] = useState<Load>(first ? { status: 'ready', item: first } : { status: 'loading' })
-  const [themes, setThemes] = useState<readonly Theme[]>(firstThemes ?? [])
+  /** Null until they are read. */
+  const [readThemes, setThemes] = useState<readonly Theme[] | null>(firstThemes ?? null)
+  const themes = readThemes ?? NO_THEMES
+  const [themesUnread, setThemesUnread] = useState<SpecsProblem | null>(null)
+  const [themesRound, setThemesRound] = useState(0)
   const [busy, setBusy] = useState(false)
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
@@ -384,9 +398,13 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const itsTheme = load.status === 'ready' ? load.item.theme : null
   useEffect(() => {
     let isOver = false
-    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => { if (!isOver) setThemes(answer.items) }, () => {})
+    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => {
+      if (isOver) return
+      setThemes(answer.items)
+      setThemesUnread(null)
+    }, (error: unknown) => { if (!isOver) setThemesUnread(notRead('themes', error)) })
     return () => { isOver = true }
-  }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title])
+  }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title, themesRound])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
 
@@ -484,6 +502,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   }
 
   // Beside the list a theme is made by moving the message into it: without one there is nothing to quote in
+  const isQuoteFormOnTheWay = canTriage && isBeside && readThemes === null && themesUnread === null
   const canQuote = canTriage && (!isBeside || themes.some((theme) => theme.status !== 'archived'))
   return frame(
     item.title,
@@ -495,18 +514,20 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         projectKey={project.key}
         item={item}
         themes={themes}
+        themesUnread={<SpecsProblemNotice problem={themesUnread} onRetry={() => setThemesRound((n) => n + 1)} />}
         canTriage={canTriage}
         now={now}
         busy={busy}
         problem={problem}
         conflict={conflict}
         linkBusy={linkBusy}
-        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} projectId={project.id} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         lookedInto={item.alarm && <AlarmIncidents client={client} orgId={org.orgId} orgSlug={org.slug} itemId={item.id} seen={item.lastAt + item.alarm.state} now={now} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
+        isQuoteFormOnTheWay={isQuoteFormOnTheWay}
         quoteForm={canQuote ? <QuoteForm key={quoteForms} itemId={item.id} body={item.body} themes={themes} picked={picked} isTranslated={isTranslated} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
         quoteBusy={quoteBusy}

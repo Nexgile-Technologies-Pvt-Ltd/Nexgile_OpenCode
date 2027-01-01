@@ -2,7 +2,8 @@
  * `areas/<area>/inbox`: what waits for the person. `inbox/<id>`: one approval or one question; emails point there. `inbox/unknown` and
  * `inbox/unknown/<attempt>`: results that nobody knows. `inbox/classes`: who wants a lower class of information for a case (docs/agents/console.md).
  */
-import { useState } from 'react'
+import { serverNow } from '@nexgile/ui/server-clock'
+import { useRef, useState } from 'react'
 import type { Client } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
 import { EVERYTHING, filterOf, queryOf, searchOf, type Filter } from '../inbox/filter.ts'
@@ -12,36 +13,38 @@ import type { InboxPlace } from '../inbox/pages/parts.tsx'
 import { QuestionPage } from '../inbox/pages/QuestionPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
-import { useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Said } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 /** Loaded when somebody opens it: the inbox itself shows only the way there. */
-const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'inbox.problem', 'inbox.unknown', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
+const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'inbox.no', 'inbox.problem', 'inbox.unknown', 'inbox.values', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
 
-const CLASSES = { path: 'inbox/classes', load: async () => (await withLateTexts(import('../classes/ClassQuestions.tsx'), 'classes')).ClassQuestions }
+const CLASSES = { path: 'inbox/classes', load: async () => (await withLateTexts(import('../classes/ClassQuestions.tsx'), 'classes', 'shell.nobodyElse')).ClassQuestions }
 
 export function Inbox({ area, me, rest }: ConsolePageProps) {
   const { t } = useTexts()
   const { address, client } = useConsole()
   usePlace()
+  const leadOn = useWayOn()
   const [first, second] = rest
   /** A sentence about the last one, on the page that opened after it. It is gone when the person goes on. */
   const [said, setSaid] = useState<{ at: string; text: string } | null>(null)
   const filter = filterOf(address.query())
   const here = rest.join('/')
+  const nowAt = useRef(here)
+  nowAt.current = here
   const place: InboxPlace = {
     area,
     me,
     search: searchOf(filter),
     async goOn(text, done) {
-      const from = address.here()
       const next = await nextOf(client, area.id, filter, done).catch(() => null)
-      // the person has gone somewhere else by themselves
-      if (address.here() !== from) return
-      setSaid({ at: next ?? '', text: `${text} ${t(next ? 'inbox.next' : 'inbox.noNext')}`.trim() })
-      address.go(areaPath(area.id, 'inbox', ...(next ? [next] : [])) + searchOf(filter))
+      const isLed = leadOn(areaPath(area.id, 'inbox', ...(next ? [next] : [])) + searchOf(filter))
+      // whoever reads another one by now stays with it, and hears there what became of the last
+      if (isLed) setSaid({ at: next ?? '', text: `${text} ${t(next ? 'inbox.next' : 'inbox.noNext')}`.trim() })
+      else if (text !== '') setSaid({ at: nowAt.current, text })
     },
   }
   return (
@@ -75,7 +78,7 @@ function One({ place, id }: { place: InboxPlace; id: string }) {
 /** The first one that this person can do something about, also of those that the filter leaves out when it has no more. */
 async function nextOf(client: Client, area: string, filter: Filter, done: readonly string[]): Promise<string | null> {
   for (const one of [filter, EVERYTHING]) {
-    const { entries } = await client('inbox.list', { params: { area }, query: queryOf(one, null, Date.now()) })
+    const { entries } = await client('inbox.list', { params: { area }, query: queryOf(one, null, serverNow()) })
     // of what goes out later nobody has to do anything. Whoever looks through these goes on to the next of them
     const next = entries.find(({ id, isOwn, hasSaidYes }) => (one.isLater || (!isOwn && !hasSaidYes)) && !done.includes(id))
     if (next) return next.id

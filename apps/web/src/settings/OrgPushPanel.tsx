@@ -14,6 +14,7 @@ import { spaceWording } from '../shell/space-wording'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -51,7 +52,7 @@ export function OrgPushView({ shows, canEdit, busy, done, problem, wording, onSa
           </label>
         ))}
       </fieldset>
-      <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+      <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
         {done && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.settings.general.push.saved')}</>}
       </p>
       {problem && <ProblemNotice problem={problem} />}
@@ -101,6 +102,7 @@ function Panel({ canEdit }: { canEdit: boolean }) {
       {failed !== null && <LoadFailed error={failed} onRetry={load} />}
       {failed === null && shows === null && <SettingsLoading />}
       {shows && <OrgPushView shows={shows} canEdit={canEdit} busy={busy} done={done} problem={problem} wording={spaceWording(org)} onSave={(next) => void save(next)} />}
+      <p className="text-label-sm"><SettingsGuide guide="phone-voice-languages" section="messages-on-phones" /></p>
     </SettingsCard>
   )
 }

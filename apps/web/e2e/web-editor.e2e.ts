@@ -171,7 +171,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     const eddies = await openInBrowser(eddie.page, guards)
     await expect(eddies.locator('.minimap').filter({ visible: true })).toHaveCount(1)
 
-    // Olivia has something that is not saved yet; Eddie saves the same file; then she wants to save hers
+    // Olivia has something that is not saved yet; Eddie saves the same file; then she wants to save hers. Without this the editor saves by itself after a second
+    await command(page, 'File: Toggle Auto Save')
     await olivias.locator('.view-line', { hasText: 'Item is one line' }).click()
     await page.keyboard.press('End')
     await page.keyboard.type(' OLIVIA')
@@ -300,13 +301,14 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     expect(seen.user).toBe('10001')
     expect(seen.files[`${project}/go.mod`]).toMatch(/^read \d+$/)
     for (const file of secrets) expect.soft(seen.files[file], file).toMatch(/^(?:refused: E(?:NOENT|ACCES|PERM)|folder: )$/)
-    // Of the folder of the runner it has what every terminal has: the hooks that Git runs, the guides and the skills of the organisation
-    expect(seen.files['/data/config']!.split(' ').filter((name) => !['folder:', 'docs', 'org-skills', 'thread-hooks'].includes(name))).toEqual([])
+    // Of the folder of the runner it has what every terminal has: the hooks that Git runs, the guides, and the skills and plugins of the organisation
+    expect(seen.files['/data/config']!.split(' ').filter((name) => !['folder:', 'docs', 'org-plugins', 'org-skills', 'thread-hooks'].includes(name))).toEqual([])
     expect(seen.hosts).toEqual({ [asks.hosts[0]!]: 'answered 200', [asks.hosts[1]!]: expect.stringMatching(/^(?:refused|answered 403)/), [asks.hosts[2]!]: expect.stringMatching(/^(?:refused|answered 403)/) })
     for (const [name, answer] of Object.entries(seen.ports)) expect.soft(answer, name).toMatch(/^refused/)
-    // Its own editor and nothing of the runner, and no key of anybody in its variables
+    // Its own editor and nothing of the runner, and no key of anybody in its variables. Where people may have secrets of their own, one variable
+    // says in which folder those of this person are, and none of them: who can read what there is in `own-secrets-in-a-workspace.e2e.ts`
     expect(seen.processes.filter((line) => /cloud-runner|bun /.test(line) && !line.endsWith('/web-editor/front.mjs run'))).toEqual([])
-    expect(seen.names).toEqual([])
+    expect(seen.names.filter((name) => name !== 'NEXGILE_OWN_SECRETS')).toEqual([])
     expect(seen.program).toMatch(/^refused/)
     await closePane(page)
     await eddie.context.close()

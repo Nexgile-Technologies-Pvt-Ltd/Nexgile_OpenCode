@@ -2,6 +2,7 @@
  * How the pages for employees look in an area (CHT-4): the name of the company, its colour and its sign, what stands at their top, and whom to
  * ask. The settings file says it, or a page of the Console (`area-settings/`).
  */
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 
 export const LONGEST_WORK_NAME = 60
@@ -24,9 +25,9 @@ export interface WorkLook {
 }
 
 const NOBODY_SEES = 'has signs in it that nobody can see'
-const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).regex(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]*$/u, NOBODY_SEES)
+const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine(isSeenLine, NOBODY_SEES)
 /** Several lines, as people read them. */
-const about = z.string().trim().min(1, 'is empty').max(LONGEST_ABOUT).regex(/^(?:[^\p{Cc}\p{Cf}\p{Cs}]|\r?\n)*$/u, NOBODY_SEES)
+const about = z.string().trim().min(1, 'is empty').max(LONGEST_ABOUT).refine((text) => text.split(/\r?\n/).every(isSeenLine), NOBODY_SEES)
 
 /** What the first bytes of a picture say. The name of its kind alone says nothing. */
 const BEGINS: Readonly<Record<string, (bytes: Buffer) => boolean>> = {

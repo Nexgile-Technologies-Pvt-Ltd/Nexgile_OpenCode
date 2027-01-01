@@ -19,6 +19,7 @@
 import { execFileSync } from 'child_process'
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 
 export interface ExtensionPolicy {
   /** Registry set by the organization; users can't change it while set. */
@@ -138,7 +139,7 @@ function readWindowsGroupPolicy(): Array<{ name: string; values: Record<string, 
   const out: Array<{ name: string; values: Record<string, unknown> }> = []
   for (const hive of ['HKLM', 'HKCU']) {
     try {
-      const output = execFileSync('reg', ['query', `${hive}\\SOFTWARE\\Policies\\Nexgile\\NexgileCode`], { encoding: 'utf-8', timeout: 5000, windowsHide: true })
+      const output = execFileSync(programOnPath('reg'), ['query', `${hive}\\SOFTWARE\\Policies\\Nexgile\\NexgileCode`], { encoding: 'utf-8', timeout: 5000, windowsHide: true })
       out.push({ name: `Group Policy (${hive})`, values: parseRegQuery(output) })
     } catch {
       // Key not present

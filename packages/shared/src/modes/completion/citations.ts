@@ -5,6 +5,7 @@
  */
 import * as fs from "fs/promises"
 import * as path from "path"
+import { readProjectFile } from "../../agent/core/project-files.ts"
 
 /**
  * A link in a completion that names code and points at a line that does not
@@ -395,7 +396,7 @@ export async function readLines(file: string): Promise<string[] | null | undefin
 			return undefined
 		}
 
-		const lines = (await fs.readFile(file, "utf8")).split(/\r?\n/)
+		const lines = (await readProjectFile(file)).toString("utf8").split(/\r?\n/)
 
 		// A final line break ends the last line; it does not start another one.
 		if (lines.length > 1 && lines[lines.length - 1] === "") {

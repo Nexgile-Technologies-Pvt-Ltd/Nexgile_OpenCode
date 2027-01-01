@@ -13,8 +13,8 @@ import { type VectorModel, VectorProblem } from './vectors.ts'
 /** So long whoever tries it waits for the model that sorts: on this machine it is in the memory after some seconds. */
 const TRY_WITHIN_MS = 10_000
 
-/** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, or the rules of the area keep this from it. */
-export type NotSorted = 'no_model' | 'away' | 'late' | 'kept'
+/** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, a person has stopped it, or the rules of the area keep this from it. */
+export type NotSorted = 'no_model' | 'away' | 'stopped' | 'late' | 'kept'
 export type ReadAgain = { scores: number[]; model: string } | { why: NotSorted }
 
 /** `of`: the document in which it stands. */
@@ -62,7 +62,7 @@ export class SecondReader {
         if (may === null) return { why: 'kept', details: '' }
         return { scores: await model.scores(may.question, may.texts, over.signal), model: model.name }
       } catch (err) {
-        if (err instanceof VectorProblem) return { why: 'away', details: err.message }
+        if (err instanceof VectorProblem) return { why: err.code === 'stopped' ? err.code : 'away', details: err.message }
         return { why: 'away', details: over.signal.aborted ? 'It was ended.' : `The model "${model.name}" did not answer.` }
       }
     }

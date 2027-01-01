@@ -1,0 +1,14 @@
+id: paid-back
+title: Money paid back for returns
+description: "What we paid back for the goods that came back, by the day on which they arrived. It is in the currency of the order, and changed with the rate of the month of the order."
+thing: return
+formula: sum(amount)
+unit: EUR
+rates: { object: rate, day: order.ordered_on }
+day: arrived_at
+also: [refunds, money for returns]
+known: { from: 2026-07-01, to: 2026-09-30, where: customer.branch == "Hotels", is: "307871.12" }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

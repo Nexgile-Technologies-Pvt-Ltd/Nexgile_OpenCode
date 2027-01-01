@@ -31,7 +31,17 @@ describe('the made-up company', () => {
     expect(may).toEqual({ write: true, approve: true })
     expect(settings!.alone).toBe(true)
     expect([states.draft, states.outdated]).toEqual([12, 1])
-    for (const item of entries) expect({ id: item.id, blocks: (await calls.get(item)).blocks }).toEqual({ id: item.id, blocks: [] })
+    // beside one that counts something else was found: there is that to take over, and nothing to approve
+    for (const item of entries) expect({ id: item.id, blocks: (await calls.get(item)).blocks }).toEqual({ id: item.id, blocks: item.proposed ? ['nothing_to_approve'] : [] })
+    expect(entries.filter(({ proposed }) => proposed).map(({ id, state }) => [id, state])).toEqual([['product', 'approved']])
+  })
+  test('has as many that wait in its graph as in its list, so the number beside the name stays the same from tab to tab', async () => {
+    const { company, calls } = begin()
+    const signal = new AbortController().signal
+    const waiting = async () => (await company.graph.read(signal)).entries.filter(({ state, leaving, proposed }) => state !== 'approved' || leaving || proposed).map(({ kind, id }) => `${kind}/${id}`).sort()
+    const listed = async () => (await calls.list({ ...ALL, state: 'open' }, { limit: 50 })).entries.map(({ kind, id }) => `${kind}/${id}`).sort()
+    expect((await listed()).length).toBe(14)
+    expect(await waiting()).toEqual(await listed())
   })
   test('is drawn with the names of its sources', async () => {
     const { company } = begin()
@@ -53,6 +63,19 @@ describe('an answer of it', () => {
       'turnover-by-person-in-charge': 'none', 'salaries-2026': 'none',
     })
   })
+  test('never rests on an entry whose own page says that it gives no answer yet', async () => {
+    const { company, calls } = begin()
+    const waiting = new Map<string, string[]>()
+    for (const { kind, state, content: { id } } of company.memory.rows.values()) {
+      if (state !== 'approved') continue
+      const gone = (await calls.get({ kind, id })).names.filter(({ counts }) => counts === false)
+      if (gone.length > 0) waiting.set(`${kind}/${id}`, gone.map((one) => `${one.kind}/${one.id}`))
+    }
+    const wrong = QUESTIONS.filter((one) => company.answerTo(one).is === 'answer').flatMap(({ id, rests }) => rests.flatMap((key) => (waiting.get(key) ?? []).map((gone) => `${id}: ${key} waits for ${gone}`)))
+    expect(wrong).toEqual([])
+    // these wait for something that somebody still has to decide, and say so on their page
+    expect([...waiting.keys()].sort()).toEqual(['link/call-account', 'link/refund-order', 'number/paid-back', 'number/returns-paid-back-on-time', 'word/return'])
+  })
   test('comes with the approval, and goes when somebody takes it back', async () => {
     const { company, calls } = begin()
     const key = { kind: 'number', id: 'margin' } as const
@@ -65,6 +88,7 @@ describe('an answer of it', () => {
   test('is not the old number when somebody counts in another way now', async () => {
     const { company, calls } = begin()
     const key = { kind: 'number', id: 'turnover' } as const
+    const { where } = (await calls.get(key)).content
     const change = async (over: Record<string, unknown>) => {
       const before = await calls.get(key)
       const { entry } = await calls.decide(key, { decision: 'change', revision: before.revision, content: { ...before.content, ...over }, note: '' }, crypto.randomUUID())
@@ -75,7 +99,7 @@ describe('an answer of it', () => {
     expect(company.answerTo(question('turnover-november')).is).toBe('answer')
     await approve()
     expect(company.answerTo(question('turnover-november'))).toMatchObject({ is: 'changed', entry: { content: { id: 'turnover' } } })
-    await (await change({ where: 'state != "X"', description: 'In other words' }))()
+    await (await change({ where, description: 'In other words' }))()
     expect(company.answerTo(question('turnover-november')).is).toBe('answer')
   })
   test('two people who try it do not meet', async () => {

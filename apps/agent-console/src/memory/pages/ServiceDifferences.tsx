@@ -75,7 +75,9 @@ export function ServiceDifferences({ area: { id: area, roles } }: { area: AreaOf
             <Notice>{nothingOn(t, after, t('memoryService.differences.none'))}</Notice>
           ) : (
             <>
-              <p className="mb-4 max-w-prose text-secondary">{t('memoryService.differences.what')}</p>
+              <p className="mb-4 max-w-prose text-secondary">
+                {t('memoryService.differences.what')} {!mayDecide && t('memoryService.differences.who')}
+              </p>
               {mayDecide && (
                 <div className="mb-2 flex flex-wrap items-center gap-x-4">
                   <label className="inline-flex min-h-9 items-center gap-2 text-label font-medium pointer-coarse:min-h-11">

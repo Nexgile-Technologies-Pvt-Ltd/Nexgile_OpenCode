@@ -55,6 +55,9 @@ export const ROLE_ACTION_NAMES = [
   'org.addresses.manage',
   // What an installation for one organisation lets out, and its versions (CTL-10, owners and admins).
   'org.installation.manage',
+  // The key in the organisation's own cloud account (CTL-9): owners and admins see it, an owner changes it.
+  'org.customer_key.read',
+  'org.customer_key.manage',
   // The people and groups of the company's directory over SCIM (src/modules/directory/): a service token of the scope `directory:sync` only.
   'directory.sync',
   'workspace.list',

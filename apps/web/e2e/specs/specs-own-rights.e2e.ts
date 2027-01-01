@@ -233,6 +233,26 @@ test('an approved document is open when an Editor becomes a Viewer: it takes no 
   }
 })
 
+test('the tree of pages has no menus any more for who becomes a Viewer, also while it cannot be read again', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDDIE]: 'editor' }, 'TREE')
+  const { page } = team.people[EDDIE]!
+  // wide enough that the tree stands beside the document
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openDocument(page, team, target, 'requirements')
+  const menus = page.locator('[data-document-tree] [data-row-menu]')
+  await expect(menus.first()).toBeAttached()
+  const tree = '**/spec-projects/*/contents/tree'
+  await page.route(tree, () => {})
+  const become = (role: 'viewer' | 'editor') => clientOf(team).call('specs.members.put', { params: { orgId: team.orgId, projectId: target.project.id, userId: userIdOf(team, EDDIE) }, body: { role } })
+  await become('viewer')
+  await expect(page.locator('[data-spec-editor-content]')).toHaveAttribute('contenteditable', 'false')
+  await expect(menus).toHaveCount(0)
+  await page.unroute(tree)
+  await become('editor')
+  await expect(menus.first()).toBeAttached()
+})
+
 test('the address of a page that the role does not open says who opens it; it opens once the person may', async ({ browser, specsTeam }) => {
   test.setTimeout(150_000)
   const VERA = 'viewer@acme.test'

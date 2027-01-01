@@ -41,11 +41,13 @@ channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
 people.list GET /api/v1/areas/{area}/people
 people.roles GET /api/v1/areas/{area}/roles
 people.role_times GET /api/v1/areas/{area}/role-times
+people.leavers GET /api/v1/areas/{area}/people-who-left
 access_keys.list GET /api/v1/areas/{area}/access-keys
 identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents
 agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
 costs.list GET /api/v1/areas/{area}/costs
+costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
 budgets.list GET /api/v1/areas/{area}/budgets
 alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -88,6 +90,7 @@ releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
 releases.report GET /api/v1/areas/{area}/releases/{release}/report
 releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -155,6 +158,8 @@ knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
 knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
 knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -377,7 +382,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
 }
@@ -577,7 +582,7 @@ export interface MemoryHit {
 export interface MemoryFound {
   entries: Array<MemoryHit>
   more: boolean
-  without: 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
+  without: 'no_model' | 'not_ready' | 'away' | 'stopped' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
 }
 
 /** Of `memory_entries.get`. */
@@ -1375,6 +1380,7 @@ export interface RunInfoNames {
   undo: Array<string>
   rules: Record<string, RunInfoNamesRules>
   agents: Record<string, string>
+  connections?: Record<string, string>
   others?: Record<string, RunInfoNamesOthers>
 }
 
@@ -1464,6 +1470,7 @@ export interface RunInfo {
   release: RunInfoRelease
   parentRunId: string | null
   children: Array<RunInfoChildren>
+  moreChildren?: number
   others?: RunInfoOthers
   error: RunInfoError | null
   goesOnFrom: RunInfoGoesOnFrom | null
@@ -1480,6 +1487,7 @@ export interface RunInfo {
   hasDecisionRecord: boolean
   names: RunInfoNames
   searches?: Record<string, string>
+  bases?: Record<string, string>
   knowledge?: Array<RunInfoKnowledge>
   facts?: RunInfoFacts | null
   budget?: RunInfoBudget | null

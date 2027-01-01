@@ -298,6 +298,7 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
   const isNamed = list.status === 'ready' && list.items.some((share) => named === `#${sharedChatAnchor(share.id)}`)
   return (
     <>
+      {list.status === 'loading' && <div data-answer-waits="" />}
       {(failed || (list.status === 'ready' && list.items.length > 0)) && (
         <ItemFold name="chats" key={list.status} isOpen={failed || (isNamed && named)} title={t('specs.workItems.sharedChats.title')} count={failed ? null : list.items.length}>
           <div data-item-shared-chats=""><SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} /></div>

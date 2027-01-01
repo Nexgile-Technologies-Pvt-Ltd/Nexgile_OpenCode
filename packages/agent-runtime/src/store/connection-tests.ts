@@ -120,11 +120,10 @@ export async function waitForConnection(tx: AreaTx, { connection, kind, isMissin
 /** Some of those who wait for a connection of this kind, also those whose signal was on its way before `tellAgain` and never came. From now on each of them is told. */
 export async function takeConnectionWaits(tx: AreaTx, { connection, kind }: Pick<WantedConnection, 'connection' | 'kind'>, { at, tellAgain, limit }: { at: Date; tellAgain: Date; limit: number }): Promise<Array<{ id: string; runId: string }>> {
   const rows = await sqlOf(tx)<{ id: string; runId: string }>`
-    update connection_waits w set told_at = ${at} from (
+    update connection_waits set told_at = ${at} where area_id = ${tx.area} and id = any(array(
       select id from connection_waits where area_id = ${tx.area} and connection = ${connection} and kind = ${kind} and (told_at is null or told_at < ${tellAgain})
-      order by since, id limit ${limit} for update skip locked
-    ) next
-    where w.area_id = ${tx.area} and w.id = next.id returning w.id, w.run_id as "runId"`
+      order by since, id limit ${limit} for update skip locked))
+    returning id, run_id as "runId"`
   return [...rows]
 }
 
@@ -154,7 +153,3 @@ export async function listConnectionWaits(tx: AreaTx, connection: string, limit:
     where w.area_id = ${tx.area} and w.connection = ${connection} and w.told_at is null group by r.id, r.package, r.workflow order by since, r.id limit ${limit}`)
 }
 
-/** With the data of the case. */
-export async function forgetConnectionWaits(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from connection_waits where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}

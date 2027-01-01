@@ -24,6 +24,8 @@ export interface ConnectionStatusProps {
   pending: number
   /** Whether the browser keeps what is typed offline. */
   keepsCopy: boolean
+  /** The server takes no change at the moment. */
+  noChanges?: boolean
   /** The page is shown to read: this person changes nothing now. */
   onlyReads?: boolean
   /** `specs.coediting` is off (from OPS-16's flags, before the socket said so too). */
@@ -52,13 +54,13 @@ function useIsSlow(isBusy: boolean): boolean {
   return isBusy && isSlow
 }
 
-export function ConnectionStatus({ status, reason, pending, keepsCopy, onlyReads = false, featureOff, contentError, staleSince, returnTo, kind, onlyTrouble = false, onSendStale, onDiscardStale }: ConnectionStatusProps) {
+export function ConnectionStatus({ status, reason, pending, keepsCopy, noChanges = false, onlyReads = false, featureOff, contentError, staleSince, returnTo, kind, onlyTrouble = false, onSendStale, onDiscardStale }: ConnectionStatusProps) {
   const { t, i18n } = useTranslation()
   const line = contentError
     ? { key: 'specs.editor.status.contentError', tone: 'danger' as const, status: 'content-error' }
     : featureOff && (status === 'synced' || status === 'connected' || status === 'connecting' || status === 'read-only')
       ? { key: 'specs.editor.status.off', tone: 'warning' as const, status }
-      : statusLine(status, reason, pending, kind, keepsCopy, onlyReads)
+      : statusLine(status, reason, pending, kind, keepsCopy, onlyReads, noChanges)
   const isSlow = useIsSlow(line.tone === 'busy')
   const isSeen = !onlyTrouble || isSlow || line.tone === 'warning' || line.tone === 'danger'
   const date = staleSince ? formatDateTime(staleSince, { locale: i18n.language || 'en' }) : ''

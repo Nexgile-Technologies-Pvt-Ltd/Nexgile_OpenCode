@@ -19,7 +19,7 @@ import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostCapabilityFlag, HostComputer, HostComputerEditor, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostCapabilityFlag, HostComputer, HostComputerEditor, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTalk, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -89,6 +89,9 @@ export function useWorkspaceAccess(): WorkspaceAccess {
   return useOfMember(() => getAppHost().workspaceAccess ?? 'owner')
 }
 
+/** Whether the person only looks at this workspace: nothing here does anything there. Read without throwing, as `useRoleAllows`. */
+export const useLooksOnly = (): boolean => useOfMember(() => peekAppHost()?.workspaceAccess === 'viewer')
+
 const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
 
 /**
@@ -102,6 +105,13 @@ export function useRoleAllows(channel: string, args?: readonly unknown[]): boole
   return useOfMember(() => hostRoleAllows(peekAppHost(), channel, args))
 }
 
+/**
+ * Whether the person may change a chat: its name, status, labels, project, or put it away. "sessions:command" alone would say yes to whoever
+ * may only make one of its other calls, such as a comment.
+ */
+export const useMayChangeChat = (): boolean => useRoleAllows('sessions:command', CHANGE_A_CHAT)
+const CHANGE_A_CHAT = [undefined, { type: 'rename' }] as const
+
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
 export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
   const access = host?.workspaceAccess ?? 'owner'
@@ -109,31 +119,19 @@ export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspac
   // a channel that this computer answers, or one that nobody needs anything for
   if (min === undefined) return true
   if (ACCESS_RANK[access] < ACCESS_RANK[min]) return false
-  return hostRightsAllow(host, channel, args)
-}
-
-/**
- * Only what the organisation's own roles say about the call (CTL-3), for a control that is there for everybody else whatever their role in the
- * workspace: false only for somebody whose own roles lack a right that the call needs. `args` as in `useRoleAllows`.
- */
-export function useRightsAllow(channel: string, args?: readonly unknown[]): boolean {
-  return useOfMember(() => hostRightsAllow(peekAppHost(), channel, args))
-}
-
-/** `useRightsAllow` as a question, for a list of controls that each make another call. */
-export function useRightsCheck(): (channel: string, args?: readonly unknown[]) => boolean {
-  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
-  useOfMember(() => peekAppHost()?.workspaceRights?.join())
-  return rightsCheck
-}
-const rightsCheck = (channel: string, args?: readonly unknown[]): boolean => hostRightsAllow(peekAppHost(), channel, args)
-
-/** `useRightsAllow` for a given host. */
-export function hostRightsAllow(host: Pick<AppHost, 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
+  // what the organisation's own roles say about the call (CTL-3)
   const rights = host?.workspaceRights
-  if (rights === undefined || host?.minRoleOf?.(channel) === undefined) return true
+  if (rights === undefined) return true
   return args ? missingRights(callNeeds(channel, args), rights).length === 0 : mayUseChannel(channel, rights)
 }
+
+/** `useRoleAllows` as a question, for a list of controls that each make another call. */
+export function useRoleCheck(): (channel: string, args?: readonly unknown[]) => boolean {
+  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
+  useOfMember(() => `${peekAppHost()?.workspaceAccess} ${peekAppHost()?.workspaceRights?.join()}`)
+  return roleCheck
+}
+const roleCheck = (channel: string, args?: readonly unknown[]): boolean => hostRoleAllows(peekAppHost(), channel, args)
 
 /**
  * Where the agent that uses an AI connection runs (WEB-06): the host's `providerHost`, `'desktop'` before a host is
@@ -266,6 +264,14 @@ export function databasesOfHost(): HostDatabases | undefined {
 export function useDatabasesOffered(): boolean {
   const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
+}
+
+const noMapSearch = (): null => null
+/** USE-1: finds what the company map has for typed words; null where there is no map, or nothing in it that this person may ask. */
+export function useMapSearch(): ReturnType<HostDatabases['useMapSearch']> {
+  const useSearch = databasesOfHost()?.useMapSearch ?? noMapSearch
+  const find = useSearch()
+  return useDatabasesOffered() ? find : null
 }
 
 /** SHW-4: what draws the sharing of one chat; undefined on desktop. The host is set once, before the app mounts. */

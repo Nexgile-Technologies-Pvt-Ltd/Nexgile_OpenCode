@@ -14,16 +14,19 @@
  * - PRQ-9: an approval by a rule is a review of its own with `event: APPROVE` for one commit, and is dismissed when it does not hold any more
  *   (https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request). A branch may leave that to a few people: then a review that asks for
  *   changes takes its place, since GitHub counts the last word of an account.
+ * - PRQ-9: who pushed to the branch is in the activity of the repository (https://docs.github.com/en/rest/repos/repos#list-repository-activities), the newest first.
  */
-import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, type GitHubClient } from '../modules/git/github/client.ts'
+import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, nextLink, type GitHubClient, type GitHubResponse } from '../modules/git/github/client.ts'
+import { checkRunThere } from '../modules/git/github/check-runs.ts'
 import type { PermissionSetName } from '../modules/git/github/permission-sets.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { graphqlUrl, splitRepo } from '../specs/github/queries.ts'
 import { mayWrite } from '../drift/command.ts'
 import { pullRequestDataOf } from '../drift/pull-request-job.ts'
+import { personOf } from '../specs/repo-sync/request-to-read.ts'
 import type { ChangedFile } from './diff.ts'
 import { GITHUB_WORDS } from './hosts/words.ts'
-import { ApprovalRefused, findingIn, HostTrouble, REVIEW_CHECK_NAME, sameAccount, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewApprovals, type ReviewHost, type StandingApproval, type WrittenHow } from './host.ts'
+import { ApprovalRefused, commitOrNone, findingIn, HostTrouble, PUSH_PAGES, REVIEW_CHECK_NAME, sameAccount, SUMMARY_MARK, type BranchPush, type CheckState, type FindingToWrite, type OwnComment, type ReviewApprovals, type ReviewHost, type StandingApproval, type WrittenHow } from './host.ts'
 
 /** GitHub lists at most 3,000 files of a pull request (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). */
 export const GITHUB_MAX_FILES = 3_000
@@ -66,6 +69,14 @@ interface ThreadsAnswer {
 
 /** GraphQL says `nexgile`, REST says `nexgile[bot]` for the same App. */
 const sameLogin = (a: string | null | undefined, b: string | null): boolean => b === null || (a ?? '').replace(/\[bot\]$/, '').toLowerCase() === b.replace(/\[bot\]$/, '').toLowerCase()
+
+/** One change of a branch in the activity of a repository. */
+interface GitHubActivity {
+  before?: unknown
+  after?: unknown
+  ref?: unknown
+  actor?: { id?: unknown; login?: unknown; type?: unknown } | null
+}
 
 export function gitHubTrouble(op: string, err: unknown): unknown {
   const status = err instanceof GitHubError && err.status ? String(err.status) : 'error'
@@ -184,6 +195,25 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           if (isRefusal(err)) throw new ApprovalRefused(err instanceof GitHubRequestError && err.reasons.length > 0 ? err.reasons.join(' ') : err.message)
           throw err
         }
+      }),
+    pushes: ({ headRef }, isEnough) =>
+      guarded('approval_pushes', async () => {
+        const found: BranchPush[] = []
+        let next: string | null = `${repo}/activity`
+        for (let page = 0; next !== null && page < PUSH_PAGES; page++) {
+          const res: GitHubResponse<unknown> = await o.client.request<unknown>({
+            endpoint: 'review.approval_pushes', method: 'GET', path: next, auth: { kind: 'token', token: await o.token('review') }, ...(page === 0 ? { query: { ref: `refs/heads/${headRef}`, per_page: PAGE } } : {}),
+          })
+          for (const a of (Array.isArray(res.data) ? res.data : []) as GitHubActivity[]) {
+            const after = commitOrNone(a.after)
+            if (after === null || a.ref !== `refs/heads/${headRef}`) continue
+            const by = personOf(a.actor?.id, a.actor?.login)
+            found.push({ before: commitOrNone(a.before), after, by: by && { ...by, isProgram: a.actor?.type === 'Bot' || /\[bot\]$/i.test(by.login ?? '') } })
+          }
+          if (isEnough(found)) break
+          next = nextLink(res.headers.get('link'))
+        }
+        return found
       }),
     take: (number, { ref }, _us, body) =>
       guarded('approval_take', async () => {
@@ -371,9 +401,10 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           ...(state.title ? { output: { title: state.title, summary: state.summary ?? '' } } : {}),
           details_url: link.url,
         }
-        if (checkId !== null) {
-          await call('check_update', 'PATCH', `${repo}/check-runs/${checkId}`, { json })
-          return checkId
+        const known = checkId ?? (await checkRunThere((path, query) => call('check_find', 'GET', `${repo}${path}`, { query }), { headSha, name: REVIEW_CHECK_NAME, externalId: link.externalId }))
+        if (known !== null) {
+          await call('check_update', 'PATCH', `${repo}/check-runs/${known}`, { json })
+          return known
         }
         return (await call<{ id: number }>('check_create', 'POST', `${repo}/check-runs`, { json: { name: REVIEW_CHECK_NAME, head_sha: headSha, external_id: link.externalId, ...json } })).id
       }),

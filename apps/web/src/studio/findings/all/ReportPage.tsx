@@ -6,7 +6,7 @@ import { useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_SEVERITIES, type StudioFindingsReport } from '@nexgile/platform-client'
+import { STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_SEVERITIES, type StudioFindingsReport } from '@nexgile/platform-client'
 import { browserTimeZone, formatDollars, formatMonth, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SecondaryButton } from '../../../pages/page-parts'
@@ -18,7 +18,7 @@ import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { FilterMenu } from '../../agents/register/FilterMenu'
-import { Problem } from '../../changes/parts'
+import { FieldMissing, Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import { SeverityMark } from '../../judges/Severity'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
@@ -67,6 +67,9 @@ function Sums({ report: { sums, open, late } }: { report: StudioFindingsReport }
     </>
   )
 }
+
+/** Nothing was found, nothing repaired, no look cost anything and nothing waits: a day before the first look, or a filter under which nothing ever was. */
+export const isBlank = ({ sums, open, late }: StudioFindingsReport): boolean => sums.found === 0 && sums.repaired === 0 && Number(sums.lookUsd) === 0 && late === 0 && STUDIO_SEVERITIES.every((severity) => open[severity] === 0)
 
 const BARS = [['found', 'studio.findings.report.found', 'bg-info-solid'], ['repaired', 'studio.findings.report.repaired', 'bg-accent-solid']] as const
 /** So high is the highest bar, in rem. */
@@ -163,7 +166,8 @@ function OpenReport({ client }: { client: FindingsClient }) {
   const file = useReportFile(client, orgId, asked)
   const isOther = value !== null && value.of !== `${asked.months} ${asked.unit} ${asked.project}`
   // what can be chosen from is what the page of all agents knows
-  const choices = useRead(useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId])).value
+  const chosenFrom = useRead(useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId]))
+  const choices = chosenFrom.value
   const off = useWhileOn(error, orgId)
   if (off) return off
   const report = value?.report
@@ -181,20 +185,25 @@ function OpenReport({ client }: { client: FindingsClient }) {
             <select id={`${id}-months`} value={asked.months} onChange={({ target }) => onAsked({ months: Number(target.value) })} className={`${FIELD} h-10 max-[30rem]:h-11`} data-report-months="">
               {MONTHS.map((months) => <option key={months} value={months}>{t('studio.findings.report.last', { count: months, number: formatNumber(months) })}</option>)}
             </select>
-            {hasUnits && ((choices?.units.length ?? 0) > 0 || asked.unit) && <FilterMenu name="unit" label={t('studio.findings.all.filter.unit')} now={asked.unit ?? undefined} onChoose={(unit) => onAsked({ unit: unit ?? null })} options={(choices?.units ?? []).map((unit) => ({ key: unit.id, label: written(unit.name) }))} />}
-            {((choices?.projects.length ?? 0) > 1 || asked.project) && <FilterMenu name="project" label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={(choices?.projects ?? []).map((project) => ({ key: project.id, label: written(project.title) }))} />}
+            {hasUnits && ((choices?.units.length ?? 0) > 0 || asked.unit) && <FilterMenu name="unit" most={L.choices} label={t('studio.findings.all.filter.unit')} now={asked.unit ?? undefined} onChoose={(unit) => onAsked({ unit: unit ?? null })} options={(choices?.units ?? []).map((unit) => ({ key: unit.id, label: written(unit.name) }))} />}
+            {((choices?.projects.length ?? 0) > 1 || asked.project) && <FilterMenu name="project" most={L.choices} label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={(choices?.projects ?? []).map((project) => ({ key: project.id, label: written(project.title) }))} />}
             <SecondaryButton onClick={file.save} disabled={file.isBusy || !report} aria-busy={file.isBusy} className={HEADER_ACTION} data-report-file=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(file.isBusy ? 'studio.registry.csv.busy' : 'studio.findings.report.save')}</SecondaryButton>
           </div>
         </div>
       </header>
       <Refused error={file.error} />
-      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={() => { again(); if (chosenFrom.error !== null) chosenFrom.again() }} />}
+      {error === null && <FieldMissing answer={chosenFrom} label={t('studio.findings.all.filter.project')} />}
       {!report && error === null && <LoadingRows label={t('studio.findings.report.reading')} />}
       {report && (
         <div aria-busy={isOther || undefined} className={`flex min-w-0 flex-col gap-4 sm:gap-6 ${isOther ? 'opacity-60' : ''}`}>
-          <Sums report={report} />
-          <Bars months={report.months} />
-          <Months report={report} />
+          {isBlank(report) ? <p className="max-w-3xl text-label text-secondary" data-report-blank="">{t('studio.findings.report.blank')}</p> : (
+            <>
+              <Sums report={report} />
+              <Bars months={report.months} />
+              <Months report={report} />
+            </>
+          )}
         </div>
       )}
     </div>

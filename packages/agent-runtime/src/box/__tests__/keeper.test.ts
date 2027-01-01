@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { getEventListeners } from 'node:events'
 import { frameOf } from '../frames.ts'
 import { BenchKeeper } from '../benches.ts'
 import { BoxKeeper, type KeeperOptions } from '../keeper.ts'
@@ -193,6 +194,17 @@ describe('the walls', () => {
     expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
     expect(keeper.state.way).toBeNull()
   })
+
+  test('looks for weeks and leaves nothing in the memory, and a stop ends the wait', async () => {
+    const keeper = await keeperOf(new MadeUpMaker(), { againMs: 1 })
+    await Bun.sleep(100)
+    expect(getEventListeners(keeper['over'].signal, 'abort').length).toBeLessThan(3)
+    const long = await keeperOf(new MadeUpMaker(), { againMs: 60_000 })
+    await Bun.sleep(20)
+    const from = performance.now()
+    await long.stop()
+    expect(performance.now() - from).toBeLessThan(1_000)
+  })
 })
 
 describe('many calls', () => {
@@ -341,5 +353,18 @@ describe('boxes of workbenches', () => {
     const held = await keeper.hold(call({ limits, made: { image: 'registry.acme.test/node:1', processors: 0.5 } }), over)
     expect('kind' in held).toBe(false)
     expect(seen).toEqual([{ image: 'registry.acme.test/node:1', processors: 0.5, limits }])
+  })
+
+  test('what one wrote as errors comes into the log as its kind and its place, and never in its words', async () => {
+    const lines: unknown[] = []
+    const wrote = 'Gtk-Message: salaries-2027.xlsx is open\nTraceback (most recent call last):\n  File "/opt/nexgile/inside.py", line 412, in main\n    act(ask)\nKeyError: \'Jane Doe, 84,000\'\n'
+    const keeper = await keeperOf(new MadeUpMaker((_, { say }) => {
+      say({ is: 'begun' })
+      say({ is: 'output', of: 'err' }, wrote)
+      say({ is: 'ended', code: 1, signal: null, limit: null, files: [] })
+    }), { runs: 'workbench', log: { info: () => {}, warn: (event, details) => lines.push({ event, ...details }) } })
+    await keeper.hold(call(), over)
+    await until(() => lines.length > 0)
+    expect(lines).toEqual([{ event: 'workbench_said', box: expect.stringMatching(/^box-\d+$/), error: 'KeyError', at: 'inside.py:412', characters: wrote.length }])
   })
 })

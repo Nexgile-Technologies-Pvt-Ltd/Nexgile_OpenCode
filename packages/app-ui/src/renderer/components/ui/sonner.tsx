@@ -7,6 +7,7 @@ import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
 import { watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
+import { COUNTED_HERE, useToastTimes } from "@/lib/toast-time"
 import { TOAST_BOTTOM, TOAST_INSET, toastBottomOver, toastBottomOverDialog } from "@/lib/toast-place"
 
 /** Compact layout (≤ 767px): toasts move to the top because the composer owns the bottom. */
@@ -117,7 +118,7 @@ function useToastBottom(): { dialog: number | null; card: number } {
 /**
  * Toasts (design spec D10, §7.10): bottom-left of the content card on desktop, inside its first
  * pane — clear of the sidebar and of the message box — and top-center in compact; with a dialog open,
- * centered on the dialog (`useToastBottom`); at most 3 visible; 5s by default. Status reads from the leading icon on the floating material. Materials
+ * centered on the dialog (`useToastBottom`); at most 3 visible; each as long as it takes to read (`toast-time.ts`). Status reads from the leading icon on the floating material. Materials
  * and motion live in index.css ([data-sonner-toast]).
  *
  * They are drawn in the page's body, next to the dialogs. In the web app `#root` is a layer of its own
@@ -129,6 +130,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const compact = useSyncExternalStore(subscribeCompact, getCompact, () => false)
   const { dialog: dialogBottom, card: cardBottom } = useToastBottom()
   const overDialog = !compact && dialogBottom !== null
+  useToastTimes()
   useEffect(() => watchToastHover(), [])
   useEffect(() => watchToastFocus(), [])
 
@@ -140,7 +142,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       offset={compact ? undefined : overDialog ? { bottom: dialogBottom } : { left: `calc(var(${ANCHOR_LEFT_VAR}, 0px) + ${TOAST_INSET}px)`, bottom: cardBottom }}
       swipeDirections={compact ? ["top"] : overDialog ? ["bottom"] : ["left"]}
       visibleToasts={3}
-      duration={5000}
+      duration={COUNTED_HERE}
       closeButton
       containerAriaLabel={t('common.toasts')}
       richColors={false}

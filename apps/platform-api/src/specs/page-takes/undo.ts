@@ -58,7 +58,7 @@ async function takeOneBack(env: PageTakesEnv, orgId: string, take: TakeRow & { t
       orgId,
       async (tx) => {
         // the answer first, as whoever takes a page over holds them
-        if (page.messageId) await tx.named('specs.page_takes.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${page.messageId} for update`
+        if (page.messageId) await tx.named('specs.page_takes.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${page.messageId} for no key update`
         if (!(await holdPage(tx, page.id, 'taken'))) return
         await checkSpecs(tx, actor, 'spec.create', { projectId: take.projectId })
         // the project before its pages, as whoever moves or deletes one of them

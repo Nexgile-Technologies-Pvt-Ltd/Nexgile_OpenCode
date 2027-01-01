@@ -186,14 +186,19 @@ export async function measurementsOf(tx: OrgTx, sourceIds: readonly string[], sh
   )
 }
 
+/** The lock of what was measured for a source, before the source itself, as whoever brings new values has it. Whether the source rests on any. */
+export async function lockMeasurementsOf(tx: OrgTx, sourceId: string): Promise<boolean> {
+  const [of] = await tx.named('specs.measurements.source')<{ projectId: string }>`select project_id as "projectId" from requirement_source_measurements where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  if (of) await lockMeasurements(tx, of.projectId)
+  return of !== undefined
+}
+
 /**
  * "Still right": what was measured since takes the place of what the target was set with; its limit stays. `again`: it changed
  * since the person looked; `as_it_was`: there is nothing to say, or somebody said it already.
  */
 export async function takeMeasurementOfNow(tx: OrgTx, sourceId: string, changedAt: Date): Promise<'taken' | 'again' | 'as_it_was'> {
-  const [of] = await tx.named('specs.measurements.source')<{ projectId: string }>`select project_id as "projectId" from requirement_source_measurements where org_id = ${tx.orgId} and source_id = ${sourceId}`
-  if (!of) return 'as_it_was'
-  await lockMeasurements(tx, of.projectId)
+  if (!(await lockMeasurementsOf(tx, sourceId))) return 'as_it_was'
   const [row] = await tx.named('specs.measurements.confirm')<{ state: 'same' | 'changed'; changedAt: Date | null }>`
     select state, changed_at as "changedAt" from requirement_source_measurements where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
   if (!row || row.state === 'same') return 'as_it_was'

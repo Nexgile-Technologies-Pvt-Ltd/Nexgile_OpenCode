@@ -1,5 +1,6 @@
 /** What was written after `nexgile cloud`. These commands have options of their own: here `--mode` is a mode of a thread in the cloud. */
 import { amount, near, UsageError } from '../args'
+import { optionRows, readOptions, type Option } from '../options'
 
 export const CLOUD_COMMANDS = ['run', 'list', 'watch', 'send', 'stop', 'open', 'diff', 'apply', 'logs', 'ssh', 'forward', 'ssh-config', 'help'] as const
 /** Not for people: ssh itself starts it (`ssh.ts`). */
@@ -26,7 +27,8 @@ export interface CloudArgs {
   title?: string
   mode?: (typeof MODES)[keyof typeof MODES]
   budgetUsd?: number
-  isPullRequest: boolean
+  /** Without a word the platform decides: it opens one */
+  isPullRequest?: boolean
   isWatched: boolean
   /** What becomes of work that is not at the host; without a word a person is asked */
   isPushed: boolean
@@ -49,13 +51,9 @@ export interface CloudArgs {
   isRemove: boolean
 }
 
-interface Flag {
-  names: string[]
-  value?: string
-  help: string
+interface Flag extends Option<CloudArgs> {
   /** The commands that take it; all of them when it is left out */
   of?: CloudCommand[]
-  set(args: CloudArgs, value: string): void
 }
 
 const whole = (name: string, value: string): number => {
@@ -81,7 +79,8 @@ const FLAGS: readonly Flag[] = [
     args.mode = mode
   } },
   { names: ['--max-cost'], value: 'US dollars', of: ['run'], help: 'Stop when it has cost so much', set: (args, value) => { args.budgetUsd = amount('--max-cost', value) } },
-  { names: ['--pull-request'], of: ['run'], help: 'Open a pull request when it is done', set: (args) => { args.isPullRequest = true } },
+  { names: ['--pull-request'], of: ['run'], help: 'Open a pull request when it is done, as it does without a word', set: (args) => { args.isPullRequest = true } },
+  { names: ['--no-pull-request'], of: ['run'], help: 'Open none: the changes stay on its branch', set: (args) => { args.isPullRequest = false } },
   { names: ['--title'], value: 'name', of: ['run'], help: 'Its name; without one the beginning of the task', set: (args, value) => { args.title = value } },
   { names: ['--context'], value: 'file', of: ['run'], help: 'A text to read, such as the end of a log; can be written several times', set: (args, value) => { args.context.push(value) } },
   { names: ['--key'], value: 'text', of: ['run'], help: 'The same key starts one thread, however often this is run', set: (args, value) => { args.key = value } },
@@ -109,33 +108,10 @@ const FLAGS: readonly Flag[] = [
 
 export function parseCloudArgs(argv: string[]): CloudArgs {
   const args: CloudArgs = {
-    command: 'help', rest: [], behind: 0, isJson: false, isHere: false, isPullRequest: false, isWatched: false, isPushed: false, isSent: false, isWithout: false, context: [], hasNoInput: false,
+    command: 'help', rest: [], behind: 0, isJson: false, isHere: false, isWatched: false, isPushed: false, isSent: false, isWithout: false, context: [], hasNoInput: false,
     isWaiting: false, isEveryone: false, isAnswer: false, isStat: false, isCheck: false, isRemove: false,
   }
-  const words: string[] = []
-  const used: Flag[] = []
-  let isWords = false
-  let before = 0
-  for (let i = 0; i < argv.length; i++) {
-    const word = argv[i]!
-    if (isWords || !word.startsWith('-') || word === '-') { words.push(word); continue }
-    if (word === '--') { isWords = true; before = words.length; continue }
-    const [name = '', joined] = word.startsWith('--') && word.includes('=') ? [word.slice(0, word.indexOf('=')), word.slice(word.indexOf('=') + 1)] : [word]
-    const flag = FLAGS.find((one) => one.names.includes(name))
-    if (!flag) {
-      const close = near(name, FLAGS.flatMap((one) => one.names))
-      throw new UsageError(`nexgile cloud has no option ${name}.${close ? ` Did you mean ${close}?` : ''} nexgile cloud --help shows them all.`)
-    }
-    used.push(flag)
-    if (!flag.value) {
-      if (joined !== undefined) throw new UsageError(`${name} takes no value.`)
-      flag.set(args, '')
-      continue
-    }
-    const value = joined ?? argv[++i]
-    if (value === undefined || value === '') throw new UsageError(`${name} needs a value: ${name} <${flag.value}>.`)
-    flag.set(args, value)
-  }
+  const { words, used, behind } = readOptions(argv, FLAGS, args, 'nexgile cloud')
   const [first, ...rest] = words
   if (used.some((flag) => flag.names.includes('--help')) || first === undefined) return { ...args, command: 'help' }
   const command = [...CLOUD_COMMANDS, ...OWN_COMMANDS].find((one) => one === first)
@@ -145,14 +121,11 @@ export function parseCloudArgs(argv: string[]): CloudArgs {
   }
   const wrong = used.find((flag) => flag.of && !flag.of.includes(command))
   if (wrong) throw new UsageError(`${wrong.names.at(-1)!} goes with nexgile cloud ${wrong.of!.filter((one) => one !== 'ssh-line').join(' and ')}.`)
-  return { ...args, command, rest, behind: before > 0 ? words.length - before : 0 }
+  return { ...args, command, rest, behind }
 }
 
-const nameOf = (flag: Flag): string => `${flag.names.join(', ')}${flag.value ? ` <${flag.value}>` : ''}`
-
 export function cloudHelp(): string {
-  const left = Math.max(...FLAGS.map((flag) => nameOf(flag).length)) + 2
-  const rows = (flags: readonly Flag[]) => flags.map((flag) => `  ${nameOf(flag).padEnd(left)}${flag.help}`)
+  const rows = (flags: readonly Flag[]) => optionRows(flags, FLAGS)
   return [
     'nexgile cloud: threads in Nexgile Cloud, which go on when this computer is off, and its workspaces in the terminal and the editor of this computer.',
     '',

@@ -83,7 +83,7 @@ export function TokenRevealDialog({ token, name, onClose, of = 'token', children
               spellCheck={false}
               onFocus={event => event.currentTarget.select()}
               data-token-reveal-value=""
-              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-foreground/[0.03] px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-9 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-foreground/[0.03] px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
             />
             <SecondaryButton onClick={() => void copy()} data-token-reveal-copy="">{t('web.apiTokens.reveal.copy')}</SecondaryButton>
           </div>

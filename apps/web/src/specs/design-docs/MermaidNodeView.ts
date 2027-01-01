@@ -66,7 +66,7 @@ export class MermaidBlockView implements NodeView {
     this.large.textContent = t('specs.designDocs.mermaid.showLarge')
     this.large.hidden = true
     this.large.addEventListener('click', () => {
-      if (this.shown) openLargeDiagram(this.shown, t)
+      if (this.shown) openLargeDiagram(this.shown, t, this.dom)
     })
     this.code = document.createElement('button')
     this.code.type = 'button'

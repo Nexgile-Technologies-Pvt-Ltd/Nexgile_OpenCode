@@ -1,4 +1,5 @@
 /** Whether a part is on, since when, and the switch, for the row of the table and for the page of the part. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useState } from 'react'
 import type { Language } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -39,7 +40,7 @@ export function StateOfPart({ waiting, timeZone, mayChange, ...turn }: StateProp
 /** `5 Jan`, and of another year `5 Jan 2026`. */
 function sinceDay(language: Language, at: number, timeZone: string): string {
   const day = dayOf(at, timeZone)
-  return nearDayIn(language, day, dayOf(Date.now(), timeZone))
+  return nearDayIn(language, day, dayOf(serverNow(), timeZone))
 }
 
 function wordsOfState({ state, from }: PartNow, since: string | null, t: ReturnType<typeof useTexts>['t']): string {

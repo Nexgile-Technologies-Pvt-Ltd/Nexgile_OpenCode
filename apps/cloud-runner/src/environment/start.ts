@@ -7,7 +7,7 @@
  *
  * It loads nothing of the engine: the volume is claimed before the engine's folder is known.
  */
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import type { RunnerConfig } from '../config.ts'
 import type { GitHubAccessHandle } from '../github/access.ts'
 import type { CheckoutsOptions } from '../github/checkouts.ts'
@@ -55,8 +55,8 @@ export function environmentOf(cfg: Dirs, o: { newDisk: boolean }): EnvironmentAt
   return {
     variables: {
       ...marker.variables,
-      ...(marker.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: marker.pathBefore.map(home).join(':') } : {}),
-      ...(marker.pathAfter.length > 0 ? { [PATH_AFTER_ENV]: marker.pathAfter.map(home).join(':') } : {}),
+      ...(marker.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: marker.pathBefore.map(home).join(delimiter) } : {}),
+      ...(marker.pathAfter.length > 0 ? { [PATH_AFTER_ENV]: marker.pathAfter.map(home).join(delimiter) } : {}),
     },
     prepared: {
       newDisk: o.newDisk,
@@ -81,13 +81,15 @@ export function buildHost(cfg: Dirs & Pick<RunnerConfig, 'timeScale'>, o: {
   diskUsed: () => number | null
   machine: () => BuildHost['machine'] | null
   services: () => SideServices | null
+  /** MCH-12: resolves when the systems of the company's network that are open for the repositories are known. */
+  systemsKnown: () => Promise<void>
 }): BuildHost {
   return {
     dataDir: cfg.dataDir,
     configDir: cfg.configDir,
     homeDir: cfg.homeDir,
     workspaceRoot: cfg.workspaceRoot,
-    synced: () => new Promise((done) => { o.github.onSynced(done) }),
+    synced: async () => { await Promise.all([new Promise<void>((done) => { o.github.onSynced(done) }), o.systemsKnown()]) },
     checkouts: () => {
       const states = new Map(o.github.checkouts.status().repositories.map((r) => [r.path, r]))
       return o.github.checkouts.connected('synced').map((c) => {

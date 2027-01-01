@@ -3,6 +3,8 @@
  * behind this interface. Who somebody is, what may be said where and that nothing is said twice is decided once, in `desk.ts`.
  */
 
+import type { Chart } from './chart.ts'
+
 /** In the settings and in the address for its events: `teams`, `slack`, `telegram`. */
 export type ChannelKind = string
 
@@ -74,7 +76,7 @@ export interface ChannelEvent {
   isAside?: true
   /** Of the kind `marked`: the name of the sign, without what only changes how it looks. */
   mark?: string
-  /** Of the kind `changed`: the message names the bot now, and the chat program does not say whether it did so before. */
+  /** Of the kinds `changed` and `deleted`: the message names the bot, or did so until it was deleted. Nobody knows whether the bot has heard it before. */
   isCall?: true
   place: Place
   /**
@@ -88,8 +90,10 @@ export interface ChannelEvent {
   /** What it is about, for a list of tasks, where `text` says it in other words. */
   title?: string
   files: ReceivedFile[]
-  /** When it was written, where the chat program brings also what is older. ISO 8601 */
+  /** When it was written, where the chat program brings also what is older: of the kind `changed`, when it was changed. ISO 8601 */
   writtenAt?: string
+  /** Of the kinds `changed` and `deleted`: when the message of before was written, where the chat program says so and the message has the key `about`. ISO 8601 */
+  saidAt?: string
   /** What no agent can take: a spoken message, or something else that is neither a text nor a file. */
   cannotTake?: 'voice' | 'other'
   /** Several messages that somebody has sent as one, such as three photos, have the same word here. */
@@ -218,6 +222,8 @@ export interface Message {
   grows?: boolean
   /** In place of a text. */
   file?: AnswerFile
+  /** Below the text, drawn by the chat program itself, where it can. Its numbers stand in the text too. */
+  chart?: Chart
   /** What stands there in place of the text, which is then only for the notice about it, and for a chat program that does not take the card. */
   card?: AskCard
   /** It only changes the message that is there. When somebody has deleted that one, nothing is sent. */
@@ -312,6 +318,11 @@ export interface Channel {
   lookAtRoom?(room: string): Promise<Room | null>
   /** Whether this person, by their number, reads what is written in a channel. Also false where the bot is not. */
   readsRoom?(room: string, personId: string): Promise<boolean>
+  /**
+   * Who is in a channel now, without this bot, by the numbers that stand in an event of each. Another program is one of them, because it reads along. Null: the bot is not in it. `isMore`: there
+   * are more than `most`, so nobody knows all of them. `isShared`: another company can read there, also while nobody of it has come in; a chat program that knows such channels says it.
+   */
+  peopleIn?(room: string, most: number): Promise<{ people: ReadonlyArray<{ id: string; /** Where the list says it. */ stranger?: ChannelEvent['stranger'] }>; isMore: boolean; isShared?: boolean } | null>
   /** Somebody of a channel, by their number. Null: nobody knows them there. */
   personIn?(room: string, personId: string): Promise<{ name: string; stranger?: ChannelEvent['stranger'] } | null>
   /** A message of a channel as it stands now, by its place and its key. Null: it is not there any more. */

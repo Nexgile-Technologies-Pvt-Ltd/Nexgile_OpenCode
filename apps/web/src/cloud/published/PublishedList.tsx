@@ -1,20 +1,22 @@
 /** The published creations of a person, and for administrators those of everybody (SHW-3): who opened each, when last, and when it ends. */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Globe } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import { memberAllows, type ListedPublication, type PublicationList } from '@nexgile/platform-client'
-import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
+import { useToldApartInOrg } from '../../settings/told-apart-in-org'
 import { useSettled } from '../../settings/components/use-settled'
 import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
-import { coworkPath } from '../agents/agents-model'
+import { canCreateWorkspace } from '../agents/agents-model'
+import { BackToCowork } from '../BackToCowork'
 import { LINK } from '../looks'
 import { publishedPath } from './paths'
 import { AUDIENCE_KEYS, dayWords, isHeldBack, publishProblem, visitWords } from './published-model'
@@ -32,10 +34,12 @@ export function PublishedList({ client }: { client: VisitClient }) {
   const search = useSettled(text.trim(), SEARCH_MS)
   const [ending, setEnding] = useState<ListedPublication | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [pages, list] = usePagedList<ListedPublication, PublicationList & { items: ListedPublication[] }>(`published:${org.orgId}:${whose}:${search}`, async (cursor) => {
+  const [read, list] = usePagedList<ListedPublication, PublicationList & { items: ListedPublication[] }>(`published:${org.orgId}:${whose}:${search}`, async (cursor) => {
     const page = await client.call('publications.list', { params: { orgId: org.orgId }, query: { whose, ...(search && { search }), ...(cursor && { cursor }) } })
     return { ...page, items: page.publications }
   })
+  const items = useToldApartInOrg(org.orgId, read.items)
+  const pages = { ...read, items }
   const beside = useSaidBeside(pages)
   const total = pages.page?.total ?? 0
   // In a personal space all of them are one's own
@@ -71,8 +75,8 @@ export function PublishedList({ client }: { client: VisitClient }) {
   ], [locale, org.name, org.slug, t, whose])
   const isEmpty = pages.status === 'ready' && pages.items.length === 0
   return (
-    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-4" data-published-list={whose}>
-      <ShellLink href={coworkPath(org.slug)} className={`${PROJECT_BACK} self-start`}><ArrowLeft aria-hidden="true" className="size-4" />{t('web.titles.cowork')}</ShellLink>
+    <div className="mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4" data-published-list={whose}>
+      <BackToCowork slug={org.slug} />
       <div className="flex min-w-0 flex-col gap-1">
         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.titles.published')}</h1>
         <p className={PAGE_DESCRIPTION}>
@@ -99,7 +103,7 @@ export function PublishedList({ client }: { client: VisitClient }) {
       {notice && <Notice tone="info">{notice}</Notice>}
       <SettingsTable
         name="published" caption={t('cloud.published.list.caption')} columns={columns} snapshot={pages} rowKey={(one: ListedPublication) => one.id} rowLabel={(one) => one.title}
-        emptyText={search ? t('web.settings.table.noMatch') : <ListEmpty icon={Globe} title={t('cloud.published.list.empty')}>{t('cloud.published.list.emptyHint')}</ListEmpty>}
+        emptyText={search ? t('web.settings.table.noMatch') : <ListEmpty icon={Globe} title={t('cloud.published.list.empty')}>{t(canCreateWorkspace(org) ? 'cloud.published.list.emptyHint' : 'cloud.published.list.emptyHintReader')}</ListEmpty>}
         onLoadMore={() => void list.loadMore()} onRetry={() => void (pages.status === 'error' ? list.load() : list.loadMore())}
       />
       {ending && (

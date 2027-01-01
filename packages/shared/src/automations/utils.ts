@@ -366,8 +366,12 @@ function applyPlatformAndCraftEnv(env: Record<string, string>): void {
   }
 }
 
+/** Where the scripts of automations and pages keep what they write; in a cloud workspace beside a page's data the only place. */
+export const scriptDataDir = (workspaceRootPath: string): string => join(workspaceRootPath, 'script-data');
+
 function applyWorkspaceAndPageEnv(env: Record<string, string>, options: ScriptEnvOptions): void {
   env.NEXGILE_WORKSPACE_PATH = options.workspaceRootPath;
+  env.NEXGILE_SCRIPT_DATA_DIR = scriptDataDir(options.workspaceRootPath);
 
   if (options.page) {
     const pageDir = getPagePath(options.workspaceRootPath, options.page);
@@ -400,8 +404,8 @@ export function buildBaseScriptEnv(options: ScriptEnvOptions): Record<string, st
  *   user-defined NEXGILE_* secrets, NEXGILE_CONFIG_DIR, ...)
  * - NEXGILE_* event context (same base as prompts and webhooks; no shell
  *   escaping — values are argv/env payloads, never interpreted by a shell)
- * - NEXGILE_WORKSPACE_PATH and, for page refreshes, NEXGILE_PAGE_SLUG /
- *   NEXGILE_PAGE_DIR / NEXGILE_PAGE_DATA_DIR
+ * - NEXGILE_WORKSPACE_PATH, NEXGILE_SCRIPT_DATA_DIR and, for page refreshes,
+ *   NEXGILE_PAGE_SLUG / NEXGILE_PAGE_DIR / NEXGILE_PAGE_DATA_DIR
  * - a documented minimal set of non-secret platform essentials (HOME etc.)
  *
  * Notably absent: PATH (runtimes are spawned by absolute path) and every

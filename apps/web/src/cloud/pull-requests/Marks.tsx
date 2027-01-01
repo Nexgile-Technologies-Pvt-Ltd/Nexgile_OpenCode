@@ -39,7 +39,7 @@ function Link({ to, says, children }: { to: string; says: string; children: Reac
   const [address] = /https?:\/\/[^\s<>()]+/i.exec(says) ?? []
   const named = (address && hostOf(address)) ?? NAMES_A_HOST.exec(says)?.[1]?.toLowerCase()
   const isOther = named !== undefined && named !== host.toLowerCase() && `www.${named}` !== host.toLowerCase()
-  return <><a href={to} target="_blank" rel="noopener noreferrer nofollow" title={written(to)} className={`rounded-sm text-accent underline underline-offset-2 hover:text-foreground wrap-anywhere ${FOCUS}`}>{children}</a>{isOther && <span className="text-secondary" data-goes-to=""> ({written(host)})</span>}</>
+  return <><a href={to} target="_blank" rel="noopener noreferrer nofollow" title={written(to)} className={`rounded-sm text-accent underline underline-offset-2 hover:text-foreground wrap-anywhere max-sm:py-1 ${FOCUS}`}>{children}</a>{isOther && <span className="text-secondary" data-goes-to=""> ({written(host)})</span>}</>
 }
 
 /** What `[1]` in the text stands for; null: it is text. */

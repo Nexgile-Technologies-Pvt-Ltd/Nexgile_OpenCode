@@ -34,8 +34,18 @@ export const closeShop = ({ name }: Shop): Promise<string> => script('drop', nam
 /** Something in the shop changes, by whoever owns it. */
 export const inShop = ({ name }: Shop, statement: string): Promise<string> => script('sql', name, statement)
 export const fillRecord = (connectionId: string, questions: number): Promise<string> => script('questions', connectionId, String(questions))
+/** What the questions of so many days cost it, by everybody who is in the organisation now and by programs (ACR-9). */
+export const fillCosts = (connectionId: string, days: number): Promise<string> => script('worked', connectionId, String(days))
+/** How it answers now, as the platform would have found it out. */
+export const answersNow = (connectionId: string, how: 'usual' | 'slow' | 'away'): Promise<string> => script('answers', connectionId, how)
 /** Questions of whoever connected it, on their page Ask (USE-10). */
 export const fillAsked = (connectionId: string, questions: number): Promise<string> => script('asked', connectionId, String(questions))
+/** So many more questions of which somebody said "This is wrong", as they did of the newest one (DRF-5). */
+export const fillWrong = (connectionId: string, questions: number): Promise<string> => script('wrong', connectionId, String(questions))
+/** The newest draft of the agent wrote every word of the map, in groups of 25 (DRF-1). */
+export const fillDraft = (connectionId: string): Promise<string> => script('drafted', connectionId)
+/** As if the company map had rested for three minutes: comes back when whoever uses an entry was told what changed, which the clock looks after once a minute (CMP-7). */
+export const mapIsTold = (connectionId: string): Promise<string> => script('told', connectionId)
 
 export const bodyOf = (shop: Shop, over: Partial<DataConnectionBody> = {}): DataConnectionBody => ({
   name: 'sales', system: 'postgresql', way: 'password', settings: { host: shop.host, port: shop.port, database: shop.database, user: shop.user, tls: 'off' }, secret: { password: shop.password }, ...over,

@@ -10,13 +10,18 @@ export function useName(first: string, others: readonly Pick<StudioBranch, 'name
   const [name, setName] = useState(first)
   const [isTouched, setTouched] = useState(isWrong)
   const field = useRef<HTMLInputElement>(null)
-  const fault = nameFault(name, others)
+  // the answer to a press can get lost, and the list may know the branch by then: the service says whether it is the person's own
+  const [sent, setSent] = useState<string | null>(null)
+  const fault = nameFault(name, sent === null ? others : others.filter((other) => other.name !== sent))
   return {
     name, setName,
     /** The name as it is sent, or null, and then the field has the focus. */
     asked: (): string | null => {
       setTouched(true)
-      if (fault === null) return name.trim()
+      if (fault === null) {
+        setSent(name.trim())
+        return name.trim()
+      }
       field.current?.focus()
       return null
     },

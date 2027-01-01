@@ -69,6 +69,10 @@ or space characters, and is at most 2,048 characters. Anything else lands on `/`
 protected by the Origin check and the CSRF token, not by `SameSite`. The cookie holds a 32-byte random token
 (base64url, 43 characters); the database keeps only its SHA-256.
 
+A browser that is set to keep no cookies can sign nobody in, and the service can only say that the sign-in began in
+another browser. So the pages for signing in and signing up write a cookie of their own (`nexgile_keeps`), read it back
+and delete it at once. When it is not there, they say that the browser keeps none, before anybody tries.
+
 ## Expiry
 
 A session ends at the first of:
@@ -94,7 +98,8 @@ words; signing out, or closing the tab, forgets them. When somebody else signs i
 
 The same card, on the same pages, has the words of a form that closed while its person still wrote in it, because a colleague answered the
 question first, ended it, or took away what it was about (`apps/web/src/shell/closed-typing.ts`). Whoever sent the form, or closed it themselves
-with a button, Escape or Back, gets no card; whoever sent it a moment too late, so that the server refused it, does.
+with a button, Escape or Back, gets no card; whoever sent it a moment too late, so that the server refused it, does. So does whoever typed on
+while it was being saved: the card says that the words from before the press are stored, and all of them stand in the form as soon as it is opened again.
 
 Revoking a session sends a `session_revoked` notification (`{ session_id, user_id, reason }`, through `pg_notify`
 when the change commits); PLT-08 listens for it and closes that session's gateway connections.
@@ -151,6 +156,7 @@ the time of the sign-in here where a provider does not say one, and `proved_at` 
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName, workArea }, csrfToken, session: { id, createdAt, expiresAt } }` |
 | `me.update` | `PATCH /api/v1/me` | body `{ displayName?, workArea? }`, at least one; answers both as they are now. `workArea` is what the person mostly does (`product`, `engineering`, `operations`, `it`, or null): it decides what their home page shows first, gives no rights and is shown to nobody else. `displayName` (1 to 80 characters, trimmed, no control characters) is the person's own name, as the people of their organisations see it: someone who signed up by email has none until they give it. A name the account server gives at a later sign-in replaces it. 30 a minute per person; audit `user.name_changed` |
+| `me.broken_page` | `POST /api/v1/me/broken-page` | `{ number }`: a page of the app broke in this person's browser, and the log has a line of it under this number ([observability.md](observability.md#a-page-that-broke-in-a-browser)) |
 | `me.sessions.list` | `GET /api/v1/me/sessions` | the person's active sessions: `id`, `createdAt`, `lastSeenAt`, `userAgent`, `ipPrefix` (/24 or /48, never the address), `current` |
 | `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
 | `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |
@@ -362,6 +368,6 @@ the person's gateway connections close too. The next request answers 401, and a 
 
 `users` (primary email cut to 320 characters, display name cut to 200; while suspended, OPS-13's `suspended_at`,
 `suspended_reason` (500 characters) and `suspended_by`, the operator's email address, kept with the audit event as a
-security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
+security record), `user_identities` (provider, subject, email, and `issued_by`: the settings of an organisation's provider under which it gave the number), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
 The daily `identity.cleanup` job deletes sign-in attempts and codes after a day and sessions revoked or expired more
 than 30 days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

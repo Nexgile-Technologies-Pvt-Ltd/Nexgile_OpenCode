@@ -10,7 +10,7 @@
 import type { FindingCounts } from './store.ts'
 import type { ReviewCategory, ReviewCertainty, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
 import type { CoworkThread } from '@nexgile/platform-client'
-import { findingMark, fixMark, SUMMARY_MARK, type CheckState } from './host.ts'
+import { COVER_MARK, findingMark, fixMark, SUMMARY_MARK, type CheckState } from './host.ts'
 import type { HostWords } from './hosts/words.ts'
 import { NOTHING_TO_READ, type NotReadWhy } from './reading.ts'
 
@@ -268,7 +268,7 @@ export function summaryComment(o: SummaryInput, h: HostWords): string {
 }
 
 /** The review's own words, above its comments: the summary has the rest. */
-export const reviewWords = (headSha: string, written: number, h: HostWords): string => `Nexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the ${h.request}.`
+export const reviewWords = (headSha: string, written: number, h: HostWords): string => `${h.hidden(COVER_MARK)}\n\nNexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the ${h.request}.`
 
 /** What the check of a commit says. `holdsMerge` false: also a mistake that must be fixed does not let it fail, because the team wants no merge held back. */
 export function checkState(row: { status: string; reason: string | null; counts: FindingCounts | null; finishedAt?: Date | null }, summary: string | null, h: HostWords, holdsMerge = true): CheckState {

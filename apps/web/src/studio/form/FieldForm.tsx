@@ -52,6 +52,8 @@ export interface FormContext {
   named?(of: readonly Named[], control: ControlProps, name: string, set: (name: string | undefined) => void): ReactNode | null
   /** What the page calls a field, where it has another word than Studio. */
   calls?(field: FormField): string | null
+  /** What the page says about a field, where the words of the format are about the files of a package. */
+  explains?(field: FormField): string | null
   /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
   asTyped?: boolean
 }
@@ -170,10 +172,11 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
   const id = useId()
   const [isAsked, setIsAsked] = useState(false)
   const label = labelOf(field, group)
+  const about = form.explains?.(field) ?? field.about
   const isMissing = field.isRequired && field.value === undefined
   // The word "Missing" says it already
   const problem = isMissing ? null : (form.problemAt?.(field.path) ?? null)
-  const describedBy = [isMissing && `${id}-missing`, field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
+  const describedBy = [isMissing && `${id}-missing`, about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
   const canTake = !field.isRequired && !field.isMark && field.value !== undefined
   const hasFiles = useFilesIn(field) !== null
   const isGroup = (hasFiles || ['group', 'named', 'list', 'steps'].includes(field.input.kind)) && field.ways.length === 0
@@ -184,7 +187,7 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
           ? <span id={`${id}-label`} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</span>
           : <label id={`${id}-label`} htmlFor={id} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</label>}
         {isMissing && <span id={`${id}-missing`} className="rounded border border-border px-1 text-[0.6875rem] text-secondary">{t('studio.form.isMissing')}</span>}
-        {field.about && (
+        {about && (
           <button type="button" aria-expanded={isAsked} aria-label={t('studio.form.about', { name: label })} title={t('studio.form.about', { name: label })} onClick={() => setIsAsked(!isAsked)} className={SMALL} data-about="">
             <CircleHelp aria-hidden="true" className="size-3.5" />
           </button>
@@ -195,7 +198,7 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
           </button>
         )}
       </div>
-      {field.about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{field.about}</p>}
+      {about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{about}</p>}
       <Input field={field} label={label} id={id} describedBy={describedBy} isWrong={problem !== null} />
       {form.below?.(field.path, field)}
       {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-field-problem="">{problem}</p>}

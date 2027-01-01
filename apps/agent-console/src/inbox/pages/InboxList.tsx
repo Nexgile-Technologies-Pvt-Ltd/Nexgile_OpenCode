@@ -1,4 +1,5 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { caseInWords } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
@@ -8,7 +9,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { beginsAtWork } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { nameOfEntry } from '../own-question.ts'
+import { nameOfEntry } from '../own-title.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -48,7 +49,7 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every }).data
   const key = searchOf(filter, after)
   // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
-  const query = useMemo(() => queryOf(filter, after, Date.now()), [key])
+  const query = useMemo(() => queryOf(filter, after, serverNow()), [key])
   const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every })
   const later = counted?.later ?? 0
   const everything: Filter = { ...EVERYTHING, isLater: filter.isLater }

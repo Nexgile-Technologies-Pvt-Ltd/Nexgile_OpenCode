@@ -26,8 +26,10 @@
 import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';
+import { withPlainPaths } from '../../utils/file-place.ts';
+import { filesHandedOver, foldersHandedOver, placesOf } from './handed-over.ts';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import {
   detectConfigFileType,
@@ -55,9 +57,10 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { commandShellOf } from '../command-shell.ts';
 import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
-import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
+import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandDomains, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
 import { withoutVariables } from '../extra-env.ts';
@@ -91,6 +94,7 @@ import {
   folderScopeRememberKey,
   getFolderScopeViolation,
 } from './folder-scope.ts';
+import { gitProgramOfCommand } from './git-programs.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
@@ -104,7 +108,7 @@ import { isArbitraryExecutionShellRule } from '../auto-mode/index.ts';
 import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
-import { threadMergeRefusal } from '../../threads/pr-watch.ts';
+import { threadMergeRefusal, threadToolMergeRefusal } from './thread-merge.ts';
 import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession, sessionTriesOut } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
@@ -116,6 +120,7 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
+import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
 import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
@@ -872,9 +877,17 @@ export function projectSkillOffReason(slug: string): string {
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
-  const result = checked(ctx);
+  // Every check below reads the path that the tool opens, and what was judged is what runs
+  const input = withPlainPaths(ctx.toolName, ctx.input, ctx.workingDirectory ?? ctx.workspaceRootPath);
+  const result = asJudged(checked({ ...ctx, input }), input === ctx.input ? null : input);
   // AUT-6: an agent that looks into an alarm never stands still because of a question that nobody reads at night
   return result.type === 'prompt' && asksNobody(ctx.sessionId) ? { type: 'block', reason: NOBODY_IS_ASKED } : result;
+}
+
+/** An answer that lets a call run, with the call as it was judged where the model wrote it in another way (`input`; null: it did not). */
+export function asJudged(result: PreToolUseCheckResult, input: Record<string, unknown> | null): PreToolUseCheckResult {
+  if (input && result.type === 'allow') return { ...result, type: 'modify', input };
+  return input && result.type === 'prompt' && !result.modifiedInput ? { ...result, modifiedInput: input } : result;
 }
 
 /** For the agent. What it could not look at belongs into its report. */
@@ -883,7 +896,8 @@ export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nob
 function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
-  const result = askedByRules(ctx, runChecks(ctx));
+  if (isSaveInEditor(ctx.toolName)) return checkSaveInEditorCall(ctx);
+  const result = withHandedOver(askedByRules(ctx, runChecks(ctx)), ctx);
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
@@ -932,6 +946,52 @@ function askedByRules(ctx: PreToolUseInput, result: PreToolUseCheckResult): PreT
   if (result.type === 'prompt') return { ...result, description: `${why} · ${result.description}`, alwaysAsk: 'rules', remember: undefined, denyRule: undefined };
   const asked = forceHookPermissionPrompt(result, ctx.toolName, ctx.input, why) as Extract<PreToolUseCheckResult, { type: 'prompt' }>;
   return { ...asked, description: `${why} · ${asked.command}`, alwaysAsk: 'rules' };
+}
+
+/**
+ * A call that hands over files or a folder (`handed-over.ts`) runs where each of them may be read, and asks where reading it asks. One question for
+ * all of them; only the question about a single one can be remembered.
+ */
+function withHandedOver(result: PreToolUseCheckResult, ctx: PreToolUseInput): PreToolUseCheckResult {
+  if (result.type === 'block' || result.type === 'source_activation_needed') return result;
+  const [files, folders] = [filesHandedOver(ctx.toolName, ctx.input) ?? [], foldersHandedOver(ctx.toolName, ctx.input)];
+  if (files.length + folders.length === 0) return result;
+  const own = getSessionPath(ctx.workspaceRootPath, ctx.sessionId);
+  const places = (paths: readonly string[]) => paths.flatMap(path => placesOf(path, [own, ctx.workingDirectory ?? ctx.workspaceRootPath])
+    .filter(place => isAbsolute(path) || existsSync(place)));
+  const judged = [
+    ...places(files).map(path => ({ path, answer: runPreToolUseChecks({ ...ctx, toolName: 'Read', input: { file_path: path } }) })),
+    ...places(folders).map(path => ({ path, answer: checkFolderOfAgent(path, ctx) })),
+  ];
+  const refused = judged.find(({ answer }) => answer.type === 'block');
+  if (refused?.answer.type === 'block') return { ...refused.answer, reason: `${refused.path}: ${refused.answer.reason}` };
+  const asked = [...new Map(judged.flatMap(({ path, answer }) => (answer.type === 'prompt' ? [[path, answer] as const] : []))).entries()];
+  if (asked.length === 0) return result;
+  const first = asked[0]![1];
+  return {
+    type: 'prompt',
+    promptType: 'file_write',
+    description: [...(result.type === 'prompt' ? [result.description] : []), ...asked.map(([, answer]) => answer.description)].join(' · '),
+    command: `${ctx.toolName.replace(/^mcp__session__/, '')}: ${asked.map(([path]) => path).join(', ')}`,
+    remember: asked.length === 1 && result.type !== 'prompt' ? first.remember : undefined,
+    alwaysAsk: (result.type === 'prompt' ? result.alwaysAsk : undefined) ?? first.alwaysAsk,
+  };
+}
+
+/** The folder of an agent that is started: it reads and changes what is in there without a question, as this chat does in its own. */
+function checkFolderOfAgent(path: string, ctx: PreToolUseInput): PreToolUseCheckResult {
+  const file = { file_path: join(path, 'file') };
+  const read = runPreToolUseChecks({ ...ctx, toolName: 'Read', input: file });
+  if (read.type === 'block') return read;
+  const violation = getFolderScopeViolation('Write', file, {
+    workingDirectory: ctx.workingDirectory,
+    additionalDirectories: ctx.additionalDirectories,
+    workspaceRootPath: ctx.workspaceRootPath,
+    allowedWritePaths: permissionsConfigCache.getMergedConfig({ workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs }).allowedWritePaths ?? [],
+  });
+  if (!violation || ctx.permissionManager.isCommandWhitelisted(folderScopeRememberKey(violation))) return { type: 'allow' };
+  if (!canAskPerson(ctx)) return { type: 'block', reason: folderScopeBlockReason(violation, PERMISSION_MODE_CONFIG[getPermissionModeDiagnostics(ctx.sessionId).permissionMode].displayName) };
+  return { type: 'prompt', promptType: 'file_write', description: folderScopePromptDescription(violation, 'an agent is to work there'), command: path, remember: { kind: 'command', key: folderScopeRememberKey(violation) } };
 }
 
 /**
@@ -1106,7 +1166,7 @@ function ruleCallDetail(toolName: string, input: Record<string, unknown>): strin
  * started, so they are allowed.
  */
 function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
-  const command = devServerStartCommand(ctx.input);
+  const command = devServerStartCommand(ctx.input, ctx.workingDirectory ?? ctx.workspaceRootPath);
   if (command === null || !command.trim()) return { type: 'allow' };
   const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: `Start a dev server: ${command}` }, devServerStart: true });
   switch (shell.type) {
@@ -1121,6 +1181,14 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
     default:
       return { type: 'allow' };
   }
+}
+
+/** `save_in_editor` (CLI-3) writes what the person typed into their file: judged exactly as an edit of that file, so that nothing is saved that may not be edited. */
+function checkSaveInEditorCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const edit = runPreToolUseChecks({ ...ctx, toolName: 'Edit', input: asEditOfFile(ctx.input) });
+  if (edit.type === 'block') return edit;
+  if (edit.type === 'prompt') return { ...edit, description: edit.alwaysAsk === 'rules' ? edit.description : `Save in the editor: ${edit.command ?? ''}`, modifiedInput: undefined };
+  return 'byRule' in edit && edit.byRule ? { type: 'allow', byRule: edit.byRule } : { type: 'allow' };
 }
 
 function isRunJourneysToolName(toolName: string): boolean {
@@ -1206,6 +1274,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workspaceRootPath,
     activeSourceSlugs,
     readCommands: readCommandsOf(sessionId),
+    shell: commandShellOf(ctx.shellProfile),
   };
 
   // Canonical mode source of truth for this session.
@@ -1359,8 +1428,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
 
   // ============================================================
   // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
-  // within an hour of the person's Merge it on that PR; a merge through `gh api` never does.
+  // within an hour of the person's Merge it on that PR; any other way to merge, on any host, never does.
   // ============================================================
+  const ofSource = isThreadSession(sessionId) ? personCall(toolName, input) : undefined;
+  const toolMergeRefusal = ofSource?.source !== undefined ? threadToolMergeRefusal(ofSource.tool ?? '', input) : undefined;
+  if (toolMergeRefusal) {
+    onDebug?.(`Thread: blocking ${toolName} — ${toolMergeRefusal}`);
+    return { type: 'block', reason: toolMergeRefusal };
+  }
   if (isThreadSession(sessionId) && typeof input.command === 'string') {
     const mergeRefusal = threadMergeRefusal(input.command, getThreadMergeGrant(sessionId), Date.now());
     if (mergeRefusal) {
@@ -1729,6 +1804,25 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Until the session's folder is trusted, shell commands that are not read-only ask,
   // also in Guarded and Execute, and where a saved rule allows them (Ask asks anyway; Explore blocks them at step 1).
   const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
+  // Reading with Git is not only reading where the folder brought Git settings that start a program: it asks in every mode
+  const gitProgram = isShellTool ? gitProgramOfCommand(String(input.command ?? ''), workingDirectory ?? workspaceRootPath) : null;
+  if (gitProgram) {
+    const command = String(input.command ?? '');
+    const why = `Git would use settings that came with an untrusted folder and can start a program (${gitProgram})`;
+    const rememberKey = getBashRememberKey(command);
+    if (!(rememberKey && permissionManager.isCommandWhitelisted(rememberKey))) {
+      onDebug?.(`${why}: ${command}`);
+      if (effectivePermissionMode === 'safe' && !planAsks) return { type: 'block', reason: withPermissionModeContext(`${why}.`, sessionId, effectivePermissionMode) };
+      return {
+        type: 'prompt',
+        promptType: 'bash',
+        description: `${why} · ${command}`,
+        command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+  }
   if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all' || shellRule)
     && workingDirectory && !isFolderTrusted(workingDirectory)) {
     const command = String(input.command ?? '');
@@ -2064,8 +2158,8 @@ export function shouldPromptInAskMode(
       return null;
     }
 
-    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved.
-    const hosts = getNetworkCommandHosts(command);
+    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved, for what it does there.
+    const hosts = getNetworkCommandDomains(command);
     if (hosts && hosts.length > 0 && hosts.every(host => permissionManager.isDomainWhitelisted(host))) {
       onDebug?.(`Auto-allowing ${baseCommand} to ${hosts.join(', ')} (domains whitelisted)`);
       return null;

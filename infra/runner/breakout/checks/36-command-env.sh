@@ -11,6 +11,7 @@ expect "the command runs in bubblewrap" contains "$out" '^sandbox=bwrap$'
 expect "no AI connection variable ($BREAKOUT_LLM session)" lacks "$out" "^name: ($keys)$"
 expect "no NEXGILE_RUNNER_* variable" lacks "$out" '^name: NEXGILE_RUNNER_'
 expect "no NEXGILE_COMMAND_ENV_DENY list" lacks "$out" '^name: NEXGILE_COMMAND_ENV_DENY$'
+expect "no folder of everybody's own secrets" lacks "$out" '^name: NEXGILE_SANDBOX_OWN_SECRETS$'
 provider_key=""
 case "$BREAKOUT_LLM" in
   anthropic) provider_key="${ANTHROPIC_API_KEY:-}" ;;

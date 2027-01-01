@@ -6,8 +6,11 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { comparedWith } from '@nexgile/agent-ontology/checks'
+import { exactOf } from '@nexgile/agent-ontology/questions'
 import { type Days, periodOf } from '@nexgile/agent-spec/asked'
-import type { CompanyMapKey, CompanyMapValue, CompanyMapValueOf, CompanyMapValues, CompanyMapValuesAsk } from '@nexgile/platform-client'
+import type { PackageNumber } from '@nexgile/agent-spec/schema'
+import { DATA_LIMITS, type CompanyMapKey, type CompanyMapValue, type CompanyMapValueOf, type CompanyMapValues, type CompanyMapValuesAsk } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { openSources, type Viewer } from '../access.ts'
@@ -17,6 +20,7 @@ import { nameOf } from '../needs.ts'
 import { askNumber, NoNumber, type NumberEnv, type NumberPlace, numberStatement, type NumberTexts, placeOfNumber, type ReadNumber, readNumber, type WrittenNumber } from '../numbers/value.ts'
 import { MapRefused } from '../service.ts'
 import { readHead } from '../store.ts'
+import { type AcrossSide, askSide, sideOf } from './side.ts'
 import { versionAt } from './store.ts'
 import { textsOf } from './versions.ts'
 
@@ -40,16 +44,20 @@ async function textsFor(tx: OrgTx, viewer: Viewer, id: string, of: CompanyMapVal
     if (seen && seen.revision !== of.revision) throw new MapRefused('changed', { reason: 'changed' })
     number = seen?.content ?? null
   }
-  if (typeof number?.object !== 'string') return { number, object: null }
-  const object: CompanyMapKey = { kind: 'object', id: number.object }
-  const counts = await counted(object)
-  if (counts || 'at' in of) return { number, object: counts }
-  // a number that nobody has approved can be about an object that nobody has approved either, but not about one that somebody stopped
-  const written = await seenEntry(tx, viewer, object)
-  return { number, object: written && written.state !== 'outdated' ? written.content : null }
+  /** A number that nobody has approved can be about something that nobody has approved either, but not about what somebody stopped. */
+  const named = async (name: unknown): Promise<EntryContent | null> => {
+    if (typeof name !== 'string') return null
+    const object = { kind: 'object', id: name } as const
+    const counts = await counted(object)
+    if (counts || 'at' in of) return counts
+    const written = await seenEntry(tx, viewer, object)
+    return written && written.state !== 'outdated' ? written.content : null
+  }
+  return { number, object: await named(number?.object) }
 }
 
-type Side = { read: ReadNumber; place: NumberPlace } | { no: NoNumber }
+/** Over the rows of one object it is counted in the table there, and over things it is asked of all their sources. */
+type Side = { read: ReadNumber; place: NumberPlace } | { across: AcrossSide } | { no: NoNumber }
 const orNo = async <T>(run: () => T | Promise<T>): Promise<T | { no: NoNumber }> => {
   try {
     return await run()
@@ -59,10 +67,20 @@ const orNo = async <T>(run: () => T | Promise<T>): Promise<T | { no: NoNumber }>
   }
 }
 
+const TITLE = (number: string): string => `Before and after: ${number}`.slice(0, DATA_LIMITS.titleChars)
 const todayIn = (now: number, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 const isNo = <T>(one: T | { no: NoNumber }): one is { no: NoNumber } => typeof one === 'object' && one !== null && 'no' in one
-const hasDay = (side: Side): boolean => !isNo(side) && side.read.number.day !== undefined
+const hasDay = (side: Side): boolean => !isNo(side) && whyNoDays(side) === null
+const whyNoDays = (side: Exclude<Side, { no: NoNumber }>): string | null =>
+  'across' in side ? side.across.noDays : side.read.number.day === undefined ? 'Name the field with the day, and there is a value for a month and for a year.' : null
+
+/** What somebody knows to be right of the number. One that is about some of its rows only is for the check of the map, which can ask for these rows. */
+function knownIn({ number }: NumberTexts): { is: string; days: Days | null } | null {
+  const { known } = (number ?? {}) as Partial<Pick<PackageNumber, 'known'>>
+  if (!known || known.where !== undefined) return null
+  return { is: String(known.is), days: known.from !== undefined && known.to !== undefined ? { from: known.from, to: known.to } : null }
+}
 
 export interface ValuesAsked {
   reader: Reader
@@ -71,12 +89,17 @@ export interface ValuesAsked {
   withinMs?: number
 }
 export async function valuesOf(env: NumberEnv, { reader, viewer, signal, withinMs = VALUES_MS }: ValuesAsked, { id, before, after }: z.output<typeof CompanyMapValuesAsk>): Promise<CompanyMapValues> {
-  const [old, next] = await env.db.withOrg(reader.orgId, async (tx) => {
+  const [old, next, known] = await env.db.withOrg(reader.orgId, async (tx) => {
     const both = [await textsFor(tx, viewer, id, before), await textsFor(tx, viewer, id, after)] as const
     // not there on both sides: no such number, or none for them, which is the same for them
     if (both.every(({ number }) => number === null)) throw new ApiError('not_found')
-    const side = (texts: NumberTexts): Promise<Side> => orNo(async () => { const read = readNumber(texts); return { read, place: await placeOfNumber(env, tx, reader, read) } })
-    return [await side(both[0]), await side(both[1])] as const
+    const side = (texts: NumberTexts, of: CompanyMapValueOf): Promise<Side> => orNo(async () => {
+      if (texts.number?.thing !== undefined && texts.number.object === undefined) return { across: await sideOf(env, tx, { reader, viewer }, id, of) }
+      const read = readNumber(texts)
+      return { read, place: await placeOfNumber(env, tx, reader, read) }
+    })
+    // what counted once is held against nothing: nobody decides about it any more
+    return [await side(both[0], before), await side(both[1], after), 'revision' in after ? knownIn(both[1]) : null] as const
   }, { name: 'company_map.values', userId: reader.userId })
 
   const late = AbortSignal.timeout(withinMs)
@@ -85,29 +108,32 @@ export async function valuesOf(env: NumberEnv, { reader, viewer, signal, withinM
   const asked = new Map<string, Promise<string | null>>()
   /** A source that did not answer for the month is not asked for the year: each try takes its time. */
   const away = new Map<string, NoNumber>()
-  const askOnce = (written: WrittenNumber, title: string): Promise<string | null> => {
-    const silent = away.get(written.connection.id)
+  const isLate = (): boolean => late.aborted && !signal.aborted
+  const askOnce = (key: string, connections: readonly string[], ask: () => Promise<string | null>): Promise<string | null> => {
+    const silent = connections.map((id) => away.get(id)).find((no) => no !== undefined)
     if (silent) throw silent
-    const key = `${written.connection.id}\n${written.statement}`
-    const known = asked.get(key) ?? askNumber(env, reader, written, { title, signal: all, isLate: () => late.aborted && !signal.aborted }).catch((error: unknown) => {
-      if (error instanceof NoNumber && error.why === 'away') away.set(written.connection.id, error)
-      throw error
-    })
+    const known = asked.get(key) ?? ask()
     asked.set(key, known)
     return known
   }
+  const askOne = (written: WrittenNumber, title: string): Promise<string | null> => askOnce(`${written.connection.id}\n${written.statement}`, [written.connection.id], () => askNumber(env, reader, written, { title, signal: all, isLate }).catch((error: unknown) => {
+    if (error instanceof NoNumber && error.why === 'away') away.set(written.connection.id, error)
+    throw error
+  }))
   const valueOf = async (side: Side, days: Days | null): Promise<CompanyMapValue> => {
-    const unit = isNo(side) ? null : side.read.number.unit ?? null
+    const unit = isNo(side) ? null : 'across' in side ? side.across.unit : side.read.number.unit ?? null
     const found = await orNo(async () => {
       if (isNo(side)) throw side.no
-      const { read, place } = side
-      if (days && read.number.day === undefined) throw new NoNumber('no_day', 'This text does not say on which day a row counts, so nobody knows its value for these days.')
-      return askOnce(numberStatement(read, place, days, todayIn(env.now(), read.timeZone)), `Before and after: ${read.title}`)
+      const noDays = days && whyNoDays(side)
+      if (noDays) throw new NoNumber('no_day', noDays)
+      if (!('across' in side)) return askOne(numberStatement(side.read, side.place, days, todayIn(env.now(), side.read.timeZone)), TITLE(side.read.title))
+      const { across } = side
+      return askOnce(`${across.says}\n${days?.from} ${days?.to}`, across.connections, () => askSide(env, reader, { ...across, title: TITLE(across.title) }, days, { signal: all, isLate, isAway: (connection, no) => away.set(connection, no) }))
     })
     return isNo(found) ? { value: null, unit, why: found.no.why, message: found.no.message.slice(0, 1_000) } : { value: found, unit, why: null, message: null }
   }
 
-  const clock = [next, old].flatMap((side) => (isNo(side) ? [] : [side.read.timeZone]))[0] ?? 'UTC'
+  const clock = [next, old].flatMap((side) => (isNo(side) ? [] : ['across' in side ? side.across.timeZone : side.read.timeZone]))[0] ?? 'UTC'
   const today = todayIn(env.now(), clock)
   const periods: Array<{ period: 'month' | 'year' | 'all'; days: Days | null }> = [old, next].some(hasDay)
     ? (['month', 'year'] as const).map((period) => ({ period, days: periodOf(`last ${period}`, today) })) : [{ period: 'all', days: null }]
@@ -117,6 +143,15 @@ export async function valuesOf(env: NumberEnv, { reader, viewer, signal, withinM
     const [one, other] = await Promise.all([valueOf(old, days), valueOf(next, days)])
     result.push({ period, from: days?.from ?? null, until: days?.to ?? null, before: one, after: other })
   }
+  const isOwnRows = [old, next].some((side) => !isNo(side) && ('across' in side ? side.across : side.place).isOwnRows)
+  // over the rows of one person it comes to something else, and nothing is wrong with that
+  const held = known && !isOwnRows && !isNo(next) ? heldAgainst(known, await valueOf(next, known.days)) : null
   signal.throwIfAborted()
-  return { periods: result, isOwnRows: [old, next].some((side) => !isNo(side) && side.place.isOwnRows), askedAt: new Date(env.now()).toISOString() }
+  return { periods: result, known: held, isOwnRows, askedAt: new Date(env.now()).toISOString() }
+}
+
+function heldAgainst({ is, days }: { is: string; days: Days | null }, comesTo: CompanyMapValue): CompanyMapValues['known'] {
+  const value = comesTo.value === null ? null : exactOf(comesTo.value)
+  const isRight = comesTo.why !== null ? null : comparedWith({ is }, value, { unit: comesTo.unit, isShown: false }).results.every(({ outcome }) => outcome === 'passed')
+  return { from: days?.from ?? null, until: days?.to ?? null, is, comesTo, isRight }
 }

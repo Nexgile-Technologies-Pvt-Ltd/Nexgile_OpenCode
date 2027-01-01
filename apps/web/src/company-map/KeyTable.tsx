@@ -11,7 +11,7 @@ import { SecondaryButton } from '../pages/page-parts'
 import * as v from '../studio/changes/values'
 import { speakerOf } from '../studio/data-words'
 import { CARD } from '../studio/layout'
-import { titlesOfColumns } from '../studio/ontology/entry-words'
+import { rowsOfPart, titlesOfColumns } from '../studio/ontology/entry-words'
 import { useMapText } from '../studio/ontology/map-text'
 import { fieldsOf, INPUT, textOf } from '../studio/ontology/questions/form-parts'
 import { CHIP } from './Chips'
@@ -25,10 +25,14 @@ export interface KeyRow {
   place: string | null
   /** The fields of the key, and what people call them. */
   fields: readonly { name: string; title: string }[]
+  /** What people call the fields of the table. */
+  titles: ReadonlyMap<string, string>
   /** Those that hold a number there. */
   numbers: ReadonlySet<string>
   rule: KeyReading
   match: string | null
+  /** Which of its rows are one: one that got a new number, and the first of several. */
+  rows: Pick<Content, 'moved_to' | 'first_by'>
   /** A key that stands in the map as an example of this field. Nothing is read for it. */
   example: readonly string[]
 }
@@ -41,7 +45,7 @@ export function keyRows(thing: Content, read: ReadEntries): KeyRow[] {
   const leading = textOf(thing.leading) || (parts.length === 1 ? parts[0]![0] : '')
   return parts.sort(([one], [other]) => Number(other === leading) - Number(one === leading)).map(([name, value]) => {
     const part = fieldsOf(value)
-    const { source, object, key: _key, match, fields: _fields, ...rule } = part
+    const { source, object, key: _key, moved_to, first_by, match, missing: _missing, fields: _fields, ...rule } = part
     const content = read.get(`object/${textOf(object)}`)
     const all = fieldsOf(content?.fields)
     const own = (field: string): Content => (Object.hasOwn(all, field) ? fieldsOf(all[field]) : {})
@@ -51,10 +55,10 @@ export function keyRows(thing: Content, read: ReadEntries): KeyRow[] {
     const first = (field: string): string => { const { examples } = own(field); return Array.isArray(examples) ? textOf(examples[0]) : '' }
     return {
       name, source: textOf(source) || name, leads: name === leading,
-      place: table === '' ? null : `${table}.${fields.map((field) => textOf(own(field).column) || field).join(' + ')}`,
+      place: table === '' ? null : [table, fields.map((field) => textOf(own(field).column) || field).join(' + ')].filter((part) => part !== '').join('.'),
       fields: fields.map((field) => ({ name: field, title: titles.get(field) ?? field })),
-      numbers: new Set(fields.filter((field) => own(field).type === 'integer' || own(field).format === 'decimal')),
-      rule: rule as KeyReading, match: textOf(match) || null, example: fields.map(first),
+      titles, numbers: new Set(fields.filter((field) => own(field).type === 'integer' || own(field).format === 'decimal')),
+      rule: rule as KeyReading, match: textOf(match) || null, rows: { moved_to, first_by }, example: fields.map(first),
     }
   })
 }
@@ -108,7 +112,7 @@ export function KeyTable({ thing, read, sourceOf }: { thing: Content; read: Read
                   {row.source !== row.name && <span className="block font-normal text-secondary">{written(row.name)}</span>}
                 </th>
                 <td role="cell" className={CELL}>{label('place')}{row.place === null ? read.size > 0 && <span className="text-secondary">{t('companyMap.keys.notSeen')}</span> : <code dir="ltr" className="font-mono">{written(row.place)}</code>}</td>
-                <td role="cell" dir="auto" className={CELL}>{label('rule')}{written(row.match === null ? v.keyRule(row.rule as Json, say) : t('studio.map.say.partMatch', { match: row.match }))}</td>
+                <td role="cell" dir="auto" className={CELL}>{label('rule')}{written([row.match === null ? v.keyRule(row.rule as Json, say) : t('studio.map.say.partMatch', { match: row.match }), ...rowsOfPart(row.rows, (field) => row.titles.get(String(field)) ?? String(field), t)].join(' '))}</td>
                 {isSeen && (
                   <>
                     <td role="cell" className={CELL}>

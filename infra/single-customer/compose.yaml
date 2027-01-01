@@ -1,0 +1,322 @@
+# An installation for one customer on one machine (CTL-10, docs/cloud/single-customer.md#on-one-machine): the whole product from the same images as in a cloud.
+#
+# This file belongs to a version, as `versions/` and `database/` do. What an installation says itself stands in `.env`, `platform.env`, `machine/` and `secrets/`, which no version writes.
+# The guide has each step; in short:
+#
+#   docker compose run --rm prepare && docker compose up -d --wait
+#
+# The version and the names of the images are put in by `pack.ts`. In a cloud the same parts are made by infra/tofu.
+name: cowork
+x-version: "@version@"
+
+x-log: &log
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" }
+
+x-platform: &platform
+  image: ${COWORK_PLATFORM_IMAGE:-@platform@}
+  restart: unless-stopped
+  logging: *log
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  env_file:
+    - path: platform.env
+  # what follows from this file counts before what platform.env says
+  environment: &settings
+    NEXGILE_ENV: production
+    PLATFORM_SINGLE_ORG: "1"
+    PLATFORM_HOST: 0.0.0.0
+    PLATFORM_PUBLIC_URL: https://${COWORK_HOST:?the name of the app is missing in .env}
+    PLATFORM_ALLOWED_ORIGINS: https://${COWORK_HOST}
+    PLATFORM_PREVIEWS_ADDRESS: ${PREVIEWS_HOST:+https://${PREVIEWS_HOST}}
+    PLATFORM_TRUST_PROXY_HOPS: "1"
+    # the copies speak with each other on networks that nothing outside this machine reaches: a machine for workspaces is connected to one of them, a browser to another
+    PLATFORM_INTERNAL_HOST: 0.0.0.0
+    PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: "1"
+    PLATFORM_INTERNAL_PLAINTEXT_OK: "1"
+    PLATFORM_METRICS_TOKEN_FILE: /run/secrets/metrics-token
+    PLATFORM_UNSUBSCRIBE_KEY_FILE: /run/secrets/unsubscribe-key
+    DATABASE_URL_FILE: /run/secrets/database-app
+    DATABASE_SYSTEM_URL_FILE: /run/secrets/database-system
+    # a connection of the app takes up to 350 MB (docs/cloud/database.md, "The memory of a connection"): the usual 20 for each copy could fill the machine, and 4 cores do no more at once
+    DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+    OBJECT_STORAGE_ENDPOINT: https://${FILES_HOST:?the name of the files is missing in .env}
+    OBJECT_STORAGE_REGION: us-east-1
+    OBJECT_STORAGE_FORCE_PATH_STYLE: "1"
+    OBJECT_STORAGE_BUCKET: cowork-objects
+    OBJECT_STORAGE_EXPORTS_BUCKET: cowork-exports
+    OBJECT_STORAGE_ACCESS_KEY_ID_FILE: /run/secrets/storage-key-id
+    OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE: /run/secrets/storage-key
+    NODE_EXTRA_CA_CERTS: /run/secrets/authorities
+    # the company's proxy, where it is the only way out; never for what is in this installation
+    HTTPS_PROXY: ${COWORK_PROXY:-}
+    HTTP_PROXY: ${COWORK_PROXY:-}
+    NO_PROXY: localhost,127.0.0.1,db,storage,platform,${COWORK_HOST},${FRAMES_HOST},${FILES_HOST},${COWORK_PROXY_NOT_FOR:-}
+  secrets: [metrics-token, unsubscribe-key, database-app, database-system, storage-key-id, storage-key, authorities]
+  networks:
+    # the front door finds both copies under this name
+    inside: { aliases: [platform] }
+    outside:
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    buckets: { condition: service_completed_successfully }
+  stop_grace_period: 40s
+  healthcheck:
+    test: [CMD, bun, -e, "fetch('http://127.0.0.1:8080/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 5s
+    timeout: 5s
+    start_period: 60s
+    retries: 6
+
+services:
+  # Makes what is missing in secrets/ and says what is wrong. It changes nothing that is there.
+  prepare:
+    image: ${COWORK_PLATFORM_IMAGE:-@platform@}
+    profiles: [by-hand]
+    user: "0"
+    network_mode: none
+    command: [bun, /cowork/versions/@version@/installation.js, prepare]
+    environment:
+      COWORK_HOST: ${COWORK_HOST:-}
+      FRAMES_HOST: ${FRAMES_HOST:-}
+      FILES_HOST: ${FILES_HOST:-}
+      PREVIEWS_HOST: ${PREVIEWS_HOST:-}
+    volumes: [".:/cowork"]
+
+  # Asks everybody outside without whom nothing works, as the platform does, and compares the clocks. It changes nothing.
+  check:
+    <<: *platform
+    profiles: [by-hand]
+    restart: "no"
+    command: [bun, /cowork/versions/@version@/installation.js, check]
+    networks: [outside]
+    depends_on: []
+    volumes: [".:/cowork:ro"]
+
+  front:
+    image: ${COWORK_PLATFORM_IMAGE:-@platform@}
+    restart: unless-stopped
+    logging: *log
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    command: [bun, /cowork/versions/@version@/installation.js, front]
+    environment:
+      COWORK_HOST: ${COWORK_HOST}
+      FRAMES_HOST: ${FRAMES_HOST:?the name of the frames is missing in .env}
+      FILES_HOST: ${FILES_HOST}
+      PREVIEWS_HOST: ${PREVIEWS_HOST:-}
+    ports:
+      - "${COWORK_LISTEN:-0.0.0.0}:443:443"
+      - "${COWORK_LISTEN:-0.0.0.0}:80:80"
+    volumes:
+      # each version has a folder of its own, so that the door which is open goes on while the next one is unpacked beside it
+      - ./versions:/cowork/versions:ro
+    secrets: [site-certificate, site-key]
+    # it needs no name from outside: while a part of this installation is not there yet, nobody else is asked for it
+    dns: [127.0.0.1]
+    networks:
+      inside:
+        # the platform calls these names itself, and stays in here
+        aliases: ["${COWORK_HOST}", "${FILES_HOST}"]
+      outside:
+    healthcheck:
+      test: [CMD, bun, /cowork/versions/@version@/installation.js, answers]
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # Two copies. Each does the whole work alone, so that one which fails, or is replaced by the next version (update.sh), interrupts nobody.
+  platform-1:
+    <<: *platform
+
+  platform-2:
+    <<: *platform
+
+  logins:
+    image: ${COWORK_DATABASE_IMAGE:-@database@}
+    restart: "no"
+    logging: *log
+    user: postgres
+    entrypoint: [/bin/sh, /cowork/logins.sh]
+    volumes: ["./database:/cowork:ro"]
+    secrets: [database-admin, database-logins, authorities]
+    networks: [inside]
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Each new version brings its changes to the tables itself, before the platform of that version starts. The version before goes on working with them.
+  migrate:
+    image: ${COWORK_PLATFORM_IMAGE:-@platform@}
+    restart: "no"
+    logging: *log
+    command: [bun, /cowork/versions/@version@/installation.js, migrate]
+    environment:
+      NODE_EXTRA_CA_CERTS: /run/secrets/authorities
+    volumes: ["./versions:/cowork/versions:ro"]
+    secrets: [database-migrator, authorities]
+    networks: [inside]
+    depends_on:
+      logins: { condition: service_completed_successfully }
+
+  buckets:
+    image: ${COWORK_PLATFORM_IMAGE:-@platform@}
+    restart: "no"
+    logging: *log
+    command: [bun, /cowork/versions/@version@/installation.js, buckets]
+    environment:
+      COWORK_HOST: ${COWORK_HOST}
+    volumes: ["./versions:/cowork/versions:ro"]
+    secrets: [storage-key-id, storage-key]
+    networks: [inside]
+    depends_on:
+      storage: { condition: service_healthy }
+
+  db:
+    image: ${COWORK_DATABASE_IMAGE:-@database@}
+    restart: unless-stopped
+    logging: *log
+    shm_size: 1gb
+    # `database/start.sh` and `database/keep.sh`: each piece of the log is kept beside the database, at the latest five minutes after it was written
+    entrypoint: [/bin/sh, /cowork/start.sh]
+    command:
+      - postgres
+      - -cssl=on
+      - -cssl_cert_file=/run/secrets/database-certificate
+      - -cssl_key_file=/run/secrets/database-key
+      - -cmax_connections=300
+      - -carchive_mode=on
+      - -carchive_command=/bin/sh /cowork/keep.sh %p %f
+      - -carchive_timeout=300
+      # after a restore nobody is answered before the whole log is read
+      - -chot_standby=off
+    environment:
+      # a folder below, so that `database/restore.sh` can keep what was there beside it
+      PGDATA: /var/lib/postgresql/data/now
+      POSTGRES_USER: cowork
+      POSTGRES_DB: nexgile
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-admin
+    volumes:
+      - database:/var/lib/postgresql/data
+      - &copies ${COWORK_COPIES_IN:-copies}:/var/lib/postgresql/backup
+      - ./database:/cowork:ro
+      - ./database/made.sh:/docker-entrypoint-initdb.d/made.sh:ro
+    secrets: [database-admin, database-certificate, database-key]
+    networks: [inside]
+    healthcheck:
+      # over the network: what the server answers during its first start, on its socket alone, is not yet the database
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, cowork, -d, nexgile]
+      interval: 2s
+      timeout: 3s
+      start_period: 60s
+      retries: 30
+
+  # A whole copy of the database each day, beside the log that `db` keeps (docs/cloud/single-customer.md#backup-and-restore).
+  copies:
+    image: ${COWORK_DATABASE_IMAGE:-@database@}
+    restart: unless-stopped
+    logging: *log
+    user: postgres
+    network_mode: service:db
+    entrypoint: [/bin/sh, /cowork/copies.sh]
+    environment:
+      COWORK_KEEP_COPIES: ${COWORK_KEEP_COPIES:-7}
+    volumes: [*copies, "./database:/cowork:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, /bin/sh, /cowork/copies.sh, fresh]
+      interval: 60s
+      start_interval: 2s
+      timeout: 10s
+      start_period: 300s
+      retries: 3
+
+  # While the installation is stopped: the database as it was at a time.
+  restore:
+    image: ${COWORK_DATABASE_IMAGE:-@database@}
+    profiles: [by-hand]
+    user: postgres
+    entrypoint: [/bin/sh, /cowork/restore.sh]
+    volumes: [database:/var/lib/postgresql/data, *copies, "./database:/cowork:ro"]
+    networks: [inside]
+
+  # While it runs: whether a copy comes back whole.
+  drill:
+    image: ${COWORK_DATABASE_IMAGE:-@database@}
+    profiles: [by-hand]
+    user: postgres
+    entrypoint: [/bin/sh, /cowork/drill.sh]
+    volumes: [*copies, "./database:/cowork:ro"]
+    secrets: [database-admin, authorities]
+    networks: [inside]
+
+  # After a restore: the files that were deleted since that time.
+  files-back:
+    image: ${COWORK_PLATFORM_IMAGE:-@platform@}
+    profiles: [by-hand]
+    entrypoint: [bun, /cowork/versions/@version@/installation.js, files-back]
+    environment:
+      COWORK_HOST: ${COWORK_HOST}
+    volumes: ["./versions:/cowork/versions:ro"]
+    secrets: [storage-key-id, storage-key]
+    networks: [inside]
+
+  storage:
+    image: ${COWORK_STORAGE_IMAGE:-@storage@}
+    restart: unless-stopped
+    logging: *log
+    command: [mini, -s3.config=/run/secrets/storage-settings, "-s3.allowedOrigins=https://${COWORK_HOST}", -master.telemetry=false]
+    volumes: ["files:/data"]
+    secrets: [storage-settings]
+    networks: [inside]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8333/healthz"]
+      interval: 2s
+      timeout: 3s
+      start_period: 60s
+      retries: 30
+
+  # Runs the workspaces, on this machine or on others (docs/cloud/own-machines.md). It is paired once, in the settings of the organisation.
+  machine:
+    image: ${COWORK_MACHINE_IMAGE:-@machine@}
+    profiles: [machine]
+    restart: unless-stopped
+    logging: *log
+    network_mode: host
+    group_add: ["${DOCKER_GROUP:-0}"]
+    environment:
+      # the image of the workspaces that belongs to this version; `image` in machine/settings.json counts before it
+      NEXGILE_MACHINE_IMAGE: ${COWORK_RUNNER_IMAGE:-@runner@}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/nexgile-machine:/var/lib/nexgile-machine
+      - ./machine:/etc/nexgile-machine:ro
+
+networks:
+  # nothing in here finds a way out of this machine
+  inside: { internal: true }
+  outside:
+
+volumes:
+  database:
+  copies:
+  files:
+
+secrets:
+  site-certificate: { file: ./secrets/site.pem }
+  site-key: { file: ./secrets/site.key }
+  authorities: { file: ./secrets/authorities.pem }
+  metrics-token: { file: ./secrets/metrics-token }
+  unsubscribe-key: { file: ./secrets/unsubscribe-key }
+  database-admin: { file: ./secrets/database-admin }
+  database-app: { file: ./secrets/database-app }
+  database-system: { file: ./secrets/database-system }
+  database-migrator: { file: ./secrets/database-migrator }
+  database-logins: { file: ./secrets/database-logins }
+  database-certificate: { file: ./secrets/database.pem }
+  database-key: { file: ./secrets/database.key }
+  storage-settings: { file: ./secrets/storage.json }
+  storage-key-id: { file: ./secrets/storage-key-id }
+  storage-key: { file: ./secrets/storage-key }

@@ -261,7 +261,7 @@ function SharedByOthers({ preview, place, onCopy, said, linkRef }: { preview: Pr
         <PrimaryButton className={SMALL} onClick={onCopy} data-share-copy="">{t('cloud.share.copy')}</PrimaryButton>
         <OpenLink preview={preview} />
       </div>
-      <p role="status" className={`wrap-anywhere empty:hidden ${said?.isGood === false ? 'text-destructive' : 'text-secondary'}`}>{said?.text ?? ''}</p>
+      <p role="status" data-press-result="" className={`wrap-anywhere empty:hidden ${said?.isGood === false ? 'text-destructive' : 'text-secondary'}`}>{said?.text ?? ''}</p>
     </div>
   )
 }

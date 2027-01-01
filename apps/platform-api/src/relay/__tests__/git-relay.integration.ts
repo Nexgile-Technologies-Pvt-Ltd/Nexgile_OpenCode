@@ -589,6 +589,31 @@ describe('the address for a workspace', () => {
     expect(await count('relay_orders')).toBe(0)
   })
 
+  test('a text from a workspace gives GitLab no order: the path alone would not tell that it approves or merges', async () => {
+    const c = await connectedServer()
+    const r = await workspaceWith([c.repositories[0]!.id])
+    const [{ cloneUrl }, token] = [r.repositories[0]!, await r.token()]
+    const sent: unknown[] = []
+    const serving = c.relay.serve(async (order) => {
+      const { body } = order as Extract<RelayOrder, { do: 'git' }>
+      sent.push(JSON.parse(Buffer.from((body as { inline: string }).inline, 'base64').toString('utf8')))
+      return answered(text('{}'))
+    })
+    const write = (method: string, path: string, body: string) => from(cloneUrl, token, `/api/v4/projects/7/merge_requests${path}`, { method, headers: { 'content-type': 'application/json' }, body })
+    for (const [method, path, body] of [
+      ['POST', '/3/notes', '{"body":"Fine.\\n/approve"}'], ['PUT', '/3/notes/4', '{"body":"/merge"}'], ['POST', '/3/discussions', '{"body":"  /approve","position":{"new_line":2}}'],
+      ['PUT', '/3', '{"description":"Ready.\\n/merge\\n/label ~shop"}'], ['POST', '/3/notes', '{"body":"Nothing of it: a/b, 12 \\u00e9"}'], ['PUT', '/3/merge', '{"sha":"abc"}'],
+      // the last one of two counts for GitLab as well as here, and only one goes on
+      ['POST', '/3/notes', '{"body":"fine","body":"/approve"}'],
+    ] as const) expect((await write(method, path, body)).status).toBe(200)
+    await serving.stop()
+    expect(sent).toEqual([
+      { body: 'Fine.\n/\u200bapprove' }, { body: '/\u200bmerge' }, { body: '  /\u200bapprove', position: { new_line: 2 } },
+      { description: 'Ready.\n/\u200bmerge\n/label ~shop' }, { body: 'Nothing of it: a/b, 12 \u00e9' }, { sha: 'abc' }, { body: '/\u200bapprove' },
+    ])
+    for (const what of ['approve', 'unapprove']) expect((await write('POST', `/3/${what}`, '{}')).status).toBe(403)
+  })
+
   test('the relay is away, or turned off: Git prints it, and no order is written', async () => {
     const c = await connectedServer()
     const r = await workspaceWith([c.repositories[0]!.id])

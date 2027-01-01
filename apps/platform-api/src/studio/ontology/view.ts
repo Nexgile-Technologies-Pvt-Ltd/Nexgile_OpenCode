@@ -15,7 +15,7 @@ import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
 import { fileOf } from './catch-up.ts'
 import { asProblems, namedByQuery, problemsIn, type Look } from './problems.ts'
-import { approvalsOf, decisionsOf, linksAmong, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
+import { approvalsOf, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
 
 /** The person who looks at the map, or decides. */
 export interface Caller extends ProjectStanding {
@@ -80,6 +80,7 @@ export const sourcesIn = (content: EntryContent): Source[] => (Array.isArray(con
 const lookIn = (tx: OrgTx, projectId: string): Look => ({
   entries: async (keys) => (await readEntries(tx, projectId, keys as StudioMapKey[])).filter(({ removed }) => !removed).map(({ entry }) => entry),
   linksAmong: async (objects) => (await linksAmong(tx, projectId, objects)).map(({ entry }) => entry),
+  beside: async (names) => (await entriesBeside(tx, projectId, names)).map(({ entry }) => entry),
 })
 
 /** What keeps an entry of the project from being complete (`problems.ts`). */
@@ -196,7 +197,7 @@ export function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>
 }
 
 export const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
-export const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
+export const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason, evidence }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }), ...(evidence !== undefined && { evidence }) }))
 
 /**
  * `source` comes without the words that the reader may not see (`withoutQuotes`). It is a draft, so any part of it can be anything: what is

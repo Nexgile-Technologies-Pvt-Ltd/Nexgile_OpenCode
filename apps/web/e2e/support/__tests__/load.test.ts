@@ -63,6 +63,17 @@ describe('gotoReady', () => {
     expect(emitter.listenerCount('requestfailed')).toBe(0)
   })
 
+  it('does first what has to come before another load, and nothing of it before the first one', async () => {
+    const order: string[] = []
+    const { page, visited } = standIn([
+      p => { order.push('first'); p.emit('requestfailed', failed('http://localhost:5180/src/main.tsx', NETWORK_CHANGED)) },
+      () => { order.push('second') },
+    ])
+    await gotoReady(page, '/api/v1/auth/sign-in', async () => {}, { log, beforeAgain: async () => { order.push('leaves') } })
+    expect(order).toEqual(['first', 'leaves', 'second'])
+    expect(visited).toHaveLength(2)
+  })
+
   it("loads again when Safari's engine has no answer for the page; one that was answered may take longer, and another browser waits", async () => {
     const never = () => new Promise<null>(() => {})
     const answer = { request: () => ({ isNavigationRequest: () => true }), frame: () => 'main' }
@@ -400,6 +411,14 @@ describe('rescueCutLoads', () => {
     expect(seen.reloads).toBe(3)
   })
 
+  it('a page that got no answer is known by its words: those of a list, and those of Retry in place of the whole page', () => {
+    const says = (innerText: string): boolean => new Function('document', `return ${SAYS_OFFLINE}`)({ body: { innerText } }) as boolean
+    expect(says("Chats\nCan't reach the server. Check your connection and try again.")).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again.\nRetry')).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again. Reference: 01a2')).toBe(true)
+    expect(says('Chats\nNo chats yet')).toBe(false)
+  })
+
   it('loads a page again that says it cannot reach the server, when a read that nothing answered yet was cut each of the three times', async () => {
     const { page: p, emitter, seen, state } = page({ started: true, offline: true })
     const stop = rescueCutLoads(p, fast)
@@ -433,6 +452,17 @@ describe('rescueCutLoads', () => {
     emitter.emit('request', request(seen.url, { type: 'document' }))
     await cut(3)
     expect(seen.reloads).toBe(2)
+    // a file of the app without which it cannot even ask: as often, and only while the page says so
+    const part = 'http://localhost:5180/assets/all-routes-a.js'
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    await cut(2, { type: 'script' }, part)
+    expect(seen.reloads).toBe(2)
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
+    expect(lines.at(-1)).toBe(`[web-e2e] ${seen.url}: the app got no answer, ${part} failed 3 times with ${NETWORK_CHANGED}, so it loads again`)
+    state.offline = false
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
     stop()
     expect(['request', 'response', 'requestfailed'].map((name) => emitter.listenerCount(name))).toEqual([0, 0, 0])
   })

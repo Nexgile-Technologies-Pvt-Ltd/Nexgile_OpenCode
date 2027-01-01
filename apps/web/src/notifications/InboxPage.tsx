@@ -127,7 +127,7 @@ export default function InboxPage() {
               value={orgId ?? ALL_ORGS}
               onChange={event => setOrg(event.target.value)}
               data-inbox-org=""
-              className="h-11 min-w-0 max-w-60 rounded-lg border border-border bg-raised px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-11 min-w-0 max-w-60 rounded-lg border border-[color:var(--border-control)] bg-raised px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {memberships.map(m => (
                 <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>

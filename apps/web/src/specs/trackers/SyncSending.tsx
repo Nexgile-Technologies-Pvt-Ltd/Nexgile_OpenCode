@@ -20,9 +20,11 @@ import { ticketKindOf, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type Tracke
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CredentialFields } from '../../settings/pages/ConnectionParts'
 import { connectionProblem, emptyForm, hasProblems, writerBody, writerProblems, type ConnectionField, type FormProblems } from '../../settings/pages/connection-model'
+import { useKeptMost } from '../../shell/kept-place'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FIELD_KEYS, PRIORITY_KEYS } from '../items/model'
@@ -181,7 +183,7 @@ export function changeWords(change: Pick<TrackerChangeToSend, 'field' | 'from' |
 function List({ name, title, none, more, rows, children }: { name: string; title: string; none: string; more: boolean; rows: ReadonlyArray<{ id: string; about: ReactNode; words: ReactNode }>; children?: ReactNode }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [shown, setShown] = useState(ROWS)
+  const [shown, setShown] = useKeptMost(`sync-${name}`, ROWS)
   const left = rows.length - shown
   return (
     <div className="flex min-w-0 flex-col gap-2" data-sync-list={name}>
@@ -196,7 +198,7 @@ function List({ name, title, none, more, rows, children }: { name: string; title
           ))}
         </ul>
       )}
-      {left > 0 && <SecondaryButton className="min-h-9 w-fit" onClick={() => setShown((n) => n + ROWS)} data-sync-list-more={name}>{t('specs.trackers.sync.morePeople', { count: left, number: formatNumber(left, { locale: i18n.language || 'en' }) })}</SecondaryButton>}
+      {left > 0 && <SecondaryButton className="min-h-9 w-fit" onClick={() => setShown(shown + ROWS)} data-sync-list-more={name}>{t('specs.trackers.sync.morePeople', { count: left, number: formatNumber(left, { locale: i18n.language || 'en' }) })}</SecondaryButton>}
       {left <= 0 && more && <p className="text-caption text-foreground/70">{t('specs.trackers.sync.sending.more', { number: formatNumber(rows.length, { locale: i18n.language || 'en' }) })}</p>}
       {children}
     </div>
@@ -228,7 +230,7 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  const mine = writerProblems(form, new Date())
+  const mine = writerProblems(form, new Date(serverNow()))
   const problems: FormProblems = { ...Object.fromEntries(Object.entries(mine).filter(([field]) => left.has(field as ConnectionField))), ...refused }
   const sends = sentWith(owners)
   const sets = WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] === 'jira')

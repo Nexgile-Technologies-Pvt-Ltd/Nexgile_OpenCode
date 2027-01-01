@@ -62,6 +62,7 @@ import {
   RESYNC_JOB,
   RESYNC_WORKING_MS,
   rightsEnded,
+  settleWork,
   START_OUTSIDE_FLAG,
   startDeadlineMs,
   STOP_JOB,
@@ -73,15 +74,17 @@ import {
   type CoworkThreadsEnv,
   type EndInput,
 } from './service.ts'
-import { forgetTask, hasEnded, heldThreads, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
+import { forgetTask, hasEnded, heldThreads, isTokenRevoked, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
 import { PERSON_OFF_JOB } from './person-off.ts'
 import { applyChange, type OutsideChange } from './sync.ts'
 
 export const RUNNER_CALL_TIMEOUT_MS = 30_000
 /** A job that says nothing for this long is not at the runner any more: the next one goes on. */
 export const HOLD_MS = 15 * 60_000
-/** Between two looks whether the repositories are there. */
-const CLONING_EVERY_MS = 5_000
+/** Between two looks whether the repositories are there, or whether the runner has heard of a switch. */
+const AGAIN_EVERY_MS = 5_000
+/** A runner has heard of a switch after this long (it asks every 30 seconds): what it says then is so. */
+export const SWITCH_HEARD_MS = 120_000
 /** A thread that should work, on a runner that says nothing, ends after this long. */
 export const SILENT_MS = 30 * 60_000
 /** Messages that one job gives before it lets others work. */
@@ -137,11 +140,12 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
     await loseAccess(env, tx, row)
     return { kind: 'none' }
   }
+  if (isNew && (await isTokenRevoked(tx, row.tokenId))) return end({ state: 'stopped', code: 'access_lost', message: 'The API token that asked for it was revoked before it began.' })
   const flag = ([START_OUTSIDE_FLAG, 'cloud.tasks.start'] as const).find((key) => !env.flagEnabled(key, { orgId: tx.orgId, userId: row!.actsFor! }))
   if (flag) return end({ state: 'failed', code: 'feature_disabled', message: 'Work from outside the app is switched off.' })
   const held = { workJob: jobId, workJobAt: new Date(env.now()) }
   if (message) {
-    if (!message.sentBy || !(await mayWork(tx, row.workspaceId, message.sentBy))) {
+    if (!message.sentBy || !(await mayWork(tx, row.workspaceId, message.sentBy)) || (await isTokenRevoked(tx, message.tokenId))) {
       await settleMessage(tx, message.id, { state: 'refused', errorCode: 'access_lost' }, new Date(env.now()))
       return nextStep(env, tx, threadId, jobId)
     }
@@ -247,7 +251,12 @@ async function atRunner(env: CoworkThreadsEnv, ctx: JobContext, step: AtRunner):
     const askedAt = performance.now()
     const answer = await call(env, step)
     // switched on here a moment ago: the runner hears of it with its next heartbeat
-    if ((answer as { code?: unknown } | null)?.code === 'feature_disabled' && ctx.attempt < ctx.maxAttempts) throw new Error('the runner does not know yet that work from outside is switched on')
+    const askedFor = step.kind === 'start' ? step.row.createdAt : step.message.createdAt
+    if ((answer as { code?: unknown } | null)?.code === 'feature_disabled' && env.now() - askedFor.getTime() < SWITCH_HEARD_MS) {
+      await comeBack(env, ctx, step, 'switch')
+      ctx.log.info('The runner of a thread from outside does not know yet that such work is switched on', { event: 'cowork_threads.switch', thread_id: step.row.id, org_id: step.row.orgId, workspace_id: step.row.workspaceId, step: step.kind })
+      return false
+    }
     await (step.kind === 'start' ? started(env, ctx, step, answer as StartOutsideThreadResult, performance.now() - askedAt) : delivered(env, ctx, step, answer as SendToOutsideThreadResult))
     await place.began()
     return true
@@ -374,6 +383,7 @@ async function delivered(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<A
       return
     }
     await settleMessage(tx, message.id, { state: 'taken', how: answer.how }, at)
+    await settleWork(tx, row.id, message.id)
     await applyChange(env, tx, row.workspaceId, now, { asAnswer: true, goesOn: answer.how !== 'budget' && answer.how !== 'again' })
     ctx.log.info('A message from outside was given to its thread', { event: 'cowork_threads.message_taken', thread_id: row.id, message_id: message.id, org_id: row.orgId, how: answer.how })
   })
@@ -404,12 +414,16 @@ export function endForCallError(err: unknown): EndInput | null {
   return null
 }
 
+/** The thread is looked at again in some seconds, without using up the attempts of this job. */
+const comeBack = (env: CoworkThreadsEnv, ctx: JobContext, { row }: AtRunner, why: 'cloning' | 'switch') =>
+  inOrg(env, row.orgId, `cowork.threads.${why}`, (tx) => letGo(env, tx, row.id, ctx.jobId, () => enqueueWork(tx, row.id, `${why}:${Bun.randomUUIDv7()}`, new Date(env.now() + AGAIN_EVERY_MS))))
+
 async function callFailed(env: CoworkThreadsEnv, ctx: JobContext, step: AtRunner, err: unknown): Promise<false> {
   const { row } = step
   const detail = detailOf(err)
   const line = { thread_id: row.id, org_id: row.orgId, workspace_id: row.workspaceId, step: step.kind, attempt: ctx.attempt, detail }
   if (err instanceof RunnerCallError && err.detail === 'starting') {
-    await inOrg(env, row.orgId, 'cowork.threads.cloning', (tx) => letGo(env, tx, row.id, ctx.jobId, () => enqueueWork(tx, row.id, `cloning:${Bun.randomUUIDv7()}`, new Date(env.now() + CLONING_EVERY_MS))))
+    await comeBack(env, ctx, step, 'cloning')
     ctx.log.info('A thread from outside waits for the first clone of its workspace', { event: 'cowork_threads.cloning', ...line })
     return false
   }

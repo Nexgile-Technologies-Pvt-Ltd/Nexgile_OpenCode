@@ -7,7 +7,7 @@
  * and area, then the way in. Each step may be sent again, so a second press after a failure goes on where it stopped.
  */
 import type { Company, CompanyAsk, CompanyOrg, LegalRequirement, PlatformClient, WorkArea } from '@nexgile/platform-client'
-import { codeOf, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../../shell/errors'
+import { codeOf, isHandledBySession, lastWords, reasonOf, retryAfterOf } from '../../shell/errors'
 import type { CreateOrgForm, FieldFaults, CreateOrgProblem } from '../create-org'
 import { nameProblem, type NameProblem } from '../display-name'
 import type { PersonalSpaceStarter } from '../personal-space'
@@ -29,6 +29,15 @@ export function firstWay(company: Company): Way {
   if (full && !company.ask) return { kind: 'join', org: full }
   if (!company.mayStart) return { kind: 'wait' }
   return company.domain && mayCreate(company) ? { kind: 'create' } : { kind: 'personal' }
+}
+
+/**
+ * The way after the company became known to a page that could not ask at first. What somebody has begun meanwhile stays, where the company allows it: the press
+ * below their hand must not become another one.
+ */
+export function wayOnceKnown(company: Company, way: Way, hasBegun: boolean): Way {
+  const isOpen = way.kind === 'personal' ? company.mayStart : way.kind === 'create' && mayCreate(company)
+  return hasBegun && isOpen ? way : firstWay(company)
 }
 
 /** The other ways, as the links under the button. */
@@ -86,8 +95,7 @@ export interface FirstRunDeps {
 
 export function unexpected(error: unknown): FirstRunProblem {
   if (codeOf(error) === 'rate_limited') return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 /** What joining and asking may end with, on the first page and on the card of a personal space. */

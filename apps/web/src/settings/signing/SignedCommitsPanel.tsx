@@ -229,7 +229,7 @@ export function SignedCommitsView({ signing, canEdit, said, problem, onOpen }: S
         )}
         <EndedKeys keys={ended} />
         {!canEdit && <p className="text-label-sm text-secondary">{t('web.settings.git.commitNames.whoChanges')}</p>}
-        <div role="status" className="contents">{said && <Notice tone="info">{said}</Notice>}</div>
+        <div role="status" data-press-result="" className="contents">{said && <Notice tone="info">{said}</Notice>}</div>
         {problem && <ProblemNotice problem={problem} />}
       </SettingsCard>
     </div>

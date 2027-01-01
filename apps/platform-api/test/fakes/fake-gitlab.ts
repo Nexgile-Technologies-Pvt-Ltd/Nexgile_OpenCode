@@ -66,7 +66,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gitHttpBackend } from '../../../../infra/dev/fake-github/git-http.ts'
-import { git, gitEnv, isAncestor, listBranches, revParse } from '../../../../infra/dev/fake-github/repos.ts'
+import { branchMoves, git, gitEnv, isAncestor, keepMoves, listBranches, movedBy, revParse } from '../../../../infra/dev/fake-github/repos.ts'
 import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.ts'
 import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { FakeGitRepository } from './git-repository.ts'
@@ -675,6 +675,16 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
       const said = m[2] === '/events' ? mrsOf(p.id).flatMap((mr) => mr.discussions.flatMap((d) => d.notes.map((n, i) => ({ note: noteJson(mr, n, i > 0), title: mr.title })))) : []
+      // PRQ-9: who pushed. https://docs.gitlab.com/api/events/#list-all-visible-events-for-a-project, read 2026-12-31
+      if (m[2] === '/events' && url.searchParams.get('action') === 'pushed') {
+        const dir = repoDir(p)
+        const pushes = (seeded.has(p.id) ? listBranches(dir) : []).flatMap(({ name }) => branchMoves(dir, name).map((move) => ({ ...move, name }))).sort((a, b) => b.at.getTime() - a.at.getTime())
+        return page(pushes.map(({ before, after, by, at, name }, i) => ({
+          id: 90_000 - i, project_id: p.id, action_name: before === null ? 'pushed new' : 'pushed to', target_id: null, target_iid: null, target_type: null, target_title: null, created_at: at.toISOString(), imported: false, imported_from: 'none',
+          ...(by === null ? { author_id: null, author_username: null } : { author_id: user(by).id, author_username: by, author: user(by) }),
+          push_data: { commit_count: 1, action: before === null ? 'created' : 'pushed', ref_type: 'branch', commit_from: before, commit_to: after, ref: name, commit_title: '', ref_count: null },
+        })), url)
+      }
       const answer = gitlabNewsAnswer(newsOf(p.id), p.id, `${baseUrl}/${fullPathOf(p)}`, m[2]!, url.searchParams, said)
       if (answer !== undefined) return answer === null ? notFound('Not') : Array.isArray(answer) ? page(answer, url) : json(answer)
     }
@@ -1093,7 +1103,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (made.code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 500 })
       const sha = made.stdout.trim()
       // the branch moves from what it was when the commit started (a new one from nothing), or the commit is refused
-      if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir }).code !== 0) return json({ message: 'Could not update the branch: it changed meanwhile' }, { status: 400 })
+      if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir, env: gitEnv(movedBy(tokenUser(tok).username)) }).code !== 0) return json({ message: 'Could not update the branch: it changed meanwhile' }, { status: 400 })
       if (isFirst) p.defaultBranch = branch
       syncBranches(p)
       writes.push(`commit ${branch}`)
@@ -1401,6 +1411,9 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const b = await readBody(req)
       if (typeof b.title === 'string') mr.title = b.title
       if (typeof b.description === 'string') mr.description = b.description
+      obey(tok, p, mr, b.description)
+      // PRQ-10: an open one goes into another branch
+      if (typeof b.target_branch === 'string' && mr.state === 'opened') mr.targetBranch = b.target_branch
       if (b.state_event === 'close') mr.state = 'closed'
       if (b.state_event === 'reopen' && mr.state === 'closed') mr.state = 'opened'
       touch(mr)
@@ -1427,10 +1440,13 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       return page(commitsJson(p, shas), url)
     }
     if (rest === 'reviewers') return page([...mr.reviewers].map(([name, state]) => ({ user: user(name), state, created_at: mr.createdAt })), url)
-    if (rest === 'notes') return notesRoute(req, url, tok, mr, noteId)
+    if (rest === 'notes') return notesRoute(req, url, tok, p, mr, noteId)
     // merge
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-    const b = await readBody(req)
+    return mergeNow(p, mr, await readBody(req))
+  }
+
+  function mergeNow(p: FakeGitLabProject, mr: FakeGitLabMergeRequest, b: { sha?: unknown; squash?: unknown }): Response {
     if (mr.state !== 'opened' || mr.draft) return json({ message: '405 Method Not Allowed' }, { status: 405 })
     const head = headOf(mr)
     if (typeof b.sha === 'string' && b.sha !== head) return json({ message: `SHA does not match HEAD of source branch: ${head}` }, { status: 409 })
@@ -1448,6 +1464,21 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     mr.state = 'merged'
     touch(mr)
     return json(mrJson(mr))
+  }
+
+  /**
+   * What GitLab does for a text that somebody writes at a merge request: a line that begins with `/merge`, `/approve` or `/close`, outside code, is done
+   * with the rights of the token (https://docs.gitlab.com/user/project/quick_actions/, read 2027-01-01). When the request is made there is nothing to
+   * merge yet, so the line stays in the description, and is done when that is written again.
+   */
+  function obey(tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, text: unknown): void {
+    if (typeof text !== 'string' || !mayWrite(tok, p)) return
+    for (const line of text.replace(/^```[^\n]*\n[\s\S]*?^```[^\S\n]*$/gm, '').split('\n')) {
+      const order = /^\s*\/(merge|approve|close)\b/i.exec(line)?.[1]?.toLowerCase()
+      if (order === 'merge') mergeNow(p, mr, {})
+      else if (order === 'approve' && mayApprove(tok, p, mr)) mr.approvedBy.push(tokenUser(tok).username)
+      else if (order === 'close' && mr.state === 'opened') mr.state = 'closed'
+    }
   }
 
   // ─── SYNC-6: diffs, notes and commit statuses ─────────────────────────────
@@ -1551,6 +1582,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       n.position = spot
     }
     nextNoteId++
+    obey(tok, p, mr, b.body)
     touch(mr)
     if (found) {
       found.notes.push(n)
@@ -1661,7 +1693,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   }
 
   const allNotes = (mr: FakeGitLabMergeRequest) => mr.discussions.flatMap((d) => d.notes)
-  async function notesRoute(req: Request, url: URL, tok: FakeGitLabToken, mr: FakeGitLabMergeRequest, noteId: number | null): Promise<Response> {
+  async function notesRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, noteId: number | null): Promise<Response> {
     const me = tokenUser(tok)
     if (noteId === null) {
       if (req.method === 'GET') {
@@ -1678,6 +1710,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (b.body.length > 1_000_000) return json({ message: { note: ['is too long (maximum is 1000000 characters)'] } }, { status: 400 })
       const n: FakeGitLabNote = { id: nextNoteId++, body: b.body, author: me.username, authorId: me.id, bot: me.bot, createdAt: new Date().toISOString() }
       mr.discussions.push({ id: randomBytes(20).toString('hex'), notes: [n] })
+      obey(tok, p, mr, b.body)
       touch(mr)
       return json(noteJson(mr, n, false), { status: 201 })
     }
@@ -1690,6 +1723,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const b = await readBody(req)
     if (typeof b.body !== 'string' || !b.body.trim()) return json({ error: 'body is missing' }, { status: 400 })
     n.body = b.body
+    obey(tok, p, mr, b.body)
     touch(mr)
     return json(noteJson(mr, n, false))
   }
@@ -1825,6 +1859,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       mkdirSync(dirname(repoDir(project)), { recursive: true })
       if (git(['init', '-q', '--bare', '-b', 'main', repoDir(project)], { env: gitEnv() }).code !== 0) throw new Error('fake GitLab: git init failed')
       for (const [key, value] of [['http.receivepack', 'true'], ['uploadpack.allowFilter', 'true'], ['uploadpack.allowAnySHA1InWant', 'true']] as const) git(['config', key, value], { cwd: repoDir(project) })
+      keepMoves(repoDir(project))
       seeded.add(project.id)
     },
     seedRepository(projectId, files = { 'README.md': '# A fake GitLab project\n' }) {
@@ -1857,6 +1892,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         mkdirSync(dirname(dest), { recursive: true })
         ok(['clone', '-q', '--bare', work, dest])
         ok(['config', 'http.receivepack', 'true'], dest)
+        keepMoves(dest)
         // a partial clone (`--filter=blob:none`) asks for its blobs later, as GitLab allows
         ok(['config', 'uploadpack.allowFilter', 'true'], dest)
         ok(['config', 'uploadpack.allowAnySHA1InWant', 'true'], dest)

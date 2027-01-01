@@ -17,6 +17,7 @@ import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
+import { WeakCodeGuide } from '../../WeakCodeGuide'
 import { packagesPath, questionOf, securityPath } from '../asked'
 import { CARD, LINK, NotRead } from '../parts'
 import { securityProblem } from '../problems'
@@ -120,6 +121,7 @@ export function PackagesPage({ client }: { client: SecurityClient }) {
           />
         </>
       )}
+      <WeakCodeGuide part="packages" />
       {repairing && now && (
         <RepairPackages
           client={client} orgId={orgId} question={question} answer={now} hits={repairing.hits} onClose={() => setRepairing(null)} onOld={answer.again}

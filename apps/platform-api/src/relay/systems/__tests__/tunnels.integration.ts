@@ -7,7 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { SYSTEMS_TUNNEL_PATH } from '@nexgile/platform-client/internal'
 import { TUNNEL_LIMITS, TunnelStream } from '@nexgile/tunnel'
 import { SYSTEM_LIMITS } from '../rules.ts'
-import { A, anotherCopy, call, clearSystems, closeSystemsWorld, DATABASE, dial, echo, first, flip, FLAG, list, machineOfThread, offering, open, openSystemsWorld, P, PACKAGES, read, refusalOf, relays, serving, tell, until, w, workspace, type Copy, type Serving } from './systems-world.ts'
+import { A, anotherCopy, call, clearSystems, closeSystemsWorld, DATABASE, dial, echo, first, flip, FLAG, list, machineOfThread, offering, open, openSystemsWorld, P, PACKAGES, read, refusalOf, relays, ruleSet, serving, tell, until, w, workspace, type Copy, type Serving } from './systems-world.ts'
 
 const HOST = 'db.acme.internal'
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
@@ -214,6 +214,20 @@ describe('who gets one', () => {
     await until(isClean)
   })
 
+  test('a workspace that has the set of rules for which the system is open: taking the set away cuts what is open', async () => {
+    const { id, session } = await ready()
+    const set = await ruleSet('Payments', { kind: 'workspace', id })
+    await open('orders-db', { openFor: 'some', ruleSetIds: [set.id] })
+    const line = await dial(session, HOST, 5432)
+    await line.opened
+    const ended = new Promise<any>((resolve) => line.once('error', resolve))
+    const began = performance.now()
+    await set.takeAll()
+    expect((await ended).code).toBe('closed')
+    expect(performance.now() - began).toBeLessThan(2000)
+    await until(isClean)
+  })
+
   test("a change of the relay's file, or its end, cuts it too", async () => {
     for (const change of [(relay: any) => tell(relay, [{ ...DATABASE, port: 6432 }]), (relay: any) => tell(relay, []), () => w.t.admin`delete from relays`]) {
       await clearSystems()
@@ -233,7 +247,7 @@ describe('who gets one', () => {
     const ended = new Promise<any>((resolve) => line.once('error', resolve))
     await w.t.admin`update runner_instances set stopped_at = now() where workspace_id = ${id}`
     expect((await ended).code).toBe('closed')
-    expect(dial(session, HOST, 5432)).rejects.toThrow('refused')
+    await expect(dial(session, HOST, 5432)).rejects.toThrow('refused')
   })
 
   test('nobody without the credential, from a page, or on the other listener', async () => {

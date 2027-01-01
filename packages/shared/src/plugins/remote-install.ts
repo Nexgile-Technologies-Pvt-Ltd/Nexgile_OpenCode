@@ -15,6 +15,7 @@ import { computePluginContentHash } from './content.ts';
 import { installPluginFromFolder, type InstallPluginOptions } from './install.ts';
 import { loadInstalledPlugin } from './loader.ts';
 import { getPluginPath, isValidPluginName, toPluginName } from './paths.ts';
+import { placeRefusal } from './rules.ts';
 import { getPluginRecord, readPluginState, updatePluginRecord } from './state.ts';
 import type { PluginInstallResult, PluginUpdateInfo, PluginUpdateStatus } from './types.ts';
 import { installSkillFromFolder, isSkillFolder } from '../skills/install.ts';
@@ -90,6 +91,8 @@ export async function installPluginFromGit(
   } catch (e) {
     return failure(message(e));
   }
+  const refused = placeRefusal(workspaceRoot, location);
+  if (refused) return failure(refused);
 
   let clone;
   try {

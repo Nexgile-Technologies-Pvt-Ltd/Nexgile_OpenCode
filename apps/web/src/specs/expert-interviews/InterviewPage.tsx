@@ -19,11 +19,13 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
 import { documentsApart } from '../by-name'
+import { WarningNotRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { sendUnlessSo } from '../hooks/already-so'
 import { HeldVersion } from '../hooks/held-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
@@ -123,6 +125,7 @@ function PassOn({ question, but, actions }: { question: Question; but: string | 
   const people = areas.status === 'ready' ? areas.data.people.filter((p) => p.id !== but) : []
   const [chosen, setChosen] = useState('')
   const personId = chosen || (people.some((p) => p.id === named) ? named : '')
+  if (areas.status === 'loading') return <div data-answer-waits="" />
   if (areas.status !== 'ready') return null
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-2" data-pass-question={question.id}>
@@ -248,7 +251,13 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
     }
   }
   const save = async (): Promise<ExpertInterview> => {
-    const now = await client.call('specs.expertInterviews.write', { params, body: bodyOf(updatedAt!, expert, questions) })
+    const body = bodyOf(updatedAt!, expert, questions)
+    const now = await sendUnlessSo(
+      { expertId: expert },
+      () => client.call('specs.expertInterviews.write', { params, body }),
+      () => client.call('specs.expertInterviews.get', { params }),
+      (read) => sameDraft(questions, draftOf(read)) && { expertId: read.expert },
+    )
     // what is stored is what the form shows from here on
     set(now)
     setDraft(null)
@@ -290,6 +299,8 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
           <>
             <InterviewState projectId={project.id} interview={interview} />
             {interview.features.length > 0 && <p className="min-w-0 text-label-sm wrap-anywhere">{t('specs.expertInterviews.card.about')} <span dir="auto">{interview.features.map((f) => f.title).join(', ')}</span></p>}
+            {/* whom to ask, whom to pass a question on to, and the features that an answer can belong to */}
+            {areas.state.status === 'error' && <WarningNotRead of="choices" error={areas.state.error} again={areas.reload} />}
             {interview.state === 'draft' && (
               <>
                 {areas.state.status === 'ready' && <div className="max-w-sm min-w-0"><PersonField label={t('specs.expertInterviews.start.who')} people={areas.state.data.people} value={areas.state.data.people.some((p) => p.id === expert) ? expert : ''} busy={busy} onChange={setExpertId} /></div>}
@@ -298,7 +309,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
             )}
             {interview.state !== 'draft' && interview.questions.length > 0 && <SentQuestions interview={interview} place={place} actions={actions} />}
             <SpecsProblemNotice problem={problem} />
-            <p role="status" className="text-label-sm empty:sr-only" data-interview-said="">{said}</p>
+            <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-interview-said="">{said}</p>
             <div className="flex min-w-0 flex-wrap gap-2">
               {interview.state === 'draft' && <PrimaryButton className="min-h-11" disabled={busy} aria-disabled={busy} onClick={() => send(true)} data-interview-send="">{t('specs.expertInterviews.page.send')}</PrimaryButton>}
               {interview.state === 'draft' && <SecondaryButton className="min-h-11" disabled={busy || !changed} onClick={() => send(false)} data-interview-save="">{t('specs.expertInterviews.page.save')}</SecondaryButton>}

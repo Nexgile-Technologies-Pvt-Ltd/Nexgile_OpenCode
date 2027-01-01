@@ -6,6 +6,9 @@
  *     bun scripts/release.ts sign --key <file> --x64 <image> [--arm64 <image>]
  *
  * `<image>`: `registry/name@sha256:…`, which machines pull; or an image of this computer's Docker, which goes into the release as a file.
+ *
+ * For Windows and macOS (MCH-11) there is no image: a system is in the release when its program and its runner (`nexgile-runner-<system>-<processor>.tar.gz`, which
+ * ./runner-package.ts makes on a machine with that system) lie in the folder.
  */
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -13,7 +16,7 @@ import { join } from 'node:path'
 import { MACHINE_PROTOCOL } from '@nexgile/platform-client/schemas/own-machines'
 import { readRelease, signRelease, type Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
 import { version } from '../package.json'
-import { OUT } from './build.ts'
+import { OUT, TARGETS } from './build.ts'
 
 const PULLED = /^[a-zA-Z0-9][a-zA-Z0-9._/:-]*@sha256:[0-9a-f]{64}$/
 
@@ -57,8 +60,12 @@ export async function release({ dir, version, privateKey, images, now = new Date
     made.images[architecture] = from
     for (const name of [program, from.archive]) if (name) made.files[name] = { bytes: statSync(join(dir, name)).size, sha256: await sha256(join(dir, name)) }
   }
+  for (const target of Object.keys(TARGETS).filter((t) => !t.startsWith('linux-'))) {
+    const names = [`nexgile-machine-${target}`, `nexgile-runner-${target}.tar.gz`]
+    if (names.every((name) => existsSync(join(dir, name)))) for (const name of names) made.files[name] = { bytes: statSync(join(dir, name)).size, sha256: await sha256(join(dir, name)) }
+  }
   const text = JSON.stringify(made, null, 2)
-  if (Object.keys(made.files).length === 0 || !readRelease(text)) throw new Error('a release needs an image and a program for it')
+  if (Object.keys(made.files).length === 0 || !readRelease(text)) throw new Error('a release needs a program, and an image or a runner for it')
   writeFileSync(join(dir, 'release.json'), text)
   writeFileSync(join(dir, 'release.json.sig'), `${signRelease(text, privateKey)}\n`)
   return made

@@ -126,7 +126,10 @@ export function Ask({ client, at, head, places, host, about, onAbout, fieldId, t
                 <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{written(question.question)}</p>
                 {question.place && <p className="text-label-sm">{places.nameOf(question.place.path) === null ? <span dir="ltr">{placeWord(nameIn(places, question.place.path), question.place)}</span> : <ShellLink href={places.hrefOf({ path: question.place.path, lines: question.place })} className={LINK}><span dir="ltr">{placeWord(nameIn(places, question.place.path), question.place)}</span></ShellLink>}</p>}
               </div>
-              <Answer question={question} places={places} onAgain={busy ? null : ({ question: words, place }) => ask(words, place, () => {})} />
+              {/* the answer comes in place of "is being written": without this, a screen reader read its last line alone */}
+              <div aria-atomic="true" className="min-w-0">
+                <Answer question={question} places={places} onAgain={busy ? null : ({ question: words, place }) => ask(words, place, () => {})} />
+              </div>
             </div>
           ))}
         </div>

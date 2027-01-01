@@ -114,6 +114,19 @@ describe('things in several sources', () => {
     expect(pairsIn(own)).toEqual(['CRM.accounts = HELP.customers'])
   })
 
+  test('a table of its own with the same name does not keep the numbers of another system, when nothing inside leads to it', async () => {
+    const numbers = Array.from({ length: 500 }, (_, at) => 40_000 + at * 3)
+    const erpOrders = memorySource('ERP', [table('orders', numbers.map((number) => ({ order_no: String(number).padStart(10, '0'), total: String(number % 97) })))])
+    const calls = table('calls', Array.from({ length: 300 }, (_, at) => ({ id: `T${at}`, order_ref: `#${numbers[(at * 7) % 500]}` })))
+    const own = table('orders', Array.from({ length: 200 }, (_, at) => ({ id: `W-${at}`, wish: `wish ${at}` })))
+    const linksWith = async (links?: Source['links']) => (await propose([erpOrders, { ...memorySource('CRM', [calls, own]), ...(links && { links }) }])).links.map(({ from, to }) => [from.table.name, from.columns, to.source, to.table.name])
+    // nobody looked inside the CRM: its column may lead to its own table
+    expect(await linksWith()).toEqual([])
+    expect(await linksWith([])).toEqual([['calls', ['order_ref'], 'ERP', 'orders']])
+    const [from, to] = [{ schema: calls.table.schema, name: 'calls', columns: ['order_ref'] }, { schema: own.table.schema, name: 'orders', columns: ['id'] }]
+    expect(await linksWith([{ from, to, many: 'from', how: 'match', reason: 'same' }])).toEqual([])
+  })
+
   test('each link to a thing goes by the one rule of its key, also where another one would be shorter', async () => {
     const parcels = table('parcels', crm.slice(0, 400).map(({ number }, at) => ({ parcel_no: `P${7_000 + at}`, customer_no: `C-${String(number).padStart(6, '0')}` })))
     const [orders, asked] = [Array.from({ length: 500 }, (_, at) => 40_000 + at * 3), (every: number) => Array.from({ length: 300 }, (_, at) => 40_000 + ((at * every) % 500) * 3)]
@@ -188,6 +201,35 @@ describe('what is not looked at, and why', () => {
     const found = await propose([memorySource('CRM', [table('accounts', inCrm(crm)), table('leads', [], {}), table('moods', [{ mood: 'good' }, { mood: 'good' }, { mood: 'bad' }], { primaryKey: null }), table('salaries', inCrm(crm), { readable: false })]), memorySource('ERP', [table('KNA1', inErp(erp))])])
     expect(Object.fromEntries(found.notLooked.map(({ table: name, why }) => [name, why]))).toEqual({ 'public.leads': 'empty', 'public.moods': 'no_key', 'public.salaries': 'unreadable' })
     expect(sayNotLooked(found.notLooked)).toContain('CRM: public.salaries was not looked at, because this account may not read it.')
+  })
+
+  // #2507: nobody may take "not answered" for "nothing in common"
+  test('says about which tables a source gave no answer in time, and not about those that answered the second time or have nothing to say', async () => {
+    const sources = (ask: (own: Source) => Partial<Source['ask']>): Source[] => {
+      const slow = memorySource('ERP', [table('KNA1', inErp(erp)), table('notes', [{ text: 'a' }, { text: 'a' }])])
+      return [memorySource('CRM', [table('accounts', inCrm(crm))]), { ...slow, ask: { ...slow.ask, ...ask(slow) } }]
+    }
+    expect((await propose(sources(() => ({})))).unheard).toEqual([])
+    const late = { ok: false, why: 'too_slow' } as const
+    for (const ask of [
+      () => ({ count: async () => late }), ({ ask: own }: Source) => ({ rows: async (...given: Parameters<Source['ask']['rows']>) => (given[0].table.name === 'KNA1' ? late : own.rows(...given)) }),
+      () => ({ keys: () => Promise.reject(new ConnectionLost('the connection is gone')) }),
+    ]) {
+      const { unheard, things } = await propose(sources(ask))
+      expect(unheard).toContainEqual({ source: 'ERP', table: 'public.KNA1' })
+      expect(unheard.filter(({ source }) => source === 'CRM')).toEqual([])
+      expect(things.length).toBeLessThanOrEqual(1)
+    }
+    // the first try was too slow, and the next one was not
+    const tried = new Set<string>()
+    const again = await propose(sources(({ ask: own }) => ({ keys: async (...given) => { const name = JSON.stringify(given); if (tried.has(name)) return own.keys(...given); tried.add(name); return late } })))
+    expect(again.unheard.length).toBeLessThanOrEqual(1)
+    // no right to read it is no gap: it stands on the list of what was left out
+    expect((await propose(sources(() => ({ count: async () => ({ ok: false, why: 'no_right' }) as const })))).unheard).toEqual([])
+    // and when all of it takes too long
+    let clock = 0
+    const late2 = await propose(sources(() => ({})), { now: () => (clock += 1_000), time: 2_500 })
+    expect([late2.tried.inTime, late2.unheard.length > 0]).toEqual([false, true])
   })
 
   test.each([['lost', new ConnectionLost('the connection is gone')], ['no_login', new SqlFailed('28P01', 'password authentication failed for user "x"')]] as const)('a source that is away says so, and the others go on: %s', async (why, error) => {

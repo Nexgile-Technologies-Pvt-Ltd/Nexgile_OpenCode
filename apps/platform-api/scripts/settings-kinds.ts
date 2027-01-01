@@ -21,6 +21,7 @@ const AREAS: Record<SettingsArea, string> = {
   budgets: 'Budgets and limits',
   rules: 'Rules, data and templates',
   workspaces: 'Environments, machines and automations',
+  company_map: 'The company map',
 }
 const sentence = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}.`
 const code = (words: readonly string[]) => words.map((w) => `\`${w}\``).join(', ')

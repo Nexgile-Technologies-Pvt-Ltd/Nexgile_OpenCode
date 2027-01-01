@@ -8,6 +8,7 @@
  *   remember of the visitor, as after any end of a browser.
  */
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { type ComputerKeeper, type RawAnswer, readSaid, UNCLEAR, until } from '../box/computers.ts'
 import type { ComputerAnswer, ComputerAsk, ComputerCall, ComputerOpened, Computers } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
@@ -17,6 +18,7 @@ import {
   type OutsideComputersMessage, removeOutsideComputer, type Store, takeOutsideAnswer, takeOutsideComputer, tellOutsideComputers, unwantOutsideComputer,
 } from '../store/index.ts'
 import { Bell } from '../store/bell.ts'
+import { whyOf } from './ask.ts'
 import type { PlaceName } from './kinds.ts'
 
 export interface OutsideComputersOptions {
@@ -212,14 +214,14 @@ export class OutsideComputers {
       }, 'outside.forget')
       this.unsaid.delete(name)
     } catch (error) {
-      log.warn('outside_computer_not_noted', { area: areaId, why: (error as Error).message })
+      log.warn('outside_computer_not_noted', { area: areaId, why: whyOf(error) })
     }
   }
 
   // --- What the copies tell each other -----------------------------------------------------------------------------------------------------------
 
   private heard({ for: holder, act }: OutsideComputersMessage): void {
-    if (holder === this.me) void this.serve().catch((error: unknown) => this.options.log.warn('outside_acts_not_read', { why: (error as Error).message }))
+    if (holder === this.me) void this.serve().catch((error: unknown) => this.options.log.warn('outside_acts_not_read', { why: whyOf(error) }))
     if (act !== undefined) for (const wake of this.waits.get(act) ?? []) wake()
   }
 
@@ -238,7 +240,7 @@ export class OutsideComputers {
       if (this.doing.has(name)) continue
       this.doing.add(name)
       void this.answer(areaId, computer, id)
-        .catch((error: unknown) => this.options.log.warn('outside_act_not_answered', { area: areaId, why: (error as Error).message }))
+        .catch((error: unknown) => this.options.log.warn('outside_act_not_answered', { area: areaId, why: whyOf(error) }))
         .finally(() => this.doing.delete(name))
     }
   }
@@ -272,14 +274,14 @@ export class OutsideComputers {
   private async hold(): Promise<void> {
     const { store, log } = this.options
     for (let round = 0; !this.over.signal.aborted; round++) {
-      await pause(this.times.everyMs, this.over.signal)
+      await sleep(this.times.everyMs, undefined, { signal: this.over.signal }).catch(() => {})
       if (this.over.signal.aborted) return
       try {
         if (this.mine.size > 0) await this.unwanted()
         for (const name of [...this.unsaid]) if (!this.mine.has(name)) await this.forget(...(JSON.parse(name) as [string, string]))
         if (round % 12 === 0) await store.asAdministrator((tx) => cleanOutsideComputers(tx), 'outside.clean_computers')
       } catch (error) {
-        log.warn('outside_computers_not_held', { why: (error as Error).message })
+        log.warn('outside_computers_not_held', { why: whyOf(error) })
       }
     }
   }
@@ -291,8 +293,10 @@ export class OutsideComputers {
     const names = [name, nameOf(...(JSON.parse(name) as [string, string]))]
     for (const one of names) this.waits.set(one, (this.waits.get(one) ?? new Set()).add(resolve))
     const time = setTimeout(resolve, this.times.lookMs)
-    signal?.addEventListener('abort', () => resolve(), { once: true })
+    const wake = () => resolve()
+    signal?.addEventListener('abort', wake, { once: true })
     await promise
+    signal?.removeEventListener('abort', wake)
     clearTimeout(time)
     for (const one of names) {
       const waiting = this.waits.get(one)
@@ -303,10 +307,3 @@ export class OutsideComputers {
 }
 
 const idOfName = (name: string): string => (JSON.parse(name) as [string, string])[1]
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const time = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => (clearTimeout(time), resolve()), { once: true })
-  })
-}

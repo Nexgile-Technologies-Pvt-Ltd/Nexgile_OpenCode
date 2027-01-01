@@ -131,10 +131,13 @@ describe('a process that somebody talks with', () => {
   })
 
   test('the others wait for their place, and one that ends badly takes nobody with it', async () => {
-    const { talk } = talking({ atOnce: 2 })
+    const { talk, now: counts } = talking({ atOnce: 2 })
     let [now, most] = [0, 0]
+    let [atWork, waiting] = [0, 0]
     const all = await Promise.all(['think 200', 'end', 'think 100', 'end', 'think 100'].map((what) => talk(async (one) => {
       most = Math.max(most, ++now)
+      const seen = counts()
+      ;[atWork, waiting] = [Math.max(atWork, seen.atWork), Math.max(waiting, seen.waiting)]
       try {
         return await ask(one, what)
       } finally {
@@ -143,6 +146,8 @@ describe('a process that somebody talks with', () => {
     })))
     expect(all.map((one) => (one.ok ? one.value : one.why))).toEqual(['done', 'broken', 'done', 'broken', 'done'])
     expect(most).toBe(2)
+    // what whoever runs it reads meanwhile, and after it
+    expect([atWork, waiting, counts().atWork, counts().waiting]).toEqual([2, 3, 0, 0])
   })
 
   test('the error of who works with it comes out as it is, and the process is gone', async () => {

@@ -54,6 +54,10 @@ export class StoreError extends Error {
    * the service or of the network, or which setting is wrong.
    */
   readonly objectStore: string | undefined
+  /** The database answers, and refuses each change: another server has taken its place, or its provider keeps it so because the disk is nearly full. */
+  get takesNoChanges(): boolean {
+    return this.code === 'unreachable' && takesNoChanges(this.cause)
+  }
 }
 
 const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full', 'login_refused', 'certificate_refused'])
@@ -118,10 +122,19 @@ export function storeError(err: unknown, work: string): unknown {
 const ENCRYPTION: ReadonlyArray<readonly [RegExp, string]> = [
   [/altnames|does not match certificate/i, 'The certificate of the database is for a server with another name. Write the name that the certificate has into the address of the database.'],
   [/certificate.*expired/i, 'The certificate of the database is over. Renew it at its server.'],
+  [/access caFile path/i, 'The file that sslrootcert names in the address of the database cannot be read. Give the PEM file of the authority that made the certificate of the database.'],
+  [/channel binding required/i, 'The address of the database asks for channel_binding, which needs encryption. Write sslmode=verify-full beside it.'],
   [/certificate/i, 'The certificate of the database is not one that this program trusts. Name the PEM file of the authority that made it in the variable NODE_EXTRA_CA_CERTS, or with sslrootcert=/path in the address of the database.'],
   [/no encryption/i, 'The database lets nobody in from here without encryption. Add ?sslmode=verify-full to its address.'],
   [/not support SSL/i, 'The database cannot encrypt, and its address asks for it. Turn "ssl" on at its server. Only for a database on the same machine, take sslmode out of the address.'],
 ]
+
+/** What stands behind the "?" of an address goes to the server as a setting of its own, and it refuses a name that it does not know and a value that it cannot use. */
+function parameterProblem(err: Error): StoreError | null {
+  const [, what, name] = /^(unrecognized configuration|invalid value for) parameter "([A-Za-z_][A-Za-z0-9_.]{0,60})"/.exec(err.message) ?? []
+  if (!name) return null
+  return new StoreError('wrong_login', `The address of the database has ${JSON.stringify(name)} behind its "?", ${what!.startsWith('invalid') ? 'with a value that the server cannot use' : 'and the server knows no setting of this name'}.`, { cause: err })
+}
 
 export function encryptionProblem(message: string): StoreError | null {
   const known = ENCRYPTION.find(([words]) => words.test(message))
@@ -131,7 +144,7 @@ export function encryptionProblem(message: string): StoreError | null {
 /** As `storeError`, for the first connection of a program: no row was read yet, so the message is one about the connection. */
 export function openingError(err: unknown, work: string): unknown {
   if (err instanceof StoreError || !(err instanceof Error)) return err
-  const problem = encryptionProblem(err.message) ?? storeError(err, work)
+  const problem = encryptionProblem(err.message) ?? parameterProblem(err) ?? storeError(err, work)
   // nobody was let in before, so it is the settings that are wrong, and waiting does not help
   return problem instanceof StoreError && problem.code === 'login_refused' ? new StoreError('wrong_login', problem.message, { cause: err }) : problem
 }

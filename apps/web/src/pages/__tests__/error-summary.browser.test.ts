@@ -142,7 +142,7 @@ describe.skipIf(launchProblem !== null)('the error summary in a browser', () => 
       await summary(page).waitFor({ state: 'detached' })
       expect(await page.locator('#org-slug').inputValue()).toBe('acme-testing')
       expect(await page.locator('[aria-invalid="true"]').count()).toBe(0)
-      // It asked only whether the company leaves its people this; nothing was sent
+      // It asked only whether the company leaves its people this: who is signed in, the app around this page knows already; nothing was sent
       expect(requests).toEqual(['GET /api/v1/me/company'])
       expect(pageErrors).toEqual([])
     } finally {
@@ -188,6 +188,32 @@ describe.skipIf(launchProblem !== null)('the error summary in a browser', () => 
       await save.click()
       await summary(page).waitFor()
       expect(await focusedId(page)).toBe('code')
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('the words under the field are seen as well where the browser scrolls to the field alone, as Safari does', async () => {
+    const page = await browser!.newPage({ viewport: { width: 600, height: 300 } })
+    try {
+      await page.goto(`${origin}/touched`)
+      await page.getByRole('button', { name: 'Save' }).waitFor({ timeout: 30_000 })
+      await page.addStyleTag({ content: '#code { margin-top: 1500px } form { padding-bottom: 1500px }' })
+      await page.evaluate(() => {
+        const focus = HTMLElement.prototype.focus
+        HTMLElement.prototype.focus = function () {
+          focus.call(this, { preventScroll: true })
+          this.scrollIntoView({ block: 'end' })
+        }
+      })
+      await page.locator('#city').press('Enter')
+      await summary(page).waitFor()
+      const seen = () => {
+        const at = document.getElementById('code-error')!.getBoundingClientRect()
+        return document.activeElement?.id === 'code' && at.top >= 0 && at.bottom <= window.innerHeight
+      }
+      await page.waitForFunction(seen, undefined, { timeout: 10_000 }).catch(() => undefined)
+      expect(await page.evaluate(seen)).toBe(true)
     } finally {
       await page.close()
     }

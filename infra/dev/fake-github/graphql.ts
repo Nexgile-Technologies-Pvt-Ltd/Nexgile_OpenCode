@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'graphql'
 import type { FixtureRepository } from './fixtures.ts'
-import { mergeIntoBase, unverifiedFor } from './git-data.ts'
+import { mayMerge, mergeIntoBase, notAllowed, unverifiedFor } from './git-data.ts'
 import { nodeId, pullCounts, type Bases } from './rest.ts'
 import { isOutdated, lineNow, reactTo, threadsOf } from './reviews.ts'
 import { git } from './repos.ts'
@@ -143,8 +143,8 @@ export async function handleGraphql(
       isPrivate: r.private, isFork: false, isArchived: false, isInOrganization: state.account(owner!)?.type === 'Organization', isTemplate: false,
       isEmpty: () => state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
       hasIssuesEnabled: true, hasWikiEnabled: false, hasProjectsEnabled: false, hasDiscussionsEnabled: false,
-      viewerPermission: canPush ? 'WRITE' : 'READ', viewerCanAdminister: false, viewerDefaultMergeMethod: 'MERGE',
-      mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, autoMergeAllowed: true, deleteBranchOnMerge: false,
+      viewerPermission: canPush ? 'WRITE' : 'READ', viewerCanAdminister: false, viewerDefaultMergeMethod: (r.mergeMethods?.[0] ?? 'merge').toUpperCase(),
+      mergeCommitAllowed: mayMerge(r, 'merge'), squashMergeAllowed: mayMerge(r, 'squash'), rebaseMergeAllowed: mayMerge(r, 'rebase'), autoMergeAllowed: true, deleteBranchOnMerge: r.deletesBranches === true,
       defaultBranchRef: () => refNode(r.defaultBranch), parent: null,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', pushedAt: '2026-01-01T00:00:00Z',
       ref: ({ qualifiedName }: Args) => refNode(String(qualifiedName).replace(/^refs\/heads\//, '')),
@@ -308,9 +308,11 @@ export async function handleGraphql(
       const p = mustPull(input.pullRequestId)
       mustWrite(p)
       if (unverifiedFor(state, p.repo, p.base, state.headSha(p)).length > 0) throw new FakeGitHubError(405, 'Repository rule violations found\n\nCommits must have verified signatures.\n\n')
+      const method = ({ SQUASH: 'squash', REBASE: 'rebase' } as const)[String(input.mergeMethod)] ?? 'merge'
+      if (!mayMerge(state.repo(p.repo), method)) throw new FakeGitHubError(405, notAllowed(method))
       state.mergePull(p, { expectedHeadOid: input.expectedHeadOid as string | undefined, method: input.mergeMethod as string | undefined })
-      // As on GitHub, the base holds the merged files afterwards (with a merge commit, whatever the method)
-      p.mergeCommitSha = mergeIntoBase(state, p.repo, { ...p, headSha: p.frozenHeadSha! }) ?? p.mergeCommitSha
+      // As on GitHub, the base holds the merged files afterwards
+      p.mergeCommitSha = mergeIntoBase(state, p.repo, { ...p, headSha: p.frozenHeadSha! }, method) ?? p.mergeCommitSha
       return payload(input, p)
     },
     closePullRequest: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); state.updatePull(p, { state: 'closed' }); return payload(input, p) },

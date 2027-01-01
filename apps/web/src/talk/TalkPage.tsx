@@ -1,4 +1,5 @@
 /** **Talk with the agent**, `/o/:orgSlug/agents/talk` (EVR-4, docs/cloud/talk-with-the-agent.md). */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OrgTalk } from '@nexgile/platform-client'
@@ -186,7 +187,7 @@ function Running({ running: { talk, loudness }, onAgain }: { running: BrowserTal
   useEffect(() => { if (isOver) again.current?.focus() }, [isOver])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() !== 'm') return
+      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || latinOf(event) !== 'm') return
       if ((event.target as HTMLElement).closest?.('input, textarea, [contenteditable=true]')) return
       event.preventDefault()
       talk.silence(!talk.snapshot().isSilenced)

@@ -5,6 +5,8 @@
  * Small words say nothing and are left out. A word fits when it begins like one of the project ("invoices" and "invoice", "insur" and "insurance"). A project fits when each word of the
  * search fits. When there is none, those come that fit most of the words, and `isNear` says so.
  */
+import { lookedFor } from '../signs/looked.ts'
+
 export interface Findable {
   title: string
   description: string
@@ -16,8 +18,7 @@ const SMALL = new Set(('a about after all also am an and any are as at be becaus
   'into is it its just like made make makes me more must my need needs no not of off on one or our out over please she should so some somebody someone something than that the their them then there these they this those to too up us ' +
   'very want wants was we were what when where which who whom whose why will with without would you your').split(' '))
 
-const APOSTROPHES = /['’‘ʼʹʻ`´′]/g
-const foldedWords = (text: string): string[] => text.replace(APOSTROPHES, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+const foldedWords = (text: string): string[] => lookedFor(text).replace(/['\p{M}]/gu, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
 
 /** The begin of a word that its other forms have too: "claims", "claiming" and "claimed" all have "claim". */
 function stem(word: string): string {

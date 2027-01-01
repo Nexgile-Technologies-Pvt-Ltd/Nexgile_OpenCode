@@ -40,7 +40,7 @@ export function ProgramAgain({ area, run, number }: ProgramAgainProps) {
       <Button aria-label={t('made.again.of', { number })} disabled={state === 'asks'} onClick={() => void ask()}>
         {t('made.again')}
       </Button>
-      <Said when={state} className="empty:hidden">{state === 'asks' ? t('made.again.asks') : again ? t(again.isSame ? 'made.again.same' : 'made.again.other') : null}</Said>
+      <Said isResult when={state} className="empty:hidden">{state === 'asks' ? t('made.again.asks') : again ? t(again.isSame ? 'made.again.same' : 'made.again.other') : null}</Said>
       {again && !again.isSame && <Different again={again} />}
       <div role="alert" className="empty:hidden">
         {state instanceof Lost && <Notice kind="bad">{t('made.again.unsure')}</Notice>}

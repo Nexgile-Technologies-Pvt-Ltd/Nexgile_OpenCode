@@ -27,7 +27,8 @@ const written = ({ day, time }: { day: number; time: bigint }): string => `${wri
 export function beginOf(day: string, { from, to }: Clocks): string {
   return written(clockAt(momentOf({ day: parseDay(day)!, time: 0n }, to).moment, from))
 }
-export const dayAfter = (day: string): string => writeDay(parseDay(day)! + 1)
+/** `by`: so many days later. */
+export const dayAfter = (day: string, by = 1): string => writeDay(parseDay(day)! + by)
 
 export interface Shift {
   /** From this time of the database on. Null: before all others. */

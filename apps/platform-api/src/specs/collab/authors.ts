@@ -58,23 +58,26 @@ export async function resetAuthorsInTx(tx: OrgTx, documentId: string): Promise<v
       and (cardinality(authors_since_version) > 0 or cardinality(sources_since_version) > 0 or cardinality(agent_chats_since_version) > 0)`
 }
 
-/**
- * A group commit that began before a revision was written can be stored after it, with the earlier time of its beginning: so many
- * seconds before the revision also count as after it.
- */
+/** How long before a time a change still counts as after it, where that time is not the one of a revision (`onlyChangedBy`). */
 const OVERLAP_SECONDS = 5
 
-/** Whether every change of the text after `revision` is this person's own (`onlyChangedBy`). The caller's transaction holds the document's row lock. */
-export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revision, userId }: { specId: string; documentId: string; revision: number; userId: string }): Promise<boolean> {
+/**
+ * Whether every change of the text after `revision` is this person's own (`onlyChangedBy`). `specId`: null for a document of the project, such as a
+ * skill. The caller's transaction holds the document's row lock, or read the text before it asks.
+ *
+ * A revision and the changes before and after it are written under that lock, each with the time of that moment: what the revision holds is earlier,
+ * what it does not hold is later. So a word of one's own right behind the text of somebody else is one's own.
+ */
+export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revision, userId }: { specId: string | null; documentId: string; revision: number; userId: string }): Promise<boolean> {
   // a revision without a row in the activity is the one before any change
   const [seen] = await tx.named('specs.collab.authors.revision_time')<{ at: Date }>`
     select coalesce(
       (select max(a.at) from spec_activity a
-       where a.org_id = ${tx.orgId} and a.spec_id = ${specId} and a.document_id = ${documentId}
+       where a.org_id = ${tx.orgId} and ${specId === null ? tx.fragment`a.project_id = d.project_id` : tx.fragment`a.spec_id = ${specId}`} and a.document_id = ${documentId}
          and a.verb = 'specs.document.changed' and a.data->>'revision' = ${String(revision)}),
       d.created_at) as at
     from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}`
-  return seen !== undefined && (await onlyChangedBy(tx, { documentId, since: seen.at, userId }))
+  return seen !== undefined && (await onlyChangedBy(tx, { documentId, since: seen.at, userId, overlapSeconds: 0 }))
 }
 
 /**
@@ -83,8 +86,11 @@ export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revisi
  * anybody else, also a suggestion that somebody typed (its letters are stored like any others), and when updates after `since` were
  * compacted, so that nobody knows any more whose they were.
  */
-export async function onlyChangedBy(tx: OrgTx, { documentId, since, userId }: { documentId: string; since: Date; userId: string }): Promise<boolean> {
-  const from = new Date(since.getTime() - OVERLAP_SECONDS * 1000)
+export async function onlyChangedBy(
+  tx: OrgTx,
+  { documentId, since, userId, overlapSeconds = OVERLAP_SECONDS }: { documentId: string; since: Date; userId: string; overlapSeconds?: number },
+): Promise<boolean> {
+  const from = new Date(since.getTime() - overlapSeconds * 1000)
   const [row] = await tx.named('specs.collab.authors.only')<{ own: boolean }>`
     with later as (
       select actor_user_id, source = 'server' and source_ref->>'kind' in ('agent', 'automation', 'mcp', 'api') as program, source_ref->>'ref' as ref

@@ -80,6 +80,20 @@ test('nobody approves a thing that is not complete', async () => {
   }
 })
 
+test('a number over a thing is complete when each row counts once, and the map says why it does not', async () => {
+  const said = async (formula: string, more = '') => {
+    const id = await m.project(DRAFTS.map((file) => (file.path === 'ontology/numbers/freight-cost.yaml' ? { ...file, content: file.content.replace('formula: sum(cost)', `formula: ${formula}${more}`) } : file)))
+    return [(await m.entry(id, 'number/freight-cost')).problems.map(({ path, message }) => `${path.join('.')}: ${message}`), (await m.entry(id, 'number/freight-share')).problems.length] as const
+  }
+  expect(await said('sum(cost)')).toEqual([[], 0])
+  // over the link from an invoice to its line, and never the other way
+  expect(await said('sum(cost, country == "DE")')).toEqual([[], 0])
+  const [[several], depends] = await said('sum(cost, invoice.state == "open")')
+  expect([several, depends]).toEqual([expect.stringMatching(/^formula: One row of .+ can have several of .+, so it would count once for each of them/), 1])
+  expect((await said('sum(kost)'))[0]).toEqual(['formula: The thing "order-line" has no field "kost". Did you mean "cost"?'])
+  expect((await said('sum(cost)', '\nwhere: nobody.knows == "1"'))[0]).toEqual(['where: There is no thing and no object "nobody" in the map.'])
+})
+
 test('two organisations write the same customer at the same time, and nothing of the one is with the other', async () => {
   const base = (org: string) => `/api/v1/orgs/${org}/studio/projects`
   const [a, b] = await Promise.all([

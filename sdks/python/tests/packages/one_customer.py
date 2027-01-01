@@ -6,6 +6,7 @@ from nexgile_adk import (
     agent_package,
     all_rows,
     approved,
+    ask_tables,
     business_object,
     connection,
     data,
@@ -14,6 +15,7 @@ from nexgile_adk import (
     number,
     person,
     questions,
+    rates,
     role,
     rows,
     source,
@@ -22,6 +24,7 @@ from nexgile_adk import (
 
 SALES, FINANCE = role("sales-head"), role("finance-head")
 SINCE = "2027-01-01"
+COUNTED = "2027-01-04T09:00:00Z"
 EVERYBODY = [rows(role("sales-de"), lambda c: c.row.country == "DE"), all_rows(role("finance-lead"))]
 SHOW: list[data.ColumnRight] = ["show"]
 JOIN: list[data.ColumnRight] = ["show", "join"]
@@ -89,6 +92,10 @@ client = business_object(
     key=["ref"],
     fields={
         "ref": data.field(data.text(title="Number of the client", description="Typed by hand, such as c4711 or C 4711."), agents_may=JOIN),
+        "new_ref": data.field(
+            data.text(nullable=True, title="New number", description="Only of a client who was typed in twice."), agents_may=JOIN
+        ),
+        "since": data.field(data.date(title="First asked"), agents_may=GROUP),
         "name": data.field(data.text(title="Name"), agents_may=GROUP),
         "country": data.field(data.text(title="Country"), agents_may=GROUP),
         "happy": data.field(data.integer(title="How happy they are", description="From 1 to 5."), agents_may=GROUP),
@@ -98,6 +105,7 @@ client = business_object(
     source=source("database", "support", place="support.clients"),
     owner=SALES,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 invoice = business_object(
     "invoice",
@@ -142,6 +150,13 @@ order_line = business_object(
         ),
         "country": data.field(data.text(title="Country"), column="LAND1", agents_may=GROUP),
         "plant": data.field(data.text(title="Plant"), column="WERKS", agents_may=GROUP),
+        "customs_duty": data.field(
+            data.decimal(
+                currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."
+            ),
+            column="ZOLLB",
+            agents_may=ADD_UP,
+        ),
     },
     questions=questions(erp, rows=EVERYBODY),
     state="approved",
@@ -167,6 +182,10 @@ parcel = business_object(
             ),
             agents_may=GROUP_JOIN,
         ),
+        "cost": data.field(
+            data.decimal(currency_field="currency", title="Cost", description="What the freight company gets for it."), agents_may=ADD_UP
+        ),
+        "currency": data.field(data.choice("EUR", "CHF", title="Currency"), agents_may=GROUP),
         "sent_on": data.field(data.date(title="Sent on"), agents_may=GROUP),
     },
     questions=questions(freight, rows=EVERYBODY),
@@ -212,6 +231,30 @@ plant_of_erp = business_object(
     valid_from=SINCE,
 )
 
+rate = business_object(
+    "rate",
+    title="Rates of currencies",
+    description="How much one of a currency is worth in euros, from a day on.",
+    table="dbo.TCURR",
+    key=["valid_from", "currency", "kind"],
+    fields={
+        "valid_from": data.field(data.date(title="Valid from"), column="GDATU", agents_may=SHOW),
+        "currency": data.field(data.text(title="Currency"), column="FCURR", agents_may=SHOW),
+        "rate": data.field(data.decimal(title="Rate"), column="UKURS", agents_may=SHOW),
+        "kind": data.field(
+            data.choice("M", "B", title="Kind", description="M is the rate in the middle, and B the one of the bank."),
+            column="KURST",
+            agents_may=SHOW,
+        ),
+    },
+    rates=rates(currency="currency", since="valid_from", rate="rate", into="EUR", where=lambda c: c.row.kind == "M"),
+    questions=questions(erp, rows=[all_rows(role("sales-de")), all_rows(role("finance-lead"))]),
+    state="approved",
+    source=source("database", "erp", place="dbo.TCURR"),
+    owner=SALES,
+    valid_from=SINCE,
+)
+
 PLANT_OF_TOWN = {"HAMBURG": "1000", "LINZ": "2000"}
 TOWNS = things.key_rule(capitals=True, only="letters_and_digits", values=PLANT_OF_TOWN)
 DEPOTS = things.key_rule(
@@ -226,7 +269,14 @@ customer = things.thing(
             account, "account_no", things.key_rule(strip="C-", zeros="none"), fields={"name": "account_name"}
         ),  # C-004711 becomes 4711
         "erp": things.part(kna1, "kunnr", things.key_rule(zeros="none")),  # 0000004711 becomes 4711
-        "support": things.part(client, "ref", things.key_rule(only="digits", zeros="none")),  # c4711 becomes 4711
+        "support": things.part(
+            client,
+            "ref",
+            things.key_rule(only="digits", zeros="none"),
+            moved_to="new_ref",
+            first_by="since",
+            missing=things.missing(beside=10, no_number=30),
+        ),  # c4711 becomes 4711
     },
     leading="crm",
     leads={"name": "crm", "country": "erp", "account_manager": "crm"},
@@ -235,6 +285,7 @@ customer = things.thing(
     owner=SALES,
     valid_from=SINCE,
     approved=APPROVED,
+    company_map=COUNTED,
 )
 line_of_order = things.thing(
     "order-line",
@@ -280,6 +331,7 @@ turnover = number(
     source=source("person", "The head of finance"),
     owner=FINANCE,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 credit_given = number(
     "credit-given",
@@ -295,12 +347,56 @@ credit_given = number(
     valid_from=SINCE,
 )
 
+freight_cost = number(
+    "freight-cost",
+    description="What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.",
+    thing=line_of_order,
+    formula=lambda c: c.sum(c.row.cost),
+    unit="EUR",
+    rates=(rate, "sent_on"),
+    day="sent_on",
+    known=known("31000.00", from_="2026-10-01", to="2026-12-31"),
+    state="approved",
+    source=WAREHOUSE,
+    owner=FINANCE,
+    valid_from=SINCE,
+)
+freight_share = number(
+    "freight-share",
+    title="Share of the freight",
+    description="Freight cost out of the turnover. Each of the two is worked out in its own system first.",
+    thing=customer,
+    formula=lambda c: c.of(freight_cost) * 100 / c.of(turnover),
+    unit="%",
+    also=["freight ratio"],
+    known=known("2.5", from_="2026-10-01", to="2026-12-31"),
+    state="approved",
+    source=source("person", "The head of finance"),
+    owner=FINANCE,
+    valid_from=SINCE,
+)
+depots_in_use = number(
+    "depots-in-use",
+    description="The depots from which something was sent in the 30 days up to the one that somebody asks about.",
+    thing=line_of_order,
+    formula=lambda c: c.count_different(c.row.depot),
+    unit="depots",
+    day="sent_on",
+    looks_back="30 days",
+    known=known("3", from_="2026-12-02", to="2026-12-31"),
+    state="approved",
+    source=WAREHOUSE,
+    owner=FINANCE,
+    valid_from=SINCE,
+)
+
 customer_plant = link(
     "customer-plant",
     title="gets its goods from",
     from_=(customer, ["delivering_plant"], things.key_rule(zeros=4)),
     to=plant,
     many="from",
+    missing=things.missing(beside=5, no_number=40),
     state="approved",
     source=WAREHOUSE,
     owner=SALES,
@@ -317,6 +413,7 @@ invoice_customer = link(
     source=source("database", "erp", place="dbo.INVOICES.CUSTNO"),
     owner=SALES,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 invoice_order_line = link(
     "invoice-order-line",
@@ -367,6 +464,7 @@ words = [
         owner=SALES,
         valid_from=SINCE,
         approved=APPROVED,
+        company_map=COUNTED,
     ),
     things.word(
         "key-account",
@@ -390,6 +488,21 @@ words = [
     ),
 ]
 
+ask_company = ask_tables(
+    "ask-company",
+    title="Ask about customers and their invoices",
+    description="Answers one question out of the CRM, the ERP and the support. The freight company is not asked.",
+    connection=crm,
+    about=[invoice],
+    things=[customer],
+    across=[erp, support],
+    limit=200,
+    state="approved",
+    source=source("person", "The head of sales"),
+    owner=SALES,
+    valid_from=SINCE,
+)
+
 package = agent_package(
     "one-customer",
     version="1.0.0",
@@ -402,6 +515,9 @@ package = agent_package(
         plant,
         turnover,
         credit_given,
+        ask_company,
+        freight_share,
+        depots_in_use,
         customer_plant,
         invoice_customer,
         invoice_order_line,

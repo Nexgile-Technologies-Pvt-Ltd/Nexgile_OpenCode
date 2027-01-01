@@ -155,7 +155,7 @@ function OpenTogether({ client, textId }: { client: StudioClient; textId: string
               : t('studio.skills.from.together.broughtBy', { name: now.writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(now.writtenAt) })}
             {from?.url && <> <a href={from.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`}>{t('studio.skills.from.openCommit')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
           </p>
-          <SaidHere>{said !== null && <p ref={sentence} tabIndex={-1} className="text-label font-medium outline-none" data-together-said="">{said}</p>}</SaidHere>
+          <SaidHere isResult>{said !== null && <p ref={sentence} tabIndex={-1} className="text-label font-medium outline-none" data-together-said="">{said}</p>}</SaidHere>
           {waiting.length === 0 ? <p className={said === null ? SECTION_TITLE : 'text-label'} data-together-none="">{t('studio.skills.from.together.none')}</p> : <Decide client={client} place={`skills.together.${textId}`} waiting={waiting} onDecided={(words) => { setSaid(words); again() }} />}
         </section>
       )}

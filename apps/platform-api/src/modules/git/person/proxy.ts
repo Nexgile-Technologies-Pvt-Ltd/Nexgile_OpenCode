@@ -27,7 +27,7 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { gitRefusal, withLastWord } from '../../../relay/git-wire.ts'
 import { rulesOf } from '../connections.ts'
 import { readAccess } from './access.ts'
-import { askServer, ownAccess, type Asking, type Job } from './at-server.ts'
+import { askServer, ownAccess, REFS_MAX_BYTES, wholeAnswer, wordsOfNo, type Asking, type Job } from './at-server.ts'
 import { mayAllMerge, mustMayWrite, repositoryOfBot, writersOf } from './bot-writes.ts'
 import { branchesOf, guardOf, workAt } from './guard.ts'
 import { gitUrlOf, MAX_COMMAND_BYTES, personAuthorization, readCommands, refusalOf, type PushCommand } from './host-git.ts'
@@ -35,6 +35,7 @@ import { HostAway } from './hosts.ts'
 import { askAboutFiles, LFS_BODY_BYTES, LFS_TYPE, operationOf, passFile } from './large-files.ts'
 import { accountNeeded, hostName, PersonRefusal } from './words.ts'
 import { isMainBranch, mayMergeHere, PERSON_PUSH_PATH, repositoryFor, repositoryToRead, type PersonRepository, type Worker } from './workspace.ts'
+import { networkOf } from '../../../http/middleware/client-ip.ts'
 
 export const PERSON_PUSH_ROUTE_ID = 'git.person.push'
 /** Runners of many workspaces may share an address. */
@@ -121,9 +122,9 @@ async function lookAsBot(job: BotJob): Promise<Looked> {
   const { deps, who, repository } = job
   await mustMayWrite(deps, who.orgId, job.writers, repository, job.asked)
   const { authorization } = await ownAccess(job)
-  const { res, at } = await refsOf(job, RECEIVE, authorization)
-  if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) return { answer: new Uint8Array(await res.arrayBuffer()), at, authorization, account: null }
-  if (refusalOf(res.status, res.headers, await res.text().catch(() => ''))) throw new PersonRefusal(403, `${hostName(repository)} does not let the organisation's connection push to ${repository.fullName}. Nothing was pushed. An Owner or Admin can change that (Settings, Git).`)
+  const { res, at } = await refsOf({ ...job, signal: AbortSignal.any([job.signal, AbortSignal.timeout(FIRST_ANSWER_MS)]) }, RECEIVE, authorization)
+  if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) return { answer: await wholeAnswer(res, REFS_MAX_BYTES), at, authorization, account: null }
+  if (refusalOf(res.status, res.headers, await wordsOfNo(res))) throw new PersonRefusal(403, `${hostName(repository)} does not let the organisation's connection push to ${repository.fullName}. Nothing was pushed. An Owner or Admin can change that (Settings, Git).`)
   throw new HostAway('The Git server did not answer usefully.')
 }
 
@@ -136,14 +137,11 @@ async function look(job: AnyPush): Promise<Looked> {
   for (;;) {
     const access = await deps.personGit.accessOf(who, repository.baseUrl, signal, refused)
     if ('needs' in access) throw accountNeeded(access.needs, repository)
-    const { res, at } = await refsOf({ ...job, signal }, RECEIVE, personAuthorization(repository, access.token)).catch((err: unknown) => {
-      if (job.signal.aborted || !signal.aborted) throw err
-      throw new HostAway('The Git server did not answer in time.')
-    })
+    const { res, at } = await refsOf({ ...job, signal }, RECEIVE, personAuthorization(repository, access.token))
     if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) {
-      return { answer: new Uint8Array(await res.arrayBuffer()), at, authorization: personAuthorization(repository, access.token), account: { id: access.account.rowId, token: access.token, login: access.account.login } }
+      return { answer: await wholeAnswer(res, REFS_MAX_BYTES), at, authorization: personAuthorization(repository, access.token), account: { id: access.account.rowId, token: access.token, login: access.account.login } }
     }
-    const no = refusalOf(res.status, res.headers, await res.text().catch(() => ''))
+    const no = refusalOf(res.status, res.headers, await wordsOfNo(res))
     if (no === 'ended') {
       if (refused === null) {
         refused = access.token
@@ -257,7 +255,7 @@ async function push(job: AnyPush, controller: AbortController, body: ReadableStr
   }
   if (res.status !== 200 || !res.body) {
     stopWatching()
-    const no = refusalOf(res.status, res.headers, await res.text().catch(() => ''))
+    const no = refusalOf(res.status, res.headers, await wordsOfNo(res))
     if (no === 'sso' || no === 'ended') throw accountNeeded(no, repository)
     if (no) throw new PersonRefusal(403, `${hostName(repository)} refused the push to ${repository.fullName}. Nothing was pushed, in nobody's name.`)
     throw new HostAway(`The Git server answered ${res.status}.`)
@@ -390,7 +388,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     deps.metrics.rateLimitRefusals.inc({ route: PERSON_PUSH_ROUTE_ID })
     return no(429, 'Too many requests. Try again in a minute.', { 'Retry-After': String(Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))) })
   }
-  const flooded = await tooMany(`ip:${c.get('clientIp')}`, PERSON_PUSH_PER_ADDRESS_MINUTE)
+  const flooded = await tooMany(`ip:${networkOf(c.get('clientIp'))}`, PERSON_PUSH_PER_ADDRESS_MINUTE)
   if (flooded) return flooded
 
   const caller = await callerOf(deps, raw.headers, what, reads)

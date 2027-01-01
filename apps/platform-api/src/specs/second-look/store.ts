@@ -120,7 +120,7 @@ export async function newestResult(tx: OrgTx, documentId: string, except: string
 /** Changes the pairs of a look under its row lock. Null when it has none (any more). */
 export async function changePairs<T>(tx: OrgTx, jobId: string, change: (pairs: StoredPair[]) => T | Promise<T>): Promise<T | null> {
   const [row] = await tx.named('specs.second_look.lock')<{ pairs: StoredPair[] | null }>`
-    select result -> 'pairs' as pairs from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and kind = 'feature_second_look' for update`
+    select result -> 'pairs' as pairs from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and kind = 'feature_second_look' for no key update`
   if (!row?.pairs) return null
   const answer = await change(row.pairs)
   await tx.named('specs.second_look.pairs')`

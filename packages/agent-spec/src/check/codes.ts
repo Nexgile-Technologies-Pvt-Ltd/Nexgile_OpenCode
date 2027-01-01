@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'lists' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'approvals' | 'sources' | 'lists' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -47,6 +47,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
   computers: { title: 'Steps on a computer', about: 'An agent can work on a computer of its own, with a browser that opens only the sites of the step ([A computer for an agent](computer.md)). What it sends, buys, deletes or accepts, a person has seen first.' },
   workbenches: { title: 'Agents with a workbench', about: 'An agent can have a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what the package and the area both name ([A workbench for an agent](workbench.md)).' },
+  approvals: { title: 'Approvals and branches that a word decides', about: 'An approval can depend on what stands in the input of its action, and a branch on what an agent has answered. A number or a choice says clearly what happens. A free text of a model does not.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   lists: { title: 'Lists in a short form', about: 'With `lists`, long lists stand in what a model reads with their names once ([Long lists in a short form](short-lists.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
@@ -116,6 +117,16 @@ export const CODES = codes({
     group: 'signs', severity: 'warning',
     says: 'A word holds a letter of another alphabet that looks like a Latin one.',
     why: 'An address or a fixed value reads as the right one and is another. A rule that asks for it never fits.',
+  },
+  BLANK_AT_AN_END: {
+    group: 'signs', severity: 'warning',
+    says: 'A name or a text begins or ends with a blank. It came along when somebody copied it.',
+    why: 'The table "incident " is another one than "incident" for the system that is asked, and a value with a blank is never the one that a rule compares it with.',
+  },
+  TEXT_CUT_OFF: {
+    group: 'signs', severity: 'warning',
+    says: 'A text without quotes has a "#" in it, and what stands behind it is a comment.',
+    why: '`title: Order #5` is the title "Order". People and agents read half a sentence, and nobody sees in the file that the rest is lost.',
   },
   SAME_TITLE: {
     group: 'signs', severity: 'warning',
@@ -573,6 +584,11 @@ export const CODES = codes({
     says: 'A field of the key of a thing may not be used to join.',
     why: 'A question that goes across the sources is refused, although the map shows how they belong together.',
   },
+  NO_FIRST_ROW: {
+    group: 'things', severity: 'error',
+    says: 'Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it.',
+    why: 'Another row could count each time, and with it another month, another number of stars and another answer.',
+  },
   FIELD_TWO_KINDS: {
     group: 'things', severity: 'warning',
     says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day.',
@@ -582,6 +598,26 @@ export const CODES = codes({
     group: 'things', severity: 'warning',
     says: 'Several parts of a thing have the same field, and nobody has said which one counts.',
     why: 'Where the sources differ, people get two values and have to decide each time.',
+  },
+  LEADING_PART_NOT_ASKED: {
+    group: 'things', severity: 'error',
+    says: 'A read lets an agent ask about a thing of several sources, and does not ask the source that leads.',
+    why: 'The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.',
+  },
+  THING_NOT_IN_DOCUMENTS: {
+    group: 'things', severity: 'error',
+    says: 'A search says of a document about which thing it is, and the key of this thing has several fields.',
+    why: 'A document names a customer or an order by one number. What takes two of them, such as the line of an order, is found in no text for sure.',
+  },
+  SOURCE_NOT_NEEDED: {
+    group: 'things', severity: 'warning',
+    says: 'A read may ask a source in which nothing lies that it can be about.',
+    why: 'The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.',
+  },
+  SOURCE_NOT_LINKED: {
+    group: 'things', severity: 'warning',
+    says: 'A read may ask two sources in one question, and neither a thing nor a link says how they belong together.',
+    why: 'Every question that needs both would be refused.',
   },
   LINK_NOT_JOINED: {
     group: 'questions', severity: 'warning',
@@ -904,6 +940,16 @@ export const CODES = codes({
     why: 'Nobody has measured how often these scores are right. A later step that goes by them could let through too much.',
   },
 
+  APPROVAL_BY_A_WORD: {
+    group: 'approvals', severity: 'warning',
+    says: 'An action needs an approval only when a field is a certain word, and an agent writes this field freely.',
+    why: 'The agent writes "Gift", "a gift" or the same with a sign that nobody sees, or a text from outside tells it to, and then nobody is asked.',
+  },
+  BRANCH_BY_A_WORD: {
+    group: 'approvals', severity: 'warning',
+    says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',
+    why: 'The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.',
+  },
   ACTS_ON_CALCULATION: {
     group: 'calculations', severity: 'warning',
     says: 'An agent calculates with code, and an amount of money for an action can come from there.',

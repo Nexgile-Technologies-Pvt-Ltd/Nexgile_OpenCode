@@ -15,6 +15,7 @@
  * wrapped key copied to another row does not unwrap. A failure never says more than which key id was needed and a
  * short code: no key, value or ciphertext is ever in a message.
  */
+import type { OrgTx } from '@nexgile/db'
 import type { KeysConfig } from '../../config.ts'
 import { createKmsKeyChain } from './kms-providers.ts'
 import { aeadOpen, aeadSeal } from './aead.ts'
@@ -48,9 +49,27 @@ export interface KeyProvider {
  * - `decrypt_failed`: authentication failed (a changed ciphertext, IV, tag or associated data, or another key's);
  * - `missing_key`: the data key row does not exist;
  * - `provider_unavailable`: the key service did not answer, throttled, or refused the call (access, a disabled key):
- *   nothing is wrong with the value, and a later try may work.
+ *   nothing is wrong with the value, and a later try may work;
+ * - `own_key_refused`, `own_key_no_answer`: the organisation's own key (CTL-9) said no, or nothing. `code` is the fault of its check.
  */
-export type KeyUnavailableReason = 'unknown_key' | 'decrypt_failed' | 'missing_key' | 'provider_unavailable'
+export type KeyUnavailableReason = 'unknown_key' | 'decrypt_failed' | 'missing_key' | 'provider_unavailable' | 'own_key_refused' | 'own_key_no_answer'
+
+/** The organisation's own key is why: nothing is wrong with the platform, and it concerns that organisation alone. */
+export const isOwnKeyAway = (err: unknown): err is KeyUnavailableError & { readonly reason: 'own_key_refused' | 'own_key_no_answer' } => isKeyUnavailable(err) && (err.reason === 'own_key_refused' || err.reason === 'own_key_no_answer')
+
+/**
+ * The keys of customers in their own cloud accounts (CTL-9, modules/customer-keys). A data key that lies under one was wrapped with it first and with the platform's
+ * own around that, so each of the two is needed to open it, and the platform's own can be changed without the customer's.
+ */
+export interface CustomersKeys {
+  /** The customer's key for a new data key of the transaction's organisation; null: with the platform's own only. */
+  forNew(tx: OrgTx): Promise<string | null>
+  wrap(tx: OrgTx, keyId: string, dek: Uint8Array, aad: string): Promise<Uint8Array>
+  /** With the organisation's id alone it works for a key that is in memory. */
+  unwrap(tx: OrgTx | string, keyId: string, packed: Uint8Array, aad: string): Promise<Uint8Array>
+  forget(orgId: string): void
+  forgetAll(): void
+}
 
 /**
  * A key or value that cannot be opened: its master key is not configured, its data key row is missing, or AES-GCM
@@ -73,7 +92,9 @@ export class KeyUnavailableError extends Error {
           ? 'The data key of this value does not exist'
           : reason === 'provider_unavailable'
             ? `The key service cannot be used now (${code ?? 'error'})`
-            : 'A key or value failed to decrypt',
+            : reason === 'own_key_refused' || reason === 'own_key_no_answer'
+              ? `The organisation's own key cannot be used now (${code ?? 'error'})`
+              : 'A key or value failed to decrypt',
     )
   }
 }

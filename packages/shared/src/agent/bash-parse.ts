@@ -36,6 +36,18 @@ const ANSI_C_ESCAPES: Record<string, string> = {
   '\\': '\\', "'": "'", '"': '"', '?': '?',
 };
 
+/** The text of `$'…'` between its quotes, as bash reads it: `\x2d`, `\055` and `\u002d` are signs too. */
+export function ansiCText(raw: string): string {
+  return raw.replace(/\\(?:x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|([0-7]{1,3})|c([\s\S])|([\s\S]))/g, (whole, hex, short, long, octal, control, sign) => {
+    const code = hex ?? short ?? long;
+    if (code !== undefined) return codePoint(parseInt(code, 16));
+    if (octal !== undefined) return codePoint(parseInt(octal, 8) & 0xff);
+    if (control !== undefined) return codePoint(control.toUpperCase().charCodeAt(0) ^ 0x40);
+    return ANSI_C_ESCAPES[sign] ?? whole;
+  });
+}
+const codePoint = (code: number): string => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '');
+
 /** Characters a backslash quotes inside double quotes. */
 const DOUBLE_QUOTE_ESCAPABLE = '$`"\\\n';
 
@@ -56,17 +68,9 @@ export function bashQuoteRemoval(raw: string): string {
       out += raw.slice(i + 1, close);
       i = close + 1;
     } else if (ch === '$' && raw[i + 1] === "'") {
-      i += 2;
-      while (i < raw.length && raw[i] !== "'") {
-        if (raw[i] === '\\' && i + 1 < raw.length) {
-          const next = raw[i + 1]!;
-          out += ANSI_C_ESCAPES[next] ?? `\\${next}`;
-          i += 2;
-        } else {
-          out += raw[i];
-          i++;
-        }
-      }
+      const start = (i += 2);
+      while (i < raw.length && raw[i] !== "'") i += raw[i] === '\\' ? 2 : 1;
+      out += ansiCText(raw.slice(start, i));
       i++;
     } else if (ch === '"') {
       i++;

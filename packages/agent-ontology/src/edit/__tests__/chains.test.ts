@@ -17,8 +17,8 @@ import { chance, COMPANY, inputsOf, packageOf, text, TWO_THINGS } from './made-u
 
 const CHAINS = Math.max(1, Number(process.env.CHAINS ?? 1_000))
 type Luck = ReturnType<typeof chance>
-/** What a person has to decide, and is told of on the page: whether two keys are alike, which source counts, and two words that are the same. */
-const DECISIONS = new Set(['KEYS_NOT_ALIKE', 'NOBODY_LEADS', 'NOBODY_DECIDED', 'SAME_WORD', 'SAME_TITLE'])
+/** What a person has to decide, and is told of on the page: whether two keys are alike, which source counts, two words that are the same, and which sources a lookup asks. */
+const DECISIONS = new Set(['LEADING_PART_NOT_ASKED', 'KEYS_NOT_ALIKE', 'NOBODY_LEADS', 'NOBODY_DECIDED', 'SAME_WORD', 'SAME_TITLE'])
 
 const boxes = (map: MapTexts): MapText[] => [...map.values()].filter(({ kind }) => kind === 'object' || kind === 'thing')
 const chosen = (luck: Luck, { effects }: Plan): Record<string, Choice> => Object.fromEntries(effects.flatMap(({ key, choices }) => (luck.is(0.4) ? [[key, luck.one(choices)] as const] : [])))
@@ -107,7 +107,7 @@ function anyStep(map: MapTexts, luck: Luck, id: string): Step | null {
 }
 
 const sameMap = (one: MapTexts, other: MapTexts): boolean => one.size === other.size && [...one].every(([key, said]) => JSON.stringify(said) === JSON.stringify(other.get(key)))
-const namesThatAreGone = (map: MapTexts): string[] => [...map.values()].flatMap((said) => usesIn(said).filter(({ to }) => !map.has(to)).map(({ field, to }) => `${keyOf(said)} ${field} ${to}`))
+const namesThatAreGone = (map: MapTexts): string[] => [...map.values()].flatMap((said) => usesIn(said, map).filter(({ to }) => !map.has(to)).map(({ field, to }) => `${keyOf(said)} ${field} ${to}`))
 
 describe('changes made by chance', () => {
   test(`${CHAINS} chains break no map, and back and forward end where they were`, () => {

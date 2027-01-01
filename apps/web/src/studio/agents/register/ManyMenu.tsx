@@ -8,7 +8,7 @@ import { Check } from 'lucide-react'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { formatNumber } from '../../../format'
 import { holdsWords } from '../../../shell/find-words'
-import type { Option } from './FilterMenu'
+import { MostChoices, type Option } from './FilterMenu'
 import { PANEL, usePanel } from './panel'
 
 /** A longer list has a field to find in it. */
@@ -28,9 +28,11 @@ export interface ManyMenuProps {
   /** What stands above the list, such as the two ends of a time. */
   children?: ReactNode
   foot?: ReactNode
+  /** As in `FilterMenu`. */
+  most?: number
 }
 
-export function ManyMenu({ id, label, options, chosen, onTake, onClose, onOutside, find, children, foot }: ManyMenuProps) {
+export function ManyMenu({ id, label, options, chosen, onTake, onClose, onOutside, find, children, foot, most }: ManyMenuProps) {
   const { t } = useTranslation()
   const list = useRef<HTMLUListElement>(null)
   const panel = usePanel(onOutside, (box) => box.querySelector<HTMLElement>('input') ?? list.current)
@@ -97,6 +99,7 @@ export function ManyMenu({ id, label, options, chosen, onTake, onClose, onOutsid
         })}
       </ul>
       <p role="status" className="px-3 text-label-sm text-secondary not-empty:py-2">{shown.length > 0 ? '' : find?.isReading ? t('studio.registry.filter.reading') : t('studio.registry.filter.none')}</p>
+      <MostChoices options={options} most={most} />
       {foot}
     </div>
   )

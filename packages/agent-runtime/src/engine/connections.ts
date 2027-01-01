@@ -12,7 +12,9 @@
 import type { Duplex } from 'node:stream'
 import { letGoSql } from '@nexgile/db/src/let-go.ts'
 import { COPY_LOOK_MS } from '@nexgile/db/src/pool.ts'
-import { Client, DatabaseError, Pool, type PoolClient, type QueryResult } from 'pg'
+import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
+import { Client, DatabaseError, Pool, type PoolClient, type PoolConfig, type QueryResult } from 'pg'
+import { forWhom } from '../clock/for-whom.ts'
 import { atMost, hangUp, QUIET_MS } from '../store/ear.ts'
 import { fromOwnLine } from './outage.ts'
 import type { CompleteSettings } from './settings.ts'
@@ -57,20 +59,50 @@ const cut = (lines: readonly Line[], why: string, code: string): void => {
   for (const { client } of lines) insidesOf(client).connection.stream.destroy(Object.assign(new Error(why), { code }))
 }
 
-/** Says of each error of its connections that it is one of them: whoever has asked the engine hears then that the database is away. */
+/**
+ * Says of each error of its connections that it is one of them: whoever has asked the engine hears then that the database is away.
+ *
+ * With more questions than connections, each of those for whom runs are at work has its turns: the library asks a hundred times for a run, so without this
+ * one run that begins beside thousands would wait behind all of them, a hundred times.
+ */
 class OwnPool extends Pool {
+  private readonly gate: PoolGate
+
+  constructor(config: PoolConfig & { max: number; connectionTimeoutMillis: number }) {
+    super(config)
+    this.gate = new PoolGate(config.max, config.connectionTimeoutMillis)
+  }
+
   override connect(): Promise<PoolClient>
   override connect(then: (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void): void
   override connect(then?: (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void): Promise<PoolClient> | void {
-    if (then)
-      return super.connect((err, client, done) => {
-        fromOwnLine(err)
-        then(err, client, done)
-      })
-    return super.connect().catch((err: unknown) => {
+    const client = this.inTurn()
+    if (!then) return client
+    client.then(
+      (client) => then(undefined, client, (err) => client.release(err as Error | boolean | undefined)),
+      (err: Error) => then(err, undefined, () => {}),
+    )
+  }
+
+  private async inTurn(): Promise<PoolClient> {
+    const free = await this.gate.acquire('the engine', forWhom()).catch((err: unknown) => {
+      const late = new Error('timeout exceeded when trying to connect', { cause: err })
+      fromOwnLine(late)
+      throw late
+    })
+    try {
+      const client = await super.connect()
+      const release = client.release.bind(client)
+      client.release = (err) => {
+        free()
+        release(err)
+      }
+      return client
+    } catch (err) {
+      free()
       fromOwnLine(err)
       throw err
-    })
+    }
   }
 }
 

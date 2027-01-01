@@ -12,6 +12,7 @@ import { type ReadList, readShort } from '@nexgile/agent-spec/short-table'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
+import { unsaveableIn } from '../store/saveable.ts'
 
 export type AnswerProblem = 'empty' | 'not_json' | 'not_short' | 'several_answers' | 'wrong_shape'
 
@@ -54,6 +55,15 @@ export function schemaErrors(validator: Validator, value: unknown): string[] {
 }
 
 /**
+ * A model that writes a letter as an escape gets it wrong now and then, and "\u0000fc" in the place of "ü" is the character 0. No text can have it, neither in
+ * the database nor in a business system, so the model hears it and writes the text again.
+ */
+export function oddSigns(value: unknown): string[] {
+  const place = unsaveableIn(value)
+  return place === null ? [] : [`${place.join('.') || 'the text'}: has the character 0 or half of a character in it, which no text can have. Write each letter as itself, and not as an escape`]
+}
+
+/**
  * `shape` is what the schema was made from, when there is one: it also refuses an amount below its minimum. `form`: how a list may stand in the
  * answer. JSON is always taken, and an answer in the short form goes through the same checks.
  */
@@ -91,7 +101,7 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
 
 function checkedAnswer(value: Json, validator: Validator, shape?: DataSchema, lists?: ReadList[]): AnswerReading {
   // a schema that lets everything through says nothing about it
-  const errors = isTooDeep(value) ? [`the answer: has more than ${DEPTH_MAX} lists and objects in each other`] : schemaErrors(validator, value)
+  const errors = isTooDeep(value) ? [`the answer: has more than ${DEPTH_MAX} lists and objects in each other`] : [...oddSigns(value), ...schemaErrors(validator, value)]
   if (errors.length === 0 && shape) errors.push(...shapeErrors(shape, value))
   if (errors.length > 0) {
     return {

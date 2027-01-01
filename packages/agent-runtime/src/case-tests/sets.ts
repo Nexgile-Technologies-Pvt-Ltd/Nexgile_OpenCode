@@ -344,8 +344,7 @@ export class CaseSetDesk {
     const closed = its && at && (await closeOne(this.options, areaId, { id: at.test!, runId: at.run }, { ...its, why }))
     const isDone = await store.inArea(areaId, async (tx) => {
       const now = clock.now()
-      if (!(await returnCaseSet(tx, seen, { by, at: now, whyIn: closed ? at!.test : null }))) return false
-      if (closed) await putSetBodies(tx, seen.id, [{ test: at!.test!, body: closed }], now)
+      if (!(await returnCaseSet(tx, seen, { by, at: now, whyIn: closed ? at!.test : null, body: closed }))) return false
       await addAreaEvent(tx, clock, { type: 'case_set.returned', v: 1, actor: { kind: 'person', id: by }, details: { set: seen.id } })
       return true
     }, 'case_sets.return')
@@ -563,7 +562,7 @@ export class CaseSetDesk {
         if (!scope) return
         await record.appendIn(tx, {
           scope, eventKey: `case.given_out:${test}`, actor: { kind: 'person', id: by },
-          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file, ...(note !== null && { note }) },
+          event: { type: 'case.given_out', ...(note === null ? { v: 1 } : { v: 2, note }), test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file },
         })
         if (!(await agreeInSet(tx, id, test, { program, by, at: clock.now() }))) throw meanwhile
       }, 'case_sets.give_out')).catch((error: unknown) => {

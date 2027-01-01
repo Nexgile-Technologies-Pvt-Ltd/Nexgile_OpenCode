@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: customer-papers
+version: 1.0.0
+title: Papers of our customers
+description: Finds what was agreed with a customer in contracts and notes, together with the invoices of the same customer.
+owner: role:sales-head

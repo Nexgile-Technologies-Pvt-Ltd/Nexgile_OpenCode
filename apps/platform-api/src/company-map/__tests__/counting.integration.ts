@@ -16,7 +16,7 @@ beforeAll(async () => {
   await m.addApproved('object/salaries', { source: from('erp', 'salaries') }, m.owner)
   await m.add('object/draft', { source: from('crm', 'draft') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const ask = <T>(who: Person, fn: (tx: Parameters<Parameters<CompanyWorld['inA']>[0]>[0], viewer: Viewer) => Promise<T>, isPerson = true): Promise<T> =>
   m.inA(async (tx) => fn(tx, { userId: who.userId, standing: (await memberNow(tx, who.userId))!, isPerson }))
@@ -53,9 +53,12 @@ test('an answer rests on approved entries alone, whoever asks: no draft, no outd
 })
 
 test('an entry counts from its first day to its last', async () => {
-  await m.addApproved('object/season', { source: from('crm', 'season'), valid: { from: '2027-03-01', until: '2027-03-31' } })
-  const on = async (day: string) => (await counting(m.viewer, { now: new Date(day) })).ids.includes('object/season')
-  expect([await on('2027-02-28T23:59:59Z'), await on('2027-03-01T00:00:00Z'), await on('2027-03-31T23:59:59Z'), await on('2027-04-01T00:00:00Z')]).toEqual([false, true, true, false])
+  // a March to come: an entry whose last day is over cannot be approved any more
+  const march = `${new Date(now()).getUTCFullYear() + 1}-03`
+  await m.addApproved('object/season', { source: from('crm', 'season'), valid: { from: `${march}-01`, until: `${march}-31` } })
+  const on = async (at: number) => (await counting(m.viewer, { now: new Date(at) })).ids.includes('object/season')
+  const [first, last] = [Date.parse(`${march}-01`), Date.parse(`${march}-31`) + 86_400_000]
+  expect([await on(first - 1000), await on(first), await on(last - 1000), await on(last)]).toEqual([false, true, true, false])
 })
 
 test('what belongs to one version is read, also while somebody approves', async () => {

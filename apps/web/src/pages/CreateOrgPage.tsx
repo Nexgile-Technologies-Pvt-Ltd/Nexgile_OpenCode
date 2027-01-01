@@ -10,8 +10,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
-import { navigateShell } from '../shell/router'
-import { orgHomePath, sessionStore, useSession } from '../shell/session'
+import { navigateShell, wayFromHere } from '../shell/router'
+import { orgHomePath, sessionStore, useKnownSession } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, followsName, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
 import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from './create-org-messages'
@@ -26,7 +26,7 @@ const ORG_URL_PREFIX = '/o/'
 /** Asked first whether the person's company leaves them this: a form that is refused at the end would be filled in for nothing. */
 export default function CreateOrgPage() {
   const { t } = useTranslation()
-  const { session } = useSession()
+  const { session } = useKnownSession()
   const [mayStart, setMayStart] = useState<boolean | null>(null)
   useEffect(() => {
     // Without an answer the form is there, and the service decides
@@ -103,10 +103,11 @@ function CreateOrg() {
     }
     setBusy(true)
     setProblem(null)
+    const leadOn = wayFromHere()
     const outcome = await form.submit({ name, slug })
     setBusy(false)
     if (outcome.kind === 'created') {
-      navigateShell(orgHomePath(outcome.slug))
+      leadOn(orgHomePath(outcome.slug))
       return
     }
     if (outcome.kind === 'failed') {

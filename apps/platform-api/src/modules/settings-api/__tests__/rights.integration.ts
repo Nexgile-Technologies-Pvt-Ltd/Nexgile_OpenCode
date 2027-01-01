@@ -85,10 +85,11 @@ describe('the role of the person', () => {
     test(`a token of a person who is ${role} reads what its page shows them, and writes nothing`, async () => {
       const who = await everything(ctx.members.A[role])
       const [before, rows] = [there.organization.is, await events()]
-      const hidden = { ...HIDDEN, 'data-connections': role === 'viewer' ? 'data.ask' : 'data.manage' }
+      // a draft of the map is for whoever writes there
+      const hidden = { ...HIDDEN, 'data-connections': role === 'viewer' ? 'data.ask' : 'data.manage', ...(role === 'viewer' && { 'company-map-entries': null }) }
       // without a right for it: 403 with its name; a repository that is not open to them: nothing is there
       expect(except(await answers(who, undefined, ['read']), 'done')).toEqual(Object.fromEntries(Object.entries(hidden).map(([kind, right]) => [`read ${kind}`, right ? `403 forbidden ${right}` : NOT_THERE])))
-      const writes = await answers(who, undefined, ['change', 'delete', 'create'])
+      const writes = await answers(who, SETTINGS_KIND_NAMES.filter((kind) => role === 'viewer' || kind !== 'company-map-entries'), ['change', 'delete', 'create'])
       expect(Object.entries(writes).filter(([, answer]) => !answer.startsWith('403 forbidden'))).toEqual([])
       // each refusal stands in the audit log with the name of the token, and nothing else does
       const refused = (await events()).slice(rows.length)
@@ -96,6 +97,14 @@ describe('the role of the person', () => {
       expect(await read(await everything(), 'organization')).toEqual(before)
     }, 60_000)
   }
+
+  test('a token of an editor writes drafts of the company map, as its page lets them, and nothing counts because of it', async () => {
+    const who = await everything(ctx.members.A.editor)
+    expect(except(await answers(who, ['company-map-entries']), 'done')).toEqual({})
+    expect((await ask(who, 'GET', `/company-map-entries/${there['company-map-entries'].is.id}`)).body.about).toMatchObject({ state: 'waits' })
+    expect(await w.t.admin`select 1 from company_map_entries where org_id = ${A()} and counts`).toEqual([] as never)
+    await setUp()
+  }, 60_000)
 
   test('a token of an admin does everything but what is for owners, or about a repository that they cannot open', async () => {
     const all = await answers(await everything(ctx.members.A.admin))

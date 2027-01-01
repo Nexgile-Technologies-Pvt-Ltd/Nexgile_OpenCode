@@ -14,7 +14,7 @@ export interface MapForMatch {
 }
 
 export function matchOf(entry: Pick<MatchEntry, 'from' | 'to' | 'compare' | 'sure' | 'look'>, map: MapForMatch): MatchOf {
-  return { from: listOf(entry, 'from', map), to: listOf(entry, 'to', map), borders: bordersOf(entry) }
+  return { from: listOf(entry, 'from', map), to: listOf(entry, 'to', map), borders: bordersOf(entry), isSureWritten: entry.sure !== undefined }
 }
 
 function listOf(entry: Pick<MatchEntry, 'from' | 'to' | 'compare'>, side: 'from' | 'to', map: MapForMatch): ListOf {
@@ -40,6 +40,10 @@ function listOf(entry: Pick<MatchEntry, 'from' | 'to' | 'compare'>, side: 'from'
     fields: entry.compare.map(({ as, [side]: names }) => ({ as, columns: names.map(compared) })),
   }
 }
+
+/** The two lists, whatever is compared in them: an answer of a person is about two records of these (ONE-4). */
+export const listsOf = ({ from, to }: Pick<MatchOf, 'from' | 'to'>): string =>
+  createHash('sha256').update(JSON.stringify([from, to].map(({ connectionId, table, key }) => [connectionId, table, key]))).digest('hex')
 
 /** Two matches with the same digest find the same pairs in the same lists. What a list is called makes no difference. */
 export const digestOf = ({ from, to, borders }: MatchOf): string => {

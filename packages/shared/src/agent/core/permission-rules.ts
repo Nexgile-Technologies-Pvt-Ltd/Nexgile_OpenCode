@@ -43,6 +43,7 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { matchesGlob } from '../../utils/glob-match.ts';
 import { expandPath } from '../../utils/paths.ts';
+import { linkedPlace } from '../../utils/file-place.ts';
 import type {
   PermissionPreset,
   PermissionRule,
@@ -225,6 +226,8 @@ interface CallSubject {
   source?: string;
   /** Text matched by `mcp`/`api`/`file_write` rules (absolute path for writes). */
   text?: string;
+  /** Where the links in the path of a write lead. */
+  place?: string;
   /** Extra text an `mcp` rule may match (the full tool name). */
   altText?: string;
   shell?: ShellSubject[];
@@ -301,6 +304,7 @@ function describeCall(toolName: string, input: Record<string, unknown>, ctx: Per
         capability: 'file_write',
         toolName,
         text: target,
+        place: linkedPlace(target, wd) ?? undefined,
         risks: lazy(() => {
           const outside = !isInside(wd, target) && !isInside(ctx.workspaceRootPath, target) && !isInside(tmpdir(), target);
           return new Set(outside ? ['outside_workspace'] : []);
@@ -401,8 +405,12 @@ function matchedParts(rule: CompiledPermissionRule, call: CallSubject, ctx: Perm
   }
 
   if (call.capability === 'file_write' && call.text) {
-    const test = rule.rule.match.startsWith('re:') ? matcher.test(call.text) : fileGlobTest(rule.rule.match.trim(), call.text, ctx.workingDirectory);
-    return test ? [0] : [];
+    const test = (path: string) => (rule.rule.match.startsWith('re:') ? matcher.test(path) : fileGlobTest(rule.rule.match.trim(), path, ctx.workingDirectory));
+    const isLinked = call.place !== undefined && test(call.place);
+    // A link does not lead around a rule that refuses or asks, and a rule that allows a folder of the project does not reach out of it through one
+    const isBelow = !isAbsolute(expandHome(rule.rule.match.trim())) && !rule.rule.match.startsWith('re:');
+    if (rule.rule.effect === 'allow') return test(call.text) && (call.place === undefined || isLinked || !isBelow) ? [0] : [];
+    return test(call.text) || isLinked ? [0] : [];
   }
 
   if (call.text !== undefined && (matcher.test(call.text) || (call.altText !== undefined && matcher.test(call.altText)))) return [0];

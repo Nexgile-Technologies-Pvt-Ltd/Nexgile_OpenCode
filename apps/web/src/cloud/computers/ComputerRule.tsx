@@ -64,7 +64,7 @@ export function ComputerRule({ client }: { client: VisitClient }) {
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('cloud.computers.rule.hint')}</p>
       {now && now.sharing > 0 && <p className="text-label-sm text-secondary" data-computers-sharing={now.sharing}>{t('cloud.computers.rule.sharing', { count: now.sharing })}</p>}
       <ProblemNotice problem={problem} />
-      <span role="status" className="text-label-sm text-secondary empty:hidden">{said}</span>
+      <span role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden">{said}</span>
       {asked && (
         <ConfirmDialog
           name="computer-rule" title={t('cloud.computers.rule.narrowTitle')} description={<p>{t(asked === 'off' ? 'cloud.computers.rule.narrowOff' : 'cloud.computers.rule.narrowLess')}</p>}

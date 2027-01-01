@@ -4,6 +4,7 @@ import { memberAllows, type MemberStanding, type PullRequestReviewAnswer, type R
 import { useFlagOffByDefault } from '../../shell/flags'
 import { FindingCard } from '../review/FindingCard'
 import { usePullRequestReview, type ReviewClient } from '../review/review-store'
+import type { ReviewProblem } from '../review/review-words'
 import type { Beside } from './DifferenceView'
 
 export interface Found {
@@ -11,6 +12,10 @@ export interface Found {
   beside: ReadonlyMap<string, readonly Beside[]>
   open: readonly ReviewFinding[]
   answer: PullRequestReviewAnswer | null
+  /** Of the pull request at its host; empty while it is not known. */
+  url: string
+  /** Has it read once more; null: this person may not, or it is closed. */
+  again: (() => Promise<ReviewProblem | null>) | null
 }
 
 /** Whether the lines of a finding are those of this commit: after a new one they may stand somewhere else. */
@@ -22,7 +27,8 @@ export function useFindings({ client, orgId, who, url, number, head, isOpen }: {
   const at = useMemo(() => (isOn && url !== null ? { url, number } : null), [isOn, url, number])
   const { state, store } = usePullRequestReview(client, orgId, at, { isOpen, isInSight: isOn && head !== null })
   const mayWrite = memberAllows(who, 'workspace.create')
-  const mayStart = memberAllows(who, 'cowork.threads.start') && canStart
+  const mayAsk = memberAllows(who, 'cowork.threads.start')
+  const mayStart = mayAsk && canStart
   const { answer } = state
   return useMemo(() => {
     const beside = new Map<string, Beside[]>()
@@ -33,6 +39,6 @@ export function useFindings({ client, orgId, who, url, number, head, isOpen }: {
       const node = <FindingCard finding={finding} url={url ?? ''} isOpen={isOpen} onStatus={mayWrite ? (status) => store.setStatus(finding.id, status) : undefined} onFix={mayStart ? () => store.fix(finding.id) : undefined} />
       beside.set(finding.path, [...(beside.get(finding.path) ?? []), { at: place, key: finding.id, node }])
     }
-    return { beside, open: shown.filter((finding) => finding.status === 'open'), answer }
-  }, [answer, head, url, isOpen, mayWrite, mayStart, store])
+    return { beside, open: shown.filter((finding) => finding.status === 'open'), answer, url: url ?? '', again: isOpen && mayAsk ? () => store.again() : null }
+  }, [answer, head, url, isOpen, mayWrite, mayAsk, mayStart, store])
 }

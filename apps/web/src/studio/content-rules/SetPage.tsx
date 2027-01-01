@@ -3,7 +3,7 @@
  * for it, the question that only a person can answer, how it stands, how to repair it, and what in the records of the connected Runtimes proves it. Beside
  * them who has looked through the set, and the report for an auditor.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { startTransition, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import {
@@ -12,19 +12,19 @@ import {
 import type { PlatformClient, StudioContentRulesPage, StudioRuleSetArea, StudioRulesReportFormat } from '@nexgile/platform-client'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { consolePath } from '../all-runtimes/words'
 import { LINK, Problem } from '../changes/parts'
 import { Switch } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { CARD, SECTION_TITLE } from '../layout'
 import { useStep } from '../release/parts'
 import { useUnsentFields } from '../unsent'
 import { readWords } from './LawsPage'
 import { answerOf, factOf, proofLines, whyWords } from './laws'
 import { Card, type CardProps, ChangeDialog, placeOf, Refused, SMALL_BUTTON } from './parts'
-import { Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
+import { Answered, type Opened, RuleButtons, RuleDialog, State, today as todayHere } from './RuleParts'
 import { type Rules, withLawyer } from './rules'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
@@ -190,7 +190,7 @@ function Stricter({ id, rules, adds }: { id: LawSetId; rules: Rules; adds: Param
 /** `of`: the id of the heading of its rule. */
 function Proof({ rule, of, areas }: { rule: LawRule; of: string; areas: readonly StudioRuleSetArea[] | null }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${rule.id}`)
   const shown = showsAll ? areas : areas?.slice(0, AREAS_SHOWN)
   const test = <p className="text-secondary wrap-anywhere">{t('studio.contentRules.sets.test', { name: rule.test.name })} <code className="font-mono break-all">{rule.test.file}</code></p>
   return (
@@ -219,7 +219,7 @@ function Proof({ rule, of, areas }: { rule: LawRule; of: string; areas: readonly
         ))}
         {shown?.some((area) => rule.proof.some((kind) => casesOf(kind, area) !== null)) && <p className="text-secondary" data-set-to-console="">{t('studio.allRuntimes.toConsole')}</p>}
         {areas !== null && rule.proof.length > 0 && areas.length > AREAS_SHOWN && (
-          <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">
+          <button type="button" aria-expanded={showsAll} onClick={() => startTransition(() => setShowsAll(!showsAll))} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">
             {t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}
           </button>
         )}
@@ -275,7 +275,7 @@ function LawyerDialog({ id, was, edit, onClose }: { id: LawSetId; was: { name: s
   const field = useId()
   const { fields: { name, on }, type, forget } = useUnsentFields(placeOf(edit, 'lawyer', id), { name: was?.name ?? '', on: was?.on ?? '' })
   const [isTried, setTried] = useState(false)
-  const today = new Date(serverNow()).toISOString().slice(0, 10)
+  const today = todayHere()
   // both empty takes it out
   const isEmpty = name.trim() === '' && on === '' && was !== undefined
   const nameProblem = !isEmpty && name.trim() === '' ? t('studio.contentRules.sets.lawyer.nameMissing') : null

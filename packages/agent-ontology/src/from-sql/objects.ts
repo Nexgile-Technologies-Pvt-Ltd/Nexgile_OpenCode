@@ -20,6 +20,8 @@ export interface ValueWord {
 export interface TableMeaning {
   title?: string
   description?: string
+  /** It stands in the map in place of the comment of the table. Otherwise it only helps where there is no comment. */
+  isBetter?: boolean
   also?: string[]
   columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
@@ -97,8 +99,10 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   key: FoundKey | null; linked: ReadonlySet<string>; questions?: readonly OpenQuestion[]; meaning?: TableMeaning; at: string
   /** The connection through which agents shall answer questions out of this table. Without it, the draft says nothing about questions. */
   ask?: string
+  /** Who sees which rows is said at the source, as it is for the map of a company. An agent of Studio has roles of its own, so the entry has to say it. */
+  rowsAtSource?: boolean
 }): Find {
-  const { key, linked, meaning, at, ask } = options
+  const { key, linked, meaning, at, ask, rowsAtSource = false } = options
   const table = asUsual(described)
   const { fields, names: fieldNames, leftOut } = fieldsOf(table, new Set([...(key?.columns ?? []), ...linked]))
   const place = placeOf(table)
@@ -130,7 +134,10 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
   const noticed = noticedIn(table, fieldNames)
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
-  if (ask !== undefined) open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
+  if (ask !== undefined) {
+    open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
+    if (!rowsAtSource) open.push({ kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' })
+  }
   const words = table.list ? names.tableWords(table).map(singular) : names.tableWords(table)
   const said = table.list ? { description: `One row for each item of "${table.list.path.replaceAll('[]', '')}" in the documents of "${table.list.of}".` } : descriptionFrom(table.comment)
   return {
@@ -138,7 +145,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     content: {
       id: idWish(words, table),
       title: meaning?.title ?? titleFrom(words, table.name),
-      ...(said.description !== undefined && !(table.list && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
+      ...(said.description !== undefined && !((table.list || meaning?.isBetter) && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
       table: place,
       ...(hasKey ? { key: keyFields } : {}),
       fields,
@@ -192,7 +199,6 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
   return [
     ...(unsaid.length === 0 ? [] : [{ kind: 'question' as const, code: 'agents_may', field: 'fields', risk: 'middle' as const, text: `What may agents do with ${listed(unsaid.map((name) => `"${name}"`))}? People may write anything there, also about others, so no question touches ${unsaid.length === 1 ? 'it' : 'them'} until you say so.` }]),
     ...(times.length === 0 ? [] : [{ kind: 'question' as const, code: 'time_zone', field: 'questions.time_zone', risk: 'middle' as const, text: `By which clock does a day begin, for ${listed(times.map((name) => `"${name}"`))}? Until you say it, it is UTC, and what happens in the first hours of a month can count for the month before.` }]),
-    { kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' },
   ]
 }
 
@@ -238,6 +244,7 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
     content: {
       id: idFrom(`${from.id} ${role ?? ''} ${to.id}`, 'link'),
       title: upTo(`${from.title} → ${to.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+      ...(link.reason === 'texts' && { description: 'There is one row for each language. Choose one of them.' }),
       from: { object: from.id, fields: fromFields },
       to: { object: to.id, fields: toFields },
       many: link.many,
@@ -248,6 +255,10 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
   }
 }
 
+/** Where only the values or only a model speaks for a link, it is no surer than this, however many values are there: numbers of a small range meet whatever they mean. */
+const ONE_WITNESS = 0.5
+/** Fewer values than these can all be there by accident. */
+const FEW_VALUES = 20
 /** What was guessed about a link that the database does not declare, and why, for the person who decides. */
 function guessOf(link: TableLink, to: string): OpenPoint {
   const column = link.from.columns.at(-1)!
@@ -265,19 +276,22 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     together: `They belong to the same tables as the key of the other table.`,
     key_part: `"${column}" is a part of the key of its table, and only one other table has a column of this name.`,
     same_number: `"${column}" has the name of a number of the other table to which one more table points.`,
+    texts: `The other table has one row for each language, and "${column}" is the other part of its key.`,
     values: 'No name speaks for it, only the values.',
     none: '',
   }
   const share = link.matches ? shareOf(link.matches) : null
+  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts')
   const missing = link.matches ? link.matches.values - link.matches.found : 0
   const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
   return {
     kind: 'guess',
     code: 'guessed_link',
     // Without a name or without values only one of two witnesses speaks for it
-    risk: share === null || share < 80 || link.how === 'model' || link.reason === 'values' || link.many === 'both' ? 'high' : 'middle',
+    risk: share === null || share < 80 || isOneWitness ? 'high' : 'middle',
     text: `The database does not declare this link. ${link.from.columns.length > 1 ? `Do ${link.from.columns.map((name) => `"${name}"`).join(' and ')} together name one "${to}"` : `Does "${column}" hold the number of "${to}"`}${link.when ? ` when "${link.when.column}" is ${link.when.equals}` : ''}?`,
     reason: `${link.how === 'model' ? 'A model proposed it.' : link.when ? `"${link.when.column}" says what "${column}" is the number of.` : why[link.reason ?? 'none']} ${values}`.trim(),
+    evidence: { sure: share === null ? 0 : Math.min(share / 100, isOneWitness ? ONE_WITNESS : link.matches!.values >= FEW_VALUES ? 0.99 : link.reason === 'same' ? 0.9 : 0.85), ...(share !== null && { keys: { found: link.matches!.found, of: link.matches!.values } }) },
   }
 }
 

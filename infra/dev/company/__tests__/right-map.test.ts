@@ -41,7 +41,7 @@ describe('the package', () => {
     expect(without.map(({ file }) => file!.split('/').at(-1)!.replace('.yaml', '')).sort()).toEqual([...numbers].filter(([, { known }]) => known === undefined).map(([id]) => id).sort())
   })
   test('has things, tables, links, numbers and words, and each of them is approved', () => {
-    expect(Object.fromEntries(KINDS.map((kind) => [kind, entries[kind].size]))).toEqual({ things: 6, objects: 22, links: 25, numbers: 31, words: 18 })
+    expect(Object.fromEntries(KINDS.map((kind) => [kind, entries[kind].size]))).toEqual({ things: 6, objects: 22, links: 25, numbers: 33, words: 18 })
     for (const kind of KINDS) for (const [id, entry] of entries[kind]) expect({ kind, id: entry.id, state: entry.state }).toEqual({ kind, id, state: 'approved' })
   })
   test('quotes the papers word by word, and never an old one', () => {

@@ -1,7 +1,7 @@
 /** What the program deletes by itself, once a day. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
-import { addEventArrival, addEventMessage, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { addEventArrival, addEventMessage, addHeardEvents, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles, timesOfModels } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
@@ -97,6 +97,27 @@ test('what agents have read goes after the days of its area, also in an area tha
   expect(await finance()).toBe(false)
 }, 60_000)
 
+test('a row for each call of a model goes when no page shows its day any more, also in an area that is closed, and also when years of them wait', async () => {
+  const { store } = program.runtime
+  const began = clock.now()
+  const ids: string[] = []
+  for (const areaId of ['finance', 'legal']) {
+    const runId = await addTestRun(store, areaId, { releaseId: await addTestRelease(store, areaId) })
+    await t.owner`
+      insert into model_calls (area_id, run_id, number, at, role, connection, model, ms, words)
+      select ${areaId}, ${runId}, 1000 + i, ${began}::timestamptz - i * interval '1 hour', 'main', 'house', 'big', 900, 40 from generate_series(0, 12000) i`
+    ids.push(runId)
+  }
+  const oldest = async () => (await t.owner`select area_id as area, count(*)::int as calls, min(at) as first from model_calls group by 1 order by 1`) as Array<{ area: string; calls: number; first: Date }>
+  await pass(1)
+  // 35 days from the moment at which it cleaned, a day later: 34 of these, with one at each end
+  expect(await oldest()).toEqual(['finance', 'legal'].map((area) => ({ area, calls: 34 * 24 + 1, first: new Date(began.getTime() - 34 * DAY) })))
+  expect(cleaned().at(-1)).toMatchObject({ modelCalls: 2 * (12_001 - 34 * 24 - 1) })
+  expect(await store.inArea('finance', (tx) => timesOfModels(tx, { days: 30, now: clock.now() }))).toMatchObject([{ model: 'big', day: null }, ...Array.from({ length: 29 }, () => ({ model: 'big' }))])
+  // the runs themselves stay
+  for (const [n, areaId] of ['finance', 'legal'].entries()) expect(await store.inArea(areaId, (tx) => getRun(tx, ids[n]!))).not.toBeNull()
+}, 60_000)
+
 test('what a workflow keeps goes a day after its time, so that a run which began before still has it', async () => {
   await keep(program, 'letters-of-customer', 3, { key: 'C-1' })
   await keep(program, 'seen', ['a1', 'a2'])
@@ -107,6 +128,17 @@ test('what a workflow keeps goes a day after its time, so that a run which began
   expect(await left()).toEqual({ values: 0, entries: 0 })
   expect(cleaned().at(-1)).toMatchObject({ kept: 4 })
 }, 30_000)
+
+test('which steps have heard an event goes after the 30 days for which its sender can send it again', async () => {
+  const { store } = program.runtime
+  const runId = await addTestRun(store, 'finance', { releaseId: await addTestRelease(store, 'finance') })
+  await store.inArea('finance', (tx) => addHeardEvents(tx, 'e-1', [{ runId, step: 'parcel' }], clock.now()))
+  const left = async () => (await t.owner`select id from heard_events`).length
+  await pass(29)
+  expect(await left()).toBe(1)
+  await pass(2)
+  expect(await left()).toBe(0)
+}, 60_000)
 
 test('a database that is away for a moment: it tries again after an hour', async () => {
   await t.owner`alter table troubles rename to troubles_away`

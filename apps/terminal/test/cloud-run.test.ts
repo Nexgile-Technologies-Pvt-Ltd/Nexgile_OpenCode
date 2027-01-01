@@ -52,6 +52,8 @@ describe('what is asked of the platform', () => {
     expect(sentBody()).toEqual({ task: 'Repair the test', repository: SHOP.id })
     await start(['x', '--repo', 'acme/shop', '--branch', 'release', '--title', 'T', '--mode', 'plan', '--max-cost', '2.5', '--pull-request', '--workspace', WORKSPACE])
     expect(sentBody()).toEqual({ task: 'x', repository: SHOP.id, baseBranch: 'release', title: 'T', permissionMode: 'safe', budgetUsd: 2.5, openPullRequest: true, workspaceId: WORKSPACE })
+    await start(['x', '--repo', 'acme/shop', '--no-pull-request'])
+    expect(sentBody()).toEqual({ task: 'x', repository: SHOP.id, openPullRequest: false })
     // A workspace alone is enough: it has its repository
     await start(['x', '--workspace', WORKSPACE])
     expect(sentBody()).toEqual({ task: 'x', workspaceId: WORKSPACE })

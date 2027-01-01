@@ -14,7 +14,7 @@ import { SaidHere } from '../changes/parts'
 import { studioProjectPath } from '../paths'
 import { useStep } from '../release/parts'
 import { saveAs } from '../save-as'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { studioProblem } from '../studio-errors'
 
 /** The places with something that nobody else should get. Null: something else went wrong. */
@@ -57,7 +57,7 @@ export function SaveAsFileDialog({ project, version, onClose, client = platform 
           </label>
         ))}
       </fieldset>
-      <SaidHere>{name !== null && <p dir="auto" className="text-label-sm font-medium wrap-anywhere" data-saved-as={name}>{t('studio.asFile.save.done', { name })}</p>}</SaidHere>
+      <SaidHere isResult>{name !== null && <p dir="auto" className="text-label-sm font-medium wrap-anywhere" data-saved-as={name}>{t('studio.asFile.save.done', { name })}</p>}</SaidHere>
       {secrets && (
         <Notice>
           <p>{t('studio.asFile.save.secret', { count: secrets.total, number: formatNumber(secrets.total) })}</p>

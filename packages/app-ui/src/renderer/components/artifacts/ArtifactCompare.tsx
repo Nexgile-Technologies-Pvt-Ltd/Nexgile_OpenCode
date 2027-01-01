@@ -209,7 +209,7 @@ function VersionSelect({ label, value, versions, onChange }: { label: string; va
         id={id}
         value={value}
         onChange={e => onChange(Number(e.target.value))}
-        className="h-7 rounded-md border border-subtle bg-background px-1.5 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-7 rounded-md border border-[color:var(--border-control)] bg-background px-1.5 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {versions.map(v => <option key={v.n} value={v.n}>v{v.n}</option>)}
       </select>

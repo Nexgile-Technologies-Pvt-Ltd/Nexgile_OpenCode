@@ -4,11 +4,13 @@
  */
 import pg from 'pg'
 import { notThisMachine } from '../fake-business/stockly.ts'
+import { createUnicodeDatabase } from '../unicode-database.ts'
 import { fromSources, SOURCES, TRUTH, truthTables, truthViews } from './clean.ts'
 import { crmRowRights, crmTables } from './crm.ts'
 import { erpRowRights, erpTables, erpViews } from './erp.ts'
 import { salesforceTables } from './salesforce.ts'
 import { supportTables } from './support.ts'
+import { SCHEMAS, type SystemName, SYSTEMS } from './systems.ts'
 import { finishing, linking, making, placeOf, type Table, textOf } from './tables.ts'
 import type { Company } from './truth.ts'
 import { warehouseTables } from './warehouse.ts'
@@ -30,10 +32,7 @@ export const markOf = ({ size, seed }: Pick<Company, 'size' | 'seed'>): string =
 const UNFINISHED = `${MARK}: not finished`
 
 export class NotOurs extends Error {}
-export type SystemName = 'crm' | 'erp' | 'support' | 'warehouse' | 'salesforce'
-export const SYSTEMS: readonly SystemName[] = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
-/** The schema of each system. In one database they can lie beside each other. */
-export const SCHEMAS: Readonly<Record<SystemName, string>> = { crm: 'crm', erp: 'dbo', support: 'support', warehouse: 'LOGISTICS', salesforce: 'salesforce' }
+export { SCHEMAS, type SystemName, SYSTEMS } from './systems.ts'
 
 export const tablesOf = (system: SystemName, company: Company): Table[] => ({ crm: crmTables, erp: erpTables, support: supportTables, warehouse: warehouseTables, salesforce: salesforceTables })[system](company)
 
@@ -133,8 +132,7 @@ export async function installInPostgres({ adminUrl, database, company, systems =
   // a name cannot be a parameter of these statements; `isName` has looked at it
   // nosemgrep: sql-built-from-strings
   if (before !== null) await ask(adminUrl, `drop database ${database} with (force)`)
-  // nosemgrep: sql-built-from-strings
-  await ask(adminUrl, `create database ${database} encoding 'UTF8' locale 'C.UTF-8' template template0`)
+  await createUnicodeDatabase((statement) => ask(adminUrl, statement), database)
   // nosemgrep: sql-built-from-strings
   await ask(adminUrl, `comment on database ${database} is '${UNFINISHED}'`)
   const url = addressOf(adminUrl, database)
@@ -155,6 +153,10 @@ export async function installInPostgres({ adminUrl, database, company, systems =
     }
     const [everything, byPerson] = [[LOGINS.reader.name, LOGINS.writer.name], LOGINS.person.name]
     for (const statement of [...(systems.includes('crm') ? crmRowRights(everything, byPerson) : []), ...(systems.includes('erp') ? erpRowRights('postgresql', everything, byPerson) : [])]) await client.query(statement)
+    // the rules about rows of the ERP look up each line in the list of orders that somebody may see. With 1,200,000 of them that list has to fit into the memory of a question: else PostgreSQL
+    // goes through all of it again for each line, which takes hours
+    // nosemgrep: sql-built-from-strings
+    await client.query(`alter database ${database} set work_mem = '64MB'`)
     // nosemgrep: sql-built-from-strings
     await client.query(`comment on database ${database} is '${markOf(company)}'`)
   })

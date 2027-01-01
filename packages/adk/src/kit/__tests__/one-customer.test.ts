@@ -1,17 +1,19 @@
-/** A thing in three sources with its key rules, in TypeScript (./packages/one-customer.ts), says the same as in YAML (packages/agent-spec/fixtures/v1/one-customer). */
+/** A thing in three sources with its key rules, and a search that knows a thing, in TypeScript (./packages/one-customer.ts and customer-papers.ts), say the same as in YAML (packages/agent-spec/fixtures/v1). */
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { agentPackage, build, link, number, object, role, thing, word } from '@nexgile/adk'
+import { agentPackage, build, link, number, object, read, role, text, thing, word } from '@nexgile/adk'
 import { describeChanges } from '@nexgile/agent-spec/changes'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
+import customerPapers from './packages/customer-papers.ts'
 import oneCustomer from './packages/one-customer.ts'
 
-const YAML = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/one-customer')
+const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
 
-test('the things, the words and what names them are the same in TypeScript and in YAML', () => {
-  const built = build(oneCustomer)
+test.each([['one-customer', oneCustomer], ['customer-papers', customerPapers]] as const)('%s: the things, the words and what names them are the same in TypeScript and in YAML', (folder, written) => {
+  const YAML = join(FIXTURES, folder)
+  const built = build(written)
   if (!built.ok) throw new Error(built.problems.map(({ file, path, message }) => `${file} ${path.join('.')}: ${message}`).join('\n'))
   expect(checkPackage(built.files).findings).toEqual([])
   const paths = [...new Bun.Glob('**/*').scanSync(YAML)].map((path) => path.replaceAll('\\', '/')).sort()
@@ -19,7 +21,7 @@ test('the things, the words and what names them are the same in TypeScript and i
   const mine = readPackage(built.files)
   const theirs = readPackage(new Map(paths.map((path) => [path, new Uint8Array(readFileSync(join(YAML, path)))] as const)))
   if (!mine.ok || !theirs.ok) throw new Error('One of the two cannot be read.')
-  for (const part of ['things', 'words', 'links', 'numbers', 'objects'] as const) expect(mine.package.model[part]).toEqual(theirs.package.model[part])
+  for (const part of ['things', 'words', 'links', 'numbers', 'objects', 'reads'] as const) expect(mine.package.model[part]).toEqual(theirs.package.model[part])
   expect(describeChanges(theirs.package, mine.package)).toMatchObject({ changes: [], unreadable: [] })
 })
 
@@ -28,6 +30,7 @@ const account = object('account', { table: 'accounts', key: ['no'], fields: { no
 const kna1 = object('kna1', { table: 'KNA1', key: ['kunnr'], fields: { kunnr: 'text', name: 'text' }, ...LIVE })
 const customer = thing('customer', { in: { crm: { object: account, key: 'no', fields: { name: 'label' } }, erp: { object: () => kna1, key: 'kunnr' } }, leading: 'crm', ...LIVE })
 const of = (...contents: unknown[]) => build(agentPackage({ name: 'a', version: '1.0.0', title: 'A', description: 'A.', owner: role('head'), contents: contents as never }))
+const said = (...contents: unknown[]) => { const built = of(...contents); return built.ok ? null : built.problems[0]!.message }
 
 test('a thing brings its objects, and what names a thing brings the thing', () => {
   const built = of(word('customer', { title: 'Customer', description: 'Who buys from us.', standsFor: { thing: customer }, ...LIVE }))
@@ -45,7 +48,6 @@ test('a part whose partners a match finds', () => {
 })
 
 test('what is no thing, no word and no side of a link is refused with a sentence', () => {
-  const said = (...contents: unknown[]) => { const built = of(...contents); return built.ok ? null : built.problems[0]!.message }
   const aThing = (spec: object) => said(thing('customer', { ...LIVE, ...spec } as never))
   expect(aThing({})).toStartWith('The thing "customer": "in" is missing.')
   expect(aThing({ in: [account] })).toContain('"in" says for each source what the thing is there: { crm: { object: account, key: \'account_no\' } }. This is a list.')
@@ -62,4 +64,30 @@ test('what is no thing, no word and no side of a link is refused with a sentence
   expect(said(number('a', { formula: 'count()', ...LIVE } as never))).toContain('"object" is missing: the business object over whose rows the number is worked out. Or write "thing"')
   expect(said(number('a', { object: account, thing: customer, formula: 'count()', ...LIVE } as never))).toContain('A number goes over the rows of an object or over a thing, and not both.')
   expect(said(number('a', { thing: customer, formula: ({ row, sum }) => sum(row.label), ...LIVE }))).toContain('"label"')
+})
+
+test('a number over a thing takes a field of another table with the name of this table in front', () => {
+  const line = object('order-line', { table: 'lines', key: ['id'], fields: { id: 'text', order_no: 'text', pieces: 'integer', cost: 'decimal' }, ...LIVE })
+  const order = thing('order', { in: { erp: { object: object('sale', { table: 'sales', key: ['no'], fields: { no: 'text', sold_on: 'date' }, ...LIVE }), key: 'no' } }, leading: 'erp', ...LIVE })
+  const built = of(number('cost', {
+    thing: customer, day: 'order.sold_on', ...LIVE, where: ({ row, rowOf }) => row.name.isNot('Test').and(rowOf(() => order).no.startsWith('9').not()),
+    formula: ({ sum, rowOf }) => { const of = rowOf(line); return sum(of.pieces.times(of.cost)) },
+  }))
+  if (!built.ok) throw new Error(JSON.stringify(built.problems))
+  expect(built.package.numbers.cost).toMatchObject({ formula: 'sum(order_line.pieces * order_line.cost)', where: 'name != "Test" and not starts_with(order.no, "9")', day: 'order.sold_on' })
+  // what it names comes with it
+  expect(Object.keys(built.package.objects)).toEqual(['account', 'kna1', 'order-line', 'sale'])
+  const wrong = of(number('cost', { thing: customer, formula: ({ sum, rowOf }) => sum(rowOf(line).weight), ...LIVE }))
+  expect(wrong.ok ? null : wrong.problems[0]!.message).toContain('"weight"')
+})
+
+test('a search for the documents of a customer brings the thing with it', () => {
+  const find = (call: object) => read('find', { connection: 'contracts', call: call as never, input: { question: 'text', customer: text({ maxLength: 100 }) }, output: { text: 'text' }, ...LIVE })
+  const built = of(find(({ input }: { input: Record<string, unknown> }) => ({ search: input.question, things: [customer], across: ['crm'], about: input.customer })))
+  if (!built.ok) throw new Error(JSON.stringify(built.problems))
+  expect(built.package.reads.find!.call).toEqual({ search: '${input.question}', things: ['customer'], across: ['crm'], about: '${input.customer}' })
+  expect(Object.keys(built.package.things)).toEqual(['customer'])
+  expect(Object.keys(built.package.objects)).toEqual(['account', 'kna1'])
+  expect(said(find({ search: 'x', things: customer, across: ['crm'] }))).toContain('"things" is a list of things that lie in several sources, such as [customer].')
+  expect(said(find({ search: 'x', things: [account], across: ['crm'] }))).toContain('needs a thing, and "account" is an object.')
 })

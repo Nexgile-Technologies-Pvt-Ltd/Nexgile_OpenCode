@@ -26,6 +26,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { rulesOf, type GitTokenDeps } from '../git/connections.ts'
 import { GitHubNotFoundError } from '../git/github/client.ts'
 import { linkedGitHubAccount } from '../git/github/identity-link.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../git/github/tokens.ts'
 import type { GitServices } from '../git/index.ts'
 import { HostAway } from '../git/person/hosts.ts'
 import type { PersonGit, Who } from '../git/person/service.ts'
@@ -83,6 +84,10 @@ export interface RouteDoor {
   around<T>(fn: () => T): T
   /** In the transaction that let the person in: a repository that they may not read is answered as one that is not there, and a workspace that is closed for them says so. */
   check(tx: OrgTx, who: OrgStanding): Promise<void>
+  /** What a refusal by `check` is about, for the audit log. */
+  about: Record<string, string>
+  /** The audit log has this refusal from less than an hour ago: a page that is left open asks again and again. What somebody does is written each time. */
+  isRepeat(): boolean
 }
 
 /** What something that starts in a person's name begins with. */
@@ -98,6 +103,10 @@ export interface WorkAt {
 /** How long it is taken as known that somebody goes by their own rights, and that the hosts were asked. */
 const ASKED_MS = 30_000
 const ASKED_MAX = 10_000
+/** How long the audit log needs no second row of a page that asks for the same again. */
+const TOLD_MS = 3_600_000
+/** So many people lose their places side by side, when the organisation chooses to go by each person. */
+const CLOSES_AT_ONCE = 8
 /** People on the list of one workspace, and then some. */
 const PLACES_MAX = 1_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -232,7 +241,18 @@ export class RepositoryRights {
         if (ids.length === 0 || !(await isByPerson(tx))) return
         if (await this.isUnread(tx, userId, ids)) throw new ApiError('not_found', 'This repository was not found.')
       },
+      about: workspaceId !== null ? { workspace_id: workspaceId } : ids.length > 0 ? { repository_id: ids[0]! } : {},
+      isRepeat: () => route.method === 'GET' && this.isToldAgain([orgId, userId, workspaceId ?? ids[0] ?? ''].join(' ')),
     }
+  }
+
+  private readonly told = new Map<string, number>()
+  private isToldAgain(key: string): boolean {
+    const now = this.deps.now()
+    if (now - (this.told.get(key) ?? -Infinity) < TOLD_MS) return true
+    if (this.told.size >= ASKED_MAX) this.told.clear()
+    this.told.set(key, now)
+    return false
   }
 
   private workspaceOfChat(who: Who, sharedChatId: string): Promise<string | null> {
@@ -292,11 +312,13 @@ export class RepositoryRights {
     await this.settle(who.orgId, { userId: who.userId })
   }
 
-  /** Somebody opens a workspace, or does something there: what they may read is looked at again, and their place is closed or open by it. */
-  private async beforeWorkspace(who: Who, workspaceId: string): Promise<void> {
+  /** Somebody opens a workspace, a line to it, or does something there: what they may read is looked at again, and their place is closed or open by it. */
+  async beforeWorkspace(who: Who, workspaceId: string): Promise<void> {
     const key = `${who.orgId} ${who.userId} ${workspaceId}`
     const now = this.deps.now()
     if (now < (this.lately.get(key) ?? 0)) return
+    // while the organisation chose the repositories itself nothing was asked, and nothing is kept: the next call may come right after the rule changed
+    if (!(await this.byPerson(who.orgId))) return
     await this.beforeWork(who, { workspaceId })
     this.remember(key, now)
   }
@@ -304,6 +326,40 @@ export class RepositoryRights {
   private remember(key: string, now: number): void {
     if (this.lately.size >= ASKED_MAX) this.lately.clear()
     this.lately.set(key, now + ASKED_MS)
+  }
+
+  /** The organisation chose the other rule: that somebody was asked for under the one before says nothing now. */
+  ruleChanged(orgId: string): void {
+    for (const key of this.lately.keys()) if (key.startsWith(orgId)) this.lately.delete(key)
+  }
+
+  /**
+   * The organisation goes by each person from now on: who has linked no account at any host is out of the workspaces with private repositories with the choice itself.
+   * No host has to be asked for that, and a slow one keeps nobody in. The others stay until their host answered for them (`sweepOrganisation`).
+   */
+  async closeWithoutAccount(orgId: string): Promise<number> {
+    const people = await this.deps.db.withOrg(
+      orgId,
+      (tx) => tx.named('repository_rights.with_a_place')<{ userId: string }>`
+        select distinct a.user_id as "userId" from workspace_access a join workspaces w on w.id = a.workspace_id and w.kind = 'interactive' and w.state not in ('deleting', 'deleted')
+        where a.org_id = ${tx.orgId} and not exists (select 1 from person_git_accounts g where g.org_id = a.org_id and g.user_id = a.user_id) order by 1`,
+      { name: 'repository_rights.with_a_place' },
+    )
+    let closed = 0
+    await inTurns(people, CLOSES_AT_ONCE, async ({ userId }) => {
+      const { held } = await this.read({ orgId, userId }, async (tx) => {
+        const linked = await tx.named('repository_rights.has_login')`select 1 from user_git_identities where user_id = ${userId}::uuid limit 1`
+        return linked.length > 0 ? { held: 0 } : this.settleIn(tx, { userId })
+      })
+      closed += held
+    })
+    return closed
+  }
+
+  /** Why no line opens, when it is because of what the person may read; null: for another reason. `isRepeat`: the audit log has it from less than an hour ago. */
+  async lineClosed(who: Who, workspaceId: string): Promise<{ error: ApiError; isRepeat: boolean } | null> {
+    const closed = await this.read(who, (tx) => closedPlace(tx, workspaceId, who.userId))
+    return closed && { error: workspaceClosed(closed), isRepeat: this.isToldAgain(['line', who.orgId, who.userId, workspaceId].join(' ')) }
   }
 
   /** Runs `fn` for a person who sees no repository but those that they may read. For what is asked in their name and is no route: a tool, a chat program. */
@@ -473,6 +529,7 @@ export class RepositoryRights {
     const installations = Map.groupBy(facts, (f) => f.installationId)
     for (const [installationId, some] of installations) {
       const token = await this.loginToken(who.orgId, installationId, some.map((f) => f.id))
+      if (token === null) continue
       await inTurns(some, BY_LOGIN_AT_ONCE, async (f) => {
         signal.throwIfAborted()
         if (['read', 'write'].includes(await this.permissionOf(token, f.fullName, linked.login))) said.add(f.id)
@@ -508,12 +565,14 @@ export class RepositoryRights {
     if (await this.byPerson(who.orgId)) await this.ask(who, server, null, ANYWAY)
   }
 
-  private async loginToken(orgId: string, installationId: string, repositoryIds: string[]): Promise<string> {
+  /** Null: our App has no access there any more (suspended or taken away at GitHub, or with fewer rights than the question needs). What is there stays closed, and what the person may read of the other accounts counts all the same. */
+  private async loginToken(orgId: string, installationId: string, repositoryIds: string[]): Promise<string | null> {
     const { git, logger } = this.deps
     if (!git.tokens) throw new HostAway('GitHub is not set up here.')
     try {
       return (await git.tokens.installationToken({ orgId, installationId, repositoryIds, permissionSet: 'person_access', purpose: 'platform' })).token
     } catch (err) {
+      if (err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || err instanceof GitHubNotFoundError) return null
       logger.warn('No GitHub token to ask whose repositories a person may read', { event: 'git.person_access_token_failed', org_id: orgId, installation_id: installationId, detail: err instanceof Error ? err.name : 'error' })
       throw new HostAway('GitHub gave no token to ask with.')
     }

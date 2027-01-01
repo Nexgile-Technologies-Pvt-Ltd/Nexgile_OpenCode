@@ -63,7 +63,7 @@ export function useChoices<R extends Choices>(load: ((query: string) => Promise<
   // while a newer search is on its way the list of the last one stays
   const mine = answer?.load === load ? answer : null
   const status = !mine || mine.query !== query ? 'loading' : mine.result ? 'ready' : 'failed'
-  return { state: { status, items: mine?.result?.items ?? [], more: status === 'ready' && mine!.result!.more, problem: status === 'failed' ? sourceProblem(mine!.error) : null }, answer: mine?.result ?? null, retry }
+  return { state: { status, items: mine?.result?.items ?? [], more: status === 'ready' && mine!.result!.more, problem: status === 'failed' ? sourceProblem(mine!.error) : status === 'ready' && mine!.result!.unread ? { ...sourceProblem(mine!.result!.unread), key: 'specs.sources.add.partUnread', values: undefined } : null }, answer: mine?.result ?? null, retry }
 }
 
 export interface ChoiceListProps {
@@ -118,7 +118,7 @@ export function ChoiceList(props: ChoiceListProps) {
           {fault}
         </p>
       )}
-      <p role="status" className="min-h-4 text-label-sm text-foreground/70" data-choices-status={state.status}>
+      <p role="status" data-press-result="" data-answer-waits={state.status === 'loading' ? '' : undefined} className="min-h-4 text-label-sm text-foreground/70" data-choices-status={state.status}>
         {said}
       </p>
       {state.problem && <SpecsProblemNotice problem={state.problem} onRetry={props.onRetry} />}

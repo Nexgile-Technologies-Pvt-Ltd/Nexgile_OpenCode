@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
@@ -47,6 +47,21 @@ describe('what the agent sees of a model', () => {
     expect(await words(take('parts/linked.gltf'))).toContain('does not lie beside it')
     expect(await words(take('beside.gltf', path => !path.endsWith('.bin')))).toContain('may not read')
     expect(await words(take('beside.gltf', () => false))).toContain('may not read')
+  })
+
+  it('judges the file that it reads: a name that becomes a link to another one between two looks shows nothing of it', async () => {
+    const [named, hidden] = [join(folder, 'parts/soon.stl'), join(folder, 'hidden.stl')]
+    copyFileSync(join(folder, 'parts/housing.stl'), named)
+    copyFileSync(named, hidden)
+    const mayRead = (path: string) => {
+      const real = realpathSync(path)
+      if (path === named) {
+        rmSync(named)
+        symlinkSync(hidden, named)
+      }
+      return real.startsWith(realpathSync(join(folder, 'parts')))
+    }
+    expect(await words(take('parts/soon.stl', mayRead))).toContain('may not read')
   })
 
   it('says that there is no such file, and that a file is no model', async () => {

@@ -9,6 +9,8 @@ import type { Session } from './driver.ts'
 const IDLE_MS = 60_000
 
 interface Waiter {
+  /** The run that asks, or something else that asks several things at once. Empty: nobody says who. */
+  who: string
   take(): void
 }
 
@@ -16,6 +18,8 @@ export class SessionPool {
   private readonly idle: Array<{ session: Session; timer: ReturnType<typeof setTimeout> }> = []
   private readonly waiting: Waiter[] = []
   private inUse = 0
+  /** So many connections each of them has now. */
+  private readonly held = new Map<string, number>()
   private isClosed = false
 
   constructor(
@@ -24,9 +28,17 @@ export class SessionPool {
     private readonly open: (signal: AbortSignal) => Promise<Session>,
   ) {}
 
-  /** Runs `work` with a connection. Rejects when none became free within `mayWaitMs`, and with the reason of `signal`. */
-  async use<T>(signal: AbortSignal, work: (session: Session) => Promise<T>, mayWaitMs = Infinity): Promise<T> {
-    await this.slot(signal, mayWaitMs)
+  /** At this moment: connections that are open, and questions that wait because all of them have one. */
+  now(): { open: number; waiting: number } {
+    return { open: this.inUse + this.idle.length, waiting: this.waiting.length }
+  }
+
+  /**
+   * Runs `work` with a connection. Rejects when none became free within `mayWaitMs`, and with the reason of `signal`. `who`: whoever has the fewest connections is the next one, and then
+   * whoever asked first, so that a run with ten questions at once does not keep the others waiting.
+   */
+  async use<T>(signal: AbortSignal, work: (session: Session) => Promise<T>, mayWaitMs = Infinity, who = ''): Promise<T> {
+    await this.slot(signal, mayWaitMs, who)
     let session: Session | null = null
     try {
       session = this.take() ?? (await this.open(signal))
@@ -34,8 +46,23 @@ export class SessionPool {
     } finally {
       if (session) this.give(session)
       this.inUse--
-      this.waiting.shift()?.take()
+      this.counts(who, -1)
+      this.next()?.take()
     }
+  }
+
+  private counts(who: string, one: 1 | -1): void {
+    const held = (this.held.get(who) ?? 0) + one
+    if (held > 0) this.held.set(who, held)
+    else this.held.delete(who)
+  }
+
+  /** Takes the next one out of the line. */
+  private next(): Waiter | undefined {
+    const heldBy = ({ who }: Waiter): number => this.held.get(who) ?? 0
+    const fewest = Math.min(...this.waiting.map(heldBy))
+    const at = this.waiting.findIndex((waiter) => heldBy(waiter) === fewest)
+    return at < 0 ? undefined : this.waiting.splice(at, 1)[0]
   }
 
   private take(): Session | null {
@@ -58,11 +85,12 @@ export class SessionPool {
     this.idle.push({ session, timer })
   }
 
-  private async slot(signal: AbortSignal, mayWaitMs: number): Promise<void> {
+  private async slot(signal: AbortSignal, mayWaitMs: number, who: string): Promise<void> {
     signal.throwIfAborted()
     if (this.isClosed) throw new SqlFailure('not_sent', 'closed', 'The Runtime is stopping.', false)
     if (this.inUse < this.atOnce) {
       this.inUse++
+      this.counts(who, 1)
       return
     }
     await new Promise<void>((resolve, reject) => {
@@ -78,9 +106,11 @@ export class SessionPool {
       }
       const canceled = () => leave(signal.reason as Error)
       const waiter: Waiter = {
+        who,
         take: () => {
           end()
           this.inUse++
+          this.counts(who, 1)
           resolve()
         },
       }

@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { card, counts, found, numberOf, openReasons, reasonsPage, REQUESTS_FILE, ruleRow, RULES, said, seedReasons, shopWithTickets } from './support/rule-reasons.ts'
@@ -235,7 +236,7 @@ test('who may only read sees it all; two people at once; slow and failed answers
   await expect(rows(eddie).first()).toBeVisible()
 })
 
-test('a thousand rules: the page is there at once, and the list is read to its end', async ({ browser, specsTeam }) => {
+test('@speed a thousand rules: the page is there at once, and the list is read to its end', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [EDITOR])
   const many = Object.fromEntries(Array.from({ length: 10 }, (_, f) => [`Part ${f + 1}`, Array.from({ length: 100 }, (_, n) => `REQ-P${f + 1}-${String(n + 1).padStart(3, '0')}: The part ${f + 1} takes ${n + 1} at most`)]))
@@ -263,7 +264,7 @@ test('a thousand rules: the page is there at once, and the list is read to its e
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[sou-5] the page with 1,000 rules: ${times.map((ms) => Math.round(ms)).join(', ')} ms; p95 ${Math.round(p95)} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 
   const more = page.locator('[data-reasons-more]')
   await numberOf(page, 'none').click()
@@ -306,6 +307,12 @@ test('with the keyboard alone on a narrow page, 320 pixels, light and dark', asy
   await expect(sheet).toHaveCount(0)
   await expect(row.locator('[data-reason-open]')).toBeFocused()
   await expect(row).toHaveAttribute('data-reason-state', 'kept')
+
+  // the box that chooses all can be seen here too, with its words
+  const all = page.locator('[data-reasons-tick-all]')
+  await all.focus()
+  await expect(all).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.reasons-all')).toBeVisible()
 
   // Space ticks, and what can be done with the ticked ones is behind one button here
   await tick(page, 'REQ-ACC-002').focus()

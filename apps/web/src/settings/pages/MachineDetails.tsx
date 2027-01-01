@@ -25,6 +25,7 @@ import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
+import { useToldApartInOrg } from '../told-apart-in-org'
 import { adviceOf, diskText, IDLE_REFRESH_MS, ISOLATION_KEYS, LOAD_KEYS, LOAD_PARTS, machineProblem, memoryText, SYSTEM_KEYS } from './machines-model'
 import { LoadBar } from './MachineLoad'
 
@@ -92,10 +93,11 @@ function RenameDialog({ machine, onRename, onClose }: { machine: Machine; onRena
 }
 
 /** Who may have a workspace there, while it is for trusted people only. Owners and admins always may, so they need no line. */
-function TrustedPeople({ machineId, people, onChanged }: { machineId: string; people: ReadonlyArray<{ userId: string; displayName: string | null }>; onChanged(): void }) {
+function TrustedPeople({ machineId, people: trusted, onChanged }: { machineId: string; people: ReadonlyArray<{ userId: string; displayName: string | null }>; onChanged(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const members = useOrgPeople(platform, org.orgId)
+  const people = useToldApartInOrg(org.orgId, trusted)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const listed = useMemo(() => new Set(people.map((p) => p.userId)), [people])
@@ -208,7 +210,7 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
   const details = useLoaded(`machine:${org.orgId}:${machine.id}`, () => platform.call('machines.get', { params: { orgId: org.orgId, machineId: machine.id } }))
   usePeriodicRefresh(details.refresh, IDLE_REFRESH_MS)
   const { facts } = machine
-  const more = details.state.status === 'ready' ? details.state.data : null
+  const more = useToldApartInOrg(org.orgId, details.state.status === 'ready' ? details.state.data : null)
   const load = machine.awaySince ? null : machine.load
 
   const set = async (change: { trustedOnly: boolean } | { poolId: string | null }) => {
@@ -228,7 +230,7 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
       id="settings-machine"
       icon={Server}
       title={<span {...nameProps(machine.name, Number.POSITIVE_INFINITY)} />}
-      subtitle={[t(SYSTEM_KEYS[machine.system]), machine.systemVersion].filter(Boolean).join(' · ')}
+      subtitle={[t(SYSTEM_KEYS[machine.system]), machine.systemVersion, ...(facts?.tools ?? [])].filter(Boolean).join(' · ')}
       toolbar={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryButton className={SMALL} onClick={() => setRenaming(true)} data-machine-rename="">{t('web.settings.machines.rename.button')}</SecondaryButton>
@@ -310,10 +312,10 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
       {!org.personal && (
         <section aria-labelledby={`${id}-people`} className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <SettingsSwitch id={`${id}-trusted`} checked={machine.trustedOnly} disabled={isBusy} aria-describedby={`${id}-trusted-hint`} onChange={(event) => void set({ trustedOnly: event.target.checked })} data-machine-trusted="" />
+            <SettingsSwitch id={`${id}-trusted`} checked={machine.trustedOnly} disabled={isBusy || machine.isolation === 'none'} aria-describedby={`${id}-trusted-hint`} onChange={(event) => void set({ trustedOnly: event.target.checked })} data-machine-trusted="" />
             <div className="flex min-w-0 flex-col gap-0.5">
               <h3 id={`${id}-people`} className="text-label-sm font-semibold"><label htmlFor={`${id}-trusted`}>{t('web.settings.machines.people.title')}</label></h3>
-              <p id={`${id}-trusted-hint`} className="text-label-sm text-secondary">{t('web.settings.machines.people.hint')}</p>
+              <p id={`${id}-trusted-hint`} className="text-label-sm text-secondary">{t(machine.isolation === 'none' ? 'web.settings.machines.people.noContainer' : 'web.settings.machines.people.hint')}</p>
             </div>
           </div>
           {machine.trustedOnly && more && <TrustedPeople machineId={machine.id} people={more.people} onChanged={details.refresh} />}

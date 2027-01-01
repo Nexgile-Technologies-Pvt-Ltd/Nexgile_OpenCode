@@ -810,7 +810,7 @@ task-finished:
 ```yaml
 settings:
   mail_topic: { title: { en: Topic for new mails, de: Topic für neue Mails }, example: projects/acme/topics/mail, pattern: "^projects/[a-z0-9-]+/topics/[A-Za-z0-9-]+$", optional: true }
-  push_account: { title: { en: Account that sends the events, de: Konto, das die Ereignisse sendet }, example: push@acme.iam.gserviceaccount.com, pattern: "^[^\\s@]+@[^\\s@]+$", optional: true }
+  push_account: { title: { en: Account that sends the events, de: "Konto, das die Ereignisse sendet" }, example: push@acme.iam.gserviceaccount.com, pattern: "^[^\\s@]+@[^\\s@]+$", optional: true }
 starts:
   mail-came:
     event:

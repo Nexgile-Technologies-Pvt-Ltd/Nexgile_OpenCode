@@ -13,6 +13,7 @@ import type { SkillProposalSummary } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
 import { SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
+import { useMoreAgain } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
@@ -58,7 +59,7 @@ export function ProposalsBox({ org, project, client, learns, onDecided, classNam
   const open = proposalOfSheet(sheet)?.id
   const onCard = (p: SkillProposalSummary): Proposals => (p.id === open ? { ...proposals, problems: {} } : proposals)
   const sheets = <ProposalSheets sheet={sheet} proposals={proposals} neighbours={[...items, ...before]} canDecide={canDecide} orgId={org.orgId} projectId={project.id} at={at} now={now} client={client} />
-  if (isQuiet) return sheets
+  if (isQuiet) return <>{learns === undefined && list.status === 'loading' && <div data-answer-waits="" />}{sheets}</>
   return (
     <>
       <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-xl border border-accent/40 bg-raised px-4 py-4 shadow-lift-1 sm:px-5 ${className}`} data-proposals={list.status} data-proposals-waiting={waiting}>
@@ -128,6 +129,7 @@ function Before({ orgId, projectId, client, at, now, proposals, onCard, canDecid
     [client, orgId, projectId, setBefore],
   )
   useEffect(() => () => void newest.current++, [])
+  useMoreAgain('proposals-before', state.status === 'ready' ? items.length : null, cursor !== null ? () => void read(cursor) : null)
   // another role has other buttons
   useOwnRoleChange(orgId, projectId, () => void (isOpen && read(null)))
   // what was decided on this page a moment ago stands above

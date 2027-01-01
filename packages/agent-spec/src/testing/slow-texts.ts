@@ -17,8 +17,11 @@ const SHORT_MS = 60
 /** Three times in a row: a machine that had much else to do for a moment makes nobody slow. */
 const isEachTime = (isSlow: () => boolean): boolean => [1, 2, 3].every(isSlow)
 
-/** Which of these readers of one text takes more than twice as long for twice the text, and on what. Whatever else they say of such a text does not count. */
-export function slowOn(readers: Readonly<Record<string, (text: string) => unknown>>): string[] {
+/**
+ * Which of these readers of one text takes more than twice as long for twice the text, and on what. Whatever else they say of such a text does not count.
+ * `more`: runs that only these readers look for, and where one begins when it is not with the first sign (`['data:', 'a']`).
+ */
+export function slowOn(readers: Readonly<Record<string, (text: string) => unknown>>, more: ReadonlyArray<string | readonly [before: string, run: string]> = []): string[] {
   return Object.entries(readers).flatMap(([name, read]) => {
     const msOf = (text: string, times: number): number =>
       Math.min(...Array.from({ length: times }, () => {
@@ -30,8 +33,10 @@ export function slowOn(readers: Readonly<Record<string, (text: string) => unknow
         }
         return performance.now() - from
       }))
-    for (const run of RUNS) {
-      for (const [before, behind] of AROUND) {
+    for (const one of [...RUNS, ...more]) {
+      const [begins, run] = typeof one === 'string' ? ['', one] : one
+      for (const [around, behind] of AROUND) {
+        const before = around + begins
         const text = (length: number): string => before + run.repeat(Math.ceil(length / run.length)).slice(0, length) + behind
         const told = (length: number): string => `${name}: ${Math.round(msOf(text(length), 1))} ms for ${JSON.stringify(before)} and ${length} signs of ${JSON.stringify(run)}`
         // short ones first: a reader that tries every way to divide a text would never come back from a longer one. One that takes 9 ms for 500 signs takes 12

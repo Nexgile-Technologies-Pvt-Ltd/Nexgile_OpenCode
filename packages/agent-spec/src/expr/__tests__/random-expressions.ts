@@ -408,7 +408,14 @@ export class Maker {
       case 6: return this.extreme(kind, depth)
       default: {
         if (isMoney) return this.leaf(kind)
-        const [name, of] = this.one([['len', 'texts'], ['len', 'text'], ['decimal', 'euros'], ['decimal', 'amount'], ['decimal', 'text'], ['days_between', 'date'], ['days_between', 'time']] as const)
+        const [name, of] = this.one([['len', 'texts'], ['len', 'text'], ['decimal', 'euros'], ['decimal', 'amount'], ['decimal', 'text'], ['days_between', 'date'], ['days_between', 'time'], ['minutes_between', 'time']] as const)
+        if (name === 'minutes_between') {
+          const [start, end] = [this.make(of, depth - 1), this.make(of, depth - 1)]
+          return {
+            text: `minutes_between(${start.text}, ${end.text})`, tight: 9,
+            run: (world) => { const [first, last] = [start.run(world), end.run(world)].map((one) => Math.floor((one.t === 'time' ? one.ms : no('never')) / 60_000)); return number(BigInt(last! - first!)) },
+          }
+        }
         if (name === 'days_between') {
           const [start, end] = [this.make(of, depth - 1), this.make(this.one(['date', 'time']), depth - 1)]
           return {

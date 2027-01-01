@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { QUESTION_SET_LIMITS, type AnswerQuestionBody, type Member, type MyQuestion, type MyQuestionSet } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { shortName } from '../../shell/display'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { useShellTitle } from '../../shell/titles'
@@ -53,6 +54,14 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
   const [state, setState] = useState<Loaded>({ status: 'loading' })
   /** The question that is shown; null: the overview. */
   const [at, setAt] = useState<number | null>(null)
+  /** The answers that were begun and not stored, by question: whoever looks at another question finds the words again. */
+  const [begun, setBegun] = useState<Readonly<Record<string, AnswerForm>>>({})
+  const begin = useCallback((askId: string, form: AnswerForm | null) => setBegun((now) => {
+    if (form) return { ...now, [askId]: form }
+    if (!(askId in now)) return now
+    const { [askId]: _gone, ...rest } = now
+    return rest
+  }), [])
   const round = useRef(0)
   const status = useRef<Loaded['status']>('loading')
   status.current = state.status
@@ -91,14 +100,16 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
   }, [load])
 
   const set = state.status === 'ready' ? state.set : null
+  useUnsaved(set?.open === true && Object.keys(begun).length > 0)
   useShellTitle(set ? 'specs.questionSets.mine.pageTitle' : null, set ? { title: shortName(set.title, 80) } : undefined)
   const until = set ? dayWords(set.dueOn, i18n.language || 'en') : ''
-  const untilKey = set ? lastDayKey(set, new Date()) : null
+  const untilKey = set ? lastDayKey(set, new Date(serverNow())) : null
   const answered = set?.items.filter((q) => q.state !== 'waiting').length ?? 0
   const question = set && at !== null ? set.items[at] : undefined
   /** The answer as the server stored it, and the question after it. */
   const stored = (next: MyQuestion) => {
     round.current += 1
+    begin(next.askId, null)
     setState((now) => (now.status === 'ready' ? { status: 'ready', set: { ...now.set, items: now.set.items.map((q) => (q.askId === next.askId ? next : q)) } } : now))
   }
   return (
@@ -128,6 +139,8 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
         <OneQuestion
           key={question.askId}
           question={question}
+          begun={begun[question.askId]}
+          onBegun={begin}
           people={people}
           onNeedPeople={onNeedPeople}
           me={me}
@@ -144,13 +157,17 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
           onStale={() => void load(true)}
         />
       )}
-      {set && !question && <Overview set={set} until={until} onChange={setAt} />}
+      {set && !question && <Overview set={set} begun={begun} until={until} onChange={setAt} />}
     </div>
   )
 }
 
 interface OneQuestionProps {
   question: MyQuestion
+  /** What was typed here before the person looked at another question. */
+  begun: AnswerForm | undefined
+  /** Null: what stands here is what is stored. */
+  onBegun(askId: string, form: AnswerForm | null): void
   people: PeopleLoad | null
   onNeedPeople?: (() => void) | undefined
   me: string | null
@@ -165,10 +182,10 @@ interface OneQuestionProps {
   onStale(): void
 }
 
-function OneQuestion({ question: q, people, onNeedPeople, me, isFirst, isLast, onBack, onOverview, onNext, onAnswer, onStale }: OneQuestionProps) {
+function OneQuestion({ question: q, begun, onBegun, people, onNeedPeople, me, isFirst, isLast, onBack, onOverview, onNext, onAnswer, onStale }: OneQuestionProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [form, setForm] = useState<AnswerForm>(() => answerForm(q))
+  const [form, setForm] = useState<AnswerForm>(() => begun ?? answerForm(q))
   const [fault, setFault] = useState<{ fault: Fault; field: string } | null>(null)
   const [noteOpen, setNoteOpen] = useState(form.note !== '')
   const [passing, setPassing] = useState(false)
@@ -177,7 +194,8 @@ function OneQuestion({ question: q, people, onNeedPeople, me, isFirst, isLast, o
   const text = useRef<HTMLHeadingElement>(null)
   const area = useRef<HTMLDivElement>(null)
   const typed = isTyped(q, form)
-  useUnsaved(typed || typedPassing)
+  useUnsaved(typedPassing)
+  useEffect(() => onBegun(q.askId, typed ? form : null), [onBegun, q.askId, typed, form])
   // the page's own heading has the focus when it opens; from question to question the new one gets it
   useEffect(() => {
     if (isFocusLost()) text.current?.focus()
@@ -371,7 +389,7 @@ function PassOn({ people, me, busy, note, onTyped, onClose, onPass }: { people: 
 }
 
 /** Everything that was said, each answer with the way to change it (unit tests render it with `react-dom/server`). */
-export function Overview({ set, until, onChange }: { set: MyQuestionSet; until: string; onChange(at: number): void }) {
+export function Overview({ set, begun = {}, until, onChange }: { set: MyQuestionSet; begun?: Readonly<Record<string, unknown>>; until: string; onChange(at: number): void }) {
   const { t } = useTranslation()
   const { number, list } = useWords()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -393,6 +411,7 @@ export function Overview({ set, until, onChange }: { set: MyQuestionSet; until: 
               <p className="font-medium wrap-anywhere" dir="auto">{i + 1}. {q.text}</p>
               <p className={`whitespace-pre-wrap wrap-anywhere ${q.state === 'answered' ? '' : 'text-foreground/70'}`} dir="auto" data-answer-given="">{words(q)}</p>
               {q.note && <p className="border-l-2 border-border pl-2 whitespace-pre-wrap text-foreground/70 wrap-anywhere" dir="auto">{q.note}</p>}
+              {set.open && q.askId in begun && <p className="font-medium" data-answer-begun="">{t('specs.questionSets.mine.begun')}</p>}
             </div>
             {set.open && <SecondaryButton className="px-3" aria-label={t(q.state === 'waiting' ? 'specs.questionSets.mine.answerOf' : 'specs.questionSets.mine.changeOf', { question: q.text })} onClick={() => onChange(i)} data-answer-change={i + 1}>{t(q.state === 'waiting' ? 'specs.questionSets.mine.answer' : 'specs.questionSets.mine.change')}</SecondaryButton>}
           </li>

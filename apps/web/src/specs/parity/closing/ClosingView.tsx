@@ -9,6 +9,7 @@ import { Archive, Bot, ListPlus, Plus } from 'lucide-react'
 import { needsSecondPerson, type Closing, type ClosingDate, type ClosingPoint, type ParityPlan, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
 import { useSession } from '../../../shell/session'
@@ -33,7 +34,7 @@ export function ClosingView({ org, project, client, plan, seq }: { org: CurrentO
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [done, setDone] = useState<string | null>(null)
-  const [now] = useState(() => new Date())
+  const [now] = useState(() => new Date(serverNow()))
   const round = useRef(0)
   const me = useSession().session?.user.id ?? ''
   const members = useMembers(org, project.id, client)
@@ -98,7 +99,7 @@ export function ClosingView({ org, project, client, plan, seq }: { org: CurrentO
         <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.closing.intro')}</p>
       </div>
       {!data.enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-closing-off="">{t('specs.closing.off')}</p>}
-      <div role="status" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-closing-done-note="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-closing-done-note="">{done}</p>}</div>
       <SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? () => void read() : undefined} />
 
       {!list ? (

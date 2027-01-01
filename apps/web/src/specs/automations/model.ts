@@ -1919,13 +1919,14 @@ const KNOWLEDGE_FILE_PAGES = 20
 /**
  * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
  * then the organisation's, each once. A list that fails (knowledge turned off) leaves the other; null when both fail.
- * `onUnknown`: the server failed and no file was read, so whether there are any is not known.
+ * `onUnknown`: the server failed and no file was read, so whether there are any is not known. `onUnread`: why one of the two could not be read.
  * The server checks the one picked again.
  */
-export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void): Promise<KnowledgeFileOption[] | null> {
+export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void, onUnread?: (error: unknown) => void): Promise<KnowledgeFileOption[] | null> {
   let isUnknown = false
   const missing = (error: unknown) => {
     if (specsProblem(error).retryable) isUnknown = true
+    onUnread?.(error)
     return null
   }
   const [own, org] = await Promise.all([

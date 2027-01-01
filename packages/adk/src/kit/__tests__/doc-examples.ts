@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, minutesBetween, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -268,7 +268,7 @@ export const fieldExamples = [
 
 // --- Conditions ------------------------------------------------------------------------------------------------------------------------------
 
-const LETTER = { country: 'text', amount: 'decimal', open: 'decimal', invoiceDate: date(), due: date(), promised: date(), customer: optional(fields({ country: 'text' })) } satisfies Shape
+const LETTER = { country: 'text', amount: 'decimal', open: 'decimal', invoiceDate: date(), due: date(), promised: date(), askedAt: dateTime(), answeredAt: dateTime(), customer: optional(fields({ country: 'text' })) } satisfies Shape
 type About<Word extends string, Gives> = { [W in Word]: (values: { input: ObjectExpr<typeof LETTER> }) => Gives }
 
 export const conditions: About<'when', Condition>[] = [
@@ -300,6 +300,11 @@ export const conditions: About<'when', Condition>[] = [
   {
     // @example expr.ts daysBetween
     when: ({ input }) => daysBetween(input.invoiceDate, today()).atMost(30),
+    // @end
+  },
+  {
+    // @example expr.ts minutesBetween
+    when: ({ input }) => minutesBetween(input.askedAt, input.answeredAt).atMost(90),
     // @end
   },
   {

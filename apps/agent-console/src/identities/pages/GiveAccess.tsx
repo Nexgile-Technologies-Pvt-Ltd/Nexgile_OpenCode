@@ -1,4 +1,5 @@
 /** An administrator says who answers for an agent or a workflow, until when, and which systems it may use. It holds from its next call on. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { daysFor } from '../../keys/draft.ts'
@@ -38,14 +39,14 @@ function AccessForm({ area, entry, me, at, refresh, close, known }: GiveAccessPr
   const { kind, package: name, id, identity } = entry
   const form = useRef<HTMLFormElement>(null)
   const own = useId()
-  const [draft, setDraft] = useState<AccessDraft>(() => draftOf(entry, known, new Date()))
+  const [draft, setDraft] = useState<AccessDraft>(() => draftOf(entry, known, new Date(serverNow())))
   const [seen, setSeen] = useState(identity?.changedAt ?? null)
   const [missing, setMissing] = useState<readonly AccessField[]>([])
   const { state, send } = useSend(refresh)
   /** What was sent last. */
   const [sent, setSent] = useState<NewIdentity | null>(null)
   const focusOn = useFocusAfterDrawing()
-  const days = daysFor(new Date())
+  const days = daysFor(new Date(serverNow()))
   const change = (more: Partial<AccessDraft>): void => setDraft((all) => ({ ...all, ...more }))
   useEffect(() => form.current?.querySelector('select')?.focus(), [])
 
@@ -70,7 +71,7 @@ function AccessForm({ area, entry, me, at, refresh, close, known }: GiveAccessPr
 
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    const wanted = bodyOf(draft, seen, new Date())
+    const wanted = bodyOf(draft, seen, new Date(serverNow()))
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
     if (state.kind !== 'sends') setSent(wanted.body)

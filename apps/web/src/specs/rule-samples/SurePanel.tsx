@@ -20,7 +20,7 @@ function RangeBar({ sample: { figure, goal } }: { sample: Pick<RuleSample, 'figu
   return (
     <div aria-hidden="true" className="relative h-2.5 w-full overflow-hidden rounded-full bg-foreground/10" dir="ltr" data-sure-bar="">
       <span className="absolute inset-y-0 left-0 bg-accent-solid forced-colors:bg-[CanvasText]" style={{ width: at(figure.from) }} />
-      <span className="absolute inset-y-0 bg-accent-solid/45 forced-colors:bg-[GrayText]" style={{ left: at(figure.from), width: at(figure.to - figure.from) }} />
+      <span className="absolute inset-y-0 border-2 border-accent-solid bg-accent-solid/25 forced-colors:bg-[GrayText]" style={{ left: at(figure.from), width: at(figure.to - figure.from) }} />
       <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: at(goal.share) }} />
     </div>
   )

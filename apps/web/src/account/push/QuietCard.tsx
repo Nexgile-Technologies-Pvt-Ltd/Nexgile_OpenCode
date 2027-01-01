@@ -8,7 +8,7 @@ import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { clockOf, minuteOf } from './kinds'
 import { PushCard } from './parts'
 
-const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive'
+const FIELD = 'h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive'
 
 export function QuietCard({ settings, onSave, mine = browserTimeZone() }: { settings: PushSettings; onSave(patch: Partial<PushSettings>): void; mine?: string | null }) {
   const { t } = useTranslation()

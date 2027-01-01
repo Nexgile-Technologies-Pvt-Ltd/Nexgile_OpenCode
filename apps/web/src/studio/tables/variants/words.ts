@@ -1,7 +1,8 @@
 /** What the page of a decision table says about its variants (STP-2). */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { countOf, sameChoice, type TableDraft, type VariantDraft } from '@nexgile/agent-spec/tables'
+import { countOf, type TableDraft, type VariantDraft } from '@nexgile/agent-spec/tables'
 import { formatList } from '../../../format'
 import { variantIn, type Part } from './edits'
 
@@ -32,6 +33,6 @@ export const cellText = (t: TFunction, text: string): string => (text.trim() ===
 
 /** Whether a variant has this word in its name or among its values. */
 export function isFound({ title, id, values }: VariantDraft, words: string): boolean {
-  const wanted = words.normalize('NFC').trim().toLowerCase()
-  return wanted === '' || title.toLowerCase().includes(wanted) || id.includes(wanted) || values.some((value) => sameChoice(value).slice(5).includes(wanted))
+  const wanted = lookedFor(words.trim())
+  return wanted === '' || [title, id, ...values.map(String)].some((text) => lookedFor(text).includes(wanted))
 }

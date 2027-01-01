@@ -77,7 +77,7 @@ export function TextArea<F extends Record<K, string>, K extends string>({ id, fi
         data-is-secret={isSecret ? '' : undefined}
         onChange={event => onChange({ [field]: event.target.value } as Partial<F>)}
         onBlur={() => onLeave(field)}
-        className={`py-2 ${mono ? 'font-mono' : ''} ${INPUT} ${problem ? 'border-destructive' : 'border-border'}`}
+        className={`py-2 ${mono ? 'font-mono' : ''} ${INPUT} ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
       <p id={`${at}-hint`} className="text-label-sm text-foreground/65">{hint}</p>
       {problem && <p id={`${at}-error`} className="text-label-sm text-destructive [overflow-wrap:anywhere]">{t(problem.key, problem.values)}</p>}
@@ -92,7 +92,7 @@ export function Choice<T extends string>({ legend, name, value, options, busy, o
     <fieldset className="flex flex-col gap-2" disabled={busy}>
       <legend className="mb-1.5 text-label-sm font-medium">{legend}</legend>
       {options.map(option => (
-        <div key={option.value} className="relative flex items-start gap-2 text-label-sm max-sm:min-h-10 pointer-coarse:min-h-10">
+        <div key={option.value} className="relative isolate flex items-start gap-2 text-label-sm max-sm:min-h-10 pointer-coarse:min-h-10">
           <input
             type="radio"
             id={`${id}-${option.value}`}
@@ -102,11 +102,11 @@ export function Choice<T extends string>({ legend, name, value, options, busy, o
             disabled={option.disabled}
             aria-describedby={option.hint ? `${id}-${option.value}-hint` : undefined}
             onChange={() => onPick(option.value)}
-            className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]"
+            className="relative z-1 mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]"
             data-choice={`${name}:${option.value}`}
           />
           <span className="flex min-w-0 flex-col gap-0.5">
-            {/* a thumb hits the whole row */}
+            {/* a thumb hits the whole row, which lies under the round button */}
             <label htmlFor={`${id}-${option.value}`} className="cursor-pointer max-sm:after:absolute max-sm:after:inset-0 pointer-coarse:after:absolute pointer-coarse:after:inset-0">{option.label}</label>
             {option.hint && <span id={`${id}-${option.value}-hint`} className="text-secondary">{option.hint}</span>}
           </span>

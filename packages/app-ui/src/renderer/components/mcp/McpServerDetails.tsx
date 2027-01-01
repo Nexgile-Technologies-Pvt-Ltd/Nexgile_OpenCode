@@ -32,6 +32,7 @@ import {
   type McpServerResource,
   type McpServerTool,
 } from '@nexgile/shared/mcp-config/servers'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 const TIMEOUT_LABEL_KEYS: Record<number, string> = {
   15: 'mcpServers.networkTimeout.options.15seconds',
@@ -140,7 +141,7 @@ function LogRow({ entry }: { entry: McpServerLogEntry }) {
     <div className={cn('border-l-2 bg-foreground/[0.03] p-2 text-label-sm', color.split(' ')[0])} data-testid="mcp-log-row" data-level={entry.level}>
       <div className={cn('mb-1 whitespace-pre-wrap break-words font-mono text-caption', color.split(' ')[1])}>{entry.message}</div>
       <div className="text-caption text-tertiary">
-        {formatRelative(entry.timestamp, new Date(), { locale: getDateLocale(i18n.resolvedLanguage ?? 'en') })}
+        {formatRelative(entry.timestamp, new Date(hostNow()), { locale: getDateLocale(i18n.resolvedLanguage ?? 'en') })}
       </div>
     </div>
   )

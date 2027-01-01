@@ -25,6 +25,7 @@ export class MyRights {
   private reading: Reading = null
   private readAt = 0
   private running: Promise<Reading> | null = null
+  private next: Promise<Reading> | null = null
   /** The last question got no answer. What was known before it may still be shown. */
   private isUnanswered = false
   private readonly listeners = new Set<() => void>()
@@ -41,7 +42,15 @@ export class MyRights {
 
   /** What is known, asked for when that is nothing or old. `anew`: a door was closed a moment ago, which nothing from before can say. */
   read(anew = false): Promise<Reading> {
-    if (this.running) return this.running
+    if (this.running) {
+      if (!anew) return this.running
+      // the answer that is on its way can be from before the door was closed
+      this.next ??= this.running.then(() => {
+        this.next = null
+        return this.running ?? this.ask('repositoryRights.mine')
+      })
+      return this.next
+    }
     if (!anew && this.reading?.rights && this.now() - this.readAt < FRESH_MS) return Promise.resolve(this.reading)
     return this.ask('repositoryRights.mine')
   }

@@ -34,6 +34,7 @@ export interface NumberEnv extends DataEnv {
 /** The texts that are counted by. Null: this one is not there. */
 export interface NumberTexts {
   number: EntryContent | null
+  /** The object that the number names. One over a thing names none, and is asked as a question over several sources (versions/side.ts). */
   object: EntryContent | null
 }
 /** The first and the last day, by the clock of the object. */
@@ -52,7 +53,11 @@ export class NoNumber extends Error {
 const DIGITS = 6
 /** So long a question waits for a place while others of this person run. */
 const PLACE_MS = 30_000
-const TOO_LONG = 'It took too long, so there is no number. Ask it over fewer days, or ask once more later.'
+export const TOO_LONG = 'It took too long, so there is no number. Ask it over fewer days, or ask once more later.'
+
+export const NOT_THERE = 'This number did not count then.'
+export const OFF = 'Questions to databases are switched off in this organisation, so no number can be counted here.'
+export const NO_TABLE = (source: string, table: string): string => `"${source}" shows no table "${table}" that this number can be counted over. It was renamed or taken out, or it is not open.`
 
 /** What is counted, out of two texts without a mistake. */
 export interface ReadNumber {
@@ -70,11 +75,10 @@ const first = (problems: readonly { path: readonly PropertyKey[]; message: strin
 
 /** Throws `NoNumber` where something is missing in the texts. Nothing is asked. */
 export function readNumber({ number: content, object: table }: NumberTexts): ReadNumber {
-  if (content === null) throw new NoNumber('not_there', 'This number did not count then.')
+  if (content === null) throw new NoNumber('not_there', NOT_THERE)
   const number = NumberSchema.safeParse(withoutPapers(content))
   if (!number.success) throw new NoNumber('not_complete', `Something is missing in this number. ${first(number.error.issues)}`)
-  if (number.data.thing !== undefined) throw new NoNumber('several_sources', 'This number is counted over several sources. Ask for it in a chat, which asks each of them.')
-  if (table === null) throw new NoNumber('not_complete', `The object "${number.data.object}", over whose rows it is counted, does not count.`)
+  if (table === null) throw new NoNumber('not_complete', `The object "${number.data.object ?? ''}", over whose rows it is counted, does not count.`)
   const object = ObjectSchema.safeParse(withoutPapers(table))
   if (!object.success) throw new NoNumber('not_complete', `Something is missing in the object "${titleOf(table)}", over whose rows it is counted. ${first(object.error.issues)}`)
   const { table: name, questions } = object.data
@@ -97,7 +101,7 @@ const CLOSED = 'You may not ask the source of this number. Whoever looks after t
 
 /** Throws `NoNumber` where no way leads to the source for this person. */
 export async function placeOfNumber(env: NumberEnv, tx: OrgTx, reader: Reader, { lies }: ReadNumber): Promise<NumberPlace> {
-  if (!env.isDataOn(tx.orgId)) throw new NoNumber('other', 'Questions to databases are switched off in this organisation, so no number can be counted here.')
+  if (!env.isDataOn(tx.orgId)) throw new NoNumber('other', OFF)
   const found = await waysTo(env, tx, lies.source, reader)
   if (!found || found.ways.length === 0) throw new NoNumber('closed', CLOSED)
   const ways = found.ways.flatMap((way) => (way.kind === 'cowork' && way.connectionId !== null ? [{ id: way.connectionId, state: way.state }] : []))
@@ -107,7 +111,7 @@ export async function placeOfNumber(env: NumberEnv, tx: OrgTx, reader: Reader, {
   const table = await tableOf(tx, row, lies)
   // the description has hidden columns too, so that the question is refused with the name of the column, and not with a fault of the map
   const described = table && describeTable({ ...table, hidden: {} }, row.system)
-  if (!described) throw new NoNumber('not_complete', `"${row.name}" shows no table "${lies.table}" that this number can be counted over. It was renamed or taken out, or it is not open.`)
+  if (!described) throw new NoNumber('not_complete', NO_TABLE(row.name, lies.table))
   return { connection: row, table: described, isOwnRows: !seesWhole(row.rowRules, table, reader) }
 }
 
@@ -128,15 +132,15 @@ export function numberStatement({ number, object, checked, timeZone }: ReadNumbe
   }
 }
 
-const TOO_MUCH: ReadonlySet<DataReason> = new Set(['time', 'too_large', 'too_many_at_once'])
+const TOO_LATE: ReadonlySet<DataReason> = new Set(['time', 'too_large', 'too_many_at_once'])
 /** As the source has it by now, and not as the map was written: a table or a column is gone. */
 const GONE: ReadonlySet<DataReason> = new Set(['no_table', 'no_column'])
-const whyOf = (reason: DataReason | null): CompanyMapNoValue => {
+export const whyNoValue = (reason: DataReason | null): CompanyMapNoValue => {
   if (reason === null) return 'away'
-  if (TOO_MUCH.has(reason)) return 'too_long'
+  if (TOO_LATE.has(reason)) return 'too_long'
   if (GONE.has(reason)) return 'not_complete'
   const why = whyNoAnswer(reason)
-  return why === 'limit' ? 'too_long' : why === 'away' || why === 'closed' ? why : 'other'
+  return why === 'limit' || why === 'away' || why === 'closed' ? why : 'other'
 }
 
 /**
@@ -156,7 +160,7 @@ export async function askNumber(
   if (isLate()) throw new NoNumber('too_long', TOO_LONG)
   const { question: { reason, message }, answer } = asked
   const row = answer?.rows[0]
-  if (!answer || !row) throw new NoNumber(whyOf(reason), message ?? 'The question was asked, and its answer was lost on the way. Ask once more.')
+  if (!answer || !row) throw new NoNumber(whyNoValue(reason), message ?? 'The question was asked, and its answer was lost on the way. Ask once more.')
   const value = read(row.map((one) => (one === null ? null : String(one))))
   return value && written(value, DIGITS)
 }

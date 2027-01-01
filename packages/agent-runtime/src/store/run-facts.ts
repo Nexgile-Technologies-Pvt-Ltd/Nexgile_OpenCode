@@ -5,7 +5,9 @@
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
+import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { byLetters } from './order.ts'
 import { ANY_MODEL, askedOf, isTimed, ownRuns, RUN_HAS, type RunAsk, type RunHas, type RunOwner, RUNS_WITH, workedOf } from './run-asks.ts'
 import type { RunFilter, RunState, StarterKind } from './runs.ts'
 
@@ -64,8 +66,8 @@ export function mayBeSeen(tx: AreaTx, { from, to, forPerson }: RunFinder): SqlFr
  * facts once more, because PostgreSQL cannot join what stands behind an "or", and would look into four tables for each run.
  */
 const isCalled = (tx: AreaTx, text: string): SqlFragment => partOf(tx)`exists (
-      select 1 from run_facts g left join cases c on c.area_id = g.area_id and c.id = g.case_id and c.search_key ^@ lower(${text})
-        left join runs r on r.area_id = g.area_id and r.id = g.run_id and r.search_subject ^@ lower(${text})
+      select 1 from run_facts g left join cases c on c.area_id = g.area_id and c.id = g.case_id and c.search_key ^@ lower(${spelled(text)})
+        left join runs r on r.area_id = g.area_id and r.id = g.run_id and r.search_subject ^@ lower(${spelled(text)})
         left join action_attempts a on a.area_id = g.area_id and a.run_id = g.run_id and a.receipt = ${text}
       where g.area_id = ${tx.area} and g.run_id = f.run_id and (c.id is not null or r.id is not null or a.id is not null or g.run_id = ${text}))`
 
@@ -577,21 +579,23 @@ export const MOST_VIEWS = 100
 /** The views of a person and those that others share, by name. */
 export async function listRunViews(tx: AreaTx, personId: string): Promise<RunView[]> {
   const rows = await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
-    from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by lower(v.name) collate "C", v.id`
+    select v.id, v.person_id as "personId", shown_name(p) as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
+    from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by ${byLetters(tx, partOf(tx)`v.name`)}, v.id`
   return rows.map(toView)
 }
 
 /** Null: there is none, or it is somebody else's who does not share it. */
 export async function getRunView(tx: AreaTx, id: string, personId: string): Promise<RunView | null> {
   const row = one(await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", shown_name(p) as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and v.id = ${id} and (v.person_id = ${personId} or v.is_shared)`)
   return row && toView(row)
 }
 
 /** Keeps a new view. `name_taken`: this person has one of this name. `too_many`: they have `MOST_VIEWS`. */
 export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
+  // one after the other, so that two pages of a person do not go over the most together
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`run_views ${tx.area} ${view.personId}`}, 0))`
   const [{ n }] = (await sqlOf(tx)<{ n: number }>`select count(*)::int as n from run_views where area_id = ${tx.area} and person_id = ${view.personId}`) as [{ n: number }]
   if (n >= MOST_VIEWS) return 'too_many'
   const rows = await sqlOf(tx)`

@@ -5,6 +5,7 @@
  * A notice comes when somebody else did something, so it comes while the person is about to press or types. The foot of a page, of a panel and of a
  * dialog is where **Send**, **Save** and **Apply** stand, and on a phone the way to Home, Cowork and Specs: a notice there hides them, and takes the
  * press with its own **View**. What moves away when the person scrolls is not counted; what stays in its place is, and what they write most of all.
+ * The button that was just pressed counts too, wherever it is: the notice may be the answer to it, and ask to press it again.
  */
 const PRESSED = 'a[href], button, input, select, textarea, summary, label, [contenteditable="true"], [role="button"], [role="option"], [role="menuitem"], [role="tab"]'
 /** The box in which the person writes to an agent. Over it stand the cards that say what comes next, so a notice does not go there either. */
@@ -34,6 +35,13 @@ export interface NoticePlace {
   edge: number
 }
 
+/** What the person pressed last. It is kept here because Safari puts nobody on a button that the mouse presses. */
+let pressedLast: WeakRef<Element> | null = null
+export function notePressed({ target }: Event): void {
+  const one = target instanceof Element && !target.closest(NOTICES) ? target.closest(PRESSED) : null
+  if (one) pressedLast = new WeakRef(one)
+}
+
 const shares = (a: Place, b: Place) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
 /** A panel or a dialog as high as the window is none. */
@@ -46,6 +54,7 @@ const isBar = (one: Element) => one.getBoundingClientRect().height < window.inne
 function weightOf(one: Element, place: Place, isUpper: boolean): { weight: number; bar: Element } {
   const { top, bottom, height } = one.getBoundingClientRect()
   if (height > window.innerHeight / 3) return { weight: 0, bar: one }
+  if (one === pressedLast?.deref()) return { weight: STAYS, bar: one }
   let isInList = false
   for (let up: Element | null = one; up; up = up.parentElement) {
     const { position, overflowY } = getComputedStyle(up)

@@ -138,7 +138,7 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
           if (!view?.myAccess) throw new ApiError('not_found')
           return machines.placement.placeOf(tx, view.id, query.size, cloud)
         }
-        return machines.placement.places(tx, query.repositoryIds ?? [], { userId, isAdmin: memberAllows(standing, 'machine.manage'), size: query.size }, cloud)
+        return machines.placement.places(tx, query.repositoryIds ?? [], { userId, isAdmin: memberAllows(standing, 'machine.manage'), size: query.size, system: query.system }, cloud)
       },
     },
 

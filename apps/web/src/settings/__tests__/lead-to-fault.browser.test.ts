@@ -27,6 +27,25 @@ describe.skipIf(fixture.isMissing)('a dialog that is sent with something missing
     })
   }, 60_000)
 
+  test('says what is wrong with the field in which the keyboard stands already, each time and not for long', async () => {
+    await fixture.open(async (page) => {
+      const said = page.locator('[data-fault-said]')
+      await page.locator('#open-marks').click()
+      await page.locator('#name').fill('Refunds')
+      for (let press = 0; press < 2; press++) {
+        await page.locator('#reason').focus()
+        await page.evaluate(() => (document.querySelector('form') as HTMLFormElement).requestSubmit())
+        await page.waitForFunction(() => document.querySelector('[data-fault-said]')!.textContent === 'Say why.')
+        expect(await standsAt(page)).toBe('reason')
+        await page.waitForFunction(() => document.querySelector('[data-fault-said]')!.textContent === '')
+      }
+      // led there from the button, the field itself is read out with what is wrong
+      await page.locator('#save').click()
+      expect(await standsAt(page)).toBe('reason')
+      expect(await said.textContent()).toBe('')
+    })
+  }, 60_000)
+
   test('leaves the keyboard where the dialog itself has led it: choices carry no mark', async () => {
     await fixture.open(async (page) => {
       await page.locator('#open-own').click()

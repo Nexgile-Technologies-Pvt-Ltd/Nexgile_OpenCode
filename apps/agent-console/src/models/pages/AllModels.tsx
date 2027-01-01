@@ -1,7 +1,8 @@
 /** `areas/<area>/models/choose`: every model that the connections of an area lead to, to filter, to compare and to choose one (docs/agents/models.md). */
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -30,8 +31,7 @@ export function AllModels({ area, known, list, settings }: PartOfCatalogue) {
   const { data } = known
   const [asked, picked, showsOpen] = useMemo(() => [askedIn(query), pickedIn(query), query.get('open') !== null] as const, [said])
   const found = useMemo(() => data && foundIn(data, asked), [data, asked])
-  const [shown, setShown] = useState({ of: said, count: FIRST_MODELS })
-  const count = shown.of === JSON.stringify(asked) ? shown.count : FIRST_MODELS
+  const [count, setCount] = useOpened('models', FIRST_MODELS, JSON.stringify(asked))
   const go = (next: Asked, places: readonly string[], more: { open?: string } = {}, options?: { replace: boolean }): void => address.go(`${areaPath(area.id, 'models', CATALOGUE)}${queryOf(next, places, more)}`, options)
   const open = showsOpen ? { open: 'yes' } : {}
   const agent = data?.agents.find((one) => agentKey(one) === asked.agent) ?? null
@@ -111,7 +111,7 @@ export function AllModels({ area, known, list, settings }: PartOfCatalogue) {
                 </Table>
               )}
               {models.length > count && (
-                <Button className="justify-self-start" onClick={() => setShown({ of: JSON.stringify(asked), count: count + FIRST_MODELS })}>
+                <Button className="justify-self-start" onClick={() => setCount(count + FIRST_MODELS)}>
                   {t('models.choose.more', { count: Math.min(FIRST_MODELS, models.length - count) })}
                 </Button>
               )}
@@ -138,7 +138,7 @@ function Pick({ one, isOn, isFull, pick }: { one: ModelOfCatalogue; isOn: boolea
   const { t } = useTexts()
   const isOff = isFull && !isOn
   return (
-    <label className="flex min-h-6 items-center gap-2 pointer-coarse:min-h-11" title={isOff ? t('models.choose.picked.full', { most: MOST_COMPARED }) : undefined}>
+    <label className="flex min-h-6 items-center gap-2 pointer-coarse:min-h-11">
       <input type="checkbox" className="size-4 shrink-0" aria-label={t('models.choose.pick', { model: visible(one.model) })} checked={isOn} disabled={isOff} onChange={(event) => pick(one, event.target.checked)} />
       <span aria-hidden className="@4xl:hidden">
         {t('models.choose.column.pick')}
@@ -172,7 +172,7 @@ function Picked({ area, chosen, asked, clear }: { area: string; chosen: readonly
   return (
     <section aria-label={t('models.choose.compare.title')} className="flex min-w-0 flex-wrap items-center gap-3">
       <p className="min-w-0 text-label wrap-anywhere">
-        {t('models.choose.picked', { count: chosen.length, most: MOST_COMPARED })}: {chosen.map(({ model }) => visible(model)).join(', ')}. {chosen.length === 1 && t('models.choose.compare.one')}
+        {t('models.choose.picked', { count: chosen.length, most: MOST_COMPARED })}: {chosen.map(({ model }) => visible(model)).join(', ')}. {chosen.length === 1 && t('models.choose.compare.one')}{chosen.length === MOST_COMPARED && t('models.choose.picked.full', { most: MOST_COMPARED })}
       </p>
       <Button onClick={clear}>{t('models.choose.compare.clear')}</Button>
       {chosen.length > 1 && (

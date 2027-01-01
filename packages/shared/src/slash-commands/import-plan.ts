@@ -25,10 +25,10 @@
  * listed as not importable, with why.
  */
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { basename, dirname, extname, join, relative, sep } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '../skills/storage.ts';
 import { getProjectMcpConfigPath, getUserMcpConfigPath, normalizeServerEntry, parseMcpConfig } from '../mcp-config/index.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
@@ -36,6 +36,7 @@ import { getGlobalAgentsDir, getGlobalSteeringDir } from '../nexgile-project/pat
 import { globalCommandsDir } from './commands.ts';
 import { IMPORT_TOOLS, IMPORT_TOOL_LABELS, type ImportTool } from './editor-commands.ts';
 import { PROJECT_SOURCES, USER_SOURCES, type McpSource, type RuleDialect, type RuleSource } from '../setup-import/sources.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export type ImportItemKind = 'rule' | 'skill' | 'command' | 'agent' | 'mcp';
 
@@ -129,7 +130,7 @@ export function importTargets(ctx: ImportContext): ImportTargets {
 // ---------------------------------------------------------------------------
 
 function read(path: string): string | null {
-  try { return readFileSync(path, 'utf-8'); } catch { return null; }
+  try { return readProjectText(path); } catch { return null; }
 }
 
 function isFile(path: string): boolean {

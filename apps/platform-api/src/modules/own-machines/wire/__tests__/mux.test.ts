@@ -297,3 +297,81 @@ describe('streams over one connection', () => {
     expect(far.opened[0]!.header).toEqual({ to: 'x' })
   })
 })
+
+/** One end that keeps the rules, and frames of somebody who wrote a program of their own for the other one. */
+describe('whoever does not keep the rules', () => {
+  const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+  const frameOf = (kind: number, id: number, rest: ArrayLike<number>) => Uint8Array.from([kind, ...u32(id), ...Array.from(rest)])
+  const LAST = 2
+  function line(o: { unreadBytes?: number; stuck?: boolean } = {}) {
+    const opened: MuxStream[] = []
+    const sent: number[][] = []
+    const closed: string[] = []
+    const mux = new Mux(
+      { send: (f) => void sent.push([...f.subarray(0, 5)]), get bufferedAmount() { return o.stuck ? 1 << 20 : 0 }, close: (_code, reason) => void closed.push(reason) },
+      { isOpener: false, onOpen: (stream) => void opened.push(stream), unreadBytes: o.unreadBytes },
+    )
+    const begin = (id: number, header: Header = {}) => mux.receive(Uint8Array.from([FRAME.open, ...u32(id), ...new TextEncoder().encode(JSON.stringify(header))]))
+    const data = (id: number, size: number, flags = LAST) => {
+      const f = new Uint8Array(6 + size)
+      f.set([FRAME.data, ...u32(id), flags])
+      mux.receive(f)
+    }
+    return { mux, opened, sent, closed, begin, data, closes: () => sent.filter((f) => f[0] === FRAME.close).map((f) => f[4]) }
+  }
+
+  test('more than the window, which nobody has read, ends the connection', () => {
+    const { mux, begin, data, closed } = line()
+    begin(2)
+    for (let i = 0; i < WINDOW_BYTES / PART_BYTES; i++) data(2, PART_BYTES)
+    expect([mux.down, mux.unread > WINDOW_BYTES]).toEqual([false, true])
+    data(2, 1)
+    expect([mux.down, closed, mux.unread]).toEqual([true, ['more than a stream may send ahead'], 0])
+  })
+
+  test('what nobody reads has a limit for all streams together, long messages and empty ones too; the stream that goes over it is closed, and the others go on', async () => {
+    const { mux, opened, begin, data, closes } = line({ unreadBytes: 4 * WINDOW_BYTES })
+    // parts of messages that never end: each is given back at once, as a message may be longer than the window
+    begin(2)
+    for (let i = 0; mux.open === 1 && i < 1_000; i++) data(2, PART_BYTES, 0)
+    expect([closes(), mux.unread]).toEqual([[2], 0])
+    // messages of nothing, which no window counts
+    begin(4)
+    for (let i = 0; mux.open === 1 && i < 100_000; i++) data(4, 0)
+    expect([closes(), mux.unread]).toEqual([[2, 4], 0])
+    // and one more goes as it should, with its room given back when it was read
+    begin(6)
+    data(6, 1_000)
+    expect(mux.unread).toBeGreaterThan(1_000)
+    const got: number[] = []
+    opened.at(-1)!.handle({ onMessage: (m) => void got.push(m.length) })
+    await Bun.sleep(1)
+    expect([got, mux.open, mux.down]).toEqual([[1_000], 1, false])
+    data(6, 1_000, 0)
+    mux.receive(frameOf(FRAME.close, 6, [3, 232]))
+    expect([mux.open, mux.unread]).toEqual([0, 0])
+    // one that nobody took, closed by the other side and ended by both
+    begin(8)
+    data(8, 1_000)
+    mux.receive(frameOf(FRAME.close, 8, [3, 232]))
+    begin(10)
+    data(10, 1_000)
+    opened.at(-1)!.end()
+    mux.receive(frameOf(FRAME.end, 10, []))
+    expect([mux.open, mux.unread]).toEqual([0, 0])
+  })
+
+  test('the other side takes nothing, so no close reaches it: what it sends on a closed stream is not kept, and it opens no more than twice the streams', () => {
+    const { mux, begin, data, closed } = line({ unreadBytes: 8 * WINDOW_BYTES, stuck: true })
+    begin(2)
+    for (let i = 0; i < 1_000; i++) data(2, PART_BYTES, 0)
+    expect(mux.unread).toBeLessThan(1_000)
+    for (let id = 4; !mux.down && id < MAX_STREAMS * 8; id += 2) begin(id)
+    expect([mux.down, closed, mux.unread]).toEqual([true, ['too many streams'], 0])
+    // with long headers it is over sooner
+    const long = line({ unreadBytes: 8 * WINDOW_BYTES, stuck: true })
+    let begun = 0
+    for (let id = 2; !long.mux.down && id < MAX_STREAMS * 8; id += 2, begun++) long.begin(id, { text: 'x'.repeat(60_000) })
+    expect([long.mux.down, long.closed, begun < 200]).toEqual([true, ['too much that nobody has read'], true])
+  })
+})

@@ -16,8 +16,9 @@ import { useAgentWorks, useProposalWaits } from '../agent/chat/AgentWorks'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { AlertCard, type AlertCardProps } from '../components/AlertCard'
 import type { PieceAction } from '../components/piece-actions'
-import { useGiven, usePageList, type Maybe, type PageList } from './page-list'
+import { useGiven, usePageList, usePageWaits, type Maybe, type PageList } from './page-list'
 import type { SideTab } from './side-panel-places'
+import { useSideTabsToCome } from './SideTabMarks'
 
 export interface DocumentAlert extends Pick<AlertCardProps, 'kind' | 'title' | 'text' | 'main' | 'quiet' | 'problem'> {
   id: string
@@ -34,11 +35,21 @@ export const ALERTS_SHOWN = 2
 /** From this weight on a card stays while the agent works. */
 export const STOPS_THE_PERSON = 80
 
-/** Answers whether the page draws such cards: without the frame of a document the component draws its notice itself. */
-export function useDocumentAlerts(owner: string, alerts: ReadonlyArray<Maybe<DocumentAlert>>): boolean {
+/**
+ * Answers whether the page draws such cards: without the frame of a document the component draws its notice itself.
+ * `waits`: it is not known yet whether there is a card. What stands below them in the panel comes with the answer, and is not pushed down by it.
+ */
+export function useDocumentAlerts(owner: string, alerts: ReadonlyArray<Maybe<DocumentAlert>>, waits = false): boolean {
   const list = useContext(DocumentAlertsContext)
-  useGiven(list, owner, alerts)
+  useGiven(list, owner, alerts, waits)
   return list !== null
+}
+
+/** In the place of a document that is still to come: with it come its cards, and the tabs of its panel. */
+export function AlertsToCome() {
+  useDocumentAlerts('to-come', [], true)
+  useSideTabsToCome()
+  return null
 }
 
 interface Over {
@@ -73,10 +84,12 @@ export function DocumentAlertsView({ list, tab, isReading, hasLittleRoom = false
   const shown = isFolded ? stays : all.slice(0, isOpen ? undefined : most)
   const more = all.length - most
   const said = useSaidOnce(everywhere, shown)
+  const isAwaited = usePageWaits(list)
   return (
     <>
       {/* always there: a place that comes with its words already in it is not read out everywhere. What the person did comes first */}
       <p role="status" className="sr-only" data-aside="" data-alerts-said="">{said}</p>
+      {isAwaited && <div data-answer-waits="" />}
       {given.length > 0 && (
         <section ref={section} aria-label={t('specs.frame.alerts')} className="frame-alerts" data-document-alerts={all.length}>
           {shown.map((alert, n) => (

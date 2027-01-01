@@ -233,7 +233,7 @@ function TemplateDialog({ template, owners, onClose, onSaved, onStale }: { templ
       {choices.length > 1 && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-connection`} className="text-label-sm font-medium">{t('web.settings.git.templates.connection')}</label>
-          <select id={`${id}-connection`} value={installationId} disabled={busy} onChange={event => setInstallationId(event.target.value)} className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <select id={`${id}-connection`} value={installationId} disabled={busy} onChange={event => setInstallationId(event.target.value)} className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">
             {choices.map(o => <option key={o.installationId} value={o.installationId}>{t('web.settings.git.templates.connectionOption', { owner: o.owner, host: o.host })}</option>)}
           </select>
         </div>
@@ -318,7 +318,7 @@ function NameRule({ rule, canChange, onSaved }: { rule: string | null; canChange
         }}
         className="font-mono"
       />
-      <p role="status" className="min-h-5 text-label-sm text-secondary wrap-anywhere">
+      <p role="status" data-press-result="" className="min-h-5 text-label-sm text-secondary wrap-anywhere">
         {saved && !changed ? t('web.settings.git.templates.ruleSaved') : example ? t('web.settings.git.templates.ruleExample', { example }) : ''}
       </p>
       {problem && <ProblemNotice problem={problem} inline />}

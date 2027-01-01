@@ -123,6 +123,21 @@ export const RevokeOthersResponse = z.strictObject({
   revoked: z.number().int().min(0),
 })
 
+export const BrokenPageBody = z.strictObject({
+  /** The page as the app calls it, such as `/o/:orgSlug/studio`. Never its address, which has names and ids in it. */
+  page: z.string().regex(/^\/[A-Za-z0-9/:_*.-]{0,199}$/),
+  /** The kind of the mistake, such as `TypeError`. Never its words: they can quote what stands on the page. */
+  error: z.string().regex(/^[A-Za-z]{1,60}$/),
+  /** The place in the files of the app, such as `StudioPage-BxK2.js:1:20345`, and up to two behind a `<` from where it was called. Null: the browser does not say it. */
+  at: z.string().max(400).regex(/^[\w.-]+\.js:\d{1,7}:\d{1,9}(?: < [\w.-]+\.js:\d{1,7}:\d{1,9}){0,2}$/).nullable(),
+  /** The version of the app that this browser has. */
+  release: z.string().regex(/^[\w.+-]{1,80}$/).nullable(),
+  /** False: the page still stands, and something in it did nothing. */
+  isGone: z.boolean(),
+})
+/** Under which the log of the service has it. */
+export const BrokenPageResponse = z.strictObject({ number: z.string().max(64) })
+
 export type Me = z.infer<typeof MeResponse>
 export type SessionListItem = z.infer<typeof SessionItem>
 export type Membership = z.infer<typeof MembershipItem>
@@ -143,6 +158,16 @@ export const ME_ROUTES = {
     path: '/api/v1/me',
     body: UpdateMeBody,
     response: UpdateMeResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  /** A page of the app broke in this person's browser: the log of the service gets a line without any words of the page. */
+  'me.broken_page': defineRoute({
+    id: 'me.broken_page',
+    method: 'POST',
+    path: '/api/v1/me/broken-page',
+    body: BrokenPageBody,
+    response: BrokenPageResponse,
     auth: 'session',
     scope: 'user',
   }),

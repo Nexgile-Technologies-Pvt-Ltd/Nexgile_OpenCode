@@ -10,6 +10,7 @@ import { FilesField } from '../../given/FilesField'
 import { problemOf, type GivenFile, type Takes } from '../../given/given'
 import { isSending as isFileOnItsWay, useKeptFiles, type FileDesk } from '../../given/kept-files'
 import { OFF } from '../../not-now'
+import { useSaidOf } from '../../use-said-of'
 
 export const MESSAGE_TAKES: Takes = { most: STUDIO_TRY_LIMITS.chatFiles, types: null, maxBytes: STUDIO_TRY_FILE_LIMITS.fileBytes }
 
@@ -39,11 +40,10 @@ export function Composer({ text, onText, files, onFiles, desk, isWithoutFiles, w
   const { t } = useTranslation()
   const id = useId()
   const [hasFiles, setHasFiles] = useState(files.length > 0)
-  const [said, setSaid] = useState<string | null>(null)
+  const [said, setSaid] = useSaidOf<string>([text, files, notNow, isWriting])
   const kept = useKeptFiles(desk?.kept ?? null)
   const count = text.length
   const isTooLong = count > STUDIO_TRY_LIMITS.chatText
-  useEffect(() => setSaid(null), [text, files, notNow, isWriting])
   // after a message was sent, and when the draft of another conversation has some
   useEffect(() => setHasFiles(files.length > 0), [files.length])
   const send = (event: { preventDefault(): void }) => {

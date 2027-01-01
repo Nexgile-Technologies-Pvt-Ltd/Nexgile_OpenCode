@@ -1,6 +1,6 @@
 /** The desktop app's strings without those of the web pages (`vite/desktop-strings.ts`). */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -38,8 +38,12 @@ describe('desktopMessages', () => {
 })
 
 describe('in a real build', () => {
-  const root = mkdtempSync(join(tmpdir(), 'desktop-strings-'))
-  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  // a folder that is reached through a link, as each one below /tmp is on a Mac: Vite names the modules by their real place
+  const made = mkdtempSync(join(tmpdir(), 'desktop-strings-'))
+  const root = join(made, 'link')
+  mkdirSync(join(made, 'real'))
+  symlinkSync(join(made, 'real'), root, 'junction')
+  afterAll(() => rmSync(made, { recursive: true, force: true }))
   const file = (name: string, text: string) => {
     mkdirSync(dirname(join(root, name)), { recursive: true })
     writeFileSync(join(root, name), text)
@@ -65,9 +69,18 @@ describe('in a real build', () => {
 describe('the app of this repository', () => {
   const REPO = resolve(import.meta.dir, '../../../..')
 
-  test('no module of the desktop app puts a key of the web pages together in a way that the build cannot see', () => {
-    const unseen = Object.entries(DYNAMIC_KEYS).filter(([key, by]) => ['web', 'specs', 'studio'].includes(ownerOfKey(key) ?? '') && /^(?:apps\/electron|packages\/(?:app-ui|ui))\//.test(by))
-    expect(unseen).toEqual([])
+  test('each key of the web pages that a module of the desktop app puts together is one that the build sees', () => {
+    const messages = JSON.parse(readFileSync(join(REPO, 'packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+    const lost = Object.entries(DYNAMIC_KEYS)
+      .filter(([key, by]) => ['web', 'specs', 'studio'].includes(ownerOfKey(key) ?? '') && /^(?:apps\/electron|packages\/(?:app-ui|ui))\//.test(by))
+      .flatMap(([pattern, by]) => {
+        // the module alone, as it is written: another one that names the same words may go
+        const kept = desktopMessages(messages, [readFileSync(join(REPO, by), 'utf8')])
+        const isOne = new RegExp(`^${pattern.split('*').map((part) => part.replaceAll('.', '\\.')).join('.+')}$`)
+        const all = Object.keys(messages).filter((key) => isOne.test(key))
+        return all.length === 0 ? [`${pattern}: no words`] : all.filter((key) => !(key in kept))
+      })
+    expect(lost).toEqual([])
   })
 
   test('the build uses it, before the plugin that reads JSON', () => {

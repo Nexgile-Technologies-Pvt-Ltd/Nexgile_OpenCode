@@ -1,6 +1,7 @@
 /** What the graph of the company map needs of an entry, and nothing more: no description, no condition, no value (GRF-1, docs/cloud/company-map-graph.md). */
 import type { EntryState } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
+import type { Keeps } from '../entry/sure.ts'
 
 /** Kinds that stand in the graph. `thing` and `word` are new with the company map. */
 export const GRAPH_KINDS = ['thing', 'object', 'link', 'number', 'word', 'rule', 'read', 'action', 'example'] as const
@@ -34,6 +35,8 @@ export interface GraphEntry {
   /** Of an object: where it stands in its source, and what is in it. */
   place?: string
   fields?: GraphField[]
+  /** How many fields there are, where they were left out: a large map comes without them. */
+  fieldCount?: number
   /** Of a link: the keys of what it joins (`object/order`), and on which side there are many. */
   from?: string
   to?: string
@@ -44,8 +47,16 @@ export interface GraphEntry {
   about?: string[]
   /** Of a number. */
   unit?: string
-  /** How sure somebody or a machine is about it, from 0 to 1. */
+  /** Of a proposal: how sure a machine is of it, from 0 to 1. */
   share?: number
+  /** Of a proposal: of so many keys, so many have a partner. */
+  keys?: { found: number; of: number }
+  /** Of what waits for a decision: why it is decided by itself, and `more` where somebody sees only a part of it. Left out: together with others, if somebody wants. */
+  keeps?: Keeps | 'more' | 'yours'
+  /** It counts, and somebody wants it out of the map: that waits for a yes. */
+  leaving?: true
+  /** It counts, and a change waits beside it. */
+  proposed?: true
 }
 
 export const graphKey = ({ kind, id }: { kind: GraphKind; id: string }): string => `${kind}/${id}`
@@ -121,7 +132,9 @@ function aboutOf(content: EntryContent): string[] {
 }
 
 /** Of a number that counts a number, and so on: no further than this, and a circle ends too. */
-const FAR = 4
+export const FAR = 4
+/** The keys that an entry names. */
+export const namedIn = ({ from, to, parts, about }: Pick<GraphEntry, 'from' | 'to' | 'parts' | 'about'>): string[] => [...(about ?? []), ...(parts ?? []), ...[from, to].flatMap((key) => key ?? [])]
 /**
  * The same entries, each with the sources that it stands in. What only a person or a document has said stands where that stands about which it speaks: the
  * number "Turnover" in the ERP, when it counts the orders of the ERP.
@@ -130,8 +143,7 @@ export function placed(entries: readonly GraphEntry[]): GraphEntry[] {
   const all = new Map(entries.map((entry) => [graphKey(entry), entry]))
   const standsIn = (entry: GraphEntry, far: number): string[] => {
     if (entry.sources.length > 0 || far === 0) return entry.sources
-    const named = [...(entry.about ?? []), ...(entry.parts ?? []), ...[entry.from, entry.to].flatMap((key) => key ?? [])]
-    return [...new Set(named.flatMap((key) => { const other = all.get(key); return other && other !== entry ? standsIn(other, far - 1) : [] }))]
+    return [...new Set(namedIn(entry).flatMap((key) => { const other = all.get(key); return other && other !== entry ? standsIn(other, far - 1) : [] }))]
   }
   return entries.map((entry) => { const sources = standsIn(entry, FAR); return sources === entry.sources ? entry : { ...entry, sources } })
 }

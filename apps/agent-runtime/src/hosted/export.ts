@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { markForACopy } from '@nexgile/agent-runtime/recovery'
+import { MAKING_FOLDER } from '@nexgile/agent-runtime/store'
 import type { Bucket } from './bucket.ts'
 import { inParts } from './bucket.ts'
 
@@ -153,7 +154,9 @@ export const inBucket = (bucket: Bucket, prefix: string): StoredFiles => ({
 export const inFolder = (folder: string): StoredFiles => ({
   async *list() {
     if (!existsSync(folder)) return
-    for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort()) {
+    // those that are being written, or were when a program was killed, are no files yet
+    const making = join(folder, MAKING_FOLDER)
+    for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile() && file.parentPath !== making).map((file) => join(file.parentPath, file.name)).sort()) {
       // one that was deleted in the meantime takes nothing
       const found = await stat(one).catch(() => null)
       if (found) yield { path: relative(folder, one), bytes: found.size, at: found.mtime, read: () => readFile(one) }

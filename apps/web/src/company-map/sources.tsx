@@ -8,7 +8,10 @@ import { written } from '@nexgile/agent-spec/signs'
 import { SourceNames } from '../studio/ontology/map-text'
 
 export type SourcesClient = Pick<PlatformClient<typeof COMPANY_SOURCE_ROUTES>, 'call'>
-export type KnownSource = Pick<CompanySource, 'key' | 'otherKeys' | 'name' | 'system' | 'state' | 'tables'>
+export type KnownSource = Pick<CompanySource, 'key' | 'otherKeys' | 'name' | 'system' | 'state' | 'tables'> & {
+  /** The ways on which it is asked. One whose connection somebody has deleted is gone. */
+  ways?: ReadonlyArray<Pick<CompanySource['ways'][number], 'state'>>
+}
 export type TableName = Pick<CompanySourceTable, 'schema' | 'name'>
 
 export interface SourceCalls {
@@ -80,11 +83,16 @@ function NamesForParts({ children }: { children: ReactNode }) {
 /** A source that was joined with another one is known by its old key too. */
 export const sourceOf = (all: readonly KnownSource[] | null, key: string): KnownSource | null => all?.find((one) => one.key === key || one.otherKeys.includes(key)) ?? null
 
+const Brought = createContext<readonly { key: string; name: string }[]>([])
+/** Names that a page has brought along with what it shows: they count as long as the list is not there, or does not have them. */
+export const BroughtNames = Brought.Provider
+
 /** What people call the source that an entry names: `database crm` or the key alone. What no list knows, such as a document or a person, is called as the entry calls it. */
 export function useSourceName(): (source: string) => string {
   const { all } = useSources()
+  const brought = useContext(Brought)
   return useMemo(() => (source) => {
     const [, kind, ref] = /^(\S+) (.*)$/s.exec(source) ?? [null, 'database', source]
-    return written((kind === 'database' ? sourceOf(all, ref!)?.name : null) ?? ref!)
-  }, [all])
+    return written((kind === 'database' ? sourceOf(all, ref!)?.name ?? brought.find(({ key }) => key === ref)?.name : null) ?? ref!)
+  }, [all, brought])
 }

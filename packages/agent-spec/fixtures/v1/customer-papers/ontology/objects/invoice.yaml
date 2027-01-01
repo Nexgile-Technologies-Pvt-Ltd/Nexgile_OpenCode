@@ -1,0 +1,44 @@
+id: invoice
+title: Invoices
+description: One row for each invoice that went out.
+table: invoices
+key: [invoice_no]
+fields:
+  invoice_no:
+    type: integer
+    title: Invoice number
+    agents_may: [show]
+  customer_no:
+    type: integer
+    title: Customer number
+    description: A whole number here, such as 4711.
+    agents_may: [show, join]
+  country:
+    type: string
+    title: Country
+    agents_may: [show, group]
+  net_amount:
+    type: string
+    title: Net amount
+    format: decimal
+    currency: EUR
+    agents_may: [show, add_up]
+  state:
+    type: string
+    title: State
+    enum: [open, paid, cancelled]
+    agents_may: [show, group]
+  due:
+    type: string
+    title: Day by which it has to be paid
+    format: date
+    agents_may: [show, group]
+questions:
+  connection: erp
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: erp, place: invoices }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

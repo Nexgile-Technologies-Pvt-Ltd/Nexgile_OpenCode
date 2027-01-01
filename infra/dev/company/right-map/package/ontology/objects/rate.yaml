@@ -7,6 +7,7 @@ fields:
   month: { type: string, format: date, title: First day of the month, column: GDATU, agents_may: [show, join] }
   currency: { type: string, title: Currency, column: FCURR, agents_may: [show, join] }
   euros: { type: string, format: decimal, title: Euros for one, column: UKURS, agents_may: [show] }
+rates: { currency: currency, since: month, rate: euros, into: EUR }
 questions:
   connection: erp
   rows: [{ who: role:staff, all: true }]

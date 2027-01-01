@@ -11,7 +11,7 @@ import { ClipboardList } from 'lucide-react'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useWayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useShellTitle } from '../../shell/titles'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -28,6 +28,7 @@ import { orgControlsPath } from '../paths'
 
 export default function OrgControlsPage({ client = platform }: { client?: DemandsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const org = useCurrentOrg()
   useShellTitle('specs.controls.org.title')
@@ -75,7 +76,7 @@ export default function OrgControlsPage({ client = platform }: { client?: Demand
             // read first, so that the address of the new list finds it
             await reload(true)
             setMaking(false)
-            navigateShell(`${path}${placeSearch({ list: made.id })}`)
+            leadOn(`${path}${placeSearch({ list: made.id })}`)
           }}
         />
       )}

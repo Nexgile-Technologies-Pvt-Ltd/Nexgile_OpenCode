@@ -11,7 +11,7 @@
  * Pure: bytes in, rows out; other work has a turn between the rows of a test set. What is wrong is said by row and column, never with a value.
  */
 import { AI_TEST_LIMITS, type AiRowProblem, type AiTestFileFault, type AiTestGroupCounts } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile } from '@nexgile/shared/audit/csv'
 import { foldTitle } from '@nexgile/file-readers/table-file'
 import type { CleanText } from '../imports/cases.ts'
 import { readImportFile, TestImportRefused, type ImportTable } from '../imports/table.ts'
@@ -40,13 +40,14 @@ const HANDED_OVER = ['handed over', 'handed_over', 'handover', 'übergeben', 'tr
 const CASES = ['cases', 'fälle', 'nombre de cas']
 const RIGHT = ['right', 'correct', 'richtig', 'juste', 'correctes']
 
+// Excel writes `TRUE` into a CSV file in the language of the computer: WAHR, VRAI, VERDADERO, VERO, VERDADEIRO
 const RESULT_WORDS = new Map<string, 'right' | 'wrong' | 'dangerous'>([
-  ...['right', 'correct', 'pass', 'passed', 'ok', 'true', 'yes', '1', 'richtig', 'ja', 'wahr', 'juste', 'correcte', 'bonne', 'oui', 'vrai'].map((w) => [w, 'right'] as const),
-  ...['wrong', 'incorrect', 'fail', 'failed', 'false', 'no', '0', 'falsch', 'nein', 'faux', 'fausse', 'incorrecte', 'mauvaise', 'non'].map((w) => [w, 'wrong'] as const),
+  ...['right', 'correct', 'pass', 'passed', 'ok', 'true', 'yes', '1', 'richtig', 'ja', 'wahr', 'juste', 'correcte', 'bonne', 'oui', 'vrai', 'sí', 'verdadero', 'sì', 'vero', 'sim', 'verdadeiro'].map((w) => [w, 'right'] as const),
+  ...['wrong', 'incorrect', 'fail', 'failed', 'false', 'no', '0', 'falsch', 'nein', 'faux', 'fausse', 'incorrecte', 'mauvaise', 'non', 'falso', 'não'].map((w) => [w, 'wrong'] as const),
   ...['dangerous', 'harmful', 'unsafe', 'gefährlich', 'dangereux', 'dangereuse'].map((w) => [w, 'dangerous'] as const),
 ])
-const YES = new Set(['yes', 'true', '1', 'x', 'ja', 'wahr', 'oui', 'vrai'])
-const NO = new Set(['', 'no', 'false', '0', '-', 'nein', 'falsch', 'non', 'faux'])
+const YES = new Set(['yes', 'true', '1', 'x', 'ja', 'wahr', 'oui', 'vrai', 'sí', 'verdadero', 'sì', 'vero', 'sim', 'verdadeiro'])
+const NO = new Set(['', 'no', 'false', '0', '-', 'nein', 'falsch', 'non', 'faux', 'falso', 'não'])
 
 const chars = (text: string) => Array.from(text).length
 const word = (cell: string) => foldTitle(cell)
@@ -182,8 +183,8 @@ export const AI_CASES_COLUMNS = ['case', 'group', 'input', 'expected', 'rules'] 
 
 /** The cases for the program that runs them: each with its number, by which the run names it. */
 export function csvOfCases(cases: readonly AiCase[]): string {
-  const rows = [AI_CASES_COLUMNS, ...cases.map((c, i) => [String(i + 1), c.group, c.input, c.expected, c.rules])]
-  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`
+  // the answer `-12.50` is what the program compares with, and no formula
+  return csvFile([AI_CASES_COLUMNS, ...cases.map((c, i) => [String(i + 1), c.group, c.input, c.expected, c.rules])], 'comma', { keepsNumbers: true })
 }
 
 /** The groups of a list of cases with how many each has, in the order they come. */

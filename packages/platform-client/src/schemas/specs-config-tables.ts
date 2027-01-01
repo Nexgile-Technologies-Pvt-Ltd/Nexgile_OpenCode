@@ -284,6 +284,8 @@ export const CheckedConfigTable = z.strictObject({
   key: z.array(Column).max(L.keyColumns),
   /** Single values in other columns that are hidden when the table is stored: personal data and secrets. */
   hidden: count,
+  /** The columns with numbers of more than 15 digits whose last digits a spreadsheet has dropped: other numbers than the database has. */
+  rounded: z.array(Column).max(L.columns),
   /** Of a file of feature flags; null of any other. */
   flags: CheckedFlags.nullable(),
   /** Of a plan of batch jobs; null of any other. */

@@ -8,8 +8,9 @@
  * is kept and only what differs inside it is written or removed.
  */
 
-import { copyFileSync, cpSync, lstatSync, mkdirSync, readdirSync, rmSync, type Stats } from 'fs';
+import { copyFileSync, cpSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, type Stats } from 'fs';
 import { join } from 'path';
+import { placeInPackage } from '../security-scan/package-links.ts';
 
 export interface MirrorFolderOptions {
   /** Names (at any depth) that are neither copied nor kept in `dest` */
@@ -18,9 +19,14 @@ export interface MirrorFolderOptions {
 
 /**
  * Make `dest` hold what `src` holds (minus skipped names): files are written over, folders
- * both have are kept, anything only `dest` has is removed. A link inside `src` is copied as a link.
+ * both have are kept, anything only `dest` has is removed. A link inside `src` is copied as a link:
+ * one to a file of `src` leads to the same file of `dest`, any other to where it led.
  */
 export function mirrorFolder(src: string, dest: string, options: MirrorFolderOptions = {}): void {
+  mirror(src, dest, options, src);
+}
+
+function mirror(src: string, dest: string, options: MirrorFolderOptions, root: string): void {
   const at = lstatOrUndefined(dest);
   if (!at?.isDirectory()) {
     // A file or a link (never followed: it could lead back into `src`) gives way to a folder
@@ -37,7 +43,7 @@ export function mirrorFolder(src: string, dest: string, options: MirrorFolderOpt
     const to = join(dest, name);
     const stat = lstatSync(from);
     if (stat.isDirectory()) {
-      mirrorFolder(from, to, options);
+      mirror(from, to, options, root);
       continue;
     }
     const there = lstatOrUndefined(to);
@@ -47,7 +53,7 @@ export function mirrorFolder(src: string, dest: string, options: MirrorFolderOpt
       continue;
     }
     if (there) rmSync(to, { recursive: true, force: true });
-    cpSync(from, to);
+    cpSync(from, to, { verbatimSymlinks: stat.isSymbolicLink() && placeInPackage(root, src, readlinkSync(from)) !== null });
   }
 }
 

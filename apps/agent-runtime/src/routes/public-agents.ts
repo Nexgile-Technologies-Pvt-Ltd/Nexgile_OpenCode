@@ -155,7 +155,9 @@ export const publicAgentRoutes = [
     example: { body: { package: 'shop', agent: 'help', ...EXAMPLE }, answer: { id: '01991c1e' } },
     errors: ['conflict'],
     async handle({ runtime, area, caller, body: { package: name, agent, reason: why, ...terms } }) {
-      return done(await runtime.publicAgents.desk.open(area, { package: name, agent }, terms, { actor: personOf(caller), reason: why }))
+      const opened = done(await runtime.publicAgents.desk.open(area, { package: name, agent }, terms, { actor: personOf(caller), reason: why }))
+      runtime.namesGone.soon(area)
+      return opened
     },
   }),
   route({
@@ -171,7 +173,9 @@ export const publicAgentRoutes = [
     example: { body: { ...EXAMPLE, version: 3 }, answer: { id: '01991c1e' } },
     errors: ['conflict'],
     async handle({ runtime, area, caller, params: { agent }, body: { reason: why, open, ...terms } }) {
-      return done(await runtime.publicAgents.desk.change(area, agent, { ...terms, opens: open }, { actor: personOf(caller), reason: why }))
+      const changed = done(await runtime.publicAgents.desk.change(area, agent, { ...terms, opens: open }, { actor: personOf(caller), reason: why }))
+      runtime.namesGone.soon(area)
+      return changed
     },
   }),
   route({
@@ -185,7 +189,9 @@ export const publicAgentRoutes = [
     body: z.strictObject({ reason: z.string().trim().max(2000).default('') }),
     answer: Written,
     async handle({ runtime, area, caller, params: { agent }, body }) {
-      return done(await runtime.publicAgents.desk.close(area, agent, { actor: personOf(caller), reason: body.reason }))
+      const closed = done(await runtime.publicAgents.desk.close(area, agent, { actor: personOf(caller), reason: body.reason }))
+      runtime.namesGone.soon(area)
+      return closed
     },
   }),
   route({

@@ -11,6 +11,7 @@
  */
 
 import * as React from 'react'
+import { separatorOf } from '@nexgile/shared/audit/csv'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
@@ -279,7 +280,7 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
         {title && <h3 className={cn('!m-0 !text-label-lg font-semibold text-[var(--art-ink)]', TITLE_FONT)}>{title}</h3>}
         <button
           type="button"
-          onClick={() => downloadBytes(csvFileText(toCsv(table)), `${fileStem(title ?? 'table', 'table')}.csv`, 'text/csv')}
+          onClick={() => downloadBytes(csvFileText(toCsv(table, separatorOf(navigator.language))), `${fileStem(title ?? 'table', 'table')}.csv`, 'text/csv')}
           className="ml-auto inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-label-sm text-[var(--art-ink-muted)] hover:bg-fill-hover hover:text-[var(--art-ink)]"
         >
           <Download aria-hidden className="size-3.5" />

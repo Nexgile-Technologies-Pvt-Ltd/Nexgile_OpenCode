@@ -94,7 +94,7 @@ function* namesOf(agent: Agent): Generator<[string, string]> {
 /** The agent itself first, then its parts from the small to the large. Nobody has to type a name. */
 function targetsOf({ t }: ReturnType<typeof useTexts>, area: AreaOfMe, agent: Agent, openRuns: number): [StopTarget, ...StopTarget[]] {
   const target = (covers: StopTarget['covers'], id: string | null, name: string, open: number | null): StopTarget => ({ covers, id, name: t(`agents.stop.covers.${covers}`, { name: visible(name) }), openRuns: open })
-  const connections = new Set(agent.tools.flatMap(({ connection, account }) => (connection === null ? [] : [account ?? connection])))
+  const connections = new Set(agent.tools.flatMap(({ connection, account, also }) => (connection === null ? [] : [{ connection, account }, ...also].map((one) => one.account ?? one.connection))))
   return [
     target('agent', agent.id, agent.title, agent.openRuns),
     ...agent.tools.filter(({ kind }) => kind !== 'rule').map(({ id, title }) => target('tool', id, title, null)),

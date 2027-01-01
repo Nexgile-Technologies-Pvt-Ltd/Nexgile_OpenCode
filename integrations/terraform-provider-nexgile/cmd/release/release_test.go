@@ -34,7 +34,10 @@ func TestRelease(t *testing.T) {
 		}
 	}
 	base := "terraform-provider-nexgile_" + version
-	want := []string{base + "_SHA256SUMS", base + "_" + system + ".zip", base + "_manifest.json"}
+	archive := base + "_" + system + ".zip"
+	// in the order of a folder: the archive of Linux stands before the manifest, the one of Windows after it
+	want := []string{base + "_SHA256SUMS", archive, base + "_manifest.json"}
+	slices.Sort(want)
 	files, _ := os.ReadDir(first)
 	sums := ""
 	for i, f := range files {
@@ -50,11 +53,13 @@ func TestRelease(t *testing.T) {
 			sums += fmt.Sprintf("%x  %s\n", sha256.Sum256(a), f.Name())
 		}
 	}
-	if is, _ := os.ReadFile(filepath.Join(first, want[0])); string(is) != sums {
+	// the list has the archives first, and the folder is in the order of the letters
+	lines := func(text string) []string { l := strings.SplitAfter(text, "\n"); slices.Sort(l); return l }
+	if is, _ := os.ReadFile(filepath.Join(first, want[0])); !slices.Equal(lines(string(is)), lines(sums)) {
 		t.Errorf("the checksums are\n%sand not\n%s", is, sums)
 	}
 
-	z, err := zip.OpenReader(filepath.Join(first, want[1]))
+	z, err := zip.OpenReader(filepath.Join(first, archive))
 	if err != nil {
 		t.Fatal(err)
 	}

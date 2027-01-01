@@ -8,6 +8,7 @@ import type { InboundSocket } from '@nexgile/server-core/dev-servers/port-router
 import type { IContainersHost } from '@nexgile/server-core/handlers'
 import { CONTAINERS_LIMITS, type WorkspaceMachineState } from '@nexgile/shared/protocol'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
+import type { OwnSystem } from '@nexgile/shared/sandbox/own-system'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { CONTAINERS_MESSAGES, WorkspaceContainers, type WorkspaceContainersOptions } from './containers.ts'
 import { SystemPackages, systemFolder, type SystemPackagesOptions } from '../system/packages.ts'
@@ -28,6 +29,8 @@ export interface WorkspaceMachineOptions {
   /** To the platform; null without one. */
   tell: ((event: RunnerEventEntry) => void) | null
   timeScale: number
+  /** MCH-11: a company's Windows or Mac, which has neither Docker nor packages of Linux for a workspace. */
+  system?: OwnSystem | null
   /** For the tests. */
   containers?: Partial<WorkspaceContainersOptions>
   packages?: Partial<SystemPackagesOptions>
@@ -42,6 +45,8 @@ export function whyNoContainers(arch: string = process.arch, isInstalled: () => 
   return isInstalled() ? null : CONTAINERS_MESSAGES.image
 }
 
+const noneOn = (system: OwnSystem, what: string) => `${what} is not available in this workspace: it runs on a ${system === 'windows' ? 'Windows computer' : 'Mac'} of your organisation, without a container of its own.`
+
 export class WorkspaceMachine implements IContainersHost {
   readonly containers: WorkspaceContainers
   readonly packages: SystemPackages
@@ -51,7 +56,9 @@ export class WorkspaceMachine implements IContainersHost {
   constructor(private readonly options: WorkspaceMachineOptions) {
     this.containers = new WorkspaceContainers({
       launch: options.launch,
-      unsupported: whyNoContainers(),
+      unsupported: options.system ? noneOn(options.system, 'Docker') : whyNoContainers(),
+      // what a container has below /run
+      ...(options.system ? { folder: join(options.dataDir, 'docker-commands') } : {}),
       memoryMb: options.memoryMb,
       commandNproc: options.commandNproc,
       diskFolder: dockerDiskFolder(options.dataDir),
@@ -63,7 +70,7 @@ export class WorkspaceMachine implements IContainersHost {
       timeScale: options.timeScale,
       ...options.containers,
     })
-    this.packages = new SystemPackages({ launch: options.launch, folder: systemFolder(options.dataDir), homeDir: options.homeDir, timeScale: options.timeScale, ...options.packages })
+    this.packages = new SystemPackages({ launch: options.launch, folder: systemFolder(options.dataDir), homeDir: options.homeDir, timeScale: options.timeScale, ...(options.system ? { unsupported: noneOn(options.system, 'A system package of Linux') } : {}), ...options.packages })
     this.containers.onState(() => this.tell())
     this.packages.onState(() => this.tell())
     this.use = options.tell && new ContainersUse({ file: join(options.configDir, 'containers-use.json'), state: () => this.state(), whyNot: () => this.containers.whyNot(), tell: options.tell, timeScale: options.timeScale })

@@ -43,7 +43,7 @@ import {
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
 import { preferencesObject } from "@/lib/preferences-form"
-import { useRoleAllows, useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -93,9 +93,8 @@ import { runCommandMessage } from "@/lib/run-command-message"
 import { focusFirstControl } from "@/lib/tab-focus"
 import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
-import { useNavigation } from "@/contexts/NavigationContext"
 import { useAppShellContext } from "@/context/AppShellContext"
-import { navigate, routes } from "@/lib/navigate"
+import { navigateFromHere, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
@@ -426,8 +425,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const renderReactions = useResponseReactions(session?.id)
   // What the person's own roles leave out is not offered (CTL-3): highlights and comments, and the answers to a plan
   const mayComment = useMayReact()
-  const mayAnswerPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
-  const mayProceedWithPlan = useRightsAllow('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
+  // Reply, Edit, Restore and Try again all end in a message: whoever may not send one is not offered them
+  const mayWrite = useRoleAllows('sessions:sendMessage')
+  const mayAnswerPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
+  const mayProceedWithPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
 
   // Panel focus state (for multi-panel auto-scroll behavior)
   const appShellContext = useAppShellContext()
@@ -474,9 +475,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     nonce: number
   } | null>(null)
   const followUpOpenNonceRef = React.useRef(0)
-
-  // Navigation for session branching
-  const { navigate } = useNavigation()
 
   // Get isDark from useTheme hook for overlay theme
   // This accounts for scenic themes (like Haze) that force dark mode
@@ -907,17 +905,18 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleContinueWithCodingMode = useCallback(async (enabled: boolean) => {
     if (!session) return
     const toastId = toast.loading(t('chat.codingMode.continuing'))
+    const goFromHere = navigateFromHere()
     try {
       const result = await window.electronAPI.sessionCommand(session.id, { type: 'continueInNewSession', codingMode: enabled })
       toast.dismiss(toastId)
-      navigate(routes.view.allSessions(result.sessionId))
+      goFromHere(routes.view.allSessions(result.sessionId))
     } catch (error) {
       toast.error(t('chat.codingMode.continueFailed'), {
         id: toastId,
         description: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [session, navigate, t])
+  }, [session, t])
 
   // Mode picker (MSH-01): switch the session's mode (tool calls follow it at once, the role prompt
   // from the next message)
@@ -1105,6 +1104,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!session) return
     const plan = session.messages.find(m => m.id === messageId)
     const sent = { feedback: review?.feedback ?? '', comments: (review?.comments ?? []).map(({ quote, comment }) => ({ quote, comment })) }
+    const goFromHere = navigateFromHere()
     try {
       await window.electronAPI.sessionCommand(session.id, { type: 'planExitChoice', messageId, choice, ...(review ? { review: sent } : {}) })
       if (review?.comments.length) {
@@ -1134,7 +1134,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           enabledSourceSlugs: session.enabledSourceSlugs,
           ...(session.projectId ? { projectId: session.projectId } : {}),
         })
-        navigate(routes.view.allSessions(created.id))
+        goFromHere(routes.view.allSessions(created.id))
         appShellContext.onSendMessage(created.id, planNewSessionMessage(plan?.planPath ?? 'the plan file', cleanPlanReview(sent)))
       }
     } catch (error) {
@@ -1820,7 +1820,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   return (
     <RunCommandProvider value={session ? handleRunCommand : null}>
-    <ChatReplyContext.Provider value={chatReply}>
+    <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
     {/* flex-1: in a column it takes the room left (ChatPage's terminal panel keeps its own height until the chat is down to its chat box) */}
     <div ref={zoneRef} className="flex h-full flex-1 flex-col min-w-0" data-focus-zone="chat">
       {session ? (
@@ -1923,7 +1923,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             // runs (the server stops it first); only a message the server has not taken
                             // in yet has nothing to rewind to, and a thread's first one (`shownAs`), which
                             // stands for the brief that started it.
-                            restore={!compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
+                            restore={mayWrite && !compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
                               ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: !!turn.message.isPending }
                               : undefined}
                           />
@@ -2022,7 +2022,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             followedUp={turn.message.role === 'error' && turns.slice(index + 1).some(t => t.type === 'user')}
-                            onRetry={turn.message.role === 'error' ? () => {
+                            onRetry={mayWrite && turn.message.role === 'error' ? () => {
                               const msgs = session?.messages
                               if (!msgs) return
                               const errorIdx = msgs.findIndex(m => m.id === turn.message.id)

@@ -1,5 +1,5 @@
 /** The page that the walk with many at once writes (LST-4): what was tried, the number, and whether it is good. One file, for every browser, light and dark. */
-import { part, safe, STYLE, table } from './page-parts.ts'
+import { pageWith, part, safe, table, wide } from './page-parts.ts'
 import type { CoworkRun, Step } from './walk.ts'
 
 const WORDS: Record<Step['part'], string> = { all: 'everything', people: 'people', messages: 'messages', threads: 'threads', pullRequests: 'pull requests', previews: 'previews', waitingCalls: 'calls that wait' }
@@ -34,8 +34,6 @@ export function linesOf({ size, quiet, troubles, leaks, answersRead }: CoworkRun
   ]
 }
 
-const wide = (title: string, body: string): string => part(title, body).replace('<section>', '<section class="wide">')
-
 export function pageOf(run: CoworkRun, at: Date): string {
   const lines = linesOf(run)
   const many = `<table><tbody>${lines.map(({ what, number, isOk }) => `<tr><td>${safe(what)}</td><td class="number">${safe(number)}</td><td><span class="mark${isOk ? '' : ' bad'}">${isOk ? 'ok' : 'not ok'}</span></td></tr>`).join('')}</tbody></table>`
@@ -53,6 +51,5 @@ export function pageOf(run: CoworkRun, at: Date): string {
     part('Tables that were read as a whole', run.fullTables.length === 0 ? '<p>None.</p>' : table(['Table', 'Times', 'Rows it has', 'Question'], run.fullTables.map(one => [one.table, n(one.times), n(one.size), one.question ?? '']))),
     ...(wrong.length ? [part('What is wrong', table(['After', 'Kind', 'What', 'Times', 'Such as'], wrong))] : []),
   ]
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>The long walks: many at once</title><style>${STYLE}</style></head><body>
-<header><h1>The long walks</h1><p>page that the test program writes, run of ${safe(at.toISOString().slice(0, 16).replace('T', ', '))} UTC</p></header><main>${parts.join('\n')}</main></body></html>\n`
+  return pageWith('many at once', at, parts)
 }

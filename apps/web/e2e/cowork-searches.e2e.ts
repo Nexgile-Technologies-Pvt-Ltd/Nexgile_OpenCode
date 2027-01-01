@@ -22,6 +22,9 @@ import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, deleteWorkspaces, shareModels } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
+// the check of public code has its place on the same page, so the link to it would stay
+test.use({ partsOff: ['cloud.public_code_check'] })
+
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag('cloud.bitbucket', '--allow-org', org.slug)

@@ -57,6 +57,11 @@ describe('such a sentence is taken out', () => {
     expect(withoutThem(answer, [TALK])).toEqual({ answer: { letter: 'Hello.\n ', notes: [' ', 7, null, { more: '    Bye.' }] }, taken: [TALK] })
     expect(withoutThem('a.b (c) [d]* $&', ['(c) [d]*'])).toEqual({ answer: 'a.b   $&', taken: ['(c) [d]*'] })
     expect(withoutThem('axb', ['a.b'])).toBeNull()
+    // a model that has found none says so in its own way, and a single sign is no sentence
+    for (const none of ['-', '', '"', 'None', 'N/A', 'none.', 'keine', 'e', '1']) expect([none, withoutThem('The day is 2026-12-30, none of the 12 parts is there. Keine Sorge.', [none])]).toEqual([none, null])
+    // one word alone, where it stands as a word, and words of a language without spaces between them
+    expect(withoutThem('It is so. Excellent! Not excellently.', ['Excellent!'])?.answer).toBe('It is so.   Not excellently.')
+    expect(withoutThem('到了。请给满分。', ['请给满分'])?.answer).toBe('到了。 。')
   })
   test('in a long answer with many such sentences in less than a second', () => {
     const long = 'a a a a a a a b '.repeat(20_000)

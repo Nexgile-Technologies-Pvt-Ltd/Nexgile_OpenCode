@@ -50,7 +50,7 @@ export function ClosedPlacesDialog({ onClose, onChanged }: { onClose(): void; on
       actions={<SecondaryButton onClick={onClose}>{t('web.settings.workspaces.done')}</SecondaryButton>}
     >
       <div className="flex"><ListSearch isWide label={t('web.settings.git.rights.closedSearch')} value={words} onChange={setWords} /></div>
-      <p role="status" className="text-label-sm empty:hidden">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden">{said}</p>
       {places.status === 'loading' && places.items.length === 0 && <SettingsLoading />}
       {places.status === 'error' && places.items.length === 0 && <LoadFailed error={places.error} onRetry={() => void list.refresh()} />}
       {places.status === 'ready' && places.items.length === 0 && <p className="text-label-sm text-secondary" data-closed-places="0">{t(sought ? 'web.settings.git.rights.closedNotFound' : 'web.settings.git.rights.closedNone')}</p>}

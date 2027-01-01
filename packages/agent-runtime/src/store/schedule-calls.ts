@@ -37,11 +37,6 @@ export async function listScheduleCalls(tx: AreaTx, runIds: readonly string[]): 
   return Map.groupBy(rows, ({ runId }) => runId)
 }
 
-/** With the values of these runs. */
-export async function forgetScheduleCalls(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from schedule_calls where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-}
-
 export async function deleteOldScheduleCalls(tx: AreaTx, before: Date): Promise<number> {
   return (await sqlOf(tx)`delete from schedule_calls where area_id = ${tx.area} and at < ${before} returning id`).length
 }
@@ -52,8 +47,10 @@ export interface CallsWrong {
   title: string
   /** `failed`: so many times in a row at the least. `slow`: the last call. */
   what: 'failed' | 'slow'
-  /** Of `failed`: how many of its last 100 went wrong without one that went well. */
+  /** Of `failed`: how many went wrong since the last one that went well. */
   times: number
+  /** There are more before `from`. */
+  isMore: boolean
   /** Of the last call: what is wrong with it. */
   problem: string | null
   status: number | null
@@ -62,30 +59,36 @@ export interface CallsWrong {
   since: Date
 }
 
-/** `usual`: after so many calls the operators hear of it, when the schedule says nothing. Each try is a call. One that is paused, or that the area has taken away, tells nothing. */
-export async function listCallsWrong(tx: AreaTx, { usual, package: name }: { usual: number; package: string }): Promise<CallsWrong[]> {
+/**
+ * `usual`: after so many calls the operators hear of it, when the schedule says nothing. Each try is a call. One that is paused, or that the area has taken away, tells nothing. `from`: nobody
+ * counts further back. An alert that waits for weeks still has to hear since when it lasts.
+ */
+export async function listCallsWrong(tx: AreaTx, { usual, package: name, from }: { usual: number; package: string; from: Date }): Promise<CallsWrong[]> {
   type Raw = Omit<CallsWrong, 'what'> & { failed: number; most: number; slowerMs: number | null; lastAt: Date | null }
   const ended = partOf(tx)`select jsonb_array_elements_text(${JSON.stringify(FINAL_RUN_STATES.filter((state) => state !== 'canceled'))}::text::jsonb)`
   const rows = all(await sqlOf(tx)<Raw>`
-    select t.id as "triggerId", coalesce(t.by_area ->> 'title', t.id) as title, f.failed as times, f.since, f.problem, l.status, l.took_ms as "tookMs", l.at as "lastAt",
+    select t.id as "triggerId", coalesce(t.by_area ->> 'title', t.id) as title, f.failed as times, f.since, f.problem, good.at is null and f.failed > 0 and exists (
+        select 1 from starts s where s.area_id = t.area_id and s.trigger_id = t.id and s.begun_at is not null and s.begun_at < ${from}) as "isMore", l.status, l.took_ms as "tookMs", l.at as "lastAt",
       coalesce((t.by_area #>> '{call,tell,failed}')::int, ${usual}) as most, (t.by_area #>> '{call,tell,slowerThan}')::int * 1000 as "slowerMs"
     from triggers t
     cross join lateral (
       select r.state from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id
       where s.area_id = t.area_id and s.trigger_id = t.id and s.begun_at is not null and r.state in (${ended}) order by s.begun_at desc, s.run_id desc limit 1
     ) last
+    left join lateral (
+      select s.begun_at as at, s.run_id as run from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id
+      where last.state <> 'done' and s.area_id = t.area_id and s.trigger_id = t.id and s.begun_at >= ${from} and r.state = 'done' order by s.begun_at desc, s.run_id desc limit 1
+    ) good on true
     cross join lateral (
-      select count(*)::int as failed, min(b.ended_at) as since, (array_agg(b.code order by b.begun_at desc))[1] as problem from (
-        select r.ended_at, r.error ->> 'code' as code, s.begun_at, count(*) filter (where r.state = 'done') over (order by s.begun_at desc, s.run_id desc) as good
-        from (select run_id, begun_at from starts where last.state <> 'done' and area_id = t.area_id and trigger_id = t.id and begun_at is not null order by begun_at desc limit 100) s
-        join runs r on r.area_id = t.area_id and r.id = s.run_id where r.state in (${ended})
-      ) b where b.good = 0
+      select count(*)::int as failed, min(r.ended_at) as since, (array_agg(r.error ->> 'code' order by s.begun_at desc, s.run_id desc))[1] as problem
+      from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id
+      where last.state <> 'done' and s.area_id = t.area_id and s.trigger_id = t.id and s.begun_at >= ${from} and (good.at is null or (s.begun_at, s.run_id) > (good.at, good.run)) and r.state in (${ended})
     ) f
     left join lateral (select status, took_ms, at from schedule_calls where area_id = t.area_id and trigger_id = t.id order by at desc, id desc limit 1) l on true
     where t.area_id = ${tx.area} and t.package = ${name} and t.kind = 'schedule' and t.gone_at is null and t.paused_at is null and t.by_area is not null
     order by t.id`)
   return rows.flatMap(({ failed: _, most, slowerMs, lastAt, ...row }): CallsWrong[] => [
     ...(most > 0 && row.times >= most ? [{ ...row, what: 'failed' as const }] : []),
-    ...(slowerMs !== null && row.tookMs !== null && row.tookMs > slowerMs ? [{ ...row, what: 'slow' as const, times: 1, problem: null, since: lastAt! }] : []),
+    ...(slowerMs !== null && row.tookMs !== null && row.tookMs > slowerMs ? [{ ...row, what: 'slow' as const, times: 1, isMore: false, problem: null, since: lastAt! }] : []),
   ])
 }

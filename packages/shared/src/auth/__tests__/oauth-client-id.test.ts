@@ -69,9 +69,16 @@ beforeEach(() => {
   seen.tokens = []
 })
 
-/** A browser that follows the authorize address and its redirect to the flow's callback server. */
+/**
+ * A browser that follows the authorize address and its redirect to the flow's callback server. The answer there must end
+ * its connection: a browser keeps it otherwise, and the answer of the next sign-in, at the same port, went to the server
+ * of this one (seen in the desktop app's Node; Bun's server ends with its connections).
+ */
 async function followInBrowser(url: string): Promise<void> {
-  await (await fetch(url, { redirect: 'follow' })).arrayBuffer()
+  const answer = await fetch(url, { redirect: 'follow' })
+  await answer.arrayBuffer()
+  expect(new URL(answer.url).pathname).toBe('/oauth/callback')
+  expect(answer.headers.get('connection')).toBe('close')
 }
 
 describe('prepareMcpOAuth', () => {

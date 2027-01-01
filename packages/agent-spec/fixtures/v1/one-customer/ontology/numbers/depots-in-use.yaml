@@ -1,0 +1,13 @@
+id: depots-in-use
+title: Depots in use
+description: The depots from which something was sent in the 30 days up to the one that somebody asks about.
+thing: order-line
+formula: count_different(depot)
+unit: depots
+day: sent_on
+looks_back: 30 days
+known: { from: 2026-12-02, to: 2026-12-31, is: '3' }
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

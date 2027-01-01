@@ -6,7 +6,7 @@ import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { leaveStudio, openStudio } from './support/studio.ts'
-import { approvers, ROWS, tablesPath } from './support/tables.ts'
+import { approvers, ROWS, tablesPath, tableWith } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -77,4 +77,41 @@ test('each page of a project is whole on paper', async ({ page, org, browserName
   await expect(page.locator('[data-canvas-form="picture"]')).toBeVisible()
   await expect(title).toBeFocused()
   await expect(title).toHaveValue('Book the refund at once')
+})
+
+/** The words of an element that stand on two lines: cut in two, and not at a hyphen. */
+const cutWords = (all: Element): string[] => {
+  const cut: string[] = []
+  const texts = document.createTreeWalker(all, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text
+    for (const { 0: word, index } of text.data.matchAll(/[\p{L}\p{N}]+/gu)) {
+      const letters = document.createRange()
+      letters.setStart(text, index)
+      letters.setEnd(text, index + word.length)
+      if (new Set([...letters.getClientRects()].map(({ top }) => Math.round(top))).size > 1) cut.push(word)
+    }
+  }
+  return cut
+}
+
+test('a decision table with ten columns is as wide as the sheet, and no word of it is cut in two', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Claims', [...example('refund'), tableWith(
+    'does-the-contract-hold',
+    `covers: { title: What the contract covers, type: array, items: { type: string, enum: [water, fire, theft, glass, storm] } }, from: { type: string, format: date }, until: { type: string, format: date }, paid: { type: boolean },
+      kind: { type: string, enum: [water, fire, theft, glass, storm, other] }, said: { title: Is it said when it happened?, type: boolean }, day: { title: The day of the damage, type: string, format: date }`,
+    ['covers', 'from', 'until', 'paid', 'kind', 'said', 'day'],
+    'holds: { type: boolean }, why: { type: string }',
+    [
+      '{ id: no-day, when: { said: false }, then: { holds: false, why: Nobody said when it happened. }, note: The office asks the customer for the day before anything else is decided. }',
+      '{ id: not-paid, when: { said: true, paid: false }, then: { holds: false, why: The contract is not paid. } }',
+      '{ id: not-covered, when: { said: true, paid: true, kind: other }, then: { holds: false, why: The contract does not name this kind of damage. } }',
+    ],
+  )])
+  await page.goto(tablesPath(org, project, { rule: 'does-the-contract-hold' }))
+  await expect(page.locator('[data-table-row="not-covered"]')).toBeVisible()
+  expect(await lostOnPaper(page)).toEqual([])
+  await page.emulateMedia({ media: 'print' })
+  await page.setViewportSize({ width: 718, height: 1047 })
+  expect(await page.locator('[data-table-grid]').evaluate(cutWords)).toEqual([])
 })

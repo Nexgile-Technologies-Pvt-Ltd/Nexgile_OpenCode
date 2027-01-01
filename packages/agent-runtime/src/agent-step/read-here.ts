@@ -81,11 +81,12 @@ export function ofDocuments(text: string, documents: readonly SourceDocument[], 
       rest.push({ place: '', text: typeof entry === 'string' ? entry : JSON.stringify(entry) })
       continue
     }
-    const { of: { page, version, address, title }, place, said } = known
+    const { of: { page, version, address, title }, place, said, names } = known
     const { changedAt } = known.of
     const about = [...(version === 'unknown' ? [] : [`Version ${version}`]), ...(changedAt === null ? [] : [`changed on ${changedAt.slice(0, 10)}`])]
     const thing = things.get(`${page} ${version}`) ?? { kind: 'read' as const, title, tool: from.tool, receipt: from.receipt, document: { page, version, address }, parts: about.length === 0 ? [] : [{ place: '', text: about.join(', ') }] }
     thing.parts.push({ place, text: said })
+    if (names !== '' && !thing.parts.some(({ text }) => text === names)) thing.parts.push({ place: '', text: names })
     things.set(`${page} ${version}`, thing)
   }
   const whole = entries === undefined ? partsOf(text) : partsOf(text.replace(DATA, ''))
@@ -102,16 +103,26 @@ function entriesIn(text: string): Json[] | undefined {
   }
 }
 
+/** What the answer says beside a text of the records that its document names (USE-11): "about Customer C-004711 (Nordwerk Handels GmbH) in crm". */
+function namesIn(about: Json | undefined): string {
+  if (!Array.isArray(about)) return ''
+  const said = about.flatMap((one) => {
+    const { title, key, name, in: source } = (one ?? {}) as JsonObject
+    return (typeof key === 'string' || typeof name === 'string') ? [`${[title, key].filter(Boolean).join(' ')}${typeof name === 'string' ? ` (${name})` : ''} in ${source}`] : []
+  })
+  return said.length === 0 ? '' : `about ${said.join('; ')}`
+}
+
 /** An entry as `found-documents.ts` writes it: with its fields, or as one text with the title and the address above it. */
-function documentOf(entry: Json, documents: readonly SourceDocument[]): { of: SourceDocument; place: string; said: string } | undefined {
+function documentOf(entry: Json, documents: readonly SourceDocument[]): { of: SourceDocument; place: string; said: string; names: string } | undefined {
   if (typeof entry === 'string') {
     const [, head = '', facts = '', said = ''] = /^(.*)\n(.*)\n\n([\s\S]*)$/u.exec(entry) ?? []
     const of = documents.find(({ title, address }) => (head === title || head.startsWith(`${title}, `)) && (facts === address || facts.startsWith(`${address}, `)))
-    return of && { of, place: head.slice(of.title.length + 2), said }
+    return of && { of, place: head.slice(of.title.length + 2), said, names: /, (about .*)$/u.exec(facts.slice(of.address.length))?.[1] ?? '' }
   }
-  const { title, address, place, text } = (entry ?? {}) as JsonObject
+  const { title, address, place, text, about } = (entry ?? {}) as JsonObject
   // the package can take fewer fields than there are
   const named = documents.filter((one) => one.title === title && (address === undefined || one.address === address))
   const of = named.length === 1 || address !== undefined ? named[0] : undefined
-  return of && typeof text === 'string' ? { of, place: typeof place === 'string' ? place : '', said: text } : undefined
+  return of && typeof text === 'string' ? { of, place: typeof place === 'string' ? place : '', said: text, names: namesIn(about) } : undefined
 }

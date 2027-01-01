@@ -41,6 +41,7 @@ import { OpenStreams } from '../modules/sso/open-streams.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
+import { mapScopesOpen } from '../mcp/company-map/scopes.ts'
 import { createMcpMetrics } from '../mcp/metrics.ts'
 import { scopesOf } from '../modules/oauth/metadata.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
@@ -62,7 +63,7 @@ import type { ObjectStore } from '../modules/storage/object-store.ts'
 import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
-import { developmentRules, FAKE_SERVICE_FILE_HOSTS } from '../knowledge/connections/development.ts'
+import { developmentRules, FAKE_SERVICE_FILE_HOSTS, WEAK_SHOP_HOSTS } from '../knowledge/connections/development.ts'
 import { madeUpWebhooks } from '../incidents/development.ts'
 import type { FetchRules } from '../knowledge/connections/session.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
@@ -123,6 +124,10 @@ import { commentsOnOf } from '../trackers/comments.ts'
 import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
+import { FileLinks, FileSeals } from '../modules/storage/sealed.ts'
+import { HeldCustomerKeys } from '../modules/customer-keys/held.ts'
+import { CUSTOMER_KEYS_FLAG } from '../modules/customer-keys/switch.ts'
+import type { MoveEnv } from '../modules/customer-keys/move.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
 import { createPushServices, type PushServices } from '../notifications/push/index.ts'
@@ -194,6 +199,8 @@ export interface AppDeps {
   addressLists: AddressLists
   /** CTL-10: an installation for one organisation: what may go out of it, and its versions (modules/installation). */
   installation: Installation
+  /** CTL-9: the organisations' own keys, what looks after them and what changes an organisation over. */
+  customerKeys: MoveEnv
   /** LST-3: the event streams that end once their caller has to sign in through the organisation (modules/sso/open-streams.ts). */
   openStreams: OpenStreams
   /**
@@ -318,6 +325,8 @@ export interface AppDeps {
   incidentWebhooks: FetchRules
   /** How attack tests resolve and reach a target's network (SCN-6), beside the rules of `safeFetch`. Left unset for the real network; tests have a network of their own. */
   attackTestReach?: Partial<TargetReach>
+  /** How an attack test calls its target (SCN-6), beside the rules of `safeFetch`: on a developer's machine the made-up shops answer. Left unset for the real network. */
+  attackTestRules?: Pick<FetchRules, 'resolve' | 'fetch'>
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -365,8 +374,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   let askReaders: AskReaders = async () => undefined
   const db = askingDb(ownDb, (...asked) => askReaders(...asked))
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
-  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   const now = overrides.now ?? Date.now
+  // CTL-9: an organisation's data keys can lie under a key of its own, in its own cloud account
+  const ownKeysWith = (identity: KeyServices['identity']) => new HeldCustomerKeys({ config, identity, logger, now })
+  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now, audit: auditSink, customers: ownKeysWith })
   const flags =
     overrides.flags ??
     new FlagService({
@@ -585,6 +596,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
       chooseDisk: diskChooser((orgId) => flags.isEnabled(ENVIRONMENTS_FLAG, { orgId })),
     })
+  ownMachines.hasCloud = () => runners.provider !== null || !!config.runners.sharedFly
   ownMachines.cloudFor = async (tx) => (runners.provider ? { card: (await runners.quota.classes(tx)).includes('gpu') ? runners.cardOfCloud(tx.orgId) : null } : null)
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
@@ -617,11 +629,18 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       // PLT-11: the plan's storage.bytes.max
       quota: usage.quotas.storagePolicy(OBJECT_CLASSES),
       mostLinkSeconds: (orgId) => addressLists.mostLinkSeconds(orgId),
+      seals: { files: new FileSeals(keys.keyring), links: new FileLinks(keys, config.publicUrl, now) },
       auditSink,
       now,
       log: logger,
       metrics: storageMetrics,
     })
+  const customerKeys: MoveEnv = overrides.customerKeys ?? {
+    db, audit: auditSink, notifier, queue: createJobQueue(db), logger, now, runners, config, objects,
+    isOffered: (orgId) => flags.isEnabled(CUSTOMER_KEYS_FLAG, { orgId }),
+    keyring: keys.keyring,
+    held: keys.keyring.customers instanceof HeldCustomerKeys ? keys.keyring.customers : ownKeysWith(keys.identity),
+  }
   const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }), relay: relays.git })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
@@ -662,7 +681,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const runnerCalls = withBudgets(
     overrides.runnerCalls ??
-      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now, clock: keys.runnerClock }),
     { db: ownDb, budgets: usage.budgets },
   )
   const lifecycle = overrides.lifecycle ?? new Lifecycle()
@@ -694,7 +713,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         now,
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
-        scopesToAskFor: () => (flags.isOpenForAnybody('cloud.start_outside') ? scopesOf(true) : null),
+        scopesToAskFor: () => {
+          const [cowork, map] = [flags.isOpenForAnybody('cloud.start_outside'), mapScopesOpen(flags)]
+          return cowork || map.length > 0 ? scopesOf(cowork, map) : null
+        },
       }),
       apiTokens,
       {
@@ -704,11 +726,14 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         sessionCookie: apiTokenDeps.sessionCookie,
         metrics: createMcpMetrics(metrics.registry),
         startsOutside: (orgId, userId) => flags.isEnabled('cloud.start_outside', { orgId, userId }),
+        isMapThere: () => flags.isOpenForAnybody('cloud.company_map'),
+        hasMap: (orgId, userId) => flags.isEnabled('cloud.company_map', { orgId, ...(userId !== undefined && { userId }) }),
         apiTokenMetrics: apiTokenDeps.metrics,
       },
     ), config.trustProxyHops),
     addressLists,
     installation: overrides.installation ?? new Installation({ config, db, auditSink, logger, now }),
+    customerKeys,
     openStreams: overrides.openStreams ?? new OpenStreams({ db: ownDb, logger, ssoEnforcementOff: config.sso.enforcementOff }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
@@ -755,6 +780,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     ...(overrides.attackTestReach ? { attackTestReach: overrides.attackTestReach } : {}),
+    ...(config.knowledge.connectionsFakeUrl ? { attackTestRules: developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: WEAK_SHOP_HOSTS }]) } : {}),
+    ...(overrides.attackTestRules ? { attackTestRules: overrides.attackTestRules } : {}),
     relays,
     threadFollowers,
     sharedChatFollowers,

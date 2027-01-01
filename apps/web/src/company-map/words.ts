@@ -6,11 +6,19 @@ import type { OtherWords } from '../studio/ontology/map-text'
 import { roleWord } from './graph/words'
 
 export const COMPANY_WORDS: OtherWords = {
+  'studio.errors.notAllowed': 'companyMap.quality.refused.notAllowed',
   'studio.changes.value.role': ({ name }) => roleWord(String(name)),
   'studio.changes.word.source.person': ({ name }) => String(name),
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',
+  'studio.map.field.title': 'companyMap.write.nameField',
+  'studio.map.field.description': 'companyMap.write.meaningField',
+  'studio.map.field.object': 'companyMap.kind.object',
+  'studio.map.field.connection': 'studio.map.field.source',
+  'studio.map.say.asked': 'companyMap.say.asked',
+  'studio.map.say.rowsNobody': 'companyMap.say.rows',
+  'studio.map.say.rowsOthers': 'companyMap.say.rows',
   'studio.map.state.draft': 'companyMap.state.toDecide',
   'studio.map.state.tested': 'companyMap.state.toDecide',
   'studio.map.empty.map': 'companyMap.find.nothingYet',
@@ -27,6 +35,9 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.did.take_out': 'companyMap.did.take_out',
   'studio.map.did.want_out': 'companyMap.did.want_out',
   'studio.map.did.keep': 'companyMap.did.keep',
+  'studio.map.did.back': 'companyMap.did.back',
+  'studio.map.did.outdated': 'companyMap.did.outdated',
+  'studio.map.did.again': 'companyMap.did.again',
   'studio.map.done.area': 'companyMap.done.area',
   'studio.map.done.take_out': 'companyMap.done.take_out',
   'studio.map.done.want_out': 'companyMap.done.want_out',
@@ -38,6 +49,7 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.history.want_out': 'companyMap.history.want_out',
   'studio.map.history.keep': 'companyMap.history.keep',
   'studio.map.history.outdated': 'companyMap.history.outdated',
+  'studio.map.history.again': 'companyMap.history.again',
   'studio.map.part.uses': 'companyMap.part.uses',
   'studio.map.refused.no_right': 'companyMap.refused.no_right',
   'studio.map.refused.more': 'companyMap.refused.more',
@@ -59,3 +71,5 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.questions.column.may': 'companyMap.questions.column.may',
   'studio.map.together.about': 'companyMap.together.about',
 }
+/** The same for somebody who neither writes nor approves. They see what counts and what they may ask, so an empty list is no empty map. */
+export const READER_WORDS: OtherWords = { ...COMPANY_WORDS, 'studio.map.empty.map': 'companyMap.find.nothingForYou' }

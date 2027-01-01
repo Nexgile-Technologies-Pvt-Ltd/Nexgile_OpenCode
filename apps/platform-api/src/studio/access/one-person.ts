@@ -5,6 +5,7 @@
  * Everything here runs for nobody (`forNobody`): the person sees projects that are shut to whoever asks. Those are named with their title, as
  * the list of the projects that are shut to an Owner or Admin names them, and nothing of what is in them.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { type MemberStanding, type OrgRole, STUDIO_ONE_PERSON_LIMITS as L, STUDIO_PROJECT_RIGHTS, type StudioAnswersFor, type StudioOnePeople, type StudioOnePerson, type StudioPersonAccess, type StudioPersonPlace, type StudioPersonProject, type StudioPersonProjects, type StudioProjectAccessKind, type StudioProjectRight, type StudioSightReason, type StudioThrough, type StudioUnitRight } from '@nexgile/platform-client'
 import { memberMay, standingOfRow } from '../../authz/own-roles.ts'
@@ -15,7 +16,7 @@ import { textList, uuidList } from '../lists.ts'
 import { person as personJson } from '../projects/store.ts'
 import { administratorsOf } from '../units/alone.ts'
 import { ADMINISTRATORS } from '../units/people-store.ts'
-import { like, nameOf, roleLets } from './store.ts'
+import { nameOf, roleLets } from './store.ts'
 
 interface MemberRow {
   id: string
@@ -33,7 +34,7 @@ const MEMBER = (tx: OrgTx) => tx.fragment`
   where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and u.deleted_at is null`
 
 export async function listPeople(tx: OrgTx, { q, offset }: { q: string; offset: number }): Promise<StudioOnePeople> {
-  const has = tx.fragment`(u.display_name ilike ${like(q)} or u.primary_email::text ilike ${like(q)})`
+  const has = tx.fragment`(u.display_name ~ ${lookedForIn(q)} or u.primary_email::text ~ ${lookedForIn(q)})`
   const rows = await tx.named('studio.access.people')<MemberRow>`select ${MEMBER(tx)} and ${has} order by lower(coalesce(nullif(trim(u.display_name), ''), u.primary_email::text)), u.id limit ${L.page} offset ${offset}`
   const [counted] = await tx.named('studio.access.people_count')<{ n: number }>`select count(*)::int as n from (select ${MEMBER(tx)} and ${has}) x`
   return { people: rows.map(memberJson), total: counted!.n }
@@ -163,7 +164,7 @@ export const personProjects = (tx: OrgTx, userId: string, { q, offset }: { q: st
   forNobody(tx, async () => {
     const member = await openPerson(tx, userId)
     const seen = tx.fragment`from studio_projects p left join studio_project_rights(${tx.orgId}, ${userId}) r on r.project_id = p.id left join org_units t on t.org_id = p.org_id and t.id = p.unit_id
-      where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and p.title ilike ${like(q)} and (r.may is not null or (p.access = 'everyone' and p.unit_id is null))`
+      where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and p.title ~ ${lookedForIn(q)} and (r.may is not null or (p.access = 'everyone' and p.unit_id is null))`
     const rows = await tx.named('studio.access.one_projects')<ProjectRow>`
       select p.id, p.title, p.access, t.id as "unitId", t.name::text as "unitName", r.may::int as may ${seen} order by lower(p.title), p.id limit ${L.page} offset ${offset}`
     const [counted] = await tx.named('studio.access.one_projects_count')<{ n: number }>`select count(*)::int as n ${seen}`

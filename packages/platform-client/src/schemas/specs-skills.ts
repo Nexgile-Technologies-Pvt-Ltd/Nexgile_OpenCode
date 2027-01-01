@@ -197,6 +197,9 @@ export const LibrarySkillOffers = z.strictObject({
 
 export const AddLibrarySkillBody = z.strictObject({ skillId: Id })
 
+/** The text that stood there when the person was asked (409 `stale_revision` when somebody else changed it meanwhile). */
+export const PublishSkillBody = z.strictObject({ revision: z.number().int().min(1).optional() })
+
 /** SSK-4: what **Publish to organisation** made: the library skill and its new version, and the project's skill. */
 export const PublishSkillResult = z.strictObject({
   skill: SkillSummary,
@@ -444,6 +447,7 @@ export const SPECS_SKILLS_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/publish',
     params: SkillParams,
     query: AcceptRestrictedQuery,
+    body: PublishSkillBody.optional(),
     response: PublishSkillResult,
     status: 201,
     idempotency: 'supported',

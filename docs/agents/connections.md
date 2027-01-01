@@ -5,7 +5,7 @@ A connection says where a business system is, how the Runtime signs in there, an
 A connection comes from one of two places:
 
 - **The settings file.** Whoever runs the installation writes it. It holds first, and no page changes it until an administrator [takes it over](#take-one-over-from-the-settings-file).
-- **The Runtime itself.** With `features: [connections, settings]` in the area (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
+- **The Runtime itself.** With the parts `connections` and `settings` on in the area, [on the page **New parts**](new-parts.md#turn-a-part-on-and-off) or under `features` in the file (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
 
@@ -153,7 +153,7 @@ An administrator can take over a connection that the settings file names: `POST 
 
 ## Take one away
 
-Before you change a connection or take it away, ask who works with it: `GET …/connections/<name>/uses` names every agent and workflow, the reads and actions with which they do it, what begins when something happens there, and the runs that wait for it now. It also names the schedules that [call a web address](schedules.md#call-a-web-address) over it. These hold nobody up: they stop when it is gone, and go on when there is one with its name again.
+Before you change a connection or take it away, ask who works with it: `GET …/connections/<name>/uses` names every agent and workflow, the reads and actions with which they do it, what begins when something happens there, and the runs that wait for it now. It also names the schedules that [call a web address](schedules.md#call-a-web-address) over it, and says how many people have connected an account of their own with it (`people`). These hold nobody up: schedules stop when it is gone, and go on when there is one with its name again. The accounts of people end with it, and each of them connects theirs again with a new one. The page of a connection and that of an [MCP server](mcp.md) say all of this before you remove it.
 
 **Nobody takes away what a release needs.** While a release that is active needs the connection, or one with runs that are still open, the answer is 409 `in_use` with the names: "The connection "ledger" is in use: refund 1.4.0 needs it." The same holds when it would become one of another kind, and when an agent has it as [an account of its own](identities.md) under another name. First activate a version that works without it, or retire the release, and let its open runs come to their end. Where a second administrator has to agree, it is looked at once more when they do. A release that is only installed does not count: whoever activates it later reads that the connection is not there.
 

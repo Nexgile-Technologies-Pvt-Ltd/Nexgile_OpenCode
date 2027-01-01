@@ -258,6 +258,26 @@ for (const name of TALKING.filter((n) => !only || n === only)) {
       expect((await x.audited(there.id)).at(-1)).toEqual(['success', { pr_number: number, decision: 'comment', as_person: false, comments: 1 }])
     }, 60_000)
 
+    test('no answer to our bot either: what it wrote with a name that has signs of Markdown in it is found', async () => {
+      const { number } = await opened()
+      const adam = x.on(there.id, number, x.P.admin)
+      await adam.comment('src/orders.ts', 'new', 3, 3, 'From the bot')
+      await adam.say('And its text.')
+      const lost = new Set<string>()
+      x.state.around = (say: Say) => async (op, ask) => {
+        const said = await say(op, ask)
+        const key = `${op} ${JSON.stringify(ask.json ?? '')}`
+        if ((ask.method ?? 'GET') === 'GET' || ask.method === 'DELETE' || lost.has(key) || lost.size >= 2) return said
+        lost.add(key)
+        throw new HostAway('No answer.')
+      }
+      expect((await adam.press('comment', false)).status).toBe(202)
+      expect(await x.send()).toBeGreaterThan(1)
+      expect((await adam.review()).sending).toMatchObject({ state: 'sent', there: 1, problem: null })
+      expect(host.standing(number).map((c) => c.body.split('\n\n')[1])).toEqual(['From the bot'])
+      expect(host.below(number).filter((c) => c.body.endsWith('And its text.'))).toHaveLength(1)
+    }, 60_000)
+
     test('the account ends in the middle: nothing is written as somebody else', async () => {
       const { number, vera } = await opened()
       await vera.comment('src/orders.ts', 'new', 3, 3, 'As me')

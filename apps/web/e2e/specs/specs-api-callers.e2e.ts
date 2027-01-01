@@ -151,7 +151,8 @@ test('IMP-4: a log with user names is refused by the column; one without says wh
   await expect(editor.locator('[data-api-callers-find]')).toHaveValue('delete')
   await expect(editor.locator('[data-api-route]')).toHaveCount(1)
   await editor.locator('[data-api-callers-find]').fill('')
-  await get.locator('[data-api-route-open]').press('Enter')
+  // what was unfolded before the reload still is
+  await expect(get.locator('[data-api-route-open]')).toHaveAttribute('aria-expanded', 'true')
 
   // whom to tell: the contact of a caller of the log, by keyboard
   await get.locator('[data-api-outside="Warehouse sync"] [data-api-outside-add-contact]').press('Enter')
@@ -275,7 +276,8 @@ test('IMP-4: the next spec takes a field away: the change names whom it touches,
   await plan.locator('[data-api-plan-save]').click()
   await expect(plan.locator('[data-api-plan-version]')).toBeFocused()
   await plan.locator('[data-api-plan-version]').fill('3.0')
-  await plan.locator('[data-api-plan-due]').fill(day(1))
+  // over in every time zone
+  await plan.locator('[data-api-plan-due]').fill(day(2))
   await plan.locator('[data-api-plan-save]').click()
   await expect(plan).toContainText(en('specs.apiCallers.plan.duePast'))
   await plan.locator('[data-api-plan-due]').fill(day(-60))

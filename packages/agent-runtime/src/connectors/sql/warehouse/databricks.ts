@@ -7,7 +7,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { changingInDatabricks, databricksVersion, grantFrom, RIGHTS_IN_DATABRICKS } from '@nexgile/agent-ontology/from-sql'
-import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { type RowsInto, WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { numberThere, saidNumberThere } from '../../../http/number-there.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
@@ -279,7 +280,7 @@ export class Databricks implements Warehouse {
    * Sends one statement and takes its answer. `isLong`: it goes on for longer than a call may wait, so somebody looks again and again, as with
    * the one that wakes the warehouse up.
    */
-  private async run({ text, values }: Made, { rows: limit, timeoutMs, label }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { id: string }> {
+  private async run({ text, values }: Made, { rows: limit, timeoutMs, label, into }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { id: string }> {
     const { warehouse_id, catalog, schema } = this.settings
     const seconds = Math.min(WAITS.most, Math.max(WAITS.least, Math.ceil(timeoutMs / 1000)))
     const body = {
@@ -324,7 +325,7 @@ export class Databricks implements Warehouse {
       }
       const answer = said.body as Statement
       if (said.status !== 200 || answer.status?.state !== 'SUCCEEDED') throw failureOf(said, this.settings)
-      return { ...(await this.taken(id, answer, limit, signal)), id }
+      return { ...(await this.taken(id, answer, limit, into, signal)), id }
     } catch (error) {
       const isOver = error instanceof SaidNo
       const known = id
@@ -358,17 +359,18 @@ export class Databricks implements Warehouse {
   }
 
   /** Every row of the answer, with none missing. */
-  private async taken(id: string, { manifest, result }: Statement, limit: number, signal: AbortSignal): Promise<Omit<Answer, 'used'>> {
+  private async taken(id: string, { manifest, result }: Statement, limit: number, into: RowsInto | undefined, signal: AbortSignal): Promise<Omit<Answer, 'used'>> {
     const { schema, truncated, total_row_count: count = 0 } = manifest!
     // an answer without a row can be said to have one part, in which nothing stands
     const parts = count === 0 && !result?.data_array?.length ? 0 : (manifest!.total_chunk_count ?? 1)
     // a limit cut it that was not the one of the rows
-    if (truncated && count <= limit) throw tooLarge()
-    const rows = new Rows(limit)
+    if (truncated && count <= limit) throw tooLarge(into && MOST_BYTES)
+    const rows = new Rows(limit, into)
     take: for (let at = 0; at < parts; at++) {
       for (const row of await this.part(id, at, at === 0 ? result : undefined, signal)) if (!rows.add(row)) break take
+      await rows.room
     }
-    if (rows.all.length < Math.min(count, limit + 1)) throw lostPart()
+    if (rows.count < Math.min(count, limit + 1)) throw lostPart()
     return { columns: (schema.columns ?? []).map(columnOf), ...rows.answer }
   }
 
@@ -398,13 +400,14 @@ const columnOf = ({ name, type_text: said }: { name: string; type_text: string }
 
 const GONE = /^(?:TABLE_OR_VIEW_NOT_FOUND|SCHEMA_NOT_FOUND|CATALOG_NOT_FOUND|NO_SUCH_CATALOG_EXCEPTION)\b/
 
-function failureOf({ status, body }: Said, { warehouse_id: warehouse }: Settings): SqlFailure {
+function failureOf({ status, body, headers }: Said, { warehouse_id: warehouse }: Settings): SqlFailure {
+  const number = saidNumberThere(headers ? numberThere(headers) : null, '')
   const { status: at, error_code: called = `HTTP ${status}`, message = '' } = (typeof body === 'object' && body !== null ? body : {}) as Statement
   if (at === undefined) {
     if (status === 401) return new SaidNo('refused', 'no_login', `${TITLE} did not accept the account of the connection. Look at the client and its secret.`, called)
     if (status === 403) return new SaidNo('refused', 'no_login', `${TITLE} takes no question of this account for the warehouse "${warehouse}". It needs the permission "Can use" there.`, called)
     if (status === 404) return new SaidNo('refused', 'no_login', `The warehouse "${warehouse}" is not there.`, called)
-    return new SaidNo('refused', 'failed', `The database could not finish this read (${/^\w{1,60}$/.test(called) ? called : `HTTP ${status}`}).`, called)
+    return new SaidNo('refused', 'failed', `The database could not finish this read (${/^\w{1,60}$/.test(called) ? called : `HTTP ${status}`}).${number}`, called)
   }
   if (at.state === 'CANCELED') return new SaidNo('not_known', 'timeout', tooSlow().message, 'timeout')
   const whole = (at.error?.message ?? message).replace(/\s+/g, ' ').trim()
@@ -421,5 +424,5 @@ function failureOf({ status, body }: Said, { warehouse_id: warehouse }: Settings
   // whatever begins with 42 is about the text of the query, and with 0A about something that it cannot do
   if (/^(?:42|0A)/.test(code)) return no('bad_query', `The database cannot run this read: ${line}`)
   // other errors can hold values in their words
-  return no('failed', `The database could not finish this read (error ${code}).`)
+  return no('failed', `The database could not finish this read (error ${code}).${number}`)
 }

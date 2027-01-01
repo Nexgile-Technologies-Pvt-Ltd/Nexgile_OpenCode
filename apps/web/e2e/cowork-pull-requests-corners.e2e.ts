@@ -206,8 +206,11 @@ test('two tabs, Back and Forward, a press twice; answers that take long or fail,
   })
   await page.reload()
   await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
-  await file(page, 'src/checkout.ts').scrollIntoViewIfNeeded()
-  await expect(file(page, 'src/checkout.ts')).toContainText(words('difference.reading'))
+  // loaded again, the page goes to the group of its address first
+  await expect(async () => {
+    await file(page, 'src/checkout.ts').scrollIntoViewIfNeeded()
+    await expect(file(page, 'src/checkout.ts')).toContainText(words('difference.reading'), { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.locator('[data-steps]')).toBeVisible()
   await shot(page, 'waits-for-lines')
   mode = 'fail'
@@ -288,7 +291,7 @@ test('a personal space: no word is about an organisation or its other people', a
   }
 })
 
-test('300 files open, are searched and scrolled, and the page does not stand still', async ({ page, org, fakeGithub }) => {
+test('@speed 300 files open, are searched and scrolled, and the page does not stand still', async ({ page, org, fakeGithub }) => {
   test.setTimeout(300_000)
   await page.setViewportSize(WIDE)
   const [shop] = await connectShops(org, fakeGithub)

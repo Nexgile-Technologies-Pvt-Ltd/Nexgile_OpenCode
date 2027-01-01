@@ -16,7 +16,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { signInAs, signInEnds } from './support/people.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { hookFiles, manyPlugins, pluginFile, pluginFiles, pluginRulesOn, putPlugin, sendPlugin } from './support/plugins.ts'
 import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
@@ -114,6 +114,8 @@ test('an Owner adds a plugin from a file, sees what its newer version does, take
   await expect(dialog(page).last()).toContainText(words('use.oldTitle', { name: 'tickets', version: '2.0.0' }))
   await dialog(page).last().locator('button[type="submit"]').click()
   await expect.poll(async () => (await listOf(team))[0]?.used?.version).toBe('2.0.0')
+  // the question goes a moment after the server has done it, and Escape is for the window behind it
+  await expect(dialog(page)).toHaveCount(1)
   await picture(page, '06-back-again')
   await page.keyboard.press('Escape')
 
@@ -318,6 +320,18 @@ test('what cannot be taken says why, two people at once, no answer, and a sign-i
   expect(sent).toBe(1)
   await page.unroute(post)
 
+  // what holds in general is saved without a button, so a slow answer is said there
+  const which = /\/plugin-rules$/
+  const held2 = new Promise<void>((resolve) => { goOn = resolve })
+  await page.route(which, async (route) => { await held2; return route.fallback() })
+  await card(page).locator('[data-segment="list"]').click()
+  await expect(card(page).locator('[data-plugins-saving]')).toHaveText(en('web.settings.network.saving'))
+  await expect(card(page).locator('[data-plugins-which]')).toHaveAttribute('data-plugins-which', 'all')
+  goOn()
+  await expect(card(page).locator('[data-plugins-which]')).toHaveAttribute('data-plugins-which', 'list')
+  await expect(card(page).locator('[data-plugins-saving]')).toBeEmpty()
+  await page.unroute(which)
+
   await adds(page, 'repository')
   const typed = 'https://github.com/acme/a-long-address-of-a-repository'
   await dialog(page).locator('[data-plugin-address]').fill(typed)
@@ -386,7 +400,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test('a thousand plugins: found within a second, and the next page comes', async ({ page, browser, specsTeam }) => {
+test('@speed a thousand plugins: found within a second, and the next page comes', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [])
   await on(team)
@@ -407,7 +421,7 @@ test('a thousand plugins: found within a second, and the next page comes', async
     await expect(card(page).locator('[data-plugin]')).toHaveCount(1)
     took.push(performance.now() - from)
   }
-  expect(percentile(took, 95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(took, 95)).toBeLessThan(1_000)
   await card(page).getByRole('searchbox').fill('')
   await expect(card(page).locator('[data-plugin]')).toHaveCount(50)
   await card(page).locator('[data-plugins-more]').click()

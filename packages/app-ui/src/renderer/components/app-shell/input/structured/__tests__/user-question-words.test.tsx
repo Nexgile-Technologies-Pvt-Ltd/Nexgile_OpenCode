@@ -33,6 +33,19 @@ describe('the words of a question', () => {
     expect(html).not.toContain('`')
   })
 
+  test('a word with several meanings: the question is the app\'s own, and each answer says what it is', () => {
+    const suggestions = ['north', 'south'].map((one) => ({ answer: `Turnover: Of the ${one}.`, title: 'Turnover', about: `Of the ${one}.` }))
+    const html = box({ kind: 'followup', requestId: 'r', sessionId: 's', question: '"turnover" means several things in the company map.', word: 'turnover<b>', suggestions })
+    expect(html).toContain('What do you mean by “turnover&lt;b&gt;”?')
+    expect(html).toContain('your choice is kept')
+    expect(html).not.toContain('several things in the company map. Which')
+    expect([...html.matchAll(/Of the (north|south)\./g)].map(([, one]) => one)).toEqual(['north', 'south'])
+    // any other question is as it was
+    const other = box({ kind: 'followup', requestId: 'r', sessionId: 's', question: 'Which one?', suggestions })
+    expect(other).toContain('Which one?')
+    expect(other).not.toContain('your choice is kept')
+  })
+
   test('questions with options, and markup in them stays text', () => {
     const html = box({ kind: 'questions', requestId: 'r', sessionId: 's', questions: [{ header: '', question: 'Where does `<b>` go?', options: [{ label: 'In `a.ts`', description: 'Next to `b`' }] }] })
     expect(html).toContain('Where does <code>&lt;b&gt;</code> go?')

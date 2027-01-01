@@ -7,6 +7,7 @@ import type { Disagreement } from "./collect"
 import { BUILD_LIMITS, extractDesignSystem } from "./extract"
 import { writeDesignSystemFolder } from "./format"
 import { projectDesignSystemDir } from "./locations"
+import { readProjectBytes } from "../agent/core/project-files.ts"
 
 /**
  * "Build a design system from this codebase" (AR-10, #1101;
@@ -62,7 +63,7 @@ function logoCopy(file: string | undefined): { name: string; bytes: Uint8Array }
 	try {
 		if (fs.statSync(file).size > MAX_LOGO_BYTES) return undefined
 
-		return { name: `${DESIGN_SYSTEM_ASSETS_DIR}/logo${path.extname(file).toLowerCase()}`, bytes: fs.readFileSync(file) }
+		return { name: `${DESIGN_SYSTEM_ASSETS_DIR}/logo${path.extname(file).toLowerCase()}`, bytes: readProjectBytes(file) }
 	} catch {
 		return undefined
 	}

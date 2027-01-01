@@ -162,6 +162,11 @@ describe('mongodb-atlas: faults', async () => {
   test('it ends a question that took too long, breaks the line, or says nothing', async () => {
     fake.fail({ code: 50, codeName: 'MaxTimeMSExpired' })
     expect(await away()).toEqual(['timeout', true])
+    // the program that searches starts again, and the server has no line to it yet. Another one stops
+    for (const [code, codeName] of [[90, 'CallbackCanceled'], [91, 'ShutdownInProgress']] as const) {
+      fake.fail({ code, codeName })
+      expect(await away()).toEqual(['not_reachable', true])
+    }
     fake.fail('cut')
     expect(await away()).toEqual(['not_reachable', true])
     // the next question waits until the driver has looked whether it is there again

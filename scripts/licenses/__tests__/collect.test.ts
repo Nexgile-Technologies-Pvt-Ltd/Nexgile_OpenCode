@@ -258,7 +258,10 @@ describe('the repository', () => {
     const filterOf = (folder: string) => (JSON.parse(readFileSync(join(REPO_ROOT, folder, 'package.json'), 'utf8')) as { name: string }).name
     // a stage of its own can install a package once more: the API's does for the speech model (DRD-14)
     const filters = (text: string) => [...new Set([...text.matchAll(/--filter '?([@\w/.-]+)'?/g)].map(match => match[1]))].sort()
-    expect(filters(api)).toEqual(CLOUD_ENTRIES['apps/platform-api']!.walk.map(filterOf).sort())
+    // ACR-2: and it installs a package of ours once more for the native library that the first install leaves out. The list has it, since platform-api depends on it
+    const own = JSON.parse(readFileSync(join(REPO_ROOT, 'apps', 'platform-api', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
+    expect(filters(api).filter(name => name !== '@nexgile/data-across')).toEqual(CLOUD_ENTRIES['apps/platform-api']!.walk.map(filterOf).sort())
+    expect(own.dependencies).toHaveProperty(['@nexgile/data-across'])
     expect(filters(runner)).toEqual(CLOUD_ENTRIES['apps/cloud-runner']!.walk.map(filterOf).sort())
     expect(filters(readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.relay'), 'utf8'))).toEqual(CLOUD_ENTRIES['apps/relay']!.walk.map(filterOf).sort())
     // SHP-1: with the packages of the Console's pages, which this image serves. 'nexgile-code' is only installed where they are built

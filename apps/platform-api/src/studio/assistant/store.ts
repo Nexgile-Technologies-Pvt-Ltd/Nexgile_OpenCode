@@ -59,6 +59,11 @@ export async function findChat(tx: OrgTx, chatId: string): Promise<ChatRow | nul
   return row ?? null
 }
 
+/** Held until the end of the transaction, before the chats of a person about a project are counted for a new one. */
+export async function lockChats(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+  await tx.named('studio.assistant.chats_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-chats:${tx.orgId}:${projectId}:${userId}`}, 0))`
+}
+
 /** The chat's row, held until the end of the transaction: what is sent, taken, refused or finished in it comes one after the other. */
 export async function lockChat(tx: OrgTx, chatId: string): Promise<void> {
   await tx.named('studio.assistant.chat_lock')`select 1 from studio_chats where org_id = ${tx.orgId} and id = ${chatId} for update`
@@ -81,8 +86,8 @@ export async function markChatDeleted(tx: OrgTx, chatId: string, at: Date): Prom
 /** Deletes chats for good, with their messages and drafts. */
 export async function purgeChats(tx: OrgTx, { deletedBefore, unusedBefore }: { deletedBefore: Date; unusedBefore: Date }, limit: number): Promise<number> {
   const rows = await tx.named('studio.assistant.purge')`
-    delete from studio_chats where org_id = ${tx.orgId} and id in (
-      select id from studio_chats where org_id = ${tx.orgId} and (deleted_at < ${deletedBefore} or updated_at < ${unusedBefore}) order by id limit ${limit} for update)
+    delete from studio_chats where org_id = ${tx.orgId} and id = any(array(
+      select id from studio_chats where org_id = ${tx.orgId} and (deleted_at < ${deletedBefore} or updated_at < ${unusedBefore}) order by id limit ${limit} for update))
     returning 1`
   return rows.length
 }

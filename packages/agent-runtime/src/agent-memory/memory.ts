@@ -400,7 +400,7 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
     if (before) return { kind: 'kept', memory: before.memoryId, number: before.number, version: before.version }
     if (await isRunMarked(tx, runId)) return { kind: 'refused', why: 'marked' }
     if (await isClosed(this.options, tx, runId)) return { kind: 'refused', why: 'classed' }
-    if (await restsOnPerson(tx, scope, personalReads, observationIds)) return { kind: 'refused', why: 'of_a_person' }
+    if (await restsOnPerson(tx, scope, personalReads, observationIds, requestKey)) return { kind: 'refused', why: 'of_a_person' }
     const owner = await this.ownerOf(tx, place, subject)
     if (await hasObjected(tx, owner)) return { kind: 'refused', why: 'objected' }
     const { id } = (await holdMemory(tx, owner, newMemoryId()))!

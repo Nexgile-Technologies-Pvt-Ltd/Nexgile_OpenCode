@@ -11,6 +11,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, notAllowedKey, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, SETTINGS_GROUPS, settingsGroups, settingsPath, type OrgSettingsPageDef } from '../registry'
 import { orgSettingsRegistry } from '../pages'
+import { pageIcons } from '../OrgSettingsPage'
 
 const load = async () => ({ default: () => null })
 const page = (id: string, extra: Partial<OrgSettingsPageDef> = {}): OrgSettingsPageDef => ({ id, titleKey: `web.settings.${id}.title`, load, ...extra })
@@ -230,4 +231,11 @@ test('PRQ-2: a page that is opened from another one belongs to a page of the nav
     const parent = orgSettingsRegistry.page(p.under!)!
     expect([parent.under, parent.group]).toEqual([undefined, p.group])
   }
+})
+
+test('LST: every page of the navigation has a sign of its own, and no two pages share one', () => {
+  const pages = orgSettingsRegistry.all()
+  expect(ids(pages.filter(p => !pageIcons[p.id]))).toEqual([])
+  const signs = pages.map(p => pageIcons[p.id]!)
+  expect(ids(pages.filter((_, at) => signs.indexOf(signs[at]!) !== at))).toEqual([])
 })

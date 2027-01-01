@@ -68,7 +68,7 @@ All of this is under **Settings**, in the group **Security**.
 | **Browser sign-ins** | Which sign-ins the workspaces share, who uses them, and a button to end each |
 
 - A stricter rule counts at once, also for what is shared already.
-- **Sets of rules** can say less for some repositories, workspaces and people.
+- **Rule sets** can say less for some repositories, workspaces and people.
 - The **audit log** has who shared, opened, changed and ended something. It never has the words of a chat or a comment.
 - When somebody leaves the organisation, nothing opens for them any more.
 

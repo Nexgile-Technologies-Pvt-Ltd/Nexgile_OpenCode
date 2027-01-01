@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
-import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, groupKeyWords, LIMIT_KEYS, METER_KEYS, meterNoteKey, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
+import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, groupKeyWords, LIMIT_KEYS, METER_KEYS, meterNoteKey, REST_KEY, restKeyOf, shownInSpace, SWITCH_OF_LIMIT, usageExportFileName, withRest } from '../pages/usage-model'
 
 const words = en as Record<string, string>
 const { METERS } = (await import(join(import.meta.dir, '../../../../platform-api/src/modules/usage/meters.ts'))) as { METERS: Record<string, { rollups: readonly string[] }> }
@@ -73,6 +73,11 @@ describe('shownInSpace', () => {
     const keys = [...Object.keys(LIMIT_KEYS), ...USAGE_METERS]
     expect(keys.filter(key => !shownInSpace(key, false))).toEqual([])
     expect(keys.filter(key => !shownInSpace(key, true))).toEqual(['members.max', 'guests.max', 'members'])
+  })
+
+  test('LST: a limit of a part that can be off has its words and its switch', () => {
+    expect(SWITCH_OF_LIMIT).toEqual({ 'code_index.repositories.max': 'cloud.platform_code_index' })
+    for (const key of Object.keys(SWITCH_OF_LIMIT)) expect(LIMIT_KEYS[key]).toBeString()
   })
 
   test('the daily view offers the splits a meter is recorded by, and only those; a personal space none by member', () => {

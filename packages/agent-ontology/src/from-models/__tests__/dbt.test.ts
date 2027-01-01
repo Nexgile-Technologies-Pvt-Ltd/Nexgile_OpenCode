@@ -108,7 +108,7 @@ describe('the examples of others', () => {
     const both = draft([events, manifest], [])
     expect(say(both)).toEqual(say(fromFile))
     expect(leftOf(both)).toEqual(['other events.yml: in_manifest (semantic_manifest.json)'])
-    expect(both.unmatched).toEqual([{ table: 'Event', lies: 'OSSIE_TEST.PUBLIC.events', in: [] }])
+    expect(both.unmatched).toEqual([{ id: 'events', table: 'Event', lies: 'OSSIE_TEST.PUBLIC.events', fits: [] }])
   })
 })
 

@@ -125,6 +125,7 @@ describe('an answer that is kept', () => {
     const body = { id: Bun.randomUUIDv7(), title: 'x', look: LOOK, ...(await asked()) }
     const res = await away().call(x.P.editor, 'POST', at(), body)
     expect([res.status, res.body]).toEqual([200, { page: null, no: { why: 'away', message: 'The database did not answer.' } }])
+    await x.halfAMinute()
     expect((await kept(body)).id).toBe(body.id)
   })
 })
@@ -223,6 +224,7 @@ describe('a page', () => {
     const page = await kept()
     const { body } = await away().call(x.P.editor, 'POST', `${at(page.id)}/answers`, {})
     expect(body).toMatchObject({ card: null, no: { why: 'away' }, page: { kept: { value: DECEMBER } } })
+    await x.halfAMinute()
   })
 })
 

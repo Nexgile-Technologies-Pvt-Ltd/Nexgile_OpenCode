@@ -7,14 +7,15 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { Duplex } from 'node:stream'
 import { connectThroughInbound } from '@nexgile/server-core/dev-servers/port-router'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
-import { PHONE_SYSTEMS, type PhoneSystem } from '@nexgile/shared/protocol'
+import { ANDROID_SYSTEMS, isAndroid, type PhoneSystem } from '@nexgile/shared/protocol'
+import { inRealFolder, putFile } from '../real-folder.ts'
 
 const KEEPER = join(import.meta.dir, 'keeper.mjs')
 const READY_LIMIT_MS = 15_000
@@ -30,7 +31,7 @@ const DISK_BYTES = 6 * 2 ** 30
 export const FIRST_START_BYTES = 7_400 * 2 ** 20
 const CORES = { most: 4, least: 2 }
 
-/** The ports of the phones, by their number from 0. The last one is the emulator's own service, which no command reaches. */
+/** The ports of the phones, by their number from 0. The last one is the emulator's own service, which is no port of a command. */
 export const phonePorts = (index: number) => ({ console: 5554 + index * 2, bridge: 5555 + index * 2, service: 8554 + index }) as const
 export const serialOf = (index: number): string => `emulator-${phonePorts(index).console}`
 
@@ -77,15 +78,18 @@ export class PhonePrograms {
 
   /** The next start is that of a new phone. */
   forget(id: string, system: PhoneSystem): void {
-    rmSync(this.folderOf(id, system), { recursive: true, force: true })
+    inRealFolder(this.home, ['avd'], folder => rmSync(join(folder, `${id}-${system}.avd`), { recursive: true, force: true }))
   }
 
-  /** The description of a phone as the emulator reads it. What the emulator keeps beside it stays. */
+  /**
+   * The description of a phone as the emulator reads it. What the emulator keeps beside it stays. The emulator and `adb` write in these folders too: an app that
+   * came out of its phone is not to lead the runner on to other files (`../real-folder.ts`).
+   */
   private describe(id: string, system: PhoneSystem): string {
+    if (!isAndroid(system)) throw new Error('This system is not one of the emulator.')
     const folder = this.folderOf(id, system)
     const name = `${id}-${system}`
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
-    writeFileSync(join(this.home, 'avd', `${name}.ini`), `avd.ini.encoding=UTF-8\npath=${folder}\ntarget=android-${PHONE_SYSTEMS[system].api}\n`)
+    inRealFolder(this.home, ['avd'], all => putFile(all, `${name}.ini`, `avd.ini.encoding=UTF-8\npath=${folder}\ntarget=android-${ANDROID_SYSTEMS[system].api}\n`))
     const settings: Record<string, string | number> = {
       'avd.ini.encoding': 'UTF-8', AvdId: name, 'PlayStore.enabled': 'false', 'abi.type': 'x86_64', 'tag.id': 'default', 'image.sysdir.1': `system-images/${system}/`,
       'hw.cpu.arch': 'x86_64', 'hw.cpu.ncore': Math.min(CORES.most, Math.max(CORES.least, Math.floor(this.o.cores / 2))), 'hw.ramSize': PHONE_MEMORY_MB, 'vm.heapSize': 256, 'disk.dataPartition.size': DISK_BYTES,
@@ -93,9 +97,11 @@ export class PhonePrograms {
       'hw.gpu.enabled': 'yes', 'hw.gpu.mode': 'swiftshader_indirect', 'hw.keyboard': 'yes', 'hw.mainKeys': 'no', 'hw.dPad': 'no', 'hw.sdCard': 'no',
       'hw.accelerometer': 'yes', 'hw.gps': 'yes', 'hw.battery': 'yes', 'hw.audioInput': 'no', 'hw.camera.back': 'emulated', 'hw.camera.front': 'emulated',
     }
-    writeFileSync(join(folder, 'config.ini'), Object.entries(settings).map(([key, value]) => `${key} = ${value}\n`).join(''))
-    // Those of an emulator that was killed: it would take them for one that runs
-    for (const lock of ['hardware-qemu.ini.lock', 'multiinstance.lock']) rmSync(join(folder, lock), { recursive: true, force: true })
+    inRealFolder(this.home, ['avd', `${name}.avd`], (own) => {
+      putFile(own, 'config.ini', Object.entries(settings).map(([key, value]) => `${key} = ${value}\n`).join(''))
+      // Those of an emulator that was killed: it would take them for one that runs
+      for (const lock of ['hardware-qemu.ini.lock', 'multiinstance.lock']) rmSync(join(own, lock), { recursive: true, force: true })
+    })
     return name
   }
 
@@ -107,9 +113,8 @@ export class PhonePrograms {
 
   private async launchKeeper(): Promise<{ child: ChildProcess; socket: string }> {
     const { tools, layers } = this.o
-    mkdirSync(join(this.home, 'avd'), { recursive: true, mode: 0o700 })
     // Empty: the phone's console asks for no word. Only commands of this workspace reach it
-    writeFileSync(join(this.home, '.emulator_console_auth_token'), '')
+    inRealFolder(this.home, [], folder => putFile(folder, '.emulator_console_auth_token', ''))
     const plan = await this.o.launch({
       command: this.o.runtime, args: [KEEPER, join(tools, 'platform-tools', 'adb')], purpose: 'engine', sessionId: 'phones', cwd: this.home, writable: [this.home], readable: [tools, layers],
       env: {

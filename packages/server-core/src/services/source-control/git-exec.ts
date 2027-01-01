@@ -6,6 +6,8 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { startFailure } from '../../utils/start-failure'
 
 /** Local commands (status, add, commit…). Commit hooks can take a while. */
@@ -36,9 +38,11 @@ const settings = new AsyncLocalStorage<Readonly<Record<string, string>>>()
 export const withGitEnv = <T>(env: Readonly<Record<string, string>>, work: () => Promise<T>): Promise<T> => settings.run(env, work)
 
 export function git(cwd: string, args: string[], options: GitRunOptions = {}): Promise<GitRun> {
+  const program = gitProgramOf(cwd, args)
+  if (program) return Promise.resolve({ ok: false, stdout: '', bytes: Buffer.alloc(0), stderr: gitRestsText(program) })
   return new Promise((done) => {
     const child = execFile(
-      'git',
+      programOnPath('git'),
       // No pager, no colors, paths printed as-is (not octal-escaped)
       ['-c', 'core.quotepath=false', '-c', 'color.ui=false', ...args],
       {

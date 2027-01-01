@@ -5,12 +5,19 @@
  * - **What was checked is what is sent.** The path goes on as it was read here, and a request that could be read in two ways (two lengths,
  *   a length and pieces, a space before the colon, a line that goes on in the next) is refused, so nothing hides behind a request.
  * - **The host is the system's own**, whatever the program wrote: an address in the file is one server and not each one that shares it.
+ * - **A server may listen to more than the first line.** Where the file names paths or methods, a header that asks for another one is held
+ *   to them too, and a connection is changed to a WebSocket only: one of `h2c` carries requests that nobody would look at.
+ * - **Nothing comes back with what the relay signed in with.** An answer to `TRACE` is the request itself, so it is not passed on. Every other
+ *   answer is searched for it, because a page for finding errors can show the request too; so the relay asks for none that is compressed.
  * - **A redirect is not followed here.** The program gets it as it is. Where it leads to is another connection, and is looked up again.
  * - **Bodies pass through** and are kept nowhere, however long they are. A connection that the system turns into something else
  *   (`101`) goes on as one of bytes.
  */
 import type { Duplex } from 'node:stream'
-import { type PathRule, isLetThrough, meaningOf } from './paths.ts'
+import { GitFailure } from '../git/failure.ts'
+import { SecretSearch } from '../git/credential.ts'
+import { SystemFailed } from './connect.ts'
+import { type PathRule, isAllOpen, isLetThrough, meaningOf } from './paths.ts'
 import { Reader, TooLong, write } from './reader.ts'
 
 const HEAD_BYTES = 128 * 1024
@@ -20,6 +27,11 @@ const IDLE_MS = 10 * 60_000
 const HEAD_MS = 30_000
 /** Between one step and the next, neither of them passed on. */
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'proxy-authenticate', 'te', 'transfer-encoding', 'upgrade', 'expect', 'trailer'])
+/** Their answer repeats the request, or is a connection to somewhere else. */
+const NEVER = new Set(['TRACE', 'TRACK', 'CONNECT'])
+/** Many servers take the value of one of these for the method, or for the path, whatever the first line says. */
+const OTHER_METHOD = new Set(['x-http-method-override', 'x-http-method', 'x-method-override'])
+const OTHER_PATH = new Set(['x-original-url', 'x-rewrite-url'])
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 type Headers = [name: string, value: string][]
@@ -80,6 +92,18 @@ const passedOn = (headers: Headers): Headers => {
   return headers.filter(([n]) => !HOP.has(n.toLowerCase()) && !listed.has(n.toLowerCase()))
 }
 
+/** The values of these headers; `X_A` is `X-A` for servers that hand headers on as variables. */
+const saidIn = (headers: Headers, names: ReadonlySet<string>) => headers.filter(([n]) => names.has(n.toLowerCase().replaceAll('_', '-'))).map(([, v]) => v)
+
+/** Shorter ones are found in anything. */
+const SHORTEST_SECRET = 12
+/** What an answer must not repeat of the header that the relay signs in with: what is sent, and the password in it. */
+function secretsIn([, value]: [name: string, value: string]): string[] {
+  const basic = /^Basic (.+)$/.exec(value)?.[1]
+  const said = basic === undefined ? [value.replace(/^Bearer /, '')] : [basic, Buffer.from(basic, 'base64').toString().replace(/^[^:]*:/, '')]
+  return said.filter((one) => one.length >= SHORTEST_SECRET)
+}
+
 type Body = { kind: 'none' } | { kind: 'length'; bytes: number } | { kind: 'pieces' } | { kind: 'rest' }
 
 /** How long the body is. Anything that servers could read in two ways is refused. */
@@ -95,9 +119,10 @@ function bodyOf(headers: Headers, bad: (why: string) => Error, otherwise: Body):
   return { kind: 'length', bytes: Number(lengths[0]) }
 }
 
-/** Passes the body on, in pieces when it came in pieces or its length is not known. */
-async function passBody(from: Reader, to: Duplex, body: Body, isInPieces: boolean, bad: (why: string) => Error): Promise<void> {
-  const send = async (part: Buffer) => {
+/** Passes the body on, in pieces when it came in pieces or its length is not known. `search`: for what must not be in it. */
+async function passBody(from: Reader, to: Duplex, body: Body, isInPieces: boolean, bad: (why: string) => Error, search: SecretSearch | null = null): Promise<void> {
+  const send = async (came: Buffer) => passOn(search ? Buffer.from(search.pass(came)) : came)
+  const passOn = async (part: Buffer) => {
     if (part.length === 0) return
     if (isInPieces) await write(to, Buffer.concat([Buffer.from(`${part.length.toString(16)}\r\n`), part, Buffer.from('\r\n')]))
     else await write(to, part)
@@ -133,6 +158,7 @@ async function passBody(from: Reader, to: Duplex, body: Body, isInPieces: boolea
       if (line.length === 2) break
     }
   }
+  if (search) await passOn(Buffer.from(search.rest()))
   if (isInPieces) await write(to, '0\r\n\r\n')
 }
 
@@ -226,7 +252,7 @@ export class HttpPassage {
     if (hosts.length !== 1) throw bad(hosts.length === 0 ? 'no host' : 'two hosts')
     this.checkHost(hosts[0]!)
     const connection = valuesOf(headers, 'connection').flatMap((v) => v.split(',').map((t) => t.trim().toLowerCase()))
-    const upgrade = connection.includes('upgrade') ? (valuesOf(headers, 'upgrade')[0] ?? null) : null
+    const upgrade = connection.includes('upgrade') ? this.upgradeOf(valuesOf(headers, 'upgrade')) : null
     return {
       method,
       target: this.targetOf(target),
@@ -235,8 +261,15 @@ export class HttpPassage {
       isNew: minor === '1',
       keepsOpen: minor === '1' ? !connection.includes('close') : connection.includes('keep-alive'),
       expects: valuesOf(headers, 'expect').some((v) => v.toLowerCase() === '100-continue'),
-      upgrade: upgrade !== null && /^[\x21-\x7e][\x20-\x7e]{0,200}$/.test(upgrade) ? upgrade : null,
+      upgrade,
     }
+  }
+
+  /** What it may ask the system to change to; without a word of it the request goes on as any other, which servers may do as well. */
+  private upgradeOf(values: readonly string[]): string | null {
+    const asked = values.flatMap((v) => v.split(',')).map((v) => v.trim())
+    const upgrade = asked.filter((v) => v !== '' && (isAllOpen(this.deps.system.rules) || v.toLowerCase() === 'websocket')).join(', ')
+    return /^[\x21-\x7e][\x20-\x7e]{0,200}$/.test(upgrade) ? upgrade : null
   }
 
   private checkHost(value: string): void {
@@ -262,12 +295,18 @@ export class HttpPassage {
     return query.length > 0 ? `${path}?${query.join('?')}` : path
   }
 
-  private check(request: Request): void {
+  private check({ method: first, target, headers }: Request): void {
     const { system } = this.deps
-    const path = request.target.split('?')[0]!
-    if (isLetThrough(system.rules, request.method, path)) return
-    const byMethod = system.rules.some((r) => isLetThrough([{ ...r, methods: null }], request.method, path))
-    throw byMethod ? new Answered(405, `${system.name} is not open for ${request.method} here. The relay's file says what is let through.`) : new Answered(403, `This path of ${system.name} is not open. The relay's file says what is let through.`)
+    const methods = [first, ...saidIn(headers, OTHER_METHOD).map((v) => v.slice(0, 40).toUpperCase())]
+    const never = methods.find((m) => NEVER.has(m.toUpperCase()))
+    if (never) throw new Answered(405, `The relay does not pass on ${never}.`)
+    if (isAllOpen(system.rules)) return
+    const paths = [target, ...saidIn(headers, OTHER_PATH)].map((v) => v.split('?')[0]!)
+    const method = methods.find((m) => !paths.every((path) => isLetThrough(system.rules, m, path)))
+    if (method === undefined) return
+    const anyMethod = system.rules.map((r) => ({ ...r, methods: null }))
+    const byMethod = paths.every((path) => isLetThrough(anyMethod, method, path))
+    throw byMethod ? new Answered(405, `${system.name} is not open for ${method} here. The relay's file says what is let through.`) : new Answered(403, `This path of ${system.name} is not open. The relay's file says what is let through.`)
   }
 
   private async open(): Promise<Way> {
@@ -285,14 +324,14 @@ export class HttpPassage {
     } catch {
       throw new Answered(502, `The relay could not read what it signs in to ${system.name} with.`)
     }
-    const headers = passedOn(request.headers).filter(([n]) => !['host', 'content-length', signIn?.[0].toLowerCase()].includes(n.toLowerCase()))
+    const headers = passedOn(request.headers).filter(([n]) => !['host', 'content-length', ...(signIn ? [signIn[0].toLowerCase(), 'accept-encoding'] : [])].includes(n.toLowerCase()))
     const usual = system.port === (system.kind === 'https' ? 443 : 80)
     const host = `${system.host.includes(':') ? `[${system.host}]` : system.host}${usual ? '' : `:${system.port}`}`
     const { body } = request
     const own: Headers = [
       ['Host', host],
       ...headers,
-      ...(signIn ? [signIn] : []),
+      ...(signIn ? ([signIn, ['Accept-Encoding', 'identity']] as Headers) : []),
       ...(body.kind === 'length' ? ([['Content-Length', String(body.bytes)]] as Headers) : body.kind === 'pieces' ? ([['Transfer-Encoding', 'chunked']] as Headers) : []),
       ...(request.upgrade ? ([['Connection', 'Upgrade'], ['Upgrade', request.upgrade]] as Headers) : []),
     ]
@@ -307,6 +346,13 @@ export class HttpPassage {
     sending.catch(() => undefined)
     const answer = await Promise.race([this.answerHead(way.reader, broke), sending.then(() => new Promise<never>(() => undefined), (err: unknown) => (err instanceof Answered ? Promise.reject(err) : new Promise<never>(() => undefined)))])
     const { status } = answer
+    const search = signIn ? new SecretSearch(secretsIn(signIn)) : null
+    const repeats = `${system.name} answered with what the relay signs in to it with, so the answer was not passed on.`
+    try {
+      for (const [n, v] of [...answer.headers, ['', answer.reason] as const]) search?.check(`${n}: ${v}`)
+    } catch {
+      throw new Answered(502, repeats, true)
+    }
     if (status === 101) {
       if (!request.upgrade) throw broke
       await write(program, `HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n${[...passedOn(answer.headers), ['Upgrade', valuesOf(answer.headers, 'upgrade')[0] ?? request.upgrade] as [string, string]].map(([n, v]) => `${n}: ${v}\r\n`).join('')}\r\n`)
@@ -329,7 +375,9 @@ export class HttpPassage {
     await write(program, `HTTP/1.1 ${status} ${answer.reason}\r\n${told.map(([n, v]) => `${n}: ${v}\r\n`).join('')}\r\n`)
     // from here on an answer of our own cannot be given any more: what broke off ends as something broken
     const cut = () => new Error('The answer broke off.')
-    await passBody(way.reader, program, answerBody, inPieces, cut)
+    await passBody(way.reader, program, answerBody, inPieces, cut, search).catch((err: unknown) => {
+      throw err instanceof GitFailure ? new SystemFailed('wrong_answer', repeats) : err
+    })
     const closes = valuesOf(answer.headers, 'connection').some((v) => /(?:^|,)\s*close\s*(?:,|$)/i.test(v))
     return { programKeeps, systemKeeps: answer.isNew && !closes && answerBody.kind !== 'rest' && isSent }
   }

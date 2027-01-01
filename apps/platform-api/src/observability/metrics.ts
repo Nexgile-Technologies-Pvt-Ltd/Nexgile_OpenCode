@@ -129,6 +129,7 @@ export class Counter extends LabeledMetric<{ value: number }> {
 export class Gauge extends LabeledMetric<{ value: number }> {
   protected readonly kind = 'gauge' as const
   private collector: (() => number) | null = null
+  private eachCollector: (() => Iterable<{ labels: Labels; value: number }>) | null = null
 
   set(value: number, labels?: Labels): void {
     this.entry(labels, () => ({ value: 0 })).value = value
@@ -153,8 +154,18 @@ export class Gauge extends LabeledMetric<{ value: number }> {
     return this
   }
 
+  /** The same for a gauge with labels. A series that `fn` no longer names stands at 0. */
+  collectEach(fn: () => Iterable<{ labels: Labels; value: number }>): this {
+    this.eachCollector = fn
+    return this
+  }
+
   render(): string {
     if (this.collector) this.set(this.collector())
+    if (this.eachCollector) {
+      for (const { state } of this.series.values()) state.value = 0
+      for (const { labels, value } of this.eachCollector()) this.set(value, labels)
+    }
     const lines = [`# HELP ${this.name} ${escapeHelp(this.help)}`, `# TYPE ${this.name} gauge`]
     for (const { values, state } of this.series.values()) {
       lines.push(`${this.name}${formatLabels(this.labelNames, values)} ${formatNumber(state.value)}`)

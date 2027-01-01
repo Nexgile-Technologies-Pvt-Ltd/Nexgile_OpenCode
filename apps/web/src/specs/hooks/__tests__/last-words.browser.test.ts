@@ -61,6 +61,18 @@ describe.skipIf(fixture.isMissing)('the last words of a button', () => {
     })
   }, 60_000)
 
+  test('a form whose person is on another page by then is said once, with the page and the way back', async () => {
+    await each('/?when=before&form', async (page, place) => {
+      await gone(place)
+      await over(page).waitFor()
+      await page.waitForTimeout(400)
+      expect(await over(page).count()).toBe(1)
+      expect(await over(page).innerText()).toContain('“The run”')
+      await over(page).getByRole('button', { name: 'Go there' }).click()
+      await page.waitForURL(/\?when=before&form$/)
+    })
+  }, 60_000)
+
   test('an ended session says it itself, and so does a page that has its own words', async () => {
     await each('/?when=read&silent', async (page, place) => {
       await gone(place)

@@ -358,7 +358,7 @@ export default function WorkspaceSettingsPage() {
           />
           <SettingsRow
             label={t("settings.workspace.icon")}
-            action={
+            action={mayChange && (
               <label className="cursor-pointer rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
                 <input
                   type="file"
@@ -371,7 +371,7 @@ export default function WorkspaceSettingsPage() {
                   {isUploadingIcon ? t("common.uploading") : t("common.change")}
                 </span>
               </label>
-            }
+            )}
           >
             <div
               className={cn(
@@ -435,7 +435,7 @@ export default function WorkspaceSettingsPage() {
           <SettingsRow
             label={t("settings.workspace.defaultWorkingDir")}
             description={workingDirectory || t("settings.workspace.defaultWorkingDirDesc")}
-            action={
+            action={mayChange && (
               <div className="flex items-center gap-2">
                 {workingDirectory && (
                   <Button variant="ghost" size="md" onClick={handleClearWorkingDirectory}>
@@ -446,7 +446,7 @@ export default function WorkspaceSettingsPage() {
                   {t("common.change")}
                 </Button>
               </div>
-            }
+            )}
           />
           <SettingsToggle
             label={t("settings.workspace.codingModeDefault")}

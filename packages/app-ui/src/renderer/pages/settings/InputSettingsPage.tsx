@@ -156,12 +156,14 @@ export default function InputSettingsPage() {
             description={t("settings.input.promptSuggestionsDesc")}
             checked={promptSuggestions}
             onCheckedChange={handlePromptSuggestionsChange}
+            changes="input:setPromptSuggestions"
           />
           <SettingsToggle
             label={t("settings.input.agentReactions")}
             description={t("settings.input.agentReactionsDesc")}
             checked={agentReactions}
             onCheckedChange={handleAgentReactionsChange}
+            changes="input:setAgentReactions"
           />
         </SettingsCard>
       </SettingsSection>

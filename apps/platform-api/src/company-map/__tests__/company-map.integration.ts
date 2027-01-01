@@ -9,7 +9,7 @@ beforeAll(async () => {
   await m.source('CRM')
   for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', 'sales.it') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const seenOf = ({ digest, revision }: { digest: string; revision: number }) => ({ seen: digest, revision })
 const auditOf = async (action: string) => (await m.w.t.admin`select details, actor_id from audit_events where org_id = ${m.c.orgA.id} and action = ${action} order by occurred_at desc, id desc limit 1`)[0] as { details: Record<string, unknown>; actor_id: string } | undefined
@@ -139,9 +139,20 @@ describe('who decides', () => {
     const now = await m.entry('word/turnover')
     await m.decide('word/turnover', { decision: 'change', revision: now.revision, content: { ...now.content, description: 'Sales without tax' }, note: '' }, m.admin)
     expect((await m.entry('word/turnover')).blocks).toEqual(['you_wrote'])
-    // the editor takes their own part back: both of them have still written it
     expect((await m.entry('word/turnover', m.owner)).blocks).toEqual([])
     expect((await m.approve('word/turnover', m.owner)).entry.state).toBe('approved')
+  })
+
+  test('whoever wrote the first text has written it also after somebody else changed a comma in it, or all of it', async () => {
+    await m.add('word/gross-sales', { stands_for: { number: 'net-sales' }, source: { kind: 'person', ref: 'Finance' } }, m.admin)
+    for (const description of ['Sales, with tax', 'What customers pay, tax included']) {
+      const now = await m.entry('word/gross-sales')
+      await m.decide('word/gross-sales', { decision: 'change', revision: now.revision, content: { ...now.content, description }, note: '' }, m.editor)
+      expect([(await m.entry('word/gross-sales', m.admin)).blocks, (await m.entry('word/gross-sales', m.owner)).blocks]).toEqual([['you_wrote'], []])
+      expect((await m.refused(m.send('word/gross-sales', { decision: 'approve', ...seenOf(await m.entry('word/gross-sales', m.admin)), note: '' }, m.admin))).reason).toBe('you_wrote')
+    }
+    expect((await m.approve('word/gross-sales', m.owner)).entry.state).toBe('approved')
+    await m.decide('word/gross-sales', { decision: 'take_out', revision: (await m.entry('word/gross-sales')).revision, note: 'Only for this test' }, m.owner)
   })
 
   test('whoever gives an entry to somebody has written that, and the new owner has to be somebody of the organisation', async () => {
@@ -171,13 +182,23 @@ describe('who decides', () => {
 
   test('how many people that takes is a setting, which only whoever may approve changes', async () => {
     expect((await m.w.call(m.editor, 'PATCH', m.url(), { peopleForFinal: 1 })).status).toBe(403)
-    expect((await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 3 })).body).toEqual({ peopleForFinal: 3 })
+    expect((await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 3 })).body).toEqual({ peopleForFinal: 3, otherTools: true })
     expect(await auditOf('company_map.settings_changed')).toMatchObject({ details: { peopleForFinal: { from: 2, to: 3 } } })
     await m.add('action/close-account', { source: from('crm') })
     expect((await m.entry('action/close-account')).approvals.needed).toBe(3)
     await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 1 })
     expect((await m.approve('action/close-account')).entry.state).toBe('approved')
     await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 2 })
+  })
+
+  test('whether other AI tools may read the map is a setting of the same people, and the other one stays (USE-8)', async () => {
+    for (const who of [m.editor, m.viewer]) expect((await m.w.call(who, 'PATCH', m.url(), { otherTools: false })).status).toBe(403)
+    expect((await m.list()).settings.otherTools).toBe(true)
+    expect((await m.w.call(m.admin, 'PATCH', m.url(), { otherTools: false })).body).toEqual({ peopleForFinal: 2, otherTools: false })
+    expect((await auditOf('company_map.settings_changed'))!.details).toEqual({ otherTools: { from: true, to: false } })
+    expect((await m.list()).settings).toMatchObject({ peopleForFinal: 2, otherTools: false })
+    for (const body of [{}, { otherTools: 'no' }, { otherTools: false, more: true }]) expect([body, (await m.w.call(m.admin, 'PATCH', m.url(), body)).status]).toEqual([body, 400])
+    await m.w.call(m.admin, 'PATCH', m.url(), { otherTools: true })
   })
 
   test('two people approve at the same moment: one does, the other hears who was first', async () => {
@@ -248,7 +269,11 @@ describe('several at once', () => {
   const many = (body: unknown, who = m.admin) => m.w.call(who, 'POST', m.url('/decisions'), body)
   test('all of them or none, and one version for all', async () => {
     const keys = ['link/a', 'link/b', 'link/c']
-    for (const key of keys) await m.add(key, { source: from('crm') })
+    // by these fields agents may bring the tables together, so nothing speaks against the links
+    const ends = { from: { object: 'joined-invoice', fields: ['customer'] }, to: { object: 'joined-customer', fields: ['number'] } }
+    const fields = Object.fromEntries(['number', 'customer'].map((name) => [name, { type: 'string', title: name, agents_may: ['show', 'join'] }]))
+    for (const { object } of Object.values(ends)) { await m.add(`object/${object}`, { fields, source: from('crm') }); await m.approve(`object/${object}`) }
+    for (const key of keys) await m.add(key, { ...ends, source: from('crm') })
     const entries = await Promise.all(keys.map(async (key) => ({ kind: 'link', id: key.slice(5), ...seenOf(await m.entry(key)) })))
     const before = await version()
     const wrong = await m.refused(many({ decision: 'approve', entries: [...entries, { kind: 'number', id: 'nothing', seen: entries[0]!.seen, revision: 1 }] }))
@@ -291,6 +316,16 @@ describe('trying', () => {
     const attempt = async (body: unknown, who = m.editor) => CompanyMapTried.parse((await m.w.call(who, 'POST', m.url('/try'), body)).body)
     const good = await attempt({ kind: 'number', content: { ...(await m.entry('number/net-sales')).content, source: from('crm', 'sales.it') } })
     expect([good.problems, good.risk, good.alone, good.checks.map(({ name, outcome }) => [name, outcome])]).toEqual([[], 'high', 'money', [['complete', 'passed'], ['names', 'passed'], ['tables', 'not_run'], ['days', 'passed']]])
+    // a form that changes an entry does not speak of its source: the one of the entry stays, and nothing is missing
+    const { source: _source, ...form } = (await m.entry('number/net-sales')).content as Record<string, unknown>
+    expect((await attempt({ kind: 'number', id: 'net-sales', content: form })).problems).toEqual([])
+    expect((await attempt({ kind: 'number', content: form })).problems.map(({ path }) => path)).toEqual([['source']])
+    // and nothing of that hides a mistake in the formula that somebody is typing, with its place
+    const { owner: _owner, valid: _valid, ...typed } = form
+    const typing = await attempt({ kind: 'number', content: { ...typed, formula: 'sum(NOPE)' } })
+    expect(typing.problems.map(({ path, at }) => [path.join('.'), at ?? null])).toEqual([['source', null], ['owner', null], ['valid', null], ['formula', 5]])
+    expect(typing.problems.at(-1)!.message).toContain('NOPE')
+    expect((await attempt({ kind: 'number', content: { ...typed, formula: 'sum(amount' } })).problems.at(-1)).toMatchObject({ path: ['formula'], at: 1 })
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
     // signs that turn the words around are said as what they are, before anything else is looked at

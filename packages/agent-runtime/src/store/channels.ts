@@ -1,5 +1,6 @@
 /** The chat programs in which people talk with the agents of an area: who is who there, what came in and what goes out (CHN-1). */
-import { wantWaitingCards } from './channel-cards.ts'
+import { lookedForIn } from '@nexgile/agent-spec/signs'
+import { keepChannelPerson, wantWaitingCards } from './channel-cards.ts'
 import type { Encrypted } from './encrypted.ts'
 import { getPersonInArea, type PersonInArea } from './inbox.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
@@ -31,7 +32,7 @@ export async function setChannels(tx: AreaTx, kinds: readonly string[], at: Date
 /** Those that an area has got while the program works. The others stay as they are: another copy may know more of them by now. */
 export async function addChannels(tx: AreaTx, kinds: readonly string[], at: Date): Promise<void> {
   await sqlOf(tx)`
-    insert into channels (area_id, kind, state_at) select ${tx.area}, kind, ${at} from jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb) kind
+    insert into channels (area_id, kind, state_at) select ${tx.area}, kind, ${at} from jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb) kind order by kind
     on conflict (area_id, kind) do update set gone_at = null where channels.gone_at is not null`
 }
 
@@ -52,7 +53,7 @@ export interface ChannelAgreement {
 
 export async function listChannelAgreements(tx: AreaTx): Promise<ChannelAgreement[]> {
   return all(await sqlOf(tx)<ChannelAgreement>`
-    select c.kind, c.agreed_by as by, p.name as "byName", c.agreed_at as at from channels c join people p on p.id = c.agreed_by where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
+    select c.kind, c.agreed_by as by, shown_name(p) as "byName", c.agreed_at as at from channels c join people p on p.id = c.agreed_by where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
 }
 
 /** `by`: null takes the yes back. False: it is so already, or the settings name no such channel. */
@@ -148,12 +149,14 @@ export async function unlinkChannelPerson(tx: AreaTx, id: string, at: Date): Pro
   const row = one(await sql<{ personId: string | null }>`select person_id as "personId" from channel_people where area_id = ${tx.area} and id = ${id} for no key update`)
   if (!row?.personId) return null
   await sql`update channel_people set person_id = null, linked_at = null, told_at = null where area_id = ${tx.area} and id = ${id}`
+  // the cards that they have there get no answer any more, and say so. They come before the messages, as with whoever writes a card
+  await sql`
+    update channel_cards set touches = touches + 1, look_at = '-infinity' where area_id = ${tx.area} and id in (
+      select id from channel_cards where area_id = ${tx.area} and channel_person_id = ${id} and state = 'open' order by about_id, id for update)`
   await sql`update channel_offers set ended_at = ${at} where area_id = ${tx.area} and channel_person_id = ${id} and ended_at is null`
   await sql`delete from channel_talks where area_id = ${tx.area} and channel_person_id = ${id}`
   await sql`update channel_events set state = 'done', result = 'unlinked', content = null, key_id = null, next_at = null, ended_at = ${at} where area_id = ${tx.area} and channel_person_id = ${id} and state = 'asked'`
   await sql`update channel_messages set state = 'ended', result = 'unlinked', content = null, key_id = null, next_at = null, ended_at = ${at} where area_id = ${tx.area} and channel_person_id = ${id} and needs_role and state in ('waits', 'sending')`
-  // the cards that they have there get no answer any more, and say so
-  await sql`update channel_cards set touches = touches + 1, look_at = '-infinity' where area_id = ${tx.area} and channel_person_id = ${id} and state = 'open'`
   return row.personId
 }
 
@@ -183,18 +186,16 @@ export interface WhoIsWho {
   lastAt: Date
 }
 
-const escapeLike = (text: string): string => text.replace(/[\\%_]/g, '\\$&')
-
 /** Whoever wrote last comes first. `kinds`: the channels that the settings name. */
 export async function listWhoIsWho(tx: AreaTx, by: { kinds: readonly string[]; kind?: string; linked?: boolean; search?: string; personId?: string; after?: { at: Date; id: string }; limit?: number }): Promise<WhoIsWho[]> {
-  const search = by.search === undefined ? null : `%${escapeLike(by.search)}%`
+  const search = by.search === undefined ? null : lookedForIn(by.search)
   const rows = await sqlOf(tx)<Omit<WhoIsWho, 'person'> & { personId: string | null; personName: string | null; email: string | null }>`
     select c.id, c.kind, c.name, c.linked_at as "linkedAt", c.last_at as "lastAt", p.id as "personId", p.name as "personName", p.email
     from channel_people c left join people p on p.id = c.person_id
     where c.area_id = ${tx.area} and c.kind in (select jsonb_array_elements_text(${JSON.stringify(by.kinds)}::text::jsonb))
       and (${by.kind ?? null}::text is null or c.kind = ${by.kind ?? null}) and (${by.personId ?? null}::text is null or c.person_id = ${by.personId ?? null})
       and (${by.linked ?? null}::boolean is null or (c.person_id is not null) = ${by.linked ?? null})
-      and (${search}::text is null or c.name ilike ${search} or p.name ilike ${search} or p.email ilike ${search})
+      and (${search}::text is null or c.name ~ ${search} or p.name ~ ${search} or p.email ~ ${search})
       and (${by.after?.at ?? null}::timestamptz is null or (c.last_at, c.id) < (${by.after?.at ?? null}, ${by.after?.id ?? ''}))
     order by c.last_at desc, c.id desc limit ${pageSize(by.limit)}`
   return rows.map(({ personId, personName, email, ...row }) => ({ ...row, person: personId === null ? null : { id: personId, name: personName ?? '', email } }))
@@ -317,6 +318,7 @@ export async function completeChannelEvent(tx: AreaTx, id: string, whole: { plac
 
 /** Its agent has it: from now on, somebody looks again and again for the answer. `instead`: of the answer with this number, which nobody waits for any more. */
 export async function askedChannelEvent(tx: AreaTx, id: string, asked: { channelPersonId: string; conversation: string; turn: string; nextAt: Date }, instead: string | null = null): Promise<void> {
+  await keepChannelPerson(tx, { person: asked.channelPersonId })
   await sqlOf(tx)`
     update channel_events set state = 'asked', tries = 0, channel_person_id = ${asked.channelPersonId}, conversation = ${asked.conversation}, turn = ${asked.turn}, next_at = ${asked.nextAt}
     where area_id = ${tx.area} and id = ${id} and (state = 'waits' or (state = 'asked' and (turn is null or turn = ${instead})))`
@@ -332,6 +334,7 @@ export async function delayChannelEvent(tx: AreaTx, id: string, nextAt: Date, tr
  * when somebody else has taken it since.
  */
 export async function endChannelEvent(tx: AreaTx, id: string, end: { result: string; channelPersonId?: string; tries?: number; at: Date }): Promise<boolean> {
+  await keepChannelPerson(tx, end.channelPersonId === undefined ? { event: id } : { person: end.channelPersonId })
   return (await sqlOf(tx)`
     update channel_events set state = 'done', result = ${end.result}, content = null, key_id = null, next_at = null, ended_at = ${end.at}, channel_person_id = coalesce(${end.channelPersonId ?? null}, channel_person_id)
     where area_id = ${tx.area} and id = ${id} and state <> 'done' and tries = coalesce(${end.tries ?? null}, tries) returning id`).length > 0
@@ -375,9 +378,22 @@ export async function getAsked(tx: AreaTx, id: string): Promise<{ id: string; ch
     select id, channel_person_id as "channelPersonId", conversation, turn from channel_events where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is not null`)
 }
 
-/** Another text for a question that still waits for a word of the person. */
-export async function rewriteHeldEvent(tx: AreaTx, id: string, sealed: Encrypted, until: Date): Promise<void> {
-  await sqlOf(tx)`update channel_events set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, next_at = ${until} where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is null`
+/**
+ * A change or a deletion has come before its message, which is over with that: when it comes now, it is an event that was here before. False: somebody
+ * has begun to work on the message, or has answered it.
+ */
+export async function endBeforeItComes(tx: AreaTx, message: { id: string; kind: string; key: string; place: string; result: string; at: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`
+    insert into channel_events (area_id, id, kind, key, place, state, result, received_at, ended_at)
+    values (${tx.area}, ${message.id}, ${message.kind}, ${message.key}, ${message.place}, 'done', ${message.result}, ${message.at}, ${message.at})
+    on conflict (area_id, kind, key) do update set state = 'done', result = excluded.result, content = null, key_id = null, next_at = null, ended_at = excluded.ended_at
+      where channel_events.state = 'waits' and channel_events.tries = 0
+    returning id`).length > 0
+}
+
+/** Another text for a question that still waits for a word of the person. It waits no shorter for that. */
+export async function rewriteHeldEvent(tx: AreaTx, id: string, sealed: Encrypted): Promise<void> {
+  await sqlOf(tx)`update channel_events set content = ${sealed.ciphertext}, key_id = ${sealed.keyId} where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is null`
 }
 
 /** The question of before is over: from here on, this change of it is a question like every other. */
@@ -388,12 +404,14 @@ export async function changeIsSeenTo(tx: AreaTx, id: string): Promise<void> {
 /** The person is known now: what they asked before is answered. Those questions. */
 export async function releaseHeldEvents(tx: AreaTx, channelPersonId: string, now: Date): Promise<Array<{ id: string; sealed: Encrypted }>> {
   return all(await sqlOf(tx)<RawContent & { id: string }>`
-    update channel_events set state = 'waits', tries = 0, next_at = ${now} where area_id = ${tx.area} and channel_person_id = ${channelPersonId} and state = 'asked' and turn is null returning id, content as ciphertext, key_id as "keyId"`).map(withSealed)
+    update channel_events set state = 'waits', tries = 0, next_at = ${now} where area_id = ${tx.area} and id in (
+      select id from channel_events where area_id = ${tx.area} and channel_person_id = ${channelPersonId} and state = 'asked' and turn is null order by id for update) returning id, content as ciphertext, key_id as "keyId"`).map(withSealed)
 }
 
 /** It waits until the person has shown who they are, or has said which agent is meant. When that does not come until `until`, it ends. */
 export async function holdChannelEvent(tx: AreaTx, id: string, held: { channelPersonId: string; until: Date }): Promise<void> {
   const sql = sqlOf(tx)
+  await keepChannelPerson(tx, { person: held.channelPersonId })
   // the question before it was not chosen for: only the last one goes on
   await sql`
     update channel_events o set state = 'done', result = 'no_choice', content = null, key_id = null, next_at = null, ended_at = o.received_at from channel_events n
@@ -524,14 +542,16 @@ export async function hurryChannelMessages(tx: AreaTx, kind: string, now: Date):
 /** The numbers of old events, sent messages and old links go. A chat program repeats an event for an hour at most. */
 export async function deleteOldChannelRows(tx: AreaTx, before: Date): Promise<number> {
   const sql = sqlOf(tx)
+  // a row that somebody holds at this moment is of use to them: it goes the next time
   const gone = await Promise.all([
-    sql`delete from channel_events where area_id = ${tx.area} and state = 'done' and ended_at < ${before} returning id`,
+    sql`delete from channel_cards where area_id = ${tx.area} and id in (select id from channel_cards where area_id = ${tx.area} and state = 'closed' and ended_at < ${before} for update skip locked) returning id`,
+    sql`delete from channel_offers where area_id = ${tx.area} and id in (select id from channel_offers where area_id = ${tx.area} and ends_at < ${before} for update skip locked) returning id`,
+    sql`delete from channel_events where area_id = ${tx.area} and id in (select id from channel_events where area_id = ${tx.area} and state = 'done' and ended_at < ${before} for update skip locked) returning id`,
     // a card can wait for longer, and changes at its end
     sql`
-      delete from channel_messages m where area_id = ${tx.area} and state in ('sent', 'ended') and ended_at < ${before}
-        and not exists (select 1 from channel_cards c where c.area_id = m.area_id and c.state = 'open' and m.key = 'card:' || c.id || ':' || c.round) returning id`,
-    sql`delete from channel_cards where area_id = ${tx.area} and state = 'closed' and ended_at < ${before} returning id`,
-    sql`delete from channel_offers where area_id = ${tx.area} and ends_at < ${before} returning id`,
+      delete from channel_messages where area_id = ${tx.area} and id in (
+        select m.id from channel_messages m where m.area_id = ${tx.area} and m.state in ('sent', 'ended') and m.ended_at < ${before}
+          and not exists (select 1 from channel_cards c where c.area_id = m.area_id and c.state = 'open' and m.key = 'card:' || c.id || ':' || c.round) for update of m skip locked) returning id`,
   ])
   return gone.reduce((sum, rows) => sum + rows.length, 0)
 }
@@ -567,7 +587,7 @@ export async function getChannelSecret(tx: AreaTx, kind: string, name: string): 
 /** Who gave which one, and when. Never the secret itself. */
 export async function listChannelSecrets(tx: AreaTx): Promise<ChannelSecretRow[]> {
   return all(await sqlOf(tx)<ChannelSecretRow>`
-    select s.kind, s.name, s.changed_by as "changedBy", coalesce(p.name, s.changed_by) as "changedByName", s.changed_at as "changedAt"
+    select s.kind, s.name, s.changed_by as "changedBy", coalesce(shown_name(p), s.changed_by) as "changedByName", s.changed_at as "changedAt"
     from channel_secrets s left join people p on p.id = s.changed_by where s.area_id = ${tx.area} order by s.kind, s.name`)
 }
 

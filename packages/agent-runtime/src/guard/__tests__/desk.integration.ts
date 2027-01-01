@@ -224,7 +224,8 @@ test('the middle time comes near the true one, from the steps of a scale', () =>
 
 describe('days that are moved for the model of a program (GRD-7)', () => {
   const MOVES = { data: [{ kinds: ['date'], places: ['to_model'], then: 'hide' }], hidden_as: { date: 'moved' } }
-  const day = (text: string): number => Date.parse(text) / 86_400_000
+  // UTC stands there, because a day in words is else one of the clock of this machine
+  const day = (text: string): number => Date.parse(`${text} UTC`) / 86_400_000
   const iso = (days: number): string => new Date(days * 86_400_000).toISOString().slice(0, 10)
   const daysIn = (text: string): string[] => [...text.matchAll(/\[date \d+(?:\.\d+)? \w{5} ([^\]]+)\]/g)].map((one) => one[1]!)
 

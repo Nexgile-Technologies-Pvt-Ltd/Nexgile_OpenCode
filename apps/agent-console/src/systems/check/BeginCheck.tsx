@@ -1,6 +1,7 @@
 /** What a check may do, what it may work with, and whose account it is, before somebody begins it. */
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import type { CallInput } from '../../api/client.ts'
+import { newUuid } from '../../api/names-of-requests.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import type { Act } from '../../ui/act.tsx'
@@ -13,6 +14,7 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { WithName } from '../../ui/WithName.tsx'
 import type { OfCheck } from './CheckPage.tsx'
 import { type CanCheck, type Look, mayChange, refusedKey } from './words.ts'
 
@@ -72,7 +74,7 @@ export function BeginCheck({ of: { area, app, connection }, can: { whyNoChanges,
     }
     const body = { what, lasts: what === 'changes' && isLasting, given: Object.fromEntries(Object.entries(given).filter(([, value]) => value.trim() !== '')), account: what === 'changes' ? typed : null }
     const text = JSON.stringify(body)
-    if (sent.current?.text !== text) sent.current = { text, id: crypto.randomUUID() }
+    if (sent.current?.text !== text) sent.current = { text, id: newUuid() }
     onBegin({ id: sent.current.id, ...body })
   }
   return (
@@ -91,7 +93,7 @@ export function BeginCheck({ of: { area, app, connection }, can: { whyNoChanges,
         <>
           <div className="space-y-2">
             <Said when={account} className="text-label empty:hidden">
-              {account === 'asks' ? t('connections.check.account.asks', { system: app.name }) : name !== null ? t('connections.check.account.is', { name: visible(name) }) : null}
+              {account === 'asks' ? t('connections.check.account.asks', { system: app.name }) : name !== null ? <WithName text={(name) => t('connections.check.account.is', { name })} name={name} /> : null}
             </Said>
             {name !== null && (
               <Field field="account" label={t('connections.check.account.type')} hint={t('connections.check.account.type.what')} error={wrongName}>

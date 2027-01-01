@@ -167,7 +167,7 @@ test('who may ask is changed without a switch, an ended program is named as ende
   await dialog(page).getByRole('checkbox', { name: /^shop assistant/ }).check()
   await reason(page, 'Save')
   await hears(page, 'Saved who may ask')
-  await expect(its).toContainText(/Partner <i>Freight<\/i> شحن, shop assistant/)
+  await expect(its).toContainText(/Partner <i>Freight<\/i> شحن\u2069, shop assistant/)
   await expect(its.getByRole('switch')).toBeChecked()
 
   await bench.tell('endKey', { area: 'rostrum', id: freight.id })
@@ -175,7 +175,7 @@ test('who may ask is changed without a switch, an ended program is named as ende
   await page.reload()
   // its title was in the release, so only its name is left
   const gone = row(page, 'refund')
-  await expect(gone).toContainText('Partner <i>Freight</i> شحن (ended)')
+  await expect(gone).toContainText('Partner <i>Freight</i> شحن\u2069 (ended)')
   await expect(gone).toContainText('No active release has it now, so nobody can ask it.')
   // it can still be switched off, and then not on again
   await gone.getByRole('switch').click()
@@ -259,7 +259,7 @@ test('an agent that people talk with, and a workflow that only people start, are
   await expect(its.getByRole('switch')).toBeChecked()
 })
 
-test('a thousand workflows: the page is there at once, one is found by its name, and it fits a phone', async ({ context, bench }) => {
+test('a thousand workflows: the page is there at once, one is found by its name, and it fits a phone', { tag: '@speed' }, async ({ context, bench }) => {
   // a package has at most a hundred of them
   for (let first = 1; first < 1000; first += 100) await bench.tell('offers', { area: 'tribune', name: `from-${first}`, workflows: Array.from({ length: 100 }, (_, at) => ({ id: `flow-${first + at}`, title: `Workflow number ${first + at}` })) })
   const { page } = await open(bench, context, 'tribune')

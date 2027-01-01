@@ -135,7 +135,13 @@ function marksIn(rows: readonly db.MarksRow[]): StudioAgentOfFindings['marks'] {
   return [...days].filter(([, { judged }]) => judged > 0).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-(L.days + 1)).map(([day, { judged, sum }]) => ({ day, judged, mean: Math.round((sum / judged) * 100) / 100 }))
 }
 
-const byName = <T>(items: Iterable<readonly [string, T]>, name: (one: T) => string): T[] => [...new Map(items).values()].sort((a, b) => ORDER.compare(name(a), name(b))).slice(0, L.choices)
+/** The one that is chosen stands there whatever else has to go, because the page says its name. */
+function byName<T>(items: Iterable<readonly [string, T]>, name: (one: T) => string, chosen: string | undefined): T[] {
+  const all = [...new Map(items)].sort(([, a], [, b]) => ORDER.compare(name(a), name(b)))
+  const shown = all.slice(0, L.choices)
+  const now = chosen === undefined || shown.some(([key]) => key === chosen) ? undefined : all.find(([key]) => key === chosen)
+  return [...(now ? [now, ...shown.slice(0, -1)] : shown)].map(([, one]) => one)
+}
 
 export async function agentsOfFindings(env: Env, tx: OrgTx, reader: string, { q = '', unitId, projectId, owner, severity, kind, only, after, timeZone }: StudioFindingsAgentsQuery): Promise<StudioFindingsAgents> {
   const all = await everything(env, tx, reader, { severity, kind, timeZone })
@@ -165,9 +171,9 @@ export async function agentsOfFindings(env: Env, tx: OrgTx, reader: string, { q 
     next: after + L.page < those.length ? after + L.page : null,
     total: those.length, all: lines.length, reading: all.reading,
     counts: { open: sum(ONLY.open), critical: sum(ONLY.critical), proposals: sum(ONLY.proposals), back: sum(ONLY.back), mine: sum(ONLY.mine), late: sum(ONLY.late) },
-    units: byName(lines.flatMap(({ unit }) => (unit ? [[unit.id, unit] as const] : [])), ({ name }) => name),
-    projects: byName(lines.map(({ project }) => [project.id, project] as const), ({ title }) => title),
-    owners: byName(lines.flatMap(({ owner: one, owned }): Array<readonly [string, StudioOwner]> => (one ? [[owned, one]] : [])), ({ name }) => name ?? ''),
+    units: byName(lines.flatMap(({ unit }) => (unit ? [[unit.id, unit] as const] : [])), ({ name }) => name, unitId),
+    projects: byName(lines.map(({ project }) => [project.id, project] as const), ({ title }) => title, projectId),
+    owners: byName(lines.flatMap(({ owner: one, owned }): Array<readonly [string, StudioOwner]> => (one ? [[owned, one]] : [])), ({ name }) => name ?? '', owner),
     hasNobody: lines.some(({ owner: one }) => one === null),
     limits: [...limits.values()].sort((a, b) => b.agents - a.agents || (a.id < b.id ? -1 : 1)).slice(0, L.limits).map(limitJson),
   }

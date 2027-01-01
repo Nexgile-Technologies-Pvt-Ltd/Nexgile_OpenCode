@@ -46,7 +46,13 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
+import { draftRunHandlers } from './company-map/drafting/handlers.ts'
+import { leadsHandlers } from './company-map/leads/handlers.ts'
 import { matchHandlers } from './company-map/matches/handlers.ts'
+import { companyModelHandlers } from './company-map/models/handlers.ts'
+import { qualityHandlers } from './company-map/quality/handlers.ts'
+import { wrongHandlers } from './company-map/wrong/handlers.ts'
+import { companyNoteHandlers } from './company-map/notes/handlers.ts'
 import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
@@ -81,6 +87,7 @@ import { orgPluginRunnerHandlers } from './modules/org-plugins/runner.ts'
 import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { cloudSignInHandlers } from './modules/cloud-sign-ins/handlers.ts'
+import { customerKeyHandlers } from './modules/customer-keys/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { networkHandlers } from './relay/systems/routes.ts'
@@ -176,6 +183,7 @@ import { studioPackagesHandlers } from './studio/packages/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioAnswersHandlers } from './studio/answers/routes.ts'
 import { studioMailDesignHandlers } from './studio/mail-designs/routes.ts'
+import { studioCompanyMapHandlers } from './studio/company-map/routes.ts'
 import { studioDecisionTableHandlers } from './studio/decision-tables/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioPartHandlers } from './studio/parts/routes.ts'
@@ -211,7 +219,15 @@ import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { companyMapHandlers } from './company-map/routes.ts'
 import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
+import { companyMapTourHandlers } from './company-map/tours.ts'
+import { companyMapHomeHandlers } from './company-map/files/home/routes.ts'
+import { companyMapFileHandlers } from './company-map/files/routes.ts'
+import { coworkTourHandlers } from './cowork/tours.ts'
+import { companyMapNumberHandlers } from './company-map/numbers/routes.ts'
+import { companyMapWatchedHandlers } from './company-map/watched-numbers/routes.ts'
 import { companyMapValueHandlers, companyMapVersionHandlers } from './company-map/versions/routes.ts'
+import { mapPaperChangeHandlers } from './company-map/papers/changes/handlers.ts'
+import { mapChangeHandlers } from './company-map/watch/handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { sourceHandlers } from './company-map/sources/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
@@ -220,6 +236,10 @@ import { wikiHandlers } from './wiki/handlers.ts'
 import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
+import { acrossHandlers } from './company-map/across/handlers.ts'
+import { companyMapWordHandlers } from './company-map/across/words-routes.ts'
+import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
+import { goalRunnerHandlers } from './company-map/watched-numbers/goal-runner.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
@@ -261,6 +281,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ownMachineHandlers(deps),
     ...ownRoleHandlers(deps),
     ...cloudSignInHandlers(deps),
+    ...customerKeyHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
     ...orgPluginHandlers(deps),
@@ -315,6 +336,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
     ...dataRunnerHandlers(deps),
+    ...acrossRunnerHandlers(deps),
+    ...goalRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),
@@ -333,7 +356,11 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...allWorkHandlers(deps),
     ...talkHandlers(deps),
     ...mapAskHandlers(deps),
+    ...draftRunHandlers(deps),
+    ...leadsHandlers(deps),
     ...matchHandlers(deps),
+    ...qualityHandlers(deps),
+    ...wrongHandlers(deps),
     ...sharedChatHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
@@ -370,11 +397,23 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...tunnelHandlers(deps),
     ...tunnelRunnerHandlers(deps),
     ...dataHandlers(deps),
+    ...acrossHandlers(deps),
     ...sourceHandlers(deps),
     ...companyMapHandlers(deps),
     ...companyMapGraphHandlers(deps),
     ...companyMapVersionHandlers(deps),
+    ...companyMapTourHandlers(),
+    ...companyMapWordHandlers(deps),
+    ...coworkTourHandlers(),
     ...companyMapValueHandlers(deps),
+    ...companyMapFileHandlers(deps),
+    ...companyMapHomeHandlers(deps),
+    ...companyMapNumberHandlers(deps),
+    ...companyMapWatchedHandlers(deps),
+    ...companyModelHandlers(deps),
+    ...mapChangeHandlers(deps),
+    ...mapPaperChangeHandlers(deps),
+    ...companyNoteHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
@@ -412,6 +451,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioTablesHandlers(deps),
       ...studioAnswersHandlers(deps),
       ...studioDecisionTableHandlers(deps),
+      ...studioCompanyMapHandlers(deps),
       ...studioMailDesignHandlers(deps),
       ...studioTextHandlers(deps),
       ...studioSkillHandlers(deps),

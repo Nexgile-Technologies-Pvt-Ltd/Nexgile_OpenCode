@@ -53,6 +53,10 @@ export interface ColumnDescription {
   nullable: boolean
   /** Characters of a text, when there is a limit. */
   maxLength?: number
+  /** Of a text in MySQL and MariaDB that is not kept in the whole of Unicode: its set of letters and their order, `latin1` and `latin1_german1_ci`. */
+  signs?: { set: string; order: string }
+  /** Of a text: for the database, big and small letters are the same in every comparison with it. So its index finds an address, however somebody wrote it. */
+  anyCase?: true
   /** For `integer`: it can hold more digits than a JSON number, 8 bytes and more. */
   big?: boolean
   /** For `decimal`: the digits behind the point, when there are more of them than an amount of a package can have. */

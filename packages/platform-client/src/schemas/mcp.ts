@@ -30,6 +30,6 @@ export const MCP_ROUTES = {
     response: { kind: 'stream', contentTypes: ['application/json', 'text/event-stream'] },
     auth: 'oauth',
     scope: 'none',
-    scopes: ['specs:read', 'specs:write', 'cowork:read', 'cowork:write'],
+    scopes: ['specs:read', 'specs:write', 'cowork:read', 'cowork:write', 'company_map:read', 'company_map:write', 'data:read'],
   }),
 } as const

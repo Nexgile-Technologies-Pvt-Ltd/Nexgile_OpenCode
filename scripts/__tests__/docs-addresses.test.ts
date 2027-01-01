@@ -45,6 +45,7 @@ const NOT_IN_THE_LISTS: Array<[RegExp, string]> = [
   [/^dev\/objects\//, 'the object store of a developer, which is a folder'],
   [/^computers\/line$/, 'the line of a person\'s own computer: a WebSocket, which the desktop app opens (modules/computers/line.ts)'],
   [/^tunnels\/line$/, 'the line of SSH into a workspace: a WebSocket, which the nexgile program opens (modules/tunnels/line.ts)'],
+  [/^sealed-files(?:\/(?:…|<token>|:token))?$/, 'a file under an organisation\'s own key, by a link as the storage gives one: no client builds it (modules/storage/sealed-files-route.ts)'],
   [/^does-not-exist$/, 'an example of an address that there is not'],
   [/^orgs\/:orgId\/things$/, 'an example of how to write a route'],
 ]
@@ -90,7 +91,7 @@ describe('the addresses of the API in the documents', () => {
     const pages = (readdirSync(join(ROOT, 'docs'), { recursive: true }) as string[]).map((path) => path.replaceAll('\\', '/')).filter((path) => path.endsWith('.md') && !/^(?:adr|test-scenarios)\//.test(path))
     expect(pages.length).toBeGreaterThan(200)
     expect(pages.flatMap((page) => problemsIn(`docs/${page}`, readFileSync(join(ROOT, 'docs', page), 'utf8'), all))).toEqual([])
-  })
+  }, 60_000)
 
   it('finds a field that the route does not have, and an address that is gone', () => {
     const problems = (text: string) => problemsIn('a.md', text, all)

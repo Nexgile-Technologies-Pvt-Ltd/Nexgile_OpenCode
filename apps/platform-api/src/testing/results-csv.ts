@@ -15,7 +15,7 @@ import {
   type ImportedTestResults,
   type TestResultRowFault,
 } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../http/errors.ts'
 import { allExecutions, readRun, type ExecutionRow } from './run-store.ts'
 import { mayManageRun, updateTestExecution, type RunRights } from './runs.ts'
@@ -40,14 +40,11 @@ export async function ruleNamesOf(tx: OrgTx, runId: string): Promise<Map<string,
 }
 
 export function runCasesCsv(executions: ReadonlyArray<Pick<ExecutionRow, 'caseId' | 'caseNumber' | 'caseTitle' | 'casePreconditions' | 'caseSteps'>>, rules: ReadonlyMap<string, readonly string[]>): string {
-  const lines: string[] = [CASE_COLUMNS.join(',')]
-  for (const e of executions) {
-    for (const [i, step] of e.caseSteps.entries()) {
-      const cells = [testCaseKey(e.caseNumber), String(i + 1), e.caseTitle, e.casePreconditions, step.action, step.expected, (rules.get(e.caseId) ?? []).join('; ')]
-      lines.push(cells.map((c) => csvCell(c === '' ? null : c)).join(','))
-    }
-  }
-  return `\uFEFF${lines.join('\r\n')}\r\n`
+  const rows = executions.flatMap((e) =>
+    e.caseSteps.map((step, i) => [testCaseKey(e.caseNumber), String(i + 1), e.caseTitle, e.casePreconditions, step.action, step.expected, (rules.get(e.caseId) ?? []).join('; ')]),
+  )
+  // the amount `-12.50` is what a script compares with, and no formula
+  return csvFile([CASE_COLUMNS, ...rows], 'comma', { keepsNumbers: true })
 }
 
 // ── results from a table ───────────────────────────────────────────

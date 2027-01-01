@@ -52,7 +52,7 @@ interface LockedRule {
 async function lockRule(tx: OrgTx, documentId: string, ruleId: string): Promise<LockedRule> {
   const [rule] = await tx.named('specs.rule_confirmations.lock')<LockedRule>`
     select text, text_key as "textKey", gone_at is not null as gone, confirmed_key as "confirmedKey", has_criteria as "hasCriteria"
-    from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and id = ${ruleId} for update`
+    from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and id = ${ruleId} for no key update`
   if (!rule) throw new ApiError('not_found')
   return rule
 }

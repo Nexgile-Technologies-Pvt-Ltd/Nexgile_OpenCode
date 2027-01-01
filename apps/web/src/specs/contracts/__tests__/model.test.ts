@@ -67,6 +67,8 @@ describe('names and paths', () => {
   test('a file gives its name, made valid', () => {
     expect(nameOfFile('orders.openapi.yaml')).toBe('orders.openapi.yaml')
     expect(nameOfFile('C:\\apis\\Orders API (1).YAML')).toBe('Orders-API-1.yaml')
+    expect(nameOfFile('orders - Copy (2).yaml')).toBe('orders-Copy-2.yaml')
+    expect(nameOfFile('a--b.yaml')).toBe('a--b.yaml')
     expect(nameOfFile('services/orders/api/openapi.json')).toBe('openapi.json')
     expect(nameOfFile('Aufträge.yml')).toBe('Auftrage.yml')
     // nothing a name could be made of, and no kind of a contract

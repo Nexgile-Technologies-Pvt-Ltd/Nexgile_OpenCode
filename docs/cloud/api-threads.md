@@ -174,7 +174,7 @@ repository that it names there. `refused` says why an organisation does not let 
 | `permissionMode` | `safe` changes nothing, `ask` asks before each change, `guarded` works as the threads of the workspace do. It only takes rights away |
 | `budgetUsd` | What it may spend. Without one it has the usual budget of your organisation |
 | `baseBranch` | The branch it starts from. Without one it is the default branch |
-| `openPullRequest` | `true`: it opens a pull request when it is done. It never merges one |
+| `openPullRequest` | `false`: its changes stay on its branch. Without it, or with `true`, it opens a pull request when it changed something. It never merges one |
 | `changes` | Changes that are at no host yet, see [below](#changes-that-you-did-not-push) |
 | `callbackUrl` | An address that hears of each change, see below |
 
@@ -234,8 +234,9 @@ With `callbackUrl` each change of the thread is sent to an address of yours, so 
 - `webhook-id` is the same each time a change is sent. Keep the ids that you have seen, and leave out one that comes again: when your
   answer got lost, you get the change twice.
 - A change that you did not take does not hold up the later ones. So look at `version`, and leave out one that is older than what you know.
-- The calls end when the person may not see the workspace any more, or when the token that started the thread was revoked or ended. Before you
-  revoke a token to replace it, let its threads come to their end.
+- The calls end when the person may not see the workspace any more, when the token that started the thread was revoked or ended, or when an
+  administrator took the workspace from a token of the organisation. Before you revoke a token to replace it, let its threads come to their
+  end: what it asked for and has not begun then never begins.
 
 ### Check the signature
 
@@ -296,7 +297,7 @@ Every refusal has `error.code` and a sentence in `error.message`. For limits, `e
 | 400 | A field is missing, unknown or wrong. `details` names it |
 | 401 | The token is wrong, revoked or ended |
 | 402 | The organisation spent its budget of the day for threads, or too many threads wait |
-| 403 | The token lacks the right (`details.requiredScopes`), your role does not allow it, no workspace was named for the service token, or the switch is off |
+| 403 | The token lacks the right (`details.requiredScopes`), your role does not allow it, no workspace was named for the service token, the switch is off, or an administrator closed the API as a way in (`details.reason` is `door_closed`). A closed way in refuses a start, a message and an answer; you can still read threads and stop them |
 | 404 | The thread, the workspace or the repository is not there, or you may not see it |
 | 409 | It is not possible now. `details.reason` says why, such as `no_question` for an answer when the thread asks nothing any more |
 | 422 | The budget is over what one thread may have |

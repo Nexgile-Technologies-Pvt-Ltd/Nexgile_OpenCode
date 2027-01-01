@@ -1,4 +1,3 @@
-import { readFileSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 import type { Message, SkillProposalCard } from '@nexgile/core/types';
@@ -23,6 +22,7 @@ import { logReason, parseSkillJudgement, type SkillJudgement } from './judgement
 import { SKILL_PROPOSAL_ANSWER_NOW, SKILL_PROPOSAL_PROMPT, answerAgainPrompt } from './prompt.ts';
 import { SkillProposalLedger, newProposalId } from './store.ts';
 import { SKILL_PROPOSAL_LIMITS, isSkillSuggestionsOn, type SkillProposalScope } from './types.ts';
+import { readProjectText } from '../../agent/core/project-files.ts';
 
 /**
  * Suggest skills from my work (SKL-08, after the Coding Agent's SkillProposalService):
@@ -206,7 +206,7 @@ async function vet(
     const file = join(existing.path, 'SKILL.md');
     let current: string;
     try {
-      current = readFileSync(file, 'utf-8');
+      current = readProjectText(file);
     } catch (error) {
       return { reason: `'${name}' could not be read (${clipError(error)})` };
     }

@@ -118,12 +118,16 @@ export async function organisationsOf(tx: Pick<Tx, 'named'>, userId: string): Pr
     select o.id, o.slug from memberships m join organizations o on o.id = m.org_id where m.user_id = ${userId} and o.deleted_at is null order by o.id`)]
 }
 
-/** The picture that a Git host asks for with the film's token: the first one, while the project shows it there and the repository is private. */
+/**
+ * The picture that a Git host asks for with the film's token: the first one, while the project shows it there and the repository is private.
+ * One of an organisation that is suspended, or whose own key was taken away, is shown to nobody.
+ */
 export async function publicPicture(tx: OrgTx, token: string): Promise<{ pictureId: string; settings: unknown } | null> {
   const rows = await tx.named('handoff.films.public_picture')<{ pictureId: string; settings: unknown }>`
     select i.picture_id as "pictureId", p.settings
     from work_item_run_films f join work_item_runs r on r.org_id = f.org_id and r.id = f.run_id join spec_projects p on p.org_id = r.org_id and p.id = r.project_id
       join repositories g on g.org_id = r.org_id and g.id = r.repository_id
+      join organizations o on o.id = f.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       join lateral (select picture_id from work_item_run_film_pictures i where i.org_id = f.org_id and i.film_id = f.id and i.picture_id is not null order by i.place limit 1) i on true
     where f.org_id = ${tx.orgId} and f.picture_token = ${token} and g.private and g.removed_at is null and p.archived_at is null`
   return rows[0] ?? null

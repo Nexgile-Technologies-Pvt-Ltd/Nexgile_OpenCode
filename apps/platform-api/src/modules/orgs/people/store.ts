@@ -9,7 +9,8 @@ import {
   ORG_ROLES, PEOPLE_DAYS, PEOPLE_NUMBER_COLUMNS, PEOPLE_WAYS, type PeopleColumn, type PeopleFilter, type PeopleGroup, type PeopleNumberColumn, type PeopleQuery, type PeopleWay, type OrgRole,
 } from '@nexgile/platform-client'
 import { textList, uuidList } from '../../../studio/lists.ts'
-import { APOSTROPHES, foldedName, type InvitationRow, type MemberRow } from '../store.ts'
+import { foldedIn } from '../../../text-search/looked-for.ts'
+import { foldedName, type InvitationRow, type MemberRow } from '../store.ts'
 import { SHOWS } from './days.ts'
 import { numberOf } from './numbers.ts'
 
@@ -102,14 +103,11 @@ function groupOf(tx: OrgTx, group: PeopleGroup, today: string, now: Date): SqlFr
   }
 }
 
-/** Letters without case and accents, as the search and the order see them. */
-export const folded = (tx: OrgTx, text: SqlFragment): SqlFragment => tx.fragment`lower(regexp_replace(normalize(regexp_replace(${text}, ${APOSTROPHES}, '', 'g'), NFKD), '[\\u0300-\\u036f]', '', 'g'))`
-
 /** What the list is sorted by, and where those come who have nothing there. */
 function orderOf(tx: OrgTx, sort: PeopleQuery['sort'], down: boolean): SqlFragment {
   const f = tx.fragment
   const way = down ? f`desc` : f`asc`
-  const byName = f`${folded(tx, f`coalesce(p.name, p.email, '')`)}`
+  const byName = f`${foldedIn(tx, f`coalesce(p.name, p.email, '')`)}`
   const place = (value: SqlFragment, among: readonly string[]): SqlFragment => f`array_position(${textList(tx, among)}, ${value})`
   if (sort === 'name') return f`${byName} ${way}, p.id ${way}`
   const [value, empty] = isNumber(sort) ? [countOf(tx, sort), f`last`] : (() => {
@@ -119,7 +117,7 @@ function orderOf(tx: OrgTx, sort: PeopleQuery['sort'], down: boolean): SqlFragme
       case 'signed_in': return [f`p.signed`, down ? f`last` : f`first`]
       case 'active': return [f`p.active`, down ? f`last` : f`first`]
       case 'way': return [place(f`p.way`, PEOPLE_WAYS), f`last`]
-      case 'invited_by': return [f`(select ${folded(tx, f`u.display_name`)} from users u where u.id = p.invited_by)`, f`last`]
+      case 'invited_by': return [f`(select ${foldedIn(tx, f`u.display_name`)} from users u where u.id = p.invited_by)`, f`last`]
       case 'since': return [f`p.joined`, f`last`]
       case 'ends': return [f`p.ends_at`, f`last`]
     }
@@ -145,7 +143,7 @@ export async function findPeople(tx: OrgTx, { query, filters, invitations, after
   const told = invitations ? f`true` : f`not p.is_invited`
   const conditions = [
     told,
-    ...(text === '' ? [] : [f`position(${text} in ${folded(tx, f`concat_ws(chr(10), p.name, p.email)`)}) > 0`]),
+    ...(text === '' ? [] : [f`position(${text} in ${foldedIn(tx, f`concat_ws(chr(10), p.name, p.email)`)}) > 0`]),
     ...(query.group ? [groupOf(tx, query.group, about.today, at)] : []),
     ...filters.map((filter) => filterOf(tx, filter, about, at)),
   ].reduce((all, one) => f`${all} and ${one}`, f`true`)

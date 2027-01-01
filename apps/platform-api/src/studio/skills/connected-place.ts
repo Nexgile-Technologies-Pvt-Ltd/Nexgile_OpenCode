@@ -124,7 +124,7 @@ export class ConnectedPlace implements SkillPlace {
   async tree(commit: string, folder: string): Promise<OpenTree> {
     if (!this.roots.has(commit) && (await this.commit(commit)) === null) throw new ApiError('not_found', `This repository has no branch, tag or commit "${commit}".`, { details: { reason: 'no_ref' } })
     const { entries, truncated } = await this.asked(() => this.client.readTreeListing(this.ref, this.roots.get(commit)!, folder === '' ? undefined : [folder]))
-    if (truncated) throw conflict('repository_too_large', 'This repository has more files than its host lists at once. Name the folder of the skill.')
+    if (truncated) throw conflict('repository_too_large', 'This repository has more files than its host lists at once. Name a folder in it.')
     if (folder === '') return { entries, above: [], tree: commit, isFile: false }
     const own = entries.filter(({ path }) => path.startsWith(`${folder}/`))
     return { entries: own, above: [], tree: own.length > 0 ? commit : null, isFile: entries.some(({ path, type }) => path === folder && type !== 'tree') }

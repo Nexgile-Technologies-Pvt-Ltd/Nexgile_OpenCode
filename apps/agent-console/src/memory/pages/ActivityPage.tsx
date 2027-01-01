@@ -45,7 +45,7 @@ export function ActivityPage({ area: ofPerson }: { area: AreaOfMe }) {
   const [isTable, setTable] = useState(false)
   const known = useAnswer('memory.activity', { params: { area }, query: { period } })
   return (
-    <Page title={t('memory.title')}>
+    <Page title={t('memory.title')} open={t('keeps.parts.activity')}>
       <MemoryTabs area={ofPerson} shown="activity" />
       <div className="max-w-5xl">
         <p className="mb-4 max-w-prose text-secondary">{t('memoryCalls.explained')}</p>

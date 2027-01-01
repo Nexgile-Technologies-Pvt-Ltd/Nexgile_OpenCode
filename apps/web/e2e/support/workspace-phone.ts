@@ -88,19 +88,19 @@ export async function phoneWorkspace(page: Page, org: TestOrg, deps: Deps, { res
 export const readFile = (page: Page, path: string) => page.evaluate(at => (window as unknown as { electronAPI: { readFile(path: string): Promise<string> } }).electronAPI.readFile(at).catch(() => ''), path)
 
 /** A part of the phone's screen as `uiautomator` names it. */
-export interface Part { id: string; text: string; hint: string; description: string; middle: Point }
+export interface Part { id: string; text: string; description: string; middle: Point }
 
 /** The parts of a screen that `watchPhone` wrote. */
 export function partsOf(xml: string): Part[] {
   const attribute = (node: string, name: string) => (new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&amp;', '&')
   return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
     const [left = 0, top = 0, right = 0, bottom = 0] = [...attribute(node, 'bounds').matchAll(/\d+/g)].map(Number)
-    return { id: attribute(node, 'resource-id').split('/').at(-1) ?? '', text: attribute(node, 'text'), hint: attribute(node, 'hint'), description: attribute(node, 'content-desc'), middle: { x: (left + right) / 2, y: (top + bottom) / 2 } }
+    return { id: attribute(node, 'resource-id').split('/').at(-1) ?? '', text: attribute(node, 'text'), description: attribute(node, 'content-desc'), middle: { x: (left + right) / 2, y: (top + bottom) / 2 } }
   })
 }
 
 /** For the terminal: writes the phone's screen to a file, twice a second, for as long as the terminal is there. */
-export const WATCH = 'while true; do adb shell uiautomator dump /dev/tty > screen.tmp 2> adb.txt && mv screen.tmp screen.xml; sleep 0.5; done > /dev/null 2>&1 &'
+export const WATCH = 'while true; do adb shell "uiautomator dump /data/local/tmp/seen.xml > /dev/null; cat /data/local/tmp/seen.xml" > screen.tmp 2> adb.txt && mv screen.tmp screen.xml; sleep 0.5; done > /dev/null 2>&1 &'
 
 export const screenOf = async (page: Page, folder: string) => partsOf(await readFile(page, `${folder}/screen.xml`))
 /** The part with this id, once it is there. */

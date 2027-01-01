@@ -42,8 +42,8 @@ export async function storeSources(env: Pick<SourcesEnv, 'encryptForOrg' | 'decr
     insert into studio_runtime_source_areas (org_id, runtime_id, area, told_at) select ${tx.orgId}, ${runtimeId}, a, ${at} from unnest(${textArray(ids)}::text[]) a
     on conflict (org_id, runtime_id, area) do update set told_at = excluded.told_at`
   // the last one of a name that came twice holds, as one statement cannot write a row twice
-  const all = [...new Map(areas.flatMap(({ id: area, sources }) => sources.map(({ name, system, state, marks }) => [`${area}\n${name}`, { area, name, system, state, exact: marks.exact, short: marks.short, here: marks.isOnlyHere }] as const))).values()]
-  const told = tx.fragment`jsonb_to_recordset(${JSON.stringify(all)}::text::jsonb) as n(area text, name text, system text, state text, exact text[], short text[], here boolean)`
+  const all = [...new Map(areas.flatMap(({ id: area, sources }) => sources.map(({ name, system, state, marks, atOnce }) => [`${area}\n${name}`, { area, name, system, state, exact: marks.exact, short: marks.short, here: marks.isOnlyHere, once: atOnce ?? null }] as const))).values()]
+  const told = tx.fragment`jsonb_to_recordset(${JSON.stringify(all)}::text::jsonb) as n(area text, name text, system text, state text, exact text[], short text[], here boolean, once integer)`
   await tx.named('company_sources.told_gone')`delete from studio_runtime_sources s where s.org_id = ${tx.orgId} and s.runtime_id = ${runtimeId} and not exists (select 1 from ${told} where n.area = s.area and n.name = s.name)`
   // its settings lead to another database now: what was read in the one before says nothing about this one
   await tx.named('company_sources.told_others')`
@@ -53,13 +53,13 @@ export async function storeSources(env: Pick<SourcesEnv, 'encryptForOrg' | 'decr
     )
     delete from studio_runtime_source_tables t using changed c where t.org_id = ${tx.orgId} and t.runtime_id = ${runtimeId} and t.area = c.area and t.connection = c.name`
   await tx.named('company_sources.told_now')`
-    insert into studio_runtime_sources as s (org_id, runtime_id, area, name, system, state, marks_exact, marks_short, is_only_here, state_at)
-    select ${tx.orgId}, ${runtimeId}, n.area, n.name, n.system, n.state, n.exact, n.short, n.here, ${at} from ${told}
+    insert into studio_runtime_sources as s (org_id, runtime_id, area, name, system, state, marks_exact, marks_short, is_only_here, at_once, state_at)
+    select ${tx.orgId}, ${runtimeId}, n.area, n.name, n.system, n.state, n.exact, n.short, n.here, n.once, ${at} from ${told}
     on conflict (org_id, runtime_id, area, name) do update set system = excluded.system, state_at = case when s.state = excluded.state then s.state_at else excluded.state_at end, state = excluded.state,
-      marks_exact = excluded.marks_exact, marks_short = excluded.marks_short, is_only_here = excluded.is_only_here
-    where (s.system, s.state, s.marks_exact, s.marks_short, s.is_only_here) is distinct from (excluded.system, excluded.state, excluded.marks_exact, excluded.marks_short, excluded.is_only_here)`
+      marks_exact = excluded.marks_exact, marks_short = excluded.marks_short, is_only_here = excluded.is_only_here, at_once = excluded.at_once
+    where (s.system, s.state, s.marks_exact, s.marks_short, s.is_only_here, s.at_once) is distinct from (excluded.system, excluded.state, excluded.marks_exact, excluded.marks_short, excluded.is_only_here, excluded.at_once)`
   const wants = await tx.named('company_sources.told_wants')<{ area: string; connection: string }>`
-    select area, name as connection from studio_runtime_sources where ${mine} and state = 'ready' and (contents_at is null or contents_at <= ${new Date(at.getTime() - READ_AGAIN_MS)})
+    select area, name as connection from studio_runtime_sources where ${mine} and state = 'ready' and (contents_at is null or contents_at <= ${new Date(at.getTime() - READ_AGAIN_MS)} or wanted_at is not null)
     order by contents_at nulls first, area, name limit ${L.connections}`
   return wants.length === 0 ? {} : { wants: wants.map((one) => ({ ...one })) }
 }
@@ -76,7 +76,7 @@ export async function storeSourceTables(env: Pick<SourcesEnv, 'now' | 'log'>, tx
   const isNow = async (kept: string): Promise<{ goOn: false }> => {
     await tx.named('company_sources.told_tables_before')`delete from studio_runtime_source_tables where ${here} and contents <> ${kept}`
     await tx.named('company_sources.told_tables_now')`
-      update studio_runtime_sources set contents_digest = ${kept}, contents_at = ${at}, contents_cut = ${isCut}, receiving = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
+      update studio_runtime_sources set contents_digest = ${kept}, contents_at = ${at}, contents_cut = ${isCut}, receiving = null, wanted_at = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
     return { goOn: false }
   }
   if (source.digest === digest) return isNow(digest)
@@ -88,7 +88,7 @@ export async function storeSourceTables(env: Pick<SourcesEnv, 'now' | 'log'>, tx
       // none of them: a part would look like all. It is not asked for again at once
       await tx.named('company_sources.told_tables_none')`delete from studio_runtime_source_tables where ${here}`
       await tx.named('company_sources.told_tables_too_many')`
-        update studio_runtime_sources set contents_digest = null, contents_at = ${at}, contents_cut = true, receiving = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
+        update studio_runtime_sources set contents_digest = null, contents_at = ${at}, contents_cut = true, receiving = null, wanted_at = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
       return { goOn: false }
     }
     if (source.receiving !== digest) {

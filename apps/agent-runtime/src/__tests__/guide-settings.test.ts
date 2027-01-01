@@ -41,7 +41,7 @@ const examplesOf = (text: string) => [...text.matchAll(/^( *)```ya?ml[^\n]*\n([\
   }
   if (!isFields(value)) return []
   const connections = connectionsIn(value)
-  return connections ? [{ at, value: { areas: { example: { connections, features: ['a2a', 'computers', 'connections', 'files', 'knowledge', 'outside_index'] } } } as Fields }] : isOfTheFile(value) ? [{ at, value }] : []
+  return connections ? [{ at, value: { areas: { example: { connections, features: ['a2a', 'computers', 'connections', 'files', 'knowledge', 'outside_index', 'sealed_box', 'web', 'workbench'] } } } as Fields }] : isOfTheFile(value) ? [{ at, value }] : []
 })
 
 const pages = readdirSync(DOCS).filter((name) => name.endsWith('.md')).map((name) => ({ name, examples: examplesOf(readFileSync(join(DOCS, name), 'utf8')) })).filter(({ examples }) => examples.length > 0)

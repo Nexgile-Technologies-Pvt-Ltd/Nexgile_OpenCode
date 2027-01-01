@@ -16,6 +16,7 @@ import { HomeStore } from '../home-store'
 import { handedWords, hasRoom, setupSteps } from '../setup-steps'
 import { waitingId } from '../WaitingCards'
 import { chatPath, waitingWords, type Words } from '../waiting-words'
+import { recentOf } from '../WorkParts'
 import { ago, home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
 
 setupI18n()
@@ -162,6 +163,12 @@ describe('the page', () => {
     expect(render({ home: home({ recent: without }) })).toContain('href="/o/acme/specs/CHK/s/loyalty"')
     // what was approved is what opens; the others open the spec
     expect([...html.matchAll(/href="(\/o\/acme\/specs\/CHK\/s\/[^"]*)"[^>]*aria-label="[^"]*Loyalty points"/g)].map(([, href]): string | null => href!.split('/s/')[1]!.split('/')[1] ?? null)).toEqual(['design', null, null, null])
+  })
+  test('two chats of a project in the same workspace are two lines of their own', () => {
+    const chat = { kind: 'chat', title: 'Change the tax rate', workspaceId: id(9), sessionId: null, runnerProjectId: 'shop' } as const
+    const recent: OrgHome['recent'] = [{ ...chat, at: ago(5) }, { ...chat, at: ago(9) }, RECENT[0]!]
+    expect(new Set(recent.map((one) => recentOf(one, 'acme').key)).size).toBe(3)
+    expect(render({ home: home({ recent }) }).split('data-home-recent-link').length - 1).toBe(3)
   })
   test('a name is text, whatever it holds', () => {
     const html = render({ home: home({ recent: [{ ...RECENT[1]!, specName: '<img src=x onerror=alert(1)>' } as never] }) })

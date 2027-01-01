@@ -2,12 +2,12 @@
 import { PULL_REQUEST_REVIEW_LIMITS as L, type PullRequestConversation, type PullRequestMergeWay, type PullRequestRepair } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
-import { findingIn, SUMMARY_MARK } from '../../review/host.ts'
+import { COVER_MARK, findingIn, SUMMARY_MARK } from '../../review/host.ts'
 import { productOf, wordsOfHost } from '../../review/hosts/words.ts'
 import { isOneOf, type HostAccount } from '../people.ts'
 import type { PullRequestReader } from '../read.ts'
 import { kept, type RepositoryRow } from '../store.ts'
-import { HostAway, HostRefused, type HostConversation } from '../talk/host.ts'
+import { HostAway, HostRefused, type HostComment, type HostConversation } from '../talk/host.ts'
 import type { PeopleReviewsEnv } from './env.ts'
 
 /** Pages that are open ask again and again: together they ask the host once in so long. */
@@ -98,12 +98,15 @@ export interface Around {
 
 /** As the page shows them. A finding of the automatic review stands on the page by itself: here are only the answers to it. */
 export function talkView(repository: RepositoryRow, talk: Talk, around: Around): PullRequestConversation[] {
-  const summary = wordsOfHost(productOf(repository)).hidden(SUMMARY_MARK)
+  const words = wordsOfHost(productOf(repository))
+  // what the page shows by itself: the summary of the automatic review, and the note that goes with its comments
+  const [summary, cover] = [words.hidden(SUMMARY_MARK), words.hidden(COVER_MARK)]
+  const isOurs = (first: HostComment): boolean => first.body.startsWith(summary) || (first.isProgram && first.body.startsWith(cover))
   return talk.conversations.slice(0, L.conversations).flatMap((c): PullRequestConversation[] => {
     const first = c.comments[0]!
     const finding = findingIn(first.body)
     const isAboutFinding = finding !== null && around.findings.has(finding)
-    if (c.comments.length === 1 && (isAboutFinding || (first.body.startsWith(summary) && c.path === null))) return []
+    if (c.comments.length === 1 && (isAboutFinding || (c.path === null && isOurs(first)))) return []
     return [{
       key: c.key !== null && c.key.length <= 200 ? c.key : null, path: c.path === null ? null : kept(c.path, 4_096) || null,
       place: c.spot && c.spot.path.length <= 4_096 ? { path: c.spot.path, side: c.spot.side, from: c.spot.from, to: c.spot.to } : null,

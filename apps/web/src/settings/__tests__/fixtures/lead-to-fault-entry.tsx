@@ -21,7 +21,9 @@ function Decide({ own }: { own: boolean }) {
     >
       {own && <label><input type="radio" id="accept" checked={choice === 'accept'} onChange={() => setChoice('accept')} /> Accept</label>}
       <label>Name <input id="name" value={name} aria-invalid={(tried && !name) || undefined} onChange={(event) => setName(event.target.value)} /></label>
-      <label>Reason <textarea id="reason" value={reason} aria-invalid={(tried && !reason) || undefined} onChange={(event) => setReason(event.target.value)} /></label>
+      <label>Reason <textarea id="reason" value={reason} aria-invalid={(tried && !reason) || undefined} aria-describedby="reason-hint reason-problem" onChange={(event) => setReason(event.target.value)} /></label>
+      <p id="reason-hint">For whoever reads it later.</p>
+      {tried && !reason && <p id="reason-problem">Say why.</p>}
     </SettingsDialog>
   )
 }

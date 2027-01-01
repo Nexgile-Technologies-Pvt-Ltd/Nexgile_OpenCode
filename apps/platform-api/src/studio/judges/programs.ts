@@ -54,7 +54,7 @@ export async function proposeJudge(env: StudioEnv, tx: OrgTx, by: JudgeActor, pr
   if (found) await db.lockJudge(tx, found.id, 'change')
   const row = found && (await db.findJudge(tx, found.id))
   const id = row?.id ?? Bun.randomUUIDv7()
-  const version = (row?.newest ?? 0) + 1
+  const version = row ? row.newest + 1 : await db.firstVersion(tx, name)
   const { counts, file: content, title, about, looksAt } = newVersionOf(name, Math.min(version, L.versionNumber), judge as Fields, code)
   if (row) {
     const newest = (await db.findVersion(tx, id, row.newest))!

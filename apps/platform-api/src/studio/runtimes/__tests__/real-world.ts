@@ -242,6 +242,20 @@ export async function untilShown(what: string, holds: () => Promise<boolean>, wi
     await Bun.sleep(waited < 10_000 ? 250 : 1_000)
   }
 }
+/**
+ * The numbers go to Studio every five minutes. The Runtime counts its record beside that, so what it counted a moment after one telling comes with the next
+ * one: the time goes on for as long as Studio does not show them.
+ */
+export async function untilTold(what: string, holds: () => Promise<boolean>): Promise<void> {
+  for (let tellings = 1; ; tellings++) {
+    await pass(6 * MINUTE)
+    try {
+      return await untilShown(what, holds, 15_000)
+    } catch (err) {
+      if (tellings === 4) throw err
+    }
+  }
+}
 export const admin = (method: string, rest: string, body?: unknown) => w.call(c.members.A.admin, method, `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`, body)
 
 // ── The Runtime ──────────────────────────────────────────────────────────────

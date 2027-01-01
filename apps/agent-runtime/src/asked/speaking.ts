@@ -6,6 +6,7 @@ import { type Places, readJson } from '../http/body.ts'
 import { isOpenedByPerson } from '../http/error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError, type HttpErrorCode } from '../http/errors.ts'
 import type { RouteContext } from '../http/routes.ts'
+import { theirNumbers } from '../http/their-number.ts'
 import { errorWords } from '../log.ts'
 import { AskedError, assertVersion, isObject, MEDIA_TYPE, type Operation, type StreamEvent } from './protocol.ts'
 
@@ -58,7 +59,7 @@ function asked(error: HttpError): AskedError {
 /** An error of any kind as the protocol says it. What went wrong here is written down. */
 function askedErrorOf({ runtime, request, requestId }: SpokenTo, err: unknown): AskedError {
   const error = err instanceof AskedError ? err : asked(httpError(err))
-  if (!isPage(request) && (error.code === 'INTERNAL' || (error.code === 'AWAY' && !(err instanceof AskedError)))) runtime.log.error('request_failed', { request: requestId, route: 'a2a', ...errorWords(err) })
+  if (!isPage(request) && (error.code === 'INTERNAL' || (error.code === 'AWAY' && !(err instanceof AskedError)))) runtime.log.error('request_failed', { request: requestId, ...theirNumbers(request.headers), route: 'a2a', ...errorWords(err) })
   return error
 }
 

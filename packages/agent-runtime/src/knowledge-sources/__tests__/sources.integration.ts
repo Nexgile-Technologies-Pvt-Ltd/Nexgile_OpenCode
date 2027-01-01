@@ -525,6 +525,28 @@ describe('when', () => {
     expect(await page()).toEqual([{ asked: null, said: null }] as never)
   })
 
+  test('a page that waits for its turn when somebody presses Stop is not asked for, and it has its turn when the area goes on', async () => {
+    const w = await world(small())
+    w.site.robots = 'User-agent: *\nCrawl-delay: 1\n'
+    const { id } = await w.add()
+    await w.sources.read(AREA, EDDIE, BASE, id)
+    const pages = () => w.site.log.filter(({ path }) => path !== '/robots.txt').length
+    const going = w.reads.round(AREA, new AbortController().signal)
+    while (pages() < 2) await Bun.sleep(5)
+    // the third one is taken already, and waits for a second
+    await Bun.sleep(200)
+    w.stopped.add(AREA)
+    await going
+    expect(pages()).toBe(2)
+    expect(await w.source(id)).toMatchObject({ asked: 2, failures: 0, open: { state: 'open' } })
+    w.stopped.delete(AREA)
+    const rest = w.reads.round(AREA, new AbortController().signal)
+    while (pages() < 3) await Bun.sleep(5)
+    w.stopped.add(AREA)
+    await rest
+    expect(pages()).toBe(3)
+  }, 30_000)
+
   test('two people who press at once get one reading, a pause ends it, and Stop for the area lets it stand still', async () => {
     const w = await world(small())
     const { id } = await w.add()

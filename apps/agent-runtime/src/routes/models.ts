@@ -14,6 +14,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { type ModelOfRole, MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
+import { errorWords } from '../log.ts'
 import { catalogueOf, type ModelToChoose, type PriceNow } from '../model-catalogue.ts'
 import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
@@ -349,7 +350,7 @@ const NOT_STARTED: Record<string, string> = {
 const LONGEST_SEARCH_MS = 120_000
 const LONGEST_PICTURE_MS = 240_000
 /** What a model of a search says when it is only away for now. */
-const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many'])
+const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many', 'stopped'])
 
 const shownTest = ({ problem, at, ms, version, costUsd, byId, lines }: ModelTestRow, names: ReadonlyMap<string, string>): z.input<typeof Test> => ({
   problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null }, lines: shownLines(lines),
@@ -569,8 +570,8 @@ export const modelRoutes = [
 /** The test goes on when nobody waits for it any more. Whoever presses while the program tests the model by itself hears how that one ends. */
 async function endOf(runtime: Runtime, area: string, chosen: ModelChoice, as: TestedAs, begin: () => Promise<ModelTestRow | 'running'>): Promise<z.input<typeof TestAnswer>> {
   const work = begin().then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, chosen, WAITS_MS, as) : test)).catch((error: unknown) => {
-    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, error: (error as Error).message })
-    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.')
+    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, ...errorWords(error) })
+    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.', { reason: 'not_now' })
   })
   const { promise: isLong, resolve } = Promise.withResolvers<'running'>()
   const timer = setTimeout(() => resolve('running'), WAITS_MS)

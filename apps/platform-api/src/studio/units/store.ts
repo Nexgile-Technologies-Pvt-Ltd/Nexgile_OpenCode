@@ -155,6 +155,12 @@ export async function whatIn(tx: OrgTx, id: string, all: boolean): Promise<Studi
   return row!
 }
 
+/** Chats that hear of the findings of the unit itself. */
+export async function countChatsOf(tx: OrgTx, id: string): Promise<number> {
+  const [row] = await tx.named('studio.units.chats')<{ n: number }>`select count(*)::int as n from studio_finding_chats where org_id = ${tx.orgId} and unit_id = ${id}`
+  return row!.n
+}
+
 /** The projects of a unit itself that the reader sees, by title. */
 export const projectsIn = (tx: OrgTx, id: string): Promise<Array<{ id: string; title: string }>> =>
   tx.named('studio.units.projects_in')`select id, title from studio_projects where org_id = ${tx.orgId} and unit_id = ${id} and branch_of is null and deleted_at is null order by lower(title), id`

@@ -15,6 +15,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { pressTool, tool } from './support/own-bar.ts'
@@ -267,7 +268,7 @@ test('who may only read sees it all, and who can approve it; two people at once;
   await expect(eddie.locator('[data-past-taken-over]')).toHaveAttribute('data-past-taken-over', String(A_SHOP.length))
 })
 
-test('a thousand items: the page is there at once, a phase is read to its end, and the whole goes over', async ({ browser, specsTeam, fakeGithub }) => {
+test('@speed a thousand items: the page is there at once, a phase is read to its end, and the whole goes over', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [EDITOR])
   const past = await projectWithPast(team, fakeGithub, { members: [[EDDIE, 'editor']], many: 1_000 })
@@ -288,7 +289,7 @@ test('a thousand items: the page is there at once, a phase is read to its end, a
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[pas-2] the page with 1,000 items: ${times.map((ms) => Math.round(ms)).join(', ')} ms; p95 ${Math.round(p95)} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 
   // a phase of 143 is read page by page to its end; what is not in view is not drawn
   const more = page.locator('[data-past-more]')

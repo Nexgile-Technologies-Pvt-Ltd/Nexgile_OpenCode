@@ -1,5 +1,5 @@
 /**
- * The copies of a hosted Runtime, as its machine keeps them (RDY-7, docs/agents/hosted-runtime.md#backups): the log of the database all the time, the files as they are written, and a whole copy whenever the platform asks
+ * The copies of a hosted Runtime, as its machine keeps them (RDY-7, docs/agents/hosted-runtime.md#backups-and-restore): the log of the database all the time, the files as they are written, and a whole copy whenever the platform asks
  * for one, which is once a day and before each update.
  *
  * A *chain* is one row of whole copies and the log between them. A database that was brought back begins another one, and so does one whose log could not be copied for too long. Its name lies on the volume.

@@ -16,7 +16,7 @@ import { useFlag } from '../../../shell/flags'
 import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../../shell/router'
 import type { OwnInBar } from '../../components/FrameBar'
 import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { ProjectFrame } from '../../components/ProjectFrame'
@@ -92,6 +92,7 @@ export function TestSetsView({ items, at, mayImport, onImport }: TestSetsViewPro
 }
 
 function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const wanted = new URLSearchParams(useShellSearch()).get('new')
@@ -109,6 +110,7 @@ function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const isStarted = list !== null && list.items.length > 0
   const own: OwnInBar = {
     fact: t('specs.ai.sets.fact'),
+    waits: state.status === 'loading',
     action: mayImport && isStarted && { id: 'import', label: t('specs.ai.sets.import'), icon: FileUp, data: { 'data-ai-import': '' }, onSelect: () => setIsOpen(true) },
   }
   return (
@@ -130,7 +132,7 @@ function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProj
             onClose={close}
             onImported={({ setId }) => {
               setIsOpen(false)
-              if (setId) navigateShell(aiTestSetPath(org.slug, project.key, setId), { replace: wanted !== null })
+              if (setId) leadOn(aiTestSetPath(org.slug, project.key, setId), { replace: wanted !== null })
             }}
           />
         )}

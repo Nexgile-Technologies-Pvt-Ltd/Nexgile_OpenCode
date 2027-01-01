@@ -77,7 +77,8 @@ What to look out for:
 
 - **A program that you start can read them**, also one that a colleague wrote into the shared folder. That is so for each variable, on every computer.
 - **A file is for everybody.** What a command writes into a file of the workspace, others can read there, and an agent that reads the file shows it as it is.
-- A program can change a value (turn it around, encode it), and then the results do not know it any more.
+- A program can change a value (turn it around, encrypt it), and then the results do not know it any more. They do know it as programs usually write one that has special signs: in
+  a list of variables (`export -p`, `set -x`), in JSON, in the source of a program, in an address, in a page, and in base64.
 
 ## For whoever runs the service
 

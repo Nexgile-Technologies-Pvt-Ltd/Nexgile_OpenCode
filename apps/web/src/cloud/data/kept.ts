@@ -1,8 +1,10 @@
 /** WIS-5 (docs/cloud/data-questions.md): answers that people keep as pages, and questions that are asked by the clock: their addresses, their ids and their words. */
 import type { TFunction } from 'i18next'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import type { DataNoAnswer, DataSchedule, DataScheduleRun, DataWhen, PlatformClient } from '@nexgile/platform-client'
-import { activeLanguage, browserTimeZone, dateTimeFormat, formatDateTime, formatList, formatNumber, zoneName } from '../../format'
+import { SEVERAL_SOURCES_CONTEXT } from '@nexgile/shared/i18n'
+import type { DataPageEntry, DataSchedule, DataScheduleRun, DataWhen, PlatformClient } from '@nexgile/platform-client'
+import { activeLanguage, browserTimeZone, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, zoneName } from '../../format'
+import { shortName } from '../../shell/display'
 import { codeOf, detailString, invalidPaths, reasonOf } from '../../shell/errors'
 import { type DataProblem, dataProblem, type Said } from './words'
 
@@ -13,7 +15,6 @@ export interface KeptPlace {
   slug: string
 }
 
-export const keptPagesPath = (orgSlug: string, pageId: string | null = null): string => `/o/${encodeURIComponent(orgSlug)}/agents/data${pageId === null ? '' : `/${encodeURIComponent(pageId)}`}`
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** What stands behind `/agents/data/`. `isWrong`: it can be no page. */
 export function pageOf(rest: string): { pageId: string | null; isWrong: boolean } {
@@ -35,16 +36,18 @@ export function pageIdOf(asked: string, userId: string): string {
   return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join('-')
 }
 
+/** With `t`: a page over the company map (USE-3) has several sources, and its sentences say so. */
+export const wordingOf = (isOfMap: boolean): { context?: string } => (isOfMap ? { context: SEVERAL_SOURCES_CONTEXT } : {})
+/** `“Sales”`, or `CRM and ERP` for a page over the company map. */
+export const databasesOf = ({ connection, sources = [] }: Pick<DataPageEntry, 'connection' | 'sources'>): string => (connection ? shortName(connection.name) : formatList(sources.map(({ name }) => shortName(name))))
+
 /** What the platform needs to ask the questions of a card again. Null: one that was never asked. */
 export function askedOf({ asked, checked, look, notes }: AnswerCard) {
   return asked === null || look === null ? null : { asked, checked, look, notes: notes.flatMap(({ id }) => id ?? []) }
 }
 export const canBeAsked = (card: AnswerCard): boolean => askedOf(card) !== null
 
-/** Why there is no number: the first line for everybody, and what the database or the platform said about it. */
-export function noAnswerWords({ why, message }: DataNoAnswer, t: TFunction): { said: string; more: string | null } {
-  return { said: t(`web.data.no.${why}`), more: why === 'limit' || why === 'closed' || why === 'other' ? message : null }
-}
+export { noAnswerWords } from '@/components/databases/no-answer-words'
 
 // ── by the clock ────────────────────────────────────────────────────────────
 
@@ -68,10 +71,18 @@ export function placeWords({ goesTo }: Pick<DataSchedule, 'goesTo'>, t: TFunctio
 export function scheduleState({ paused, runs }: Pick<DataSchedule, 'paused' | 'runs'>): Said {
   if (paused === 'person') return { key: 'web.data.clock.state.paused', tone: 'quiet' }
   if (paused !== null) return { key: `web.data.clock.state.${paused}`, tone: 'bad' }
-  return runs[0]?.state === 'waiting' ? { key: runs[0].reason === 'away' ? 'web.data.clock.state.waits' : 'web.data.clock.state.asks', tone: 'busy' } : { key: 'web.data.clock.state.on', tone: 'good' }
+  return runs[0]?.state === 'waiting' ? { key: runs[0].reason !== 'away' ? 'web.data.clock.state.asks' : runs[0].awaySource === undefined ? 'web.data.clock.state.waits' : 'web.data.clock.state.waitsOf', tone: 'busy' } : { key: 'web.data.clock.state.on', tone: 'good' }
 }
 const LEFT_OUT = new Set(['away', 'late', 'paused'])
-export function runWords({ state, reason, nextTryAt }: DataScheduleRun, t: TFunction): Said & { values: Record<string, string> } {
+/** The time alone on the day on which it was due. */
+const thenOn = (at: string, dueAt: string): string => (formatDate(at) === formatDate(dueAt) ? dateTimeFormat(activeLanguage(), { hour: 'numeric', minute: '2-digit' }).format(new Date(at)) : formatDateTime(at))
+/** `awaySource`: the one of several sources that did not answer, at first or to the end. */
+export function runWords({ state, reason, nextTryAt, awaySource: source, dueAt, endedAt }: DataScheduleRun, t: TFunction): Said & { values: Record<string, string> } {
+  if (source !== undefined) {
+    if (state === 'waiting' && nextTryAt !== null) return { key: 'web.data.clock.run.waitsOf', tone: 'busy', values: { source, time: formatDateTime(nextTryAt) } }
+    if (state === 'sent' && reason === null && endedAt !== null) return { key: 'web.data.clock.run.sentLater', tone: 'good', values: { source, time: thenOn(endedAt, dueAt) } }
+    if (state === 'left_out' && reason === 'away') return { key: 'web.data.clock.run.left_out.awayOf', tone: 'warn', values: { source } }
+  }
   if (state === 'waiting') return reason === 'away' && nextTryAt !== null ? { key: 'web.data.clock.run.waits', tone: 'busy', values: { time: formatDateTime(nextTryAt) } } : { key: 'web.data.clock.run.asks', tone: 'busy', values: {} }
   if (state === 'sent') return { key: reason === null ? 'web.data.clock.run.sent' : 'web.data.clock.run.noNumber', tone: reason === null ? 'good' : 'quiet', values: {} }
   if (state === 'left_out') return { key: `web.data.clock.run.left_out.${reason !== null && LEFT_OUT.has(reason) ? reason : 'away'}`, tone: 'warn', values: {} }

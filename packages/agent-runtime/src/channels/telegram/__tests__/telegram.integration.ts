@@ -449,7 +449,7 @@ describe('what Telegram refuses', () => {
   test('the same text once more is no mistake, and a message that is gone comes anew', async () => {
     const id = await w.channel.answer(numberOf('mia'), { text: 'One' })
     await w.channel.change(numberOf('mia'), id, { text: 'One' })
-    expect(w.channel.change(numberOf('mia'), '999999', { text: 'Two' })).rejects.toMatchObject({ code: 'refused', word: 'http_400' })
+    await expect(w.channel.change(numberOf('mia'), '999999', { text: 'Two' })).rejects.toMatchObject({ code: 'refused', word: 'http_400' })
   })
 
   test('no error, no line of the log and no row in clear words holds the token or a text', async () => {

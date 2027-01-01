@@ -7,6 +7,7 @@
  * POST   /api/v1/orgs/:orgId/data-connections/:connectionId/row-tries         data.tryRows         data.manage
  * PUT    /api/v1/orgs/:orgId/data-connections/:connectionId/my-account        data.putMyAccount    data.ask
  * DELETE /api/v1/orgs/:orgId/data-connections/:connectionId/my-account        data.deleteMyAccount data.ask
+ * POST   /api/v1/orgs/:orgId/data-connections/:connectionId/my-account/sign-in data.beginMyAccount data.ask
  *
  * While `cloud.data_agent` is off every route answers 403 `feature_disabled`. The first three answer it too while `cloud.company_map` is off and no database of the organisation has such a
  * rule. A rule that is there holds whatever a switch says, so whoever looks after it can go on with it.
@@ -77,6 +78,10 @@ export const DATA_ROWS_ROUTES = {
   'data.putMyAccount': defineRoute({
     id: 'data.putMyAccount', method: 'PUT', path: `${at}/data-connections/:connectionId/my-account`, params: OfConnection, body: z.strictObject({ secret: z.record(z.string().max(40), z.string().max(DATA_LIMITS.secretChars)) }),
     response: z.strictObject({ connection: DataConnection }), answerSeconds: 110, ...people,
+  }),
+  /** Where somebody signs in on a page of the system (`ownAccountBy`). The system sends them back to `SOURCE_CALLBACK_PATH`, and that to `OAUTH_DONE_PATH` with `kind=system` and `system=<the connection>`. */
+  'data.beginMyAccount': defineRoute({
+    id: 'data.beginMyAccount', method: 'POST', path: `${at}/data-connections/:connectionId/my-account/sign-in`, params: OfConnection, response: z.strictObject({ url: z.url().max(8_000) }), answerSeconds: 60, ...people,
   }),
   'data.deleteMyAccount': defineRoute({ id: 'data.deleteMyAccount', method: 'DELETE', path: `${at}/data-connections/:connectionId/my-account`, params: OfConnection, response: z.strictObject({ connection: DataConnection }), ...people }),
 } as const

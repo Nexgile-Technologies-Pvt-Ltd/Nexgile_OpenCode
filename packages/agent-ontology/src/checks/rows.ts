@@ -9,6 +9,7 @@ import type { NotRead, TableDescription } from '../from-sql/describe.ts'
 import type { Exact } from '../questions/exact.ts'
 import type { NumberPipeline } from '../questions/number-pipeline.ts'
 import type { NumberQuery } from '../questions/number.ts'
+import type { WrittenQuestion } from '../questions/question.ts'
 import type { QuestionSql } from '../questions/sql.ts'
 import type { CommonKeyQuestions } from './common-keys.ts'
 
@@ -97,8 +98,19 @@ export interface RowQuestions {
   number(question: ValuesQuestion): Promise<Answer<Exact | null>>
   /** For the parts of a thing. Missing where the rows are not asked in SQL. */
   keys?: CommonKeyQuestions
+  /** For a number over several sources: the lines of a question of the map, as the database writes them, in the order of its `names`. Missing where the rows are not asked in SQL. */
+  lines?(write: (sql: QuestionSql) => WrittenQuestion): Promise<Answer<Line[]>>
   /** No key and no value of a row may stand in a sentence. */
   showsNothing?: true
+}
+
+/** One value for each column, as a text with all its digits. */
+export type Line = Array<string | null>
+const inText = (value: unknown): string | null => (value === null || value === undefined ? null : String(value))
+
+export const linesFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: (error: SqlFailed) => NoAnswer | null): NonNullable<RowQuestions['lines']> => (write) => {
+  const { parts, values, names } = write(sql)
+  return answered(async () => (await connection.query(parts.map((one) => (typeof one === 'string' ? one : sql.place(one + 1))).join(''), values)).map((row) => names.map((name) => inText(row[name]))), whyOf)
 }
 
 /** The same for each database: how it is written lies in its `QuestionSql`. */
@@ -106,7 +118,7 @@ export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: (
   const { text, values, columns, read } = write(sql)
   return answered(async () => {
     const [row] = await connection.query(text, values)
-    return read(columns.map((name) => { const value = row?.[name]; return value === null || value === undefined ? null : String(value) }))
+    return read(columns.map((name) => inText(row?.[name])))
   }, whyOf)
 }
 
@@ -150,6 +162,7 @@ export function withoutExamples(rows: RowQuestions): RowQuestions {
     partners: async (question) => without(await rows.partners({ ...question, show: [] }), { without: [], withSeveral: [] }),
     number: (question) => rows.number(question),
     ...(rows.keys && { keys: rows.keys }),
+    ...(rows.lines && { lines: rows.lines }),
     showsNothing: true,
   }
 }

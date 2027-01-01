@@ -42,7 +42,7 @@ export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry, followedU
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 break-words">
         <div className="text-label font-semibold text-destructive">{builtIn(title)}</div>
-        {body && <p className="mt-0.5 text-label leading-5 text-foreground">{builtInLine(body)}</p>}
+        {body && <p className="mt-0.5 text-label leading-5 text-foreground">{builtInLine(body, t)}</p>}
 
         {/* Action buttons: one primary, the rest quiet */}
         {actions && actions.length > 0 && (

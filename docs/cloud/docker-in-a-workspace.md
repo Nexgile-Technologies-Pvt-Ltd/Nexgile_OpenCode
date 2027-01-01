@@ -36,7 +36,8 @@ $ npm test -- orders.testcontainers
 ### Memory and disk
 
 An Owner or Admin sets both for the organisation: at first 2 GB of memory and 8 GB of disk for each workspace. The memory comes out of the workspace's
-own, and is never more than 60 % of it. A container that wants more is ended by Docker with exit code 137, and the workspace goes on. A full disk of Docker
+own, and is never more than 60 % of it. A container that wants more is ended by Docker with exit code 137, and the workspace goes on. When the commands of the
+workspace take all its memory, the system ends commands first, and Docker with its containers only when that is not enough. A full disk of Docker
 says `no space left on device` in the command; the files of the project are not touched. The same is said when the workspace's own disk has 512 MB left,
 also where Docker may have more. `docker system prune` makes room, and **Delete everything** in the card begins again. New limits hold from Docker's next start. A smaller disk than the one that is there takes effect after "Delete everything".
 

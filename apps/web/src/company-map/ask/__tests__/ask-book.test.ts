@@ -178,6 +178,15 @@ describe('what somebody does meanwhile', () => {
     expect((await end(id)).question).toBe('How many customers?')
     expect(sent.map(({ body }) => body)).toEqual([{ id, timeZone: 'Europe/Berlin' }])
   })
+  test('one that a link of a channel names with its words: they stand there, do not travel, and somebody else can ask it themselves', async () => {
+    const id = '00000000-0000-4000-8000-0000000000ac'
+    const { book, sent, end } = bookOf([() => response(line({ error: 'limited' })), () => { throw Object.assign(new Error('taken'), { code: 'conflict', status: 409, details: { reason: 'id_taken' } }) }])
+    book.open(id, 'How many customers?')
+    expect((await end(id)).state).toBe('failed')
+    book.again(id)
+    expect(await end(id)).toMatchObject({ state: 'failed', question: 'How many customers?', problem: { isGone: true } })
+    expect(sent[0]!.body).toEqual({ id, timeZone: 'Europe/Berlin' })
+  })
   test('asked again after an answer it goes by its id alone, and after a failure with its words, which the platform may not have', async () => {
     const { book, sent, end } = bookOf([({ body }) => response(line({ answer: answer(body.id) })), () => response(line({ error: 'limited' })), ({ body }) => response(line({ answer: answer(body.id) }))])
     const id = book.ask('How many customers do we have?')

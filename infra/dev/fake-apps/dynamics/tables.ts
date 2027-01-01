@@ -143,7 +143,7 @@ export const TABLES: readonly Table[] = [
     name: 'transactioncurrency', set: 'transactioncurrencies', label: 'Currency', id: 'transactioncurrencyid', title: 'currencyname',
     columns: [id('transactioncurrencyid', 'Transaction Currency'), text('currencyname', 'Currency Name', 100, { needed: 'ApplicationRequired' }), text('isocurrencycode', 'Currency Code', 5), text('currencysymbol', 'Currency Symbol', 13), column('Decimal')('exchangerate', 'Exchange Rate', { digits: 10 }), ...TIMES],
   },
-  { name: 'systemuser', set: 'systemusers', label: 'User', id: 'systemuserid', title: 'fullname', columns: [id('systemuserid', 'User'), text('fullname', 'Full Name', 200, { written: 'fixed' }), text('internalemailaddress', 'Primary Email', 100, { format: 'Email' }), text('title', 'Title', 128), yes('isdisabled', 'Status', { usual: false }), choice('accessmode', 'Access Mode', { 0: 'Read-Write', 4: 'Non-interactive' }, { usual: 0 }), column('Uniqueidentifier')('applicationid', 'Application ID'), ...TIMES] },
+  { name: 'systemuser', set: 'systemusers', label: 'User', id: 'systemuserid', title: 'fullname', columns: [id('systemuserid', 'User'), text('fullname', 'Full Name', 200, { written: 'fixed' }), text('domainname', 'User Name', 1024), text('internalemailaddress', 'Primary Email', 100, { format: 'Email' }), text('title', 'Title', 128), yes('isdisabled', 'Status', { usual: false }), choice('accessmode', 'Access Mode', { 0: 'Read-Write', 4: 'Non-interactive' }, { usual: 0 }), column('Uniqueidentifier')('applicationid', 'Application ID'), ...TIMES] },
 ]
 export const tableOf = (name: string): Table | null => TABLES.find((one) => one.name === name) ?? null
 export const tableIn = (set: string): Table | null => TABLES.find((one) => one.set === set) ?? null

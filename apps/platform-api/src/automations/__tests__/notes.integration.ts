@@ -257,7 +257,7 @@ describe('a run that leaves nothing', () => {
   test('while the agent may not write in the organisation, a run reads the notes and is not told to write any', async () => {
     const a = await automation()
     await change(a.automationId, [add('Known.')])
-    const off = w.app({ deps: { flags: { ...w.deps.flags, isEnabled: (key: string, ctx: never) => key !== 'specs.agent_writes' && w.deps.flags.isEnabled(key as never, ctx) } as never } })
+    const off = w.app({ deps: { flags: Object.assign(Object.create(w.deps.flags), { isEnabled: (key: string, ctx: never) => key !== 'specs.agent_writes' && w.deps.flags.isEnabled(key as never, ctx) }) } })
     const { notesForRun } = await import('../notes.ts')
     expect(await w.t.db.withOrg(A, (tx) => notesForRun(tx, a.automationId, false))).toMatchObject({ mayWrite: false, notes: [{ text: 'Known.' }] })
     const run = await start(a)

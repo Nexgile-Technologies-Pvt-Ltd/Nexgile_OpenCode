@@ -2,13 +2,14 @@
  * One decision table (STU-9, docs/agents/decision-tables.md): the grid, what is said about it, "Try it", and the bar that saves it as a new
  * version of the project.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FileUp, FlaskConical, Plus, Redo2, Rows3, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
 import { addColumn, besideBasis, changeColumn, choiceOf, changeFits, changeWhole, clarified, goesByPlace, isOfNumbers, looked, partId, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, writeSheetHtml, type BothChanged, type KeptRow, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
+import { fetchCode, isLoadFailure, lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDateTime, formatList } from '../../format'
 import { copyTable } from '../../specs/components/copy-text'
 import { useScrollStop } from '../../specs/components/scroll-stop'
@@ -62,7 +63,7 @@ import { WaysPanel } from './WaysPanel'
 import { WholeDialog } from './WholeDialog'
 
 /** It comes when somebody asks for it: most people never do. */
-const TakeInDialog = lazy(() => import('./variants/TakeInDialog').then((all) => ({ default: all.TakeInDialog })))
+const TakeInDialog = lazyPart(() => import('./variants/TakeInDialog').then((all) => ({ default: all.TakeInDialog })))
 
 const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
 const NONE_DECIDED: ReadonlySet<string> = new Set()
@@ -283,10 +284,15 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     const { base, draft: shown } = store.getSnapshot()
     const { table: whole } = readDraft(base.rule, shown, { work: 0 })
     if (!whole) return setTold(t('studio.tables.dmn.told.mistakes'))
-    const { writeDmn } = await import('@nexgile/agent-spec/dmn')
-    const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
-    saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
-    setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
+    try {
+      const { writeDmn } = await fetchCode(() => import('@nexgile/agent-spec/dmn'))
+      const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
+      saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
+      setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
+    } catch (error) {
+      if (!isLoadFailure(error)) throw error
+      setTold(t('studio.tables.dmn.told.notSaved'))
+    }
   }
   /** Without Ctrl+V. The browser may ask the person first. */
   const pasteHere = async () => {
@@ -481,7 +487,8 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     // a cell that is not right yet keeps the table from being saved, and the list beside it says which
     setRefused(!isSaved && refused === null && both.length === 0)
     if (isSaved) {
-      setMessage('')
+      // what somebody writes about the next one meanwhile stays
+      setMessage((now) => (now === message ? '' : now))
       // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second
       // press of a button that waits
       const { activeElement } = document
@@ -636,10 +643,11 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
               <label className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-secondary">{t(hasAllWays ? 'studio.tables.ways.label' : 'studio.tables.fits.label')}</span>
-                <select value={draft.fits} disabled={!mayEdit || part !== null} title={part === null ? undefined : t('studio.tables.variants.told.ways')} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
+                <select value={draft.fits} disabled={!mayEdit || part !== null} aria-describedby={part === null ? undefined : `${id}-ways`} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-[color:var(--border-control)] bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
                   {waysFor(hasAllWays, draft.fits).map((fits) => <option key={fits} value={fits}>{wayWords(t, fits, hasAllWays)}</option>)}
                 </select>
               </label>
+              {part !== null && <p id={`${id}-ways`} className="min-w-0 text-secondary">{t('studio.tables.variants.told.ways')}</p>}
               {hasAllWays && hasInputs && <PrimaryButton onClick={goToTry} className="h-8" data-to-try="">{t('studio.tables.try.title')}</PrimaryButton>}
               {mayEdit && (
                 <>
@@ -677,8 +685,8 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
                 area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onHead={ask} onCommand={onCommand}
               />
               <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
-                {/* Whoever may not write in the table cannot open a long cell */}
-                <p className={`min-w-0 ${mayEdit ? 'truncate' : 'line-clamp-4 wrap-anywhere'}`} dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
+                {/* Whoever may not write in the table cannot open a long cell, and on a phone one line has no room for the place and the words */}
+                <p className={`min-w-0 ${mayEdit ? 'max-sm:line-clamp-4 max-sm:wrap-anywhere sm:truncate' : 'line-clamp-4 wrap-anywhere'}`} dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
                 <p id={`${id}-cell`} dir="auto" className={`min-w-0 wrap-anywhere ${activeMistake?.severity === 'error' ? 'text-destructive' : 'text-secondary'}`} data-cell-words="">{activeWords}{basisSays !== null && <span className="text-secondary" data-cell-basis="">{activeWords ? ' · ' : ''}{t('studio.tables.variants.basisSays', { value: basisSays.trim() === '' ? t('studio.tables.variants.nothing') : basisSays })}</span>}</p>
               </div>
               <p className="px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:hidden">{t(mayEdit ? 'studio.tables.grid.keys' : 'studio.tables.grid.keysToRead')}</p>

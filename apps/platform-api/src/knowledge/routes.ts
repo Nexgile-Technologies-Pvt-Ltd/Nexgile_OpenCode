@@ -60,7 +60,7 @@ import {
   type KnowledgeCaller,
 } from './authz.ts'
 import { ExtractError, extractorFor, ExtractUnavailable, type KnowledgeExtractor, type PersonalDataExamples } from './extractor.ts'
-import { createNote, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { createNote, deleteFile, fileDetail, fileJson, findFile, listFiles, lockKnowledge, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
@@ -470,6 +470,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const done = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
+            // the file may go (`deleteFile`)
+            await lockKnowledge(tx)
             const file = await findFile(tx, params.fileId, { lock: true })
             if (!file) throw new ApiError('not_found')
             const { fileLeft, purge } = await decidePersonalData(tx, { objects: deps.objects, deleteFile }, file, body, { actor, audit: deps.auditSink, now: deps.now() })

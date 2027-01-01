@@ -225,6 +225,8 @@ Measured with the medium size:
 | 5,000 cases came in one minute, and the model refused every fifth call with "too many" | It took all of them, each in 0.4 s or less for 95 of 100. The last one was done 4 minutes later. The program used 490 MiB, and it answered at all times that it is alive |
 | One business system needed 25 seconds for each answer, with 10 cases a second that asked it | Those cases ended with an error after their time was over, as their workflow says. The refunds beside them, which use another system, took 1.05 times as long as before |
 | The database moved to a smaller server (32 MB of `shared_buffers`) while cases were open | It was away for 3.2 s. All 18 open cases went on, and none was lost. After it the gateway added 77 ms to 95 of 100 calls, and 33 ms before |
+| One department handed in 5,000 cases in 50 seconds, and another one worked on (measured later, with 1 GiB for the container) | For the other department, a case had done its first step after 1.3 s or less for 95 of 100, and 1.1 s before. A start was answered in 53 ms, a page in 63 ms and a yes in 147 ms. All 5,000 were done |
+| The same with 4,000 letters of 20 KB each, 150 a second | The first step of the other department's cases was done after 3.6 s or less for 95 of 100, a start was answered in 76 ms and a page in 74 ms. The last letter was done 5 minutes later. The program used 835 MiB at the most |
 
 ## Weeks
 
@@ -256,6 +258,9 @@ bun run load:run --scenario A4 --env local --scale 1
 bun run load:run --scenario A3 --env local --scale 1
 bun run load:run --scenario A5 --env local --scale 1
 bun run load:run --scenario A2 --env local --scale 1 --duration 168h
+# One department hands in 5,000 cases, and another one works on. Then with 4,000 long letters
+AGENTS_LOAD_PROCESSORS="0" bun infra/load/agents/beside-many.ts --flood=5000 --rate=100
+AGENTS_LOAD_PROCESSORS="0" bun infra/load/agents/beside-many.ts --flood=4000 --rate=150 --letter=20
 # Everything at once. It needs the service of the sealed boxes
 bun run load:run --scenario A7 --env local --scale 1 --duration 300s
 # The Monday of a company with 400 people, with the breaks. It needs Docker, 12 GB of memory and 25 GB of disk

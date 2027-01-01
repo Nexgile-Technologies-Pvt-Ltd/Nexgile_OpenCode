@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createRequire } from 'node:module'
@@ -114,6 +114,9 @@ const ofAChat = () => forChat('chat', () => getDefaultOptions(env, undefined, ro
 const ofATitle = () => forChat('chat', () => getTextCompletionOptions(env, undefined, root))
 
 /** What one query with these options had of the two plugins: in the program's own list, in what the model was sent, and servers that started. */
+/** What no query goes without (own-files.ts). */
+const AT_ALL_TIMES = { env: { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } }
+
 async function had({ settings, ...options }: Partial<Options>): Promise<string[]> {
   asked.length = 0
   for (const name of ['kestrel', 'osprey']) rmSync(ranFile(name), { force: true })
@@ -138,11 +141,21 @@ describe('plugins that the Claude program has of its own', () => {
     expect((await had(ofATitle())).filter((one) => one !== 'asked')).toEqual(['kestrel', 'kestrel ran', 'osprey', 'osprey ran'])
   }, 60_000)
 
+  it('are not there in the cloud, where the program runs outside the sandbox of what it starts', async () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    try {
+      expect(await had(ofAChat())).toEqual([])
+      expect(await had(ofATitle())).toEqual([])
+    } finally {
+      delete process.env.NEXGILE_SANDBOX_REQUIRED
+    }
+  }, 60_000)
+
   it('are not there with a list, with "none", and where one or a marketplace is forbidden, in a chat and in the query for a title', async () => {
     for (const rules of [{ which: 'list' }, { which: 'none' }, { forbidden: [{ name: 'kestrel', address: null, files: [] }] }, { forbiddenMarketplaces: ['acme/birds'] }] as const) {
       says(rules)
       expect(ofAChat().managedSettings).toEqual({ strictKnownMarketplaces: [] })
-      expect(ofAChat().settings).toEqual({ enabledPlugins: { 'kestrel@birds': false, 'osprey@skills-dir': false } })
+      expect(ofAChat().settings).toEqual({ ...AT_ALL_TIMES, enabledPlugins: { 'kestrel@birds': false, 'osprey@skills-dir': false } })
     }
     expect(await had(ofAChat())).toEqual([])
     expect(await had(ofATitle())).toEqual([])
@@ -164,8 +177,17 @@ describe('plugins that the Claude program has of its own', () => {
   it('one that a repository switches on by its own settings is switched off by its name as well', () => {
     put(repo, { '.claude/settings.json': JSON.stringify({ enabledPlugins: { 'heron@lake': true } }), '.claude/settings.local.json': JSON.stringify({ enabledPlugins: { 'egret@lake': true } }) })
     says({ which: 'list' })
-    expect(ofAChat().settings).toEqual({ enabledPlugins: { 'egret@lake': false, 'heron@lake': false, 'kestrel@birds': false, 'osprey@skills-dir': false } })
+    expect(ofAChat().settings).toEqual({ ...AT_ALL_TIMES, enabledPlugins: { 'egret@lake': false, 'heron@lake': false, 'kestrel@birds': false, 'osprey@skills-dir': false } })
     rmSync(join(repo, '.claude'), { recursive: true })
+  })
+
+  it('one that the settings of the person name, and that is not installed yet, is switched off by its name too', () => {
+    const file = join(home, '.claude', 'settings.json')
+    const own = JSON.parse(readFileSync(file, 'utf8')) as { enabledPlugins?: object }
+    writeFileSync(file, JSON.stringify({ ...own, enabledPlugins: { ...own.enabledPlugins, 'heron@lake': true } }))
+    says({ which: 'list' })
+    expect(ofAChat().settings).toEqual({ ...AT_ALL_TIMES, enabledPlugins: { 'heron@lake': false, 'kestrel@birds': false, 'osprey@skills-dir': false } })
+    writeFileSync(file, JSON.stringify(own))
   })
 
   it('a program that started before the rule gets no call of theirs through, and the next turn starts a new one', () => {

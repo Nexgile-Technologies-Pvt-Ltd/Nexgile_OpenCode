@@ -12,7 +12,7 @@ const said = async (line: string, env: Record<string, string> = {}): Promise<str
   return output.trim()
 }
 
-describe.skipIf(process.platform === 'win32')('a command without a sandbox', () => {
+describe('a command without a sandbox', () => {
   afterEach(() => setExtraCommandEnv(null))
 
   test('gets the secrets of this moment, and none when there are none', async () => {

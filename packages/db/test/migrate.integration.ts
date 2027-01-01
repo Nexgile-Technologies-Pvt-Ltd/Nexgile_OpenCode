@@ -4,10 +4,14 @@
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
+import { randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { sqlState } from '../src/errors.ts'
+import { namesOf, untilThrough, watchWaiting } from '../src/in-the-way.ts'
 import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles, runMigrations, SUPERSEDED_SHA256, type MigrationEvent } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
+import { withCredentials } from '../src/url.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
 const cleanups: Array<() => Promise<void> | void> = []
@@ -60,6 +64,7 @@ describe('bun run db:migrate', () => {
       'ai_test_set_cases',
       'ai_test_set_versions',
       'ai_test_sets',
+      'api_token_numbers',
       'api_token_workspaces',
       'api_tokens',
       'approval_policy_templates',
@@ -134,14 +139,39 @@ describe('bun run db:migrate', () => {
       'comment_command_repositories',
       'comment_commands',
       'commit_signing_keys',
+      'company_draft_entries',
+      'company_draft_papers',
+      'company_draft_questions',
+      'company_draft_runs',
+      'company_draft_sources',
+      'company_draft_work',
       'company_map_asked',
       'company_map_decisions',
       'company_map_entries',
+      'company_map_gates',
+      'company_map_home_files',
+      'company_map_homes',
+      'company_map_key_counts',
+      'company_map_looks',
+      'company_map_measured',
+      'company_map_measures',
+      'company_map_models',
+      'company_map_notes',
+      'company_map_number_goals',
+      'company_map_number_hears',
+      'company_map_number_looks',
+      'company_map_number_watches',
+      'company_map_papers',
       'company_map_places',
+      'company_map_questions',
+      'company_map_table_prints',
       'company_map_texts',
       'company_map_uses',
       'company_map_versions',
+      'company_map_watched',
+      'company_map_word_choices',
       'company_maps',
+      'company_match_answers',
       'company_match_keeps',
       'company_match_pairs',
       'company_match_runs',
@@ -151,6 +181,8 @@ describe('bun run db:migrate', () => {
       'company_source_ways',
       'company_sources',
       'company_sources_apart',
+      'company_wrong_answers',
+      'company_wrong_said',
       'computer_rules',
       'computers',
       'config_table_rows',
@@ -175,6 +207,7 @@ describe('bun run db:migrate', () => {
       'cowork_chat_messages',
       'cowork_chat_programs',
       'cowork_chat_rooms',
+      'cowork_closed_doors',
       'cowork_repository_looks',
       'cowork_task_checks',
       'cowork_task_messages',
@@ -195,13 +228,18 @@ describe('bun run db:migrate', () => {
       'data_connections',
       'data_exports',
       'data_notes',
+      'data_page_changes_read',
       'data_pages',
       'data_people',
       'data_person_accounts',
+      'data_person_tries',
       'data_questions',
+      'data_questions_across',
       'data_schedule_runs',
       'data_schedules',
+      'data_source_load',
       'data_tables',
+      'data_turns',
       'deletion_requests',
       'demand_answers',
       'demand_list_members',
@@ -285,6 +323,7 @@ describe('bun run db:migrate', () => {
       'figma_frame_versions',
       'figma_frames',
       'file_transfers',
+      'first_owner_links',
       'fork_comparison_items',
       'fork_comparisons',
       'gateway_connections',
@@ -374,6 +413,7 @@ describe('bun run db:migrate', () => {
       'oauth_grants',
       'oauth_requests',
       'oauth_tokens',
+      'object_seals',
       'objects',
       'old_spec_decisions',
       'old_spec_files',
@@ -399,6 +439,7 @@ describe('bun run db:migrate', () => {
       'org_ai_policies',
       'org_ai_settings',
       'org_containers',
+      'org_customer_keys',
       'org_directory_groups',
       'org_directory_members',
       'org_directory_people',
@@ -414,6 +455,7 @@ describe('bun run db:migrate', () => {
       'org_keys',
       'org_message_rules',
       'org_message_rules_for_all',
+      'org_outgoing',
       'org_phone_licences',
       'org_plans',
       'org_plugin_marketplaces',
@@ -430,6 +472,7 @@ describe('bun run db:migrate', () => {
       'org_unit_people',
       'org_unit_rules',
       'org_units',
+      'org_update_looks',
       'org_wiki_settings',
       'org_word_templates',
       'organization_topics',
@@ -710,6 +753,7 @@ describe('bun run db:migrate', () => {
       'spec_impact_reports',
       'spec_impact_repositories',
       'spec_imports',
+      'spec_map_reads',
       'spec_meeting_points',
       'spec_meeting_questions',
       'spec_meeting_readings',
@@ -1124,7 +1168,7 @@ describe('bun run db:migrate', () => {
     const m = migrationsWith({ [`${NEXT}_both.sql`]: 'create table plt02_log (at timestamptz);\nalter table organizations add column plt02_note text;\nselect pg_sleep(0.5);\nalter table memberships add column plt02_note text;\n' })
     cleanups.push(m.cleanup)
     const events: MigrationEvent[] = []
-    const up = (dir: string, tries: number) => runMigrations({ url: t.url, dir, env: 'production', tries, report: (event) => events.push(event) })
+    const up = (dir: string, tries: number) => runMigrations({ url: t.url, dir, env: 'production', tries, asideMs: 500, report: (event) => events.push(event) })
     const said = () => events.splice(0).filter(({ event }) => event.startsWith('migration_')).map(({ event, msg }) => [event, /SQLSTATE (\w+)/.exec(msg)?.[1]])
 
     // somebody holds the second table and wants the first one: PostgreSQL ends one of the two. The other session waits for longer, so it is the migration
@@ -1161,6 +1205,103 @@ describe('bun run db:migrate', () => {
     cleanups.push(wrong.cleanup)
     expect(await up(wrong.dir, 5)).toEqual({ code: 1, applied: [] })
     expect(said()).toEqual([['migration_failed', '42701']])
+  }, 60_000)
+
+  // A copy with pg_dump holds every table for as long as it takes, and a report the ones that it reads. Each time that the migration asks for the table, whoever
+  // wants to write there stands behind it
+  test('while a copy is being made, a file leaves the tables alone until it is through, and says who was in its way', async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    const m = migrationsWith({ [`${NEXT}_alter_orgs.sql`]: 'alter table organizations add column plt02_note text;\n' })
+    cleanups.push(m.cleanup)
+    const copy = new SQL(t.url, { max: 1, connection: { application_name: 'pg_dump' } })
+    cleanups.push(() => copy.close())
+    const conn = await copy.reserve()
+    const [{ pid }] = (await conn`select pg_backend_pid() as pid`) as [{ pid: number }]
+    await conn`begin`
+    await conn`select count(*) from organizations`
+
+    // the longest that somebody who wants to write there waits, while the copy goes on for 13 s
+    let [isOver, longest, writes] = [false, 0, 0]
+    const writer = new SQL(t.url, { max: 1 })
+    cleanups.push(() => writer.close())
+    const work = (async () => {
+      for (; !isOver; await Bun.sleep(20), writes++) {
+        const from = performance.now()
+        await writer`update organizations set name = name where false`
+        longest = Math.max(longest, performance.now() - from)
+      }
+    })()
+    const events: MigrationEvent[] = []
+    const through = Bun.sleep(13_000).then(() => conn`commit`)
+    const result = await runMigrations({ url: t.url, dir: m.dir, env: 'production', tries: 5, report: (event) => events.push(event) })
+    await through
+    isOver = true
+    await work
+    expect(result).toEqual({ code: 0, applied: [`${NEXT}_alter_orgs.sql`] })
+    const waits = events.filter(({ event }) => event === 'migration_waits')
+    expect(waits.map(({ msg }) => msg)).toEqual([expect.stringMatching(new RegExp(`1 of 5\\. In its way: "pg_dump" \\(process ${pid}, login \\w+, since \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\)$`))])
+    expect(longest).toBeLessThan(5_500)
+    // in the 8 seconds after the first try nobody stood behind it
+    expect(writes).toBeGreaterThan(100)
+
+    // somebody who stays: at most as long as it may, and in the end their name is in the last words
+    const more = migrationsWith({ [`${NEXT}_alter_orgs.sql`]: 'alter table organizations add column plt02_note text;\n', [`${String(fileCount + 2).padStart(4, '0')}_more.sql`]: 'alter table organizations add column plt02_more text;\n' })
+    cleanups.push(more.cleanup)
+    await conn`begin`
+    await conn`select count(*) from organizations`
+    events.length = 0
+    const began = performance.now()
+    expect(await runMigrations({ url: t.url, dir: more.dir, env: 'production', tries: 2, asideMs: 1_500, report: (event) => events.push(event) })).toEqual({ code: 1, applied: [] })
+    expect(performance.now() - began).toBeGreaterThan(11_000)
+    expect(events.at(-1)).toMatchObject({ event: 'migration_failed', msg: expect.stringContaining(`SQLSTATE 55P03). In its way: "pg_dump" (process ${pid}, `) })
+    await conn`rollback`
+    conn.release()
+  }, 90_000)
+
+  test('a login that may not see the sessions of others reads the name of who is in its way, and without a name it still works', async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    const role = `plt02_${randomBytes(6).toString('hex')}`
+    await t.admin.unsafe(`create role ${role} login password 'plt02'; grant usage on schema public to ${role}; grant select, update on organizations to ${role}`)
+    cleanups.push(async () => {
+      const last = new SQL(t.url, { max: 1 })
+      await last.unsafe(`drop owned by ${role}; drop role ${role}`)
+      await last.close()
+    })
+    const url = withCredentials(t.url, { user: role, password: 'plt02' })
+    const holder = new SQL(t.url, { max: 1, connection: { application_name: 'night report' } })
+    cleanups.push(() => holder.close())
+    const held = await holder.reserve()
+    await held`begin`
+    await held`lock table organizations in access exclusive mode`
+    const own = new SQL(url, { max: 1 })
+    cleanups.push(() => own.close())
+    const conn = await own.reserve()
+    const [{ pid }] = (await conn`select pg_backend_pid() as pid`) as [{ pid: number }]
+    const waiting = watchWaiting(url, pid)
+    const nobody = watchWaiting('postgres://nobody:wrong@127.0.0.1:1/none', pid)
+    await conn`begin`
+    await conn`set local lock_timeout = '2500ms'`
+    expect(await conn`select 1 from organizations`.then(() => null, sqlState)).toBe('55P03')
+    await conn`rollback`
+    const holders = waiting.who()
+    expect(namesOf(holders)).toMatch(/^"night report" \(process \d+, login \w+\)$/)
+    expect(nobody.who()).toEqual([])
+    await Promise.all([waiting.stop(), nobody.stop()])
+
+    // the end of the one transaction counts, and not that of the session
+    const from = performance.now()
+    const through = untilThrough(conn, holders, 30_000)
+    await Bun.sleep(300)
+    await held`commit`
+    await held`begin`
+    await held`select count(*) from organizations`
+    await through
+    expect(performance.now() - from).toBeLessThan(5_000)
+    await held`rollback`
+    held.release()
+    conn.release()
   }, 60_000)
 
   // A new table that refers to `organizations` holds a lock on it, and the change after it wants a stronger one: with whoever has read a row and changes it next,

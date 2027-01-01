@@ -9,9 +9,10 @@ import { SecondaryButton } from '../pages/page-parts'
 import { ListSearch } from '../settings/components/SettingsList'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
-import { usePagedList } from '../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
+import { useToldApartInOrg } from '../settings/told-apart-in-org'
 import { nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
 import { usd } from './model'
@@ -24,17 +25,14 @@ export function EachPerson({ orgId }: { orgId: string }) {
   const locale = i18n.language || 'en'
   const id = useId()
   const [search, setSearch] = useState('')
-  const [isShown, setIsShown] = useState(true)
   const q = useSettled(search.trim(), 250)
-  const [snapshot, list] = usePagedList<UseOfEach['items'][number]>(
+  const [snapshot, list] = usePagedList<UseOfEach['items'][number], UseOfEach>(
     `use-of-each:${orgId}:${q}`,
-    async cursor => {
-      const page = await platform.call('budgets.each', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-      setIsShown(page.shown)
-      return page
-    },
+    cursor => platform.call('budgets.each', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: line => line.user.id, quiet: true },
   )
+  const isShown = useSaidBeside(snapshot)?.shown ?? true
+  const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-4 text-label-sm" data-use-of-each="">
@@ -46,7 +44,7 @@ export function EachPerson({ orgId }: { orgId: string }) {
       {snapshot.status === 'ready' && snapshot.items.length === 0 && <p role="status" className="text-secondary" data-use-of-nobody="">{t(!isShown ? 'web.budgets.each.notShown' : q ? 'web.budgets.each.nobodyFound' : 'web.budgets.each.nobody')}</p>}
       {snapshot.items.length > 0 && (
         <ul className="divide-y divide-border">
-          {snapshot.items.map(({ user, usedUsd }) => (
+          {items.map(({ user, usedUsd }) => (
             <li key={user.id} className="flex items-baseline justify-between gap-4 py-2" data-use-of={user.id}>
               <span className="min-w-0 wrap-anywhere" {...nameProps(user.name.trim() || t('web.budgets.somebody'), 200)} />
               <span className="shrink-0 tabular-nums">{usd(usedUsd, locale, t)}</span>

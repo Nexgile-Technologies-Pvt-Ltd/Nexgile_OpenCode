@@ -5,6 +5,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { Json } from '../contracts/json.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkSignature, keyOfSecret, LEAST_SECRET_BYTES, MOST_AGE_MS, signatureOf } from '../triggers/signature.ts'
 import { type CertificateProblem, certificateProblem } from './certificate.ts'
 import { asObject } from './message.ts'
@@ -400,11 +401,21 @@ const certificate: Form<SignOf<'certificate'>> = {
 }
 
 const FORMS: { [F in SignForm]: Form<SignOf<F>> } = { standard, github, gitlab, stripe, shopify, slack, jira, salesforce, graph, hmac: byHand, header, basic, certificate }
-const formOf = (sign: Sign): Form => FORMS[sign.form] as unknown as Form
+/** One that only a newer version of the Runtime knows. Nobody here can say who sends, so the sender comes again, when that version is back. */
+const ofLater: Form = {
+  secret: 'there',
+  prove: () => {
+    throw new SecretUnreadable('away', 'Only a newer version of the Runtime knows how the messages to this address show who sends them.')
+  },
+  eventsIn: (body) => one([], null, null, body),
+}
+const formOf = (sign: Sign): Form => ((FORMS as Partial<typeof FORMS>)[sign.form] as unknown as Form | undefined) ?? ofLater
 
 /** Whether it has a secret at all, and who makes it. */
-export const secretOfForm = (sign: Sign): 'here' | 'there' | 'none' => (sign.form === 'salesforce' && sign.certificate ? 'none' : FORMS[sign.form].secret)
+export const secretOfForm = (sign: Sign): 'here' | 'there' | 'none' => (sign.form === 'salesforce' && sign.certificate ? 'none' : formOf(sign).secret)
 /** Whether a certificate shows who it is: then the proxy has to hand it on. */
+/** What the certificate of the sender is held against. Null: it shows none. */
+export const certificateRule = (sign: Sign) => (sign.form === 'certificate' ? sign : sign.form === 'salesforce' ? (sign.certificate ?? null) : null)
 export const needsCertificate = (sign: Sign): boolean => sign.form === 'certificate' || (sign.form === 'salesforce' && sign.certificate !== undefined)
 /** Whether what shows who it is comes as it is, in the message: then nothing of a message that was not proven is kept, for it may hold the right one. */
 export const isBareSecret = (sign: Sign): boolean => ['header', 'basic', 'graph', 'salesforce', 'gitlab'].includes(sign.form)

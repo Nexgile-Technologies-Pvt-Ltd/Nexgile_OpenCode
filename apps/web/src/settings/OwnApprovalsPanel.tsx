@@ -100,7 +100,7 @@ export function OwnApprovalsView({ isAllowed, canEdit, busy, saved, problem, onC
             <p className="font-medium" data-own-approvals-read-only="">{t(isAllowed ? 'web.settings.git.ownApprovals.onReadOnly' : 'web.settings.git.ownApprovals.offReadOnly')}</p>
           )}
           <p id={`${id}-help`} className="leading-relaxed text-secondary">{t('web.settings.git.ownApprovals.help')}</p>
-          <div role="status" className="contents">
+          <div role="status" data-press-result="" className="contents">
             {saved && <Notice tone="info">{t(isAllowed ? 'web.settings.git.ownApprovals.savedOn' : 'web.settings.git.ownApprovals.savedOff')}</Notice>}
           </div>
           {problem && <ProblemNotice problem={problem} />}

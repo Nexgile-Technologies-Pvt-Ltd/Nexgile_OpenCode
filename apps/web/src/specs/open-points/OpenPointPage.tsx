@@ -20,6 +20,7 @@
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { serverNow } from '../../server-clock'
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,10 +38,12 @@ import { isBusyElsewhere } from '../../shell/page-heading'
 import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { sendUnlessSo } from '../hooks/already-so'
 import { HeldVersion } from '../hooks/held-version'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WhatFollows } from '../outside-actions/WhatFollows'
 import { WithProject } from '../pages/WithProject'
@@ -112,6 +115,8 @@ export interface PointViewProps {
   isGuest?: boolean
   rights: PointRights
   members: Members
+  /** In the place of the owner: the people could not be read. */
+  peopleNotRead?: ReactNode
   now: number
   busy: boolean
   problem: PointProblem | null
@@ -152,7 +157,7 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, isGuest = false, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, following = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, isGuest = false, rights, members, peopleNotRead, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, following = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
@@ -183,12 +188,12 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
   const dueLabel = isOddityKind(point.kind) && point.state === 'decided' ? (point.verdict === 'keep' ? 'specs.oddities.until.keepLabel' : 'specs.oddities.until.fixLabel') : 'specs.openPoints.due.label'
   const mine = point.createdBy === me && point.source === 'person'
   const decided = point.decision
-  const [due, setDue] = useState(point.dueOn ?? '')
+  // the date as someone else set it meanwhile, but never in the place of one that the person is choosing
+  const date = useFieldDraft(point.dueOn ?? '')
+  const due = date.draft
   // EAS-3: what was begun is there again when the person comes back to the point
   const [comment, setComment] = useUnsentText(unsentComment(point.id))
-  const [all, setAll] = useState(false)
-  // the date as someone else set it meanwhile
-  useEffect(() => setDue(point.dueOn ?? ''), [point.dueOn])
+  const [all, setAll] = useKeptOpen('point-history')
   const shown = all ? history : history.slice(-HISTORY_SHOWN)
   const dueWrong = due === point.dueOn ? null : dueFault(due, now)
   const commentLong = Array.from(comment.trim()).length > OPEN_POINT_LIMITS.commentChars
@@ -316,6 +321,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
                 <select id={`${id}-owner`} value={point.ownerId ?? ''} disabled={busy} onChange={(e) => onChange({ ownerId: e.target.value || null })} className={FIELD} data-point-owner-select="">
                   <OwnerOptions members={members} me={me} value={point.ownerId ?? ''} valueName={point.ownerName} others={rights.edit} />
                 </select>
+                {peopleNotRead}
               </>
             ) : (
               <>
@@ -331,12 +337,14 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
                 noValidate
                 onSubmit={(e) => {
                   e.preventDefault()
-                  if (!dueWrong && due !== (point.dueOn ?? '')) onChange({ dueOn: due || null })
+                  if (dueWrong || due === (point.dueOn ?? '')) return
+                  date.send(due)
+                  onChange({ dueOn: due || null })
                 }}
               >
                 <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t(dueLabel)}</label>
                 <div className="flex min-w-0 gap-2">
-                  <input id={`${id}-due`} type="date" min={today(now)} value={due} disabled={busy} aria-invalid={dueWrong ? true : undefined} aria-describedby={`${id}-due-said`} onChange={(e) => setDue(e.target.value)} className={FIELD} data-point-due-input="" />
+                  <input id={`${id}-due`} type="date" min={today(now)} value={due} disabled={busy} aria-invalid={dueWrong ? true : undefined} aria-describedby={`${id}-due-said`} onChange={(e) => date.type(e.target.value)} className={FIELD} data-point-due-input="" />
                   {due !== (point.dueOn ?? '') && <SecondaryButton type="submit" disabled={busy || dueWrong !== null} data-point-due-save="">{t('specs.openPoints.save')}</SecondaryButton>}
                 </div>
                 <p id={`${id}-due-said`} className="text-label-sm">{dueWrong ? <span className="text-destructive">{t(dueWrong)}</span> : mayChangeLater ? null : <DueText point={point} now={now} />}</p>
@@ -422,6 +430,7 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
   const peopleOn = useFlag(QUESTION_SETS_FLAG, org.orgId)
   const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && !seesLess(project) && project.guest !== true
   const members = useMembers(org, project.id, client)
+  const peopleNotRead = <PeopleNotRead client={client} orgId={org.orgId} projectId={project.id} />
   const specs = useSpecsByName(org.orgId, project.id, client)
   const mayMakeItems = on && project.allowed.includes('workItem.write')
   const rights: PointRights = on ? pointRights(project.allowed) : { comment: false, edit: false }
@@ -571,6 +580,7 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
         isGuest={project.guest === true}
         rights={rights}
         members={members}
+        peopleNotRead={peopleNotRead}
         now={serverNow()}
         busy={busy}
         problem={problem}
@@ -646,7 +656,7 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
           }}
         />
       )}
-      {dialog === 'unknown' && <UnknownRuleDialog point={point} members={members} me={me} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.unknown'))} />}
+      {dialog === 'unknown' && <UnknownRuleDialog point={point} members={members} peopleNotRead={peopleNotRead} me={me} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.unknown'))} />}
       {dialog === 'edit' && isOddityKind(point.kind) && odditiesOn && <EditOddityDialog client={client} at={at} projectId={project.id} point={point} isGuest={project.guest === true} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'edit' && !(isOddityKind(point.kind) && odditiesOn) && <EditDialog point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'link' && (

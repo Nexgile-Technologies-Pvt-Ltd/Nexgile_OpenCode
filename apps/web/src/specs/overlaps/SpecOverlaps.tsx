@@ -14,6 +14,7 @@ import type { SpecOverlap } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptOpen } from '../../shell/kept-place'
 import { nameOf } from '../approvals/model'
 import { ShellLink } from '../components/parts'
 import { useClosedAlert } from '../editor/closed-alerts'
@@ -92,7 +93,7 @@ export function OverlapItem({ overlap, place, mayEdit, onAgree }: { overlap: Spe
 export function OverlapsView({ items, total, place, mayEdit, onAgree }: { items: readonly SpecOverlap[]; total: number; place: OverlapPlace; mayEdit: boolean; onAgree(overlap: SpecOverlap): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('overlaps')
   if (items.length === 0) return null
   const open = items.filter(o => !isAgreed(o))
   const agreed = items.filter(isAgreed)
@@ -103,7 +104,7 @@ export function OverlapsView({ items, total, place, mayEdit, onAgree }: { items:
       <h2 id={`${id}-title`} className="font-medium">{t(open.length > 0 ? 'specs.overlaps.title' : 'specs.overlaps.titleAgreed')}</h2>
       {shown.length > 0 && list(shown)}
       {open.length > SHOWN && (
-        <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(v => !v)} className="w-fit rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-overlaps-all="">
+        <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className="w-fit rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-overlaps-all="">
           {showsAll ? t('specs.overlaps.showFewer') : t('specs.overlaps.showAll', { count: open.length })}
         </button>
       )}
@@ -119,7 +120,7 @@ export function OverlapsView({ items, total, place, mayEdit, onAgree }: { items:
 }
 
 export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey, onChanged }: { client: SpecsClient; orgId: string; specId: string; place: OverlapPlace; mayEdit: boolean; refreshKey: unknown; onChanged?(): void }) {
-  const { list, reload } = useOverlaps(client, orgId, specId, refreshKey)
+  const { list, isReading, reload } = useOverlaps(client, orgId, specId, refreshKey)
   const { t } = useTranslation()
   const [target, setTarget] = useState<SpecOverlap | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -142,7 +143,7 @@ export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey
       },
       quiet: { label: t('specs.frame.alert.notNow'), onPress: close },
     },
-  ])
+  ], isReading)
   if (!list) return null
   // the pair as it was read last: a wording may change while the dialog is open
   const current = target && (list.items.find(o => o.id === target.id) ?? target)

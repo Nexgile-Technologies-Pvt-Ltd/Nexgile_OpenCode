@@ -15,7 +15,7 @@ import { answersOf, type Question, readQuestions } from './questions.ts'
 import { accountId } from './salesforce.ts'
 import { type Company, makeCompany } from './truth.ts'
 
-export const RIGHT_MAP = join(import.meta.dir, 'right-map')
+export const RIGHT_MAP = join(import.meta.dirname, 'right-map')
 const PACKAGE = join(RIGHT_MAP, 'package')
 export const KINDS = ['things', 'objects', 'links', 'numbers', 'words'] as const
 export type Kind = (typeof KINDS)[number]
@@ -33,9 +33,20 @@ export interface LeftOut { table: string; why: string; /** The table that says t
 export const readLeftOut = (): LeftOut[] => readList('right-map/left-out.yaml', { table: A_TEXT, why: A_TEXT, 'instead?': A_TEXT })
 
 /** What the formula of a number alone does not say yet. Said in `right-map/known.yaml`. */
-export const NEEDS = ['tests', 'rates', 'lines', 'once', 'hours', 'bought', 'numbers'] as const
+export const NEEDS = ['bought', 'numbers'] as const
 export interface Known { number: string; question?: string; group?: string; needs?: Array<(typeof NEEDS)[number]> }
 export const readKnown = (): Known[] => readList('right-map/known.yaml', { number: A_TEXT, 'question?': A_TEXT, 'group?': A_TEXT, 'needs?': someOf(...NEEDS) })
+/**
+ * The entries of one kind as people approve them. A formula that does not say yet what its sentence says (`bought`: only the first order of somebody) counts something else, so nobody who reads both
+ * approves the number: it counted every customer as a new one. Its sentence stands in the map as a word.
+ */
+export function approvedOf(kind: Kind): Map<string, Record<string, any>> {
+  const unsaid = new Set(readKnown().filter(({ needs }) => needs?.includes('bought')).map(({ number }) => number))
+  if (kind === 'numbers') return new Map([...entriesOf(kind)].filter(([id]) => !unsaid.has(id)))
+  if (kind !== 'words') return entriesOf(kind)
+  const inWords = [...entriesOf('numbers')].flatMap(([id, { title, description, state, source, owner, valid }]) => (unsaid.has(id) ? [[id, { id, title, description, language: 'en', state, source, owner, valid }] as const] : []))
+  return new Map([...entriesOf(kind), ...inWords])
+}
 
 const LIST: Is = ['a list', Array.isArray]
 const FIELDS: Is = ['fields', (value) => typeof value === 'object' && value !== null && !Array.isArray(value)]

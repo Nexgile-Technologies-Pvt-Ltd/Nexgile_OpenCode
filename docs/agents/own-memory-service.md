@@ -158,7 +158,7 @@ The page **Where memories lie** makes the same check before it connects the serv
 
 ## Connect it
 
-An administrator of the area opens **Memory**, **Where memories lie**, **Own service**, and presses **Connect**: the address, the key, and a reason. The area needs `features: [memory, settings]`. An address inside of your network has to stand under `connectionHosts` of the area, because a page cannot open the network of the Runtime:
+An administrator of the area opens **Memory**, **Where memories lie**, **Own service**, and presses **Connect**: the address, the key, and a reason. The area needs the parts **Memory** and **Changing settings**, [on the page **New parts**](new-parts.md#turn-a-part-on-and-off) or as `features: [memory, settings]` in the file. An address inside of your network has to stand under `connectionHosts` of the area, because a page cannot open the network of the Runtime:
 
 ```yaml
 areas:

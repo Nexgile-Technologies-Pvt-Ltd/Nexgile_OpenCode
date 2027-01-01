@@ -14,8 +14,9 @@ import { incidentOfThread, lockIncident, newsOf, readAgent, saveIncident, writeE
 import { wantMessage } from './tell.ts'
 import { backWords, failedWords, needsYouWords, repairWords, reportWords, saysOther } from './words.ts'
 
+// `thread_stopped` is none of a person: its workspace went away in the middle, for example. The channel hears of it like of an error.
 const WHY: Partial<Record<CoworkThreadError, IncidentWhy>> = {
-  feature_disabled: 'switched_off', budget_reached: 'thread_budget', cost_limit: 'thread_budget', daily_cap: 'budget', quota_exceeded: 'budget', stopped_by_person: 'stopped', thread_stopped: 'stopped',
+  feature_disabled: 'switched_off', budget_reached: 'thread_budget', cost_limit: 'thread_budget', daily_cap: 'budget', quota_exceeded: 'budget', stopped_by_person: 'stopped',
   workspace_gone: 'no_workspace', repository_gone: 'no_repository', person_gone: 'no_person', access_lost: 'no_right', runner_unavailable: 'not_started', workspace_unavailable: 'not_started', start_failed: 'not_started',
   workspace_too_old: 'not_started', message_rules: 'not_started', threads_off: 'switched_off',
 }

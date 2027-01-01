@@ -6,6 +6,7 @@
 import { formatPercent } from '../../format'
 import { copyText } from '../components/copy-text'
 import { drawingOf, sizeOf } from './drawing-svg'
+import { pictureName } from './picture-name'
 import './diagram.css'
 
 type Translate = (key: string) => string
@@ -22,27 +23,28 @@ const MOST_PIXELS = 8_000
 /** A picture for a letter or a slide: on light paper, also where the person works in the dark theme. */
 async function pictureOf(drawing: SVGSVGElement): Promise<Blob> {
   const [{ svgToPng }, { ARTIFACT_COLOR_TOKENS }] = await Promise.all([import('@nexgile/ui/svg-frame'), import('@nexgile/shared/artifacts/design-tokens')])
-  const { paper, ink, 'ink-muted': muted, accent, well, rule } = ARTIFACT_COLOR_TOKENS.light
+  const { paper, ink, 'ink-muted': muted, accent, well } = ARTIFACT_COLOR_TOKENS.light
   const picture = drawing.cloneNode(true) as SVGSVGElement
   for (const side of ['width', 'height', 'display']) picture.style.removeProperty(side)
   // A picture cannot read the colours of the page
-  for (const [name, colour] of Object.entries({ bg: paper, fg: ink, line: muted, accent, muted, surface: well, border: rule })) picture.style.setProperty(`--${name}`, colour)
+  for (const [name, colour] of Object.entries({ bg: paper, fg: ink, line: muted, accent, muted, surface: well, border: muted })) picture.style.setProperty(`--${name}`, colour)
   const { width, height } = sizeOf(drawing)
   return svgToPng(new XMLSerializer().serializeToString(picture), { width, height }, { scale: Math.min(2, MOST_PIXELS / Math.max(width, height)), background: paper })
 }
 
-function save(picture: Blob): void {
+function save(picture: Blob, name: string): void {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(picture)
-  link.download = 'diagram.png'
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-/** Opens the dialog and gives it back. Escape, **Close** and a click beside it close it; the focus goes back to where it was. */
-export function openLargeDiagram({ svg, source }: { svg: string; source: string }, t: Translate): HTMLDialogElement | null {
+/** Opens the dialog and gives it back; `place` is where the diagram stands on the page. Escape, **Close** and a click beside it close it; the focus goes back to where it was. */
+export function openLargeDiagram({ svg, source }: { svg: string; source: string }, t: Translate, place: Element | null = null): HTMLDialogElement | null {
   const drawing = drawingOf(svg)
   if (!drawing) return null
+  const name = pictureName(place)
   const dialog = document.createElement('dialog')
   dialog.className = 'spec-diagram-large'
   dialog.setAttribute('aria-label', t('specs.designDocs.mermaid.preview'))
@@ -115,7 +117,7 @@ export function openLargeDiagram({ svg, source }: { svg: string; source: string 
     larger,
     button('whole', t('specs.designDocs.mermaid.fit'), () => zoomTo(whole())),
     work('copy', t('specs.designDocs.mermaid.copyText'), () => copyText(source), 'specs.designDocs.mermaid.copied', 'specs.designDocs.mermaid.copyFailed'),
-    work('save', t('specs.designDocs.mermaid.savePicture'), async () => save(await pictureOf(drawing)), 'specs.designDocs.mermaid.saved', 'specs.designDocs.mermaid.saveFailed'),
+    work('save', t('specs.designDocs.mermaid.savePicture'), async () => save(await pictureOf(drawing), name), 'specs.designDocs.mermaid.saved', 'specs.designDocs.mermaid.saveFailed'),
     said,
     button('close', t('common.close'), () => dialog.close()),
   )

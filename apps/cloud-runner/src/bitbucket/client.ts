@@ -98,6 +98,10 @@ export interface BitbucketClient {
   createPullRequest(r: BitbucketRepoRef, o: { source: string; target?: string; title: string; description: string }): Promise<BitbucketPr>
   pullRequest(r: BitbucketRepoRef, number: number): Promise<BitbucketPr>
   updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void>
+  /** PRQ-10: lets an open pull request go into another branch. */
+  setTargetBranch(r: BitbucketRepoRef, number: number, branch: string): Promise<void>
+  /** PRQ-10: opens a declined pull request again, which only Data Center can. */
+  reopen(r: BitbucketRepoRef, number: number): Promise<void>
   builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]>
   /** AUT-7: the build status of this name or key at a commit. */
   statusAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt>

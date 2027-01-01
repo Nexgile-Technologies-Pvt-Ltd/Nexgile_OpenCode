@@ -1,7 +1,8 @@
 /** The people and groups with a place in a unit, in the database (ORG-3, `org_unit_people` of migration 0476). The rules are in people.ts. Every function runs in the caller's organisation transaction. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_UNIT_LIMITS as L, type StudioUnitEntry, type StudioUnitRight } from '@nexgile/platform-client'
-import { byWho, column, findWho, like, roleLets, whoColumns, whoJoins, whoJson, type Who, type WhoKind, type WhoRow } from '../access/store.ts'
+import { byWho, column, findWho, roleLets, whoColumns, whoJoins, whoJson, type Who, type WhoKind, type WhoRow } from '../access/store.ts'
 import { textList, uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 
@@ -32,7 +33,7 @@ const entriesWith = (tx: OrgTx) => tx.fragment`
 export async function listPeople(tx: OrgTx, unit: { id: string; path: readonly string[] }, { which, q, offset }: { which: 'administrators' | 'others'; q: string; offset: number }): Promise<{ entries: StudioUnitEntry[]; total: number }> {
   const isOne = tx.fragment`e.may = any(${textList(tx, ADMINISTRATORS)})`
   const of = tx.fragment`e.org_id = ${tx.orgId} and ${which === 'administrators' ? tx.fragment`${isOne} and (${unit.id} = any(t.path) or t.id = any(${uuidList(tx, unit.path)}))` : tx.fragment`not ${isOne} and ${unit.id} = any(t.path)`}
-    and (u.display_name ilike ${like(q)} or u.primary_email::text ilike ${like(q)} or g.name::text ilike ${like(q)} or d.display_name::text ilike ${like(q)})`
+    and (u.display_name ~ ${lookedForIn(q)} or u.primary_email::text ~ ${lookedForIn(q)} or g.name::text ~ ${lookedForIn(q)} or d.display_name::text ~ ${lookedForIn(q)})`
   const rows = await tx.named('studio.units.people')<EntryRow>`
     select ${entriesWith(tx)} where ${of} order by t.id = ${unit.id} desc, cardinality(t.path), lower(t.name::text), t.id, e.may = 'manage' desc, ${byWho(tx)} limit ${L.page} offset ${offset}`
   const [counted] = await tx.named('studio.units.people_count')<{ n: number }>`select count(*)::int as n from org_unit_people e join org_units t on t.org_id = e.org_id and t.id = e.unit_id ${whoJoins(tx)} where ${of}`

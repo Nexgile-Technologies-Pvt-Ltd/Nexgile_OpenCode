@@ -31,6 +31,8 @@ test('the refund', () => {
   expect(Object.keys(names.tools).sort()).toEqual(['action:book-refund', 'read:get-invoice', 'read:get-refund'])
   expect(names.agents).toHaveProperty('letter-reader')
   expect(names.rules).toHaveProperty('refund-allowed')
+  // the systems as people call them, never an address
+  expect(names.connections).toEqual({ ledgerly: 'Ledgerly, the finance system' })
 })
 
 test('no step is left out, in a workflow with every kind of step', () => {

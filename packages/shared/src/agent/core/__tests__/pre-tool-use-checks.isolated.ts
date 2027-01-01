@@ -243,6 +243,7 @@ describe('runPreToolUseChecks', () => {
           permissionsContext: {
             workspaceRootPath: '/test/workspace',
             activeSourceSlugs: ['linear'],
+            shell: 'bash',
           },
           triesOnScreen: false,
         }

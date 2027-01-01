@@ -73,7 +73,7 @@ export async function watchMachines(deps: MachinesWatchDeps, db: Db): Promise<{ 
         where removed_at is null and ((told_disk_at is not null and line_seen_at > ${new Date(now - AWAY_MS)} and (load->>'disk')::numeric < ${DISK_CALM}) or (told_outdated_at is not null and protocol >= ${PROTOCOLS.min}))`
       const rows = await tx.named('machines.to_tell')<{ orgId: string }>`
         select distinct m.org_id as "orgId" from own_machines m join organizations o on o.id = m.org_id
-        where m.removed_at is null and o.deleted_at is null and o.suspended_at is null and (${isDue(tx, 'machine.away', now)} or ${isDue(tx, 'machine.disk_full', now)} or ${isDue(tx, 'machine.outdated', now)})
+        where m.removed_at is null and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and (${isDue(tx, 'machine.away', now)} or ${isDue(tx, 'machine.disk_full', now)} or ${isDue(tx, 'machine.outdated', now)})
         limit ${ORGANISATIONS}`
       return rows.map((r) => r.orgId)
     },

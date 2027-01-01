@@ -3,11 +3,13 @@
  * the files named in `resources`.
  */
 
-import { existsSync, readFileSync, statSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { isAbsolute, relative, resolve } from 'path';
 import { globSync } from 'glob';
 import { placeOutsideProject } from '../config/project-boundary.ts';
+import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';
+import { readInside } from '../utils/read-inside.ts';
 import { escapePromptXmlAttr, sanitizePromptBody } from '../prompts/prompt-sanitize.ts';
 import type { CustomAgentDefinition } from './types.ts';
 
@@ -56,7 +58,7 @@ export function resolveAgentResources(resources: readonly string[] | undefined, 
 
   const seen = new Set<string>();
   let totalBytes = 0;
-  const isOutside = options.anywhere ? () => false : placeOutsideProject(projectRoot);
+  const isOutside = options.anywhere ? isClosedInCloud : placeOutsideProject(projectRoot);
 
   for (const entry of resources) {
     const { pattern, isGlob } = expandEntry(entry);
@@ -95,10 +97,8 @@ export function resolveAgentResources(resources: readonly string[] | undefined, 
         notes.push(`${entry}: more than ${AGENT_RESOURCE_LIMITS.maxFiles} files; the rest are left out`);
         break;
       }
-      let content: string;
-      try {
-        content = readFileSync(path, 'utf-8');
-      } catch {
+      let content = readInside(path, isOutside, Infinity);
+      if (content === null) {
         notes.push(`${path}: could not be read`);
         continue;
       }

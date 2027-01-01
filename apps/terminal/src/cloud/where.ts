@@ -9,15 +9,21 @@ import type { Remote } from './folder'
 
 export type Organisation = CoworkThreadPlace['organisation']
 
-const REFUSED: Record<NonNullable<CoworkThreadPlace['refused']>, string> = {
-  off: 'threads from outside the app are not switched on there',
-  rights: 'you may not start threads there, or no workspace was named for the token',
+/** Of the organisation itself, for everybody and everything. */
+export const ORGANISATION_REFUSED = {
   suspended: 'it is suspended',
+  own_key: 'its own key, under which its data lies, cannot be used at the moment',
   sso_required: 'it wants the sign-in of the company: open it in the browser once',
   address_refused: 'it does not let anybody in from the network address of this computer',
 }
+const REFUSED: Record<NonNullable<CoworkThreadPlace['refused']>, string> = {
+  off: 'threads from outside the app are not switched on there',
+  rights: 'you may not start threads there, or no workspace was named for the token',
+  closed: 'an administrator has closed this way in. What is there can still be read and stopped',
+  ...ORGANISATION_REFUSED,
+}
 
-const named = ({ organisation }: CoworkThreadPlace): string => `${clean(organisation.name)} (${clean(organisation.slug)})`
+export const named = ({ organisation }: Pick<CoworkThreadPlace, 'organisation'>): string => `${clean(organisation.name)} (${clean(organisation.slug)})`
 const reasons = (places: CoworkThreadPlace[]): string => places.map((one) => `${named(one)}: ${REFUSED[one.refused!]}.`).join('\n')
 
 /** The organisations of the caller, or the one that was asked for by its id, its short name or its name. */
@@ -27,6 +33,11 @@ export async function placesOf(cloud: CloudClient, org: string | undefined, remo
     if (!items.length) throw new FailedError('You belong to no organisation there yet.')
     return items
   }
+  return called(items, org)
+}
+
+/** The ones with this id, short name or name. */
+export function called<T extends Pick<CoworkThreadPlace, 'organisation'>>(items: T[], org: string): T[] {
   const wanted = org.toLowerCase()
   const found = items.filter(({ organisation: { id, slug, name } }) => [id, slug, name].some((one) => one.toLowerCase() === wanted))
   if (!found.length) throw new UsageError(`You do not belong to an organisation ${clean(org)}.${items.length ? ` There are: ${items.map((one) => clean(one.organisation.slug)).join(', ')}.` : ''}`)
@@ -36,13 +47,13 @@ export async function placesOf(cloud: CloudClient, org: string | undefined, remo
 /** Those where the caller may start something. Where there is none, the error says for each why. */
 export function open(places: CoworkThreadPlace[], isUsable = (one: CoworkThreadPlace) => one.refused === null): CoworkThreadPlace[] {
   const usable = places.filter(isUsable)
-  if (!usable.length) throw new CloudRefusedError(`No thread can be started or followed from here:\n${reasons(places)}`, { status: 403, code: 'forbidden' })
+  if (!usable.length) throw new CloudRefusedError(`No thread can be started${places.some((one) => one.refused === 'closed') ? '' : ' or followed'} from here:\n${reasons(places)}`, { status: 403, code: 'forbidden' })
   return usable
 }
 
-/** Looks into each organisation. Whoever may start nothing there may still follow the threads that they may see: a viewer, for one. */
+/** Looks into each organisation. Whoever may start nothing there may still follow the threads that they may see: a viewer, for one, or everybody while an administrator keeps this way in closed. */
 export async function inEach<T>(places: CoworkThreadPlace[], look: (organisation: Organisation) => Promise<T[]>): Promise<T[]> {
-  const readable = open(places, (one) => one.refused === null || one.refused === 'rights')
+  const readable = open(places, (one) => one.refused === null || one.refused === 'rights' || one.refused === 'closed')
   let refusal: CloudRefusedError | null = null
   const found = await Promise.all(readable.map(async ({ organisation, refused }) => {
     try {
@@ -72,7 +83,7 @@ export interface Target {
 /** One of several organisations: a person says which, a script names it. */
 export type Choose = (title: string, options: string[]) => Promise<number | null>
 
-async function one<T extends CoworkThreadPlace>(places: T[], what: string, choose: Choose | null): Promise<T> {
+export async function one<T extends Pick<CoworkThreadPlace, 'organisation'>>(places: T[], what: string, choose: Choose | null): Promise<T> {
   if (places.length === 1) return places[0]!
   const at = choose ? await choose(`${what} In which organisation?`, places.map(named)) : null
   if (at === null) throw new UsageError(`${what} Say in which organisation: --org ${places.map((one) => clean(one.organisation.slug)).join(' or --org ')}`)

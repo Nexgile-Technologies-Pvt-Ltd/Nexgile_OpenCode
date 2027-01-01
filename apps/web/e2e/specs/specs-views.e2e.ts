@@ -422,6 +422,8 @@ test('live updates and failed writes: another browser within 2 s; a 503 puts the
   await page.locator('[data-views-retry]').click()
   await expect(row(page, 'LV-2')).toHaveAttribute('data-status', 'in_review')
   await expect(page.locator('[data-views-failure]')).toHaveCount(0)
+  // The button went away with its line: the focus goes on in the row that it was about, not at the top of the page
+  await expect(row(page, 'LV-2').locator(':focus')).toHaveCount(1)
   await expect.poll(async () => (await itemOf(team, 'LV-2')).status).toBe('in_review')
   await expect(row(editor, 'LV-2')).toHaveAttribute('data-status', 'in_review', { timeout: 2_000 })
 
@@ -782,6 +784,8 @@ test('AC13, AC14 on the board: a 503 puts the card back with Try again; two peop
   await expect(column(page, 'in_progress').locator('[data-board-card="BF-2"]')).toBeVisible()
   await expect.poll(async () => (await itemOf(team, 'BF-2')).status).toBe('in_progress')
   await expect(page.locator('[data-views-failure]')).toHaveCount(0)
+  // whoever pressed it goes on at the card, in its new column
+  await expect(column(page, 'in_progress').locator('[data-move-to="BF-2"]')).toBeFocused()
 
   // AC14: both drag BF-3 at the same moment, to In review and to Done: one move is stored. Done is opened on both
   // boards first, since either move may win and the card is then looked for in its column on both
@@ -955,6 +959,7 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   await page.unroute(down)
   await page.locator('[data-views-retry]').click()
   await expect.poll(async () => (await itemOf(team, 'RM-2')).startDate).toBe(plusDays(t, 4))
+  await expect(bar(page, 'RM-2')).toBeFocused()
 
   // the phases dialog: a new phase with its dates gets its lane and band
   await (await aboveList(page, '[data-manage-phases]')).click()
@@ -1425,13 +1430,17 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   expect(first.name).toMatch(/^EX-work-items-\d{4}-\d{2}-\d{2}\.csv$/)
   expect(first.rows).toHaveLength(4)
   expect(first.rows.slice(1).map((r) => r[0])).toEqual(shown)
-  expect(first.rows[0]).toEqual(columns.map((c) => ({ key: 'Key', title: 'Title', status: 'Status', priority: 'Priority', assignee: 'Assignee', phase: 'Phase', due: 'Due', updated: 'Updated' })[c] ?? c))
+  // the clock that the times follow stands in the head of their column
+  const clock = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(first.rows[0]).toEqual(columns.map((c) => ({ key: 'Key', title: 'Title', status: 'Status', priority: 'Priority', assignee: 'Assignee', phase: 'Phase', due: 'Due', updated: `Updated (${clock})` })[c] ?? c))
   const byKey = new Map(first.rows.slice(1).map((r) => [r[0], r]))
   const cellOf = (key: string, header: string) => byKey.get(key)![first.rows[0]!.indexOf(header)]
   expect(['Key', 'Title', 'Status', 'Priority', 'Phase', 'Due'].map((h) => cellOf('EX-4', h))).toEqual(['EX-4', 'Привет 世界 مرحبا 👩🏽‍💻', 'Ready', 'Medium', 'Sprint 準備 🚀', plusDays(t, 4)])
   // the assignee as the table shows it
   expect(cellOf('EX-4', 'Assignee')).toBe((await row(page, 'EX-4').locator('[data-cell-edit="assignee"] option:checked').textContent())?.trim())
   expect(cellOf('EX-2', 'Assignee')).toBe('')
+  // a moment as a spreadsheet takes it: a day and a time, no text
+  expect(cellOf('EX-4', `Updated (${clock})`)).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
   // AC: the title that starts with = is text in a spreadsheet
   expect(byKey.get('EX-1')![1]).toBe('\'=HYPERLINK("http://evil.test","click me")')
   expect(byKey.get('EX-2')![1]).toBe('Plain, with "quotes"')

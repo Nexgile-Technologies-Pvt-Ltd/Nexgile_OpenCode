@@ -750,7 +750,7 @@ function UserMessageEditor({ initial, edit, className, onDone }: {
           }}
           aria-label={t('chat.userMessage.editTitle')}
           rows={Math.min(8, Math.max(2, text.split('\n').length))}
-          className="min-h-11 flex-1 resize-none rounded-md bg-background px-2.5 py-1.5 text-copy text-foreground outline-none inset-ring inset-ring-border focus-visible:inset-ring-accent"
+          className="min-h-11 flex-1 resize-none rounded-md bg-background px-2.5 py-1.5 text-copy text-foreground outline-none inset-ring inset-ring-[var(--border-control)] focus-visible:inset-ring-2 focus-visible:inset-ring-focus"
           data-testid="chat-edit-input"
         />
         <TurnIconButton

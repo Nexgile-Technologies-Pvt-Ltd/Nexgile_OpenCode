@@ -1,5 +1,6 @@
 /** `nexgile doctor`: looks whether everything works on this computer, and says for each part what to do when it does not. */
 import { execFile } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { release } from 'node:os'
@@ -45,7 +46,7 @@ export function reportOf(findings: Finding[]): Report {
 const words = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 function run(program: string, args: string[], cwd: string): Promise<string | null> {
-  return new Promise((done) => { execFile(program, args, { cwd, timeout: 10_000, windowsHide: true }, (error, out) => done(error ? null : out.trim())) })
+  return new Promise((done) => { execFile(programOnPath(program), args, { cwd, timeout: 10_000, windowsHide: true }, (error, out) => done(error ? null : out.trim())) })
 }
 
 function canWrite(folder: string): boolean {

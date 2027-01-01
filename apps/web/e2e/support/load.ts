@@ -94,6 +94,32 @@ function interruptedByItself(error: unknown): boolean {
 /** The same while `page.reload()` waits: the load that Chromium began by itself ends ours. The page has its time to show, and then loads once more. */
 const endedByAnother = (error: unknown): boolean => error instanceof Error && error.message.includes('net::ERR_ABORTED')
 
+/** At most so long a test waits in Safari's engine until the files of the page that it leaves are there. */
+const FILES_MS = 5_000
+/** So long no file was on its way: the app reads ahead in several turns. */
+const QUIET_MS = 300
+
+/**
+ * In Safari's engine for Linux `page.goto` waits until the files of the page that it leaves are there. Whoever leaves while the app reads ahead, and
+ * many of them are on their way, loses the engine's network process in about one of three tries; the cookies of the test go with it, and the
+ * person is signed out ("WebKit encountered an internal error", or a 401 that nobody expects). Safari keeps its cookies on the disk.
+ */
+export function leaveWhenLoaded(page: Page): void {
+  if (page.context().browser()?.browserType().name() !== 'webkit') return
+  const onTheirWay = new Set<Request>()
+  let lastAt = -Infinity
+  page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/assets/')) onTheirWay.add(request) })
+  const onEnd = (request: Request) => { if (onTheirWay.delete(request)) lastAt = performance.now() }
+  page.on('requestfinished', onEnd)
+  page.on('requestfailed', onEnd)
+  const goto = page.goto.bind(page)
+  page.goto = async (...to) => {
+    const until = performance.now() + FILES_MS
+    while (performance.now() < until && (onTheirWay.size > 0 || performance.now() - lastAt < QUIET_MS)) await new Promise((resolve) => setTimeout(resolve, 50))
+    return goto(...to)
+  }
+}
+
 /** How long Safari's engine has until the server's answer for the page itself is there. */
 const UNANSWERED_MS = 30_000
 class Unanswered extends Error {}
@@ -129,6 +155,8 @@ export interface GotoReadyOptions {
   reloads?: number
   /** How long Safari's engine has for the answer to the page itself (default 30 s). */
   unansweredMs?: number
+  /** Comes before each load after the first: what the page is still asking would meet what the next load changes. */
+  beforeAgain?: () => Promise<unknown>
   /** Where a new load is announced (default `console.log`). */
   log?: (line: string) => void
 }
@@ -160,6 +188,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
       moduleCut = false
       let documentCut = false
       try {
+        if (load > 0) await options.beforeAgain?.()
         await gotoAnswered(page, url, options.unansweredMs ?? UNANSWERED_MS)
         await ready()
         // Without one of its modules the page may show the shell's "This page could not be loaded", which has a heading too
@@ -229,6 +258,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const onFailed = (request: Request) => {
     if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
+  let lookedAt = ''
   const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
     if (!loadCut(error) && !(isAgain && endedByAnother(error))) throw error
     cut.push({ url: page.url(), module: true, at: Date.now() })
@@ -240,14 +270,18 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
     for (let loads = 1; ; loads++) {
       const until = Date.now() + timeout
       for (;;) {
-        if (await ready.isVisible().catch(() => false)) return
+        if (await ready.isVisible().catch((error: unknown) => {
+          // the place is there twice, for one: without these words it seems that nothing came
+          lookedAt = /strict mode violation[^\n]*/.exec(String(error))?.[0] ?? ''
+          return false
+        })) return
         const module = cut.findLast(c => c.module)
         if ((module && Date.now() - module.at >= settleMs) || Date.now() >= until) break
         await sleep(pollMs)
       }
       if (cut.length === 0 || loads > reloads) {
         const why = cut.length === 0 ? `within ${timeout} ms` : `after ${loads} loads, the last with ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url})`
-        throw new Error(`${page.url()}: ${String(ready)} did not show ${why}`)
+        throw new Error(`${page.url()}: ${String(ready)} did not show ${why}${lookedAt && `: ${lookedAt}`}`)
       }
       log(`[web-e2e] ${page.url()}: ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url}), so it loads again`)
       ;(options.guard ?? guards.get(page))?.allow(CUT_IMPORT)
@@ -274,8 +308,11 @@ export interface RescueOptions {
 /** Whether the app did not start: index.html's start-up loader is still in the page (main.tsx replaces it). */
 export const NOT_STARTED = "document.getElementById('_loader') !== null"
 
-/** Whether the page says that nothing came ("Can't reach the server. Check your connection and try again."). */
-export const SAYS_OFFLINE = `document.body.innerText.includes(${JSON.stringify(words['cloud.common.offline'])})`
+/**
+ * Whether the page says that nothing came: "Can't reach the server. Check your connection and try again." of a list or a card, or
+ * "The cloud service did not answer. …" with Retry in place of the whole page, when it asked who is signed in or what the organisation has.
+ */
+export const SAYS_OFFLINE = `${JSON.stringify(['cloud.common.offline', 'web.shell.sessionFailed'].map(key => words[key]))}.some(text => document.body.innerText.includes(text))`
 /** So many times the app asks for the same before it says so (`DEFAULT_RETRY_DELAYS_MS` of @nexgile/platform-client, and the first time). */
 const TRIES = 3
 
@@ -321,6 +358,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     timer = undefined
     const first = cut[0]
     const count = cut.length
+    const asked = cut
     const threw = importThrewAt > 0 && Date.now() - importThrewAt <= settleMs + 5_000
     cut = []
     importThrewAt = 0
@@ -328,12 +366,14 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     const url = page.url()
     const shows = (what: string) => page.evaluate(what).then(Boolean, () => false)
     const unread = [...reads].find(([, n]) => n !== null && n >= TRIES)?.[0]
-    const isOffline = !threw && unread !== undefined && await shows(SAYS_OFFLINE)
+    // the same of a file of the app that says how to ask (`moreRoutes` of @nexgile/platform-client): then nothing was asked at all
+    const lost = unread ?? asked.find((url, at) => asked.slice(at).filter(other => other === url).length >= TRIES)
+    const isOffline = !threw && lost !== undefined && await shows(SAYS_OFFLINE)
     const stalled = threw || isOffline || await shows(NOT_STARTED)
     if (!stalled || stopped || held.has(page) || page.url() !== url) return
     left--
     options.guard?.allow(CUT_IMPORT)
-    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${unread} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
+    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${lost} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
       : `[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
     reloading = true
     rescues.set(page, (rescues.get(page) ?? 0) + 1)

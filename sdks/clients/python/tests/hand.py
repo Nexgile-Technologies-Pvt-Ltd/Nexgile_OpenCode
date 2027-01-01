@@ -260,7 +260,7 @@ KINDS = (Refused, NotReached, TookTooLong, Stopped, RunFailed, FileRefused, Wron
 
 def failed(error: BaseException) -> Values:
     kind = next((one.__name__ for one in KINDS if isinstance(error, one)), "Stopped" if isinstance(error, asyncio.CancelledError) else "WrongUse" if isinstance(error, (ValueError, TypeError)) else "Unknown")
-    names = {"status": "status", "reason": "reason", "code": "code", "fields": "fields", "say": "say", "state": "state", "runId": "run_id"}
+    names = {"status": "status", "reason": "reason", "code": "code", "fields": "fields", "say": "say", "requestId": "request_id", "state": "state", "runId": "run_id"}
     after = getattr(error, "retry_after", None)
     text = "".join(traceback.format_exception(type(error), error, error.__traceback__)) + repr(error) + repr(vars(error))
     return {"kind": kind, **{name: getattr(error, mine, None) for name, mine in names.items()}, "retryAfterMs": None if after is None else round(after * 1000), "message": str(error), "text": text}

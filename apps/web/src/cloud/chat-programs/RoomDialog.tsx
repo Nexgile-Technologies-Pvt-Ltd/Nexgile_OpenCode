@@ -22,6 +22,7 @@ const SHOWS = [
   { what: 'reports', label: 'web.chatPrograms.shows.reports', hint: 'web.chatPrograms.shows.reportsHint' },
   { what: 'code', label: 'web.chatPrograms.shows.code', hint: 'web.chatPrograms.shows.codeHint' },
   { what: 'cost', label: 'web.chatPrograms.shows.cost', hint: 'web.chatPrograms.shows.costHint' },
+  { what: 'data', label: 'web.chatPrograms.shows.data', hint: 'web.chatPrograms.shows.dataHint' },
 ] as const
 
 export function RoomDialog({ orgId, room, personal, onClose, onSaved }: { orgId: string; room: ChatRoom; personal: boolean; onClose(): void; onSaved(room: ChatRoom): void }) {
@@ -125,11 +126,11 @@ export function RoomDialog({ orgId, room, personal, onClose, onSaved }: { orgId:
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-1.5 text-label-sm font-medium">{t('web.chatPrograms.shows.title')}</legend>
             {details.item.isShared && <Notice tone="info">{t('web.chatPrograms.shows.sharedHint')}</Notice>}
-            {SHOWS.map(({ what, label, hint }) => (
-              <div key={what} className="flex items-start gap-2 text-label-sm">
-                <input type="checkbox" id={`${id}-${what}`} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" checked={now.shows[what]} disabled={busy} aria-describedby={`${id}-${what}-hint`} onChange={(event) => change({ shows: { ...now.shows, [what]: event.target.checked } })} data-chat-shows-switch={what} />
+            {SHOWS.filter(({ what }) => now.shows[what] !== undefined).map(({ what, label, hint }) => (
+              <div key={what} className="relative isolate flex items-start gap-2 text-label-sm max-sm:min-h-10 pointer-coarse:min-h-10">
+                <input type="checkbox" id={`${id}-${what}`} className="relative z-1 mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" checked={now.shows[what] === true} disabled={busy} aria-describedby={`${id}-${what}-hint`} onChange={(event) => change({ shows: { ...now.shows, [what]: event.target.checked } })} data-chat-shows-switch={what} />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <label htmlFor={`${id}-${what}`} className="cursor-pointer">{t(label)}</label>
+                  <label htmlFor={`${id}-${what}`} className="cursor-pointer max-sm:after:absolute max-sm:after:inset-0 pointer-coarse:after:absolute pointer-coarse:after:inset-0">{t(label)}</label>
                   <span id={`${id}-${what}-hint`} className="text-secondary">{t(hint)}</span>
                 </span>
               </div>

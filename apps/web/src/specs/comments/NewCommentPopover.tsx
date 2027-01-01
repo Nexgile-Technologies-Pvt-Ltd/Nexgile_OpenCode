@@ -9,11 +9,12 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FindingKind } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { NotRead } from '../components/choices'
 import { shownText } from '../editor/shown-text'
 import { COMMENT_BUTTON } from './buttons'
 import { KindField } from './KindField'
 import { CommentComposer, type SendAgain } from './MentionPicker'
-import { draftKey, type DraftStore, type MentionCandidate } from './model'
+import { draftKey, type DraftStore, type MentionCandidate, type UnreadPeople } from './model'
 import type { NewThreadDraft } from './store'
 import { shortText } from '../../short-text'
 
@@ -31,6 +32,8 @@ export interface NewCommentPopoverProps {
   mac?: boolean
   /** Guests read the document: the comment says so, and can be kept from them. */
   guestsRead: boolean
+  /** Whether they do, and whom one can mention, could not be read. */
+  unread?: UnreadPeople | undefined
   membersOnly: boolean
   onMembersOnly(only: boolean): void
   onPost(body: string): Promise<boolean>
@@ -76,6 +79,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
           </Notice>
         </div>
       )}
+      {props.unread && <NotRead choices={props.unread} />}
       {(props.guestsRead || props.membersOnly) && (
         <div className="flex flex-col gap-0.5 text-label-sm" data-new-comment-audience={props.membersOnly ? 'members' : 'all'}>
           <label className="flex w-fit items-center gap-1.5 font-medium">

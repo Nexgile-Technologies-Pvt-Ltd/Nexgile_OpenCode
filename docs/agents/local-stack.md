@@ -595,10 +595,13 @@ Stockly is one database. For a question over several systems, `bun run company:d
 | 4175 | `NEXGILE_DEV_MODEL_MAKERS_PORT` |
 | 4176 | `NEXGILE_DEV_PAGE_READERS_PORT` |
 | 4180 | `NEXGILE_DEV_INDEXES_PORT` |
+| 4190 | `NEXGILE_DEV_COMPANY_WAREHOUSE_PORT` |
+| 4191 | `NEXGILE_DEV_COMPANY_SALESFORCE_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 | 5446 | `NEXGILE_DEV_COMPANY_PG_PORT` |
 | 5447 | `NEXGILE_DEV_COMPANY_ERP_PORT` |
+| 5448 | `NEXGILE_DEV_COMPANY_SUPPORT_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
@@ -623,7 +626,8 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_B
 | `Stockly, the made-up database, could not be installed … tables in the schemas public and archive that are not Stockly's` | The database `stockly` of this cluster is Stockly's alone, and each start replaces it. Move your tables to a database of another name, or delete the cluster with `reset --yes` |
 | `status` shows `down` for Stockly while the rest is up | The stack was started before Stockly came. `bun run agents:dev stop`, then start again |
 | `port 5182 (the console) is in use on 127.0.0.1` although `status` says that agents:dev is not running | A part was ended by force and not by `stop`, and a child of it still holds the port: the console is a `vite` that a `bun` started, and that `bun` is gone. `stop` ends only what a start recorded, so end this one yourself. On Linux `lsof -ti tcp:5182` prints its number for `kill` |
-| A part `did not answer in 60 seconds` or `ended with code …` | The message has the last lines of its log. The logs are `infra/.data/logs/agents-<part>.log` |
+| `Runtime does not answer yet` | Wait. On a computer that reads the files for the first time, and above all on Windows, the first start can take more than a minute. The next ones take seconds |
+| A part `did not answer in 3 minutes` or `ended with code …` | The message has the last lines of its log. The logs are `infra/.data/logs/agents-<part>.log` |
 
 `reset` without `--yes` deletes nothing and lists what it would delete. It deletes the folder of the cluster only when it is a cluster of PostgreSQL or is empty.
 

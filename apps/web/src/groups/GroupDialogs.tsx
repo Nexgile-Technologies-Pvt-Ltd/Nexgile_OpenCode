@@ -18,6 +18,8 @@ import { reportSettingsProblem } from '../settings/settings-crash'
 import { apart, nameProps } from '../shell/display'
 import { useRoleLabel } from '../shell/OrgSwitcher'
 import { platform } from '../shell/platform'
+import { useOnce } from '../studio/once'
+import { untilGone } from '../studio/studio-errors'
 import { groupProblem, usesOf, type GroupProblem } from './model'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
@@ -69,6 +71,7 @@ export function GroupForm({ orgId, group, onSaved, onGone, onClose }: { orgId: s
   /** What stood there when the person looked, or was told of it. */
   const [was, setWas] = useState({ name: group?.name ?? '', description: group?.description ?? '' })
   const name = useRef<HTMLInputElement>(null)
+  const once = useOnce()
   const { busy, problem, setProblem, run } = useGroupRequest()
   const isMissing = form.name.trim() === ''
   const change = (next: Partial<typeof form>) => {
@@ -81,7 +84,7 @@ export function GroupForm({ orgId, group, onSaved, onGone, onClose }: { orgId: s
     if (isMissing) return name.current?.focus()
     void run(async () => {
       const now = { name: form.name.trim(), description: form.description.trim() }
-      if (!group) return onSaved((await platform.call('studio.groups.create', { params: { orgId }, body: now })).group)
+      if (!group) return onSaved((await once(now, idempotencyKey => platform.call('studio.groups.create', { params: { orgId }, body: now }, { idempotencyKey }))).group)
       // only what was changed here: somebody else may have written the other one meanwhile
       const body = { ...(now.name !== was.name && { name: now.name }), ...(now.description !== was.description && { description: now.description }) }
       onSaved(Object.keys(body).length === 0 ? group : await platform.call('studio.groups.update', { params: { orgId, groupId: group.id }, body: { ...body, was } }))
@@ -217,7 +220,7 @@ export function usedWords(group: StudioGroup, t: Translate, locale: string): str
   return formatList(usesOf(group).map(({ use, count }) => t(`web.groups.uses.${use}`, { count, number: formatNumber(count, { locale }) })), { locale })
 }
 
-export function DeleteGroup({ orgId, group, onDone, onGone, onClose }: { orgId: string; group: StudioGroup; onDone(): void; onGone(): void; onClose(): void }) {
+export function DeleteGroup({ orgId, group, onDone, onClose }: { orgId: string; group: StudioGroup; onDone(): void; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const used = usedWords(group, t, locale)
@@ -236,13 +239,8 @@ export function DeleteGroup({ orgId, group, onDone, onGone, onClose }: { orgId: 
       busyLabel={t('web.groups.delete.busy')}
       describe={error => problemWords(groupProblem(error), t, locale)}
       onConfirm={async () => {
-        try {
-          await platform.call('studio.groups.delete', { params: { orgId, groupId: group.id }, body: {} })
-        } catch (error) {
-          // somebody else deleted it in the same moment: that is what was wanted
-          if (!groupProblem(error).gone) throw error
-          return onGone()
-        }
+        // deleted already, by somebody else or by a press whose answer got lost: that is what was wanted
+        await untilGone(platform.call('studio.groups.delete', { params: { orgId, groupId: group.id }, body: {} }))
         onDone()
       }}
       onClose={onClose}
@@ -264,11 +262,7 @@ export function TakeOut({ orgId, group, person, onDone, onClose }: { orgId: stri
       busyLabel={t('web.groups.take.busy')}
       describe={error => problemWords(groupProblem(error), t, locale)}
       onConfirm={async () => {
-        try {
-          await platform.call('studio.groups.remove', { params: { orgId, groupId: group.id, userId: person.id }, body: {} })
-        } catch (error) {
-          if (!groupProblem(error).gone) throw error
-        }
+        await untilGone(platform.call('studio.groups.remove', { params: { orgId, groupId: group.id, userId: person.id }, body: {} }))
         onDone()
       }}
       onClose={onClose}

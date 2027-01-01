@@ -457,7 +457,7 @@ class Walk {
     if (!items) return null
     const [least, most] = [safeWhole(field(schema, 'minItems')), safeWhole(field(schema, 'maxItems'))]
     const inOrder = (least ?? 0) >= 0 && (least ?? 0) <= (most ?? Infinity) && (most ?? 0) <= PACKAGE_LIMITS.fileBytes
-    return { type: 'array', ...base, items, ...(least !== undefined && least > 0 && inOrder ? { minItems: least } : {}), ...(most !== undefined && inOrder ? { maxItems: most } : {}) }
+    return { type: 'array', ...base, items, ...(least !== undefined && least > 0 && inOrder ? { minItems: least } : {}), ...(most !== undefined && most > 0 && inOrder ? { maxItems: most } : {}) }
   }
 
   private group(schema: Fields, base: Base, at: Place): DataSchema | null {

@@ -31,13 +31,13 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
 import { CliRpcClient } from '../../apps/test-client/src/client.ts'
 import { kvmArgs } from '../../apps/platform-api/src/modules/runners/providers/docker-kvm.ts'
 import { ANDROID_PRESET, BUILD_PRESETS } from '../../apps/web/src/settings/pages/network-model.ts'
-import { PHONE_FEATURE, PHONE_SYSTEMS, type BrowserPanelFrame, type PhonesState, type PhoneState, type PhoneSystem } from '../../packages/protocol/src/index.ts'
+import { isAndroid, PHONE_FEATURE, PHONE_SYSTEMS, type BrowserPanelFrame, type PhonesState, type PhoneState, type PhoneSystem } from '../../packages/protocol/src/index.ts'
 import { LAYERS_PATH, layerFiles } from '../dev/layer-files.ts'
 import { commandOutput } from './breakout/driver.ts'
 
@@ -155,7 +155,7 @@ const WALK: Step[] = [
   fill('#body', '2 litres, 1.5 % fat'),
   press('#save', /Saved/),
   press('"Milk"', /value="Milk"/),
-  act('back; back', /Your notes/),
+  act('back', /Your notes/),
   act('turn', /Your notes/),
   press('#add', /#title/),
   act('turn', /#title/),
@@ -262,9 +262,20 @@ async function main(): Promise<number> {
     check((await olivia.refusal('phone:start', 'android-15')).includes('licence'), 'with it none starts until somebody accepted the licence')
     const before = await openTerminal('before the licence')
     check((await olivia.run(before, 'command -v adb; ls -d ~/.android/sdk 2>/dev/null; true')) === '', 'and no command finds the Android tools')
-    platform.setHeartbeatAnswer({ enabledFeatures: [PHONE_FEATURE], phones: { licenceAccepted: true } })
-    const offered = await waitFor('phones to be offered', () => olivia.state && olivia.state.status !== 'licence' && olivia.state)
+    const accept = async () => {
+      platform!.setHeartbeatAnswer({ enabledFeatures: [PHONE_FEATURE], phones: { licenceAccepted: true } })
+      return waitFor('phones to be offered', () => olivia.state && olivia.state.status !== 'licence' && olivia.state)
+    }
+    // Every command may write where the tools come: a link there is no way into the runner's own files
+    await olivia.run(before, 'ln -s /data/config ~/.android/sdk')
+    const offered = await accept()
     if (!check(offered.status === 'ready', 'once it is accepted a phone can start', offered.reason ?? offered.status)) return 1
+    check(docker('exec', container, 'sh', '-c', 'ls -d /data/config/licenses /data/config/platform-tools').out === '' && log().includes('"phone.tools_refused"'), 'a link that a command put in the place of their folder leads the runner nowhere')
+    await olivia.run(before, 'rm ~/.android/sdk')
+    platform.setHeartbeatAnswer({ enabledFeatures: [PHONE_FEATURE], phones: { licenceAccepted: false } })
+    await waitFor('the licence to be taken back', () => olivia.state?.status === 'licence')
+    await accept()
+    check((await olivia.run(before, 'grep -c . ~/.android/sdk/licenses/android-sdk-license')) === '1', 'and without it the licence is there for every build')
     const terminal = await openTerminal('after it')
     check(/no such file/i.test(await olivia.run(terminal, 'ls -l /dev/kvm')), 'no command sees /dev/kvm')
 
@@ -293,8 +304,10 @@ async function main(): Promise<number> {
     if (!isMadeUp) {
       console.log('2. the project is built in the workspace')
       let at = performance.now()
-      docker('cp', builtProject ?? join(ROOT, 'infra/dev/fixtures/android-notes'), `${container}:/data/workspace/`)
-      docker('exec', '--user', '0:0', container, 'chown', '-R', '10001:10001', PROJECT)
+      // Not `docker cp`: its files are root's, and root in this container has no right to give them to the runner
+      const project = builtProject ?? join(ROOT, 'infra/dev/fixtures/android-notes')
+      const copied = spawnSync('bash', ['-c', 'set -o pipefail; tar -C "$1" -c "$2" | docker exec -i "$3" tar -x -C /data/workspace', 'copy', dirname(project), basename(project), container], { encoding: 'utf8' })
+      if (copied.status !== 0) throw new Error(`the project was not copied: ${copied.stderr.trim()}`)
       if (builtProject) await olivia.run(terminal, `cd ${PROJECT}`)
       if (!builtProject) {
         const jdk = 'mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz -C ~/.local/jdk --strip-components 1 && export JAVA_HOME=~/.local/jdk PATH=~/.local/jdk/bin:$PATH && java -version 2>&1 | grep version'
@@ -360,11 +373,12 @@ async function main(): Promise<number> {
         await served.close()
       }
 
-      for (const system of (Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).filter(one => !only || one === only)) {
+      for (const system of (Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).filter(one => isAndroid(one) && (!only || one === only))) {
         const first = await startOf(system)
         measured[`${system} first start, seconds`] = first.seconds
         shoot(`${system}-start`)
-        const { memoryBytes } = olivia.phone(first.id)!
+        // Counted a few seconds after it runs
+        const memoryBytes = await waitFor('its memory', () => olivia.phone(first.id)?.memoryBytes, 60_000 * patience).catch(() => undefined)
         measured[`${system} memory, MB`] = Math.round((memoryBytes ?? 0) / 1024 / 1024)
         await olivia.call('phone:stop', first.id)
         await waitFor('its end', () => olivia.state?.phones.length === 0, 60_000)
@@ -372,6 +386,9 @@ async function main(): Promise<number> {
         measured[`${system} start to first touch, seconds`] = next.seconds
         check(isSlow || next.seconds < START_SECONDS, `${PHONE_SYSTEMS[system].name}: from the start to the first touch under ${START_SECONDS} s`, `${next.seconds} s; with the tools fetched and a new phone ${first.seconds} s`)
 
+        // Words for whoever reads why one of the later checks failed
+        const wayOfThePhone = async (when: string) => console.log(`     its network ${when}: ${(await olivia.run(terminal, 'adb shell "ip route show table all | grep -v fe80 | head -n 8; dumpsys connectivity | grep -i \'default network:\' | head -n 2; cmd wifi status | head -n 4"', 60_000 * patience)).replace(/\s+/g, ' ').slice(0, 900)}`)
+        await wayOfThePhone('after its start')
         console.log(`4. an agent walks through the app on ${PHONE_SYSTEMS[system].name}`)
         await walk(system, next.id)
 
@@ -385,6 +402,9 @@ async function main(): Promise<number> {
           check(builtProject ? /OK \(2 tests\)/.test(tested) : /rc 0/.test(tested) && /tests="2"[^>]*failures="0"|tests="2" failures="0"/.test(tested),
             `${builtProject ? 'the runner of the tests on the phone' : 'connectedDebugAndroidTest'} finds the app, and both tests pass`, tested.replace(/\s+/g, ' ').slice(0, 500))
           await olivia.run(terminal, 'mkdir -p /tmp/served && echo from-the-workspace > /tmp/served/note && (cd /tmp/served && python3 -m http.server 8787 > /dev/null 2>&1 &); sleep 4')
+          await wayOfThePhone('after the walk')
+          // At localhost it is the phone's own, until somebody leads a port of it here
+          await olivia.run(terminal, 'adb reverse tcp:8787 tcp:8787', 30_000 * patience)
           for (const host of ['10.0.2.2', 'localhost']) {
             const heard = await olivia.run(terminal, `adb shell "printf 'GET /note HTTP/1.0\\r\\n\\r\\n' | nc -w 5 ${host} 8787" | tail -n 1`, 30_000 * patience)
             check(heard.includes('from-the-workspace'), `the phone reaches a server of the workspace at ${host}`, heard.slice(0, 200))
@@ -401,7 +421,7 @@ async function main(): Promise<number> {
     const apk = isMadeUp ? '/data/workspace/notes.apk' : APK
     if (isMadeUp) docker('cp', join(work, 'notes.apk'), `${container}:${apk}`)
     /** The parts of its screen, by their id or their words; the middle of each. */
-    const partsOf = async (terminal: string) => [...(await olivia.run(terminal, "adb shell uiautomator dump /dev/tty 2> /dev/null | sed 's/<node/\\n<node/g' | grep -o ' text=.*'", 60_000 * patience)).matchAll(/ text="([^"]*)" resource-id="([^"]*)".*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
+    const partsOf = async (terminal: string) => [...(await olivia.run(terminal, "adb shell 'uiautomator dump /data/local/tmp/smoke.xml > /dev/null; cat /data/local/tmp/smoke.xml' 2> /dev/null | sed 's/<node/\\n<node/g' | grep -o ' text=.*'", 60_000 * patience)).matchAll(/ text="([^"]*)" resource-id="([^"]*)".*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
       .map(([, text = '', id = '', ...box]) => { const [left, top, right, bottom] = box.map(Number) as [number, number, number, number]; return { text, id: id.split('/').at(-1)!, x: (left + right) / 2, y: (top + bottom) / 2 } })
     const partOf = (terminal: string, name: string) => waitFor(`"${name}" on the phone`, async () => (await partsOf(terminal)).find(({ id, text }) => id === name || text === name), 60_000 * patience, 300)
     const tap = async (terminal: string, name: string, before = () => undefined as void) => {

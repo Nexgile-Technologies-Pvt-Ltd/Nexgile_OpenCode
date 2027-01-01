@@ -26,6 +26,7 @@ import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
 import { runUserDisabledHooks } from './hooks.ts'
+import { accountOfDirectory, type CompanyWord, hasNumber, isSomebodyElse, onlySaid, othersWith, takeAddress } from './whose-address.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
@@ -128,10 +129,14 @@ export interface SessionRow extends SessionTimes {
 
 /** PLT-18: a sign-in through an organisation's own provider. */
 export interface OrgSignIn {
+  orgId: string
   providerId: string
+  /** The settings under which the provider gives its numbers (`user_identities.issued_by`). */
+  issuedBy: string
   /**
    * Link the identity to an existing person with the same email (only when the email's domain is verified by the
-   * provider's organisation and the provider asserts it); otherwise PLT-03's `account_exists` stands.
+   * provider's organisation and the provider asserts it); otherwise PLT-03's `account_exists` stands. Never to the
+   * account of somebody who is known to be another person (whose-address.ts).
    */
   linkByEmail: boolean
   /** The session ends this many hours after sign-in at the latest. */
@@ -151,7 +156,7 @@ export interface FinishInput {
    * OPS-13: asked just before a new account is made (never for a sign-in to an existing one); false refuses it with
    * `signup_limited` (the handler counts new accounts per address).
    */
-  mayCreateAccount?: () => Promise<boolean>
+  mayCreateAccount?: (tx: Tx) => Promise<boolean>
   /**
    * ADR 0013: this service itself proved the mailbox (the code by email), so a new identity joins the person whose
    * verified primary email it is. A person whose email was never verified is not joined (`account_exists`): someone
@@ -160,8 +165,17 @@ export interface FinishInput {
   linkVerifiedEmail?: boolean
 }
 
+/** What the company says, where its word counts: an address at a domain that it has confirmed. */
+const companyWord = ({ provider, subject, email }: Pick<VerifiedIdentity, 'provider' | 'subject' | 'email'>, org: OrgSignIn | null | undefined): CompanyWord | null => {
+  const address = cut(email, 320)
+  return org?.linkByEmail && address ? { orgId: org.orgId, provider, subject, issuedBy: org.issuedBy, email: address } : null
+}
+
+/** The `user_identities.provider` of the numbers that the directory of an organisation gives people. Nobody signs in with one. */
+const directoryOf = (orgId: string): string => `directory:${orgId}`
+
 export type FinishResult =
-  | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; linked: boolean; absoluteExpiresAt: Date }
+  | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; linked: boolean; /** Who had the address before, and is somebody else (whose-address.ts). */ addressFrom: string | null; absoluteExpiresAt: Date }
   | { kind: 'account_exists' | 'user_disabled' | 'account_suspended' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
 
 export interface MeRow {
@@ -393,14 +407,46 @@ export class IdentityStore {
     const result = await this.db.system(
       'identity.lookup',
       async (tx) => {
-        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
-          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at
+        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null; domain_moved: boolean }>`
+          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at,
+            u.email_verified and exists (select 1 from org_domains d where d.domain = split_part(u.primary_email::text, '@', 2)::citext and d.state = 'verified' and d.org_id <> ${input.org?.orgId ?? null}::uuid) as domain_moved
           from user_identities i join users u on u.id = i.user_id
           where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
         let userId: string
         let created = false
         let linked = false
-        let existing = found[0]
+        let addressFrom: string | null = null
+        let existing: (typeof found)[number] | undefined = found[0]
+        const word = companyWord(input.identity, input.org)
+        if (word) {
+          // the address is the number of the person, and the company's directory has it with somebody else by now
+          if (existing && !hasNumber(word) && (await isSomebodyElse(tx, existing.user_id, word))) {
+            addressFrom = existing.user_id
+            await takeAddress(tx, existing.user_id, word)
+            existing = undefined
+          }
+          for (const other of await othersWith(tx, word, existing?.user_id ?? null)) {
+            addressFrom = other
+            await takeAddress(tx, other, word)
+          }
+        }
+        const join = async (person: { id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }) => {
+          // two people whom the company knows by one address can come at the same moment: the second one waits, and looks again
+          await tx.sql`select 1 from users where id = ${person.id} for update`
+          if (word && (await isSomebodyElse(tx, person.id, word))) throw new SignInRaced()
+          const identityId = Bun.randomUUIDv7()
+          await tx.sql`
+            insert into user_identities (id, user_id, provider, subject, email, issued_by, created_at)
+            values (${identityId}, ${person.id}, ${identity.provider}, ${identity.subject}, ${email}, ${input.org?.issuedBy ?? null}, ${now})`
+          existing = { user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at, domain_moved: false }
+          linked = true
+        }
+        if (!existing && word) {
+          // somebody has another address now, which is all that this provider says of them, and the company's directory knows whose it is
+          const known = await accountOfDirectory(tx, word)
+          const [person] = known ? await tx.sql<{ id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`select id, disabled_at, deleted_at, suspended_at from users where id = ${known} and deleted_at is null` : []
+          if (person) await join(person)
+        }
         if (!existing && email && (input.org?.linkByEmail || input.linkVerifiedEmail)) {
           // PLT-18: the organisation verified the email's domain and its provider asserts this email, so the identity
           // joins the person who has it (step 6). ADR 0013: a code sent to the mailbox proves it too, and joins the
@@ -408,14 +454,7 @@ export class IdentityStore {
           const owner = await tx.sql<{ id: string; email_verified: boolean; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
             select id, email_verified, disabled_at, deleted_at, suspended_at from users where primary_email = ${email} and deleted_at is null limit 1`
           const person = owner[0]
-          if (person && (input.org?.linkByEmail || person.email_verified)) {
-            const identityId = Bun.randomUUIDv7()
-            await tx.sql`
-              insert into user_identities (id, user_id, provider, subject, email, created_at)
-              values (${identityId}, ${person.id}, ${identity.provider}, ${identity.subject}, ${email}, ${now})`
-            existing = { user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at }
-            linked = true
-          }
+          if (person && (input.org?.linkByEmail || person.email_verified)) await join(person)
         }
         if (existing) {
           userId = existing.user_id
@@ -423,13 +462,16 @@ export class IdentityStore {
           // OPS-13: an operator suspended the account; no session is made until `unsuspend`.
           if (existing.suspended_at) return { kind: 'account_suspended', userId } as FinishResult
           if (!domainAllowed) return { kind: 'domain_not_allowed', userId } as FinishResult
+          // Another organisation has proved the domain of their address since: this one's provider speaks for it no longer.
+          if (existing.domain_moved) return { kind: 'domain_not_allowed', userId } as FinishResult
           await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
-          await tx.sql`update user_identities set email = ${email} where id = ${existing.identity_id}`
-          // The email follows the provider unless another person already has it.
+          await tx.sql`update user_identities set email = ${email}, issued_by = ${input.org?.issuedBy ?? null} where id = ${existing.identity_id}`
+          // The email follows the provider unless another person already has it. What was proved once stays proved where the provider of an
+          // organisation says the same address without a domain that counts, as after a mistake in the DNS.
           if (email) {
             await tx.sql`
               update users set primary_email = ${email}, email_verified = ${identity.emailVerified}
-              where id = ${userId} and (primary_email is distinct from ${email} or email_verified <> ${identity.emailVerified})
+              where id = ${userId} and (primary_email is distinct from ${email} or email_verified <> ${identity.emailVerified} and (${identity.emailVerified} or ${!input.org}))
                 and not exists (select 1 from users o where o.primary_email = ${email} and o.id <> ${userId} and o.deleted_at is null)`
           }
         } else {
@@ -440,22 +482,23 @@ export class IdentityStore {
             const taken = await tx.sql<{ same: boolean }>`
               select exists (select 1 from user_identities i where i.user_id = u.id and i.provider = ${identity.provider} and i.subject = ${identity.subject}) as same
               from users u where u.primary_email = ${email} and u.deleted_at is null limit 1`
-            // The user with this email holds this very identity: its first sign-in committed after our lookup above.
-            if (taken[0]?.same) throw new SignInRaced()
+            // The user with this email holds this very identity: its first sign-in committed after our lookup above. Where the
+            // company's word counts, whoever had the address before was joined or has lost it: another first sign-in committed.
+            if (taken[0] && (word || taken[0].same)) throw new SignInRaced()
             if (taken.length > 0) return { kind: 'account_exists', userId: null } as FinishResult
           }
           // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
           const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
           if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
-          if (input.mayCreateAccount && !(await input.mayCreateAccount())) return { kind: 'signup_limited', userId: null } as FinishResult
+          if (input.mayCreateAccount && !(await input.mayCreateAccount(tx))) return { kind: 'signup_limited', userId: null } as FinishResult
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`
             insert into users (id, primary_email, email_verified, display_name, created_at, last_sign_in_at)
             values (${userId}, ${email}, ${identity.emailVerified && email !== null}, ${displayName}, ${now}, ${now})`
           await tx.sql`
-            insert into user_identities (id, user_id, provider, subject, email, created_at)
-            values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${now})`
+            insert into user_identities (id, user_id, provider, subject, email, issued_by, created_at)
+            values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${input.org?.issuedBy ?? null}, ${now})`
           await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', target: { type: 'user', id: userId }, details: { provider: identity.provider } }, tx)
         }
 
@@ -493,7 +536,7 @@ export class IdentityStore {
           { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,
         )
-        return { kind: 'ok', userId, sessionId, token, created, linked, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
+        return { kind: 'ok', userId, sessionId, token, created, linked, addressFrom, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
       },
       { name: 'identity.sign_in' },
     )
@@ -824,18 +867,57 @@ export class IdentityStore {
     return count
   }
 
-  /** PLT-18: the person an identity or (for linking) an email already belongs to, before the sign-in finishes. */
-  async personFor(identity: { provider: string; subject: string; email: string | null }, byEmail: boolean): Promise<string | null> {
+  /** PLT-18: the person an identity or (for linking) an email already belongs to, before the sign-in finishes; `org`: the one they sign in through. */
+  async personFor(identity: Pick<VerifiedIdentity, 'provider' | 'subject' | 'email'>, org: OrgSignIn | null): Promise<string | null> {
     return this.db.system(
       'identity.lookup',
       async (tx) => {
-        const rows = await tx.sql<{ user_id: string }>`select user_id from user_identities where provider = ${identity.provider} and subject = ${identity.subject}`
-        if (rows[0]) return rows[0].user_id
-        if (!byEmail || !identity.email) return null
-        const people = await tx.sql<{ id: string }>`select id from users where primary_email = ${identity.email} and deleted_at is null limit 1`
-        return people[0]?.id ?? null
+        const word = companyWord(identity, org)
+        const [own] = await tx.sql<{ user_id: string }>`select user_id from user_identities where provider = ${identity.provider} and subject = ${identity.subject}`
+        if (own && !(word && !hasNumber(word) && (await isSomebodyElse(tx, own.user_id, word)))) return own.user_id
+        if (!word) return null
+        const known = await accountOfDirectory(tx, word)
+        if (known) return known
+        const [person] = await tx.sql<{ id: string }>`select id from users where primary_email = ${word.email} and deleted_at is null limit 1`
+        return person && !(await isSomebodyElse(tx, person.id, word)) ? person.id : null
       },
       { name: 'identity.person_lookup' },
+    )
+  }
+
+  /**
+   * The account of somebody whom the directory of an organisation sends: under the number that it gave them before, or with this address. Not one that
+   * the directory had under another number: the address is somebody else's now. Nor one whose address was only said (`onlySaid`).
+   */
+  async personOfDirectory(orgId: string, { number, address }: { number: string | null; address: string | null }): Promise<string | null> {
+    const directory = directoryOf(orgId)
+    return this.db.system(
+      'identity.lookup',
+      async (tx) => {
+        const [person] = address === null
+          ? await tx.sql<{ id: string }>`select u.id from user_identities i join users u on u.id = i.user_id where i.provider = ${directory} and i.subject = ${number} and u.deleted_at is null`
+          : await tx.sql<{ id: string }>`
+            select u.id from users u where u.primary_email = ${address} and u.deleted_at is null
+              and not exists (select 1 from user_identities i where i.user_id = u.id and i.provider = ${directory} and i.subject <> ${number}) and not ${onlySaid(tx, orgId)} limit 1`
+        return person?.id ?? null
+      },
+      { name: 'identity.person_lookup' },
+    )
+  }
+
+  /** Whether the address of a member or guest of the organisation was only said, by somebody whom it does not know (`onlySaid`). */
+  async isAddressOnlySaid(orgId: string, userId: string): Promise<boolean> {
+    return this.db.system('identity.lookup', async (tx) => (await tx.sql`select 1 from users u where u.id = ${userId} and ${onlySaid(tx, orgId)}`).length > 0, { name: 'identity.person_lookup' })
+  }
+
+  /** The directory deletes somebody, and its entry goes. Under which number it had them stays: their address can come again, with them or with somebody else. */
+  async rememberDirectoryNumber(orgId: string, number: string, userId: string): Promise<void> {
+    await this.db.system(
+      'identity.lookup',
+      (tx) => tx.sql`
+        insert into user_identities (id, user_id, provider, subject, created_at) values (${Bun.randomUUIDv7()}, ${userId}, ${directoryOf(orgId)}, ${number}, ${new Date(this.now())})
+        on conflict (provider, subject) do update set user_id = excluded.user_id`,
+      { name: 'identity.directory_number' },
     )
   }
 
@@ -879,6 +961,11 @@ export function cleanupIdentity(db: Db, nowMs: number): Promise<{ attempts: numb
       const sessions = await tx.sql`
         delete from user_sessions
         where (revoked_at is not null and revoked_at < ${before}) or absolute_expires_at < ${before} or idle_expires_at < ${before}`
+      // the numbers of a directory go with the people that it sent, once it is disconnected or its organisation deleted
+      await tx.sql`
+        delete from user_identities i using (select id, case when provider like 'directory:%' then substr(provider, 11)::uuid end as org_id from user_identities where provider like 'directory:%') d
+        where i.id = d.id and not exists (select 1 from org_directory_people p where p.org_id = d.org_id)
+          and not exists (select 1 from api_tokens t where t.org_id = d.org_id and t.revoked_at is null and 'directory:sync' = any(t.scopes))`
       return { attempts: attempts.count ?? 0, emailCodes: emailCodes.count ?? 0, sessions: sessions.count ?? 0 }
     },
     { name: 'identity.cleanup' },

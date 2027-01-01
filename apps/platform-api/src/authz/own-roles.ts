@@ -45,7 +45,7 @@ export const standingAcross = (tx: Fragments, m = tx.fragment`m`) =>
   tx.fragment`case when ${m}.user_id is null then null else jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', case when own_roles_on(${m}.org_id) then own_rights(${m}.org_id, ${m}.user_id) end)) end`
 
 /** An action, or several of which one is enough. */
-type Actions = Action | readonly Action[]
+export type Actions = Action | readonly Action[]
 const listOf = (actions: Actions): readonly Action[] => (typeof actions === 'string' ? [actions] : actions)
 const rolesWithOne = (actions: Actions): string[] => [...new Set(listOf(actions).flatMap((a) => rolesWith(a)))]
 const rightsOf = (actions: Actions): string[] => [...new Set(listOf(actions).flatMap((a) => rightOf(a) ?? []))]

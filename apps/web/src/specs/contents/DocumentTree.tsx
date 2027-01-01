@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, FilePlus2, FolderInput, FolderMinus, FolderPlus, IndentDecrease, IndentIncrease, Layers3, ListTree, Pencil, ScrollText, Trash2 } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, SPEC_TREE_LIMITS, type MoveContentsBody, type SpecFolder, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { navigateShell, useShellHash, useShellPath } from '../../shell/router'
+import { navigateShell, useShellHash, useShellPath, useWayFromHere } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
 import type { RowAction } from '../components/ListRow'
@@ -64,7 +64,10 @@ const searched = new Map<string, string>()
 export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreeProps) {
   const { t } = useTranslation()
   const { state: read, reload, actions } = useSpecTree(client, orgId, project.id)
-  const state = useLastRead(`tree:${project.id}`, read)
+  const last = useLastRead(`tree:${project.id}`, read)
+  const isEditor = projectAllows(project, 'document.edit')
+  // who has just become a Viewer changes nothing any more, also before the tree is read again
+  const state = useMemo(() => (last.status === 'ready' && last.tree.mayEdit && !isEditor ? { ...last, tree: { ...last.tree, mayEdit: false } } : last), [last, isEditor])
   const path = useShellPath()
   const half = halfAt({ orgSlug, projectKey: project.key }, path)
   const [view, setView] = useViewState(project.id)
@@ -354,7 +357,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       )}
       {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
       {!tree.counted && <p className="px-1.5 text-label-sm text-foreground/70" data-tree-uncounted="">{t('specs.tree.uncounted')}</p>}
-      <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
+      <p role="status" data-press-result="" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
       {rows.length > 0 && (
         <TreeRows
           rows={rows}
@@ -402,6 +405,7 @@ function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, proje
   onDialog(dialog: Dialog | null): void
   onChanged(): void
 }) {
+  const leadOn = useWayFromHere()
   const { folders } = tree.tree
   const close = () => onDialog(null)
   switch (dialog.is) {
@@ -426,7 +430,7 @@ function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, proje
             const { node } = dialog.row
             const to = name === null ? null : hrefNamed(orgSlug, project.key, node, name)
             // the page of the open document has another address now
-            if (to !== null && node.href !== null && (path === node.href || path.startsWith(`${node.href}/`))) navigateShell(to + path.slice(node.href.length), { replace: true })
+            if (to !== null && node.href !== null && (path === node.href || path.startsWith(`${node.href}/`))) leadOn(to + path.slice(node.href.length), { replace: true })
           }}
         />
       )

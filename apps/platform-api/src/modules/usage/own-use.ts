@@ -64,7 +64,8 @@ const nameFor = (tx: OrgTx, userId: string) => tx.fragment`case when exists (${a
 /** Keeps how long the turn took, and what its chat is called now. */
 export async function noteTurn(tx: OrgTx, turn: TurnOver): Promise<void> {
   const { userId, work } = await personOf(tx, turn)
-  if (turn.ms) await recordTurn(tx, { ...turn, userId, work, ms: turn.ms })
+  // a message that a rule refused never reached a model: no agent worked for it, and a line of a model without a name would say so
+  if (turn.ms && (turn.model || turn.ms >= 1_000)) await recordTurn(tx, { ...turn, userId, work, ms: turn.ms })
   const title = turn.title?.trim().slice(0, 200) || null
   if (!userId || (!title && !turn.threadId && !turn.runnerProjectId) || (await isOutsider(tx, turn, userId, work))) return
   await tx.named('spend.place')`

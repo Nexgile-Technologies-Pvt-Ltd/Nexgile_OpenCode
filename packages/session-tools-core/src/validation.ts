@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod/v3';
-import matter from 'gray-matter';
+import matter from './front-matter.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ValidationResult, ValidationIssue } from './types.ts';
 

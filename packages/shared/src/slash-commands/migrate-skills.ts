@@ -23,14 +23,15 @@
  * never changed. A dry run never calls it.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, relative, sep } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR } from '../skills/storage.ts';
 import { parseSteeringContent } from '../steering/storage.ts';
 import type { SteeringInclusion } from '../steering/types.ts';
 import { IMPORT_TOOLS, type ImportTool } from './editor-commands.ts';
 import { discoverToolItems, ruleToSteering } from './import-plan.ts';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 /** Where a migrated skill says it came from */
 export const MIGRATED_FROM_KEY = 'migratedFrom';
@@ -157,7 +158,7 @@ export function planSkillMigration(projectRoot: string, options: { includeGlob?:
       if (found.unsupported || (found.kind !== 'rule' && found.kind !== 'command')) continue;
       let steering: string | undefined;
       if (found.kind === 'rule') {
-        try { steering = ruleToSteering(readFileSync(found.source, 'utf-8'), relative(projectRoot, found.source), found.dialect); } catch { continue; }
+        try { steering = ruleToSteering(readProjectText(found.source), relative(projectRoot, found.source), found.dialect); } catch { continue; }
       }
       candidates.push({ kind: found.kind, origin: tool, path: found.source, name: found.name, ...(steering ? { steering } : {}) });
     }
@@ -167,7 +168,7 @@ export function planSkillMigration(projectRoot: string, options: { includeGlob?:
   const names = new Set<string>();
   for (const candidate of candidates) {
     let text: string;
-    try { text = candidate.steering ?? readFileSync(candidate.path, 'utf-8'); } catch { continue; }
+    try { text = candidate.steering ?? readProjectText(candidate.path); } catch { continue; }
     let rule: { inclusion: SteeringInclusion; fileMatchPattern?: string[] } | undefined;
     if (candidate.kind === 'rule') {
       const parsed = parseSteeringContent(text);
@@ -203,8 +204,9 @@ export function planSkillMigration(projectRoot: string, options: { includeGlob?:
 
 /** This app's rule, turned manual: the model is no longer offered it beside the skill */
 function makeRuleManual(path: string): void {
-  const { data, body } = frontMatter(readFileSync(path, 'utf-8'));
+  const { data, body } = frontMatter(readProjectText(path));
   const { fileMatchPattern: _pattern, ...rest } = data;
+  mustNotLeadOut(path);
   writeFileSync(path, matter.stringify(body, { ...rest, inclusion: 'manual' }));
 }
 

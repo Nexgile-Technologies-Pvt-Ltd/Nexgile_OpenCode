@@ -41,7 +41,7 @@ import { checkBody, insertReply, insertThread, lockThreadsOf, rangeAnchor, type 
 import { combinedTitle, type CombinedEntry } from '../repo-sync/combined.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
-import { anchorOf, ownSuggestionId, pieces, quotable, suggestChange, textRange, type ChangeTarget } from './placed-changes.ts'
+import { anchorOf, ownSuggestionId, pieces, quotable, suggestChange, textRange, type ChangeTarget, type PlacedChange } from './placed-changes.ts'
 import { Places, type Placed } from './returned-places.ts'
 import type { Translate } from './words.ts'
 
@@ -279,7 +279,8 @@ async function documentAnswer(
       const usable = item.as === 'suggestion' || anchor?.quote ? anchor : null
       return { ...item, anchor: usable, now: (item.place === 'unsure' && now?.slice(0, RETURNED_FILE_LIMITS.wordsChars)) || null }
     })
-    return { items, already, blocks: places.total, changedBlocks: places.changed, untracked: file.marks.filter((m) => m.document === index && m.changed).length }
+    const marks = file.marks.filter((m) => m.document === index)
+    return { items, already, blocks: places.total, changedBlocks: places.changed, untracked: marks.filter((m) => m.changed).length + takenOut(marks, live, of.revision === row.revision) }
   })
   if (!found) return null
   return {
@@ -299,6 +300,16 @@ function placesIn(live: readonly PlacedText[], file: ReturnedFile, index: number
   const numbers = index === null ? [...new Set(file.marks.map((m) => m.document))] : [index]
   const all = (numbers.length > 0 ? numbers : [0]).map((n) => ({ places: new Places(live, file, n), index: n }))
   return all.reduce((best, one) => (one.places.total - one.places.changed > best.places.total - best.places.changed ? one : best))
+}
+
+/**
+ * How many blocks of ours are not in the file any more: each has a number, and one that is taken out with "Track changes" on
+ * stays in the file. Of an older version only the numbers that are left out are known, and not which of them no file shows.
+ */
+function takenOut(marks: ReturnedFile['marks'], live: readonly PlacedText[], isSameVersion: boolean): number {
+  const there = new Set(marks.map((m) => m.place))
+  if (isSameVersion) return live.filter((b, place) => !b.hidden && !there.has(place)).length
+  return there.size === 0 ? 0 : Math.max(0, Math.max(...there) + 1 - there.size - live.filter((b) => b.hidden).length)
 }
 
 /** A comment with its answers; the answers that are new when the comment is in the document already. */
@@ -331,9 +342,12 @@ function changeDraft(change: ReturnedChange, placed: Placed, keys: Keys, known: 
     maySuggest &&
     placed.place !== 'gone' &&
     placed.words &&
-    block?.suggestions === true &&
+    block !== null &&
+    // whole paragraphs may stand beside a block of code, and the block may go as a whole
+    (block.suggestions || (block.textual && block.topLevel && change.paragraph !== null)) &&
     !change.cut &&
     !change.row &&
+    !isOfParagraphs(change.paragraph) &&
     change.words.length <= RETURNED_FILE_LIMITS.wordsChars &&
     // a new line of a list, a table or a quote is no block of the document
     (!beside || block.topLevel) &&
@@ -347,6 +361,9 @@ function changeDraft(change: ReturnedChange, placed: Placed, keys: Keys, known: 
     },
   ]
 }
+
+/** What is said of a paragraph, and is no text for it. */
+const isOfParagraphs = (paragraph: ReturnedChange['paragraph']): paragraph is Exclude<ReturnedChange['paragraph'], PlacedChange['paragraph']> => paragraph === 'split' || paragraph === 'joined' || paragraph === 'note' || paragraph === 'picture'
 
 /** What a change in another one's text is in, as it was. */
 const around = ({ before, after }: ReturnedInside, words: string): string => {
@@ -428,8 +445,11 @@ async function targetsOf(env: ReturnedEnv, orgId: string, documentId: string, it
 const writtenIn = (actor: SpecsChangeActor, item: { author: string; at: string | null; key: string }) => ({ ...actor, word: { author: item.author, at: item.at, key: item.key } })
 
 /** The suggestion's id; null when the document cannot hold it as a suggestion. */
-const addSuggestion = (env: ReturnedEnv, orgId: string, actor: SpecsChangeActor, documentId: string, item: ReturnedItemInput, target: ChangeTarget): Promise<string | null> =>
-  suggestChange(env.suggestions, orgId, writtenIn(actor, item), documentId, { ...item, id: ownSuggestionId(documentId, item.key), kind: item.kind as 'insert' | 'delete' | 'replace', anchor: item.anchor! }, target)
+async function addSuggestion(env: ReturnedEnv, orgId: string, actor: SpecsChangeActor, documentId: string, item: ReturnedItemInput, target: ChangeTarget): Promise<string | null> {
+  const { paragraph } = item
+  if (isOfParagraphs(paragraph)) return null
+  return suggestChange(env.suggestions, orgId, writtenIn(actor, item), documentId, { ...item, paragraph, id: ownSuggestionId(documentId, item.key), kind: item.kind as 'insert' | 'delete' | 'replace', anchor: item.anchor! }, target)
+}
 
 /** The thread's id; null when the item is in the document already. */
 async function addComment(env: ReturnedEnv, orgId: string, actor: SpecsChangeActor, documentId: string, item: ReturnedItemInput): Promise<string | null> {
@@ -480,11 +500,20 @@ function bodyOf(item: ReturnedItemInput, t: Translate): string {
 
 function said(item: ReturnedItemInput, t: Translate): string {
   const words = squash(item.words)
+  if (item.paragraph === 'split') return t(item.text ? 'specs.docFiles.returned.comment.splitWith' : 'specs.docFiles.returned.comment.split', { words, text: item.text })
+  if (item.paragraph === 'joined') return t('specs.docFiles.returned.comment.joined', { words })
+  if (item.paragraph === 'picture') {
+    const shows = item.text || words
+    if (item.kind === 'delete') return t(shows ? 'specs.docFiles.returned.comment.noPictureShows' : 'specs.docFiles.returned.comment.noPicture', { shows })
+    return t(shows ? 'specs.docFiles.returned.comment.pictureShows' : 'specs.docFiles.returned.comment.picture', { shows })
+  }
+  if (item.paragraph === 'note') return t('specs.docFiles.returned.comment.note', { text: item.text })
   switch (item.kind) {
     case 'insert':
       return t('specs.docFiles.returned.comment.insert', { text: item.text })
     case 'delete':
-      return t('specs.docFiles.returned.comment.delete', { words })
+      // rows of a table, each on a line of its own
+      return t('specs.docFiles.returned.comment.delete', { words: item.words.split('\n').map(squash).filter(Boolean).join('\n') })
     case 'replace':
       return t('specs.docFiles.returned.comment.replace', { words, text: item.text })
     case 'answer':

@@ -302,5 +302,5 @@ export const STUDIO_FINDING_ROUTES = {
     ...studioPeople('members'), id: 'studio.findings.people', method: 'GET', path: `${IMPROVE}/people`, params: ofProject, query: z.strictObject({ q: z.string().trim().max(200).default('') }), response: StudioFindingPeople,
   }),
   'studio.watches.list': defineRoute({ ...studioRead, id: 'studio.watches.list', method: 'GET', path: `${IMPROVE}/watches`, params: ofProject, response: StudioWatchList }),
-  'studio.watches.set': defineRoute({ ...studioWrite, id: 'studio.watches.set', method: 'PUT', path: `${IMPROVE}/watches`, params: ofProject, body: StudioWatchSet, response: StudioWatch }),
+  'studio.watches.set': defineRoute({ ...studioWrite, id: 'studio.watches.set', method: 'PUT', path: `${IMPROVE}/watches`, params: ofProject, body: StudioWatchSet, response: StudioWatch, idempotency: 'supported' }),
 } as const

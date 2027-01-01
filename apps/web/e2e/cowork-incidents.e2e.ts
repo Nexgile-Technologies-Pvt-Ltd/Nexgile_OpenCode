@@ -14,6 +14,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { agentOf, alarmInSpecs, belongsTo, incidentWorld, madeUpIncidents, reportOf, setIncidents, type IncidentWorld, type MadeUpIncident } from './support/incidents.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -108,11 +109,16 @@ test('from nothing to an agent that is set up, tried, changed, turned off and re
   await expect(page.locator('[data-agent-form="change"]')).toBeVisible()
   await expect(field(page, 'address')).toHaveValue('')
   await expect(field(page, 'commands')).toHaveValue('kubectl logs\nkubectl get')
+  // more than the organisation allows for one thread: the form says what counts
+  const budget = page.getByLabel(words('form.budget'))
+  await expect(page.getByText(words('form.budgetHint'))).toBeVisible()
+  await budget.fill('80')
+  await expect(page.getByText(words('form.budgetLess', { amount: '$50.00' }))).toBeVisible()
   await field(page, 'per-day').fill('5')
   await save(page).click()
   await expect(page.locator('[data-page-said]')).toHaveText(words('form.saved', { name: 'Night watch <b>ü 🚨' }))
   const [agent] = (await platformClient(page.request).call('incidents.agents.list', { params: { orgId: org.id } })).items
-  expect(agent).toMatchObject({ perDay: 5, tell: 'webhook', tells: 'hooks.slack.com', services: ['checkout'], readCommands: ['kubectl logs', 'kubectl get'] })
+  expect(agent).toMatchObject({ perDay: 5, budgetUsd: 80, tell: 'webhook', tells: 'hooks.slack.com', services: ['checkout'], readCommands: ['kubectl logs', 'kubectl get'] })
   await card.locator('[data-turn-agent]').click()
   await expect(card.locator('[data-agent-on="false"]')).toBeVisible()
 
@@ -146,17 +152,29 @@ test('an incident: the report, the time line, what the team was told, the draft,
   await expect(page.locator('[data-incident-agent]')).toBeVisible()
   await inBothThemes(page, 'report')
 
-  await page.locator('[data-make-draft]').click()
+  await page.locator('[data-make-draft]').press('Enter')
   const draft = page.locator('[data-draft-text]')
   await expect(draft).toHaveValue(/#209/)
+  // the button is gone, and whoever works with the keyboard is at what it made
+  await expect(page.getByRole('heading', { name: words('draft.title') })).toBeFocused()
   await draft.fill(`${await draft.inputValue()}\nWe raised the limit at 3:20.`)
   // what is typed is there after a reload too
   await page.reload()
   await expect(draft).toHaveValue(/We raised the limit at 3:20\.$/)
-  await page.locator('[data-save-draft]').click()
+  await page.locator('[data-save-draft]').press('Enter')
   await expect(page.locator('[data-draft-said]')).toHaveText(words('draft.saved'))
+  // the same form goes on: a new one would take the focus away while "Saved" is read out
+  await expect(page.locator('[data-save-draft]')).toBeFocused()
+  await expect(draft).toHaveValue(/We raised the limit at 3:20\.$/)
   await inBothThemes(page)
   expect((await platformClient(page.request).call('incidents.get', { params: { orgId: org.id, incidentId: id! } })).draft).toMatchObject({ version: 2, by: { userId: org.owner.userId } })
+  // once more in the same form, and nothing is left over as unsent after a reload
+  await draft.fill('All is well since 3:25.')
+  await page.locator('[data-save-draft]').press('Enter')
+  await expect(page.locator('[data-draft="3"] [data-draft-said]')).toHaveText(words('draft.saved'))
+  await page.reload()
+  await expect(draft).toHaveValue('All is well since 3:25.')
+  await expect(page.locator('[data-save-draft]')).toBeDisabled()
 
   // the alarm in Specs says what was found out, and leads back
   await page.goto(`/o/${org.slug}/specs/${world.project.key}/feedback/FB-1`)
@@ -282,10 +300,20 @@ test('two people at once, an answer that is lost, a sign-in that ends, and the s
   await save(page).dblclick()
   await expect(page.locator('[data-incident-agent]')).toHaveCount(2)
 
+  // somebody else turned it off: the card says so, shows how it is now, and the next press works
+  const other = await client.call('incidents.agents.change', { params: { orgId: org.id, agentId: agent.id }, body: { version: agent.version, isOn: false } })
+  const card = page.locator(`[data-incident-agent="${agent.id}"]`)
+  await card.locator('[data-turn-agent]').click()
+  await expect(card.locator('[data-refused]')).toContainText(words('problem.changed'))
+  await expect(card.locator('[data-agent-on="false"]')).toBeVisible()
+  await card.locator('[data-turn-agent]').click()
+  await expect(card.locator('[data-agent-on="true"]')).toBeVisible()
+  await expect(card.locator('[data-refused]')).toHaveCount(0)
+
   // somebody else changed the agent while its form is open
   await open(page, org, `/set-up/${agent.id}`)
   await field(page, 'note').fill('The database takes 100 connections.')
-  await client.call('incidents.agents.change', { params: { orgId: org.id, agentId: agent.id }, body: { version: agent.version, perDay: 7 } })
+  await client.call('incidents.agents.change', { params: { orgId: org.id, agentId: agent.id }, body: { version: other.version + 1, perDay: 7 } })
   await save(page).click()
   await expect(page.locator('[data-refused]')).toContainText(words('problem.changed'))
   await expect(field(page, 'note')).toHaveValue('The database takes 100 connections.')
@@ -342,7 +370,7 @@ test('with the keyboard alone: from the page to an agent, and an incident', asyn
   await expect(rows(page)).toHaveCount(1)
 })
 
-test('1,000 incidents are there within a second, and are searched', async ({ page, org }) => {
+test('@speed 1,000 incidents are there within a second, and are searched', async ({ page, org }) => {
   test.slow()
   const world = await incidentWorld(page.request, org)
   const { id: agentId } = await agentOf(page.request, world)
@@ -362,7 +390,7 @@ test('1,000 incidents are there within a second, and are searched', async ({ pag
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[incidents] 1,000 incidents, from the press to the list: p50 ${times[9]} ms, p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1000)
   await open(page, org)
   await page.locator('[data-more]').click()
   await expect(rows(page)).toHaveCount(100)

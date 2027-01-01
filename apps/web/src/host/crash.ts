@@ -104,6 +104,8 @@ export interface WebCrashReporter extends CrashReporter {
   /** Settles once Sentry has started (at once when there is no DSN). */
   readonly ready: Promise<void>
   readonly enabled: boolean
+  /** The person has said yes to reports of crashes. */
+  readonly isWanted: boolean
   /** From now on nothing is reported, whatever the person said: an installation of its own sends nothing home from a browser (CTL-10). */
   forbid(): void
   /**
@@ -133,10 +135,13 @@ export function crashRouteOf(pathname: string, routes: readonly ShellRouteDefini
 
 const envValue = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
 
+/** The version of the app that this browser has. */
+export const releaseOfApp = (env = (import.meta as ImportMeta & { env?: Record<string, unknown> }).env ?? {}): string => envValue(env.NEXGILE_WEB_PUBLIC_RELEASE) ?? 'dev'
+
 export function createWebCrashReporter(options: WebCrashReporterOptions = {}): WebCrashReporter {
   const env = (import.meta as ImportMeta & { env?: Record<string, unknown> }).env ?? {}
   const dsn = 'dsn' in options ? envValue(options.dsn) : envValue(env.NEXGILE_WEB_PUBLIC_SENTRY_DSN)
-  const release = envValue(options.release) ?? envValue(env.NEXGILE_WEB_PUBLIC_RELEASE) ?? 'dev'
+  const release = envValue(options.release) ?? releaseOfApp(env)
   const environment = envValue(options.environment) ?? envValue(env.MODE) ?? 'production'
   const loadSentry = options.loadSentry ?? (() => import('@sentry/react') as Promise<SentryLike>)
   const location = options.location ?? (() => window.location)
@@ -191,6 +196,7 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
   return {
     ready,
     get enabled() { return Boolean(dsn) && !isForbidden },
+    get isWanted() { return consent() === 'granted' },
     forbid() {
       isForbidden = true
       queued.length = 0

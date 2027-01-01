@@ -10,7 +10,7 @@ import { Forward } from 'lucide-react'
 import { PROJECT_REQUEST_SIDES, type ProjectRequestList, type ProjectRequestSide, type ProjectRequestSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -37,7 +37,9 @@ export function SideSwitch({ side, counts, onSide }: { side: ProjectRequestSide;
       {PROJECT_REQUEST_SIDES.map(s => (
         <button key={s} type="button" aria-pressed={side === s} className={`rounded-md border px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${side === s ? 'border-accent bg-accent-tint' : 'border-border hover:bg-foreground/[0.04]'}`} onClick={() => onSide(s)} data-request-side={s}>
           {t(SIDE_KEYS[s])}
-          {counts && <span className="ms-2 font-normal" data-request-open={counts[s]}>{t('specs.projectRequests.side.open', { count: counts[s] })}</span>}
+          {counts
+            ? <span className="ms-2 font-normal" data-request-open={counts[s]}>{t('specs.projectRequests.side.open', { count: counts[s] })}</span>
+            : <span aria-hidden="true" className="invisible ms-2 font-normal">{t('specs.projectRequests.side.open', { count: 0 })}</span>}
         </button>
       ))}
     </div>
@@ -124,12 +126,10 @@ export function RequestsView({ orgSlug, projectKey, view, list, head, onView, on
 function Requests({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [view, setView] = useInAddress<ListView>(viewOf, viewSearch)
-  const [head, setHead] = useState<ListHead | null>(null)
-  const [list, pages] = usePagedList<ProjectRequestSummary>(`project-requests:${org.orgId}:${project.id}:${view.side}:${view.show}`, async cursor => {
-    const page = await client.call('specs.projectRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { side: view.side, limit: 50, ...(view.show !== 'all' ? { show: view.show } : {}), ...(cursor ? { cursor } : {}) } })
-    setHead({ counts: page.counts, settings: page.settings })
-    return page
-  })
+  const [list, pages] = usePagedList<ProjectRequestSummary, ProjectRequestList>(`project-requests:${org.orgId}:${project.id}:${view.side}:${view.show}`, cursor =>
+    client.call('specs.projectRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { side: view.side, limit: 50, ...(view.show !== 'all' ? { show: view.show } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const head = useSaidBeside(list)
   useProjectEvents(org.orgId, project.id, () => void pages.refresh())
 
   return (

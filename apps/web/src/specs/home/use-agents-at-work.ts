@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AGENT_WORK_LIMITS, type AgentsAtWork } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
+import { useKeptOpen } from '../../shell/kept-place'
 import { useAgentsAtWorkEvents, type SpecsClient, type SubscribeEvents } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -85,7 +86,7 @@ export interface AgentsAtWorkState {
 /** `fromHome`: of the home's answer; null while it is not there, and while the project has no such list. */
 export function useAgentsAtWork({ client, orgId, projectId }: { client: SpecsClient; orgId: string; projectId: string }, fromHome: AnsweredWork | null, subscribe?: SubscribeEvents): AgentsAtWorkState {
   const [own, setOwn] = useState<AnsweredWork | null>(null)
-  const [isWhole, setIsWhole] = useState(false)
+  const [isWhole, setIsWhole] = useKeptOpen('agents-at-work')
   const [isReading, setIsReading] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const isThere = useRef(true)

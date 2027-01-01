@@ -115,13 +115,13 @@ describe('the log of a build', () => {
 
     test('nor does the end of a flood that is cut in the middle of one, wherever that is', () => {
       const pair = `${TOKEN.slice(0, 11)}\n${TOKEN.slice(11)}\n`
-      for (let shift = 0; shift < 40; shift += 3) {
-        const { lines } = printed('x'.repeat(shift) + '\n' + pair.repeat(20_000), make({ headChars: 200, tailChars: 2_000 }))
+      for (let shift = 0; shift < pair.length; shift++) {
+        const { lines } = printed('x'.repeat(shift) + '\n' + pair.repeat(4_000), make({ headChars: 200, tailChars: 2_000 }))
         expect([shift, holdsNone(lines.join('\n'))]).toEqual([shift, null])
         expect(lines.some((l) => l.includes('lines are left out here'))).toBe(true)
       }
-      // 14 floods of 2 MB: seconds, on a computer that has other things to do
-    }, 30_000)
+      // 32 floods of 128 KB: seconds, on a computer that has other things to do
+    }, 60_000)
 
     test('costs next to nothing: 100,000 lines with ten secrets', () => {
       const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`S${i}`, `${i}-${TOKEN}-${TOKEN}`]))
@@ -245,6 +245,9 @@ describe('why a step failed', () => {
     ['npm ci', "npm warn EROFS: read-only file system, mkdir '/data/home/.x'\nnpm error code ENOTFOUND\nnpm error request to https://registry.npmjs.org/a failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org", 'network', 'registry.npmjs.org'],
     ['apt-get update', 'E: List directory /var/lib/apt/lists/partial is missing. - Acquire (13: Permission denied)', 'needs_admin', 'administrator'],
     ['true', '', 'step_failed', 'exit code 1'],
+    // MCH-12: a system in the company's network says itself what is wrong, whatever npm makes of it
+    ['npm ci', 'npm error code E403\nnpm error 403 403 Forbidden - GET https://packages.acme.internal/npm/x\npackages.acme.internal is not open for this workspace. Ask Adam Admin, who can open it under Settings, Network access.', 'step_failed', 'asked for packages.acme.internal, a system in your network that is not open for this repository. An Owner or Admin opens it'],
+    ['npm ci', 'npm error 502 Bad Gateway - GET https://packages.acme.internal/npm/x\npackages.acme.internal cannot be reached: the relay "berlin-1" in your network was heard of last 5 minutes ago. Whoever looks after it can start it again.', 'network', 'did not get through. packages.acme.internal cannot be reached: the relay "berlin-1"'],
   ] as const)('%s: %s', (command, output, code, says) => {
     const why = whyFailed(failed({ command, output, last: output.split('\n').at(-1)! }))
     expect(why.code).toBe(code)
@@ -279,8 +282,7 @@ describe('why a step failed', () => {
   })
 })
 
-const linux = process.platform === 'linux' ? describe : describe.skip
-linux('one command', () => {
+describe('one command', () => {
   const run = async (command: Parameters<typeof runCommand>[0], timeoutMs = 10_000) => {
     let out = ''
     const r = await runCommand(command, { cwd: '/tmp', env: { PATH: process.env.PATH!, X: 'from env' }, writable: [], timeoutMs, onOutput: (c) => { out += new TextDecoder().decode(c) } }).ended

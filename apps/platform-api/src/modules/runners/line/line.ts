@@ -32,7 +32,7 @@ import { workspaceSubject } from './subjects.ts'
 import { BLOCKED_BY, inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
 import { restsNow } from './room.ts'
 import {
-  askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
+  askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, holdWaiting, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
   peopleGone, projectsGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow, type Resume,
 } from './store.ts'
 
@@ -64,6 +64,9 @@ export function plainRequest(ws: Pick<WorkspaceRow, 'id' | 'kind' | 'ownerUserId
   const rank = reason === 'connect' || reason === 'api_start' ? 1 : reason === 'platform_call' ? 2 : 3
   return { subject: workspaceSubject(ws.id), kind: 'cowork', rank, userId: person ?? ws.ownerUserId, reason, actor }
 }
+
+/** Whom the audit log names when the workspace starts for this request. */
+const starterOf = ({ reason, actor }: LineRequest) => ({ startReason: reason, actorType: actor.type, actorId: actor.id })
 
 /** What a caller is told that does not wait in line: the refusal of before, with the same code. */
 export function busyError(answer: Extract<LineAnswer, { state: 'waiting' }>, maxRunners: number): WorkspaceUnavailableError {
@@ -185,15 +188,16 @@ export function createLine(deps: LineDeps): Line {
     }
     let rows = await waitingRows(tx)
     const forgotten = rows.filter((r) => r.resume === null && r.kind !== 'cowork' && r.subject !== self && now.getTime() - r.seenAt.getTime() >= FORGOTTEN_MS)
-    await endRows(tx, forgotten.map((r) => r.id), 'gone', now)
+    await endRows(tx, [...(await holdWaiting(tx, forgotten.map((r) => r.id)))], 'gone', now)
     rows = rows.filter((r) => !forgotten.includes(r))
     if (rows.length === 0) return done
     const gone = await peopleGone(tx, rows.flatMap((r) => (r.userId ? [r.userId] : [])))
     const deleted = await projectsGone(tx, rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))
     const leaves = rows.filter((r) => (r.userId && gone.has(r.userId)) || (r.projectId && deleted.has(r.projectId)))
     // Work that a job goes on with says itself why it ends; for everything else nobody is there any more.
-    await begin(tx, leaves.filter((r) => r.resume), now, self)
-    await endRows(tx, leaves.filter((r) => !r.resume).map((r) => r.id), 'gone', now)
+    const leaving = await holdWaiting(tx, leaves.map((r) => r.id))
+    await begin(tx, leaves.filter((r) => r.resume && leaving.has(r.id)), now, self)
+    await endRows(tx, leaves.filter((r) => !r.resume && leaving.has(r.id)).map((r) => r.id), 'gone', now)
     rows = rows.filter((r) => !leaves.includes(r))
     if (rows.length === 0) return done
 
@@ -208,21 +212,27 @@ export function createLine(deps: LineDeps): Line {
     // The row of the whole environment is locked only by those who start something in it.
     if (next.start.some((id) => !elsewhere.has(id))) next = look(await capacityLeft(tx))
 
+    // From here on the round has started workspaces and the count of the environment, so it waits for no row: a request that somebody ends at this moment
+    // keeps its place until the next look, and no workspace starts for it.
+    const mine = await holdWaiting(tx, next.begin.map((r) => r.id))
+    const ready = next.begin.filter((r) => mine.has(r.id))
+    if (ready.length < next.begin.length) done.again = true
+
     const locked = new Set<string>()
     const refused = new Set<string>()
     for (const id of next.start) {
-      const row = next.begin.find((r) => r.workspaceId === id)!
-      const outcome = locked.size > 0 ? 'locked' : await start(tx, row, row.subject === self ? from : undefined)
+      const row = ready.find((r) => r.workspaceId === id)
+      const outcome = locked.size > 0 || !row ? 'locked' : await start(tx, row, row.subject === self ? from : undefined)
       if (outcome === 'started') done.started.push(id)
       else if (outcome === 'locked') locked.add(id)
       else refused.add(id)
       if (outcome !== 'started') done.again = true
     }
     // The reconciler holds a workspace while it stops it: its requests stay where they are, and those after them too.
-    const begins = next.begin.filter((r) => !locked.has(r.workspaceId) && !(refused.has(r.workspaceId) && !r.resume))
-    await endRows(tx, next.begin.filter((r) => refused.has(r.workspaceId) && !r.resume).map((r) => r.id), 'gone', now)
+    const begins = ready.filter((r) => !locked.has(r.workspaceId) && !(refused.has(r.workspaceId) && !r.resume))
+    await endRows(tx, ready.filter((r) => refused.has(r.workspaceId) && !r.resume).map((r) => r.id), 'gone', now)
     await begin(tx, begins, now, self)
-    for (const by of BLOCKED_BY) await markBlocked(tx, next.wait.filter((w) => w.blockedBy === by).map((w) => w.row.id), by)
+    for (const by of BLOCKED_BY) await markBlocked(tx, next.wait.filter((w) => w.blockedBy === by && w.row.blockedBy !== by).map((w) => w.row.id), by)
     if (locked.size === 0) await makeRoom(tx, next, all)
     return done
   }
@@ -252,7 +262,7 @@ export function createLine(deps: LineDeps): Line {
   async function enter(tx: OrgTx, ws: WorkspaceRow, request: LineRequest, now: Date): Promise<LineRow> {
     await insertWaiting(tx, {
       workspaceId: ws.id, projectId: request.projectId ?? ws.specProjectId, kind: request.kind, rank: request.rank, subject: request.subject, userId: request.userId,
-      resume: request.resume ?? null, startReason: request.reason, actorType: request.actor.type, actorId: request.actor.id, askedAt: request.since && request.since < now ? request.since : now, at: now,
+      resume: request.resume ?? null, ...starterOf(request), askedAt: request.since && request.since < now ? request.since : now, at: now,
     })
     return (await openRow(tx, request.subject))!
   }
@@ -319,11 +329,11 @@ export function createLine(deps: LineDeps): Line {
       if (max !== null && max <= 0) throw quotaExceeded('running', max)
       const open = await openRow(tx, request.subject)
       if (open?.state === 'started' && runs) {
-        await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: false })
+        await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: null })
         await isUsed()
         return { state: 'started', isNew: false }
       }
-      if (open) await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: open.state === 'started' })
+      if (open) await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: open.state === 'started' ? starterOf(request) : null })
       else {
         const row = await enter(tx, ws, request, now)
         if (runs && isOfPerson(request.kind)) {

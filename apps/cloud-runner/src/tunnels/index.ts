@@ -11,7 +11,7 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { TUNNEL_LIMITS } from '@nexgile/platform-client'
+import { TUNNEL_LIMITS } from '@nexgile/platform-client/schemas/tunnels'
 import {
   readTunnelSignIn, RUNNER_TUNNELS_ROUTE, RunnerTunnelsResponse, TUNNEL_CALL_MAX_LIFETIME_SECONDS, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP, TunnelCallClaims,
   type RunnerTunnelsRequest, type TunnelSignIn,
@@ -55,6 +55,8 @@ export interface RunnerTunnelsOptions {
   /** Null where nobody can have shells of their own. */
   shells: () => PersonShells | null
   isOn: () => boolean
+  /** Asks the platform what is on: this runner hears of a change with its next heartbeat only, and the platform sends nobody here while it is off. */
+  hearWhatIsOn?: () => Promise<unknown>
   /** False while the engine starts. */
   isReady: () => boolean
   /** The runner stops. */
@@ -128,6 +130,7 @@ export class RunnerTunnels {
     // before the ticket is used up: the platform comes with it again when the next runner is there
     if (this.o.isLeaving()) return no('workspace_stopped')
     if (to.kind === 'ssh' && !this.tickets.take(claims.ticket)) return no('ticket')
+    if (!this.o.isOn()) await this.o.hearWhatIsOn?.()
     if (!this.o.isOn()) return no('off')
     let saidAt = -SAY_WAKING_MS
     while (!this.o.isReady() && isOpen()) {

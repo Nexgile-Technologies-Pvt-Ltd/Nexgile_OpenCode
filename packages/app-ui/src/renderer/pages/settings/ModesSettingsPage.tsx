@@ -48,7 +48,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { TypedTextTrans } from '@/components/ui/typed-text-trans'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SettingsPage, SettingsSection } from '@/components/settings'
+import { SettingsPage, SettingsSection, useSettingOff } from '@/components/settings'
 import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -60,6 +60,8 @@ import { routes } from '@/lib/navigate'
 import { useSharedWorkspace } from '@/host'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { useSameOpening, useUnchangedSince } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -70,10 +72,11 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message.re
 
 /** A field label row: bold title, optional Reset to default at the right. */
 function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: string; resetLabel?: string; onReset?: () => void; resetTestId?: string }) {
+  const isOff = useSettingOff()
   return (
     <div className="mb-1 flex items-center justify-between">
       <div className="text-label font-semibold">{title}</div>
-      {onReset && resetLabel && (
+      {onReset && resetLabel && !isOff && (
         <Button variant="ghost" size="icon-sm" aria-label={resetLabel} title={resetLabel} onClick={onReset} data-testid={resetTestId}>
           <RotateCcw aria-hidden />
         </Button>
@@ -84,6 +87,8 @@ function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: strin
 
 /** A file path in a sentence that opens (creating it if missing) when clicked. */
 function RulesLink({ onOpen, testId, children }: { onOpen: () => void; testId: string; children?: React.ReactNode }) {
+  const isOff = useSettingOff()
+  if (isOff) return <span className="font-mono">{children}</span>
   return (
     <button type="button" onClick={onOpen} data-testid={testId}
       className="inline cursor-pointer p-0 font-mono text-accent underline underline-offset-2 hover:text-foreground">
@@ -102,14 +107,15 @@ function CommitField({ value, onCommit, multiline, rows, testId, ariaLabel, plac
   ariaLabel: string
   placeholder?: string
 }) {
+  const isOff = useSettingOff()
   const [draft, setDraft] = React.useState(value)
   React.useEffect(() => { setDraft(value) }, [value])
   const commit = () => { if (draft !== value) onCommit(draft) }
   return multiline ? (
-    <Textarea value={draft} rows={rows} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
+    <Textarea value={draft} rows={rows} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit} className="min-h-0 text-label" />
   ) : (
-    <Input value={draft} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
+    <Input value={draft} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit}
       enterKeyHint="done"
       onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
@@ -140,6 +146,7 @@ export default function ModesSettingsPage() {
   const workspaceId = activeWorkspaceId ?? undefined
   // A cloud workspace's runner keeps its own settings files to itself: only the folder's files open there
   const sharedWorkspace = useSharedWorkspace()
+  const isOff = useSettingOff()
   const { listing, customModes, refresh } = useCustomModes(workspaceId, workingDirectory)
 
   const [selected, setSelected] = React.useState<string>(() => session?.modeSlug || 'code')
@@ -164,6 +171,7 @@ export default function ModesSettingsPage() {
 
   // Dialogs
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [creating, setCreating] = React.useState(false)
   const [form, setForm] = React.useState<NewModeForm | null>(null)
   const [formErrors, setFormErrors] = React.useState<ModeFieldErrors>({})
   const createForm = React.useRef<HTMLFormElement>(null)
@@ -224,6 +232,7 @@ export default function ModesSettingsPage() {
     setRenameError('')
     setRenaming(true)
   }
+  const nameSince = useUnchangedSince(renameValue)
   const saveRename = async () => {
     const name = renameValue.trim()
     if (!customMode || !name) return setRenaming(false)
@@ -233,17 +242,20 @@ export default function ModesSettingsPage() {
     }
     const { name: limit } = modeLengthErrors({ slug: customMode.slug, name })
     if (limit && name !== customMode.name) return setRenameError(t('prompts.modes.tooLong', { max: limit }))
-    if (await saveCustom({ ...customMode, name })) setRenaming(false)
+    const isNameOfThen = nameSince()
+    if (await saveCustom({ ...customMode, name }) && isNameOfThen()) setRenaming(false)
   }
 
   const openCreate = () => {
     const { name, slug } = freshModeName(allModes)
     setForm({ name, slug, source: 'global', roleDefinition: '', description: '', whenToUse: '', customInstructions: '', groups: [...EDITABLE_TOOL_GROUPS] })
     setFormErrors({})
+    setCreating(false)
     setCreateOpen(true)
   }
+  const sameOpening = useSameOpening(createOpen)
   const createMode = async () => {
-    if (!form) return
+    if (!form || creating) return
     const mode: ModeConfig = {
       slug: form.slug,
       name: form.name.trim(),
@@ -263,7 +275,11 @@ export default function ModesSettingsPage() {
     if (tooLong.name) errors.name = t('prompts.modes.tooLong', { max: tooLong.name })
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
+    const isThisOne = sameOpening()
+    setCreating(true)
     const ok = await run(() => window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, mode.slug, mode, { isNew: true }))
+    if (!isThisOne()) return
+    setCreating(false)
     if (ok) {
       setSelected(mode.slug)
       setCreateOpen(false)
@@ -422,7 +438,7 @@ export default function ModesSettingsPage() {
 
       <SettingsSection
         title={t('prompts.modes.modeLabel')}
-        action={(
+        action={!isOff && (
           <div className="flex items-center gap-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -472,7 +488,7 @@ export default function ModesSettingsPage() {
                 {/* A combobox is not named by its text: "Mode: Code (Built-in)" */}
                 <PopoverTrigger asChild>
                   <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 shrink grow justify-between" data-testid="mode-select-trigger">
-                    <span className="truncate">{current.name}</span>
+                    <span className="truncate" translate="no">{current.name}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-caption text-tertiary">{sourceBadge}</span>
                       <ChevronDown className="opacity-50" aria-hidden />
@@ -492,16 +508,16 @@ export default function ModesSettingsPage() {
                       <button key={mode.slug} type="button" role="option" aria-selected={mode.slug === current.slug} data-testid={`mode-option-${mode.slug}`}
                         className={cn('flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-left text-label hover:bg-foreground/5', mode.slug === current.slug && 'bg-foreground/5')}
                         onClick={() => { setSelected(mode.slug); setSelectorOpen(false); setSearch('') }}>
-                        <span className="min-w-0 flex-[2] truncate">{mode.name}</span>
+                        <span className="min-w-0 flex-[2] truncate" translate="no">{mode.name}</span>
                         <span className="min-w-0 flex-1 truncate text-right text-caption text-tertiary">{mode.slug}</span>
                       </button>
                     ))}
                   </div>
                 </PopoverContent>
               </Popover>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.modes.createNewMode')} title={t('prompts.modes.createNewMode')} onClick={openCreate} disabled={!workspaceId} data-testid="add-mode-button"><Plus aria-hidden /></Button>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.modes.renameMode')} title={t('prompts.modes.renameMode')} onClick={startRename} disabled={!isCustom} data-testid="rename-mode-button"><Pencil aria-hidden /></Button>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.createModeDialog.deleteMode')} title={t('prompts.createModeDialog.deleteMode')} onClick={() => void askDelete()} disabled={!isCustom} data-testid="delete-mode-button"><Trash2 aria-hidden /></Button>
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.modes.createNewMode')} title={t('prompts.modes.createNewMode')} onClick={openCreate} disabled={!workspaceId} data-testid="add-mode-button"><Plus aria-hidden /></Button>}
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.modes.renameMode')} title={t('prompts.modes.renameMode')} onClick={startRename} disabled={!isCustom} data-testid="rename-mode-button"><Pencil aria-hidden /></Button>}
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.createModeDialog.deleteMode')} title={t('prompts.createModeDialog.deleteMode')} onClick={() => void askDelete()} disabled={!isCustom} data-testid="delete-mode-button"><Trash2 aria-hidden /></Button>}
               <Button variant="ghost" size="icon" aria-label={t('prompts.exportMode.title')} title={t('prompts.exportMode.title')} onClick={() => void exportCurrent()} disabled={exporting || !workspaceId} data-testid="export-mode-toolbar-button"><Upload aria-hidden /></Button>
             </>
           )}
@@ -518,8 +534,8 @@ export default function ModesSettingsPage() {
         <div>
           <FieldHeader title={t('prompts.apiConfiguration.title')} />
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.apiConfiguration.select')}</p>
-          <select className="h-8 w-full rounded-[6px] border border-border bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
-            aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
+          <select className="h-8 w-full rounded-[6px] border border-[color:var(--border-control)] bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
+            disabled={isOff} aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
             <option value="">{t('prompts.apiConfiguration.notSet')}</option>
             {llmConnections.map(connection => <option key={connection.slug} value={connection.slug}>{connection.name}</option>)}
           </select>
@@ -547,7 +563,7 @@ export default function ModesSettingsPage() {
         <div data-testid="mode-tools">
           <div className="mb-1 flex items-center justify-between">
             <div className="text-label font-semibold">{t('prompts.tools.title')}</div>
-            {isCustom && (
+            {isCustom && !isOff && (
               <Button variant="ghost" size="icon-sm" aria-label={toolsEditing ? t('prompts.tools.doneEditing') : t('prompts.tools.editTools')} title={toolsEditing ? t('prompts.tools.doneEditing') : t('prompts.tools.editTools')}
                 onClick={() => setToolsEditing(!toolsEditing)} data-testid="edit-tools-button">
                 {toolsEditing ? <Check aria-hidden /> : <Pencil aria-hidden />}
@@ -557,7 +573,7 @@ export default function ModesSettingsPage() {
           {!isCustom && <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.tools.builtInModesText')}</p>}
           {toolsEditing && customMode ? (
             <>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
                 {EDITABLE_TOOL_GROUPS.map(group => (
                   <label key={group} className="flex items-start gap-2 text-label" data-testid={`tool-group-${group}`}>
                     <input type="checkbox" className="mt-0.5" checked={customMode.groups.some(entry => getGroupName(entry) === group)} onChange={event => toggleGroup(group, event.target.checked)} />
@@ -654,6 +670,7 @@ export default function ModesSettingsPage() {
           </DialogHeader>
           {form && (
             <form ref={createForm} className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void createMode() }}>
+              <SavingFields saving={creating} className="contents">
               <div>
                 <label className="mb-1 block text-label font-semibold" htmlFor="new-mode-name">{t('prompts.createModeDialog.name.label')}</label>
                 <Input id="new-mode-name" value={form.name} placeholder={t('prompts.createModeDialog.name.placeholder')}
@@ -714,9 +731,10 @@ export default function ModesSettingsPage() {
                 <p className="m-0 mb-1 text-caption text-tertiary">{t('prompts.createModeDialog.customInstructions.description')}</p>
                 <Textarea id="new-mode-instructions" rows={4} value={form.customInstructions} onChange={event => setForm({ ...form, customInstructions: event.target.value })} />
               </div>
+              </SavingFields>
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>{t('prompts.createModeDialog.buttons.cancel')}</Button>
-                <Button type="submit" data-testid="create-mode-submit">{t('prompts.createModeDialog.buttons.create')}</Button>
+                <Button type="submit" disabled={creating} data-testid="create-mode-submit">{t('prompts.createModeDialog.buttons.create')}</Button>
               </DialogFooter>
             </form>
           )}

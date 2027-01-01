@@ -19,7 +19,7 @@ These are decisions that no setting makes for you:
 - **An account of its own at the maker of the models**, with a limit of money there. The platform holds each trial to its limit; the limit there holds if the platform is wrong.
 - **An app or a namespace of its own for the machines.** The platform refuses the place of the workspaces, because each of the two removes the machines that it does not know.
 - **A domain of its own** for the addresses, such as `trials-example.com`, and not a part of the platform's domain. What people build runs in the pages below it, and a page there must never be able to set or read a cookie of the platform. The platform
-  refuses its own address and those above it. That the domain is another one is for you to see to.
+  does not start with an address on its own domain.
 
 ## What a trial costs
 

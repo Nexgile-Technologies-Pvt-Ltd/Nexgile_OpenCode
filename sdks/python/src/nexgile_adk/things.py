@@ -18,6 +18,7 @@ from nexgile_adk.entries import (
     Approved,
     BusinessObject,
     KeyRule,
+    MissingPartners,
     Number,
     Source,
     State,
@@ -27,7 +28,7 @@ from nexgile_adk.entries import (
 )
 from nexgile_adk.part import Day, Owner, Part, Used, place_of_caller, written
 
-__all__ = ["KeyRule", "Thing", "ThingPart", "Word", "key_rule", "part", "thing", "word"]
+__all__ = ["KeyRule", "MissingPartners", "Thing", "ThingPart", "Word", "key_rule", "missing", "part", "thing", "word"]
 
 Key: TypeAlias = str | Sequence[str]
 
@@ -61,6 +62,15 @@ def key_rule(
     )  # fmt: skip
 
 
+def missing(*, beside: int | None = None, no_number: int | None = None) -> MissingPartners:
+    """What an answer does when rows have no partner in the other source, in whole percents of these rows: ``missing(beside=5, no_number=40)``.
+
+    From more than ``beside`` on, which is 2 when nothing is said, it stands beside the number and not only below the answer. From more than
+    ``no_number`` on, which is 20 when nothing is said, there is no number. With 100 there is always one.
+    """
+    return MissingPartners(written(beside=beside, no_number=no_number))
+
+
 @dataclass(frozen=True, slots=True)
 class ThingPart:
     source: str | None
@@ -74,16 +84,29 @@ def part(
     rule: KeyRule | None = None,
     *,
     source: str | None = None,
+    moved_to: str | None = None,
+    first_by: str | None = None,
     match: str | None = None,
+    missing: MissingPartners | None = None,
     fields: Mapping[str, str] | None = None,
 ) -> ThingPart:
     """What a thing is in one source, and the field that holds its key there: ``part(account, "account_no", key_rule(strip="C-"))``.
 
-    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``match``
+    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``moved_to``
+    is the field with the new number of a row that got another one: such a row belongs to the thing with that number, and is none of its own.
+    ``first_by`` is the field with the day or the time by which one of several rows of a thing is the first, and only that one counts. ``match``
     stands in place of a rule where this source has no number of the others: the match of the company map that finds the same ones by name, address
-    and phone. ``fields`` is for fields that have another name here than in the thing: ``{"name": "account_name"}``.
+    and phone. ``missing`` says what an answer does when rows here have no partner in the other sources. ``fields`` is for fields that have another name here than in the thing: ``{"name": "account_name"}``.
     """
-    return ThingPart(source, object, {**written(key=key), **({} if rule is None else rule.value), **written(match=match, fields=fields)})
+    return ThingPart(
+        source,
+        object,
+        {
+            **written(key=key),
+            **({} if rule is None else rule.value),
+            **written(moved_to=moved_to, first_by=first_by, match=match, missing=None if missing is None else missing.value, fields=fields),
+        },
+    )
 
 
 def thing(
@@ -100,6 +123,7 @@ def thing(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Thing:
     """One thing that lies in several sources, such as the customer of the CRM and of the ERP.
 
@@ -123,7 +147,7 @@ def thing(
     value = {
         **head_of(id, "a thing", title, description),
         **written(in_=parts, leading=leading, leads=leads),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Thing(id, value, place_of_caller(), tuple(used.parts))
 
@@ -150,6 +174,7 @@ def word(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Word:
     """A word of the company: what people say, what they mean by it, and which thing or number it stands for.
 
@@ -167,6 +192,6 @@ def word(
     value = {
         **head_of(id, "a word", title, description),
         **written(also=also, avoid=avoid, language=language, stands_for=means),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Word(id, value, place_of_caller(), tuple(used.parts))

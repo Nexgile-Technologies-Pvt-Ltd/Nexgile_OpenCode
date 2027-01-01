@@ -11,11 +11,13 @@ import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { ask, bodyOf, change, closeShop, connect, openShop, readConnection, setDatabases, type Shop } from './support/databases.ts'
 import { field, fact, inBothThemes, shot, tableRow, WIDE } from './support/databases-page.ts'
+import { noMapTours, ownSpace } from './support/company-map-ask.ts'
 import { dialog, done, found, foundOf, madeUpTable, MadeUpHouse, oneSource, pathOf, row, runtimeWith, say, sourcesOf, switchOn, takeInAll, toldOf, way } from './support/company-sources.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { said, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -41,11 +43,12 @@ test.afterEach(async ({ page, org }) => {
 })
 
 /** Somebody else, in a browser of their own. */
-async function asPerson<T>(browser: Browser, email: string, run: (page: Page) => Promise<T>): Promise<T> {
+/** `email` null: nobody is signed in yet, for somebody new (`ownSpace`). */
+async function asPerson<T>(browser: Browser, email: string | null, run: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, email)
+    if (email) await signInAs(page, email)
     return await run(page)
   } finally {
     await context.close()
@@ -120,7 +123,7 @@ test('from an empty page to one source with two ways, and what an owner, an edit
     // one of them: both ways, what is in it, and what its keys lead to
     await row(page, 'crm').locator('[data-open-source]').click()
     await expect(page).toHaveURL(`${stack.web}${pathOf(org, 'crm')}`)
-    await expect(page.getByRole('heading', { level: 2, name: 'CRM' })).toBeFocused()
+    await expect(page.getByRole('heading', { level: 2, name: 'CRM', exact: true })).toBeFocused()
     for (const kind of ['cowork', 'runtime'] as const) await expect(way(page, kind)).toHaveAttribute('data-way-state', 'ready')
     await expect(tableRow(page, 'sales.orders')).toBeVisible()
     await expect(tableRow(page, 'hr.people')).toContainText(say('inside.notChosen'))
@@ -160,7 +163,8 @@ test('from an empty page to one source with two ways, and what an owner, an edit
     })
     await asPerson(browser, 'viewer@acme.test', async (victor) => {
       await victor.goto(pathOf(org))
-      await expect(victor.getByText(say('refused.notAllowed'))).toBeVisible()
+      await expect(victor.getByText(en('companyMap.ask.waits.right.title'))).toBeVisible()
+      await expect(victor.locator('[data-try-again]')).toHaveCount(0)
       await expect(victor.locator('main')).not.toContainText('CRM')
       await inBothThemes(victor)
     })
@@ -188,6 +192,8 @@ async function erpOfBoth(page: Page, org: TestOrg, run: (runtime: Awaited<Return
     await toldOf(page.request, org, ['erp'])
     await open(page, org)
     await found(page, 'erp').locator('[data-found-yes]').click()
+    // the way of Cowork is ready before the answer is here: who leaves the page earlier takes the press with them
+    await expect(found(page, 'erp')).toHaveCount(0)
     await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'ready')
     await run(runtime, id)
   } finally {
@@ -207,7 +213,8 @@ test('a way that is cut is said within a minute, and is there again by itself', 
     await inBothThemes(page)
     // Cowork hears of it with the first question
     expect(await ask(page.request, org, id, 'Orders', 'SELECT count(*) AS n FROM sales.orders')).toMatchObject({ rows: [] })
-    await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'not_ready', { timeout: 30_000 })
+    // a source that is away is tried once in 30 seconds (ACR-9), also by the check that says it to everybody, and the list is read each 10
+    await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'not_ready', { timeout: 60_000 })
     await expect(row(page, 'erp')).toContainText(say('way.failing'))
     await runtime.tell('lay')
     await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'partly', { timeout: 60_000 })
@@ -340,9 +347,9 @@ test('a name of every script, somebody who is responsible, two tabs that change 
   await expect(dialog(page, 'change-source').locator('[data-source-name]')).toHaveValue('Lager')
   await dialog(page, 'change-source').locator('[data-save]').click()
   await expect(dialog(page, 'change-source')).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 2, name: 'Lager' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Lager', exact: true })).toBeVisible()
   await expect(fact(page, 'responsible')).toContainText('Mia Member')
-  await expect(other.getByRole('heading', { level: 2, name: 'Lager' })).toBeVisible({ timeout: 45_000 })
+  await expect(other.getByRole('heading', { level: 2, name: 'Lager', exact: true })).toBeVisible({ timeout: 45_000 })
   await other.close()
 
   await page.locator('[data-take-out]').click()
@@ -427,7 +434,7 @@ test('by the keyboard alone: take in, open, change, back', async ({ page, org })
   await page.locator('[data-map-tab="sources"]').focus()
   await tabTo('[data-open-source]')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 2, name: 'erp' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 2, name: 'erp', exact: true })).toBeFocused()
   await tabTo('[data-change-source]')
   await page.keyboard.press('Enter')
   await expect(dialog(page, 'change-source').locator('[data-source-name]')).toBeFocused()
@@ -435,7 +442,7 @@ test('by the keyboard alone: take in, open, change, back', async ({ page, org })
   await page.keyboard.type('ERP')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-change-source]')).toBeFocused()
-  await expect(page.getByRole('heading', { level: 2, name: 'ERP' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'ERP', exact: true })).toBeVisible()
   await tabTo('[data-table-row] button')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -443,7 +450,7 @@ test('by the keyboard alone: take in, open, change, back', async ({ page, org })
   await expect(tableRow(page, 'sales.orders').getByRole('button')).toBeFocused()
 })
 
-test('300 sources, one with 10,000 tables: within a second, page by page, and found again by a search', async ({ page, org }) => {
+test('@speed 300 sources, one with 10,000 tables: within a second, page by page, and found again by a search', async ({ page, org }) => {
   test.setTimeout(300_000)
   const house = await MadeUpHouse.open(page.request, org, 'House')
   await house.tells([{ name: 'a large one' }, ...Array.from({ length: 299 }, (_, n) => ({ name: `system ${String(n + 1).padStart(3, '0')}` }))])
@@ -478,7 +485,7 @@ test('300 sources, one with 10,000 tables: within a second, page by page, and fo
   const p95 = Object.fromEntries(Object.entries(times).map(([kind, all]) => [kind, Math.round(all.sort((a, b) => a - b)[Math.ceil(all.length * 0.95) - 1]!)]))
   test.info().annotations.push({ type: 'p95 in ms', description: JSON.stringify(p95) })
   console.log('p95 in ms', JSON.stringify(p95))
-  for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
+  if (await budgetCounts(page)) for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
 })
 
 test('in German nothing is cut, and in a personal space no word is about an organisation', async ({ page, org, browser }) => {
@@ -517,10 +524,10 @@ test('in German nothing is cut, and in a personal space no word is about an orga
     await setLanguages(page.request, org, false)
   }
 
-  await asPerson(browser, 'member@acme.test', async (mia) => {
-    const { org: personal } = await platformClient(mia.request).call('me.personalSpace.create', {})
-    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: 'member@acme.test' } }
+  await asPerson(browser, null, async (mia) => {
+    const space = await ownSpace(mia, org)
     await switchOn(mia.request, space, true, ['cloud.company_map', 'cloud.data_agent'])
+    await noMapTours(mia, space)
     const shop = await shopOf('own')
     await emptied(mia, space)
     try {

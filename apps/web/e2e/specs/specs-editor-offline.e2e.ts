@@ -4,6 +4,8 @@
  * - AC6: going offline (Playwright's `setOffline`; the page closes its socket on the browser's `offline` event),
  *   typing 200 characters and coming back sends them; reloading while the document cannot connect (its ticket
  *   requests fail) shows them from IndexedDB, and they are sent once it can; the status line shows each state.
+ * - The server closes the connection and takes no change for a while (its database only reads): the line says that what is written is
+ *   kept, not that the person is offline; they write on, and it is stored once it can be, each word once.
  * - AC13: a person demoted to Commenter while offline with unsent edits comes back: the banner offers **Copy my
  *   unsent text**, the clipboard holds their text, the stored Markdown does not, and their editor shows the server's
  *   text in Suggesting (SPC-04's).
@@ -19,6 +21,7 @@
  *   words, and is "Page not found" once the person let them go.
  */
 import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from '../support/axe.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { signInAs } from '../support/people.ts'
@@ -100,6 +103,67 @@ test('AC6: offline typing is kept and sent when back, also across a reload; the 
   // once each: nothing was sent twice
   expect(stored.split('typed-before-the-reload')).toHaveLength(2)
   expect(stored.split(TWO_HUNDRED.trim())).toHaveLength(2)
+})
+
+test('the server takes no change while somebody writes: the line says that it is kept, and it is stored once that works again', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  consoleGuard.allow(/503 \(Service Unavailable\)/)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  const documentId = target.documents.requirements!
+  const other = team.people[EDITOR]!.page
+  let takesNone = false
+  let close = () => {}
+  let say = (_isStored: boolean) => {}
+  await page.route(/\/collab-ticket$/, route =>
+    takesNone
+      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Nothing can be changed or saved at the moment.', requestId: 'made-up', details: { reason: 'no_changes' } } }) })
+      : route.fallback(),
+  )
+  await page.routeWebSocket(/\/collab\b/, (ws) => {
+    const server = ws.connectToServer()
+    // the service's own word for it: the message `stored` of the connection
+    say = (isStored) => ws.send(Buffer.from([4, isStored ? 1 : 0]))
+    close = () => {
+      void server.close()
+      void ws.close({ code: 4503, reason: 'unavailable' })
+    }
+  })
+  await openDocument(page, team, target, 'requirements')
+  await openDocument(other, team, target, 'requirements')
+  await caretAtEndOf(page, 'so that <benefit>')
+  await page.keyboard.type(' written-before')
+  await expect(editorContent(other)).toContainText('written-before')
+
+  // connected, and the service only holds what is written: nobody is told "Saved", by the line or by the key that saves elsewhere
+  const line = collabStatus(page).getByRole('status')
+  await expect(line).toHaveText(en('specs.editor.status.saved'))
+  say(false)
+  await expect(line).toHaveText(en('specs.editor.status.noChanges'))
+  await expect(line).toBeInViewport()
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced')
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(page.locator('[data-sonner-toast]')).toHaveText(en('specs.editor.status.noChanges'))
+  await expectNoSeriousViolations(page)
+  say(true)
+  await expect(line).toHaveText(en('specs.editor.status.saved'))
+
+  takesNone = true
+  close()
+  await expect(line).toHaveText(en('specs.editor.status.noChanges'), { timeout: 20_000 })
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'offline')
+  await page.keyboard.type(' written-meanwhile')
+  await expect(editorContent(page)).toContainText('written-before written-meanwhile')
+  await expect(page.locator('[data-stored-text]')).toHaveCount(0)
+  await offlineCopySaved(page, `nexgile-spec-${team.owner.userId}-${documentId}`)
+  await holds(async () => (await editorContent(other).textContent())?.includes('written-meanwhile') ?? false, false, 2_000, 'the kept words at the other person')
+
+  takesNone = false
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: BACK_WITHIN })
+  await expect(collabStatus(page).getByRole('status')).toHaveText(en('specs.editor.status.saved'))
+  await expect(editorContent(other)).toContainText('written-before written-meanwhile')
+  const stored = await untilStored(team, documentId, md => md.includes('written-meanwhile'), 'the words written meanwhile')
+  expect(stored.split('written-meanwhile')).toHaveLength(2)
 })
 
 /** What the storage of a browser does when its profile is broken, in Safari on a bad day, and on a full disk. */

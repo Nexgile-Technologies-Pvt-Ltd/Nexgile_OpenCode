@@ -46,6 +46,12 @@ export function MessageRuleBeforeSend({ asked, onAnswer, onCancel }: { asked: { 
   const { t } = useTranslation()
   const card = useRef<HTMLDivElement>(null)
   useEffect(() => card.current?.focus(), [asked.of])
+  // Safari leaves the caret in the box when the focus goes, and writes there what is typed here: another Enter was an empty line in the words, which took the question away
+  useEffect(() => {
+    const keepWords = (event: Event) => { if (card.current?.contains(document.activeElement)) event.preventDefault() }
+    document.addEventListener('beforeinput', keepWords, true)
+    return () => document.removeEventListener('beforeinput', keepWords, true)
+  }, [])
   return <MessageRuleCard cardRef={card} names={asked.names} where={t('chat.hidden.ask.place.unsent')} standalone onAnswer={(goesOn) => onAnswer({ of: asked.of, goesOn })} onCancel={onCancel} />
 }
 

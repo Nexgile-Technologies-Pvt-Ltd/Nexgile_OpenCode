@@ -139,7 +139,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
   // DOR-2: the switch cloud.start_outside is off here, and a thread needs a runner
   ...Object.fromEntries(
-    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'threads.patch', 'threads.asks', 'threads.answer', 'threads.places', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
+    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'threads.patch', 'threads.asks', 'threads.answer', 'threads.places', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove', 'threadDoors.list', 'threadDoors.set']
       .map((id) => [id, 'src/cowork/threads/api/__tests__/{api,terminal}.integration.ts (every answer parsed with its schema)']),
   ),
   // MCH-1: cloud.thread_machines is off by default
@@ -339,6 +339,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.runtimes.create': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.get': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.rename': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.lookAtDelete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.delete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
@@ -443,6 +444,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   // PLT-03. The client fetches the CSRF token through me.get on its first unsafe call (403 csrf_invalid, then retry).
   'auth.signOut': async () => (await signedIn('signout')).call('auth.signOut', {}),
   'me.get': async () => (await signedIn('me')).call('me.get', {}),
+  'me.broken_page': async () => (await signedIn('broken')).call('me.broken_page', { body: { page: '/o/:orgSlug/studio', error: 'TypeError', at: 'StudioPage-BxK2.js:1:20345', release: 'dev', isGone: true } }),
   'me.sessions.list': async () => (await signedIn('list')).call('me.sessions.list', {}),
   'me.sessions.revoke': async () => {
     const email = `revoke-${Date.now().toString(36)}@acme.test`

@@ -39,7 +39,10 @@ describe('the desktop loads its own fonts', () => {
       expect(entry, page).toBeDefined()
       const files = [entry!, ...(chain[entry!] ?? [])]
       for (let i = 1; i < files.length; i++) expect(read(files[i - 1]!), page).toContain(`'./${files[i]!.replace(/\.tsx$/, '')}'`)
-      expect(read(files.at(-1)!), page).toContain("import './index.css'")
+      // the playground, a page for developers, has its own stylesheet, which begins with the app's
+      const own = page === 'playground.html'
+      expect(read(files.at(-1)!), page).toContain(own ? "import './playground/playground.css'" : "import './index.css'")
+      if (own) expect(read('playground/playground.css')).toContain('@import "../index.css";')
     }
   })
 

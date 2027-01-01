@@ -4,6 +4,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { hasOrder, type DataSchema, type Fits } from '@nexgile/agent-spec/schema'
 import { readCondition, writeResult, type Cases, type NeverReached, type Spelling, type TableColumn } from '@nexgile/agent-spec/tables'
 import { formatList } from '../../format'
+import { apart } from '../../shell/display'
 import { bound, cell, dataType } from '../changes/values'
 import { otherwiseRowOf, textAt, type Table } from './edits'
 
@@ -52,7 +53,7 @@ export function casesWords(t: TFunction, columns: readonly TableColumn[], { when
 export function exampleWords(columns: readonly TableColumn[], { when, example }: Pick<Cases, 'when' | 'example'>): string {
   const fields = Object.entries(example)
   const telling = fields.filter(([name]) => when[name] !== undefined)
-  return (telling.length > 0 ? telling : fields).map(([name, value]) => `${titleOf(columns, name)} ${writeResult(value, inputOf(columns, name)?.schema ?? { type: 'string' })}`).join(', ')
+  return (telling.length > 0 ? telling : fields).map(([name, value]) => `${apart(titleOf(columns, name))} ${writeResult(value, inputOf(columns, name)?.schema ?? { type: 'string' })}`).join(', ')
 }
 
 /** `fits`: a row above takes the cases of another one, or a more important one does. */

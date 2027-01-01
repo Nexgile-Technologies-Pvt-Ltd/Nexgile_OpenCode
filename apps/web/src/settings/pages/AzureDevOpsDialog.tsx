@@ -9,6 +9,7 @@
  * - **Replace the credential**: the same fields without the organisation; the old one works until the new one does.
  */
 import { useTranslation } from 'react-i18next'
+import { serverNow } from '../../server-clock'
 import { Choice, TextArea, useLine, type FormFieldsProps } from '../components/form-fields'
 import { azureForm, azureProblems, azureRefusal, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureField, type AzureForm } from './azure-devops-model'
 import { ConnectedAlready, HostConnectionDialog, type HostDialogProps } from './HostConnectionDialog'
@@ -26,7 +27,7 @@ export function AzureDevOpsDialog({ connected = [], ...props }: HostDialogProps)
       title={t('web.settings.git.azure.connect')}
       help={{ connect: t('web.settings.git.azure.connectHelp'), replace: t('web.settings.git.azure.replaceHelp') }}
       guide="connect-azure-devops"
-      form={{ initial: azureForm(replacing?.connection ?? undefined), check: form => azureProblems(form, new Date()), labels: () => FIELD_LABELS, describe: azureRefusal, emptied: withoutSignIn }}
+      form={{ initial: azureForm(replacing?.connection ?? undefined), check: form => azureProblems(form, new Date(serverNow())), labels: () => FIELD_LABELS, describe: azureRefusal, emptied: withoutSignIn }}
       body={{ create: connectBody, rotate: form => ({ signIn: signInOf(form) }) }}
     >
       {({ form, fields, busy, change }) => {
@@ -78,7 +79,7 @@ function SignInFields(props: Fields) {
           <TextArea {...props} field="privateKey" isSecret rows={4} label={t(FIELD_LABELS.privateKey)} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {method !== 'certificate' && line('ends', t(FIELD_LABELS.ends), { type: 'date', hint: t('web.settings.git.azure.endsHint'), min: firstExpiryDay(new Date()) })}
+      {method !== 'certificate' && line('ends', t(FIELD_LABELS.ends), { type: 'date', hint: t('web.settings.git.azure.endsHint'), min: firstExpiryDay(new Date(serverNow())) })}
     </>
   )
 }

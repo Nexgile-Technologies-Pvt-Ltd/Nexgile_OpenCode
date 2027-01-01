@@ -79,7 +79,7 @@ export class PluginCopies {
   constructor(private readonly o: PluginCopiesOptions) {
     mkdirSync(o.root, { recursive: true });
     // What a program that died left half done
-    for (const entry of readdirSync(o.root)) if (entry.startsWith('.')) remove(join(o.root, entry));
+    for (const entry of readdirSync(o.root)) if (entry.startsWith('.')) removeCopies(join(o.root, entry));
   }
 
   /** For `PluginRuleSource.copyOf`. */
@@ -101,8 +101,8 @@ export class PluginCopies {
     for (const entry of readdirSync(this.o.root)) {
       if (entry.startsWith('.')) continue;
       if (wanted.has(entry)) this.stays(entry);
-      else if (this.isFirst) remove(join(this.o.root, entry));
-      else if (!this.leaving.has(entry)) this.leaving.set(entry, quietly(() => { this.leaving.delete(entry); remove(join(this.o.root, entry)); }, STAYS_MS));
+      else if (this.isFirst) this.drop(entry);
+      else if (!this.leaving.has(entry)) this.leaving.set(entry, quietly(() => { this.leaving.delete(entry); this.drop(entry); }, STAYS_MS));
     }
     this.isFirst = false;
     this.tell();
@@ -203,13 +203,28 @@ export class PluginCopies {
       const at = this.pathOf(plugin);
       if (existsSync(at)) this.noteChanged(plugin, at, files);
       forReadingOnly(aside);
-      remove(join(this.o.root, plugin.sha256));
+      const old = this.moveAside(plugin.sha256);
       // the folder that is moved has to be one that may be changed
       chmodSync(aside, 0o755);
       renameSync(aside, join(this.o.root, plugin.sha256));
+      if (old) removeCopies(old);
     } finally {
-      remove(aside);
+      removeCopies(aside);
     }
+  }
+
+  /** In one step, so that a program that dies here leaves no copy of which half is there. */
+  private moveAside(entry: string): string | null {
+    const at = join(this.o.root, entry);
+    if (!existsSync(at)) return null;
+    const aside = join(this.o.root, `.old-${crypto.randomUUID()}`);
+    chmodSync(at, 0o755);
+    renameSync(at, aside);
+    return aside;
+  }
+  private drop(entry: string): void {
+    const old = this.moveAside(entry);
+    if (old) removeCopies(old);
   }
 
   private noteChanged(plugin: PluginToHold, at: string, files: readonly PluginFile[]): void {
@@ -272,8 +287,8 @@ function forReadingOnly(path: string): void {
 }
 const isExecutable = (path: string): boolean => (statSync(path).mode & 0o111) !== 0;
 
-/** Also a folder that is for reading only. */
-function remove(path: string): void {
+/** Takes a folder away in which folders are for reading only, as copies are: otherwise only the administrator of a computer could. */
+export function removeCopies(path: string): void {
   const open = (at: string) => {
     try {
       if (!lstatSync(at).isDirectory()) return;

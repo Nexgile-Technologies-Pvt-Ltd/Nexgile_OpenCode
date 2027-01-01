@@ -827,7 +827,7 @@ async function writeOfferAgain(
 
 /** Locks a thread for a change (404 when it or its document is gone). */
 async function lockThread(tx: OrgTx, id: string): Promise<ThreadRow & { specId: string | null }> {
-  const rows = await tx.named('specs.comments.lock_thread')<{ id: string }>`select id from spec_comment_threads where id = ${id} and org_id = ${tx.orgId} for update`
+  const rows = await tx.named('specs.comments.lock_thread')<{ id: string }>`select id from spec_comment_threads where id = ${id} and org_id = ${tx.orgId} for no key update`
   if (!rows[0]) throw new ApiError('not_found')
   const t = await readThread(tx, id)
   if (!t || !(await readDocument(tx, t.documentId))) throw new ApiError('not_found')
@@ -1198,7 +1198,7 @@ export async function resolveAnsweredThread(
   input: { threadId: string; documentId: string; note: string; settledBy?: string },
 ): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for no key update`
   if (!locked[0]) return false
   const t = await readThread(tx, input.threadId)
   if (!t) return false
@@ -1225,7 +1225,7 @@ export async function reopenAnsweredThread(
     select id from spec_comment_threads
     where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'resolved'
       and (${input.settledBy ?? null}::uuid is null or settled_by = ${input.settledBy ?? null}::uuid)
-    for update`
+    for no key update`
   if (!locked[0]) return false
   const t = await readThread(tx, input.threadId)
   if (!t) return false
@@ -1242,7 +1242,7 @@ export async function reopenAnsweredThread(
  */
 export async function renewFirstComment(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, input: { threadId: string; documentId: string; body: string; other: StoredPlace | null }): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_renewed')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for no key update`
   if (!locked[0]) return false
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   const [comment] = await tx.named('specs.comments.renew')<{ id: string }>`
@@ -1264,7 +1264,7 @@ export async function renewFirstComment(env: Pick<CommentsEnv, 'events' | 'now'>
 /** RVW-4: a suggestion that answers this thread was rejected: the thread says so, and by whom, and stays open. */
 export async function noteInAnsweredThread(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, input: { threadId: string; documentId: string; note: string }): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for no key update`
   const t = locked[0] ? await readThread(tx, input.threadId) : null
   if (!t) return false
   await addNote(env, tx, actor, { ...t, specId: await specIdOf(tx, t.documentId) }, input.note)

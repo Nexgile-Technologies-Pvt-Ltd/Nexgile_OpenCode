@@ -11,6 +11,7 @@ import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
+import { workFor } from '../clock/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { onlyInDanger, wordsForHarms } from '../content-checks/harm/held.ts'
 import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
@@ -26,7 +27,7 @@ import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -288,7 +289,8 @@ export class Starts {
       for (let tries = 1; ; tries++) {
         try {
           // as the Runtime: what a person sends can have a class that they may not see, and the case begins all the same
-          return await asRuntime(() => this.tryStart(asked))
+          // thousands of starts of one workflow share their turns, and nobody else waits behind them
+          return await workFor(`${asked.areaId}/${'id' in asked.find ? asked.find.id : asked.find.workflow}`, () => asRuntime(() => this.tryStart(asked)))
         } catch (error) {
           if (!(error instanceof Again)) throw error
           if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
@@ -429,6 +431,8 @@ export class Starts {
           return this.sameAgain(known, inputDigest)
         }
       }
+      // the same event once more names the run that has the case, and that run can be over by now
+      if (there?.isHeld) await holdNamedRun(tx, there.runId)
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()

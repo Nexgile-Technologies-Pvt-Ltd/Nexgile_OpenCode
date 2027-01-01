@@ -5,6 +5,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import { hiddenText } from '../../quality/words.ts'
 import { nameOfRun } from '../../runs/name.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
@@ -114,11 +115,13 @@ export function Test(props: TestProps) {
   useEffect(() => {
     const was = before.current
     before.current = state
-    if (was !== 'draft' || state === 'draft') return
+    if (was === state) return
+    // the list beside it says the same, also when somebody else or Studio took the step
+    onChanged()
+    if (was !== 'draft') return
     if (!isMine) return setBehind(true)
     // it was sent, whether the answer came or got lost
     written.delete(test.id)
-    onChanged()
   }, [state])
   if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test) ?? t('caseTests.deleted')}</p>
   return (
@@ -131,7 +134,7 @@ export function Test(props: TestProps) {
         <>
           {open.asks.length > 0 && state === 'asked' && <Asks asks={open.asks} />}
           <Look open={open} isWhole={isWhole} />
-          <RightSaid open={open} />
+          <RightSaid open={open} level={isWhole ? 'h2' : 'h3'} />
           {open.file !== null && (
             <details className="text-label">
               <summary className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('caseTests.file')}</summary>
@@ -181,6 +184,7 @@ function WhoElse({ area, test }: { area: AreaOfMe; test: string }) {
     <div className="space-y-1">
       <p className="text-label">{t('caseTests.link')}</p>
       <CopyText text={new URL(address.base + testPath(area.id, test), globalThis.location.origin).href} name={t('caseTests.link.name')} label={t('caseTests.link.copy')} copied="caseTests.link.copied" notCopied="caseTests.link.copied.not" />
+      <NobodyElse area={area.id} role="operator" />
     </div>
   )
 }
@@ -222,12 +226,18 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
   const [wrong, setWrong] = useState<Wrong | null>(null)
   const [left, setLeft] = useState<readonly string[]>([])
   const [pending, setPending] = useState<Pending | null>(null)
+  const [isTranslated, setTranslated] = useState(false)
   const toField = useFocusAfterDrawing()
   const part = useRef<HTMLFormElement>(null)
   const params = { area: area.id, test: test.id }
   const isBusy = pending !== null && pending.failure === null
   const findField = (field: string) => () => part.current?.parentElement?.querySelector<HTMLElement>(`[data-field="${CSS.escape(field)}"] :is(input, textarea, select)`)
 
+  const marked = (words: string | null): void => {
+    setTranslated(words === null)
+    if (words !== null) write({ mark: words.slice(0, LONGEST_MARK) })
+    else if (!isTranslated) voice.say(t('caseTests.replace.translated'))
+  }
   const isReplaced = (): void => {
     write({ mark: '' })
     setPending(null)
@@ -287,7 +297,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
   const failure = isLost ? null : pending?.failure ?? null
   return (
     <>
-      <Look open={open} isWhole={isWhole} onMark={(words) => write({ mark: words.slice(0, LONGEST_MARK) })} />
+      <Look open={open} isWhole={isWhole} onMark={marked} />
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -296,7 +306,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
           void replace([mark.trim()])
         }}
       >
-        <Field field="mark" label={t('caseTests.replace')} hint={t('caseTests.replace.hint')} error={null}>
+        <Field field="mark" label={t('caseTests.replace')} hint={t(isTranslated ? 'caseTests.replace.translated' : 'caseTests.replace.hint')} error={null}>
           {(shared) => (
             <div className="flex flex-wrap items-start gap-2">
               <input {...shared} className={`${shared.className} flex-1 basis-40`} autoComplete="off" maxLength={LONGEST_MARK} value={mark} onChange={(event) => write({ mark: event.target.value })} />

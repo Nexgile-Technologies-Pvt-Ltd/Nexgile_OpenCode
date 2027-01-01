@@ -24,6 +24,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { isStorage } from '../support/storage.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -367,6 +368,14 @@ test('made harmless: a rule for each column, what the check still finds, the sma
   // a rounded column asks to what
   await rule(editor, 'total').selectOption('round')
   await column(editor, 'total').locator('[data-step]').selectOption('10')
+  // a last day for the set, in the middle of it, is another version of the set: the choices stay
+  await editor.getByRole('button', { name: en('specs.pageBar.more') }).click()
+  await editor.getByRole('menuitem', { name: en('specs.tests.data.edit.title') }).click()
+  await dialog(editor, 'test-data-edit').locator('[data-until]').fill(day(50))
+  await dialog(editor, 'test-data-edit').locator('[data-edit-save]').click()
+  await expect(dialog(editor, 'test-data-edit')).toHaveCount(0)
+  await expect(rule(editor, 'total')).toHaveValue('round')
+  await expect(column(editor, 'total').locator('[data-step]')).toHaveValue('10')
 
   // what would still hold personal data is not saved, and stands at its column
   await rule(editor, NOTE).selectOption('keep')
@@ -731,8 +740,7 @@ test('when something fails: answers that take three seconds, an upload that is s
 
   // stopped on the way: the dialog closes, and neither the set nor what was sent stays
   const held = gate()
-  const storage = (at: URL) => at.searchParams.has('X-Amz-Signature')
-  await page.route(storage, async (route) => {
+  await page.route(isStorage, async (route) => {
     await held.promise
     await route.continue().catch(() => undefined)
   })
@@ -744,13 +752,13 @@ test('when something fails: answers that take three seconds, an upload that is s
   await expect(dialog(page, 'test-data-harmless')).toHaveCount(0)
   await expect.poll(names, { timeout: 15_000 }).toEqual(['customers'])
   held.open()
-  await page.unroute(storage)
+  await page.unroute(isStorage)
 
   // the storage does not take the file: said in the dialog, nothing half is there, and the same press once more goes through
   let refused = 0
   // Firefox writes a file that the storage did not take as a request to another origin that did not succeed
   consoleGuard.allow(/Failed to load resource|ERR_FAILED|Cross-Origin Request Blocked: .+\/test_data_upload\/.+CORS request did not succeed/)
-  await page.route(storage, async (route) => {
+  await page.route(isStorage, async (route) => {
     refused++
     await route.abort()
   })
@@ -760,7 +768,7 @@ test('when something fails: answers that take three seconds, an upload that is s
   await expect(dialog(page, 'test-data-harmless').getByRole('alert').first()).toBeVisible({ timeout: 60_000 })
   expect(refused).toBeGreaterThan(0)
   expect(await names()).toEqual(['customers'])
-  await page.unroute(storage)
+  await page.unroute(isStorage)
   await page.locator('[data-upload-send]').click()
   await expect(setPage(page)).toBeVisible({ timeout: 60_000 })
   expect(await names()).toEqual(['orders', 'customers'])
@@ -804,7 +812,8 @@ test('when something fails: answers that take three seconds, an upload that is s
   const editor = team.people[EDITOR]!
   await openShown(editor.page, team, url(team, `/${set.id}`), rowsTable(editor.page))
   await openShown(page, team, url(team, `/${set.id}`), rowsTable(page))
-  editor.consoleGuard.allow(/\/test-data\/[0-9a-f-]+(\/keep|\/plan|\/tables\/1\/rows)?(\?.*)?$/)
+  // once the set is deleted, the page of each of them may ask for it or for its rows once more before it hears of it
+  for (const guard of [editor.consoleGuard, consoleGuard]) guard.allow(/\/test-data\/[0-9a-f-]+(\/keep|\/plan|\/tables\/1\/rows)?(\?.*)?$/)
   // their press is on its way while the other one keeps the set: a page that hears of it before has nothing to press any more
   const onItsWay = gate()
   await editor.page.route(/\/test-data\/[^/]+\/plan$/, async (route) => {

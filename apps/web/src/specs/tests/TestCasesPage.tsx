@@ -15,6 +15,7 @@
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
 import { serverNow } from '../../server-clock'
+import { useKeptLines, useMoreAgain } from '../../shell/kept-place'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -549,7 +550,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [filters, setFilters] = useInAddress(filtersOf, filtersSearch)
   const [list, setList] = useState<CasesList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useKeptLines('folded')
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkDone, setBulkDone] = useState<BulkDone | null>(null)
   const [bulkBack, setBulkBack] = useState<CasesBack[]>([])
@@ -641,6 +642,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }
+  useMoreAgain('cases', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   const keyOf = (id: string) => list.items.find((c) => c.id === id)?.key ?? null
 
@@ -711,7 +713,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const own = casesInBar(t, { mayWrite, draftOn, importOn, onNew: newCase, onDraft: draft, onImport: importCases })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={{ ...own, waits: list.status === 'loading' }}>
       <TestCasesView
         part={onPartsOnly(project)}
         orgSlug={org.slug}

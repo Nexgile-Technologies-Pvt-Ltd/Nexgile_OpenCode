@@ -64,7 +64,7 @@ function Card<T extends Fields>({ client, orgId, value, disabled, onChange }: { 
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <SecondaryButton onClick={read} disabled={isBusy} aria-busy={busy !== null} data-read-card="">{t(busy ? 'studio.registry.outside.cardReading' : 'studio.registry.outside.readCard')}</SecondaryButton>
         <button type="button" onClick={() => { setByText(!byText); setWrong(false) }} className="min-h-8 rounded-sm text-label-sm font-medium text-accent outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent" data-card-by="">{t(byText ? 'studio.registry.outside.byAddress' : 'studio.registry.outside.byText')}</button>
-        <SaidHere>{said && <p dir="auto" className="text-label-sm wrap-anywhere" data-card-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p dir="auto" className="text-label-sm wrap-anywhere" data-card-said="">{said}</p>}</SaidHere>
       </div>
     </fieldset>
   )

@@ -75,7 +75,7 @@ function SpecLink({ spec, hrefOf }: { spec: RuleSpec; hrefOf: HrefOf }) {
 function RuleChange({ change, hrefOf }: { change: FeatureRuleChange; hrefOf: HrefOf }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col gap-1 border-l-2 border-accent-solid pl-2" data-rule-change={change.spec.slug} data-change-state={change.state} data-change-action={change.action}>
+    <div className="flex flex-col gap-1 border-l-2 border-accent pl-2" data-rule-change={change.spec.slug} data-change-state={change.state} data-change-action={change.action}>
       <p className="flex flex-wrap items-baseline gap-x-1.5">
         <SpecLink spec={change.spec} hrefOf={hrefOf} />
         <span>{t(changeStateKey(change.state))}</span>
@@ -142,7 +142,7 @@ function RuleItem({ rule, filter, selected, marked, withoutCode, tested, confirm
   return (
     <li
       tabIndex={-1}
-      className={`-mx-2 flex min-w-0 flex-col gap-1.5 rounded-sm border-t border-border px-2 py-2 outline-none first:border-t-0 first:pt-1 focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'bg-foreground/5' : ''}`}
+      className={`-mx-2 flex min-w-0 flex-col gap-1.5 rounded-sm border-t border-border px-2 py-2 outline-none first:border-t-0 first:pt-1 focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'chosen-row bg-foreground/5' : ''}`}
       data-rule={rule.id}
       data-rule-ref={rule.ref ?? ''}
       data-rule-state={rule.state}

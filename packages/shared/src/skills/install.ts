@@ -6,13 +6,14 @@
  * {workspace}/skills/.security-scans.json (see scans.ts).
  */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { gateOnScan } from '../plugins/install.ts';
+import { gateOnScan, linksOutSentence } from '../plugins/install.ts';
 import { toPluginName } from '../plugins/paths.ts';
 import type { PluginInstallResult } from '../plugins/types.ts';
+import { linksOut } from '../security-scan/package-links.ts';
 import { scanPackage } from '../security-scan/scanner.ts';
 import type { ScanPolicy } from '../security-scan/types.ts';
 import { invalidateSkillsCache, loadSkillsFromDir } from './storage.ts';
@@ -49,6 +50,9 @@ export function installSkillFromFolder(
 ): PluginInstallResult {
   if (!existsSync(folder) || !statSync(folder).isDirectory()) return failure(`Folder not found: ${folder}`);
   if (!isSkillFolder(folder)) return failure('The folder has no SKILL.md');
+  const own = realpathSync(folder);
+  const leadingOut = linksOut(own);
+  if (leadingOut.length > 0) return failure(linksOutSentence('skill', leadingOut));
   const slug = toPluginName(options.slug ?? basename(folder));
   if (!slug) return failure('The skill needs a folder name');
 
@@ -59,7 +63,8 @@ export function installSkillFromFolder(
   const parent = mkdtempSync(join(tmpdir(), 'nexgile-skill-'));
   const staged = join(parent, slug);
   try {
-    cpSync(folder, staged, { recursive: true, filter: (src) => !SKIPPED_ENTRIES.has(basename(src)) });
+    // Its links stay as they are written, as in plugins/install.ts
+    cpSync(own, staged, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIPPED_ENTRIES.has(basename(src)) });
     const skill = loadSkillsFromDir(parent, 'workspace').find(s => s.slug === slug);
     if (!skill) return failure('SKILL.md needs YAML frontmatter with "name" and "description"');
 
@@ -69,7 +74,7 @@ export function installSkillFromFolder(
 
     mkdirSync(skillsDir, { recursive: true });
     if (existsSync(target)) rmSync(target, { recursive: true, force: true });
-    cpSync(staged, target, { recursive: true });
+    cpSync(staged, target, { recursive: true, verbatimSymlinks: true });
     recordSkillScan(workspaceRoot, slug, { scan, accepted: scan.verdict !== 'clean' || undefined, installedAt: Date.now() });
     invalidateSkillsCache();
     return { success: true, kind: 'skill', skill: { slug, name: skill.metadata.name }, issues: [], scan };

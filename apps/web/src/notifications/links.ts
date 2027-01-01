@@ -138,6 +138,28 @@ registerNotificationLink('security.', (item, org) => {
 })
 // SCN-4: every weakness that is new stands there
 registerNotificationLink('security.packages.hit', (_item, org) => orgPath(org, '/agents/security/packages'))
+// END-5: to where the next one is entered
+registerNotificationLink('ending.near', (item, org) => {
+  const id = payloadString(item, 'id')
+  switch (payloadString(item, 'kind')) {
+    case 'sign_in':
+      return orgPath(org, '/settings/sso')
+    case 'secret':
+      return orgPath(org, payloadString(item, 'workspaceId') ? '/settings/workspaces' : '/settings/secrets')
+    case 'own_secret':
+      return '/account/secrets'
+    case 'publishing':
+      return orgPath(org, '/settings/connections')
+    case 'tracker': {
+      const sends = item.payload.sends as { projectKey?: unknown; trackerId?: unknown } | null | undefined
+      return typeof sends?.projectKey === 'string' && typeof sends.trackerId === 'string' ? orgPath(org, `/specs/${enc(sends.projectKey)}/settings/tickets?sync=${enc(sends.trackerId)}`) : null
+    }
+    case 'outside_agent':
+      return id ? orgPath(org, `/studio/agents/outside/${enc(id)}`) : null
+    default:
+      return null
+  }
+})
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('browser.sign_in_stopped', (_item, org) => orgPath(org, '/settings/browser-sign-ins'))
 registerNotificationLink('plugins.', (_item, org) => orgPath(org, '/settings/plugins'))
@@ -146,12 +168,44 @@ registerNotificationLink('company_map.changed', (item, org) => {
   const [from, to] = [payloadString(item, 'since'), payloadString(item, 'at')]
   return to && orgPath(org, `/map/versions?${new URLSearchParams({ ...(from ? { from } : {}), to })}`)
 })
+// CMP-6: the entry, with the notes and terms that say something about it; for whoever may not see that one, what became of their own
+const toMapNote: NotificationLink = (item, org) => {
+  const entry = item.payload.entry as { kind?: unknown; id?: unknown } | null | undefined
+  return orgPath(org, typeof entry?.kind === 'string' && typeof entry.id === 'string' ? `/map/entries?${new URLSearchParams({ entry: `${entry.kind}/${entry.id}` })}` : '/map/notes')
+}
+registerNotificationLink('company_map.note_asked', toMapNote)
+registerNotificationLink('company_map.note_decided', toMapNote)
+// PRV-2: the questions that came out worse, with what waits above them
+registerNotificationLink('company_map.worse', (_item, org) => orgPath(org, '/map/quality?only=worse'))
+// USE-6: the number that somebody watches, with their watch beside it; without a name the reader may not open it, and only whoever watches it has a list
+registerNotificationLink('company_map.number_told', (item, org) => {
+  const number = payloadString(item, 'numberId')
+  return number ? orgPath(org, `/map/entries?${new URLSearchParams({ entry: `number/${number}` })}`) : null
+})
+registerNotificationLink('company_map.watch_stopped', (item, org) => {
+  const number = payloadString(item, 'numberId')
+  return orgPath(org, number ? `/map/entries?${new URLSearchParams({ entry: `number/${number}` })}` : '/map/watched')
+})
+// DRF-5: the answer that somebody called wrong, with what the agent found
+for (const type of ['company_map.wrong_found', 'company_map.wrong_answered']) {
+  registerNotificationLink(type, (item, org) => {
+    const wrong = payloadString(item, 'wrongId')
+    return orgPath(org, `/map/quality${wrong ? `?wrong=${enc(wrong)}` : ''}`)
+  })
+}
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {
   const id = payloadString(item, 'pageId')
   return id ? orgPath(org, `/agents/data/${enc(id)}`) : orgPath(org, '/agents/data')
 })
+// CMP-8: the source of the company map that changed, with what is different there
+for (const type of ['company_map.source_changed', 'company_map.source_repaired']) {
+  registerNotificationLink(type, (item, org) => {
+    const source = payloadString(item, 'source')
+    return orgPath(org, `/map/sources${source ? `/${enc(source)}` : ''}`)
+  })
+}
 registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
 // MCH-4: the build that failed, with why
 registerNotificationLink('environment.', (item, org) => {
@@ -159,6 +213,8 @@ registerNotificationLink('environment.', (item, org) => {
   if (proposal) return orgPath(org, `/settings/environments?proposal=${enc(proposal)}`)
   return orgPath(org, `/settings/environments${environment ? `?environment=${enc(environment)}${typeof number === 'number' ? `&version=${number}` : ''}` : ''}`)
 })
+// CTL-9: to the card of the key, or to the page that says that the key does not open the data
+registerNotificationLink('customer_key.', (_item, org) => orgPath(org, '/settings/sign-in-data'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
 // OPS-07: the breach notice opens the organisation; the details follow from support by email
 registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))

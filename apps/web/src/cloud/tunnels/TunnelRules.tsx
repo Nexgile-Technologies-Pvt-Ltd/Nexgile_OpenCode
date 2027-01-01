@@ -72,7 +72,7 @@ export function TunnelRules({ client }: { client: Pick<VisitClient, 'call'> }) {
       {row('isOn', t('cloud.tunnels.rule.on'), t('cloud.tunnels.rule.onHint'))}
       {row('ownKeys', t('cloud.tunnels.rule.ownKeys'), t('cloud.tunnels.rule.ownKeysHint'), now?.rules.isOn === false)}
       <ProblemNotice problem={problem} />
-      <span role="status" className="text-label-sm text-secondary empty:hidden">{said}</span>
+      <span role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden">{said}</span>
       {asked && (
         <ConfirmDialog
           name="tunnel-rules" title={t(asked.isOn ? 'cloud.tunnels.rule.ownKeysOffTitle' : 'cloud.tunnels.rule.offTitle')}

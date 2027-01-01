@@ -11,6 +11,7 @@ import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptMost } from '../../shell/kept-place'
 import { SpecsProblemNotice } from '../components/parts'
 import { useSendOf } from '../hooks/use-send'
 import { PEOPLE_SELECT } from '../rule-checks/people-parts'
@@ -117,7 +118,7 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
 /** The list, whoever has nobody here first. `run`: only the owners of its areas, with what they have there. */
 export function OwnerList({ state, run = null }: { state: CodeOwnersState; run?: ReadonlyMap<string, InRun> | null }) {
   const { t } = useTranslation()
-  const [limit, setLimit] = useState(OWNERS_SHOWN)
+  const [limit, setLimit] = useKeptMost('code-owners', OWNERS_SHOWN)
   const { view } = state
   // the order stays while people are chosen: a row that jumps away would take the field with it
   const order = useRef<{ of: string; keys: string[] }>({ of: '', keys: [] })

@@ -191,7 +191,7 @@ class Checker {
       if (isNumber(type) || type.kind === 'money') continue
       const hint = type.kind === 'text'
         ? op === '+' ? ' Texts are not added. Write decimal(…) around a text that holds a number.' : ' Write decimal(…) around a text that holds a number.'
-        : type.kind === 'date' || type.kind === 'time' ? ' Use days_between(start, end).' : ''
+        : type.kind === 'date' || type.kind === 'time' ? ` Use days_between(start, end)${type.kind === 'time' || type.ofTime ? ', or minutes_between(start, end) for two times' : ''}.` : ''
       this.complain('wrong_type', `"${op}" needs numbers, and this is ${sayType(type)}.${hint}`, side)
       return null
     }

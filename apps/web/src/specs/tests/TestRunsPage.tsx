@@ -10,6 +10,7 @@
  * Names are plain text. The list is read again when the project's event stream says something changed.
  */
 import { serverNow } from '../../server-clock'
+import { useMoreAgain } from '../../shell/kept-place'
 import { FilterFold } from '../components/FilterFold'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
@@ -25,7 +26,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useNow } from '../../shell/use-now'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -227,6 +228,7 @@ export function runsInBar(t: TFunction, { rights, onNew }: { rights: TestsRights
 
 function RunsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [filters, setFilters] = useInAddress(runFiltersOf, runFiltersSearch)
   const [list, setList] = useState<RunsList>(EMPTY_LIST)
   const [creating, setCreating] = useState(false)
@@ -281,10 +283,11 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }
+  useMoreAgain('test-runs', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   const own = runsInBar(t, { rights, onNew: () => setCreating(true) })
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={{ ...own, waits: list.status === 'loading' }}>
       <TestRunsView
         orgSlug={org.slug}
         projectKey={project.key}
@@ -310,7 +313,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
           onCreated={(answer) => {
             justCreated = { runId: answer.run.id, skipped: answer.skipped }
             setCreating(false)
-            navigateShell(testRunPath(org.slug, project.key, answer.run.id))
+            leadOn(testRunPath(org.slug, project.key, answer.run.id))
           }}
         />
       )}

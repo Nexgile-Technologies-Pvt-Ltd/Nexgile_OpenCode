@@ -98,6 +98,10 @@ test('an amount that is none is said beside the field; with 0 no model is asked,
     await expect(dialog(page).getByRole('alert').filter({ hasText: 'Write an amount from 0 to USD 1,000.00, such as 2.50.' })).toBeVisible()
     await expect(amount(page)).toHaveAttribute('aria-invalid', 'true')
   }
+  // fifteen hundred to one person, and one and a half to another
+  await amount(page).fill('1.500')
+  await dialog(page).getByRole('button', { name: 'Begin' }).click()
+  await expect(dialog(page).getByRole('alert').filter({ hasText: 'This can be read in two ways.' })).toBeVisible()
   await expectAccessible(page)
   await amount(page).fill('0')
   await dialog(page).getByRole('button', { name: 'Begin' }).click()

@@ -3,7 +3,8 @@
 [A database that a chat can ask](data-connections.md) has one account, so at first a question gives everybody the same rows. An organisation can bind the rows
 to the person who asks: a salesperson of the region North gets the orders of North, in a chat, on a page and in an automation, and never a row of another region.
 
-The choice stands in **Settings**, **Databases**, on each database, for whoever has the right **Connect databases**. It is offered while the company map
+The choice stands in **Settings**, **Databases**, on each database, and in the [company map](company-map-sources.md) under **Map**, **Sources**, on each source, for
+whoever has the right **Connect databases**. Both are the same: what is saved at one place holds at the other. It is offered while the company map
 (`cloud.company_map`) is turned on. A choice that was made **stays in force when the switch is turned off**, and it can still be changed then: no switch opens rows.
 
 ## The four choices
@@ -13,7 +14,7 @@ The choice stands in **Settings**, **Databases**, on each database, for whoever 
 | **Everybody sees the same rows** | all rows of the tables that may be seen | everywhere. It is so at first. |
 | **The database decides** | The database has rules of its own, and hears with each question who asks. | PostgreSQL, SQL Server and Azure SQL |
 | **By a column** | A column of each table says whose a row is, such as the region. Our program adds the condition. | everywhere |
-| **With the person's own account** | Each person enters an account of their own, and the database gives what this account may see. | where a person can sign in with a user and a password, a key or a certificate. Not for BigQuery, Databricks, an access key of AWS or an application of Entra ID, because these are accounts of a program, and not where a relay signs in by itself. |
+| **With the person's own account** | Each person enters an account of their own, and the database gives what this account may see. | where a person can sign in with a user and a password, a key or a certificate, or on a page of Salesforce, ServiceNow or Microsoft Dynamics. Not for BigQuery, Databricks, an access key of AWS or an application of Entra ID, because these are accounts of a program, and not where a relay signs in by itself. |
 
 ## It closes first
 
@@ -71,6 +72,8 @@ Everybody enters their account under **Settings**, **Databases**, **Your own acc
 tried before it is kept, encrypted with the key of the organisation, and never shown again. It is deleted when the person leaves the organisation, when the
 connection goes to another server, and when another choice is made. Until somebody has entered one, their questions are refused with that reason.
 
+At Salesforce, ServiceNow and Microsoft Dynamics nobody enters an account: each person [signs in on a page of the system](data-apps.md#each-person-with-their-own-sign-in).
+
 Which tables and columns may be seen stays what the connection says. An account that can see more gets no more.
 
 On Snowflake the person signs in with their user and with the **role of the connection**, so that nobody asks with a role that can change something. Somebody who looks
@@ -93,7 +96,8 @@ after Snowflake gives this role to each of them (`grant role … to user …`), 
 | A chat or a workspace that is opened later | It is not shared with anybody else once it has such an answer. Make a new one. |
 | A page | It asks for whoever opens it. What is kept for a person, an answer, a count, a time and a reason, is not given to another one. |
 | An automation | It asks for the person who made it. One that writes into a channel gets no row that depends on a person. |
-| A channel in Slack or Teams, a comment, a ticket | Nobody in particular asks, and everybody there reads. So no row that depends on a person. A private conversation counts as the person. |
+| A question to the bot in a channel of Slack or Teams | Everybody there reads it, so only the rows that [each of them may see](chat-programs.md#ask-for-a-number) are counted, and it says which. Nothing is shown when they have none in common. A chat with the bot alone counts as the person. |
+| A thread of an agent in such a channel, a comment, a ticket | Nobody in particular asks, and everybody there reads. So no row that depends on a person. |
 | A service account | It is nobody, so the same holds. |
 | Ask, without a workspace | It asks for the person, and keeps its answers for that person. |
 
@@ -103,7 +107,7 @@ them refuses, there is no sum that leaves it out without saying so.
 ## Try it as somebody
 
 Choose a person under **Try it as somebody**. For each database you see how many rows of each table this person would get, and what the rows have to have: "402 of
-3,391, only region North". The rows themselves are never shown. It is a question like every other one: it counts for your own day, it stands in the record of the
+3,391, only region North". A database that gives everybody the same rows says "all", and one that could not be counted "not counted". The rows themselves are never shown. It is a question like every other one: it counts for your own day, it stands in the record of the
 connection, and who looked at whom stands in the [audit log](audit-log.md). It counts up to 20 tables of a database.
 
 Where each person has an account of their own, nobody can try it for somebody else.
@@ -127,6 +131,7 @@ Where each person has an account of their own, nobody can try it for somebody el
 | `PUT /api/v1/orgs/{orgId}/data-people/{userId}` | The fields of a person | `data.manage` |
 | `POST /api/v1/orgs/{orgId}/data-connections/{connectionId}/row-tries` | Try it as somebody | `data.manage` |
 | `PUT` and `DELETE /api/v1/orgs/{orgId}/data-connections/{connectionId}/my-account` | The own account | `data.ask` |
+| `POST /api/v1/orgs/{orgId}/data-connections/{connectionId}/my-account/sign-in` | The address where the person signs in on a page of the system | `data.ask` |
 
 All of them need a signed-in person. A token reads the connections, and with the right **Connect databases** the choice too; it changes nothing here.
 

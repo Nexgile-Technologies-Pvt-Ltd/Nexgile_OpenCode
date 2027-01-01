@@ -18,7 +18,7 @@ import { formatRelative } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { ItemActions } from '../components/ItemActions'
@@ -32,6 +32,7 @@ import { PartPlace } from '../contents/PartPlace'
 import { SCOPE_KEYS } from '../design-docs/links-model'
 import { CopyLinkEntry } from '../editor/CopyLinkEntry'
 import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
+import { AlertsToCome } from '../editor/DocumentAlerts'
 import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { DocumentName, isSameName } from '../editor/DocumentName'
 import { DocumentPageBar, type DocumentBar } from '../editor/DocumentPageBar'
@@ -74,6 +75,7 @@ export interface ProjectDocScreenProps {
 }
 
 export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onMade, onRightsChanged, onUnsent }: ProjectDocScreenProps) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   const part = seesLess(project)
@@ -109,7 +111,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onM
   const afterRename = (name: string | null) => (ready && name !== null && name !== ready.name ? goTo(name) : void onReload(true))
   const afterDelete = () => {
     if (session) forgetRecentHref({ userId: session.user.id, orgId: org.orgId, projectId: project.id }, window.location.pathname)
-    navigateShell(LIST_PATH[tab](org.slug, project.key), { isGone: true })
+    leadOn(LIST_PATH[tab](org.slug, project.key), { isGone: true })
   }
   const place = { client, orgId: org.orgId, orgSlug: org.slug, project }
   const title = ready?.title ?? empty?.featureTitle
@@ -125,7 +127,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onM
         <InFrame part="phases"><PlaceLine list={{ name: t(LIST_KEYS[tab]), href: LIST_PATH[tab](org.slug, project.key) }} kind={kindWords} /></InFrame>
         {/* a document brings the bar itself, with the people who are in it */}
         {!ready && <InFrame part="bar"><DocumentPageBar bar={bar} /></InFrame>}
-        {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
+        {doc.status === 'loading' && <><SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} /><AlertsToCome /></>}
         {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void onReload(false)} comesBack={() => onReload(true)} />}
         {empty && (
           <>

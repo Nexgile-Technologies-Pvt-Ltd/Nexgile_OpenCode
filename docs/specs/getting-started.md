@@ -723,6 +723,14 @@ the tree where it was, with the sub-features below it that moved up, unless some
 document stays taken for the 30 days, so nothing new can be in its place; only the name of an API contract is free at once, and Restore says so
 when another one has it.
 
+Everything else that you delete is gone at once, and nobody can bring it back: a [work item](work-items.md), a [run of tests](tests.md), a
+draft of [questions](question-sets.md) or of a [change request](change-requests.md), a [list of demands](demands.md), a
+[drawing](clickable-designs.md), [test data](test-data.md), a [parity plan](parity.md), a [switch-over](switch-over.md), a
+[place](places.md), a [program without its code](lost-programs.md), a release or a week of a [programme](programmes.md), and the
+like. Others may be at work in it while you are asked. So **Delete** looks at it once more first. When somebody put something in,
+or changed it, since you opened the question, nothing is deleted. The question stays open and says what is other now, such as
+"Comments: 3 now, 1 before", and your next press deletes it. What only says "Something in it was changed" has as much in it as before: close the question and read it on the page.
+
 ## Archive a project, and restore it
 
 A project you no longer need can be archived: open it, then **Settings**, **General**, and select **Archive project**

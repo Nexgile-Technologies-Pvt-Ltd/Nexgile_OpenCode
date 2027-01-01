@@ -2,17 +2,20 @@
 // Node.js loads node-pty and runs an interactive bash that echoes, has job control and the size it was given.
 // infra/Dockerfile.runner runs it at build time (on each platform it builds) and infra/runner/smoke-test.sh in
 // the running container. It prints one line with what it saw, or the reason on stderr and exits 1.
+// MCH-11: also on a company's own Windows (only that Git's bash echoes: the console there draws the lines anew) and macOS.
 //
 //   node apps/cloud-runner/scripts/pty-check.mjs
 
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const hostScript = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'terminal', 'pty-host.mjs')
 const TIMEOUT_MS = 15_000
+const isWindows = process.platform === 'win32'
 
 function fail(why) {
   console.error(`pty check failed: ${why}`)
@@ -29,7 +32,7 @@ try {
   fail(`@lydell/node-pty is not installed next to the runner (${String(error?.message ?? error).split('\n')[0]})`)
 }
 
-const host = spawn(process.execPath, [hostScript], { stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' } })
+const host = spawn(process.execPath, [hostScript], { stdio: ['pipe', 'pipe', 'inherit'], env: isWindows ? process.env : { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, windowsHide: true })
 let ready = null
 let shellExit = null
 let screen = ''
@@ -62,23 +65,25 @@ await waitFor(() => ready, 'ready from the PTY host')
 send({
   op: 'spawn',
   id: 'a',
-  file: '/bin/bash',
+  file: isWindows ? (process.env.CLAUDE_CODE_GIT_BASH_PATH ?? 'bash.exe') : '/bin/bash',
   args: ['--norc', '--noprofile', '-i'],
-  cwd: '/tmp',
-  env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', HOME: '/tmp', PS1: '$ ', LANG: 'C.UTF-8' },
+  cwd: isWindows ? tmpdir() : '/tmp',
+  env: { ...(isWindows ? process.env : { PATH: '/usr/bin:/bin', HOME: '/tmp' }), TERM: 'xterm-256color', PS1: '$ ', LANG: 'C.UTF-8' },
   cols: 100,
   rows: 30,
 })
 // Each command prints a value it computes, so the typed line (echoed by the terminal) never matches
 send({ op: 'write', id: 'a', data: 'echo "pty-$((40 + 2))"\r' })
-await waitFor(() => /pty-42\r\n/.test(screen), 'echo from bash -i')
-send({ op: 'write', id: 'a', data: 'sleep 30 &\r' })
-send({ op: 'write', id: 'a', data: 'jobs; echo "jobs-$((1 + 1))"\r' })
-await waitFor(() => /\[1\]\+?\s+Running\s+sleep 30 &[\s\S]*jobs-2\r\n/.test(screen), 'job listed by jobs')
-if (screen.includes('no job control')) fail('bash says it has no job control')
-send({ op: 'write', id: 'a', data: 'echo "size $(stty size)"\r' })
-await waitFor(() => /size 30 100\r\n/.test(screen), 'terminal size 30 100')
-send({ op: 'write', id: 'a', data: 'kill %1; exit 0\r' })
+await waitFor(() => (isWindows ? /pty-42/ : /pty-42\r\n/).test(screen), 'echo from bash -i')
+if (!isWindows) {
+  send({ op: 'write', id: 'a', data: 'sleep 30 &\r' })
+  send({ op: 'write', id: 'a', data: 'jobs; echo "jobs-$((1 + 1))"\r' })
+  await waitFor(() => /\[1\]\+?\s+Running\s+sleep 30 &[\s\S]*jobs-2\r\n/.test(screen), 'job listed by jobs')
+  if (screen.includes('no job control')) fail('bash says it has no job control')
+  send({ op: 'write', id: 'a', data: 'echo "size $(stty size)"\r' })
+  await waitFor(() => /size 30 100\r\n/.test(screen), 'terminal size 30 100')
+}
+send({ op: 'write', id: 'a', data: isWindows ? 'exit 0\r' : 'kill %1; exit 0\r' })
 await waitFor(() => shellExit, 'exit of bash')
 host.stdin.end()
 const { code } = await hostExited
@@ -87,5 +92,5 @@ if (code !== 0) fail(`the PTY host exited with ${code} after its stdin ended`)
 
 console.log(
   `pty check: Node.js ${ready.node} (${process.platform}-${process.arch}), @lydell/node-pty ${ptyVersion}: ` +
-  'bash -i echoed pty-42, jobs listed sleep 30 (job control), stty size 30 100, bash exited 0, host exited 0',
+  (isWindows ? 'bash -i echoed pty-42, bash exited 0, host exited 0' : 'bash -i echoed pty-42, jobs listed sleep 30 (job control), stty size 30 100, bash exited 0, host exited 0'),
 )

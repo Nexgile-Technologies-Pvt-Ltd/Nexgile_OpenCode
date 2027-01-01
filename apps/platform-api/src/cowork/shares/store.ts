@@ -13,10 +13,10 @@ import {
 import type { RunnerSharedChatTell } from '@nexgile/platform-client/internal'
 import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
-import { folded } from '../../modules/orgs/people/store.ts'
 import { foldedName } from '../../modules/orgs/store.ts'
 import { mayThereRow } from '../../modules/runners/access.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { foldedIn } from '../../text-search/looked-for.ts'
 
 /** The notification of the database when something of a shared chat changed: its id. */
 export const SHARED_CHATS_CHANNEL = 'shared_chats'
@@ -185,7 +185,7 @@ export async function isInOrg(tx: OrgTx, to: SharedChatTo): Promise<boolean> {
  */
 export async function findWhom(tx: OrgTx, words: string, besides: string): Promise<SharedChatWhom> {
   const text = foldedName(words)
-  const name = folded(tx, tx.fragment`coalesce(f.name, '')`)
+  const name = foldedIn(tx, tx.fragment`coalesce(f.name, '')`)
   const rows = await tx.named('shared_chats.whom')<{ kind: 'person' | 'group' | 'directory_group'; id: string; name: string | null; people: number | null }>`
     select f.kind, f.id::text as id, f.name, f.people from (
       select 'person' as kind, u.id, nullif(trim(u.display_name), '') as name, lower(u.primary_email::text) as email, null::int as people

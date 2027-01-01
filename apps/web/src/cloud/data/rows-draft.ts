@@ -1,5 +1,5 @@
 /** What somebody chooses about whose rows a question gets, before it is saved (ACR-5, docs/cloud/data-rows.md). A table that is in no rule is closed. */
-import { DATA_ROWS_BY_DATABASE, DATA_WAYS, ownAccountFields, type DataConnection, type DataRowRules, type DataRowsBy, type DataRowsTable, type DataTableName } from '@nexgile/platform-client'
+import { DATA_ROWS_BY_DATABASE, DATA_WAYS, ownAccountBy, type DataConnection, type DataRowRules, type DataRowsBy, type DataRowsTable, type DataTableName } from '@nexgile/platform-client'
 
 export type RowsSaid = Pick<DataRowsTable, 'sees' | 'column' | 'is' | 'field'>
 export const ALL_ROWS: RowsSaid = { sees: 'all', column: null, is: null, field: null }
@@ -39,7 +39,7 @@ export function isOtherThan(rules: DataRowRules, saved: DataRowRules): boolean {
 export function whyNotBy(by: DataRowsBy, { system, settings, relay }: Pick<DataConnection, 'system' | 'settings' | 'relay'>): 'database' | 'own_account' | null {
   if (by === 'database' && !DATA_ROWS_BY_DATABASE.includes(system)) return 'database'
   const way = DATA_WAYS.find((one) => one === settings?.sign_in)
-  if (by === 'own_account' && (relay?.signsIn || !way || ownAccountFields(system, way) === null)) return 'own_account'
+  if (by === 'own_account' && (relay?.signsIn || !way || ownAccountBy(system, way) === null)) return 'own_account'
   return null
 }
 

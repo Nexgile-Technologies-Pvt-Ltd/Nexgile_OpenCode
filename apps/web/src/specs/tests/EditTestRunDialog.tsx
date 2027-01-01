@@ -7,6 +7,7 @@
  * again and the dialog keeps the person's values to save again), then the cases are added. A case that stopped being
  * Active meanwhile is left out and named.
  */
+import { PeopleNotRead } from '../components/lists-not-read'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -220,6 +221,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
       {(problem?.faults ?? []).filter((f) => !['name', 'environment', 'systemName'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-run-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
+      <PeopleNotRead client={client} orgId={orgId} projectId={projectId} />
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
     </SettingsDialog>
   )

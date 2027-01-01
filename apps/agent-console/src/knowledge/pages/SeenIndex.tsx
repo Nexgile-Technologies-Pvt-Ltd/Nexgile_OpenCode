@@ -1,4 +1,5 @@
 /** What somebody sees of an index before they connect it (KNW-1, #2155): those that are there, and of the chosen one its size, a few examples, and what works otherwise. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -17,8 +18,8 @@ export function IndexesThere({ there: { there, isWhole }, chosen, isBusy, choose
   const id = useId()
   const [words, setWords] = useState('')
   if (there.length === 0) return <p className="text-label text-secondary">{t('bases.index.there.none')}</p>
-  const wanted = words.trim().toLocaleLowerCase()
-  const shown = there.filter(({ index, title }) => index.toLocaleLowerCase().includes(wanted) || title.toLocaleLowerCase().includes(wanted))
+  const wanted = lookedFor(words.trim())
+  const shown = there.filter(({ index, title }) => lookedFor(index).includes(wanted) || lookedFor(title).includes(wanted))
   return (
     <section aria-labelledby={id} className="space-y-2">
       <h3 id={id} className="text-label font-semibold">

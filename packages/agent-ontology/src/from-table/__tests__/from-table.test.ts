@@ -21,8 +21,9 @@ describe('an object out of a table of the list of sources (CMP-4)', () => {
     expect(field(of({}), 'net_amount')).toEqual({ type: 'string', format: 'decimal', nullable: true, description: 'Without tax', agents_may: ['show', 'add_up'] })
   })
 
-  test('has an id, a source, an owner and rows for roles only when somebody says them', () => {
-    expect(Object.keys(of({}).content).sort()).toEqual(['description', 'fields', 'key', 'table', 'title'])
+  test('has an id, a source and an owner only when somebody says them, and can be asked without a role that sees rows of it', () => {
+    expect(Object.keys(of({}).content).sort()).toEqual(['description', 'fields', 'key', 'questions', 'table', 'title'])
+    expect(of({}).content.questions).toEqual({ connection: 'shop', rows: [] })
   })
 
   test('a column about a person is closed, and a free text waits for somebody who says what may be done with it', () => {

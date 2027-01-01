@@ -49,6 +49,7 @@ export const CLOUD_LIVE_VIEW_METHODS: ReadonlySet<HostMethodName> = new Set<Host
   'screen.frameAck',
   'screen.input',
   'screen.onStateChanged',
+  'screen.onThreadStateChanged',
   'screen.onFrame',
   'containers.state',
   'containers.setOn',

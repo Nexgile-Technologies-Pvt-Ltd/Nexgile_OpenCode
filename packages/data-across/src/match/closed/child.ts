@@ -9,7 +9,7 @@ import { type GivenHead, linesOf, type MatchNumbers, pairLine } from './lines.ts
 
 const begun = performance.now()
 const lines = linesOf(new Uint8Array(await Bun.stdin.arrayBuffer()))
-const { lefts, rights, borders, learned: known } = lines.next().value as GivenHead
+const { lefts, rights, borders, learned: known, lessons, said } = lines.next().value as GivenHead
 
 interface Side {
   keys: string[]
@@ -45,13 +45,23 @@ function read(count: number): Side {
 
 const left = read(lefts)
 const right = read(rights)
-const { pairs, compared, learned } = decide(left.records, right.records, { borders, ...(known && { learned: known }) })
-const same = pairs.filter(({ result }) => result === 'same').length
+const placesOf = ({ keys }: Side): ReadonlyMap<string, number> => (said.length === 0 ? new Map() : new Map(keys.map((key, at) => [key, at])))
+const places = { left: placesOf(left), right: placesOf(right) }
+const same = new Map<number, number>()
+const apart = new Map<number, Set<number>>()
+for (const [from, to, what] of said) {
+  const [l, r] = [places.left.get(from), places.right.get(to)]
+  if (l === undefined || r === undefined) continue
+  if (what === 'same') same.set(l, r)
+  else apart.set(l, (apart.get(l) ?? new Set()).add(r))
+}
+const { pairs, compared, learned, answered } = decide(left.records, right.records, { borders, lessons, said: { same, apart }, ...(known && { learned: known }) })
+const sure = pairs.filter(({ result }) => result === 'same').length
 const numbers: MatchNumbers = {
   lefts: left.keys.length, rights: right.keys.length, without: { lefts: left.without, rights: right.without },
-  same, look: pairs.length - same, none: left.keys.length - pairs.length, compared, ms: Math.round(performance.now() - begun),
+  same: sure, look: pairs.length - sure, none: left.keys.length - pairs.length, compared, ms: Math.round(performance.now() - begun),
 }
 const out = Bun.stdout.writer()
-out.write(JSON.stringify({ numbers, learned }))
+out.write(JSON.stringify({ numbers, learned, answered: answered.map((pair) => ({ ...pair, left: left.keys[pair.left]!, right: right.keys[pair.right]! })) }))
 for (const pair of pairs) out.write(`\n${pairLine({ ...pair, left: left.keys[pair.left]!, right: right.keys[pair.right]! })}`)
 await out.end()

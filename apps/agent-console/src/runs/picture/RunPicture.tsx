@@ -4,7 +4,7 @@
  */
 import { moveFrom, nameOfStep, type Picture, type PictureStep, runCardSize, RunOnPicture, startZoom, pixel } from '@nexgile/agent-picture'
 import { PictureRoom, START_ICON, StartBox } from '@nexgile/agent-picture/page'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
@@ -123,7 +123,8 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
   const current = active ?? open?.key ?? null
   const choose = (key: string): void => {
     setActive(key)
-    setChosen({ step: key, rounds })
+    // the step is marked at once, and what it did follows: with 500 rounds that took a quarter of a second on a slow computer
+    startTransition(() => setChosen({ step: key, rounds }))
   }
 
   // the address of what is shown, without a new page to go back to
@@ -186,7 +187,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
                 <START_ICON aria-hidden="true" className="size-4" />
                 {t('picture.start')}
               </span>
-              <span dir="auto" className="truncate text-[0.8125rem]">{t('picture.start.by', { who: visible(run.startedBy.name ?? run.startedBy.id), at: times.time(run.createdAt) })}</span>
+              <span className="truncate text-[0.8125rem]">{t('picture.start.by', { who: visible(run.startedBy.name ?? run.startedBy.id), at: times.time(run.createdAt) })}</span>
             </StartBox>
             <StepsOnPicture picture={picture} on={on} placed={arrangement.steps} lanes={arrangement.lanes} chosen={rounds} slow={slow} current={current} open={open?.key ?? null} found={found} onActive={setActive} onOpen={choose} words={words} />
           </PictureRoom>
@@ -197,7 +198,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
             <OpenPage<StepSideProps>
               page={SIDE}
               area={area.id} run={run.id} step={open} on={on} soFar={soFar} events={shown} chosen={rounds} onRounds={(next) => setChosen({ step: open.key, rounds: next })} inner={inner} words={words} times={times}
-              below={isRepeater ? (action, wasDone) => <OpenPage key={action} page={LOOK} area={area.id} action={action} wasDone={wasDone} times={times} /> : undefined}
+              below={isRepeater ? (action, wasDone, of) => <OpenPage key={action} page={LOOK} area={area.id} action={action} wasDone={wasDone} times={times} of={of} /> : undefined}
             />
             {/* while it is played, nobody decides anything */}
             {isRepeater && play.at === null && (

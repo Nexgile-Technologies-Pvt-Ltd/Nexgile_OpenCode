@@ -25,6 +25,17 @@ describe('a rule as a way to write SQL', () => {
     })
   }
 
+  // without it each of a million keys went through a list of 120 signs that was made anew for it: a question for 2,000 of them took seven seconds in place of one (PRV-4)
+  test('a key that is made of the signs of a keyboard goes a short way, and only another one through the list of odd signs', () => {
+    for (const engine of ['postgresql', 'mysql', 'mariadb', 'duckdb'] as const) {
+      for (const capitals of [false, true]) {
+        const odd = (text: string): boolean => text.includes(engine === 'mysql' || engine === 'mariadb' ? '_utf8mb4 0x' : '<')
+        const [all, short, long] = /\bcase when .*? then (.*?) else (.*) end/s.exec(commonKeySql(engine, [{ field: 'a', name: '"a"', sort: { kind: 'text', type: 'varchar', maxLength: 40 } }], capitals ? { capitals } : {}, () => '<list>'))!
+        expect([engine, all.includes(' -~]'), odd(short!), odd(long!), short!.startsWith('upper(')]).toEqual([engine, true, false, true, capitals])
+      }
+    }
+  })
+
   test('a rule for a field that the key does not have, or that is called like a part of our program, does nothing', () => {
     const sql = (reading: object) => commonKeySql('postgresql', [column('a')], reading, (value) => `<${value}>`)
     for (const field of ['constructor', 'toString', '__proto__', 'b']) expect(sql({ by_field: Object.fromEntries([[field, { strip: 'X' }]]) })).toBe(sql({}))

@@ -1085,6 +1085,12 @@ def test_a_question_about_tables_names_them_and_has_the_same_form_in_every_packa
     assert list(value["input"]["properties"]) == ["query"]
     assert list(value["output"]["properties"]) == ["columns", "rows", "more", "facts"]
     assert value["output"]["required"] == ["columns", "rows"]
+    # one question over several sources names the other connections, and the things whose parts lie there
+    company = ask_tables(
+        "ask-company", connection="crm", about=[], things=["customer"], across=["erp"], limit=50, source=source("person", "Mia"), owner=role("head"),
+        valid_from="2027-01-01",
+    )  # fmt: skip
+    assert cast(Any, company.value)["call"] == {"question": [], "across": ["erp"], "things": ["customer"], "limit": 50}
     # the package takes the table along that the read names
     built = build(agent_package("small", version="1.0.0", description="Small.", owner=role("head"), parts=[read]))
     assert "ontology/objects/order.yaml" in built.files

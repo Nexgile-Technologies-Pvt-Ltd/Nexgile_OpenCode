@@ -19,8 +19,9 @@ notifies the other instances. `specs_collab_persist_latency_seconds` is the time
 - **Buffer high**: the instance has held more than 8 MiB of updates it could not store for 2 minutes
   (`specs_collab_buffered_bytes`). At 16 MiB per instance (`SPECS_COLLAB_MAX_BUFFERED_BYTES`), or when a room's
   oldest update is 60 s old, the room closes its connections with 4503: the browsers keep their edits in IndexedDB
-  ("Not saved yet") and send them again after they reconnect, backing off from 1 s to 30 s. Nothing is lost while
-  the browsers stay open, but people see "Not saved yet" until the database takes writes again.
+  and send them again after they reconnect, backing off from 1 s to 30 s. Nothing is lost while the browsers stay open.
+- From 2 s after the first edit that could not be stored, each page with that document says "Nothing can be saved at the moment. What you
+  write is kept on this device and saved as soon as that works again." in place of "Saved", until the database takes writes again.
 
 It does not mean edits are lost: a browser keeps every edit until the server has stored it.
 

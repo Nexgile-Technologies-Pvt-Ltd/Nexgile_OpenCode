@@ -12,7 +12,6 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { filePairs, type Side } from '../changes/comparison'
 import { FileChooser, OneFile } from '../changes/InFiles'
 import { Problem, Reading } from '../changes/parts'
@@ -24,6 +23,7 @@ import { FIELD, LABEL } from '../release/parts'
 import { useWhileOn } from '../while-on'
 import { Refused } from './parts'
 import { skillProblem } from './skill-words'
+import { useEntryTitle } from '../project/title'
 
 const numberIn = (text: string | null): number | null => (text !== null && /^[1-9]\d{0,4}$/.test(text) ? Number(text) : null)
 
@@ -69,10 +69,10 @@ function OpenComparison({ client, textId }: { client: StudioClient; textId: stri
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.compare.button')
   const search = useShellSearch()
   const query = useMemo(() => new URLSearchParams(search), [search])
   const { value: now, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.skills.get', { params: { orgId: org.orgId, textId }, query: {} }, { signal }), [client, org.orgId, textId]))
+  useEntryTitle(now?.skill.title, t('studio.skills.compare.button'))
   const off = useWhileOn(error, org.orgId)
   if (off) return off
   const versions = now?.versions ?? []

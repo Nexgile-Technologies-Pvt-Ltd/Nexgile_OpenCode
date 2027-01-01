@@ -329,7 +329,7 @@ describe('a file of three gigabytes', () => {
     lay('binder.zip', withFiller(3 * GB, archiveWith({ 'rules.md': BOOK })))
     const file = await looked((await linked('binder.zip')).id)
     expect(await files.whole(area, file)).toBeNull()
-    expect(Array.fromAsync(files.read(area, file))).rejects.toMatchObject({ name: 'FileElsewhereOnly', message: `The file ${file.id} lies in "Store · Plans", and the Runtime has only a link to it.` })
+    await expect(Array.fromAsync(files.read(area, file))).rejects.toMatchObject({ name: 'FileElsewhereOnly', message: `The file ${file.id} lies in "Store · Plans", and the Runtime has only a link to it.` })
   })
 
   test('an area that looks for viruses takes it only from a place that looks itself', async () => {

@@ -29,6 +29,8 @@ export async function runTryCommand(input: { sessionId: string; command: string;
     command: input.command, shell: true, cwd: input.cwd, env, purpose: 'script', sessionId: input.sessionId,
     cwdReadOnly: true, readable: [...input.readable], network: 'blocked',
   })
+  // a stop that came while the sandbox was made is not heard again
+  input.signal?.throwIfAborted()
   return run(plan, input.cwd, input.timeoutMs ?? TRY_COMMAND_MS, input.signal)
 }
 

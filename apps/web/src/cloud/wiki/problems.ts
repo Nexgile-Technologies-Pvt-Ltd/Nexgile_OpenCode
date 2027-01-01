@@ -1,6 +1,6 @@
 /** Why something about a wiki was refused, or why a run ended, in words. */
 import type { WikiProblem } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailStrings, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, detailStrings, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { formatNumber } from '../../format'
 
 export interface WikiRefusal {
@@ -73,7 +73,8 @@ export function wikiRefusal(error: unknown): WikiRefusal {
   if (code === 'forbidden' || status === 403) return { key: 'web.wiki.refused.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.wiki.refused.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

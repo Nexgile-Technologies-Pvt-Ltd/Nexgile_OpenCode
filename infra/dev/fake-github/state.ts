@@ -218,6 +218,17 @@ export class FakeState {
     return this.fixtures.installations.filter(i => !i.users || i.users.some(u => u.toLowerCase() === login.toLowerCase()))
   }
 
+  /** The organisations this person is in, and as what. */
+  memberships(login: string): { account: FixtureAccount; role: 'admin' | 'member' }[] {
+    const seen = new Set(this.userInstallations(login).map(i => i.account.toLowerCase()))
+    return this.fixtures.accounts.flatMap(account => {
+      if (account.type !== 'Organization') return []
+      const named = Object.entries(account.people ?? {}).find(([who]) => who.toLowerCase() === login.toLowerCase())
+      const role = named ? named[1] : seen.has(account.login.toLowerCase()) ? 'admin' as const : null
+      return role ? [{ account, role }] : []
+    })
+  }
+
   // ─── tokens ───────────────────────────────────────────────────────────
 
   /** The installation's permissions (its own, or the App's). */
@@ -518,7 +529,16 @@ export class FakeState {
   // ─── pull requests ────────────────────────────────────────────────────
 
   pullsOf(fullName: string): Pull[] {
-    return this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+    const own = this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+    // PRQ-10, https://docs.github.com/en/pull-requests/collaborating-with-pull-requests (read 2027-01-01): where the branch goes that a pull request goes into,
+    // it goes into what that one was merged into, or is closed when nobody merged it
+    for (const p of own) {
+      const below = p.state === 'open' ? own.findLast(one => one.head === p.base) : undefined
+      if (!below || this.sha(p.repo, p.base)) continue
+      if (below.merged) p.base = below.base
+      else Object.assign(p, { state: 'closed', closedAt: this.iso(), frozenHeadSha: this.sha(p.repo, p.head), frozenBaseSha: below.frozenHeadSha })
+    }
+    return own
   }
 
   pull(fullName: string, number: number): Pull | undefined {

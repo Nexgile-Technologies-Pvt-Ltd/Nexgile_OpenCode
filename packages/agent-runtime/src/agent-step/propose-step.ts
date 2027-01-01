@@ -76,7 +76,7 @@ export interface ProposeCall {
 export async function proposeFacts(call: ProposeCall): Promise<void> {
   const { ctx, memory, scope, step, of, texts } = call
   const place = { scope, package: call.package, agent: call.agent, about: of.about }
-  const seen = { observationIds: call.observationIds, personalReads: of.personalReads }
+  const seen = { observationIds: call.observationIds, personalReads: of.personalReads, during: step }
   const known = (await ctx.step(`${step}/facts-before`, async (): Promise<Json> => (await knownOf(call, place, seen)) as unknown as Json, RECORD_OPTIONS)) as unknown as Omit<KnownBefore, 'without'> & { without: string | null }
   const { without } = known
   if (without !== null) return void (await ctx.step(`${step}/facts-kept`, async (): Promise<Json> => (await write(call, { memory: null, without, facts: [], output: {} }), null), RECORD_OPTIONS))

@@ -52,7 +52,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
   const { t } = texts
   const { client, voice } = useConsole()
   const id = useId()
-  const [edit, setKept] = useState<Edit | null>(() => keptOf(area.id, role.role))
+  const [written, setKept] = useState<Edit | null>(() => keptOf(area.id, role.role))
   const [tests, setTests] = useState<ReadonlyMap<string, Test>>(new Map())
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   const [problem, setProblem] = useState<ApiError | Lost | 'long' | null>(null)
@@ -78,11 +78,14 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
   const mayChange = maySee({ needs: 'settings.set' }, area.roles)
   const isOpen = mayChange && setting !== null && setting.may === 'free' && setting.waits === null && role.writes
   const saved = savedDraft(role)
+  // what holds already is no change any more, also where the page was drawn anew while it was saved
+  const edit = written && setting && isChanged(written.draft, setting.value) ? written : null
   const draft = edit?.draft ?? saved
   const setEdit = (next: Edit | null): void => {
     keep(area.id, role.role, next)
     setKept(next)
   }
+  if (written && setting && !edit) setEdit(null)
   const change = (next: Draft): void => setEdit(isChanged(next, setting!.value) ? { draft: next, base: edit?.base ?? number } : null)
   useEffect(() => {
     if (!edit) return
@@ -156,9 +159,14 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
         <h2 id={id} tabIndex={-1} className="min-w-0 flex-1 basis-40 text-label-lg font-semibold wrap-anywhere">
           {t('models.role', { role: visible(role.role) })}
         </h2>
-        <p className="text-label text-secondary" title={role.packages.length > 0 ? namesIn(texts, role.packages) : undefined}>
-          {roleUse(texts, role, hasMainList)}
-        </p>
+        {role.packages.length === 0 ? (
+          <p className="text-label text-secondary">{roleUse(texts, role, hasMainList)}</p>
+        ) : (
+          <details className="min-w-0 text-label text-secondary">
+            <summary aria-describedby={id} className="min-h-6 cursor-pointer pointer-coarse:min-h-11">{roleUse(texts, role, hasMainList)}</summary>
+            <p className="wrap-anywhere">{namesIn(texts, role.packages)}</p>
+          </details>
+        )}
         {mayTest && (
           <Button disabled={running.size > 0} onClick={() => void test()}>
             {t(lines.length === 1 ? 'models.test' : 'models.test.all')}
@@ -181,7 +189,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
           </p>
         )}
         {isOpen && role.role !== 'reserve' && <AddModel draft={draft} connections={connections} models={models} canAdd={canAdd} change={change} />}
-        {role.writes && lines.length > 0 && <Values draft={draft} role={role} connections={connections} isOpen={isOpen} change={change} />}
+        {role.writes && lines.length > 0 && <Values of={id} draft={draft} role={role} connections={connections} isOpen={isOpen} change={change} />}
         {notTaken.map((sentence) => (
           <p key={sentence} className="text-label">
             {sentence}

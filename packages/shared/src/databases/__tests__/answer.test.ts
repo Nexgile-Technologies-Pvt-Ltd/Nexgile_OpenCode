@@ -52,6 +52,15 @@ describe('the card', () => {
     const told = card(make({}, own(asked), checked))
     expect([cardOf(JSON.parse(JSON.stringify(told))), cardOf({ ...told, ownRows: 'yes' })]).toEqual([told, null])
   })
+  test('says where two systems do not say the same about what it counts (ONE-5)', () => {
+    const says = ['Credit limit: ERP says "20 EUR", and CRM says "9999 EUR". ERP counts.']
+    const differing = (one: AnswerSource): AnswerSource => ({ ...one, rows: { ...one.rows, differs: says } })
+    const [asked, checked] = [source(['n'], [['20']]), second(['n'], [['20']])]
+    const told = card(make({}, differing(asked), checked))
+    expect([told.differs, card(make({}, asked, differing(checked))).differs]).toEqual([says, undefined])
+    expect([cardOf(JSON.parse(JSON.stringify(told))), cardOf({ ...told, differs: 'ERP' }), cardOf({ ...told, differs: [1] })]).toEqual([told, null, null])
+    expect(card(make({}, { ...asked, rows: { ...asked.rows, differs: Array.from({ length: 30 }, (_, at) => String(at)) } }, checked)).differs).toHaveLength(20)
+  })
   test('a change from zero has no percent, and one from NULL is none', () => {
     const only = { labelColumn: 'w', because: 'It is a try' }
     expect(card(make(only, source(['w', 'n'], [['1', '0'], ['2', '5']]))).change).toEqual({ percent: null, value: '0', label: '1' })
@@ -132,6 +141,28 @@ describe('there is no card', () => {
     expect(problem(make({ checkColumn: 'n' }, source(['n'], [['1']]), second(['n'], [[null]])))).toContain('gave NULL')
     expect(problem(make({ labelColumn: 'w', row: 'all' }, source(['w', 'n'], WEEKS, { isCut: true }), second(['n'], [['1']])))).toContain('their sum says nothing')
   })
+  test('a second question in the names of the company map may give the parts: their sum is the second way', () => {
+    const parts = (rows: Array<Array<string | null>>, more: { isCut?: boolean } = {}): AnswerSource => ({ ...second(['region', 'n'], rows, more), across: { id: 'bbbbbbbbbbbb' } })
+    const one = source(['n'], [['12.50']])
+    expect(card(make({}, one, parts([['North', '10.25'], ['South', null], [null, '2.25']]))).check).toMatchObject({ state: 'same', value: '12.50', because: null })
+    expect(problem(make({}, one, parts([['North', '10.25'], ['South', '2.26']])))).toContain('12.50 and 12.51, which is the sum of the 2 rows of the second one')
+    expect(card(make({ because: 'Two regions overlap' }, one, parts([['North', '10.25'], ['South', '2.26']]))).check).toMatchObject({ state: 'differs', value: '12.51', because: 'Two regions overlap' })
+    // not all of them are here, or which column it is stays open
+    expect(problem(make({}, one, parts([['North', '10.25'], ['South', '2.25']], { isCut: true })))).toContain('several rows without the label_column')
+    expect(problem(make({}, one, { ...second(['n', 'm'], [['1', '2'], ['3', '4']]), across: { id: 'b' } }))).toContain('Several columns of the second question have numbers')
+  })
+  test('a second question to another source says which one: the number stands in two systems', () => {
+    const from = (...names: string[]) => ({ from: names.map((name) => ({ source: name, about: 'Orders', rows: 1, at: '2027-01-01T08:00:00.000Z' })) })
+    const of = (base: AnswerSource, ...names: string[]): AnswerSource => ({ ...base, rows: { ...base.rows, ...from(...names) } })
+    const [one, same, other] = [source(['n'], [['12']]), second(['n'], [['12']]), second(['n'], [['13']])]
+    expect(card(make({}, of(one, 'ERP'), of(same, 'CRM', 'ERP', 'CRM'))).check).toEqual({ state: 'same', statement: 'select 2', value: '12', how: null, because: null, sources: ['CRM'] })
+    expect(card(make({ because: 'The CRM has the tests too' }, of(one, 'ERP'), of(other, 'CRM'))).check).toMatchObject({ state: 'differs', value: '13', sources: ['CRM'] })
+    // the same source in another statement is no other system, and a number that was counted once has no second one
+    for (const check of [card(make({}, of(one, 'ERP', 'CRM'), of(same, 'CRM'))).check, card(make({}, one, same)).check, card(make({ because: 'There is one table' }, of(one, 'ERP'), null)).check]) expect(check).not.toHaveProperty('sources')
+    const whole = card(make({}, of(one, 'ERP'), of(same, 'CRM')))
+    expect(cardOf(JSON.parse(JSON.stringify(whole)))).toEqual(whole)
+    for (const sources of ['CRM', [5], null]) expect(cardOf({ ...JSON.parse(JSON.stringify(whole)), check: { ...whole.check, sources } })).toBeNull()
+  })
   test('the sum of rows keeps its digits, with cents and below zero', () => {
     const look = { labelColumn: 'w', row: 'all' as const }
     expect(card(make(look, source(['w', 'n'], [['a', '0.10'], ['b', '0.2'], ['c', '-0.05'], ['d', null]]), second(['n'], [['0.25']]))).check.state).toBe('same')
@@ -139,6 +170,65 @@ describe('there is no card', () => {
     expect(problem(make(look, source(['w', 'n'], [['a', '9007199254740993'], ['b', '-1']]), second(['n'], [['9007199254740993']])))).toContain('9007199254740992 and 9007199254740993')
     expect(card(make(look, source(['w', 'n'], [['a', '-0.5'], ['b', '-0.25']]), second(['n'], [['-0.75']]))).check.state).toBe('same')
     expect(card(make(look, source(['w', 'n'], [['a', '1e2'], ['b', '5']]), second(['n'], [['105']]))).check.state).toBe('same')
+  })
+})
+
+describe('with the company map (ACR-3)', () => {
+  const ofMap = (rows: Array<Array<string | null>>, more: Partial<AnswerSource> = {}): AnswerSource => ({ ...source([], rows), rows: { columns: [{ name: 'region', kind: 'text', unit: null }, { name: 'turnover', kind: 'decimal', unit: 'EUR' }], rows, isCut: false }, connection: 'crm, erp', across: { id: 'whole-id' }, ...more })
+  test('the card keeps the question over several sources, and the unit that the map says', () => {
+    const made = card(make({ unit: 'dollars', because: 'one way' }, ofMap([['North', '10.5']])))
+    expect(made).toMatchObject({ value: '10.5', unit: 'EUR', across: { id: 'whole-id' }, connection: 'crm, erp', look: { unit: 'EUR', valueColumn: 'turnover' } })
+    // without a unit in the map it is what the agent said
+    expect(card(make({ unit: 'customers', because: 'one way', valueColumn: 'n' }, { ...ofMap([['5']]), rows: { columns: [{ name: 'n', kind: 'integer', unit: null }], rows: [['5']], isCut: false } })).unit).toBe('customers')
+    expect(nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: ofMap([]), notes: [] }).across).toEqual({ id: 'whole-id' })
+  })
+  test('one that the agent wrote itself says so, and only with the right words in the file', () => {
+    const own = card(make({ because: 'one way' }, source(['n'], [['5']], { outsideMap: true })))
+    expect(own.outsideMap).toBe(true)
+    expect(card(make({ because: 'one way' }, source(['n'], [['5']])))).not.toHaveProperty('outsideMap')
+    const read = (more: object) => cardOf({ ...JSON.parse(JSON.stringify(own)) as object, ...more })
+    expect(read({})).toEqual(own)
+    for (const wrong of [{ outsideMap: 'yes' }, { outsideMap: false }, { across: 'x' }, { across: { id: 5 } }, { across: null }]) expect(read(wrong)).toBeNull()
+  })
+})
+
+describe('what of the company map counted (USE-1)', () => {
+  const AT = '2026-12-01T08:00:00.000Z'
+  const uses = [{ kind: 'object', id: 'order', title: 'Order', approvedAt: AT, sources: 1, isPart: true as const }, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: AT, sources: 3 }, { kind: 'link', id: 'order-customer', title: 'Buys', approvedAt: AT, sources: 2 }, { kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: AT, sources: 1 }]
+  const ofMap = (number: string | null, more: Partial<AnswerSource> = {}): AnswerSource => ({ ...source([], []), rows: { columns: [{ name: 'Turnover', kind: 'decimal', unit: 'EUR', number }], rows: [['412300.50']], isCut: false }, across: { id: 'q' }, mapAt: AT, uses, ...more })
+  const complaint = { about: 'Open complaint', note: 'Not closed', by: null, entry: 'word/open-complaint' }
+  test('the numbers first, then things and words; no table of a thing, no link, and nothing twice', () => {
+    const made = card(make({}, ofMap('turnover'), null, { notes: [complaint, { about: 'Turnover', note: 'Without tax', by: null, entry: 'number/turnover' }, { about: 'bundle', note: 'in one box', by: 'Ana' }] }))
+    expect(made.counted).toEqual([{ kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: AT, sources: 1 }, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: AT, sources: 3 }, { kind: 'word', id: 'open-complaint', title: 'Open complaint' }])
+    expect([made.mapAt, made.notes.length]).toEqual([AT, 3])
+    expect(nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: ofMap('turnover'), notes: [] }).counted).toHaveLength(2)
+    // what else the record knows of an entry, such as the card of a number, stays there: nobody reads a card with a field that they do not know
+    const withMore = { ...ofMap('turnover'), uses: ofMap('turnover').uses!.map((use) => ({ ...use, number: { formula: 'sum(amount)' } })) }
+    const { counted } = nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: withMore, notes: [] })
+    expect(counted).toHaveLength(2)
+    for (const one of counted!) expect(Object.keys(one).toSorted()).toEqual(['approvedAt', 'id', 'kind', 'sources', 'title'])
+  })
+  test('an approved number as it stands there is a checked one and needs no second way, and one that was worked out beside it is none', () => {
+    const made = make({}, ofMap('turnover'))
+    expect(card(made)).toMatchObject({ checkedNumber: 'turnover', check: { state: 'none', because: null } })
+    expect((made as { words: string }).words).toContain('approved number')
+    for (const number of [null, undefined]) expect(problem(make({}, ofMap(number as null)))).toContain('second way')
+    expect(card(make({ because: 'one way' }, ofMap(null)))).not.toHaveProperty('checkedNumber')
+  })
+  test('a statement of the agent has nothing of it, also when its second way or a note is out of the map', () => {
+    const made = card(make({}, source(['n'], [['412300.50']], { outsideMap: true }), ofMap('turnover', { statement: 'from order | take turnover' }), { notes: [complaint], notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: 'It is without tax.' } }))
+    expect(made).toMatchObject({ outsideMap: true, notTaken: { numbers: [{ id: 'turnover' }], why: 'It is without tax.' }, notes: [complaint] })
+    for (const none of ['counted', 'checkedNumber', 'mapAt']) expect(made).not.toHaveProperty(none)
+  })
+  test('is read from the file of a card as it was written, and not with something else in it', () => {
+    const made = { ...card(make({}, ofMap('turnover'))), notTaken: { numbers: [{ id: 'x', title: 'X' }], why: null } }
+    const read = (more: object) => cardOf({ ...(JSON.parse(JSON.stringify(made)) as object), ...more })
+    expect(read({})).toEqual(made)
+    expect(read({ counted: [{ kind: 'number', id: 'a', title: 'A', isNew: true }] })).not.toBeNull()
+    for (const wrong of [
+      { checkedNumber: 5 }, { checkedNumber: true }, { mapAt: 5 }, { counted: 'x' }, { counted: [5] }, { counted: [{ kind: 'number', id: 'a' }] }, { counted: [{ kind: 'number', id: 'a', title: 'A', sources: 'many' }] }, { counted: [{ kind: 'number', id: 'a', title: 'A', isNew: 'yes' }] },
+      { counted: [{ kind: 'number', id: 'a', title: 'A', approvedAt: 5 }] }, { notTaken: [] }, { notTaken: { numbers: [] } }, { notTaken: { numbers: [{ id: 'x' }], why: null } }, { notTaken: { numbers: [{ id: 'x', title: 'X' }], why: 5 } },
+    ]) expect(read(wrong)).toBeNull()
   })
 })
 
@@ -152,7 +242,7 @@ describe('a card from a file', () => {
     for (const other of [
       null, 'x', [], {}, { ...good(), version: 2 }, { ...good(), kind: 'html' }, { ...good(), question: 5 }, { ...good(), value: '<b>5</b>' }, { ...good(), value: null }, { ...good(), change: 'up' }, { ...good(), change: { percent: '5', value: '1', label: 'x' } },
       { ...good(), points: { labels: ['a'], series: [{ name: '', values: ['1', '2'] }], isCut: false } }, { ...good(), points: { labels: ['a'], series: [{ name: '', values: ['x'] }], isCut: false } }, { ...good(), points: { labels: 'abc', series: [], isCut: false } },
-      { ...good(), check: null }, { ...good(), check: { state: 'sure', statement: null, value: null, how: null, because: null } }, { ...good(), tables: [5] }, { ...good(), notes: [{ about: 'x' }] }, { ...good(), look: { question: 'x' } }, { ...good(), bytes: 'many' }, { ...good(), usd: null, statement: {} },
+      { ...good(), check: null }, { ...good(), check: { state: 'sure', statement: null, value: null, how: null, because: null } }, { ...good(), tables: [5] }, { ...good(), notes: [{ about: 'x' }] }, { ...good(), notes: [{ about: 'x', note: 'y', by: null, entry: 5 }] }, { ...good(), look: { question: 'x' } }, { ...good(), bytes: 'many' }, { ...good(), usd: null, statement: {} },
     ]) expect(cardOf(other)).toBeNull()
   })
 })

@@ -144,6 +144,36 @@ func TestTheFilesOfAnOrganisation(t *testing.T) {
 	}
 }
 
+// For another organisation the files make everything, take nothing over, and leave out what only a person does there.
+func TestTheFilesForAnotherOrganisation(t *testing.T) {
+	m := organisation(t)
+	m.items["organization"] = items(t, `[{"id":"org","value":{"name":"Acme","slug":"acme-dev"},"about":{}}]`)
+	m.items["git-connections"] = items(t, `[{"id":"c1","value":{"provider":"github","baseUrl":"https://github.com","label":"acme"},"about":{}},{"id":"c2","value":{"provider":"gitlab","baseUrl":"https://git.acme.test","label":"ours"},"about":{}}]`)
+	written, notRead, err := Make(context.Background(), m, Options{URL: "https://app.example.com", Org: "acme-dev", For: "acme-two", Version: "1.2.3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notRead) != 1 || notRead[0].Kind != "git-connections" || !strings.Contains(notRead[0].Why, "installs the GitHub app") {
+		t.Error(notRead)
+	}
+	for _, f := range written {
+		if strings.Contains(f.Text, "import {") || strings.Contains(f.Text, `"acme-dev"`) {
+			t.Errorf("%s takes something over, or is of the first organisation:\n%s", f.Name, f.Text)
+		}
+	}
+	for name, want := range map[string]string{
+		"provider.tf":       `organization = "acme-two"`,
+		"member.tf":         "role            = \"owner\"\n  studio_approver = true\n  # Owners are made on the page Members.",
+		"group.tf":          `people = ["u9", nexgile_member.olivia_acme_test.user_id]`,
+		"organization.tf":   "name = \"Acme\"\n  # slug: every organisation has its own.",
+		"git_connection.tf": `resource "nexgile_git_connection" "ours"`,
+	} {
+		if text := textOf(written, name); !strings.Contains(text, want) || strings.Contains(text, `"github"`) {
+			t.Errorf("%s has no\n%s\nbut\n%s", name, want, text)
+		}
+	}
+}
+
 // The version of the files is one that the tools can take: one before a release only when it is named exactly.
 func TestVersionOfTheFiles(t *testing.T) {
 	for version, want := range map[string]string{"1.2.3": `version = "~> 1.2.3"`, "1.3.0-rc.1": `version = "= 1.3.0-rc.1"`, "dev": "", "": ""} {

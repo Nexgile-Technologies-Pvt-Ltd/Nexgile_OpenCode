@@ -90,7 +90,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
         <div className="shrink-0 px-3 pt-3 pb-2">
           <div
             className={cn(
-              'group flex h-9 items-center gap-3 rounded-lg border border-transparent bg-fill-hover px-[9px]',
+              'group flex h-9 items-center gap-3 rounded-lg border border-[color:var(--border-control)] bg-fill-hover px-[9px]',
               'transition-[background-color,border-color] duration-micro hover:bg-fill-selected',
               // Focus: a thin 1px border in the focus colour (a 3px halo read as a thick border)
               'focus-within:border-focus focus-within:bg-floating focus-within:hover:bg-floating',

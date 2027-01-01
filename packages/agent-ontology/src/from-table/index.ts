@@ -54,7 +54,7 @@ export function objectOfTable(table: ListedTable, { key, system }: { key: string
   const { content } = objectDraft({ name: key }, names, described, {
     key: table.primaryKey?.length ? { columns: [...table.primaryKey], by: 'key' } : null, linked: new Set(described.foreignKeys.flatMap((one) => one.columns)), at: '', ask: key,
   })
-  const { id: _id, source: _source, questions: _questions, ...said } = content as EntryContent & { questions?: unknown }
+  const { id: _id, source: _source, ...said } = content as EntryContent
   const drafts = said.fields as Record<string, { column?: string; agents_may?: unknown }>
   const fields = Object.fromEntries(Object.entries(drafts).map(([name, { column }]) => [column ?? name, name]))
   for (const { name, isClosed } of table.columns) if (isClosed && Object.hasOwn(fields, name)) drafts[fields[name]!]!.agents_may = 'never'

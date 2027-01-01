@@ -4,7 +4,7 @@
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { looksRight } from './support/looks-right.ts'
 import { settled } from './support/settled.ts'
@@ -96,7 +96,7 @@ test('a workflow over there is started with values of the form, its answer stand
   await expect(await press(page)).toContainText(number)
 })
 
-test('1,000 more entries, and an index of a million: each answer stands there within its time, and the page opens in a second', async ({ page, context, bench }) => {
+test('1,000 more entries, and an index of a million: each answer stands there within its time, and the page opens in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(120_000)
   await bench.tell('inProjects', { system: 'contentful', command: 'many', input: { entries: 1_000 } })
   await bench.tell('inProjects', { system: 'algolia', command: 'alike', input: { records: 1_000_000 } })
@@ -129,10 +129,12 @@ test('1,000 more entries, and an index of a million: each answer stands there wi
 
 test('each role sees what it may, its routes refuse the rest, and an area of somebody else is not there', async ({ browser, bench }) => {
   test.setTimeout(120_000)
-  const NOWHERE = 'There is no such page'
+  const OTHERS = 'Your role does not show this page'
+  // who may not look at the area itself works on the pages for employees, where these are on, and there this page is none
+  const AT_WORK = ALL_ON ? 'There is no such page' : OTHERS
   for (const [who, area, title, canTry, list, change, tried] of [
     ['administrator', 'visits', 'Contentful', 1, 200, 'may', 200], ['operator', 'visits', 'Contentful', 1, 200, 403, 200], ['builder', 'visits', 'Contentful', 1, 200, 403, 200], ['auditor', 'visits', 'Contentful', 0, 200, 403, 403],
-    ['approver', 'visits', NOWHERE, 0, 403, 403, 403], ['visits-lead', 'visits', NOWHERE, 0, 403, 403, 403], ['administrator', 'bakery', 'There is no such area, or you have no role in it', 0, 404, 404, 404],
+    ['approver', 'visits', OTHERS, 0, 403, 403, 403], ['visits-lead', 'visits', AT_WORK, 0, 403, 403, 403], ['administrator', 'bakery', 'There is no such area, or you have no role in it', 0, 404, 404, 404],
   ] as const) {
     const context = await browser.newContext()
     await bench.signInAs(context, `Kim ${who} of ${area}`, { [area]: [who] })

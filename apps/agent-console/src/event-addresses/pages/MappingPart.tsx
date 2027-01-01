@@ -150,7 +150,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
         {event && draft.from === 'place' && draft.place.trim() !== '' && <There name={name} event={event} isShape={isShape} />}
         {draft.from === 'place' && mayWrite && (
           <label className="flex min-h-7 items-start gap-2 text-label pointer-coarse:min-h-11">
-            <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={draft.hasOr} onChange={({ target }) => set({ ...draft, hasOr: target.checked })} />
+            <input type="checkbox" aria-describedby={`${id}-name`} className="mt-0.5 size-4 shrink-0" checked={draft.hasOr} onChange={({ target }) => set({ ...draft, hasOr: target.checked })} />
             <span className="min-w-0">{t('addresses.map.or')}</span>
           </label>
         )}

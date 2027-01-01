@@ -15,6 +15,7 @@ import { type Caller, noSuchArea } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
 import type { StreamEvent } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import type { Runtime } from '../runtime.ts'
@@ -764,7 +765,7 @@ export const conversationRoutes = [
     query: z.object({ format: z.enum(['json', 'markdown']).default('json'), /** Of the words around the text in Markdown. */ language: z.enum(EXPORT_LANGUAGES).default('en') }),
     answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each message and its sources below it.', json: { 200: TalkFile } },
     example: { answer: { format: 'nexgile.conversation/v1', conversation: EXAMPLE_CONVERSATION, messages: EXAMPLE_MESSAGES.messages } },
-    async handle({ runtime, area, caller, params, query }) {
+    async handle({ runtime, requestId, area, caller, params, query }) {
       const found = await runtime.conversations.whole(area, personOf(caller).id, params.conversation)
       if (!found) throw noSuchConversation(caller, area)
       const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="conversation-${params.conversation.replace(/[^\w.-]/g, '_')}.${ending}"` })
@@ -772,7 +773,7 @@ export const conversationRoutes = [
         const { timeZone } = runtime.settings.areas.find(({ id }) => id === area)!
         return new Response(conversationAsMarkdown(found, { language: query.language, timeZone }), { headers: file('text/markdown; charset=utf-8', 'md') })
       }
-      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.heard.length > 0 && { heard: found.heard }), ...(found.sheets.length > 0 && { sheets: found.sheets }), ...(found.summary && { summary: found.summary }) })
+      const talk = await inForm(TalkFile, { format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.heard.length > 0 && { heard: found.heard }), ...(found.sheets.length > 0 && { sheets: found.sheets }), ...(found.summary && { summary: found.summary }) }, runtime, { route: 'conversations.export', request: requestId })
       return new Response(`${JSON.stringify(talk, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),

@@ -40,7 +40,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2000,
-          "description": "How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /."
+          "description": "How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount)."
         },
         "where": {
           "type": "string",
@@ -54,11 +54,38 @@
           "maxLength": 40,
           "description": "What it is counted in: a currency such as \"EUR\", \"days\", \"%\"."
         },
+        "rates": {
+          "type": "object",
+          "properties": {
+            "object": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The table of rates: an object with \"rates\", a file in ontology/objects/."
+            },
+            "day": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+              "maxLength": 129,
+              "description": "The field with the day whose rate counts, such as the day of the order. Without it, it is the \"day\" of the number."
+            }
+          },
+          "required": [
+            "object"
+          ],
+          "additionalProperties": false,
+          "description": "For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing."
+        },
         "day": {
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-          "maxLength": 64,
-          "description": "The field that says on which day a row counts, for \"in 2025\" or \"last month\"."
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+          "maxLength": 129,
+          "description": "The field that says on which day a row counts, for \"in 2025\" or \"last month\". Over a thing it can be one of another table, with its name in front: order.ordered_on."
+        },
+        "looks_back": {
+          "type": "string",
+          "pattern": "^([1-9]\\d{0,3}) (day|week|month|quarter|year)s?$",
+          "description": "It counts over the time that ends with the day somebody asks for, such as \"90 days\" or \"12 months\" for the customers who have ordered in them. So \"on 31 December\" are the 90 days up to that day, and \"by month\" are the 90 days up to the end of each. Needs \"day\". Only for a number over a thing."
         },
         "also": {
           "minItems": 1,
@@ -102,6 +129,11 @@
           ],
           "additionalProperties": false,
           "description": "One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare."
+        },
+        "company_map": {
+          "type": "string",
+          "format": "date-time",
+          "description": "This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it."
         },
         "state": {
           "type": "string",

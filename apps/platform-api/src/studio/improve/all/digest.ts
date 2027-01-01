@@ -8,6 +8,7 @@ import type { JobRegistry } from '../../../jobs/registry.ts'
 import type { NotificationPayload } from '../../../notifications/catalogue.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import type { Logger } from '../../../observability/logger.ts'
+import { dueWhereOn } from '../../../jobs/whose-turn.ts'
 import { titleIn } from '../findings-store.ts'
 import { type ChatMessage, } from './chat-words.ts'
 import { sendToChats, type SendEnv } from './chats.ts'
@@ -87,10 +88,11 @@ export interface Told {
 export async function tellOfFindings(env: DigestEnv): Promise<Told> {
   const out: Told = { people: 0, chats: 0, sent: 0, failed: 0 }
   const now = new Date(env.now())
-  const due = await env.db.system('studio.improve', async (tx) => ({ people: await db.duePeople(tx, now, IN_A_ROUND), chats: await db.dueChats(tx, now, IN_A_ROUND) }), { name: 'studio.findings.digests_due' })
+  const find = (of: typeof db.duePeople) => dueWhereOn(IN_A_ROUND, env.enabled, (without, limit) => env.db.system('studio.improve', (tx) => of(tx, now, limit, without), { name: 'studio.findings.digests_due' }))
+  const due = { people: await find(db.duePeople), chats: await find(db.dueChats) }
   const each = async (those: readonly db.DueDigest[], tell: (one: db.DueDigest) => Promise<void>): Promise<void> => {
     for (const one of those) {
-      if (env.signal?.aborted || !env.enabled(one.orgId)) continue
+      if (env.signal?.aborted) return
       try {
         await tell(one)
       } catch (err) {

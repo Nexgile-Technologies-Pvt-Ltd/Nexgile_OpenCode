@@ -52,11 +52,25 @@ sandboxed('a command in the sandbox of the computer', () => {
   test('nothing else of the home folder is there: not by its path, not through a link, not by a search', async () => {
     const { home, run } = computer()
     symlinkSync(join(home, 'Private'), join(home, 'Numbers', 'shortcut'))
-    const said = await run(`cat ../Private/diary.txt; cat shortcut/diary.txt; cat '${home}/.ssh/id'; ls -a ..; find '${home}' -name '*.txt'; echo end`)
-    expect(said.output).toContain('end')
-    expect(said.output).toContain('letter.txt')
+    const said = await run(`cat ../Private/diary.txt; cat shortcut/diary.txt; cat '${home}/.ssh/id'; ls -a ..; find '${home}' -name '*.txt'; ls ../Papers; echo end`)
+    // on Linux the home folder is there with the picked folders alone; on macOS it cannot be opened, so that a search in it ends at once
+    expect(said.output).toContain('letter.txt\nend\n')
     for (const never of ['nobody reads this', 'the key', 'diary.txt\n' + home]) expect(said.output).not.toContain(never)
     expect(said.output.split('\n').filter((line) => line === 'Private' || line === '.ssh')).toEqual([])
+  })
+
+  test('keys that a link leads into a picked folder are not there', async () => {
+    const { home, run } = computer()
+    mkdirSync(join(home, 'Numbers', 'dotfiles', 'ssh'), { recursive: true })
+    writeFileSync(join(home, 'Numbers', 'dotfiles', 'ssh', 'id'), 'the key\n')
+    writeFileSync(join(home, 'Numbers', 'dotfiles', 'vimrc'), 'set number\n')
+    rmSync(join(home, '.ssh'), { recursive: true })
+    for (const target of [join(home, 'Numbers', 'dotfiles', 'ssh'), 'Numbers/dotfiles/ssh']) {
+      symlinkSync(target, join(home, '.ssh'))
+      const said = await run(`cat dotfiles/ssh/id; cat '${home}/.ssh/id'; echo x > dotfiles/ssh/new; cat dotfiles/vimrc`)
+      expect([target, said.output.includes('the key'), said.output.includes('set number\n'), existsSync(join(home, 'Numbers', 'dotfiles', 'ssh', 'new'))]).toEqual([target, false, true, false])
+      rmSync(join(home, '.ssh'))
+    }
   })
 
   test('what takes too long is ended with all that it started', async () => {

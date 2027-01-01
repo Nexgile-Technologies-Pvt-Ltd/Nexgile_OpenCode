@@ -18,6 +18,8 @@ locals {
   app_host    = "app.${local.c.domain}"
   frames_host = "frames.${local.c.frames_domain}"
   public_url  = "https://${local.app_host}"
+  # Every name below the previews' domain; none without one.
+  previews_hosts = local.c.previews_domain == null ? [] : ["*.${local.c.previews_domain}"]
   # The name the CDN reaches platform-api's load balancer by, with a
   # certificate in the installation's own region.
   api_origin_host = "api-origin.${local.c.domain}"
@@ -70,9 +72,8 @@ locals {
   # The secrets that platform-api reads, each mounted as a file. It does not
   # start on an empty one, so only those that this installation needs are named.
   api_secrets = toset(concat(
-    ["DATABASE_URL", "DATABASE_SYSTEM_URL", "PLATFORM_UNSUBSCRIBE_KEY", "PLATFORM_METRICS_TOKEN", "PLATFORM_OPERATOR_TOKEN"],
+    ["DATABASE_URL", "DATABASE_SYSTEM_URL", "PLATFORM_OIDC_CLIENT_SECRET", "PLATFORM_UNSUBSCRIBE_KEY", "PLATFORM_METRICS_TOKEN", "PLATFORM_OPERATOR_TOKEN"],
     local.c.mail.service == "none" ? [] : ["PLATFORM_SMTP_URL"],
-    local.c.sign_in == null ? [] : ["PLATFORM_OIDC_CLIENT_SECRET"],
     local.c.runner_image == null ? [] : ["RUNNER_TLS_CA", "RUNNER_TLS_CA_KEY"],
     local.c.secrets,
   ))
@@ -93,12 +94,19 @@ locals {
     HTTPS_PROXY = local.c.proxy.url
     HTTP_PROXY  = local.c.proxy.url
     NO_PROXY = join(",", distinct(concat(
-      ["localhost", "127.0.0.1", "::1", ".svc", ".cluster.local", "169.254.169.254", "169.254.170.23", local.c.cidr],
+      ["localhost", "127.0.0.1", "::1", ".svc", ".cluster.local", "169.254.169.254", "169.254.170.23"],
+      { aws = [".amazonaws.com"], azure = [".vault.azure.net", ".blob.core.windows.net"] }[var.cloud],
+      [local.c.cidr],
       local.c.proxy.direct,
     )))
   }
 
   settings = merge(
+    # A database at AWS is certified by AWS's own authority, which no program
+    # trusts by itself (sslmode=verify-full refuses it without this). Before the
+    # settings of the customer: a company with an authority of its own names a
+    # file with both (docs/cloud/single-customer.md#the-network-of-the-company).
+    var.cloud == "aws" ? { NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem" } : {},
     local.c.settings,
     module.object_storage.driver_settings,
     module.object_storage.replica == null ? {} : {
@@ -119,11 +127,12 @@ locals {
       PLATFORM_EMAIL_FROM            = local.mail_from
       PLATFORM_EMAIL_PROVIDER        = local.c.mail.service == "none" ? "none" : "smtp"
     },
+    local.c.previews_domain == null ? {} : { PLATFORM_PREVIEWS_ADDRESS = "https://${local.c.previews_domain}" },
     # The company's sign-in, and no other way in beside it.
-    local.c.sign_in == null ? { PLATFORM_EMAIL_SIGNIN = "1" } : {
-      PLATFORM_OIDC_ISSUER                            = local.c.sign_in.issuer
-      PLATFORM_OIDC_CLIENT_ID                         = local.c.sign_in.client_id
-      PLATFORM_EMAIL_SIGNIN                           = "0"
+    {
+      PLATFORM_OIDC_ISSUER    = local.c.sign_in.issuer
+      PLATFORM_OIDC_CLIENT_ID = local.c.sign_in.client_id
+      PLATFORM_EMAIL_SIGNIN   = "0"
     },
     local.c.telemetry_endpoint == null ? { NEXGILE_OTEL_ENABLED = "0" } : {
       NEXGILE_OTEL_ENABLED                                      = "1"
@@ -247,6 +256,7 @@ module "dns" {
   zone_name             = local.c.domain
   certificate_names     = [local.app_host, local.api_origin_host]
   cdn_certificate_names = [local.app_host]
+  cdn_own_certificates  = local.c.previews_certificate == null ? {} : { for host in local.previews_hosts : host => local.c.previews_certificate }
   records               = [for r in module.cdn_app.dns_records : { name = "app", type = r.type, values = r.values }]
   tags                  = local.tags
 }
@@ -259,6 +269,19 @@ module "dns_frames" {
   cdn_certificate_names = [local.frames_host]
   cdn_shared_with       = [module.dns.certificate_ids[local.app_host]]
   records               = [for r in module.cdn_frames.dns_records : { name = "frames", type = r.type, values = r.values }]
+  tags                  = local.tags
+}
+
+module "dns_previews" {
+  source                = "../modules/dns-tls/${var.cloud}"
+  count                 = length(local.previews_hosts)
+  env                   = local.env
+  zone_name             = local.c.previews_domain
+  certificate_names     = local.previews_hosts
+  cdn_certificate_names = local.previews_hosts
+  cdn_shared_with       = [module.dns.certificate_ids[local.app_host]]
+  own_certificate_ids   = module.dns.cdn_own_certificate_ids
+  records               = [for r in module.previews[0].dns_records : { name = "*", type = r.type, values = r.values }]
   tags                  = local.tags
 }
 
@@ -300,6 +323,20 @@ module "cdn_frames" {
   headers_file   = var.web_headers_files.frames
   frames_only    = true
   tags           = local.tags
+}
+
+# Previews of apps (docs/cloud/previews.md): every name below their domain leads
+# to platform-api, which knows whose app it is and who may see it.
+module "previews" {
+  source            = "../modules/previews/${var.cloud}"
+  count             = length(local.previews_hosts)
+  env               = local.env
+  domain            = local.c.previews_domain
+  certificate_id    = module.dns_previews[0].certificate_ids[local.previews_hosts[0]]
+  api_origin_url    = module.api.public_url
+  api_load_balancer = module.api.load_balancer
+  api_cdn_origin_id = module.cdn_app.api_cdn_origin_id
+  tags              = local.tags
 }
 
 module "cluster" {

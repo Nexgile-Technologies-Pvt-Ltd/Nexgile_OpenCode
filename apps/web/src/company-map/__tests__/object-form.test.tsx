@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { objectOfTable, type ObjectOfTable } from '@nexgile/agent-ontology/from-table'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { MapSources, sourceCalls, sourceOf } from '../sources'
-import { ObjectFields, saidAbout, withColumn, withoutColumn, withTable, type ObjectFieldsProps } from '../write/ObjectFields'
+import { asked, ObjectFields, saidAbout, withClock, withColumn, withoutColumn, withTable, type ObjectFieldsProps } from '../write/ObjectFields'
 import { EDDIE, madeUpMap, ORG, VICTOR } from './server'
 import { SOURCES, TABLES } from './source-answers'
 
@@ -57,6 +57,15 @@ describe('a table that somebody chose', () => {
     expect(withTable(entry, ORDERS, null)).toMatchObject({ title: 'Order', table: 'sales.tbl_orders', fields: { order_id: { column: 'order_id', title: 'Number' } } })
   })
 
+  test('can be asked at its source, by the clock of the person who writes, and nobody decides here who sees which rows', () => {
+    const made = withClock(withTable(START, ORDERS, null), 'Europe/Berlin')
+    expect(made.questions).toEqual({ connection: 'shop', rows: [], time_zone: 'Europe/Berlin' })
+    // what people said about its questions stays, also with another table
+    const known = { ...START, questions: { connection: 'old', rows: [{ who: 'role:sales', all: true }], also: ['sales'], time_zone: 'Asia/Kolkata' } }
+    expect(withClock(withTable(known, ORDERS, null), 'Europe/Berlin').questions).toEqual({ ...known.questions, connection: 'shop' })
+    // without a time there is no clock to choose
+    expect(withClock(asked({ table: 'sales.days', fields: { day: { type: 'string', format: 'date' } } }, 'shop'), 'Europe/Berlin').questions).toEqual({ connection: 'shop', rows: [] })
+  })
   test('closes what the source shows to nobody', () => {
     const account = objectOfTable({ ...TABLES.crm![0]!, columns: TABLES.crm![0]!.columns.map((one) => ({ ...one, isClosed: one.shown === 'nothing' })) }, { key: 'crm', system: 'postgresql' })
     expect((account.content.fields as Record<string, unknown>).internal_note).toMatchObject({ agents_may: 'never' })
@@ -115,6 +124,16 @@ describe('the form of an object', () => {
     expect(html).toContain('data-key-field="0"')
   })
 
+  test('says that nobody can ask about a table, and offers it', () => {
+    const { questions: _questions, ...before } = withTable(START, ORDERS, null)
+    expect(draw({ content: before, source: 'shop' })).toContain('data-let-ask')
+    const html = draw({ content: withTable(START, ORDERS, null), source: 'shop' })
+    expect(html).not.toContain('data-let-ask')
+    expect(html).toContain('data-object-clock')
+    // who sees which rows is said at the source. An entry that says it all the same can be changed here
+    expect(html).not.toContain('data-add-role')
+    expect(draw({ content: { ...before, questions: { connection: 'shop', rows: [{ who: 'role:sales', all: true }] } }, source: 'shop' })).toContain('data-add-role')
+  })
   test('of an entry that is in the map already says nothing about its source', () => {
     expect(draw({ onSource: null, content: withTable(START, ORDERS, null), source: 'shop' })).not.toContain('data-write="source"')
   })

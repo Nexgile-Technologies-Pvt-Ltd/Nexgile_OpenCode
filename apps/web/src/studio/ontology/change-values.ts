@@ -24,7 +24,7 @@ const FIRST: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['questions', 'fields'],
   number: ['object', 'thing', 'formula', 'where', 'unit', 'day', 'known', 'also'],
   example: ['question', 'query', 'also'],
-  link: ['from', 'to', 'many', 'when'],
+  link: ['from', 'to', 'many', 'when', 'missing'],
   thing: ['in', 'leading', 'leads'],
   word: ['also', 'avoid', 'language', 'stands_for'],
   match: ['from', 'to', 'compare', 'sure', 'look'],
@@ -97,6 +97,8 @@ export interface UnsavedChange {
   values: readonly NewValue[]
   /** The text they are at. Null: they are at the form. */
   text: string | null
+  /** What the entry said when they began. Only the page of a company map keeps it, which brings together what two people wrote. */
+  from?: Content
 }
 
 /** `whole` with the new values. `wrong`: where something stands that cannot be a value there. */
@@ -124,4 +126,4 @@ export const hasPlace = (content: Content, { path, place }: NewValue): boolean =
 const isPath = (kept: unknown): kept is ValuePath => Array.isArray(kept) && kept.every((name) => typeof name === 'string' || typeof name === 'number')
 const isNewValue = (kept: unknown): kept is NewValue => isGroup(kept) && isPath(kept.path) && isText(kept.place) && (isText(kept.value) || typeof kept.value === 'boolean')
 export const isUnsavedChange = (kept: unknown): kept is UnsavedChange =>
-  isGroup(kept) && (kept.whole === null || isGroup(kept.whole)) && (kept.text === null || isText(kept.text)) && Array.isArray(kept.values) && kept.values.every(isNewValue)
+  isGroup(kept) && (kept.whole === null || isGroup(kept.whole)) && (kept.text === null || isText(kept.text)) && (kept.from === undefined || isGroup(kept.from)) && Array.isArray(kept.values) && kept.values.every(isNewValue)

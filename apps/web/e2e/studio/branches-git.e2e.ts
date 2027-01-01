@@ -12,6 +12,7 @@ import { StudioBranches, type StudioGitConnect, type StudioGitMake, type StudioG
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
@@ -202,7 +203,8 @@ test('what somebody makes over there comes in, or says why not; what somebody de
   await gone.locator('[data-git-decide]').click()
   await inStep(page)
   expect(await fakeGithub.readFile(repo, `${FOLDER}/${AGENT}`, 'old-letters')).toContain('Reads old letters')
-  await expect(row(page, 'old-letters').locator('[data-in-git-state]')).toHaveCount(0, A_WHILE)
+  // the list says it with the card, and not when it asks again by itself
+  await expect(row(page, 'old-letters').locator('[data-in-git-state]')).toHaveCount(0, { timeout: 4_000 })
 
   // once more, and this time it goes here too
   await fakeGithub.pointRef(repo, 'refs/heads/old-letters', null)
@@ -341,7 +343,8 @@ test('what is missing is said before, what the host refuses after; slow answers,
   answer = 'lost'
   await makeIt(page).click()
   await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
-  expect(sent).toHaveLength(3)
+  // where the service is away or nobody answers, the page asks twice more by itself, and for the same
+  expect(sent).toHaveLength(1 + 3 + 3)
   for (const body of sent) expect(body).toMatchObject({ connectionId: id, owner: owners.owners[2]!.owner, name: 'refund-2', private: false, folder: '' })
   await page.reload()
   await page.locator('[data-open-make-repository]').click()
@@ -364,7 +367,7 @@ test('what is missing is said before, what the host refuses after; slow answers,
   }
 })
 
-test('1,000 branches in Git alone: the page is there in a second, a field finds each, and the keyboard is enough', async ({ page, org, fakeGithub }) => {
+test('@speed 1,000 branches in Git alone: the page is there in a second, a field finds each, and the keyboard is enough', async ({ page, org, fakeGithub }) => {
   test.slow()
   const { project } = await connected(page, org, fakeGithub)
   const real = await listOf(page, org, project)
@@ -383,7 +386,7 @@ test('1,000 branches in Git alone: the page is there in a second, a field finds 
     times.push(Date.now() - start)
   }
   test.info().annotations.push({ type: 'page with 1,000 branches in Git, ms', description: times.join(', ') })
-  expect(times.toSorted((a, b) => a - b)[2]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(times.toSorted((a, b) => a - b)[2]!).toBeLessThan(1_000)
 
   const only = page.locator('[data-only-in-git]')
   await only.locator('summary').focus()

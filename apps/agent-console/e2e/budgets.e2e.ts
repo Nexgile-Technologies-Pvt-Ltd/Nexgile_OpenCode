@@ -617,7 +617,7 @@ test('long names in both languages, on every width, light and dark: nothing is c
   await page.goto(`${bench.address}/areas/wallet/cost/budgets`)
   await expect(page).toHaveURL(/\/areas\/wallet\/limits$/)
   const all = main(page).getByRole('region', { name: /^Limits$/ })
-  await expect(all.getByRole('rowheader')).toHaveText([/Bereich Wallet/, /Paket Rückerstattungsbearbeitungsprogramm <b>der<\/b> Buchhaltung 🧾 حساب/, /Agent a{60}.*package-that-nobody-has/, /Jede Person/])
+  await expect(all.getByRole('rowheader')).toHaveText([/Bereich Wallet/, /Paket \u2068Rückerstattungsbearbeitungsprogramm <b>der<\/b> Buchhaltung 🧾 حساب/, /Agent a{60}.*package-that-nobody-has/, /Jede Person/])
   await expect(all.getByRole('row').nth(1)).toContainText(/1\.500,00\sUSD.*jedem Monat.*1\.234,5\d*\sUSD.*gewarnt am \d+\. \w+/)
   await expect(main(page)).toContainText(/1 Lauf wartet\. Er beginnt von selbst um 00:00 Uhr, oder wenn Sie mehr geben\./)
   await expect(main(page)).toContainText(/Bartholomäus-Maximilian .*: am Limit/)
@@ -681,7 +681,7 @@ test('in an area without the part, the page is as it was: no budget is shown and
   expect((await page.request.get(`${bench.address}/api/v1/areas/garden/budgets`)).status()).toBe(404)
 })
 
-test('a thousand limits: the page opens as quickly as with one, shows the first ones, and finds the others', async ({ context, bench }) => {
+test('a thousand limits: the page opens as quickly as with one, shows the first ones, and finds the others', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'coffer')
   await expect(budgets(page).getByRole('rowheader')).toHaveCount(20)
   await expectAccessible(page)

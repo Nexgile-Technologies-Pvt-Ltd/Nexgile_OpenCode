@@ -82,7 +82,8 @@ describe('a workspace with a card', () => {
   })
   const links = (kind: string) => Object.fromEntries(readdirSync(join(folder, kind)).sort().map((name) => [name, readlinkSync(join(folder, kind, name))]))
 
-  test('has the libraries by each name, for both kinds of /usr', () => {
+  // A program is told by its mode, which files on Windows do not have; cards are in containers alone
+  test.skipIf(process.platform === 'win32')('has the libraries by each name, for both kinds of /usr', () => {
     const cuda = put('lib/x/libcuda.so.580.65', library('libcuda.so.1'))
     const gl = put('lib/x/libGLX_nvidia.so.580.65', library('libGLX_nvidia.so.0'))
     const smi = put('bin/nvidia-smi', '', 0o755)

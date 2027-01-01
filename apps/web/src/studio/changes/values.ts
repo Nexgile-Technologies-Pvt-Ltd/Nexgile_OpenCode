@@ -11,7 +11,8 @@ import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
+import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
@@ -158,12 +159,15 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
 /** "Names of people and Phone numbers": what a step hides. */
 export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
   if (text === 'outside') return say.t('studio.changes.value.somebodyOutside')
   if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
-  return text.startsWith('person:') ? text.slice(7) : text
+  if (!text.startsWith('person:')) return text
+  // nobody reads the id of a person
+  return UUID.test(text.slice(7)) ? say.t('studio.changes.value.person') : text.slice(7)
 }
 /** One person outside the company: the address, with the name for the greeting. */
 export const outsidePerson: Phrase = (value, say) => {
@@ -181,7 +185,7 @@ export const yesAnswer: Phrase = (value, say) => {
 /** One line of an email that says what the question is about. */
 export const mailFact: Phrase = (value, say) => {
   const { label, value: own } = fieldsOf(value)
-  return `${any(label, say)}: ${any(own, say)}`
+  return `${apart(any(label, say))}: ${any(own, say)}`
 }
 /** A tool that people without an account may have, and how they prove first that the result is theirs. */
 export const visitorTool: Phrase = (value, say) => {
@@ -251,6 +255,7 @@ export const proposes: Phrase = (value, say) => {
   return say.t(ask === false ? 'studio.changes.value.proposesAlone' : 'studio.changes.value.proposes', { kinds: formatList(itemsOf(kinds).map((kind) => `“${raw(kind)}”`)) || MISSING })
 }
 /** "0.8" is 80 %. */
+export const percent: Phrase = (value) => (typeof value === 'number' ? formatPercent(value) : raw(value))
 export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
 /** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
 export const sourcesOfAnswer: Phrase = (value, say) => {
@@ -357,7 +362,7 @@ export const callPerson: Phrase = (value, say) => {
 export const where: Phrase = (value, say) => {
   const { column, field, is, value: other, case: ofCase, today, or_empty } = fieldsOf(value)
   const with_ = ofCase !== undefined ? say.t('studio.changes.value.ofCase', { field: raw(ofCase) }) : today === undefined ? (other === undefined ? '' : any(other, say)) : say.t('studio.changes.value.today')
-  const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
+  const said = `${apart(raw(column ?? field))} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
   return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
 }
 /** How much newer documents count more in a search (KNW-9): "much, by the day it was made", or "after 90 days half as much, never below 0.3". */
@@ -477,8 +482,20 @@ export const wordOfValues: Phrase = (value, say) => {
 /** The right answer of a number, for one time. */
 export const known: Phrase = (value, say) => {
   const { from, to, is, where: only } = fieldsOf(value)
+  // a number whose rows have no day has an answer for all of them
+  if (!has(from) && !has(to)) return has(only) ? say.t('studio.changes.value.knownAllWhere', { is: number(is, say), condition: rowsCondition(only, say) }) : say.t('studio.changes.value.knownAll', { is: number(is, say) })
   const said = { is: number(is, say), from: day(from, say), to: day(to, say) }
   return has(only) ? say.t('studio.changes.value.knownWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.known', said)
+}
+/** The table of rates that a number names, and by which day a rate counts. */
+export const ratesOfNumber: Phrase = (value, say) => {
+  const { object, day: by } = fieldsOf(value)
+  return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
+}
+export const ratesOfObject: Phrase = (value, say) => {
+  const { currency, since, rate, into, where: only } = fieldsOf(value)
+  const said = { currency: raw(currency), since: raw(since), rate: raw(rate), into: raw(into) }
+  return has(only) ? say.t('studio.changes.value.ratesOfObjectWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.ratesOfObject', said)
 }
 export const row: Phrase = (value, say) => {
   const { when, then } = fieldsOf(value)
@@ -731,11 +748,11 @@ export const system: Phrase = (value, say) => {
 }
 export const expectedAction: Phrase = (value, say) => {
   const { action, times, with: input } = fieldsOf(value)
-  return `${raw(action)}${given(input, say)}: ${count('times')(times, say)}`
+  return `${apart(raw(action))}${given(input, say)}: ${count('times')(times, say)}`
 }
 export const otherChange: Phrase = (value) => {
   const { connection, place } = fieldsOf(value)
-  return `${raw(connection)}, ${raw(place)}`
+  return `${apart(raw(connection))}, ${raw(place)}`
 }
 
 // --- Judges -----------------------------------------------------------------------------------------------------------------------------

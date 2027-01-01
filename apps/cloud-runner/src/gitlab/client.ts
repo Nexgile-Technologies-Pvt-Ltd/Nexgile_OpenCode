@@ -15,6 +15,7 @@ import { gitlabCheckAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { gitlabApprovalsOf, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
 import { failedTestsOfGitLab, gitlabChildrenOf, gitlabJobsOf, type GitLabChild } from '@nexgile/shared/threads/host-jobs'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
+import { withoutDecidingActions } from '@nexgile/shared/threads/quick-actions'
 import { HostRest, type HostAnswer, type HostRestOptions, type HostRules, type HostStreamed, type HostTextReader } from '../host-rest.ts'
 
 /** A project as the client addresses it. */
@@ -151,7 +152,7 @@ export class GitLabClient {
    */
   async createMergeRequest(p: GitLabProjectRef, o: { source: string; target: string; title: string; description: string }): Promise<GitLabMr> {
     try {
-      const a = await this.request('mr_create', p.apiBase, 'POST', `${projectPathOf(p)}/merge_requests`, { source_branch: o.source, target_branch: o.target, title: o.title, description: o.description, remove_source_branch: false }, p.projectPath)
+      const a = await this.request('mr_create', p.apiBase, 'POST', `${projectPathOf(p)}/merge_requests`, { source_branch: o.source, target_branch: o.target, title: o.title, description: withoutDecidingActions(o.description), remove_source_branch: false }, p.projectPath)
       if (!isMr(a.json)) throw new GitLabApiError('mr_create', a.status, 'GitLab did not answer the new merge request.')
       return a.json
     } catch (error) {
@@ -170,7 +171,17 @@ export class GitLabClient {
 
   /** `PUT /projects/:id/merge_requests/:iid` with `description`. */
   async updateDescription(p: GitLabProjectRef, iid: number, description: string): Promise<void> {
-    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { description }, p.projectPath)
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { description: withoutDecidingActions(description) }, p.projectPath)
+  }
+
+  /** PRQ-10: `PUT /projects/:id/merge_requests/:iid` with `target_branch`. */
+  async setTargetBranch(p: GitLabProjectRef, iid: number, branch: string): Promise<void> {
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { target_branch: branch }, p.projectPath)
+  }
+
+  /** PRQ-10: the same with `state_event=reopen`. */
+  async reopenMergeRequest(p: GitLabProjectRef, iid: number): Promise<void> {
+    await this.request('mr_update', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`, { state_event: 'reopen' }, p.projectPath)
   }
 
   /** `GET /projects/:id/merge_requests/:iid/approvals`. */

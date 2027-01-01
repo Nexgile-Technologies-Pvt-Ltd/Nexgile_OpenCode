@@ -51,7 +51,8 @@ export class InlineMenuSurface<T> {
     this.element.className = options.className
     this.element.style.position = 'fixed'
     this.element.style.zIndex = String(options.zIndex ?? 'var(--z-panel, 50)')
-    this.element.addEventListener('mousedown', this.handleMouseDown)
+    this.element.addEventListener('mousedown', this.keepFocus)
+    this.element.addEventListener('click', this.handleClick)
   }
 
   mount(parent: HTMLElement = document.body) {
@@ -97,7 +98,8 @@ export class InlineMenuSurface<T> {
   }
 
   destroy() {
-    this.element.removeEventListener('mousedown', this.handleMouseDown)
+    this.element.removeEventListener('mousedown', this.keepFocus)
+    this.element.removeEventListener('click', this.handleClick)
     this.element.remove()
   }
 
@@ -127,9 +129,11 @@ export class InlineMenuSurface<T> {
     }
   }
 
-  private handleMouseDown = (event: MouseEvent) => {
-    event.preventDefault()
+  /** The text keeps the focus, and the place where the chosen thing goes. */
+  private keepFocus = (event: MouseEvent) => event.preventDefault()
 
+  /** Chosen when the button is let go on it: whoever has hit the wrong one goes off it first (WCAG 2.5.2). */
+  private handleClick = (event: MouseEvent) => {
     const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-index]')
     if (!target) return
 

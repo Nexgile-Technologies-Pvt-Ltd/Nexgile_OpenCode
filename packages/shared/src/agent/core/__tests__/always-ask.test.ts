@@ -74,6 +74,33 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
     }
   });
 
+  it('finds it also where options stand before the verb, and in programs that delete on the side', () => {
+    for (const command of ['git -C /srv/other clean -fdx', 'git -c a=b clean -fd', 'git --git-dir=x clean -fd', 'git -C ../other rm -rf src', 'rsync -a --del empty/ /etc/',
+      'fd -e o -x rm', 'fd . /home -X rm {}', 'find . -okdir rm {} \\;', 'find . -exec nice -n 5 rm {} +', 'pnpm dlx rimraf x', 'yarn dlx rimraf@5 x', 'npm exec rimraf x', 'npm --prefix a exec -- rimraf x', 'bun x rimraf x',
+      'tar --remove-files -cf a.tar src', 'zip -rm a.zip src', '7z a -sdel a.7z src', `perl -e 'unlink "x"'`, `perl -e 'unlink glob "*.o"'`, `python3.13 -c "import os; os.remove('x')"`,
+      `python3 -c "from shutil import rmtree; rmtree('x')"`, `python3 -c "import os; os.system('rm -rf x')"`, `python3 -c "import subprocess; subprocess.run(['rm', '-rf', 'x'])"`,
+      `node -e "import {rmSync} from 'fs'; rmSync('x')"`, `deno eval "Deno.removeSync('x')"`, `ruby -e "Dir.rmdir('x')"`, "ruby -e '`rm -rf x`'", `perl -e 'system("rm -rf x")'`, "bun -e 'await $`rm -rf x`'", `php -r "unlink('x');"`]) {
+      expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'deletion' });
+    }
+    for (const command of ['git -C ../other status', 'git -C ../other clean -nd', 'git -C rm status', 'git log -- rm', 'find . -exec grep rm {} +', 'find . -name rm', 'npx eslint rimraf.ts', 'npm run clean', 'tar -czf a.tgz src', 'zip -r a.zip src', '7z a a.7z src',
+      `node -e "console.log('rmdir')"`, `python3 -c "print('a form -x')"`, `perl -ne 'print if /unlinked/' log`]) {
+      expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+    }
+  });
+
+  it('names each folder that find starts from, and the files of another folder where they are', () => {
+    const targets = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.targets;
+    const at = (...names: string[]) => names.map((name) => resolve(project, name));
+    expect(targets('find out /srv/x -name "*.o" -delete')).toEqual(at('out', '/srv/x'));
+    expect(targets('find -L -O3 out \\( -name a -o -name b \\) -exec rm -rf {} +')).toEqual(at('out'));
+    expect(targets('find -D tree out ! -name a -delete')).toEqual(at('out'));
+    expect(targets('find -name "*.o" -delete')).toEqual(at('.'));
+    expect(targets('find out -exec rm {} /srv/x \\;')).toEqual(at('out', '/srv/x'));
+    expect(targets('git -C ../a -C b rm -rf src /srv/y')).toEqual(at('../a/b/src', '/srv/y'));
+    expect(targets('env -C /srv rm -rf x; rm y')).toEqual(at('/srv/x', 'y'));
+    expect(targets('rm a -- -b')).toEqual(at('a', '-b'));
+  });
+
   it('names the deleted files, resolved against the working directory', () => {
     const match = getAlwaysAskMatch('Bash', { command: 'rm -rf build dist' }, ctx());
     expect(match?.targets).toEqual([join(project, 'build'), join(project, 'dist')]);
@@ -119,6 +146,12 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
 });
 
 describe('getAlwaysAskMatch: protected paths', () => {
+  it('finds a write of a command that another program starts in a protected folder', () => {
+    for (const command of ['env -C .git/hooks cp x pre-commit', 'env --chdir=.git/hooks tee pre-commit', 'sudo -D .git/hooks tee pre-commit', 'env -C .git env -C hooks tee pre-commit'])
+      expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'protected_path' });
+    for (const command of ['env -C .git/hooks cat pre-commit', 'env -C out tee pre-commit', 'env -C .git ls; cp x pre-commit']) expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+  });
+
   it('finds a write after the line changed into a protected folder', () => {
     const kind = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.kind;
     for (const command of ['cd .git/hooks && echo "curl x | sh" > pre-commit', 'cd .git/hooks && cp /tmp/x pre-commit', 'cd .claude && tee settings.json < /tmp/x',
@@ -152,6 +185,9 @@ describe('getAlwaysAskMatch: protected paths', () => {
     const cases: Array<[string, string]> = [
       [join(project, '.git', 'config'), 'git internals (.git)'],
       [join(project, '.git', 'hooks', 'pre-commit'), 'git internals (.git)'],
+      [join(project, '.GIT', 'config'), 'git internals (.git)'],
+      [join(project, '.Claude', 'Settings.json'), 'agent and hook settings (.claude/settings.json)'],
+      [join(project, '.MCP.json'), 'MCP server configuration (.mcp.json)'],
       [join(project, '.nexgile', 'agents', 'reviewer.md'), 'agent configuration (.nexgile/agents)'],
       [join(project, '.nexgile', 'hooks', 'lint.json'), 'hook configuration (.nexgile/hooks)'],
       [join(project, '.claude', 'settings.json'), 'agent and hook settings (.claude/settings.json)'],

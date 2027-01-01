@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto'
 import { readFile as fsReadFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { RUN_FILM_LIMITS } from '@nexgile/platform-client'
+import { RUN_FILM_LIMITS } from '@nexgile/platform-client/schemas/cloud-run-film'
 import {
   CONTENT_SHA256_HEADER,
   RUN_FILMS_ROUTE,

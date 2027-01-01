@@ -118,6 +118,18 @@ describe('what ends it on the way', () => {
       await w.w.t.admin`delete from company_map_asked`
     }
   }, 30_000)
+  test('a new model that thinks until its answer is full gets more room once, and no more than that', async () => {
+    const thinks = { isCut: true, usage: { in: 100, out: 4_000 } } as const
+    w.model.reset((got, n) => (n === 1 ? thinks : first([count()])(got, n - 1)))
+    expect((await w.ask(QUESTION)).answer?.card?.value).toBe('200')
+    expect(w.model.asked.map(({ room }) => room)).toEqual([4_000, 16_000])
+    expect(w.model.asked[1]!.talk.at(-1)).toContain('Think briefly this time')
+    await w.w.t.admin`delete from company_map_asked`
+    w.model.reset(() => thinks)
+    expect((await w.ask(QUESTION)).error).toBe('provider')
+    expect(w.model.asked.map(({ room }) => room)).toEqual([4_000, 16_000])
+    await w.w.t.admin`delete from company_map_asked`
+  })
   test('nobody has a model: the page knows before, and a question says so', async () => {
     await w.w.t.admin`update org_ai_connections set preset_id = 'nowhere' where org_id = ${w.A}`
     try {
@@ -175,6 +187,8 @@ describe('what ends it on the way', () => {
         const sign = /\[email 1 \w{5}\]/.exec(got.talk[0]!)![0]
         return { calls: [count({ sql: `select count(*) as n from sales.customers where email = '${sign}'`, check_sql: `select count(id) as n from sales.customers where email = '${sign}'` })] }
       })
+      // the statement that is sent to the shop holds the address that the person named, and stands beside the question for the one who asked
+      w.x.wrote.push('data_questions.statement')
       const got = await w.ask('How many customers have the address hidden-7@acme.test?')
       expect(JSON.stringify(w.model.asked)).not.toContain('hidden-7@')
       expect(got.answer?.card?.value).toBe('1')
@@ -198,12 +212,13 @@ describe('who may ask, and what a request has to say', () => {
   test('whoever only reads, somebody outside, a token and nobody: refused, and the switch ends all of it', async () => {
     const body = { id: Bun.randomUUIDv7(), question: QUESTION }
     const calls: Array<[string, string, unknown?]> = [['POST', w.at(), body], ['GET', w.at('/questions')], ['DELETE', w.at('/questions')], ['DELETE', w.at(`/questions/${body.id}`)]]
-    // one that may ask the databases, and one that may not: what somebody asked is theirs alone, so no program reads or asks here
+    // one that may ask the databases, and one that may not: what somebody asked is theirs alone, so no program reads it.
+    // A program asks with the first one as its person does (`programs.integration.ts`), and hears with the second one that the right for it is missing.
     const tokens = [await mintToken(w.w, w.A, w.P.editor, ['org:read', 'data:read']), await mintToken(w.w, w.A, w.P.editor, ['org:read'])]
     for (const [method, path, sent] of calls) {
       expect([method, path, (await w.app.call(w.P.viewer, method, path, sent)).status]).toEqual([method, path, 403])
       expect([method, path, (await w.app.call(w.outsider, method, path, sent)).status]).toEqual([method, path, 404])
-      for (const token of tokens) expect([method, path, (await callWith(w.app, token, method, path, sent)).status]).toEqual([method, path, 401])
+      for (const [at, token] of tokens.entries()) if (method !== 'POST' || at === 1) expect([method, path, (await callWith(w.app, token, method, path, sent)).status]).toEqual([method, path, method === 'POST' ? 403 : 401])
       expect([method, path, (await w.app.request(path, { method, headers: { 'content-type': 'application/json' }, ...(sent ? { body: JSON.stringify(sent) } : {}) })).status]).toEqual([method, path, 401])
     }
     expect((await w.app.call(w.outsider, 'GET', w.at())).status).toBe(404)
@@ -260,6 +275,9 @@ describe('who may ask, and what a request has to say', () => {
     await note({ term: 'turnover' }, 'Paid orders, without tax.')
     for (const table of ['big', 'contact_list', 'totals']) await note({ schema: 'sales', table }, 'Never use this one.')
     expect((await start()).examples).toEqual([{ kind: 'term', text: 'turnover', connection: 'shop' }, { kind: 'table', text: 'sales.customers', connection: 'shop' }, { kind: 'table', text: 'sales.orders', connection: 'shop' }])
+    // a table that somebody says something about, as the company map does, comes before one that nobody knows
+    await note({ schema: 'sales', table: 'orders' }, 'One row for each order.')
+    expect((await start()).examples.map(({ text }) => text)).toEqual(['turnover', 'sales.orders', 'sales.customers'])
     // what a word counts that no table has is not to be seen: it comes after the words about different tables
     for (const term of ['late', 'order value', 'open orders', 'customers from Berlin']) await note({ term }, 'Made up for this test.')
     expect((await start()).examples.map(({ text }) => text)).toEqual(['customers from Berlin', 'open orders', 'order value', 'late'])

@@ -2,6 +2,7 @@
  * "Search in the web" on the page that says where everything runs: the services with which the connections of the area search, and one question tried with
  * each. A try is a run like every other: the rules for content, the limits of the connection and its list of sites hold, and it stands in the record.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
@@ -179,7 +180,7 @@ function CameBack({ area, begun: { of, finds, answer }, timeZone }: { area: Area
 }
 
 interface OneTry { area: AreaOfMe; of: Search; id: string; timeZone: string }
-const useLook = ({ area, of, id }: OneTry) => useAnswer('connections.tries.look', { params: { area: area.id, connection: of.connection, try: id } }, { every: (last) => pauseOf(last, Date.now()) })
+const useLook = ({ area, of, id }: OneTry) => useAnswer('connections.tries.look', { params: { area: area.id, connection: of.connection, try: id } }, { every: (last) => pauseOf(last, serverNow()) })
 const valueOf = (look: Look | undefined): unknown => (look?.output && 'value' in look.output ? look.output.value : null)
 
 function FoundList({ what, isBeside, ...one }: OneTry & { what: Finds; /** An answer stands on its right side. */ isBeside: boolean }) {

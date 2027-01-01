@@ -233,6 +233,8 @@ export async function workstreamWorkspaces(T: ThreadsWorld): Promise<WorkstreamW
           channels.changed(workspaceId, projectId)
           return Promise.resolve()
         },
+        spentUsdOf: (thread: ThreadRecord) => thread.budget?.spentUsd ?? 0,
+        isWithoutPrice: (thread: ThreadRecord) => thread.budget?.withoutPrice === true,
       }),
       pause: (workspaceId: string, projectId: string) => paused(workspaceId, projectId, true),
       resume: (workspaceId: string, projectId: string) => paused(workspaceId, projectId, false),

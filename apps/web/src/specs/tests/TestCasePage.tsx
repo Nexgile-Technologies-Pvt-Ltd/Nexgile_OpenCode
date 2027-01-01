@@ -39,6 +39,7 @@ import {
   type TestsAction,
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
@@ -52,7 +53,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
@@ -388,7 +389,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const [pickedCriterion, setPickedCriterion] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
-  const [showLogs, setShowLogs] = useState(false)
+  const [showLogs, setShowLogs] = useKeptOpen('logs')
   const titleFault = problem?.faults ? faultOf(problem.faults, 'title') : undefined
   const itemKey = itemDraft.trim().toUpperCase()
   const itemOk = ITEM_KEY.test(itemKey) && !tc.workItems.some((w) => w.key === itemKey) && tc.workItems.length < TEST_LIMITS.workItemsPerCase
@@ -747,7 +748,7 @@ export function TestCaseView(props: TestCaseViewProps) {
       <section aria-labelledby={id('history-h')} className={panel} data-case-history="">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id={id('history-h')} className={heading}><History aria-hidden="true" className={icon} />{t('specs.tests.page.history')}</h2>
-          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-case-logs="">
+          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs(!showLogs)} data-case-logs="">
             {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
           </SecondaryButton>
         </div>
@@ -985,7 +986,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const own = caseInBar(t, { testCase: tc, rights: testsRights(state.allowed), path: testCasePath(org.slug, project.key, number), backPath: testsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={{ ...own, waits: state.status === 'loading' }}>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -1084,8 +1085,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } }))
-            navigateShell(testsPath(org.slug, project.key), { isGone: true })
+            leadOn(testsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

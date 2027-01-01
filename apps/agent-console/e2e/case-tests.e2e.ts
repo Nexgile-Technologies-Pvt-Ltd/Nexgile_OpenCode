@@ -1,5 +1,6 @@
 /** A real case becomes a test in the Console with the real Runtime (QUA-3, #2043): made, read, replaced, looked through by a second person, sent back, and found again. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -128,7 +129,8 @@ test('a run with a low score becomes a test: made, replaced by hand, sent, agree
   await expect(main(other.page)).toContainText('It waits, because no project in Studio has made this package.', { timeout: 20_000 })
   await bench.tell('wayOfCase', { area: 'toccata', id: caseTest.id })
   await expect(main(page)).toContainText(/Studio has it since .*Paul Second agreed\. There somebody who may edit the project takes it over or declines it\./, { timeout: 20_000 })
-  await expect(main(page).getByRole('link', { name: 'In Studio: test from ticket-8807' })).toBeVisible({ timeout: 20_000 })
+  // the list beside it says the same, and not half a minute later
+  await expect(main(page).getByRole('link', { name: 'In Studio: test from ticket-8807' })).toBeVisible({ timeout: 3_000 })
   await expect(button(page, 'Delete the test')).toHaveCount(0)
   await second.close()
 })
@@ -294,13 +296,13 @@ test('who may make one, who reads one and who sees nothing of it, asked of the p
   for (const [role, may] of [['operator', 'write'], ['auditor', 'read'], ['administrator', 'none'], ['approver', 'none'], ['builder', 'none']] as const) {
     const context = await browser.newContext()
     const { page, api } = await open(bench, context, 'fugue', `quality/tests/${id}`, { name: `Rolf ${role}`, roles: [role] })
-    await expect(main(page)).toContainText(/ticket-3|asks for a second look since|does not allow this/)
+    await expect(main(page)).toContainText(/ticket-3|asks for a second look since|Your role does not (allow this|show this page)/)
     const seen = await main(page).innerText()
     expect([role, (await api('GET', `case-tests/${id}`)).status(), /asks for a second look since/.test(seen)]).toEqual([role, may === 'none' ? 403 : 200, may !== 'none'])
     expect([role, await button(page, 'Agree').count(), await button(page, 'Delete the test').count()]).toEqual([role, may === 'write' ? 1 : 0, may === 'write' ? 1 : 0])
     if (may !== 'write') for (const [method, path, body] of writes) expect([role, path, (await api(method, path, body)).status()]).toEqual([role, path, 403])
     await page.goto(`${bench.address}/areas/fugue/quality/service/help-desk`)
-    await expect(main(page)).toContainText(/ticket-4|There is no such page/)
+    await expect(main(page)).toContainText(/ticket-4|Your role does not show this page/)
     expect([role, await button(page, 'Make a test from ticket-4').count()]).toEqual([role, may === 'write' ? 1 : 0])
     await context.close()
   }
@@ -332,7 +334,7 @@ test('where the area gives out no tests, no button offers one, the pages say why
   expect([refused.status(), (await refused.json()).error.reason]).toEqual([409, 'off'])
 })
 
-test('a thousand tests: the list is there within a second, and one is found by its case and by how far it is', async ({ context, bench }) => {
+test('a thousand tests: the list is there within a second, and one is found by its case and by how far it is', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await bench.tell('service', { area: 'nocturne' })
   const { id: other } = await bench.tell('person', { name: 'Paul Many', roles: { nocturne: ['operator'] } })
@@ -372,8 +374,8 @@ test('light and dark, in both languages, on every width, with a name as people w
   const long = `Hilfe für ältere Geräte 🧾 مكتب المساعدة <b>fett</b> ${'Donaudampfschifffahrtsgesellschaft'.repeat(4)}`.slice(0, 199)
   const [run] = await lowRuns(bench, 'fugue', [long], `${LETTER} ${'Donaudampfschifffahrtsgesellschaft'.repeat(5)}`)
   const { page, api } = await open(bench, context, 'fugue', `runs/${run}`)
-  await button(page, `Make a test from ${long}`).click()
-  await expect(heading(page, 1, `Make a test from ${long}`)).toBeVisible()
+  await button(page, `Make a test from ${inItsPlace(long)}`).click()
+  await expect(heading(page, 1, `Make a test from ${inItsPlace(long)}`)).toBeVisible()
   const { caseTest } = await (await api('GET', `runs/${run}/quality`)).json()
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   const paths = [`quality/service/help-desk?test=${caseTest.id}`, `quality/tests/${caseTest.id}`, 'quality/tests']
@@ -388,6 +390,8 @@ test('light and dark, in both languages, on every width, with a name as people w
       await page.goto(`${bench.address}/areas/fugue/${path}`)
       await expect(main(page)).toContainText(long)
       if (path !== paths[2]) await settled(page)
+      // its parts are below the title of the page where it stands alone, and below its own beside a list
+      if (path === paths[1]) await expect(main(page).getByRole('heading', { level: 3 })).toHaveCount(0)
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme })
         // 640: as a window of 1280 at a zoom of 200 %

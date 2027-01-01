@@ -107,6 +107,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { requestId: crypto.randomUUID(), scope: 'person', group: null, work: 'all', period: 'day', until: at(day), timeZone: 'UTC', answer: 'less', askedUsd: 20, grantedUsd: 10 }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
+    case 'customer_key.locked':
+      return { reason: 'refused', since: at(-5 * 60_000), lockedAt: ctx.now.toISOString() }
     case 'org.suspended':
       return { suspendedAt: ctx.now.toISOString() }
     case 'billing.payment_failed':
@@ -115,6 +117,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: at(14 * day) }
     case 'knowledge.connection_ending':
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
+    case 'ending.near':
+      return { kind: 'sign_in', id: crypto.randomUUID(), name: 'Microsoft', lastDay: at(7 * day).slice(0, 10), over: false, workspaceId: null, sends: null }
     case 'browser.sign_in_stopped':
       return { signInId: crypto.randomUUID(), name: 'staging.shop.test', environment: 'staging', why: 'not_let_in' }
     case 'knowledge.relay_away':
@@ -125,6 +129,24 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { pageId: crypto.randomUUID(), title: 'Active customers last week', why: 'later', message: null }
     case 'company_map.changed':
       return { kind: 'number', id: 'turnover', title: 'Turnover', became: 'changed', more: 1, places: ['Weekly turnover', 'Board numbers'], morePlaces: 0, since: at(-86_400_000), at: at(-120_000) }
+    case 'company_map.source_changed':
+      return { source: 'erp', name: 'ERP', what: 'stopped', title: 'Customer', more: 3, reason: 'The column "LAND1" of the table "dbo.KNA1" is gone.' }
+    case 'company_map.source_repaired':
+      return { source: 'erp', name: 'ERP', title: 'Customer', more: 3, actorName: 'Adam Admin' }
+    case 'company_map.note_asked':
+      return { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } }
+    case 'company_map.note_decided':
+      return { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } }
+    case 'company_map.worse':
+      return { what: 'version', worse: 2 }
+    case 'company_map.wrong_found':
+      return { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'found' }
+    case 'company_map.wrong_answered':
+      return { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'better' }
+    case 'company_map.number_told':
+      return { watchId: '01934f5e-7a1b-7c3d-8e9f-0000000000d4', numberId: 'deliveries-on-time', title: 'Deliveries on time', by: null, is: 'under', isStill: false, value: '93.1', unit: '%', limit: '95', before: '95.6', change: null, from: '2026-12-24', to: '2026-12-30', sources: ['ERP'], lookedAt: at(0), timeZone: 'Europe/Berlin' }
+    case 'company_map.watch_stopped':
+      return { watchId: '01934f5e-7a1b-7c3d-8e9f-0000000000d4', numberId: 'deliveries-on-time', title: 'Deliveries on time', why: 'meaning', message: null }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

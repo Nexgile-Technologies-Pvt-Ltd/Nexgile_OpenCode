@@ -84,13 +84,13 @@ Owners and Admins see all repositories. Everybody else sees those of the workspa
 ## When it reviews
 
 - A pull request is opened, gets new commits, or stops being a draft; drafts too, where the repository's settings say so.
-- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile. This works for a draft too, and reads the whole change once more.
+- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile: on the [page of the pull request](read-pull-requests.md), or on the card of a thread. This works for a draft too, and reads the whole change once more.
 
 A newer commit ends the review of the older one. A pull request that is closed, or becomes a draft again, ends it too.
 
 **How Nexgile hears of it.** GitHub's App tells at once. GitLab, Azure DevOps and Bitbucket tell at once when an administrator there set up the webhook of the
 connection. Without a webhook, Nexgile looks at the open pull requests every 5 minutes: at the newest 300 of a repository, with one call where nothing
-is new. The page **Automatic review** says for each repository which of the two it is.
+is new. The page **Automatic review** says at each repository of these three which of the two it is.
 
 - What was open before the review was switched on, and has no new commit, is not reviewed in either way. **Review again** does it. What somebody opens from that
   moment on is new, also where Nexgile could not reach the host just then.
@@ -161,7 +161,7 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 
 ## Let an agent fix it
 
-- **A pull request that a thread opened** needs nobody for this: the thread hears of each finding when it looks at its pull request the next time, and repairs
+- **A pull request that a thread opened** needs nobody for this: the thread hears of each finding within about half a minute after the review is over, and repairs
   it in its own branch. After a repair the review reads again. A thread is told of new findings five times a day for one pull request at most; what is found
   after that waits there for a person. **Tell the thread about failing checks and review comments** on the thread's card turns it off.
 - **Let an agent fix it** at a finding in Nexgile, or a comment `/nexgile fix` under it at GitHub, gives the finding to a thread in Cowork. What stands after

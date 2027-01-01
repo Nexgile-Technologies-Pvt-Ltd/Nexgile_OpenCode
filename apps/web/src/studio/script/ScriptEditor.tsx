@@ -111,7 +111,7 @@ export const ScriptEditor = forwardRef<ScriptText, ScriptEditorProps>(function S
   return (
     <div className="flex min-w-0 flex-col gap-2" data-script-text={typed === null ? 'kept' : 'typed'}>
       <div
-        className="flex h-72 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:border-accent min-[50rem]:h-80"
+        className="flex h-72 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:border-focus min-[50rem]:h-80"
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) keep() }}
       >
         <OneFile ref={editor} file={file} text={text} isLocked={isLocked} findings={findings} hints={hints} onText={onText} />

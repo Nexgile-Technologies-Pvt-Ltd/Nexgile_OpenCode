@@ -367,8 +367,11 @@ The machine of a thread starts on a copy of its workspace's volume. platform-api
   home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
   `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
   sign-in.
-- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)): a thread's machine keeps which ones are on, and fills servers of
-  its own. A workspace that begins with a build of an environment keeps their data too, with new passwords.
+- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)) stay with their data. Their servers stood still while the volume was copied, so each opens
+  its files as after a crash. Before that they get new passwords, and after it the databases of the other threads go (`strangers` in `src/side-services/one-service.ts`). A workspace that
+  begins with a build of an environment gets them in the same way. `bun infra/runner/databases-smoke.ts --copy` tries it with real servers that are written to meanwhile.
+- What Git ignores in a checkout gets a second name in the worktree of the thread (`withIgnored` in `packages/server-core/src/threads/worktrees.ts`): hard links, so that
+  a large `node_modules` is there at once.
 - In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
   address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
 - The identity of this machine is written last. A start that was cut off cleans again, and
@@ -694,7 +697,7 @@ pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on see
 ### Whose name and whose signature a commit has (PRQ-6, PRQ-7)
 
 Where the organisation puts its people's names on commits, or has a key that signs them, each session gets a folder of its own
-under `/run/nexgile/git/` (`src/person-git/`, whose `index.ts` says what is in it): Git settings that count more than a checkout's own, the
+under `/tmp/.nexgile-git/` (`src/person-git/`, whose `index.ts` says what is in it; `/run/nexgile` is too small for many chats): Git settings that count more than a checkout's own, the
 credential socket with the session's rights, GitHub's API for `gh`, and `signing.sock`. What is allowed is the platform's to say each
 time ([person-git-tokens.md](../../docs/security/person-git-tokens.md), [signed-commits.md](../../docs/cloud/signed-commits.md)).
 
@@ -1222,10 +1225,11 @@ sent once as `repository.trust_files_changed` (at most 100 file names within 8 K
 `notified` in `cloud-trust.json` keeps a restart from sending the same list again. Trust is not removed (whether it
 should be is an open question for Aryan). A trusted commit Git no longer has counts every listed file as changed.
 
-**JavaScript front matter.** gray-matter, which reads skills, agents, modes and command files, runs `---js` and
-`---javascript` front matter as JavaScript. The runner turns that engine off at start
-(`@nexgile/shared/utils/front-matter-safety`), so such a file fails to load instead of running code inside the engine
-process, which holds the runner's credentials.
+**JavaScript front matter.** gray-matter runs `---js` and `---javascript` front matter as JavaScript. Our own readers of
+skills, agents, modes, plugins and command files use `@nexgile/session-tools-core/front-matter`, which refuses it
+everywhere. The runner turns that engine off for its whole process as well
+(`@nexgile/shared/utils/front-matter-safety`), for a package that brings a reader of its own: this process holds the
+runner's credentials.
 
 **At start**, before the engine starts, the two files are reconciled: a folder on the engine's list without a record,
 or a record without the folder (a crash between the two writes, or a file changed by hand), is untrusted in both (fail
@@ -1349,6 +1353,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `taskRunChanged` | installed | Runner-only: how the run stands that a message to a task's address started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none. |
 | `taskEventSeen` | installed | Runner-only: an event of GitHub that a task with a check looks for itself, as the runner event `task_event.seen` (AUT-4, `task-starts.ts`): the platform asks the check before a run begins. The desktop installs none, and starts the task at once. |
 | `taskLimitReached`, `taskLimitsSet`, `taskFullChanged` | installed | Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others. |
+| `stackedPullRequests` | installed | Stacks of pull requests (PRQ-10, `stacked-prs.ts`): whether they are on (`cloud.stacked_prs`). The desktop installs none: there they are on. |
 | `workstreamGoals` | installed | Runner-only: goals of workstreams that are a number (AUT-7, `workstream-goals.ts`): whether they are on (`cloud.workstream_goal`), whether whoever set one may still start work here, and what people do with one, as the runner event `workstream_goal.changed`. The desktop installs none. |
 | `workstreamTold` | installed | Runner-only: news of a workstream that lives in a channel of a chat program, as the runner event `workstream.news` (AUT-8, `workstream-news.ts`). The desktop installs none. |
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
@@ -1786,7 +1791,7 @@ commands. So every `git` of the runner's own process tree also runs in bubblewra
   The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
   derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
   when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
-  elsewhere.
+  elsewhere, and one that is taken away between the plan and the start of the sandbox is left out of it.
 - **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
   `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
   … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.
@@ -1982,7 +1987,7 @@ commands in terminals of their own ("Nexgile: <command>"), as on the desktop. On
 `@nexgile/server-core/terminal` (the desktop's code) holds them all; `src/terminal.ts` sets it up and serves the 8
 `terminal` channels (`registerTerminalHandlers`, `push: 'attached'`).
 
-**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 22 in
+**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 24 in
 `/opt/node`): node-pty cannot run an interactive shell under Bun 1.3.10 (its read side ends on the first `EAGAIN`), so
 the runner starts one Node child process on the first terminal and speaks JSON lines to it
 (`src/terminal/pty-host-client.ts`). Every process a terminal starts goes through RUN-16's launcher with purpose
@@ -2045,7 +2050,7 @@ gets `terminal:exit`, and Restart starts a new one.
 minutes for one workspace; read that runner's `pty_host.exited` lines for the reason.
 
 **Tests.** `src/__tests__/terminal.test.ts` (fake PTYs and launcher), `terminal.integration.test.ts` (a runner with
-the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or node-pty),
+the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or later, or node-pty),
 `pty-host.integration.test.ts`, the image's `infra/runner/terminal-smoke.ts` (`infra/runner/README.md`, "Terminal
 smoke") and break-out check 26 (`infra/runner/breakout/checks/26-terminal.sh`: a terminal's `/proc` and environment).
 
@@ -2237,7 +2242,7 @@ folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it
 and `debug:output` to the client that started or restarted it and those that asked for its state. A disconnect
 closes the client's documents and detaches it from its debug sessions, which run on.
 
-- **Image.** Node.js 22 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
+- **Image.** Node.js 24 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
   (`package.json`): `typescript-language-server` 5.3.0, `typescript` 5.9.3 and `pyright` 1.1.414, whose
   `pyright-langserver` is linked into `/usr/local/bin`, so Python diagnostics work in every workspace without running
   anything from the repository. No Python is on the image's `PATH` (uv keeps its Python 3.12 in `/opt/uv/python` and
@@ -2288,14 +2293,15 @@ or an evaluated value. Metrics: `runner_language_servers{language}`, `runner_lsp
 **Tests.** `packages/server-core/src/lsp/__tests__/` and `src/debug/__tests__/` (the managers, the launcher,
 `cdp-connection`), `packages/server-core/src/handlers/rpc/__tests__/lsp.test.ts` and `debug.test.ts` (attached pushes,
 detach on disconnect), `src/__tests__/editor-services.test.ts` (paths, limits, output, the paused stop, logs and
-metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and Node.js 22).
+metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and the Node.js of `/usr/local/bin/node`).
 `infra/runner/editor-smoke.ts` checks the image (`bun run runner:image && bun run infra/runner/editor-smoke.ts
 --verbose`; `--model deepseek` adds `#problems` in a DeepSeek chat) or a running runner (`--url ws://127.0.0.1:9100
 --token "$(cat /tmp/runner-dev-token)" --verbose`).
 
 ## Processes
 
-What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
+What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 (500 for
+the Pi agent's own subprocess, so that a command that takes the last memory is ended, and not the agent) and at
 most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
 the host's user ids they count together, and the start log says so), through `bin/limit-run`
 (`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The PID limit is the cgroup's `pids.max`, or

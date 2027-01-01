@@ -1,6 +1,6 @@
 /** CTL-14 (#2394): the plugins of the organisation in a workspace, from the signed rules to what an agent gets, with a platform that is played over HTTP. */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginRulesToHold } from '@nexgile/platform-client'
@@ -8,6 +8,7 @@ import { ORG_PLUGIN_BUNDLE_TYPE } from '@nexgile/platform-client/internal'
 import { installListedPlugin, listPluginFolders, loadInstalledPlugins, setPluginRuleSource } from '@nexgile/shared/plugins'
 import { packPluginBundle } from '@nexgile/shared/plugins/bundle'
 import { readPluginContent } from '@nexgile/shared/plugins/content'
+import { removeCopies } from '@nexgile/shared/plugins/copies'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { sha256Hex } from '@nexgile/shared/skills/library-bundle'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
@@ -56,7 +57,7 @@ afterEach(() => {
   setPluginRuleSource(null)
   for (const one of all) one.stop()
   server.stop(true)
-  rmSync(dir, { recursive: true, force: true })
+  removeCopies(dir)
 })
 
 /** A plugin of the list, as the platform has it. */
@@ -146,6 +147,21 @@ describe('the plugins of the organisation', () => {
     await runner().follow()
     await until(() => urls().length === 1)
     expect([held(), asked.length]).toEqual([{ depot: 'off' }, 1])
+    // after a start its copy is still there, and nothing is asked for it
+    all[0]!.stop()
+    await runner().follow()
+    expect([held(), asked.length]).toEqual([{ depot: 'off' }, 1])
+  })
+
+  test('with "none" nothing is fetched, and the copies that lie here go with the next start', async () => {
+    rules = says([plugin('depot')])
+    await runner().follow()
+    await until(() => skills().length === 1)
+    all[0]!.stop()
+    rules = says([plugin('depot'), plugin('late')], { allowed: 'none', stamp: 2 })
+    await runner().follow()
+    await Bun.sleep(150)
+    expect([skills(), asked.length, readdirSync(join(dir, 'config', 'org-plugins', ORG.toLowerCase()))]).toEqual([[], 1, []])
   })
 
   test('a folder that comes with a checkout and is the same one is the organisation\'s: its copy is fetched when it is asked for', async () => {
@@ -157,6 +173,9 @@ describe('the plugins of the organisation', () => {
     expect(held()).toEqual({ depot: 'missing' })
     await until(() => held().depot === 'on')
     expect(asked).toHaveLength(1)
+    all[0]!.stop()
+    await runner().follow()
+    expect([held(), asked.length]).toEqual([{ depot: 'on' }, 1])
   })
 
   test('before the rules are known nothing is used, and no copy is thrown away', async () => {
@@ -211,6 +230,18 @@ describe('what does not work', () => {
     bundles.set(path, tar)
     await until(() => told.at(-1)!.length === 1)
     expect(held()).toEqual({ depot: 'on' })
+  })
+
+  test('an answer that sends it to another address is not followed: the sign-in of the workspace goes only to the platform', async () => {
+    const depot = plugin('depot')
+    const heard: Array<string | null> = []
+    const elsewhere = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => { heard.push(request.headers.get('authorization')); return new Response([...bundles.values()][0] as Uint8Array<ArrayBuffer>) } })
+    server.reload({ fetch: () => Response.redirect(elsewhere.url.href, 302) })
+    rules = says([depot])
+    await runner().follow()
+    await Bun.sleep(50)
+    elsewhere.stop(true)
+    expect([heard, held()]).toEqual([[], { depot: 'missing' }])
   })
 
   test('a copy with another checksum is never used', async () => {

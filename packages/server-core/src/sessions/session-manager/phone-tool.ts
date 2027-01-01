@@ -24,7 +24,9 @@ export async function usePhone(host: PhoneToolHost | null, managed: ManagedSessi
     fileOf: (path) => {
       const file = isAbsolute(path) ? path : resolve(root, path)
       try {
-        return mayRead(file) ? realpathSync.native(file) : null
+        // A command can make the name a link to another file between two looks at it: what is given on is judged itself
+        const real = realpathSync.native(file)
+        return mayRead(file) && mayRead(real) ? real : null
       } catch {
         return null
       }

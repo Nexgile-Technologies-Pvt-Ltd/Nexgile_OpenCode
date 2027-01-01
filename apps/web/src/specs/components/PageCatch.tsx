@@ -18,6 +18,7 @@ interface Props {
 interface State {
   address: string
   problem: 'broken' | 'notLoaded' | null
+  error?: unknown
 }
 
 export class PageCatch extends Component<Props, State> {
@@ -27,8 +28,8 @@ export class PageCatch extends Component<Props, State> {
     return state.address === address ? null : { address, problem: null }
   }
 
-  static getDerivedStateFromError(error: unknown): Pick<State, 'problem'> {
-    return { problem: isLoadFailure(error) ? 'notLoaded' : 'broken' }
+  static getDerivedStateFromError(error: unknown): Pick<State, 'problem' | 'error'> {
+    return { problem: isLoadFailure(error) ? 'notLoaded' : 'broken', error }
   }
 
   private readonly again = () => {
@@ -51,6 +52,6 @@ export class PageCatch extends Component<Props, State> {
 
   override render(): ReactNode {
     const { problem } = this.state
-    return problem === null ? this.props.children : <div className="grid min-h-80 place-items-center py-12" data-page-problem={problem}>{problem === 'notLoaded' ? <NotLoaded /> : <CrashFallback />}</div>
+    return problem === null ? this.props.children : <div className="grid min-h-80 place-items-center py-12" data-page-problem={problem}>{problem === 'notLoaded' ? <NotLoaded /> : <CrashFallback error={this.state.error} />}</div>
   }
 }

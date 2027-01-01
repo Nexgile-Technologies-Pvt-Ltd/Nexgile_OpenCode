@@ -65,7 +65,7 @@ function TableOf({ head, rows }: { head: readonly string[] | null; rows: Readonl
   const { t } = useTexts()
   return (
     // a wide one scrolls in its own place, so the keyboard has to reach it
-    <div tabIndex={0} role="region" aria-label={t('bases.document.table')} className="max-w-full overflow-x-auto">
+    <div tabIndex={0} role="group" aria-label={t('bases.document.table')} className="max-w-full overflow-x-auto">
       <table className="border-collapse text-start">
         {head && (
           <thead>

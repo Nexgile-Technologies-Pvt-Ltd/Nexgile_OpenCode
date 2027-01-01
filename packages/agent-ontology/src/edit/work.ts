@@ -1,7 +1,9 @@
 /** The steps of somebody who changes the map: what is in force of them, back and forward, and what they come to (GRF-2). Nothing here knows a page or a server. */
 import { contentTextOrNull } from '../entry/canonical.ts'
 import type { EntryContent } from '../entry/entry.ts'
-import { type Change, isGroup, keyOf, type MapText, type MapTexts, type Step } from './types.ts'
+import { withIds } from './follow.ts'
+import { type Change, isGroup, keyOf, kindOf, type MapText, type MapTexts, type Step, type StepWhat, titleOf } from './types.ts'
+import { usesIn } from './uses.ts'
 
 /** The steps before `at` count. Those after it were taken back, and come again with "redo". */
 export interface Work { steps: readonly Step[]; at: number }
@@ -46,14 +48,43 @@ export function netOf(base: MapTexts, work: Work): Net[] {
   return [...keys].flatMap((key) => (isSameText(base.get(key), now.get(key)) ? [] : [{ key, before: base.get(key) ?? null, after: now.get(key) ?? null }]))
 }
 
-/** The steps without one entry, for somebody who leaves it to the other person who changed it. A step that did nothing else is gone. */
-export function without(work: Work, key: string): Work {
-  const left = (steps: readonly Step[]): Step[] => steps.flatMap((step) => {
-    const next = { ...step, put: step.put.filter((text) => keyOf(text) !== key), out: step.out.filter((one) => one !== key) }
-    return next.put.length + next.out.length === 0 ? [] : [next]
+const keysIn = ({ put, out }: Change): string[] => [...put.map(keyOf), ...out]
+/**
+ * The steps without those that wrote one entry, for somebody who leaves it to the other person who changed it. What was built on them goes too: a later step that wrote one of the same entries,
+ * or that names one which only they have made. Half a step would be a map that nobody wanted, such as a thing that is out while the one into which it was joined says nothing of it.
+ */
+export function takenBack(base: MapTexts, work: Work, key: string): { work: Work; gone: readonly Step[] } {
+  const written = new Set([key])
+  const made = new Set<string>()
+  const known: MapTexts = new Map([...base, ...work.steps.flatMap(({ put }) => put.map((text) => [keyOf(text), text] as const))])
+  const gone = work.steps.filter((step) => {
+    const keys = keysIn(step)
+    if (!keys.some((one) => written.has(one)) && !step.put.some((text) => usesIn(text, known).some(({ to }) => made.has(to)))) return false
+    for (const one of keys) { written.add(one); if (!base.has(one)) made.add(one) }
+    return true
   })
-  const [before, after] = [left(inForce(work)), left(work.steps.slice(work.at))]
-  return { steps: [...before, ...after], at: before.length }
+  const without = new Set(gone)
+  return { work: { steps: work.steps.filter((step) => !without.has(step)), at: inForce(work).filter((step) => !without.has(step)).length }, gone }
+}
+
+/**
+ * What is left of somebody's steps when a part of them was saved. `sent`: the steps that were in force then, by their ids. `base`: what the map says since. `ids`: entries that got another id
+ * there, from `object/order` to `order-2`. Somebody who went on meanwhile keeps their later steps; somebody who took one back has a step for each entry that says something else than what was saved.
+ */
+export function afterSave(before: MapTexts, work: Work, sent: readonly string[], base: MapTexts, ids: ReadonlyMap<string, string>): Work {
+  const named = (text: MapText): MapText => ({ ...text, id: ids.get(keyOf(text)) ?? text.id, content: withIds(text, ids) })
+  const keyNow = (key: string): string => { const id = ids.get(key); return id === undefined ? key : `${key.slice(0, key.indexOf('/'))}/${id}` }
+  if (work.at >= sent.length && sent.every((id, at) => work.steps[at]?.id === id)) {
+    return { steps: work.steps.slice(sent.length).map((step) => ({ ...step, put: step.put.map(named), out: step.out.map(keyNow) })), at: work.at - sent.length }
+  }
+  const now = new Map([...mapAfter(before, work).values()].map((text) => { const next = named(text); return [keyOf(next), next] as const }))
+  const steps = [...new Set([...work.steps.flatMap(keysIn).map(keyNow)])].flatMap((key): Step[] => {
+    const [was, is] = [base.get(key), now.get(key)]
+    if (isSameText(was, is)) return []
+    const what: StepWhat = { do: is ? (was ? 'change' : 'make') : 'take_out', kind: kindOf(key), title: titleOf((is ?? was)!), more: 0 }
+    return [{ id: `after ${key}`, what, put: is ? [is] : [], out: is ? [] : [key] }]
+  })
+  return { steps, at: steps.length }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string'

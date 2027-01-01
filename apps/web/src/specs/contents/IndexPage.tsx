@@ -11,7 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import { useSettled } from '../components/kept-room'
 import { useFilling } from '../components/filling-list'
@@ -104,6 +104,7 @@ const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerC
 
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const documentName = useDocumentNames()
   const { state, reload } = useContents(client, org.orgId, project.id)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
@@ -220,7 +221,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
         {rows.length > 0 && !isEmptyFolder && isFilled && (
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
-              <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
+              <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md">
                 <ListSearch aria-label={t('specs.contents.index.filter')} placeholder={t('specs.contents.index.filter')} value={text} maxLength={200} onChange={(event) => look(event.target.value)} data-index-filter="" />
               </div>
               <label className="flex min-w-0 items-center gap-2 text-label-sm">
@@ -248,13 +249,13 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           orgId={org.orgId}
           projectId={project.id}
           client={client}
-          folders={contents.enabled && contents.mayEdit ? folderChoices(contents.tree.folders, items) : []}
+          folders={contents.enabled && contents.mayEdit && projectAllows(project, 'document.edit') ? folderChoices(contents.tree.folders, items) : []}
           folderId={folder.id}
           isGuest={project.guest === true}
           onClose={() => setWriting(false)}
           onCreated={(spec) => {
             setWriting(false)
-            navigateShell(specPath(org.slug, project.key, spec.slug))
+            leadOn(specPath(org.slug, project.key, spec.slug))
           }}
         />
       )}

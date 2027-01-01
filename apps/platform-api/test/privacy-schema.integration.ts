@@ -55,7 +55,6 @@ async function tablesWithOrgId(): Promise<string[]> {
  * row of the table it names: that one has few.
  */
 const FEW: Readonly<Record<string, string>> = {
-  org_address_lists: 'an organisation has one list, and the key of its ranges begins with the organisation',
   spec_projects: 'an organisation has some hundred projects',
   spec_project_repositories: 'a project has a few repositories',
   repositories: 'an organisation has some hundred repositories',
@@ -74,6 +73,7 @@ const FEW: Readonly<Record<string, string>> = {
 /** The same where the table with the reference has few rows, whatever it names. */
 const SHORT_LIVED: Readonly<Record<string, string>> = {
   automation_debounce: 'a row waits for minutes',
+  company_map_gates: 'an organisation has one row',
   source_sign_ins: 'a sign-in is open for minutes',
 }
 
@@ -81,9 +81,9 @@ describe('the schema walk', () => {
   test('every table with an org_id goes with its organisation', async () => {
     const fks = await foreignKeys()
     const covered = new Set(['organizations'])
-    // A table is covered when a cascading key points at a covered table and holds its org_id (a row without one is a
-    // platform row, such as a platform job) or is never null (a workspace's id): repeated to a fixed point.
-    const carries = (fk: ForeignKey) => fk.columns.includes('org_id') || !fk.nullable.some(Boolean)
+    // A table is covered when a cascading key points at a covered table and is never null: repeated to a fixed point. Only its org_id may be null (a row without one is a platform row, such as
+    // a platform job). A key with another column that is empty holds nothing in PostgreSQL, also when its org_id is there: a page over the company map has no connection that takes it along.
+    const carries = (fk: ForeignKey) => fk.columns.every((column, at) => column === 'org_id' || !fk.nullable[at])
     for (let changed = true; changed; ) {
       changed = false
       for (const fk of fks) {
@@ -115,7 +115,8 @@ describe('the schema walk', () => {
     const helps = (fk: ForeignKey) => indexes.some((index) => {
       const [first, second] = index.columns
       return index.table === fk.table && (index.only === '' || fk.columns.some((column) => index.only === `(${column} IS NOT NULL)`))
-        && fk.columns.includes((first === 'org_id' ? second : first) ?? '')
+        // what hangs on the one row that an organisation has there (the company map) is found by the organisation alone
+        && (fk.columns.join() === 'org_id' ? first === 'org_id' : fk.columns.includes((first === 'org_id' ? second : first) ?? ''))
     })
     const inside = fks.filter((fk) => goes.has(fk.ref_table) && fk.ref_table !== 'organizations')
     expect(inside.length).toBeGreaterThan(300)

@@ -47,6 +47,8 @@ export interface OrgOidcConfig {
   issuer: string
   clientId: string
   clientSecret: string
+  /** The one that takes its place with the first sign-in that works with it. */
+  nextClientSecret: string | null
   attributeMap: SsoAttributeMap
   /** The organisation gives roles by group (or names where its groups are): the provider is asked for them. */
   wantsGroups?: boolean
@@ -64,6 +66,19 @@ export function providerFailure(err: unknown): string {
   if (cause instanceof OidcError) return cause.code ?? 'invalid_response'
   return 'unreachable'
 }
+
+/** The secret that waits for its first use (client-secret.ts). Left out: it is not tried. */
+export interface NextSecret {
+  next?: {
+    /** A test tells of this secret alone. */
+    alone: boolean
+    /** Whether the identity provider knows it. */
+    said(works: boolean): void
+  }
+}
+
+/** The identity provider does not know this client, or not with this secret. */
+const isUnknownClient = (err: unknown): boolean => err instanceof OidcError && (err.code === 'invalid_client' || err.code === 'unauthorized_client' || err.status === 401)
 
 export class OrgOidcProvider implements IdentityProvider {
   readonly kind = 'oidc' as const
@@ -167,14 +182,26 @@ export class OrgOidcProvider implements IdentityProvider {
     return payload
   }
 
-  async completeSignIn(input: CompleteSignInInput): Promise<OrgVerifiedIdentity> {
+  async completeSignIn(input: CompleteSignInInput & NextSecret): Promise<OrgVerifiedIdentity> {
     const d = await this.discovery()
+    const exchange = (clientSecret: string) =>
+      exchangeCode({ discovery: d, clientId: this.config.clientId, clientSecret, code: input.code, redirectUri: input.redirectUri, codeVerifier: input.codeVerifier }, this.fetchFn as typeof fetch)
+    const { clientSecret, nextClientSecret } = this.config
     let tokens
     try {
-      tokens = await exchangeCode(
-        { discovery: d, clientId: this.config.clientId, clientSecret: this.config.clientSecret, code: input.code, redirectUri: input.redirectUri, codeVerifier: input.codeVerifier },
-        this.fetchFn as typeof fetch,
-      )
+      if (nextClientSecret === null || !input.next) tokens = await exchange(clientSecret)
+      else {
+        try {
+          tokens = await exchange(nextClientSecret)
+          input.next.said(true)
+        } catch (err) {
+          if (!isUnknownClient(err)) throw err
+          input.next.said(false)
+          if (input.next.alone) throw err
+          // a client that is not known has used up no code
+          tokens = await exchange(clientSecret)
+        }
+      }
     } catch (err) {
       if (err instanceof OidcError && err.status !== undefined && err.status >= 400 && err.status < 500) {
         // `invalid_client`: a wrong client id or secret, which the words of `token_invalid` tell the owner to check

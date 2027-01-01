@@ -115,6 +115,8 @@ export interface App {
   /** So many keys go into one question, for records that belong to others. */
   keysAtOnce: number
   account(signal: AbortSignal, isThorough: boolean): Promise<AccountReport>
+  /** The name with which it signs in there. Null: the system does not say it. */
+  whoAmI?(signal: AbortSignal): Promise<string | null>
 }
 
 /** The name of a field or a table, from wherever it comes. It is written into questions and addresses, where a "/" or a space would be a part of them. */

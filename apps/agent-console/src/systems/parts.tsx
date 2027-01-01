@@ -6,9 +6,18 @@ import { useTexts } from '../state/console.tsx'
 import { Link } from '../ui/Link.tsx'
 import { Pill } from '../ui/Pill.tsx'
 import { dayIn, longDateIn } from '../ui/time.ts'
-import { togetherPath } from './address.ts'
+import { cataloguePath, togetherPath } from './address.ts'
 import { type State, type SystemState, TONES } from './state.ts'
 import { listOf, togetherWith } from './together.ts'
+
+export function BackToSystems({ area }: { area: string }) {
+  const { t } = useTexts()
+  return (
+    <Link to={cataloguePath(area)} className="inline-flex min-h-8 items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
+      <span aria-hidden>←</span> {t('connections.back')}
+    </Link>
+  )
+}
 
 /** `isFree`: nobody needs an account there, so nothing is missing before somebody connects it. */
 export function StatePill({ state, isFree = false }: { state: State | SystemState; isFree?: boolean }) {

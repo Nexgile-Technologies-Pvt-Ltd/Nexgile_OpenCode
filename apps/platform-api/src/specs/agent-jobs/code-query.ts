@@ -35,7 +35,7 @@ const STARTER_HEADINGS = new Set(SPEC_LANGUAGES.filter((language) => language !=
 
 const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/gm
 /** Fenced code blocks: a `# comment` in one is not a heading. */
-const FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm
+const FENCE = /^(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?^\1[^\n]*$/gm
 
 /** A numbered label in front of a heading ("Requirement 1:", "Task 2.", "User story 3 -"): only what follows it says something. */
 const LABEL = /^(?:requirement|req|user story|story|task|bug|issue|step|phase)\s*\d+(?:\.\d+)*\s*[:.)-]?\s+(?=\S)/i

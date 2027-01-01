@@ -7,7 +7,7 @@
  * approves nothing by itself (Finish approval does); open approvals a changed policy no longer counts are withdrawn,
  * and the dialog names them before it closes.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_APPROVAL_POLICY, type ApprovalPolicy, type ApprovalPolicyResult, type ApprovalTemplate, type SpecApprovals, type SpecPhase, type UpdateApprovalPolicyBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -15,7 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { settingsNow } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
-import { NotRead, notRead } from '../components/choices'
+import { NotRead, notRead, useChoices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { useNameWords } from '../hooks/useDocumentNames'
 import type { SpecsProblem } from '../specs-errors'
@@ -52,7 +52,9 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
   /** They could not be read: who can be added is not known, and the dialog says so. */
   const [unread, setUnread] = useState<SpecsProblem | null>(null)
   const [round, setRound] = useState(0)
-  const [templates, setTemplates] = useState<ApprovalTemplate[]>([])
+  // without the templates the dialog works as it did, and says that they are missing
+  const templateList = useChoices('approvalTemplates', useCallback(async () => (await target.client.call('specs.approvalTemplates.list', { params: { orgId: target.orgId } })).items, [target.client, target.orgId]))
+  const templates: readonly ApprovalTemplate[] = templateList.items ?? []
   const [template, setTemplate] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
@@ -87,14 +89,6 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
       alive = false
     }
   }, [target.client, target.orgId, target.specId, round])
-  useEffect(() => {
-    let alive = true
-    // without the templates the dialog works as it did
-    target.client.call('specs.approvalTemplates.list', { params: { orgId: target.orgId } }).then((answer) => alive && setTemplates(answer.items), () => undefined)
-    return () => {
-      alive = false
-    }
-  }, [target.client, target.orgId])
 
   const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates, phases) : []), [draft, candidates, complete, phases])
   const savedStepIds = useMemo(() => stepIdsOf(before), [before])
@@ -189,6 +183,7 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
         </>
       }
     >
+      <NotRead choices={templateList} />
       {templates.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-template`} className="text-label-sm font-medium">{t('specs.approvals.policy.startFrom')}</label>

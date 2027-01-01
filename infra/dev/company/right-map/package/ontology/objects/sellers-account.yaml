@@ -5,13 +5,13 @@ table: Account
 key: [account_id]
 fields:
   account_id: { type: string, title: Number in Salesforce, column: Id, agents_may: [show, join] }
-  name: { type: string, title: Name, column: Name, agents_may: [show] }
+  name: { type: string, title: Name, column: Name, agents_may: [show, join] }
   account_number: { type: string, nullable: true, title: Customer number, column: AccountNumber, description: "Such as C-004711, the one of the CRM. Empty for every tenth.", agents_may: [show, join] }
-  street: { type: string, title: Street, column: BillingStreet, agents_may: [show] }
-  postal_code: { type: string, title: Postal code, column: BillingPostalCode, agents_may: [show, group] }
-  city: { type: string, title: Town, column: BillingCity, agents_may: [show, group] }
-  country: { type: string, title: Country, column: BillingCountry, agents_may: [show, group] }
-  phone: { type: string, title: Phone, column: Phone, personal: true, agents_may: never }
+  street: { type: string, title: Street, column: BillingStreet, agents_may: [show, join] }
+  postal_code: { type: string, title: Postal code, column: BillingPostalCode, agents_may: [show, group, join] }
+  city: { type: string, title: Town, column: BillingCity, agents_may: [show, group, join] }
+  country: { type: string, title: Country, column: BillingCountry, agents_may: [show, group, join] }
+  phone: { type: string, title: Phone, column: Phone, personal: true, agents_may: [join] }
 questions:
   connection: salesforce
   rows: [{ who: role:staff, all: true }]

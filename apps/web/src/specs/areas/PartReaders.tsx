@@ -8,7 +8,10 @@ import type { FeatureTreeNode, MoveFeatureBody, SpecAreaReaders, SpecProjectDeta
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
+import { NotRead, type Choices } from '../components/choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { isNotTheirs, notRead } from '../not-read'
+import type { SpecsProblem } from '../specs-errors'
 import { AREAS_FLAG, moveChange, readerLabel, specChange, together, type PartChange, type PartReader } from './model'
 
 type Call = Pick<SpecsClient, 'call'>
@@ -41,30 +44,43 @@ export function SpecReaders({ change, fresh }: { change: PartChange; fresh: bool
   )
 }
 
-/** The answers for features, each asked for once while the dialog is open. */
-function useReaders(client: Call, orgId: string, projectId: string, ids: readonly string[], on: boolean): SpecAreaReaders | null {
+/** The answers for features, each asked for once while the dialog is open. `answer` null: they are not known, or `unread` says that they could not be read. */
+function useReaders(client: Call, orgId: string, projectId: string, ids: readonly string[], on: boolean): { answer: SpecAreaReaders | null; unread: Pick<Choices<never>, 'problem' | 'again'> } {
   const [known, setKnown] = useState<SpecAreaReaders>({ items: [] })
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [tries, setTries] = useState(0)
+  const again = useCallback(() => setTries(n => n + 1), [])
   const missing = ids.filter(id => !known.items.some(i => i.documentId === id)).sort().join(',')
   useEffect(() => {
-    if (!on || !missing) return
+    if (!on || !missing) {
+      setProblem(null)
+      return
+    }
     let live = true
     client.call('specs.areas.readers', { params: { orgId, projectId }, query: { documentIds: missing } }).then(
-      answer => live && setKnown(now => ({ items: [...now.items.filter(i => !answer.items.some(a => a.documentId === i.documentId)), ...answer.items] })),
-      // only a hint: without it the dialog works as before
-      () => undefined,
+      answer => {
+        if (!live) return
+        setKnown(now => ({ items: [...now.items.filter(i => !answer.items.some(a => a.documentId === i.documentId)), ...answer.items] }))
+        setProblem(null)
+      },
+      (error: unknown) => {
+        const found = notRead('readers', error)
+        // nobody is given something without a word: what is not known is said
+        if (live) setProblem(isNotTheirs(found) ? null : found)
+      },
     )
     return () => {
       live = false
     }
-  }, [client, orgId, projectId, missing, on])
-  return on && !missing ? known : null
+  }, [client, orgId, projectId, missing, on, tries])
+  return { answer: on && !missing ? known : null, unread: { problem, again } }
 }
 
 /** The note under the features of a specification. `current` null: a new one. */
 export function SpecReadersNote({ client, orgId, projectId, current, selected }: { client: Call; orgId: string; projectId: string; current: readonly string[] | null; selected: readonly string[] }) {
   const on = useFlag(AREAS_FLAG, orgId)
-  const answer = useReaders(client, orgId, projectId, [...new Set([...(current ?? []), ...selected])], on)
-  if (!answer) return null
+  const { answer, unread } = useReaders(client, orgId, projectId, [...new Set([...(current ?? []), ...selected])], on)
+  if (!answer) return <NotRead choices={unread} />
   return <SpecReaders change={specChange(answer, current ?? [], selected)} fresh={current === null} />
 }
 
@@ -72,8 +88,9 @@ export function SpecReadersNote({ client, orgId, projectId, current, selected }:
 export function DeletedReadersNote({ client, orgId, projectId, featureId }: { client: Call; orgId: string; projectId: string; featureId: string }) {
   const { t } = useTranslation()
   const on = useFlag(AREAS_FLAG, orgId)
-  const answer = useReaders(client, orgId, projectId, [featureId], on)
-  const people = answer ? together(answer.items.flatMap(i => (i.documentId === featureId ? i.readers : []))) : []
+  const { answer, unread } = useReaders(client, orgId, projectId, [featureId], on)
+  if (!answer) return <NotRead choices={unread} />
+  const people = together(answer.items.flatMap(i => (i.documentId === featureId ? i.readers : [])))
   if (people.length === 0) return null
   return <div className="rounded-md border border-border bg-foreground/[0.03] p-3"><Readers name="lose" text={t('specs.areas.readers.loseDeleted')} people={people} /></div>
 }

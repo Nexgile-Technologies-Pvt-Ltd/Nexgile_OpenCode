@@ -199,6 +199,6 @@ describe('where there is no box now, or never', () => {
     const ends = new AbortController()
     const waits = judge(world(boxes as never), right, {}, undefined, ends.signal)
     setTimeout(() => ends.abort(new Error('ended')), 50)
-    expect(waits).rejects.toThrow('ended')
+    await expect(waits).rejects.toThrow('ended')
   })
 })

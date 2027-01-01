@@ -10,6 +10,7 @@ import type { Action } from '../../../authz/actions.ts'
 import { decide } from '../../../authz/authorize.ts'
 import { acrossTheirOrganisations, memberMay, memberMayAcross, OWN_ROLES_FLAG, peopleWho, standingIn } from '../../../authz/own-roles.ts'
 import { roleAllows } from '../../../authz/policy.ts'
+import { codeOrgs, isMakerHere } from '../../../signed-link/pairing.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../orgs/store.ts'
 import { NOTIFICATIONS_CHANNEL } from '../../../notifications/notify.ts'
 
@@ -169,6 +170,26 @@ describe('what a right opens', () => {
       return tx.sql<{ id: string; ok: boolean }>`select m.org_id::text as id, ${memberMayAcross(tx, 'usage.read')} as ok from memberships m where m.user_id = ${both.userId}`
     }, { name: 'test' })
     expect(new Map(rows.map((r) => [r.id, r.ok]))).toEqual(new Map([[A(), true], [B(), false]]))
+  })
+
+  test('a code that pairs a Runtime or a relay works as long as an own role lets its maker pair one (LST-5)', async () => {
+    const { viewer } = ctx.members.A
+    for (const [right, action, area] of [['studio.runtimes.manage', 'studio.runtime.manage', 'studio.runtimes'], ['knowledge.connect', 'knowledge.connect', 'relay']] as const) {
+      const works = () => w.t.db.system(area, async (tx) => {
+        await codeOrgs(tx, [{ orgId: A() }])
+        const [row] = await tx.sql<{ ok: boolean }>`select ${isMakerHere(tx, action)} as ok from (select ${A()}::uuid as org_id, ${viewer.userId}::uuid as code_made_by) r`
+        return row!.ok
+      }, { name: 'test' })
+      expect([right, await works()]).toEqual([right, false])
+      const role = await make(`Pairs ${area}`, [right])
+      await give(role, [person(viewer)])
+      expect([right, await works()]).toEqual([right, true])
+      await w.t.admin`update users set disabled_at = now() where id = ${viewer.userId}`
+      expect([right, await works()]).toEqual([right, false])
+      await w.t.admin`update users set disabled_at = null where id = ${viewer.userId}`
+      await w.t.admin`delete from org_roles where id = ${role.id}`
+      expect([right, await works()]).toEqual([right, false])
+    }
   })
 
   test('/me and the list of members say it: the rights for the pages of the person, the names of the roles for whoever sees the members', async () => {

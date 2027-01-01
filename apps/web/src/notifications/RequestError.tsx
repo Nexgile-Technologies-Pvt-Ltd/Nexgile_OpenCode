@@ -67,7 +67,6 @@ export function RequestError({ problem, alwaysToast = false }: { problem: Reques
       toastId = toast.error(message, {
         className: 'web-request-error',
         closeButton: true,
-        duration: requestId ? 12000 : 7000,
         description: requestId ? <SupportReference requestId={requestId} /> : undefined,
       })
     })

@@ -1,4 +1,5 @@
 /** A text to take along, such as an address that belongs into another program, with the button that copies it. */
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { type ReactNode, useRef, useState } from 'react'
 import type { TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
@@ -29,7 +30,7 @@ export function CopyText({ text, name, label, copied, notCopied, look, isGrey = 
   const [said, setSaid] = useState<{ text: TextKey } | null>(null)
   const copy = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(outOfItsPlace(text))
       setSaid({ text: copied })
     } catch {
       if (box.current) globalThis.getSelection()?.selectAllChildren(box.current)

@@ -1,0 +1,51 @@
+name: The company map in a customer's own house
+
+# PRV-6 (#2481), the sixth walk (docs/cloud/walks.md): the tests in which an agent of a Runtime asks over several systems with its own copy of the
+# map, in a container that has no network at all. A job of its own, because it needs Docker and only these parts can change its result.
+
+on:
+  pull_request:
+    paths: &paths
+      - ".github/workflows/company-map-house.yml"
+      - "scripts/company-map/own-house.ts"
+      - "apps/agent-runtime/src/**"
+      - "packages/agent-runtime/src/**"
+      - "packages/data-across/**"
+      - "infra/dev/company/**"
+  push:
+    branches:
+      - main
+    paths: *paths
+  schedule:
+    # Every night, away from the full hour
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-map-house-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  house:
+    name: Ask over several systems without a network
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Walk
+        run: bun scripts/company-map/own-house.ts

@@ -165,7 +165,7 @@ export async function listModelTests(tx: AreaTx, what?: string): Promise<ModelTe
   })
 }
 
-/** Tests of models and values that no setting has had for so long. Those of the settings are done again every day. */
-export async function deleteOldModelTests(tx: AreaTx, before: Date): Promise<void> {
-  await sqlOf(tx)`delete from model_tests where area_id = ${tx.area} and next_at < ${before}`
+/** Tests of models and values that no setting has had for so long. `used`: those that one has. */
+export async function deleteOldModelTests(tx: AreaTx, before: Date, used: readonly string[]): Promise<void> {
+  await sqlOf(tx)`delete from model_tests where area_id = ${tx.area} and next_at < ${before} and what not in (select jsonb_array_elements_text(${JSON.stringify(used)}::text::jsonb))`
 }

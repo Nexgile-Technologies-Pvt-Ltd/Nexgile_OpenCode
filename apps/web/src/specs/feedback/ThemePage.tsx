@@ -64,7 +64,7 @@ export interface ThemeViewProps {
   choices?: ThemeChoices
   /** FB-2: the brief editor's refusal. */
   briefProblem?: FeedbackProblem | null
-  onFields?(body: UpdateThemeBody, then?: () => void): void
+  onFields?(body: UpdateThemeBody, then?: (stored: ThemeDetail) => void): void
   /** The documents that mention it. */
   mentionedIn?: ReactNode
   /** The theme's quotes, newest first (null while they load), and how many it has. */
@@ -318,7 +318,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         (answer) => {
           setBusy(null)
           setLoad({ status: 'ready', theme: answer.theme })
-          then?.()
+          then?.(answer.theme)
         },
         (error: unknown) => {
           setBusy(null)
@@ -363,7 +363,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         }}
       />
     ) : null,
-    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
+    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} projectId={project.id} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
     businessCase: (
       <ThemeCaseSection
         client={client}

@@ -41,6 +41,10 @@ describe('buildClaudeSubprocessEnv', () => {
     expect(buildClaudeSubprocessEnv({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '0' }).CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe('0');
   });
 
+  it('never lets the program put the text of a file into a message that only names it', () => {
+    for (const env of [buildClaudeSubprocessEnv(), buildClaudeSubprocessEnv({ CLAUDE_CODE_DISABLE_FILE_MENTIONS: '0' })]) expect(env.CLAUDE_CODE_DISABLE_FILE_MENTIONS).toBe('1');
+  });
+
   // Claude Code 2.1.304 turned tool search on behind a custom base URL; an Anthropic-compatible
   // gateway may refuse it (three refused requests per process) or drop the tools it defers.
   it('keeps tool search off behind a third-party base URL, as before Claude Code 2.1.304', () => {

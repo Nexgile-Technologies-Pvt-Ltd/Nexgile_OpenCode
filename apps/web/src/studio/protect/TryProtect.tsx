@@ -43,6 +43,9 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
   const [known, setKnown] = useState<{ of: string; keys: StudioProtectTried['keys'] } | null>(null)
   const [state, setState] = useState<{ error: unknown } | 'waiting' | null>(null)
   const [tooLarge, setTooLarge] = useState<string | null>(null)
+  /** Why the keys for a partner did not come, and how often somebody has asked for them again. */
+  const [noKeys, setNoKeys] = useState<unknown>(null)
+  const [asks, setAsks] = useState(0)
   const last = useRef(0)
 
   const { do: does, isFile } = here
@@ -64,13 +67,14 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
       try {
         const { keys } = await client.call('studio.protect.try', { params: { orgId, projectId: project.id }, body: JSON.parse(sample) as StudioProtectTry })
         if (!isGone && keys.length > 0) setKnown({ of: stepNow, keys })
-      } catch {
-        // the button asks again, and says what is wrong
+      } catch (error) {
+        // "Try it" does nothing before there is something of the partner, and that needs the key
+        if (!isGone) setNoKeys(error)
       }
     }
     void ask()
     return () => { isGone = true }
-  }, [isTheirs, hasKeys, sample, stepNow, client, orgId, project.id])
+  }, [isTheirs, hasKeys, sample, stepNow, client, orgId, project.id, asks])
   const change = (more: Partial<TryDraft>) => {
     setTooLarge(null)
     setDraft((now) => ({ ...now, ...more }))
@@ -145,11 +149,12 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
           </button>
         </form>
       )}
-      <SaidHere>
+      <SaidHere isResult>
         {tooLarge !== null && <p className="text-label-sm text-destructive wrap-anywhere">{t('studio.protect.try.tooLarge', { name: tooLarge, size: formatBytes(STUDIO_PROTECT_LIMITS.bytes) })}</p>}
         {came?.is === is && state === null && <Came answer={came.answer} sent={came.sent} />}
       </SaidHere>
       {typeof state === 'object' && state !== null && <Problem error={state.error} onRetry={() => void go()} />}
+      {noKeys !== null && isTheirs && !hasKeys && state === null && <Problem error={noKeys} onRetry={() => setAsks(asks + 1)} />}
       {came?.is === is && state === null && <More answer={came.answer} sent={came.sent} />}
       {hasKeys && (isTheirs || (came?.is === is && state === null)) && <KeysForPartner keys={known.keys} />}
     </div>

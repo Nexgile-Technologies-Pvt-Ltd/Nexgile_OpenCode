@@ -714,6 +714,6 @@ describe('taking an action back', () => {
 
   test('an attempt of another area cannot be taken back', async () => {
     const first = await booked()
-    expect(w.ledger.claim(refund({ actionId: 'cancel-refund' }, 'sales'), { undoes: first.attemptId })).rejects.toThrow()
+    await expect(w.ledger.claim(refund({ actionId: 'cancel-refund' }, 'sales'), { undoes: first.attemptId })).rejects.toThrow()
   })
 })

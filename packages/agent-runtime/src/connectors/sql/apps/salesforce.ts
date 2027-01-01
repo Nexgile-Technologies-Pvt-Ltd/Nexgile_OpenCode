@@ -104,6 +104,12 @@ export class Salesforce implements App {
     return { version: `Salesforce (API ${VERSION})`, refusal: null, canChange: writable ? `${rights!.join(', ')} records of ${writable.name}` : null, warnings: [] }
   }
 
+  /** https://help.salesforce.com/s/articleView?id=xcloud.remoteaccess_using_userinfo_endpoint.htm */
+  async whoAmI(signal: AbortSignal): Promise<string | null> {
+    const { preferred_username: name } = ((await this.client.get('/services/oauth2/userinfo', signal)).body ?? {}) as { preferred_username?: unknown }
+    return typeof name === 'string' ? name : null
+  }
+
   // --- SOQL ---
 
   worded(_: AppTable, test: Test) {

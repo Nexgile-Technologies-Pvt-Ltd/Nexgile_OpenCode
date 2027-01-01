@@ -268,6 +268,9 @@ COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch
 COPY apps/platform-api/scripts/public-code-set.ts apps/platform-api/scripts/public-code-set.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
 COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
+# CTL-10: the first set-up of an installation's database (packages/db/src/first-start.ts), and whom a database at AWS is
+# certified by, which is no public authority (NODE_EXTRA_CA_CERTS there; https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem)
+COPY infra/db/bootstrap-roles.sql infra/db/aws-database-authorities.pem infra/db/
 # RUN-09's runner profile, which startup checks whenever the Docker runner provider is chosen (the development default,
 # as in infra/api/smoke-test.sh), and its egress gateway, which startup loads with that provider in development
 # (docker-egress-wiring.ts); the kubernetes provider (OPS-11 M2) reads both too, the profile for its pods' security

@@ -50,7 +50,7 @@ export function TestConnection({ area, connection: { name, ready: { system, way 
       <Button className="whitespace-nowrap" aria-label={t('connections.test.of', { connection: name })} disabled={state === 'asks'} onClick={() => void test()}>
         {t('connections.test')}
       </Button>
-      <Said when={state} className="text-label empty:hidden">
+      <Said isResult when={state} className="text-label empty:hidden">
         {state === 'asks' ? t('connections.test.asks', { system }) : tested?.ok ? t(way === 'none' ? 'connections.test.works.none' : isAccountOpen(tested) ? 'connections.test.answers' : 'connections.test.works', { system }) : null}
       </Said>
       <div role="alert" className="empty:hidden">
@@ -65,7 +65,7 @@ export function TestConnection({ area, connection: { name, ready: { system, way 
 /** Why a system could not be asked. What it said itself is in English, and stands behind our sentence. */
 export function problemWords(t: ReturnType<typeof useTexts>['t'], system: string, code: string, message: string): string {
   if (code === 'sign_in_needed') return t('connections.problem.sign_in_needed', { system })
-  if (code === 'no_secret') return t('connections.account.waits.key')
+  if (code === 'no_secret') return t('connections.noKeyYet')
   if (code === 'people_missing') return t('connections.problem.people_missing', { reason: visible(message) })
   return code === 'rights_missing' ? t('connections.problem.rights_missing') : t('connections.problem.other', { system, reason: visible(message) })
 }

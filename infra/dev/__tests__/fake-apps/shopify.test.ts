@@ -209,5 +209,5 @@ it('begins with the orders that a test wants', async () => {
   expect(orders.map(({ name, customer, total, financial }: any) => [name, customer, total, financial])).toEqual([['#1001', 'kim', 8_490, 'PAID'], ['#1002', 'otto', 40_390, 'AUTHORIZED']])
   expect(() => apps.openWorld({ shopify: { refunds: [] } })).toThrow('shopify begins with')
   const wrong = [['order', { customer: 'nobody' }], ['order', { items: { NOTHING: 1 } }], ['order', { by: ['shells'] }], ['refund', { order: '#1005' }], ['refund', { order: '#1001', cents: 99_999 }], ['sell', { sku: 'LAMP-1', location: '9' }], ['bank', { does: 'sleep' }], ['may', { person: 'mia', scopes: ['all'] }], ['location', { location: '9' }]] as const
-  for (const [name, input] of wrong) expect(apps.do('shopify', name, input)).rejects.toThrow()
+  for (const [name, input] of wrong) await expect(apps.do('shopify', name, input)).rejects.toThrow()
 })

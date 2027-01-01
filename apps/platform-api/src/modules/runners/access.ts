@@ -103,6 +103,14 @@ export async function workspacePeopleWho(tx: OrgTx, workspaceId: string, right: 
   return rows.filter((r) => mayThere(placeIn(r.role, r.who), right)).map((r) => r.user_id)
 }
 
+/** Everybody who can read what stands in a workspace: the people on its list, who are in the organisation and not switched off. */
+export async function workspacePeople(tx: OrgTx, workspaceId: string): Promise<string[]> {
+  const rows = await tx.named('runners.access_readers')<{ user_id: string }>`
+    select a.user_id from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId} and ${isActiveRow(tx)} order by a.user_id`
+  return rows.map((row) => row.user_id)
+}
+
 /**
  * CTL-3: whoever may work in the workspace, as the heartbeat tells its runner; undefined where the organisation has no roles of its own, and the rights at the
  * Git host close no place either (CTL-5: a person whose place is closed is not on the list, so nothing is done for them any more).

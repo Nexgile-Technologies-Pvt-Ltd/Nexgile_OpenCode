@@ -32,7 +32,7 @@ afterAll(async () => {
 })
 
 function provider(server: FakeOidcServer, overrides: Partial<OrgOidcConfig> = {}, outbound: OutboundOptions = { env: 'test' }, now?: () => number): OrgOidcProvider {
-  return new OrgOidcProvider({ providerId: 'p1', issuer: server.issuer, clientId: 'org-client', clientSecret: SECRET, attributeMap: {}, ...overrides }, outbound, now)
+  return new OrgOidcProvider({ providerId: 'p1', issuer: server.issuer, clientId: 'org-client', clientSecret: SECRET, nextClientSecret: null, attributeMap: {}, ...overrides }, outbound, now)
 }
 
 /** Sends `https://idp.example.test/...` to the remote fake (a stand-in for a public provider); counts the paths. */
@@ -202,7 +202,7 @@ describe('a sign-in through an organisation provider (development and test: a lo
   test('a provider answering with a redirect is not followed', async () => {
     const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }) })
     try {
-      const p = new OrgOidcProvider({ providerId: 'p2', issuer: `http://127.0.0.1:${server.port}`, clientId: 'c', clientSecret: 's', attributeMap: {} }, { env: 'test' })
+      const p = new OrgOidcProvider({ providerId: 'p2', issuer: `http://127.0.0.1:${server.port}`, clientId: 'c', clientSecret: 's', nextClientSecret: null, attributeMap: {} }, { env: 'test' })
       const err = await failure(p.discovery())
       expect(err).toBeInstanceOf(ProviderUnavailableError)
       expect((err as Error).message).toContain('redirect')
@@ -218,12 +218,12 @@ describe('outside development and test, every call to the provider goes through 
   test('loopback, link-local (cloud metadata), a host resolving to a private address, and plain http are refused', async () => {
     const seen: string[] = []
     for (const issuer of ['https://127.0.0.1', 'https://169.254.169.254', 'https://internal.acme.test', 'https://[::1]']) {
-      const p = new OrgOidcProvider({ providerId: 'p3', issuer, clientId: 'c', clientSecret: 's', attributeMap: {} }, production(rewriting(seen)))
+      const p = new OrgOidcProvider({ providerId: 'p3', issuer, clientId: 'c', clientSecret: 's', nextClientSecret: null, attributeMap: {} }, production(rewriting(seen)))
       const err = await failure(p.discovery())
       expect(err).toBeInstanceOf(ProviderUnavailableError)
       expect((err as Error).message).toContain('address_blocked')
     }
-    const plain = new OrgOidcProvider({ providerId: 'p3', issuer: `http://${PUBLIC_HOST}`, clientId: 'c', clientSecret: 's', attributeMap: {} }, production(rewriting(seen)))
+    const plain = new OrgOidcProvider({ providerId: 'p3', issuer: `http://${PUBLIC_HOST}`, clientId: 'c', clientSecret: 's', nextClientSecret: null, attributeMap: {} }, production(rewriting(seen)))
     expect(await failure(plain.discovery())).toBeInstanceOf(ProviderUnavailableError)
     expect(seen).toEqual([])
   })
@@ -238,7 +238,7 @@ describe('outside development and test, every call to the provider goes through 
       response_types_supported: ['code'],
     }
     const fetchFn = rewriting(seen, (path) => (path.endsWith('openid-configuration') ? Response.json(discovery) : undefined))
-    const p = new OrgOidcProvider({ providerId: 'p4', issuer: `https://${PUBLIC_HOST}`, clientId: 'org-client', clientSecret: SECRET, attributeMap: {} }, production(fetchFn))
+    const p = new OrgOidcProvider({ providerId: 'p4', issuer: `https://${PUBLIC_HOST}`, clientId: 'org-client', clientSecret: SECRET, nextClientSecret: null, attributeMap: {} }, production(fetchFn))
     const err = await failure(p.checkEndpoints())
     expect(err).toBeInstanceOf(ProviderUnavailableError)
     expect((err as Error).message).toContain('address_blocked')
@@ -256,7 +256,7 @@ describe('outside development and test, every call to the provider goes through 
       firstJwks = false
       return Response.json({ keys: [] })
     })
-    const p = new OrgOidcProvider({ providerId: 'p5', issuer: `https://${PUBLIC_HOST}`, clientId: 'org-client', clientSecret: SECRET, attributeMap: {} }, production(fetchFn))
+    const p = new OrgOidcProvider({ providerId: 'p5', issuer: `https://${PUBLIC_HOST}`, clientId: 'org-client', clientSecret: SECRET, nextClientSecret: null, attributeMap: {} }, production(fetchFn))
     await p.checkEndpoints()
     const identity = await (await signIn(p, 'prod@acme.test', { viaRewrite: true })).identity()
     expect(identity).toMatchObject({ provider: 'org:p5', email: 'prod@acme.test', emailVerified: true })
@@ -267,7 +267,7 @@ describe('outside development and test, every call to the provider goes through 
   test('an answer over 1 MiB is refused', async () => {
     const big = 'x'.repeat(1024 * 1024 + 10)
     const fetchFn = rewriting([], (path) => (path.endsWith('openid-configuration') ? new Response(big, { headers: { 'content-type': 'application/json' } }) : undefined))
-    const p = new OrgOidcProvider({ providerId: 'p6', issuer: `https://${PUBLIC_HOST}`, clientId: 'c', clientSecret: 's', attributeMap: {} }, production(fetchFn))
+    const p = new OrgOidcProvider({ providerId: 'p6', issuer: `https://${PUBLIC_HOST}`, clientId: 'c', clientSecret: 's', nextClientSecret: null, attributeMap: {} }, production(fetchFn))
     const err = await failure(p.discovery())
     expect(err).toBeInstanceOf(ProviderUnavailableError)
     expect((err as Error).message).toContain('too_large')

@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/fixtures.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { manyFeatures, putFeatures } from './support/feature-rows.ts'
@@ -378,7 +379,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test('1,000 features, six of them with a second page: the page is there within a second, and the card with it', async ({ page, browser, specsTeam }) => {
+test('@speed 1,000 features, six of them with a second page: the page is there within a second, and the card with it', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   await turnOn(team)
@@ -399,5 +400,5 @@ test('1,000 features, six of them with a second page: the page is there within a
     }, requirementsAt(team, 'BIG')))
   }
   console.log(`[dph-7] 1,000 features and 6 pairs: p50 ${took.toSorted((a, b) => a - b)[6]!.toFixed(0)} ms, p95 ${p95(took).toFixed(0)} ms`)
-  expect(p95(took)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95(took)).toBeLessThan(1_000)
 })

@@ -10,7 +10,7 @@ import type { TableAsked, TablesAsked, TablesSaid } from './ask.ts'
 const bytes = await Bun.stdin.bytes()
 const end = bytes.indexOf(10)
 const text = new TextDecoder()
-const { asks, asker, tables } = JSON.parse(text.decode(bytes.subarray(0, end))) as TablesAsked
+const { asks, asker, tables, among } = JSON.parse(text.decode(bytes.subarray(0, end))) as TablesAsked
 
 let at = end + 1
 let broken: string | null = null
@@ -31,5 +31,5 @@ function rowsOf({ id, fields, names, zone, seen }: TableAsked, parts: Map<number
   return { fields, rows, zone, seen }
 }
 
-const said: TablesSaid = broken === null ? { lines: answerOf(asks, (id) => read.get(id)!, { today: asks.today, person: asker }) } : { broken }
+const said: TablesSaid = broken === null ? { lines: answerOf(asks, (id) => read.get(id)!, { today: asks.today, person: asker }, among) } : { broken }
 await Bun.write(Bun.stdout, JSON.stringify(said))

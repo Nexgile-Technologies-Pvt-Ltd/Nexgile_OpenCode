@@ -19,6 +19,15 @@ test('without ON the link of the map is what joins', () => {
   expect(columnsFor(FIGURES, 'order', { ...asked, tables: ['order'] })).toEqual(columnsFor(FIGURES, 'order', asked))
 })
 
+test('a thing over several sources needs in each of them its common key, what the question names in the words of the thing, and what links to it', () => {
+  const things = { buyer: { in: { crm: { object: 'customer', key: 'customer_no', fields: { town: 'city' } }, shop: { object: 'order', key: 'customer' } } } } as never
+  const links = { 'complaint-buyer': { from: { object: 'complaint', fields: ['about_no'] }, to: { thing: 'buyer' }, many: 'one' } } as never
+  const asked = { query: 'SELECT b.town, count(*) FROM complaint k JOIN buyer b ON k.about_no = b.number GROUP BY b.town', numbers: [], tables: ['complaint', 'customer', 'order'] }
+  const columns = (id: string) => columnsFor({ ...FIGURES, things, links }, id, asked)
+  expect([columns('customer'), columns('complaint')]).toEqual([['customer_no', 'city'], ['complaint_no', 'about_no']])
+  expect(columns('order')).toEqual(['order_no', 'customer', 'sales_person', 'region'])
+})
+
 test('there is none of what the map does not have', () => {
   for (const id of ['nothing', 'constructor']) expect(columnsFor(FIGURES, id, { query: BEST, numbers: ['toString'], tables: [] })).toEqual([])
 })

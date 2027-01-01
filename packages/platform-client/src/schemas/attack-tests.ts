@@ -70,6 +70,8 @@ export const ATTACK_TEST_LIMITS = {
   /** Addresses one agreement may name. */
   addresses: 20,
   perPage: 100,
+  /** Holes that one run tries again after a repair. */
+  recheckAtOnce: 50,
   /** How old a sign-in may be, in seconds, to accept an agreement (a fresh sign-in). */
   acceptAuthAgeSeconds: 15 * 60,
 } as const
@@ -132,6 +134,8 @@ export const AttackTestAgreement = z.strictObject({
   contact: z.string().max(500),
   version: Count,
   acceptedBy: Id.nullable(),
+  /** Their name. Null: they are gone, or have none. */
+  acceptedByName: z.string().max(200).nullable().optional(),
   acceptedAt: Timestamp.nullable(),
 })
 export type AttackTestAgreement = z.infer<typeof AttackTestAgreement>
@@ -234,7 +238,7 @@ export const StartAttackTestBody = z.strictObject({
   limitUsd: z.number().min(ATTACK_TEST_LIMITS.minUsd).max(ATTACK_TEST_LIMITS.maxUsd),
 })
 
-export const RecheckBody = z.strictObject({ runId: Id, holeIds: z.array(Id).min(1).max(50) })
+export const RecheckBody = z.strictObject({ runId: Id, holeIds: z.array(Id).min(1).max(ATTACK_TEST_LIMITS.recheckAtOnce) })
 
 export const AttackTestRequestsQuery = z.strictObject({ cursor: z.string().min(1).max(512).optional() })
 export const AttackTestRequestsPage = z.strictObject({ items: z.array(AttackTestRequest).max(1_000), nextCursor: z.string().min(1).max(512).nullable() })

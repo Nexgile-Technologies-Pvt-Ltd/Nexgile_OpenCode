@@ -1,7 +1,7 @@
 /** The library of judges in the database (QUA-1; migration 0451_studio_judges.sql says what the rows mean). Rules are in the files beside this one. Every function runs in the caller's organisation transaction. */
 import type { JudgeSeverity } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
-import type { StudioJudgeAgreement, StudioJudgeCounts, StudioJudgeLanguage, StudioJudgeUse, StudioJudgeVersion, StudioJudgeVersionState } from '@nexgile/platform-client'
+import { STUDIO_JUDGE_LIMITS as L, type StudioJudgeAgreement, type StudioJudgeCounts, type StudioJudgeLanguage, type StudioJudgeUse, type StudioJudgeVersion, type StudioJudgeVersionState } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
 
 /** Whose answers and measurements they are: those of a judge that the organisation wrote, or of one that comes with the program. */
@@ -217,6 +217,18 @@ export const inProjects = (tx: OrgTx, name: string | null): Promise<InProject[]>
       select p.id as "projectId", p.title, ${FROM_LIBRARY(tx)} from studio_projects p join studio_files f on f.project_id = p.id and ${JUDGE_FILES(tx)}
       where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and (${name}::text is null or f.path = 'judges/' || ${name}::text || '.yaml')) h
     where version is not null order by lower(title), "projectId"`
+
+/**
+ * The number of the first version of a new judge. Projects keep their copy when a judge is deleted, and only its name and its number say what it is a copy
+ * of. So a new one with that name goes on after the numbers that any project has, also one that is not seen, a branch, and a deleted one. Numbers far above
+ * are somebody's own.
+ */
+export async function firstVersion(tx: OrgTx, name: string): Promise<number> {
+  const [row] = await forNobody(tx, () => tx.named('studio.judges.first_version')<{ version: number }>`
+    select coalesce(max(version) filter (where ready is null and version <= ${L.versionNumber / 2}), 0) + 1 as version from (
+      select ${FROM_LIBRARY(tx)} from studio_files f where f.org_id = ${tx.orgId} and f.to_version is null and f.path = ${`judges/${name}.yaml`}) h`)
+  return row!.version
+}
 
 /** The same for all judges, as numbers. An organisation can have some ten thousand such files, so each one looks up its project, whatever the database guesses about them. */
 export const countsInProjects = (tx: OrgTx): Promise<Array<Pick<InProject, 'name' | 'version' | 'ready'> & { projects: number }>> =>

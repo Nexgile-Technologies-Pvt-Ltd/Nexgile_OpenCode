@@ -13,6 +13,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { OnCompanyMap } from './on-company-map.ts'
 
 export const DATA_NOTE_LIMITS = { termChars: 80, noteChars: 600, notes: 2_000, /** Of one connection that nobody has taken over yet. */ proposed: 200 } as const
 export const DATA_NOTE_STATES = ['kept', 'proposed'] as const
@@ -44,6 +45,8 @@ export const DataNote = z.strictObject({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   may: z.strictObject({ change: z.boolean(), keep: z.boolean() }),
+  /** CMP-6: what became of it in the company map. Of one that is `taken_over`, `note` has the words of the entry. */
+  map: OnCompanyMap.optional(),
 })
 export type DataNote = z.infer<typeof DataNote>
 

@@ -1,6 +1,7 @@
 /** Draws with the elements of the browser, and never from a text with HTML in it. */
 import { type Block, blocksOf, type Inline, type Item } from '@nexgile/agent-spec/answer-text'
 import { written } from '@nexgile/agent-spec/signs'
+import { put } from './put.ts'
 
 /** Without the signs that nobody sees: they could turn a word around, and a visitor cannot know what `[U+202E]` means. */
 const seen = (text: string): string => written(text, () => '')
@@ -9,7 +10,7 @@ type Sets<Name extends keyof HTMLElementTagNameMap> = Partial<Omit<HTMLElementTa
 export type Inside = Node | string | null | false
 
 export function make<Name extends keyof HTMLElementTagNameMap>(tag: Name, set: Sets<Name> = {}, ...inside: Inside[]): HTMLElementTagNameMap[Name] {
-  const made = Object.assign(document.createElement(tag), set)
+  const made = put(document.createElement(tag), set)
   made.append(...inside.filter((one) => one !== null && one !== false))
   return made
 }
@@ -31,7 +32,7 @@ const inline = (parts: readonly Inline[]): Inside[] =>
   parts.map((part) => {
     switch (part.kind) {
       case 'text': return seen(part.text)
-      case 'code': return make('code', {}, seen(part.text))
+      case 'code': return make('code', { translate: false }, seen(part.text))
       // what the agent has read is for the company to look at
       case 'source': return null
       default: return make(({ strong: 'strong', emphasis: 'em', struck: 's' } as const)[part.kind], {}, ...inline(part.inside))
@@ -48,7 +49,7 @@ function block(one: Block): HTMLElement {
     case 'heading': return make('p', { dir: 'auto', className: 'heading' }, ...inline(one.inside))
     case 'quote': return make('blockquote', { dir: 'auto' }, ...inline(one.inside))
     case 'line': return make('hr')
-    case 'code': return make('pre', { tabIndex: 0 }, make('code', {}, seen(one.text)))
+    case 'code': return make('pre', { tabIndex: 0 }, make('code', { translate: false }, seen(one.text)))
     case 'list': {
       const first = one.items[0]?.number ?? null
       return first === null ? make('ul', {}, ...one.items.map(item)) : make('ol', { start: first }, ...one.items.map(item))

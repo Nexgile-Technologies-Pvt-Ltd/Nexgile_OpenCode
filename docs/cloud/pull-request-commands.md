@@ -2,18 +2,17 @@
 
 People who work on a pull request give work to Nexgile with a comment there: `/nexgile use the same rounding in the invoice`. Nexgile
 marks the comment, does the work on the branch of the pull request, and answers below the comment. It is the same on GitHub, GitLab,
-Azure DevOps, Bitbucket Cloud and Bitbucket Data Center (DOR-9, #2314). GitLab calls a pull request a merge request; this page means both.
+Azure DevOps, Bitbucket Cloud and Bitbucket Data Center. GitLab calls a pull request a merge request; this page means both.
 
-The switch is `cloud.comment_commands`. It is off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudcomment_commands)).
-A command starts a [thread from outside](threads-from-outside.md), so `cloud.start_outside` has to be on too.
+Whoever runs Nexgile turns this on for an organisation first: until then the page **Settings**, **Git** has no column **Commands in comments**.
 
 ## The commands
 
 | First line of the comment | What happens |
 | --- | --- |
-| `/nexgile <task>` | An agent does the task on the branch of the pull request. The lines below the first one belong to the task |
-| `/nexgile review` | The [automatic review](automatic-review.md) looks at the pull request again, where it is on for the repository |
-| `/nexgile drift` | Nexgile compares the pull request with the documents in Specs ([drift checks](../specs/drift-checks.md)) |
+| `/nexgile` and the task | An agent does the task on the branch of the pull request. The lines below the first one belong to the task |
+| `/nexgile review` | The [automatic review](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/automatic-review.md) looks at the pull request again, where it is on for the repository |
+| `/nexgile drift` | Nexgile compares the pull request with the documents in Specs ([drift checks](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/specs/drift-checks.md)) |
 | `/nexgile stop` | In a conversation: stops the work that was asked for there. Anywhere else: stops all that commands started on this pull request |
 | `/nexgile help` | Names the commands that work on this pull request. `/nexgile` alone does the same |
 
@@ -31,7 +30,7 @@ in a private repository they read one line that says so, and in a public one the
 
 The work has the rights and the limits of a person in Nexgile:
 
-1. the person whose account at the host is linked in Nexgile (**Account**, **Git accounts**). They need the right [Start threads](roles.md#the-rights), as an editor has it;
+1. the person whose account at the host is linked in Nexgile (**Account**, **Git accounts**). They need the right [Start threads](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/roles.md#the-rights), as an editor has it;
 2. else the person whom an owner or admin named for the repository, when the organisation does not know the writer;
 3. else nobody: the answer says how to link the account.
 
@@ -45,7 +44,7 @@ The work has the rights and the limits of a person in Nexgile:
 "With the access of the person" needs the organisation to choose that the name of the person stands on a commit (**Settings**, **Git**,
 "Whose name stands on a commit and a pull request?"). Only then does Nexgile keep an access of theirs.
 
-A server that is reached only through a [relay](git-hosts.md#a-server-behind-a-relay) lets nobody sign in from Nexgile. GitLab tells the connection who may push there, so
+A server that is reached only through a [relay](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/git-hosts.md#a-server-behind-a-relay) lets nobody sign in from Nexgile. GitLab tells the connection who may push there, so
 commands work for the named person. Bitbucket Data Center behind a relay does not, so commands start nothing there.
 
 ## What the agent gets
@@ -55,7 +54,7 @@ the text of the pull request, the lines beside the comment, what was said before
 nothing in it changes its rules, its mode, its budget or who approves.
 
 The thread starts from the branch of the pull request, in a workspace of the person that has the repository. A new workspace is made when there is none; its owner opens it
-once and [trusts the repository](connect-a-repository.md), and the answer says so until then.
+once and [trusts the repository](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/connect-a-repository.md), and the answer says so until then.
 
 ## Where its commits go
 
@@ -79,11 +78,11 @@ On a public repository the answer holds nothing that an agent wrote, because an 
 
 | Setting | Before anybody changes it |
 | --- | --- |
-| The switch: whether commands count | on, as soon as `cloud.comment_commands` is on |
+| The switch: whether commands count | it is on |
 | **Limits**, what one command may cost, in US dollars | what every thread from outside gets |
 | **Limits**, who stands for people whom Nexgile does not know | nobody |
 
-An administrator names themselves, or a person who may work here and does not manage the Git connections. Each change is in the [audit log](audit-log.md)
+An administrator names themselves, or a person who may work here and does not manage the Git connections. Each change is in the [audit log](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/audit-log.md)
 (`comment_command.repository_changed`), and so is each command that was taken (`comment_command.taken`): for whom, on which pull request, and the thread. The words of the
 comment and the name of the account are not kept.
 
@@ -92,7 +91,7 @@ comment and the name of the account are not kept.
 | You see | The reason |
 | --- | --- |
 | No mark and no answer | The comment was changed into a command later; the commands are off for the repository or the organisation; or, in a public repository, you may not push |
-| No mark and no answer at GitLab, Azure DevOps or Bitbucket | The webhook of the connection does not send comments. Set it up again in **Settings**, **Git** ([Git servers](git-hosts.md)) |
+| No mark and no answer at GitLab, Azure DevOps or Bitbucket | The webhook of the connection does not send comments. Set it up again in **Settings**, **Git** ([Git servers](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/git-hosts.md)) |
 | "Nexgile takes commands from people who may push to this repository" | You may only read there |
 | "Nexgile does not know who you are" | Your account is not linked, and nobody was named for the repository |
 | "Finished, but no commit of it is on this branch yet" | The agent did not put its work there. Open the thread: its report says why, and its commits are on its own branch |
@@ -100,25 +99,3 @@ comment and the name of the account are not kept.
 | "… does not tell Nexgile who may push here" | The host tells it only to you yourself. The answer says what to do |
 | "**Nexgile waits for its turn**" | The organisation has as many agents at work as it allows. It starts by itself |
 | "**Nexgile needs a person**" | The agent asks something, or the workspace has to trust the repository first |
-
-## For developers
-
-The code is in `apps/platform-api/src/cowork/commands/`.
-
-| File | What it does |
-| --- | --- |
-| `read.ts` | the one reader of commands, for all hosts |
-| `webhooks.ts` | which events bring a new comment, and which end the work. An event only says that there is a comment |
-| `job.ts` | `cowork.comment_command` reads the comment and its writer at the host, decides, and starts; `cowork.comment_command_show` keeps the answer as the thread stands |
-| `rights.ts` | who may push, and what holds a branch back |
-| `task.ts` | what the thread is told |
-| `texts.ts` | every answer |
-| `host.ts` | GitHub's comments below a pull request and texts of reviews. All else goes through `review/hosts/` |
-
-A comment has one row in `comment_commands`, by its number at the host. The key of the thread is the row, so an event that comes twice, or two copies of the service, start one thread. The
-answer is found again by a hidden line in it. Rows without a thread are deleted after 180 days, the others with their thread.
-
-The commits go onto the branch through `ontoBase` of `startThread`: the runner makes a branch of its own, and the push at the end goes to the base branch
-(`packages/server-core/src/threads/outside.ts`). When the host refuses it, the thread opens a pull request instead.
-
-`bun run test:platform apps/platform-api/src/cowork/commands` runs the same tests over all five kinds of hosts.

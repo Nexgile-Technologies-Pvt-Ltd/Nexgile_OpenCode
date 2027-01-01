@@ -50,6 +50,10 @@ describe('groups of the organisation', () => {
     // the same name twice, in any case
     expect(reasonOf(await s.call(adam, 'POST', '/groups', { name: 'ACCOUNTS PAYABLE' }))).toEqual([409, 'name_taken'])
     await s.ok(adam, 'POST', '/groups', { name: 'Purchasing' })
+    // the same letters are the same name, and who looks for it needs no "ü" on the keyboard
+    await s.ok(adam, 'POST', '/groups', { name: 'Prüfung Straße' })
+    expect(reasonOf(await s.call(adam, 'POST', '/groups', { name: 'Pru\u0308fung Straße' }))).toEqual([409, 'name_taken'])
+    for (const q of ['prüfung', 'PRU\u0308FUNG', 'prufung strasse']) expect([q, StudioGroupList.parse(await s.ok(adam, 'GET', `/groups?q=${encodeURIComponent(q)}`)).groups.map(({ name }) => name)]).toEqual([q, ['Prüfung Straße']])
     expect(reasonOf(await s.call(adam, 'PATCH', `/groups/${id}`, { name: 'purchasing' }))).toEqual([409, 'name_taken'])
     expect(StudioGroup.parse(await s.ok(adam, 'PATCH', `/groups/${id}`, { name: 'Payables' }))).toMatchObject({ name: 'Payables', description: 'Pays the bills.' })
     // two of them write at the same moment: the second one is told what stands there now

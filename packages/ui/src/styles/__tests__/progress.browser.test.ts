@@ -11,7 +11,7 @@ import type { Browser, BrowserContextOptions } from '@playwright/test'
 
 const read = (file: string) => readFileSync(join(import.meta.dir, '..', file), 'utf8')
 const PAGE = `<!doctype html><html><head><style>@layer theme, base, components, utilities; @layer base { *, ::before, ::after { border: 0 solid } } ${read('tokens.css')} ${read('base.css')}</style>
-  <style>${read('forced-colors.css')} :root { --accent-solid: #0000ff; --border: #ff0000 } progress { display: block; width: 100px; height: 10px; margin-bottom: 10px }</style></head>
+  <style>${read('forced-colors.css')} :root { --accent-mark: #0000ff; --border: #ff0000 } progress { display: block; width: 100px; height: 10px; margin-bottom: 10px }</style></head>
   <body><progress id="some" max="10" value="4"></progress><progress id="open"></progress></body></html>`
 
 async function launch(): Promise<Browser | string> {

@@ -40,7 +40,7 @@ test.describe('with a real machine', () => {
     const get = async (workspaceId: string): Promise<Workspace> => (await asOwner(org, client => client.call('workspaces.get', { params: { orgId: org.id, workspaceId } }))).workspace
     const state = (workspaceId: string) => expect.poll(async () => (await get(workspaceId)).state, { timeout: 120_000, intervals: [500, 1_000] })
     // of this computer so much that one workspace runs there, and a second one waits
-    const machine = new OwnMachine({ server: stack.web, name: 'build-01', limits: { memoryGiB: 4 } })
+    const machine = await OwnMachine.make({ server: stack.web, name: 'build-01', limits: { memoryGiB: 4 } })
     const create = async (name: string): Promise<string> => {
       await page.goto(`/o/${org.slug}/agents/new`)
       await page.getByRole('checkbox', { name: vaulted.fullName }).check({ timeout: 20_000 })
@@ -161,6 +161,8 @@ test.describe('with a real machine', () => {
       const cannot = await asOwner(org, client => client.call('workspaces.start', { params: { orgId: org.id, workspaceId: first } })).then(() => null, (error: { details?: unknown }) => error.details)
       expect(cannot).toEqual({ reason: 'only_on_machines', rule: 'repository', pools: ['Data centre'] })
       await settings.close()
+      // the page goes before its workspace: what it still reads of a deleted one is not found
+      await page.goto('about:blank')
     } finally {
       await deleteWorkspaces(org)
       await machine.remove()
@@ -200,7 +202,7 @@ test.describe('with the answers put in', () => {
     const name = dialog.getByRole('textbox', { name: p('name') })
     await expect(name).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(dialog.getByText(p('missing.name'))).toBeVisible()
+    await expect(dialog.getByText(p('missing.name')).first()).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.locator('[data-pool-new]')).toBeFocused()

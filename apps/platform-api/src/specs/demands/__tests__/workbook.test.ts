@@ -233,10 +233,23 @@ describe('which columns an answer can go in', () => {
     expect(cell(xml, 'C4')?.[2]).toContain('Refused\nPartly met')
     // the same reason of two demands stands there once
     expect([...cell(xml, 'E4')![2]!.matchAll(/Not planned/g)]).toHaveLength(1)
-    expect(cell(xml, 'F3')?.[2]).toBe('<f>LEN(D3)</f><v>0</v>')
+    // what it came to before the answer is gone, for the programs that show what is stored (`old-results.test.ts`)
+    expect(cell(xml, 'F3')?.[2]).toBe('<f>LEN(D3)</f>')
     expect(part(out.bytes, 'xl/workbook.xml')).toContain('</sheets><calcPr fullCalcOnLoad="1"/></workbook>')
     // what is not chosen is copied: the hidden list, the sheet without demands, the formats
     for (const path of ['xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', '[Content_Types].xml']) expect(part(out.bytes, path)).toBe(part(file, path))
+  })
+
+  test("the customer's own count of the answers does not say what it said without them, on a sheet of its own too", () => {
+    const file = excelFile({ sheets: [
+      { name: 'Summary', rows: [['Answered', formula('COUNTA(Demands!C2:C3)', 0)], ['Weight', formula('SUM(Demands!B2:B3)', 3)], ['Share', formula('B1/2', 0)]] },
+      { name: 'Demands', rows: [['Requirement', 'Weight', 'Answer'], ['Show orders', 1, null], ['Print orders', 2, null]] },
+    ] })
+    const summary = part(fill(file, [filled(2, { answer: 'Yes' })], [allIn({ answer: 3 })]).bytes, 'xl/worksheets/sheet1.xml')
+    expect(['B1', 'B2', 'B3'].map((ref) => cell(summary, ref)?.[2])).toEqual(['<f>COUNTA(Demands!C2:C3)</f>', '<f>SUM(Demands!B2:B3)</f><v>3</v>', '<f>B1/2</f>'])
+    // a cell of a formula is left as it is, so nothing of it changes
+    const taken = excelFile({ sheets: [{ name: 'Demands', rows: [['Requirement', 'Answer', 'Length'], ['Show orders', formula('1+1', 2), formula('LEN(B2)', 1)]] }] })
+    expect(part(fill(taken, [filled(2, { answer: 'Yes' })], [allIn({ answer: 2 })]).bytes, 'xl/worksheets/sheet1.xml')).toContain('<f>LEN(B2)</f><v>1</v>')
   })
 
   test('nobody asked for a column, or no demand has an answer: the file comes back as it was', () => {
@@ -264,13 +277,13 @@ describe('the CSV of a list', () => {
     const csv = demandsCsv([demand({ state: 'met', answer: 'Ja, 是的 🎉\nsecond line', requirements: [linked({}), linked({ documentKind: 'feature', anchor: '#rules', text: 'Rules', title: 'Payments' })], ownerName: 'Eddie Editor', dueOn: '2027-01-31' })], files)
     expect(csv).toBe(
       '\uFEFFNumber,Demand,Kind,State,Answer,Reason,Requirements,Owner,Due,Section,File,Row\r\n' +
-        '1.1,The system must work,Must,Met,"Ja, 是的 🎉\nsecond line",,"Checkout 1.2\nPayments: Rules",Eddie Editor,2027-01-31,1 Orders > Lists,"Tender, part ""A"".xlsx",4\r\n',
+        '\'1.1,The system must work,Must,Met,"Ja, 是的 🎉\nsecond line",,"Checkout 1.2\nPayments: Rules",Eddie Editor,2027-01-31,1 Orders > Lists,"Tender, part ""A"".xlsx",4\r\n',
     )
   })
 
   test('the controls of a regulation have a title and the state that was worked out', () => {
     const csv = demandsCsv([demand({ title: 'Backups', state: 'open' }), demand({ number: '2', kind: 'information' })], files, { controlWords: (d) => (d.kind === 'information' ? null : 'Covered and proved') })
-    expect(csv.split('\r\n').map((row) => row.split(',').slice(0, 5).join('|'))).toEqual(['\uFEFFNumber|Title|Demand|Kind|State', '1.1|Backups|The system must work|Must|Covered and proved', '2||The system must work|For information|', ''])
+    expect(csv.split('\r\n').map((row) => row.split(',').slice(0, 5).join('|'))).toEqual(['\uFEFFNumber|Title|Demand|Kind|State', "'1.1|Backups|The system must work|Must|Covered and proved", '2||The system must work|For information|', ''])
   })
 
   test('no cell starts a formula, whatever the source or an answer begins with', () => {
@@ -281,7 +294,7 @@ describe('the CSV of a list', () => {
 
   test('a requirement that is only proposed, or gone, is no answer; a file nobody may open has no name', () => {
     const [, row] = demandsCsv([demand({ requirements: [linked({ status: 'proposed' }), linked({ isGone: true })] })], new Map()).split('\r\n')
-    expect(row).toBe('1.1,The system must work,Must,Open,,,,,,1 Orders > Lists,,4')
+    expect(row).toBe("'1.1,The system must work,Must,Open,,,,,,1 Orders > Lists,,4")
   })
 })
 

@@ -2,9 +2,10 @@
  * The fields of a change request (SCP-3): who asks and why, what changes, and what it costs in effort, money, time and
  * risk. A new request and a draft share them. Only the title is needed to save; the page says what else is, to send it.
  */
-import { useEffect, useId, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFlag } from '../../shell/flags'
+import { NotRead, useChoices, type Choices } from '../components/choices'
 import { describedBy, FIELD, Labelled } from '../demands/parts'
 import { everyPage, pageAt } from '../every-page'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
@@ -15,22 +16,11 @@ import type { ChangesClient } from './parts'
 /** Offered while a currency is typed; any three letters are taken. */
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'INR', 'JPY', 'CAD', 'AUD', 'SEK', 'PLN'] as const
 
-/** The project's frozen versions, the newest first; none when they cannot be read (the newest one still counts), and null while releases are switched off. */
-export function useFrozenReleases(client: ChangesClient, orgId: string, projectId: string): ReadonlyArray<{ id: string; name: string }> | null {
+/** The project's frozen versions, the newest first; the form says it when they cannot be read (the newest one still counts). null while releases are switched off. */
+export function useFrozenReleases(client: ChangesClient, orgId: string, projectId: string): Choices<{ id: string; name: string }> | null {
   const isOn = useFlag('specs.releases', orgId)
-  const [items, setItems] = useState<ReadonlyArray<{ id: string; name: string }>>([])
-  useEffect(() => {
-    if (!isOn) return
-    let live = true
-    everyPage((cursor) => client.call('specs.releases.list', { params: { orgId, projectId }, query: { ...pageAt(cursor), state: 'frozen' } })).then(
-      (frozen) => live && setItems(frozen),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [client, isOn, orgId, projectId])
-  return isOn ? items : null
+  const frozen = useChoices('releases', useMemo(() => (isOn ? () => everyPage((cursor) => client.call('specs.releases.list', { params: { orgId, projectId }, query: { ...pageAt(cursor), state: 'frozen' } })) : null), [client, isOn, orgId, projectId]))
+  return isOn ? frozen : null
 }
 
 export interface RequestFieldsProps {
@@ -65,7 +55,7 @@ export function RequestFields({ client, orgId, projectId, form, documents, relea
       <PersonalDataHint text={form[field]} onHide={(text) => onChange({ [field]: text })} />
     </Labelled>
   )
-  const known = release?.id && !releases?.some((r) => r.id === release.id) ? [{ id: release.id, name: release.name }] : []
+  const known = release?.id && !releases?.items?.some((r) => r.id === release.id) ? [{ id: release.id, name: release.name }] : []
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-5" data-change-fields="">
       {line('title', t('specs.changes.form.title'), t('specs.changes.form.titleHint'), { autoFocus: form.title === '' })}
@@ -99,10 +89,11 @@ export function RequestFields({ client, orgId, projectId, form, documents, relea
         <Labelled id={`${id}-release`} label={t('specs.changes.form.release')} hint={t('specs.changes.form.releaseHint')}>
           <select id={`${id}-release`} value={form.releaseId} disabled={busy} aria-describedby={`${id}-release-hint`} onChange={(e) => onChange({ releaseId: e.target.value })} className={FIELD} data-change-field="release">
             <option value="">{t('specs.changes.form.releaseNewest')}</option>
-            {[...known, ...(releases ?? [])].map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {[...known, ...(releases?.items ?? [])].map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </Labelled>
       )}
+      {releases && <NotRead choices={releases} />}
     </div>
   )
 }

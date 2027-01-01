@@ -13,6 +13,6 @@ export function reportSheet({ heads, rows }: UseTable, { language, timeZone }: {
     rows: Array.from(rows, (row) => Object.fromEntries(row.map((cell, index) => [`c${index}`, typeof cell === 'object' && cell !== null ? Number(cell.decimal) : cell]))),
     fields: heads.map(({ title, kind }, index) => ({ field: `c${index}`, heading: title, type: TYPES[kind] })),
   }, { language, timeZone })
-  if (!written.ok) throw new HttpError('unprocessable', `This report does not fit into a file for Excel. Save it as CSV, or ask for fewer days. ${written.message}`)
+  if (!written.ok) throw new HttpError('unprocessable', `This report does not fit into a file for Excel. Save it as CSV, or ask for fewer days. ${written.message}`, { reason: 'too_large_for_excel' })
   return written.bytes as Uint8Array<ArrayBuffer>
 }

@@ -283,7 +283,7 @@ export function InputContainer({
                 isFocusedPanel ? "shadow-elev-1" : "shadow-elev-0",
                 decisionTone
                   ? decisionRingClass(decisionTone)
-                  : "focus-within:ring-1 focus-within:ring-focus/55",
+                  : "focus-within:ring-1 focus-within:ring-accent",
               ),
         )}
         style={{

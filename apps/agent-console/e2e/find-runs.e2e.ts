@@ -3,6 +3,7 @@
  * two runs to compare. An area without the part `runs` has the list of before: `runs.e2e.ts`.
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
@@ -72,7 +73,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   const view = main(page).getByRole('combobox', { name: 'View' })
-  await expect(view.locator('option:checked')).toHaveText(name)
+  await expect(view.locator('option:checked')).toHaveText(inItsPlace(name))
   const count = await rows(page).count()
 
   // the link, in the browser of somebody else, on another day of their work
@@ -81,7 +82,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
   await second.goto(link)
   await expect(rows(second)).toHaveCount(count)
   await second.goto(`${bench.address}/areas/vista/runs`)
-  await main(second).getByRole('combobox', { name: 'View' }).selectOption({ label: `${name} (Olga)` })
+  await main(second).getByRole('combobox', { name: 'View' }).selectOption({ label: `${inItsPlace(name)} (Olga)` })
   await expect(rows(second)).toHaveCount(count)
   await expect(chip(second, 'Slower than')).toHaveValue('5000')
   // only the owner and an administrator change it
@@ -133,7 +134,7 @@ test('by what stands in the record: Studio leads here from a proof, and an area 
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
     { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },
-    { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
+    { type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
     { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' },
   ] })
   const page = await open(bench, context, 'vista', ['auditor'], '?proof=texts')
@@ -205,6 +206,17 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await expect(page.locator(':focus')).toHaveText('Tokens')
   await page.keyboard.press('Escape')
   await expect(main(page).getByRole('button', { name: 'Filter', exact: true })).toBeFocused()
+  // near the lower edge of a low window the list opens upwards, and every choice of it can be seen there
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 1093, height: 500 })
+  const filter = main(page).getByRole('button', { name: 'Filter', exact: true })
+  await filter.evaluate((one) => scrollBy({ top: one.getBoundingClientRect().bottom - innerHeight + 40, behavior: 'instant' }))
+  await page.keyboard.press('Enter')
+  const [list, button] = await Promise.all([main(page).getByRole('group', { name: 'Which runs' }).getByRole('list').filter({ has: page.getByRole('button', { name: 'Tokens' }) }).boundingBox(), filter.boundingBox()])
+  expect(list!.y).toBeGreaterThan(0)
+  expect(list!.y + list!.height).toBeLessThan(button!.y)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize(size)
   await page.keyboard.press('Enter')
   await main(page).getByRole('group', { name: 'Which runs' }).getByRole('button', { name: 'Workflow' }).press('Enter')
   await expect(chip(page, 'Workflow')).toBeFocused()
@@ -230,6 +242,11 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await page.getByLabel('Slower than, in seconds').fill('abc')
   await page.keyboard.press('Enter')
   await expect(main(page).getByText(/^Write a number, such as /)).toBeVisible()
+  // fifteen hundred to one person, and one and a half to another
+  await page.getByLabel('Slower than, in seconds').fill('1,500')
+  await page.keyboard.press('Enter')
+  await expect(main(page).getByText('This can be read in two ways.')).toBeVisible()
+  await expect(page.getByLabel('Slower than, in seconds')).toBeFocused()
   await page.getByLabel('Slower than, in seconds').fill('1.5')
   await page.keyboard.press('Enter')
   await expect.poll(() => asked(page).longerThanMs).toBe('1500')
@@ -313,7 +330,7 @@ test('the numbers fail, and the list stands there all the same. They come by the
   await expect(main(page).getByRole('img')).toHaveCount(3)
 })
 
-test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', async ({ bench, context, browserName }) => {
+test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', { tag: '@speed' }, async ({ bench, context, browserName }) => {
   await filled(bench, 'summit', 1000)
   const page = await open(bench, context, 'summit', ['administrator', 'operator'])
   const took: number[] = []

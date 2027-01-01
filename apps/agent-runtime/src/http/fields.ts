@@ -1,5 +1,6 @@
 /** Fields that several routes have. */
 import { BUDGET_FOR_ALL, BUDGET_PER } from '@nexgile/agent-runtime/budgets'
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { ROLE } from '../settings.ts'
 
@@ -30,6 +31,27 @@ export const Cursor = z.string().max(300).transform((text, ctx) => {
   return { at, id }
 })
 export const cursorOf = (at: Date, id: string): string => `${at.toISOString()}~${id}`
+
+type Named = { id: string }
+/** `<id>~<name>`: the last one of a page of a list that stands in the order of its names. The name is in it, so its place is still there when it is gone, or is called something else. */
+export const NamePlace = z.string().max(1_000).transform((text, ctx): { id: string; name: string | null } => {
+  const [id = '', ...name] = text.split('~')
+  if (Id.safeParse(id).success) return { id, name: text.includes('~') ? name.join('~') : null }
+  ctx.addIssue({ code: 'custom', message: 'is not one that a list has given' })
+  return z.NEVER
+})
+/** So much of a name decides about its place. */
+const ORDERED_BY = 500
+export const placeOfName = ({ id }: Named, name: string): string => `${id}~${name.slice(0, ORDERED_BY)}`
+/** A list in the order of its names, or what stands in it behind the place where somebody has stopped reading. */
+export function byName<T extends Named>(rows: readonly T[], nameOf: (row: T) => string, after?: z.output<typeof NamePlace>): T[] {
+  const all = rows.map((row) => ({ row, id: row.id, name: nameOf(row).slice(0, ORDERED_BY) }))
+  const inOrder = (a: { id: string; name: string }, b: { id: string; name: string }): number => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  // an id alone is of a page that was opened before the names stood in it
+  const name = after && (after.name ?? all.find(({ id }) => id === after.id)?.name)
+  const from = after && name !== undefined ? { id: after.id, name } : null
+  return all.filter((one) => from === null || inOrder(one, from) > 0).toSorted(inOrder).map(({ row }) => row)
+}
 /** What a run is called in lists. */
 export const RunNames = {
   /** The key of the case, such as the number of an invoice. `deleted …` once the personal data of the case is deleted. */
@@ -42,7 +64,7 @@ export const RunNames = {
 }
 export const runNames = (run: { caseKey: string; subject: string | null } | undefined) => ({ caseKey: run?.caseKey ?? '', subject: run?.subject ?? null })
 /** A text of one line that a person gives something as its name. */
-export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
+export const Name = z.string().trim().min(1).max(200).refine(isSeenLine, 'has signs in it that nobody can see')
 /**
  * The budget of the area that holds a run back (docs/agents/budgets.md). Whoever starts a run or writes in a chat gets it, so it says no
  * amount: how large a budget is and what is left of it is for those who look after the area. Only of their own one, in tokens or runs, people and programs read it (`own`).

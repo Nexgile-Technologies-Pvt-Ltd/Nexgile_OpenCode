@@ -17,6 +17,64 @@ export interface AnsweredBack extends AskedBack {
   responses: Record<string, JsonObject>
 }
 
+/** Takes the rows of an answer piece by piece. */
+export interface RowsInto {
+  /** The most bytes of all the rows. */
+  mostBytes: number
+  /**
+   * A promise when it has enough for now: whoever gives the rows waits for it before the next ones, where it can.
+   *
+   * - Repeat: the rows are there twice. Whoever has given some does not begin again.
+   * - Restart: what it has is gone, and the question is asked anew.
+   * - Cancel: it takes no more and lets go of what it has.
+   */
+  take(rows: Array<Array<string | null>>): Promise<void> | void
+}
+
+/** A record that a document names, as its own source has it at this moment for the person who asks. Nothing of it is kept. */
+export interface NamedRecord {
+  /** The id of the thing of the business map, and its title. */
+  thing: string
+  title: string
+  /** The source in which it lies, as the package calls it. */
+  connection: string
+  /** As the source writes its key. Null: agents may not say it. */
+  key: string | null
+  name: string | null
+  /** In which list its keys mean something. Two keys of two spaces are never the same. */
+  space: string
+  /** The keys that documents may have beside them: its own one first. */
+  keys: readonly string[]
+}
+
+/** How a search in documents hears of the records that they name (docs/agents/knowledge-facts.md). Each question goes to the source with the rights of the person, over the way of every call. */
+export interface RecordsOfCall {
+  /** In the order of the package. */
+  things: ReadonlyArray<Pick<NamedRecord, 'thing' | 'title' | 'connection' | 'space'>>
+  /**
+   * What somebody means with a number or a name. One that is not there and one that this person may not see are the same: nothing. `hasMore`: others fit, too.
+   * `away`: the sources that could not be asked, each with the reason in words.
+   *
+   * - Repeat: each question asks the source anew.
+   * - Restart: nothing of it is kept, and the search asks again.
+   * - Cancel: the question to the source ends, and it throws.
+   */
+  find(said: string, within: WithinOfRecords): Promise<{ records: NamedRecord[]; hasMore: boolean; away: RecordsAway[] }>
+  /**
+   * The records behind keys that stand beside documents, in the same order. Null: it is not there, or this person may not see it.
+   *
+   * - Repeat: each question asks the source anew, so a record that is gone since is gone here.
+   * - Restart: nothing of it is kept, and the search asks again.
+   * - Cancel: the question to the source ends, and it throws.
+   */
+  seen(keys: ReadonlyArray<{ space: string; key: string }>, within: WithinOfRecords): Promise<{ records: Array<NamedRecord | null>; away: RecordsAway[] }>
+}
+/** `message`: in words for whoever asked. */
+export interface NoRecordsHere { code: string; message: string }
+/** `withinMs`: a source that takes longer is away for this question. */
+export interface WithinOfRecords { signal: AbortSignal; withinMs?: number }
+export interface RecordsAway { connection: string; title: string; message: string }
+
 /** One call to a business system. Everything in it is checked by the gateway before. */
 export interface ToolCall {
   areaId: string
@@ -75,6 +133,10 @@ export interface ToolCall {
   takeFile?: TakeFile
   /** The largest file that the area of the call takes, in bytes. Left out: as large as in an area that has said nothing. */
   mostOfAFile?: number
+  /** For a part of a question over several sources (docs/agents/questions-across.md): its rows go on as they come, and the outcome holds none of them. Not there: the outcome is the whole answer. */
+  rowsInto?: RowsInto
+  /** For a search whose package says which things of the business map its documents may be about (`things`). Else why nobody can be asked for them here: the documents are found all the same, and the answer says it. */
+  records?: RecordsOfCall | NoRecordsHere
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
@@ -373,7 +435,7 @@ export type ToolOutcome = (
       more: boolean
       /**
        * What the reader has to know about the answer, in plain words: "The data is a copy and 10 minutes old." An agent and the record get
-       * them. The words are ours: they name a field when that helps, and never quote a value or a text of the system.
+       * them. The words are ours, and name a field or a thing when that helps. A model reads them as data, because anybody can give a thing its name.
        */
       notes: string[]
       /** From a read of documents: those that it has found, the best ones first. Another read has none. */
@@ -471,6 +533,20 @@ export type FoundWrite =
    */
   | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true; mayBeAPart?: true }
 
+/** What has to be known of a source before somebody makes the plan of a question over several (docs/agents/questions-across.md). */
+export interface PartsTaken {
+  /** So many keys of another source go into one question to this one. */
+  mostKeys: number
+  /** Each question reads the whole table, whatever it asks for, as a warehouse does. */
+  readsWhole: boolean
+  /** Big and small letters are the same for it, as they are for most databases of MySQL and SQL Server. */
+  anyCapitals: boolean
+  /** It can choose the rows of one table by those of another one in the same question. */
+  canChoose: boolean
+  /** About how many rows each of these tables has, by its id. Null: it does not say it. */
+  rows: ReadonlyMap<string, number | null>
+}
+
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another
  * platform (OPN-3). Only the gateway calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
@@ -516,6 +592,16 @@ export interface ToolConnector {
    * - Cancel: rejects.
    */
   test?(asked: TestAsked): Promise<ConnectionTest>
+
+  /**
+   * What this source is like for a part of a question over several sources. `tables`: of the business map, as the `operation` of a question has them. A connector without this method
+   * answers no part. It reads what the source says about its tables, and no row.
+   *
+   * - Repeat: safe.
+   * - Restart: call again.
+   * - Cancel: ends with `not_known` and the code `canceled`.
+   */
+  forParts?(asked: Pick<ToolCall, 'areaId' | 'connection' | 'timeoutMs' | 'wakeMs'> & { tables: ReadonlyArray<JsonObject> }, signal?: AbortSignal): Promise<PartsTaken | Exclude<ToolOutcome, { kind: 'done' }>>
 
   /**
    * Whether a write changes the very record that a read gives, so that the version of this read can be its `expectVersion`. Both go through

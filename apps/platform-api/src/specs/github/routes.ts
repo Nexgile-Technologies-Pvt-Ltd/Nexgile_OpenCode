@@ -12,16 +12,18 @@
  * - Each write records its activity and audit row (`specs.pr_sync.settings_changed`, `specs.run_videos.settings_changed` for CWK-5's `runVideos`, `specs.pr_sync.rescanned`) in
  *   their transaction, so the routes declare `audit: { none }`.
  */
-import { PR_RESCAN_MINUTES, PROJECT_REPOSITORIES_MAX, WORK_ITEM_LIMITS, type GitProvider, type ProjectSettings, type PullRequestLink, type RunVideoSettings, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
+import { PR_RESCAN_MINUTES, PROJECT_REPOSITORIES_MAX, WORK_ITEM_LIMITS, type GitProvider, type MapInProjectSettings, type ProjectSettings, type PullRequestLink, type RunVideoSettings, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { orgScope } from '../../authz/authorize.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { permissionProblem, permissionsOf } from '../../modules/git/github/permission-sets.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
+import { mapSettingsOf } from '../map-words/settings.ts'
 import { touchProject } from '../store.ts'
 import { itemResource, linkJson, linksOf, requireItem } from '../work-items/records.ts'
 import { enqueueBackfill } from './pr-sync.ts'
@@ -56,7 +58,8 @@ function mayComment(r: { provider: GitProvider; permissions: Record<string, stri
 }
 
 /** The settings answer: the switches, the last delivery, and each connected repository. */
-export async function projectSettingsJson(tx: OrgTx, projectId: string, settings: unknown): Promise<z.input<typeof ProjectSettings>> {
+/** `mapIsOn`: the company map is switched on here (USE-5). */
+export async function projectSettingsJson(tx: OrgTx, projectId: string, settings: unknown, mapIsOn: boolean): Promise<z.input<typeof ProjectSettings>> {
   // one query at a time on the transaction's connection (see work-items/routes.ts `detailJson`)
   const repositories = await tx.named('specs.pr_sync.settings_repositories')<{
       id: string
@@ -92,6 +95,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
   return {
     prSync: prSyncSettingsOf(settings),
     runVideos: runVideoSettingsOf(settings),
+    ...(mapIsOn && { companyMap: mapSettingsOf(settings) }),
     pullRequests: {
       lastDeliveryAt: iso(deliveries[0]?.at ?? null),
       repositories: repositories.map((r) => {
@@ -112,6 +116,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
 }
 
 export function prSyncHandlers(deps: AppDeps): Handlers<R> {
+  const mapIsOn = (orgId: string): boolean => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId })
   return {
     'specs.workItems.pullRequests': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
@@ -137,7 +142,7 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         const row = await projectSettingsRow(tx, params.projectId)
-        return projectSettingsJson(tx, params.projectId, row.settings)
+        return projectSettingsJson(tx, params.projectId, row.settings, mapIsOn(params.orgId))
       },
     },
 
@@ -155,9 +160,13 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         const videosNow = runVideoSettingsOf(row.settings)
         const videos: RunVideoSettings = { ...videosNow, ...body.runVideos }
         const videosChanged = VIDEO_KEYS.filter((k) => videos[k] !== videosNow[k])
-        if (changed.length + videosChanged.length === 0) return projectSettingsJson(tx, params.projectId, row.settings)
+        const mapNow = mapSettingsOf(row.settings)
+        if (body.companyMap && !mapIsOn(params.orgId)) throw new ApiError('feature_disabled')
+        const companyMap: MapInProjectSettings = { ...mapNow, ...body.companyMap }
+        const mapChanged = companyMap.guests !== mapNow.guests
+        if (changed.length + videosChanged.length === 0 && !mapChanged) return projectSettingsJson(tx, params.projectId, row.settings, mapIsOn(params.orgId))
         const at = new Date(deps.now())
-        const settings = { ...(changed.length > 0 ? { prSync: next } : {}), ...(videosChanged.length > 0 ? { runVideos: videos } : {}) }
+        const settings = { ...(changed.length > 0 ? { prSync: next } : {}), ...(videosChanged.length > 0 ? { runVideos: videos } : {}), ...(mapChanged && { companyMap }) }
         const updated = await tx.named('specs.pr_sync.settings_update')<{ settings: unknown }>`
           update spec_projects set settings = settings || ${JSON.stringify(settings)}::text::jsonb, updated_at = greatest(updated_at, ${at})
           where id = ${params.projectId} and org_id = ${tx.orgId}
@@ -171,7 +180,11 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
           await recordSpecsEvent(tx, specsContext(deps, ctx), { ...event, verb: 'specs.run_videos.settings_changed', data: { project_id: params.projectId, changed: videosChanged, ...videos } })
           ctx.log.info('Settings of the videos of runs changed', { event: 'specs.run_videos.settings_changed', project_id: params.projectId, changed: videosChanged.join(','), ...videos })
         }
-        return projectSettingsJson(tx, params.projectId, updated[0]?.settings ?? row.settings)
+        if (mapChanged) {
+          await recordSpecsEvent(tx, specsContext(deps, ctx), { ...event, verb: 'specs.company_map.settings_changed', data: { project_id: params.projectId, ...companyMap } })
+          ctx.log.info('Settings of the company map in a project changed', { event: 'specs.company_map.settings_changed', project_id: params.projectId, ...companyMap })
+        }
+        return projectSettingsJson(tx, params.projectId, updated[0]?.settings ?? row.settings, mapIsOn(params.orgId))
       },
     },
 
@@ -193,7 +206,7 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         const rows = await tx.named('specs.pr_sync.rescan_lock')<{ rescannedAt: Date | null }>`
           select pr_rescanned_at as "rescannedAt" from spec_project_repositories
           where org_id = ${tx.orgId} and git_repository_id = ${connection.gitRepositoryId}
-          order by id for update`
+          order by id for no key update`
         const now = deps.now()
         const last = Math.max(0, ...rows.map((r) => r.rescannedAt?.getTime() ?? 0))
         if (last > 0 && now - last < RESCAN_MS) {

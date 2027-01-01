@@ -23,7 +23,7 @@ import { addPendingContext } from '@/lib/chat-context'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { getActiveEditor, selectionContextItem } from '@/lib/workbench-bridge'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { useFocusedChatSessionId } from './use-workbench-root'
 import { requestExplorerFocus } from './explorer/focus-request'
 import { focusSearchView } from './search-view-events'
@@ -135,10 +135,10 @@ export function WorkbenchPane({
   useAction('editor.newChatWithSelection', () => {
     const item = selectionContextItem()
     if (!item || !activeWorkspaceId) return
+    const goFromHere = navigateFromHere()
     void onCreateSession(activeWorkspaceId).then((session) => {
       addPendingContext(session.id, item)
-      navigate(routes.view.allSessions(session.id))
-      setTimeout(() => dispatchFocusInputEvent({ sessionId: session.id }), 50)
+      if (goFromHere(routes.view.allSessions(session.id))) setTimeout(() => dispatchFocusInputEvent({ sessionId: session.id }), 50)
     }, error => showChatNotStarted(t, error))
   }, { enabled: hasSelection }, [activeWorkspaceId, onCreateSession, t])
 

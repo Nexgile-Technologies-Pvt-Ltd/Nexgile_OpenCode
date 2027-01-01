@@ -51,6 +51,7 @@ runners start).
   browser test
 - [Specs, walk two: a system that others built](specs/existing-system.md): the same for a team that takes over code, a handbook and an old
   system.
+- [The company map](company-map.md): six walks through all of it by hand, what to try beside them, and which test holds what
 - [Release-readiness checklist (DSK-07, #471)](release-checklist.md): the manual pass each release
   candidate goes through on every system before its stable release
 

@@ -9,7 +9,7 @@ import type { CoworkWorld, Side } from './world.ts'
 import { SHARE_OF_THE_LARGE } from './world.ts'
 
 export interface SentMessage { side: Side; address: { path: string; taskId: string; workspaceId: string }; number: number; at: number }
-export interface StartedThread { side: Side; key: string; id: string; workspaceId: string; token: string; at: number; version: number; isEnded: boolean; messages: string[] }
+export interface StartedThread { side: Side; key: string; id: string; workspaceId: string; token: string; at: number; version: number; isEnded: boolean; messages: Array<{ id: string; at: number }> }
 export interface OpenedPull { side: Side; repository: string; number: number; at: number }
 
 /** How often each part does its thing. `null` for a part that rests. */
@@ -248,7 +248,7 @@ export class Load {
     const got = await this.untilTaken('a message to a thread', () => this.platform.ask({ side: one.side, token: one.token }, 'POST', `/api/v1/orgs/${one.side.org.id}/threads/${one.id}/messages`, {
       as: 'write to a thread', headers: { 'idempotency-key': key }, body: { text: `Look at the second error too ${one.side.mark}` },
     }))
-    if (got) one.messages.push((got.body as { message: { id: string } }).message.id)
+    if (got) one.messages.push({ id: (got.body as { message: { id: string } }).message.id, at: Date.now() })
   }
 
   /** A program that waits for the next change of a thread. */

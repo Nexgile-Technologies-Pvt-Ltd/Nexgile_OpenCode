@@ -9,12 +9,13 @@ import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { requirementItemsOf } from '@nexgile/spec-model/requirement-changes'
 import { keyOf, readItemsByIds, ticketJson } from '../../specs/work-items/records.ts'
 import { readWorkPlan } from '../../specs/work-items/plan.ts'
-import { EARLIER_MS, LOST_MS, makingsOf, titleDigest } from '../send/making.ts'
+import { EARLIER_MS, isUnsure, makingsOf, titleDigest } from '../send/making.ts'
 import type { PairToSend } from '../send/store.ts'
 import { ticketAddress } from '../client.ts'
 import { ticketLinks } from '../groups.ts'
 import type { TrackerRow } from '../store.ts'
 import type { Known } from '../sync/rules.ts'
+import { changedTurn } from '../sync/store.ts'
 import { commonParent, EPIC, epicText, rowsOfStories, storyText, type LevelsHere, type StoryHere, type TaskHere } from './rules.ts'
 
 // ── the tickets of a spec and its requirements ───────────────────────────────
@@ -103,7 +104,7 @@ export interface RunRow {
 }
 
 export async function runOf(tx: OrgTx, trackerId: string, specId: string, opts: { lock?: boolean } = {}): Promise<RunRow | null> {
-  if (opts.lock) await tx.named('trackers.levels.run_lock')`select 1 from plan_ticket_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} for update`
+  if (opts.lock) await tx.named('trackers.levels.run_lock')`select 1 from plan_ticket_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} for no key update`
   const [row] = await tx.named('trackers.levels.run')<RunRow>`
     select r.types, r.fields, r.state, r.asked_by as "askedBy", left(u.display_name, 200) as "askedByName", r.asked_at as "askedAt", r.made, r.refused, r.problem, r.turn_by as "turnBy", r.next_at as "nextAt"
     from plan_ticket_runs r left join users u on u.id = r.asked_by where r.org_id = ${tx.orgId} and r.tracker_id = ${trackerId} and r.spec_id = ${specId}`
@@ -146,8 +147,9 @@ export async function postponeRun(tx: OrgTx, trackerId: string, specId: string, 
 /** `problem` stays as it is when nothing is said of it. */
 export async function endRun(tx: OrgTx, trackerId: string, specId: string, holder: string, end: { state?: RunRow['state']; nextAt?: Date | null; problem?: string | null; lookedAt?: Date }): Promise<boolean> {
   const rows = await tx.named('trackers.levels.end')`
-    update plan_ticket_runs set turn_by = null, state = coalesce(${end.state ?? null}, state), next_at = ${end.nextAt ?? null}, problem = case when ${end.problem !== undefined} then ${end.problem ?? null} else problem end, looked_at = coalesce(${end.lookedAt ?? null}, looked_at)
-    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} and turn_by = ${holder} returning 1`
+    update plan_ticket_runs set turn_by = null, state = coalesce(${end.state ?? null}, state), next_at = ${end.nextAt ?? null}, problem = case when ${end.problem !== undefined} then ${end.problem ?? null} else problem end,
+      looked_at = case when turn_by = ${holder} then coalesce(${end.lookedAt ?? null}, looked_at) end
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} and turn_by in (${holder}, ${changedTurn(holder)}) returning 1`
   return rows.length > 0
 }
 export async function countMade(tx: OrgTx, trackerId: string, specId: string, refusal: Refusal | null): Promise<void> {
@@ -191,7 +193,6 @@ export async function levelsOf(tx: OrgTx, tracker: TrackerRow, specId: string, o
   const all = [...plan.stories.flatMap((s) => s.tasks), ...plan.others].flatMap((t) => t.item ?? [])
   const items = new Map((await readItemsByIds(tx, all.map((i) => i.id))).map((i) => [i.id, i]))
   const making = await makingsOf(tx, tracker.id)
-  const lostSince = opts.now.getTime() - LOST_MS
   // also a link that nobody made a pair of yet, because the two are not kept in step or were linked a moment ago
   const linked = new Map((await ticketLinks(tx, plan.spec.projectId, tracker.address)).map(({ item, name }) => [item, name]))
   /** The keys of the tickets in this project that the items have, by the item. */
@@ -205,7 +206,7 @@ export async function levelsOf(tx: OrgTx, tracker: TrackerRow, specId: string, o
     const ticket = pair ? { key: pair.key, url: pair.url } : link ? { key: link, url: ticketAddress(tracker.address, link) } : null
     const asked = making[id]
     if (item.ticket?.trackerId === tracker.id || (!pair && link)) own.set(id, ticket!.key.toUpperCase())
-    return { itemId: id, key, title: item.title, type: item.type, status: item.status, ticket, lost: !ticket && asked !== undefined && (asked.ticket !== undefined || Date.parse(asked.at) > lostSince) }
+    return { itemId: id, key, title: item.title, type: item.type, status: item.status, ticket, lost: !ticket && asked !== undefined && (asked.ticket !== undefined || isUnsure(new Date(asked.at), tracker, opts.now)) }
   }
   const tasksOf = (tasks: (typeof plan)['others']) => tasks.flatMap((t) => (t.item ? (taskOf(t.item.id) ?? []) : []))
 
@@ -213,7 +214,7 @@ export async function levelsOf(tx: OrgTx, tracker: TrackerRow, specId: string, o
   const rows = new Map<string, PlanTicketRow>(rowsOfStories(kept.filter((r) => r.level === 'story'), plan.stories))
   const epicRow = kept.find((r) => r.level === 'epic')
   const here = (row: PlanTicketRow | undefined) => (row?.externalId && !row.gone ? { id: row.externalId, key: row.key! } : null)
-  const lost = (row: PlanTicketRow | undefined) => row !== undefined && row.externalId === null && row.askedAt.getTime() > lostSince
+  const lost = (row: PlanTicketRow | undefined) => row !== undefined && row.externalId === null && isUnsure(row.askedAt, tracker, opts.now)
   const stories = plan.stories.map((s): StoryHere => ({ id: s.id, title: s.title, notNow: s.notNow, ticket: here(rows.get(s.id)), lost: lost(rows.get(s.id)), tasks: tasksOf(s.tasks) }))
   const others = tasksOf(plan.others)
   if (epicRow) rows.set(EPIC, epicRow)

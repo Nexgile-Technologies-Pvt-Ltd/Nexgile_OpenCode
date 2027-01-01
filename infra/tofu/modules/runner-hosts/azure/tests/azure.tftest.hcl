@@ -186,9 +186,9 @@ run "network_policies_keep_runners_to_the_gateway_and_platform_api" {
   }
   assert {
     condition = toset(one(one(one(kubernetes_network_policy_v1.gateway.spec).egress[0].to).ip_block).except) == toset([
-      "169.254.0.0/16", "10.20.0.0/20", "10.20.16.0/20", "10.20.96.0/22", "10.20.100.0/22", "10.244.0.0/16", "10.0.0.0/16",
+      "169.254.0.0/16", "10.20.0.0/20", "10.20.16.0/20", "10.20.96.0/22", "10.20.100.0/22", "10.244.0.0/16", "10.0.0.0/16", "168.63.129.16/32",
     ])
-    error_message = "The gateway never reaches link-local and metadata, the private and runner subnets, any pod (other runners included) or the cluster's services."
+    error_message = "The gateway never reaches link-local and metadata, the private and runner subnets, any pod (other runners included), the cluster's services, or the place where a machine on Azure gets its certificates."
   }
   assert {
     condition     = length(one(kubernetes_network_policy_v1.gateway.spec).ingress) == 0 && contains(one(kubernetes_network_policy_v1.gateway.spec).policy_types, "Ingress")

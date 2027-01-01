@@ -1069,7 +1069,7 @@ describe('git-credentials', () => {
     expect(r.answer.workspace.repositories.map((x: { cloneUrl: string }) => x.cloneUrl)).toEqual(g.names.slice(0, 2).map((name) => `http://runner-gateway.test:${port}/${name}.git`))
     const res = await rc('POST', 'git-credentials', r.session, {})
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
-    const bot = await app.deps.git.botIdentity()
+    const bot = await app.deps.git.botIdentity(res.body.credentials[0].token)
     expect(res.body.credentials).toEqual([
       {
         provider: 'github',
@@ -1582,7 +1582,7 @@ describe('platform calls and GitHub wakes (M3)', () => {
     // The GitHub wakes as main.ts subscribes them for the worker role, with a limit store on the world's clock, and
     // a worker that runs only the github.webhook job (the other Git jobs would sync this file's installations).
     m3.wakeLimits = new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 })
-    m3.removeWakes = registerRunnerGitHubWakes({ bus: w.deps.git.bus, db: w.t.db, runners: m3.runners, rateLimitStore: m3.wakeLimits, logger: m3.log.logger, metrics })
+    m3.removeWakes = registerRunnerGitHubWakes({ bus: w.deps.git.bus, db: w.t.db, runners: m3.runners, rateLimitStore: m3.wakeLimits, logger: m3.log.logger, metrics, now: () => w.clock.now })
     const registry = new JobRegistry()
     registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, jobCtx) => runWebhookJob(w.deps.git, payload, jobCtx) })
     m3.workerLog = createCapturingLogger({ env: 'test', version: 'test' })
@@ -1817,6 +1817,46 @@ describe('platform calls and GitHub wakes (M3)', () => {
     await m3Until(async () => (await row(r.id)).desired_state === 'running', 'the wake after the window', 30_000)
     expect(await auditRows('workspace.started', { orgId: A(), targetId: r.id })).toHaveLength(2)
     await m3Until(() => deliveryDone(third.deliveryId), 'the third delivery')
+    await m3.runners.idle()
+  })
+
+  test('LST-6: a workspace that runs is told at its next heartbeat to which of its pull requests something happened, once, when nothing more has happened for 5 seconds', async () => {
+    const repos = await repositories(A(), 1)
+    const [repo] = repos.names
+    const [r, other] = [await m3Running(A(), repos), await m3Running(A(), repos)]
+    const beat = async (of: Registered, numbers: number[]) => {
+      const res = await rc('POST', 'heartbeat', of.session, heartbeatBody({ watchedPullRequests: numbers.map((number) => ({ repo: repo!.toUpperCase(), number })) }), { via: m3.app })
+      expect(res.status).toBe(200)
+      return res.body.changedPullRequests as unknown
+    }
+    expect([await beat(r, [7, 8]), await beat(other, [9])]).toEqual([undefined, undefined])
+    const send = async (event: string, payload: object) => {
+      const sent = await webhook(event, { installation: { id: Number(repos.installationExternalId) }, repository: { id: Number(repos.externalIds[0]), full_name: repo, private: true }, ...payload })
+      await m3Until(() => deliveryDone(sent.deliveryId), `the delivery of ${event}`)
+    }
+    const review = { action: 'submitted', pull_request: { number: 7, state: 'open' }, review: { id: 1, state: 'commented' } }
+    await send('pull_request_review', review)
+    w.clock.now += 3_000
+    await send('pull_request_review_comment', { ...review, action: 'created' })
+    w.clock.now += 3_000
+    // comments still come in
+    expect(await beat(r, [7, 8])).toBeUndefined()
+    w.clock.now += 3_000
+    expect(await beat(other, [9])).toBeUndefined()
+    expect(await beat(r, [7, 8])).toEqual([{ repo: repo!, number: 7 }])
+    expect(await beat(r, [7, 8])).toBeUndefined()
+    // a check that only begins is nothing to read; one that is over is
+    const check = (action: string) => ({ action, check_run: { id: 5, name: 'test', status: action === 'completed' ? 'completed' : 'queued', pull_requests: [{ number: 8 }, { number: 9 }] } })
+    await send('check_run', check('created'))
+    w.clock.now += 6_000
+    expect(await beat(r, [7, 8])).toBeUndefined()
+    await send('check_run', check('completed'))
+    w.clock.now += 6_000
+    expect([await beat(r, [7, 8]), await beat(other, [9])]).toEqual([[{ repo: repo!, number: 8 }], [{ repo: repo!, number: 9 }]])
+    // one that stopped reads everything when it wakes
+    await m3Stop(other.id)
+    await send('check_run', check('completed'))
+    expect([...((await w.t.admin`select changed_at from runner_watches where workspace_id = ${other.id}`) as Array<{ changed_at: Date | null }>)]).toEqual([{ changed_at: null }])
     await m3.runners.idle()
   })
 

@@ -305,7 +305,7 @@ test('whoever asked for it is told of a rule that has found something, once for 
   await context.close()
 })
 
-test('a thousand rules that have found something: the page is there in less than a second', async ({ browser, bench }) => {
+test('a thousand rules that have found something: the page is there in less than a second', { tag: '@speed' }, async ({ browser, bench }) => {
   test.slow()
   for (let i = 0; i < 1000; i += 50) await Promise.all(Array.from({ length: 50 }, (_, n) => bench.tell('foundInText', { area: 'statute', rule: `Rule number ${i + n}`, severity: (['low', 'medium', 'high', 'critical'] as const)[n % 4]!, says: 'note' })))
   const context = await browser.newContext({ reducedMotion: 'reduce' })

@@ -19,7 +19,6 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { Problem } from '../changes/parts'
 import { useKeptAnswer, useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -28,6 +27,7 @@ import { studioProjectPath, studioUseItPath } from '../paths'
 import { FIELD, LABEL } from '../tests/parts'
 import { Example } from './UseExample'
 import { addressTyped, EXAMPLE_ADDRESS, EXAMPLE_AREA, isArea, keyOfPlace, NEWEST, placeIn, type UsedKind, type UsedOne } from './use-it'
+import { useEntryTitle } from '../project/title'
 
 /** What a version of the package says about this one. `why`: it cannot be read, or has no such workflow or agent. */
 type Known = { of: UsedOne; facts: PackageFacts; known(of: UsedOne): PackageFacts | null } | { why: 'broken' | 'gone' }
@@ -55,7 +55,6 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.useIt.title')
   const id = useId()
   const query = new URLSearchParams(useShellSearch())
   const params = useMemo(() => ({ orgId: org.orgId, projectId }), [org.orgId, projectId])
@@ -74,6 +73,7 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
   /** For a version that works nowhere, and for a Runtime that does not say where it is. */
   const [typed, setTyped] = useState({ address: '', area: '' })
   const known = files.value
+  useEntryTitle(known && 'facts' in known ? known.facts.title : null, t('studio.useIt.title'))
   const go = (more: Record<string, string>) => {
     for (const [key, one] of Object.entries(more)) query.set(key, one)
     navigateShell(studioUseItPath(org.slug, projectId, { kind, name }, Object.fromEntries(query)), { replace: true })

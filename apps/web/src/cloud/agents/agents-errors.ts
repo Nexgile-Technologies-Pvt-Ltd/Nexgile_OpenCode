@@ -20,7 +20,7 @@ import type { PlaceProblem } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { ruleSetWords } from '../../rule-sets/refusal'
 import { apart } from '../../shell/display'
-import { codeOf, detailNumber, detailsOf, detailString, detailStrings, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, detailStrings, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
 
 export interface AgentsProblem {
@@ -64,6 +64,7 @@ export const MACHINE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   machine_not_ready: 'cloud.workspace.machine.refused.notReady',
   machine_not_trusted: 'cloud.workspace.machine.refused.notTrusted',
   machine_no_card: 'cloud.workspace.machine.refused.noCard',
+  machine_other_system: 'cloud.workspace.machine.refused.otherSystem',
   machine_full: 'cloud.workspace.machine.refused.full',
   machine_emptied: 'cloud.workspace.machine.refused.emptied',
 }
@@ -116,6 +117,5 @@ export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = 
   }
   if (status === 403 || code === 'forbidden') return { key: 'cloud.common.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

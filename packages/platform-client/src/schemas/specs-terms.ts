@@ -20,6 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { OnCompanyMap } from './on-company-map.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** The languages a term's endings are known in (`TERM_LANGUAGES` of `@nexgile/spec-model/terms`; a test keeps them equal). */
@@ -123,6 +124,8 @@ export const SpecTerm = z.strictObject({
   updatedBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /** CMP-6: what became of it in the company map. Of one that is `taken_over`, `meaning` has the words of the entry. */
+  map: OnCompanyMap.optional(),
 })
 
 /** A project's own terms and the organisation's, or the organisation's alone: each list by its words. */
@@ -130,6 +133,8 @@ export const SpecTermList = z.strictObject({
   /** False while the switch `specs.terms` is off: nothing uses the terms, and none can be changed. */
   enabled: z.boolean(),
   items: z.array(SpecTerm).max(2 * SPEC_TERM_LIMITS.perList),
+  /** USE-5: the company map has words for whoever asks (`specs.mapWords.list`). Left out where it has none: it is off, or the project does not show it to its guests. */
+  mapWords: z.literal(true).optional(),
 })
 
 /** One meaning of a word, and the documents whose Terminology section says it. */

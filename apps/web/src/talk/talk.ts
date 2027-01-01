@@ -13,6 +13,7 @@ import { dictationLanguage, joinSpoken, type DictationLanguage } from '@nexgile/
 import { isEcho, partsOf, plainWords, Speaker, spokenLine, yesOrNo, type SpokenNames } from '@nexgile/shared/talk'
 import type { Capture } from '@/dictation/microphone'
 import type { MicrophoneProblem } from '@/dictation/microphone'
+import { withItsEnd } from '../format'
 import type { EarEvents, NotHeard, Said } from './ear'
 import { readLines } from './lines'
 import type { Sentence, VoiceEvents } from './voice'
@@ -153,8 +154,6 @@ const isShort = (text: string): boolean => {
 }
 const TALKING: ReadonlySet<Phase> = new Set(['listening', 'thinking', 'speaking'])
 
-/** The words with a full stop, where they end without one: "Shall I?" follows them, on the page and in the voice. */
-const withItsEnd = (words: string): string => words.trimEnd().replace(/[\p{L}\p{M}\p{N})]$/u, (last) => `${last}${/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(last) ? '。' : '.'}`)
 
 export class Talk {
   readonly id = crypto.randomUUID()

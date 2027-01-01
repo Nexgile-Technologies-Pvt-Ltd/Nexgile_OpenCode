@@ -407,6 +407,8 @@ export class MemoryCarrier {
     for (let some = 1; some > 0 && !signal.aborted; ) some = await store.inArea(areaId, (tx) => clearMemoryOutside(tx, row.id, CLEAR_AT_ONCE), 'memory_service.clear')
     if (signal.aborted) return true
     const isOver = await store.inArea(areaId, async (tx) => {
+      // before the service, as in `moved`
+      await holdSettings(tx)
       if (!(await endMemoryService(tx, row.id, { at: clock.now(), deleted: all, givenUp: null }))) return false
       await onOver(tx, row.kind)
       await addAreaEvent(tx, clock, { type: 'memory.moved_back', v: 1, actor: { kind: 'system' }, details: { service: row.kind, deleted: all, left: 0 } })

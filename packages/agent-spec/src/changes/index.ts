@@ -30,6 +30,8 @@ export { namedBy, usesIn, usesOf } from './uses.ts'
 export type { Named, Use } from './uses.ts'
 export { changedWords } from './words.ts'
 export type { TextPiece } from './words.ts'
+export { withNewNames } from './references.ts'
+export type { NewId } from './references.ts'
 export type { Change, ChangeKind, PackageChanges, Risk, Standing, Thing, ValuePath } from './types.ts'
 
 /** Every key that a change can have, with its kinds. */

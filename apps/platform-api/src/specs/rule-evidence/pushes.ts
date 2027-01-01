@@ -64,7 +64,7 @@ import { codeFileLines, codeFileText } from './file-text.ts'
 import { addedPlaces, clipped, fileChange, fits, followCode, isTelling, newPlace, type FileChange, type FollowedCode } from './follow.ts'
 import { rulesInWords } from './in-words.ts'
 import { enqueueEvidenceCheck, EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS } from './jobs.ts'
-import { codeIdentity, codeLabel, storedLines } from './rows.ts'
+import { codeIdentity, codeLabel, lockSourcesOfCode, storedLines } from './rows.ts'
 
 export const EVIDENCE_PUSH_SUBSCRIBER = 'specs.rule_evidence.pushes'
 /** Commits one run compares with the head: evidence read at one of them is followed, the rest at the next push. */
@@ -541,6 +541,8 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
   let first = true
   await inTx(run, 'follow', async (tx) => {
     const news: string[] = []
+    // the sources before their lines and what was said of them, as somebody takes them who says "still right" or saves the page
+    await lockSourcesOfCode(tx, outcomes.map((o) => o.piece.id))
     const moved = outcomes.flatMap((o): MovedLines[] => {
       const { id, state, repository, path, lineFrom, lineTo, text, nowPath, nowFrom, nowTo, nowText } = o.piece
       if (o.to === 'here') return [{ sourceId: id, was: { repository, path, from: lineFrom, to: lineTo, text }, now: { repository, path: o.place.path, ...o.place.range, text: kept(text, o.place).text }, of: state === 'checked' ? 'lines' : 'kept' }]

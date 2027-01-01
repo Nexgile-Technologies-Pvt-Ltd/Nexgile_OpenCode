@@ -12,9 +12,11 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import type { TransactionSQL } from 'bun'
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, OpenPointDetail, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
+import { oneAfterTheOther, whileHeld } from '../../../../test/helpers/at-once.ts'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -415,6 +417,47 @@ describe('what a person says', () => {
     expect(changes.map((c) => c.data)).toEqual([{ change: 'decided', differences: 3, outcome: 'code' }, { change: 'taken_back', differences: 3 }, { change: 'decided', differences: 3, outcome: 'handbook' }].map((c) => expect.objectContaining(c)))
   })
 
+  test('decided, asked and taken back while somebody writes the page of the rule and then its point: nobody ends in an error', async () => {
+    const s = await compared()
+    const age = await about(s, s.id, 'age')
+    const atOnce = (body: object) =>
+      whileHeld(w, s.feature, () => decide(s, s.id, { differences: [age.id], ...body }), (theirs) => theirs`update open_points set rule_text = rule_text where project_id = ${s.projectId} and number = ${age.point!.number}`)
+    for (const [body, state] of [[{ outcome: 'code', reason: 'It is old.' }, 'decided'], [{ outcome: 'open' }, 'open'], [{ outcome: 'expert', personId: P.expert.userId }, 'asked'], [{ outcome: 'open' }, 'open']] as const) {
+      const res = await atOnce(body)
+      expect([res.status, res.body?.error ?? null, (await about(s, s.id, 'age')).state]).toEqual([200, null, state])
+    }
+  })
+
+  test('several decided at once while somebody decides two of their points in the other order: both are done', async () => {
+    const s = await compared()
+    const [letters, bonus] = [await about(s, s.id, 'letters'), await about(s, s.id, 'bonus')]
+    await decided(s, s.id, { outcome: 'expert', differences: [bonus.id], personId: P.expert.userId })
+    const number = letters.point!.number
+    const question = (await pointRows(s)).find((r) => r.owner === P.expert.userId)!
+    expect(question.number).toBeGreaterThan(number)
+    const held = (of: number) => (theirs: TransactionSQL) => theirs`update open_points set note = note where project_id = ${s.projectId} and number = ${of}`
+    const res = await oneAfterTheOther(w, held(number), () => decide(s, s.id, { outcome: 'code', differences: [bonus.id, letters.id], reason: 'It is old.' }), held(question.number))
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    expect([(await about(s, s.id, 'letters')).state, (await about(s, s.id, 'bonus')).state]).toEqual(['decided', 'decided'])
+  })
+
+  test('an expert is asked about one that has a point and one that gets one, while somebody writes a point and changes the first: both are done', async () => {
+    const s = await compared()
+    const [letters, bonus] = [await about(s, s.id, 'letters'), await about(s, s.id, 'bonus')]
+    const writing = (theirs: TransactionSQL) => theirs`select pg_advisory_xact_lock(hashtextextended(${`open_points:${s.projectId}`}, 0))`
+    const res = await oneAfterTheOther(w, writing, () => decide(s, s.id, { outcome: 'expert', differences: [letters.id, bonus.id], personId: P.expert.userId }), (theirs) => theirs`update open_points set note = note where project_id = ${s.projectId} and number = ${letters.point!.number}`)
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    expect([(await about(s, s.id, 'letters')).state, (await about(s, s.id, 'bonus')).state]).toEqual(['asked', 'asked'])
+  })
+
+  test('an expert is asked about a rule while somebody else sends rules and then reads its page: both are done', async () => {
+    const s = await compared()
+    const age = await about(s, s.id, 'age')
+    const sending = (theirs: TransactionSQL) => theirs`select pg_advisory_xact_lock(hashtextextended(${`specs.rule_checks:${A}`}, 0))`
+    const res = await oneAfterTheOther(w, sending, () => decide(s, s.id, { outcome: 'expert', differences: [age.id], personId: P.expert.userId }), (theirs) => theirs`select 1 from spec_documents where id = ${s.feature} for no key update`)
+    expect([res.status, res.body?.error ?? null, (await about(s, s.id, 'age')).state]).toEqual([200, null, 'asked'])
+  })
+
   test('decided or opened at its open point: the list says the same', async () => {
     const s = await compared()
     const numbers = async (name: SaidName) => (await about(s, s.id, name)).point!.number
@@ -521,6 +564,13 @@ describe('one sentence of the handbook beside several statements of today', () =
     const rows = (await pointRows(s)).filter((p) => p.state === 'decided').map((p) => [p.kind, p.verdict, p.reason])
     expect(rows.toSorted()).toEqual([['behaviour', 'keep', 'We print on Fridays since 2015.'], ['behaviour', 'keep', 'We print on Fridays since 2015.'], ['contradiction', null, 'We print on Fridays since 2015.']])
     expect(await bugs(s)).toHaveLength(0)
+  })
+
+  test('one answer for them all while somebody writes the page of their rules and then the point of the first: both are done', async () => {
+    const { s, id, letters, points } = await together()
+    const res = await whileHeld(w, s.feature, () => decide(s, id, { outcome: 'code', differences: [letters.id], reason: 'It is old.', points }), (theirs) => theirs`update open_points set note = note where project_id = ${s.projectId} and number = ${letters.point!.number}`)
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    for (const name of ['letters', 'commission', 'waiting'] as const) expect((await of(s, id, name)).state).toBe('decided')
   })
 
   test('the handbook is right: one bug for all of them; said at the rule, it takes the passage of the document with it', async () => {

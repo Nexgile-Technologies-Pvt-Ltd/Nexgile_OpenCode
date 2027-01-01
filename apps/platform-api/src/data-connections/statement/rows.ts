@@ -5,12 +5,15 @@
  * Nothing outside of the list touches one of the other rows, not even by the error that a value in it would make ("divided by zero" says that there is a zero):
  *
  * - PostgreSQL works out a list with an `offset` before it looks at what stands around it, and SQL Server one with a `top`;
- * - for the others each column of another row is NULL already in the list, whatever the warehouse looks at first.
+ * - for the others each column of another row is NULL already in the list, whatever the warehouse looks at first. Salesforce, SAP, ServiceNow and Dynamics are asked for the rows
+ *   of the person alone, where they can find them by the column.
  *
  * That makes a list slow where the statement itself wants few rows, because the warehouse cannot use its condition to find them. So the plain conditions of the
  * statement (a column beside values that are written there) stand in the list once more (`copiesOf`). They can only leave out rows that the statement leaves out.
  */
-import type { SystemKind, Writing } from './systems.ts'
+import { writtenType } from '@nexgile/agent-ontology/from-sql'
+import { isDataApp } from '@nexgile/platform-client'
+import { wide, type SystemKind, type Writing } from './systems.ts'
 
 export interface OnlyRows {
   /** The column that says whose row it is, and the values of it that whoever asks gets. Null: the database itself leaves the other rows out. */
@@ -35,7 +38,10 @@ const TIME = /^(?:date|datetime2?|smalldatetime|datetimeoffset|timestamp(?:_?ntz
 const MANY = /json|variant|object|array|struct|map|record|super|geo|bytea|binary|bytes|varbyte|image|blob|xml|vector|sketch|\[\]|<|row\b/
 
 const plainType = (type: string): string => low(type).replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').trim()
+/** ACR-8: by what the field of such a system holds, whatever it is called there. */
+const FAMILIES: Readonly<Record<string, Family>> = { text: 'text', integer: 'number', decimal: 'number', date: 'time', moment: 'time' }
 export function familyOf(system: SystemKind, type: string): Family {
+  if (isDataApp(system)) return FAMILIES[writtenType(type, system).kind] ?? 'other'
   const plain = plainType(type)
   // these two cannot be compared there
   if (system === 'sqlserver' && /^n?text$/.test(plain)) return 'other'
@@ -59,7 +65,7 @@ function conditionOf({ column }: OnlyRows, system: SystemKind, writing: Writing,
   const text = isText ? name : writing.asText(name)
   // without the N, letters that are not in the code page of the database become other ones
   const isWide = system === 'sqlserver' && (!isText || low(column.type).startsWith('n') || values.some((value) => /[^\x20-\x7e]/.test(value)))
-  const list = `(${values.map((value) => `${isWide ? 'N' : ''}${literal(value)}`).join(', ')})`
+  const list = `(${values.map((value) => (isWide ? wide(literal(value)) : literal(value))).join(', ')})`
   if (system !== 'sqlserver') return `${column.anyCase ? `lower(${text})` : text} IN ${list}`
   // there "north" and "North" are the same to most databases, and to us they are not. The first half can use an index
   const exactly = (of: string): string => `${of} COLLATE Latin1_General_100_BIN2 IN ${list}`

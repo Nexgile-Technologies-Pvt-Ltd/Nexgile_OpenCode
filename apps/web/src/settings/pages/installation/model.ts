@@ -95,6 +95,7 @@ export function installationProblem(error: unknown): SettingsProblem {
   switch (reasonOf(error)) {
     case 'locked': return { key: 'web.settings.installation.problem.locked' }
     case 'not_set_up': return { key: 'web.settings.installation.problem.notSetUp' }
+    case 'only_sign_in': return { key: 'web.settings.installation.problem.onlySignIn' }
     case 'off': return { key: 'web.settings.installation.problem.off' }
     default: return settingsProblem(error)
   }

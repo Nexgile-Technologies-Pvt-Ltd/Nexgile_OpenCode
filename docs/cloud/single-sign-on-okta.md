@@ -70,9 +70,11 @@ Nexgile needs Okta's metadata to add it. So the Okta app is created with a place
      **Assertion consumer service (ACS) URL**.
    - **Audience URI (SP Entity ID)**: for now the same ACS URL. You replace it in step 3 of
      [Point Okta at the provider](#in-okta-point-the-app-at-the-provider).
-   - **Name ID format**: `EmailAddress` (or `Persistent`), and **Application username**: `Email`. With
-     `Persistent`, Okta's id for the person links them to their Nexgile account; with any other format the email
-     address does.
+   - **Name ID format**: `Persistent`, and **Application username**: `Custom` with the expression `user.getInternalProperty("id")`, which is Okta's
+     own id of the person. Then it links them to their Nexgile account, also when they get another address. With
+     `Email` the address links them, and a new colleague with the address of somebody who has left would get that person's
+     account ([why](single-sign-on.md#when-an-address-goes-to-somebody-else)). When this app is going to send the
+     [company's directory](directory.md#okta) too, `EmailAddress` and `Email` are right: the directory says who has an address today.
    - **Attribute Statements**: add one with **Name** `email` and **Value** `user.email`. It is required: a sign-in
      without an `email` attribute is refused. Optionally add **Name** `name` with the person's display name, which
      Nexgile shows on new accounts.

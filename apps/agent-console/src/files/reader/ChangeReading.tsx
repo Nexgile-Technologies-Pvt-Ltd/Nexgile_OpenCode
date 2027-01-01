@@ -5,6 +5,7 @@ import { Rules, type SettingButtonProps, useSending } from '../../settings/pages
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { dollarsIn } from '../../ui/dollars.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
@@ -28,8 +29,9 @@ interface ChangeProps {
 
 export function ChangeReading({ area, me, known, now, toCard }: ChangeProps) {
   const { t } = useTexts()
-  const { settings, shared } = useSettings(area, me, () => void known.refresh())
+  const { known: list, settings, shared } = useSettings(area, me, () => void known.refresh())
   const setting = settings.find(({ name }) => name === NAME)
+  if (!list.data) return <MayCome known={list} />
   if (!setting || setting.may === 'unknown') return null
   if (setting.may === 'locked') return <p className="text-label text-secondary">{t('reads.locked')}</p>
   return <Change {...shared} setting={setting} now={now} toCard={toCard} />

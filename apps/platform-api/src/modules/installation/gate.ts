@@ -1,7 +1,7 @@
 /**
  * The gate for calls that leave the installation (CTL-10): each of them names its kind (outgoing.ts) and is refused while that kind is closed.
  *
- * What is closed belongs to the process, as the addresses of its settings do: `main.ts` sets it at the start, `state.ts` again whenever an administrator
+ * What is closed belongs to the process, as the addresses of its settings do: `main.ts` sets it at the start, `installation.ts` again whenever an administrator
  * switches one. Where several organisations share the product, only `PLATFORM_OUTGOING_OFF` closes anything.
  */
 import type { OutgoingKind } from '@nexgile/platform-client'
@@ -11,6 +11,27 @@ let closed: ReadonlySet<OutgoingKind> = new Set()
 export function setClosed(kinds: Iterable<OutgoingKind>): void {
   closed = new Set(kinds)
 }
+
+let isProxyAsked = false
+
+/** PLATFORM_PROXY_RESOLVES: no name outside is known here, so a name that is not found goes to the company's proxy as it is (http/safe-fetch.ts). */
+export function setProxyResolves(resolves: boolean): void {
+  isProxyAsked = resolves
+}
+
+export const proxyResolves = (): boolean => isProxyAsked
+
+let inside: Partial<Record<OutgoingKind, readonly string[]>> = {}
+
+/**
+ * The parts of the company's own network (CIDRs) where calls of a kind may go although the addresses are private, for a company that runs the product itself:
+ * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS for the programs that people connect. A kind that is not named here calls no address inside.
+ */
+export function setAllowedInside(ranges: Partial<Record<OutgoingKind, readonly string[]>>): void {
+  inside = { ...ranges }
+}
+
+export const allowedInside = (kind: OutgoingKind): readonly string[] => inside[kind] ?? []
 
 export const isClosed = (kind: OutgoingKind): boolean => closed.has(kind)
 

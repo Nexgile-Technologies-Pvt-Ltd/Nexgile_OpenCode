@@ -130,6 +130,12 @@ test('eight suppliers, three have to say yes: the links of the email choose the 
   const slow = await phoneOf(browser)
   await enter(slow.page, bench, `${pages[6]}.yes`, emails[6]!)
   await slow.page.getByLabel('What do you want to tell us?').fill('Only from ten pieces.')
+  // the page looks again every quarter of a minute and would say it by itself: here the press comes first
+  const isPressed = Promise.withResolvers<void>()
+  await slow.page.route('**/api/v1/outside/**', async (route) => {
+    if (route.request().method() === 'GET') await isPressed.promise
+    await route.continue()
+  })
 
   for (const at of [2, 3]) {
     const one = await phoneOf(browser)
@@ -151,6 +157,7 @@ test('eight suppliers, three have to say yes: the links of the email choose the 
   await late.page.goto(pages[7]!)
   await expect(late.page.getByRole('heading', { level: 1, name: 'No answer is needed any more' })).toBeVisible()
   await press(slow.page, 'Send the answer')
+  isPressed.resolve()
   await expect(slow.page.getByRole('heading', { level: 1, name: 'No answer is needed any more' })).toBeVisible()
   await inside.reload()
   await expect(row(inside, 'Supplier 7')).toContainText('Not needed any more')

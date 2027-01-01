@@ -135,6 +135,18 @@ describe('asking the worker', () => {
     client.close()
     expect([await running, await waiting, workers[0]!.isEnded]).toEqual([null, null, true])
   })
+
+  test('a worker whose code did not come is told from one that failed, and the next ask starts another', async () => {
+    const { client, workers } = setUp()
+    for (const [event, isMissing] of [[{ type: 'error' }, true], [{ type: 'error', message: 'Uncaught RangeError' }, false]] as const) {
+      const ask = client.run(A, undefined).catch((error: unknown) => error)
+      workers.at(-1)!.onerror!(event)
+      expect(await ask).toMatchObject({ name: 'WorkerStopped', isMissing })
+    }
+    const last = client.run(A, undefined)
+    workers[2]!.answer()
+    expect(await last).not.toBeNull()
+  })
 })
 
 describe('what the worker answers', () => {

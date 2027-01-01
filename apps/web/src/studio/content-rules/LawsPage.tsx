@@ -39,7 +39,7 @@ export function LawsPage({ rules, edit, page, slug, sets, set, mayReport = false
   const open = set ?? setsInUse(rules as WrittenRules)[0] ?? LAW_SET_IDS[0]
   return (
     <div className="flex min-w-0 flex-col gap-4" data-laws="" data-seen={sets.seen ? '' : undefined}>
-      <ul role="list" className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
+      <ul role="list" className="grid min-w-0 gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 15rem), 1fr))' }}>
         {LAW_SET_IDS.map((id) => <SetCard key={id} id={id} isOpen={id === open} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />)}
       </ul>
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
@@ -153,7 +153,7 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
               options={[['all', t('studio.contentRules.sets.laws.allLists')], ...POINT_LISTS.map((one) => [one, t('studio.contentRules.sets.laws.count', { what: t(`studio.contentRules.sets.period.list.${one}`), number: formatNumber(points.filter((point) => point.list === one).length) })] as const)]}
             />
           )}
-          <TextField id={`${heading}-find`} type="search" label={t('studio.contentRules.sets.laws.search')} value={typed} maxLength={100} onChange={(event) => setTyped(event.target.value)} className="w-full" data-laws-search="" />
+          <TextField id={`${heading}-find`} type="search" label={t('studio.contentRules.sets.laws.search')} value={typed} maxLength={100} onLook={setTyped} className="w-full" data-laws-search="" />
         </div>
       </div>
       <p role="status" className="sr-only">{t('studio.contentRules.sets.laws.found', { count, number: formatNumber(count) })}</p>

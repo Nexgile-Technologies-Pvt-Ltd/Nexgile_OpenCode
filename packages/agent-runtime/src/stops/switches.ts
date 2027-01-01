@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getAccessKey, getPersonInArea, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getAccessKey, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, namesOfIds, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -78,6 +78,8 @@ export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: 
   const row = await getStop(tx, stopId)
   if (!row) return 'not_found'
   if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
+  // as whoever sets one: a change of the keys ends several stops, and writes into the record of the area in between
+  await lockStops(tx)
   if (!(await endStop(tx, stopId, { by: nameOf(who), reason, at: clock.now() }))) {
     // the same request once more, because its answer got lost
     const now = await getStop(tx, stopId)
@@ -156,7 +158,7 @@ async function wordFor(tx: AreaTx, who: StoppedBy): Promise<string | null> {
     case 'server':
       return who.name
     case 'person':
-      return (await getPersonInArea(tx, who.id))?.name ?? null
+      return (await namesOfIds(tx, { people: [who.id] })).people[who.id] ?? null
     case 'access_key':
       return (await getAccessKey(tx, who.id))?.name ?? null
   }

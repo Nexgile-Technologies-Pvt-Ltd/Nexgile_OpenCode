@@ -24,7 +24,7 @@ describe('a few values without a name', () => {
     const codes = ['WH-01', 'WH-02', 'WH-03']
     const { map } = await draft([stores([...codes, 'WH-04']), places(codes)])
     expect(linksOf(map)).toEqual(['xq.lgort → store.id (from)'])
-    expect(linkAt(map, 'lgort')!.open).toEqual([{ kind: 'guess', code: 'guessed_link', risk: 'high', text: 'The database does not declare this link. Does "lgort" hold the number of "Store"?', reason: 'No name speaks for it, only the values. All 3 different values that were looked at are there.' }])
+    expect(linkAt(map, 'lgort')!.open).toEqual([{ kind: 'guess', code: 'guessed_link', risk: 'high', text: 'The database does not declare this link. Does "lgort" hold the number of "Store"?', reason: 'No name speaks for it, only the values. All 3 different values that were looked at are there.', evidence: { sure: 0.5, keys: { found: 3, of: 3 } } }])
   })
   test.each([
     ['two codes', ['WH-01', 'WH-02'], ['WH-01', 'WH-02', 'WH-03']],
@@ -201,4 +201,27 @@ test('a text is not compared with whole numbers because its name could be a shor
   for (const name of ['big', 'big_no']) expect(linksOf((await draft([big, articles(name)])).map)).toEqual([`article.${name} → big.id (from)`])
   // Short, and it says that it is a number
   expect(linksOf((await draft([{ ...big, name: 'customers' }, articles('cust_no')])).map)).toEqual(['article.cust_no → customer.id (from)'])
+})
+
+describe('names in several languages', () => {
+  const groups = ['LG-01', 'LG-02', 'LG-03']
+  const products = (of = groups, more: Partial<MadeTable> = {}) => table('s.MARA', { MATNR: 'text', MATKL: 'text?' }, { primaryKey: ['MATNR'], data: rows(40, (n) => ({ MATNR: `M${1000 + n}`, MATKL: of[n % of.length] })), ...more })
+  const texts = (language = 'SPRAS', more: Partial<MadeTable> = {}) => table('s.T023T', { [language]: 'text', MATKL: 'text', WGBEZ: 'text' }, { primaryKey: [language, 'MATKL'], data: ['D', 'E'].flatMap((each) => groups.map((group) => ({ [language]: each, MATKL: group, WGBEZ: `${group} in ${each}` }))), ...more })
+
+  test.each(['SPRAS', 'language', 'lang_code', 'Sprache'])('are found by the number that is the other part of their key, and the link says that one language has to be chosen: %s', async (language) => {
+    const { map, drafts } = await draft([products(), texts(language)])
+    expect(linksOf(map)).toEqual(['mara.MATKL → t-023-t.MATKL (both)'])
+    expect(linkAt(map, 'MATKL')!.content).toMatchObject({ description: 'There is one row for each language. Choose one of them.' })
+    expect(linkAt(map, 'MATKL')!.open).toEqual([expect.objectContaining({ risk: 'middle', reason: 'The other table has one row for each language, and "MATKL" is the other part of its key. All 3 different values that were looked at are there.' })])
+    expect(drafts.questions).toEqual([])
+  })
+  test.each<[string, MadeTable[]]>([
+    ['some of the numbers have no name', [products([...groups, 'LG-99']), texts()]],
+    ['the other part of the key is no language', [products(), texts('WERKS')]],
+    ['the key has a third part', [products(), { ...texts(), primaryKey: ['SPRAS', 'MATKL', 'WGBEZ'] }]],
+    ['a table has the number as its own key', [products(), texts(), table('s.T023', { MATKL: 'text', BKLAS: 'text' }, { primaryKey: ['MATKL'], data: groups.map((MATKL) => ({ MATKL, BKLAS: 'x' })) })]],
+  ])('have no link of their own when %s', async (_, tables) => {
+    const { map } = await draft(tables)
+    expect(linksOf(map).filter((link) => link.startsWith('mara.') && link.includes('t-023-t'))).toEqual([])
+  })
 })

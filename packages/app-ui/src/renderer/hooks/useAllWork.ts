@@ -14,7 +14,7 @@ import { projectOpenThreadAtom, projectPageOpenTabsAtom } from '@/atoms/project-
 import { useAppShellContext } from '@/context/AppShellContext'
 import { peekAppHost } from '@/host'
 import * as storage from '@/lib/local-storage'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { useChannelAvailable } from './useChannelAvailable'
 
 const neverWaiting = (): number | null => null
@@ -96,6 +96,7 @@ export function useOpenWork(): (item: WorkItem, showsChanges?: boolean) => Promi
   return useCallback(async (item, showsChanges = false) => {
     const api = window.electronAPI
     const { at, kind, id, project } = item
+    const goFromHere = navigateFromHere()
     try {
       let workspace = at.side === 'cloud'
         ? workspaces.find(({ cloud }) => cloud?.workspaceId === at.workspaceId)
@@ -110,14 +111,14 @@ export function useOpenWork(): (item: WorkItem, showsChanges?: boolean) => Promi
         storage.set(storage.KEYS.workspaceUrl, `?ws=${encodeURIComponent(workspace.slug)}&${addressQueryOf(item, showsChanges)}`, workspace.slug)
         return void await onSelectWorkspace(workspace.id)
       }
-      if (kind === 'chat' || !project) return navigate(routes.view.allSessions(id))
+      if (kind === 'chat' || !project) return void goFromHere(routes.view.allSessions(id))
       const found = await api.getProject(workspace.id, project.id) as { config: { slug: string } } | null
       if (!found) return void toast.error(t('allWork.refused.gone'))
       const { slug } = found.config
       setPanes(before => ({ ...before, [slug]: { threadId: id, ...(showsChanges ? { changes: true } : {}) } }))
       setTabs(before => ({ ...before, [slug]: 'chat' }))
       void api.threads.markRead(workspace.id, slug, [id]).catch(() => {})
-      navigate(routes.view.projects(slug))
+      goFromHere(routes.view.projects(slug))
     } catch (error) {
       toast.error(t('allWork.notOpened'), { description: error instanceof Error ? error.message : undefined })
     }

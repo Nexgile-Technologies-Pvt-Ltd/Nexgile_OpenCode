@@ -18,7 +18,7 @@ import { spawnSync } from 'child_process';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
-import { getElsewhereReason } from './read-only-arguments.ts';
+import { getPowerShellRefusal, type PowerShellNode } from './powershell-rules.ts';
 
 // ============================================================
 // Module Root (set at Electron startup)
@@ -110,45 +110,10 @@ interface CommandAst extends ASTNode {
   InvocationOperator: string;
 }
 
-interface CommandExpressionAst extends ASTNode {
-  Type: 'CommandExpressionAst';
-  Expression: ASTNode;
-}
-
 interface StringConstantExpressionAst extends ASTNode {
   Type: 'StringConstantExpressionAst';
   Value: string;
   StringConstantType: string;
-}
-
-interface VariableExpressionAst extends ASTNode {
-  Type: 'VariableExpressionAst';
-  VariablePath: string;
-  Splatted: boolean;
-}
-
-interface SubExpressionAst extends ASTNode {
-  Type: 'SubExpressionAst';
-  SubExpression: ASTNode;
-}
-
-interface ScriptBlockExpressionAst extends ASTNode {
-  Type: 'ScriptBlockExpressionAst';
-  ScriptBlock: ASTNode;
-}
-
-interface FileRedirectionAst extends ASTNode {
-  Type: 'FileRedirectionAst';
-  Location: ASTNode;
-  Append: boolean;
-  FromStream: string;
-}
-
-interface AssignmentStatementAst extends ASTNode {
-  Type: 'AssignmentStatementAst';
-  Left: ASTNode;
-  Right: ASTNode;
-  Operator: string;
 }
 
 interface ExpandableStringExpressionAst extends ASTNode {
@@ -163,89 +128,11 @@ interface CommandParameterAst extends ASTNode {
   Argument?: ASTNode;
 }
 
-interface InvokeMemberExpressionAst extends ASTNode {
-  Type: 'InvokeMemberExpressionAst';
-  Expression: ASTNode;
-  Member: ASTNode;
-  Arguments: ASTNode[];
-  Static: boolean;
-}
-
 interface ParseResult {
   success: boolean;
   ast?: ScriptBlockAst;
   parseErrors?: Array<{ Message: string; Text: string; ErrorId: string }>;
   error?: string;
-}
-
-// ============================================================
-// Dangerous Cmdlets and Patterns
-// ============================================================
-
-/**
- * Cmdlets that are dangerous because they write to the filesystem or execute code.
- */
-const DANGEROUS_CMDLETS = new Set([
-  // File writing
-  'out-file',
-  'set-content',
-  'add-content',
-  'new-item',
-  'copy-item',
-  'move-item',
-  'remove-item',
-  'rename-item',
-  'clear-content',
-
-  // Code execution
-  'invoke-expression',
-  'iex',
-  'invoke-command',
-  'icm',
-  'start-process',
-  'start',
-  'saps',
-
-  // Script execution
-  'invoke-item',
-  'ii',
-
-  // Downloading with output
-  'invoke-webrequest',
-  'iwr',
-  'invoke-restmethod',
-  'irm',
-
-  // Registry modification
-  'set-itemproperty',
-  'new-itemproperty',
-  'remove-itemproperty',
-
-  // Service/process modification
-  'stop-process',
-  'kill',
-  'stop-service',
-  'start-service',
-  'restart-service',
-  'set-service',
-
-  // Dangerous aliases
-  'del',
-  'rd',
-  'rm',
-  'rmdir',
-  'erase',
-  'ri',
-  'mi',
-  'ni',
-  'sp',
-]);
-
-/**
- * Check if a cmdlet name is inherently dangerous.
- */
-function isDangerousCmdlet(cmdlet: string): boolean {
-  return DANGEROUS_CMDLETS.has(cmdlet.toLowerCase());
 }
 
 // ============================================================
@@ -301,16 +188,10 @@ export function isPowerShellAvailable(): boolean {
 }
 
 /**
- * Get the path to the PowerShell parser script.
- * Requires setPowerShellValidatorRoot() to have been called at startup.
+ * Get the path to the PowerShell parser script, or null in a program that never called setPowerShellValidatorRoot().
  */
-function getParserScriptPath(): string {
-  if (!_validatorRoot) {
-    throw new Error(
-      'PowerShell validator root not set. Call setPowerShellValidatorRoot() at startup.'
-    );
-  }
-  return join(_validatorRoot, 'powershell-parser.ps1');
+function getParserScriptPath(): string | null {
+  return _validatorRoot ? join(_validatorRoot, 'powershell-parser.ps1') : null;
 }
 
 /**
@@ -322,7 +203,11 @@ function parseCommand(command: string): ParseResult {
     return { success: false, error: 'PowerShell not available' };
   }
 
+  // A command that cannot be read is refused or asked about, as any other of which the parser makes nothing; it does not end the turn
   const scriptPath = getParserScriptPath();
+  if (!scriptPath) {
+    return { success: false, error: 'The reader of PowerShell commands is not set up in this program' };
+  }
 
   try {
     const result = spawnSync(
@@ -419,380 +304,13 @@ export function validatePowerShellCommand(
     };
   }
 
-  // Validate the AST
   const subcommandResults: SubcommandResult[] = [];
-  const result = validateNode(parseResult.ast, patterns, subcommandResults);
-
+  const reason = getPowerShellRefusal(parseResult.ast as unknown as PowerShellNode, patterns, subcommandResults);
   return {
-    ...result,
+    allowed: !reason,
+    reason: reason ?? undefined,
     subcommandResults: subcommandResults.length > 0 ? subcommandResults : undefined,
   };
-}
-
-/**
- * Recursively validate an AST node.
- */
-function validateNode(
-  node: ASTNode,
-  patterns: CompiledBashPattern[],
-  results: SubcommandResult[]
-): PowerShellValidationResult {
-  if (!node) {
-    return { allowed: true };
-  }
-
-  switch (node.Type) {
-    case 'ScriptBlockAst':
-      return validateScriptBlock(node as ScriptBlockAst, patterns, results);
-
-    case 'NamedBlockAst':
-      return validateNamedBlock(node as NamedBlockAst, patterns, results);
-
-    case 'PipelineAst':
-      return validatePipeline(node as PipelineAst, patterns, results);
-
-    case 'CommandAst':
-      return validateCommand(node as CommandAst, patterns, results);
-
-    case 'CommandExpressionAst':
-      return validateCommandExpression(node as CommandExpressionAst, patterns, results);
-
-    case 'AssignmentStatementAst':
-      return {
-        allowed: false,
-        reason: {
-          type: 'assignment',
-          explanation: 'Variable assignment could modify state',
-        },
-      };
-
-    case 'SubExpressionAst':
-      return {
-        allowed: false,
-        reason: {
-          type: 'subexpression',
-          explanation: '$(...) subexpressions execute embedded commands',
-        },
-      };
-
-    case 'ScriptBlockExpressionAst':
-      return {
-        allowed: false,
-        reason: {
-          type: 'script_block',
-          explanation: 'Script blocks { } can execute arbitrary code',
-        },
-      };
-
-    default:
-      // Check for dangerous patterns in any node
-      return validateGenericNode(node, patterns, results);
-  }
-}
-
-/**
- * Validate a ScriptBlockAst (root node).
- */
-function validateScriptBlock(
-  node: ScriptBlockAst,
-  patterns: CompiledBashPattern[],
-  results: SubcommandResult[]
-): PowerShellValidationResult {
-  // Validate each block
-  for (const block of [node.BeginBlock, node.ProcessBlock, node.EndBlock]) {
-    if (block) {
-      const result = validateNode(block, patterns, results);
-      if (!result.allowed) {
-        return result;
-      }
-    }
-  }
-  return { allowed: true };
-}
-
-/**
- * Validate a NamedBlockAst.
- */
-function validateNamedBlock(
-  node: NamedBlockAst,
-  patterns: CompiledBashPattern[],
-  results: SubcommandResult[]
-): PowerShellValidationResult {
-  for (const stmt of node.Statements || []) {
-    const result = validateNode(stmt, patterns, results);
-    if (!result.allowed) {
-      return result;
-    }
-  }
-  return { allowed: true };
-}
-
-/**
- * Validate a PipelineAst.
- */
-function validatePipeline(
-  node: PipelineAst,
-  patterns: CompiledBashPattern[],
-  results: SubcommandResult[]
-): PowerShellValidationResult {
-  // Check for background execution
-  if (node.Background) {
-    return {
-      allowed: false,
-      reason: {
-        type: 'background_execution',
-        explanation: 'Background execution (&) could hide malicious activity',
-      },
-    };
-  }
-
-  // Validate each pipeline element
-  for (const element of node.PipelineElements || []) {
-    const result = validateNode(element, patterns, results);
-    if (!result.allowed) {
-      return result;
-    }
-  }
-
-  return { allowed: true };
-}
-
-/**
- * Validate a CommandAst.
- */
-function validateCommand(
-  node: CommandAst,
-  patterns: CompiledBashPattern[],
-  results: SubcommandResult[]
-): PowerShellValidationResult {
-  // Check invocation operator
-  if (node.InvocationOperator === 'Dot') {
-    return {
-      allowed: false,
-      reason: {
-        type: 'dot_sourcing',
-        explanation: 'Dot-sourcing (.) executes scripts in current scope',
-      },
-    };
-  }
-
-  if (node.InvocationOperator === 'Ampersand') {
-    return {
-      allowed: false,
-      reason: {
-        type: 'script_block',
-        explanation: 'Call operator (&) executes commands/scripts',
-      },
-    };
-  }
-
-  // Check for file redirections
-  for (const redirect of node.Redirections || []) {
-    if (redirect.Type === 'FileRedirectionAst') {
-      const fileRedirect = redirect as FileRedirectionAst;
-      const target = fileRedirect.Location?.Text || 'unknown';
-
-      // Allow redirection to $null (PowerShell's /dev/null)
-      if (target.toLowerCase() === '$null') {
-        continue;
-      }
-
-      return {
-        allowed: false,
-        reason: {
-          type: 'redirect',
-          target,
-          explanation: `File redirection to "${target}" writes to filesystem`,
-        },
-      };
-    }
-  }
-
-  // Build command string for pattern matching
-  const commandParts: string[] = [];
-
-  for (const element of node.CommandElements || []) {
-    // Check each element for dangerous constructs
-    const dangerCheck = checkForDangerousConstructs(element);
-    if (dangerCheck) {
-      return { allowed: false, reason: dangerCheck };
-    }
-
-    // Extract text for pattern matching
-    const text = getElementText(element);
-    if (text) {
-      commandParts.push(text);
-    }
-  }
-
-  const commandStr = commandParts.join(' ');
-  const cmdletName = commandParts[0] || '';
-
-  // Check if cmdlet is inherently dangerous
-  if (isDangerousCmdlet(cmdletName)) {
-    const subResult: SubcommandResult = {
-      command: commandStr,
-      allowed: false,
-      reason: `Cmdlet "${cmdletName}" can modify system state`,
-    };
-    results.push(subResult);
-
-    return {
-      allowed: false,
-      reason: {
-        type: 'unsafe_command',
-        command: commandStr,
-        explanation: `Cmdlet "${cmdletName}" can modify system state`,
-      },
-    };
-  }
-
-  // Check against safe patterns (case-insensitive for PowerShell)
-  // PowerShell cmdlets are case-insensitive, so Get-Process == get-process == GET-PROCESS
-  const matchesPattern = patterns.some(pattern => {
-    // Its other words take it to another server or to other settings
-    if (getElsewhereReason(commandParts, pattern.named)) return false;
-    // Try original pattern first
-    if (pattern.regex.test(commandStr)) {
-      return true;
-    }
-    // If pattern doesn't have 'i' flag, try case-insensitive match
-    if (!pattern.regex.flags.includes('i')) {
-      try {
-        const caseInsensitiveRegex = new RegExp(pattern.source, pattern.regex.flags + 'i');
-        return caseInsensitiveRegex.test(commandStr);
-      } catch {
-        // If regex creation fails, fall back to original result
-        return false;
-      }
-    }
-    return false;
-  });
-
-  const subResult: SubcommandResult = {
-    command: commandStr,
-    allowed: matchesPattern,
-    reason: matchesPattern ? undefined : 'Not in read-only allowlist',
-  };
-  results.push(subResult);
-
-  if (!matchesPattern) {
-    return {
-      allowed: false,
-      reason: {
-        type: 'unsafe_command',
-        command: commandStr,
-        explanation: 'Command is not in the read-only allowlist',
-      },
-    };
-  }
-
-  return { allowed: true };
-}
-
-/**
- * Validate a CommandExpressionAst.
- */
-function validateCommandExpression(
-  node: CommandExpressionAst,
-  patterns: CompiledBashPattern[],
-  results: SubcommandResult[]
-): PowerShellValidationResult {
-  return validateNode(node.Expression, patterns, results);
-}
-
-/**
- * Validate any node for dangerous patterns.
- */
-function validateGenericNode(
-  node: ASTNode,
-  _patterns: CompiledBashPattern[],
-  _results: SubcommandResult[]
-): PowerShellValidationResult {
-  const dangerCheck = checkForDangerousConstructs(node);
-  if (dangerCheck) {
-    return { allowed: false, reason: dangerCheck };
-  }
-
-  return { allowed: true };
-}
-
-/**
- * Check an AST node for dangerous constructs.
- */
-function checkForDangerousConstructs(node: ASTNode): PowerShellValidationReason | null {
-  if (!node) {
-    return null;
-  }
-
-  switch (node.Type) {
-    case 'SubExpressionAst':
-      return {
-        type: 'subexpression',
-        explanation: `$(...) subexpression executes embedded commands (found: ${node.Text})`,
-      };
-
-    case 'ScriptBlockExpressionAst':
-      return {
-        type: 'script_block',
-        explanation: `Script block { } can execute arbitrary code (found: ${node.Text})`,
-      };
-
-    case 'ExpandableStringExpressionAst': {
-      const expandable = node as ExpandableStringExpressionAst;
-      // Check for subexpressions in the string
-      for (const nested of expandable.NestedExpressions || []) {
-        if (nested.Type === 'SubExpressionAst') {
-          return {
-            type: 'subexpression',
-            explanation: `String contains $(...) subexpression (found: ${node.Text})`,
-          };
-        }
-      }
-      break;
-    }
-
-    case 'InvokeMemberExpressionAst': {
-      // Method invocation could be dangerous
-      const invoke = node as InvokeMemberExpressionAst;
-      const memberText = invoke.Member?.Text?.toLowerCase() || '';
-
-      // Block potentially dangerous method calls
-      const dangerousMethods = ['invoke', 'invokescript', 'create', 'start'];
-      if (dangerousMethods.some(m => memberText.includes(m))) {
-        return {
-          type: 'invoke_expression',
-          explanation: `Method invocation could execute code (found: ${node.Text})`,
-        };
-      }
-      break;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Get the text value from a command element.
- */
-function getElementText(node: ASTNode): string | null {
-  if (!node) {
-    return null;
-  }
-
-  switch (node.Type) {
-    case 'StringConstantExpressionAst':
-      return (node as StringConstantExpressionAst).Value;
-
-    case 'VariableExpressionAst':
-      return `$${(node as VariableExpressionAst).VariablePath}`;
-
-    case 'CommandParameterAst':
-      return node.Text;
-
-    default:
-      return node.Text;
-  }
 }
 
 /**

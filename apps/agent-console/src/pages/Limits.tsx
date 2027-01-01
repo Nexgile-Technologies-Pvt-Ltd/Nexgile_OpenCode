@@ -12,9 +12,10 @@ import { Heard } from '../budgets/pages/Heard.tsx'
 import { MoreForOnce } from '../budgets/pages/MoreForOnce.tsx'
 import { NewLimit } from '../budgets/pages/NewLimit.tsx'
 import { amountIn, onlyNow, partsOf, stoppedParts, subjectName, waitingIn, whenGivenEnds } from '../budgets/words.ts'
+import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
-import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { AreaClock } from '../ui/AreaClock.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
@@ -45,6 +46,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
   const texts = useTexts()
   const { t } = texts
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const now = useNow()
   const asked = askedOf(address.query())
   const [picked, setPicked] = useState<{ budget: string; subject: string } | null>(null)
@@ -96,6 +98,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
       }
     >
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('budgets.what')}</p>
+      {data && <div className="mb-6 max-w-4xl empty:hidden"><NoSettingsHere area={area} /></div>}
       {data && (
         <div className="grid max-w-7xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr] xl:gap-y-0">
           {/* what somebody has to know first stands above the list on a narrow page, and beside it on a wide one */}
@@ -147,7 +150,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
                 close={budgets.length === 0 ? null : () => address.go(areaPath(area.id, 'limits'))}
                 onKept={(id) => {
                   setSaid(t(id === null ? 'changes.said.waits' : 'budgets.new.done'))
-                  address.go(id === null ? areaPath(area.id, 'limits') : pathToLimit(area.id, id))
+                  leadOn(id === null ? areaPath(area.id, 'limits') : pathToLimit(area.id, id))
                 }}
               />
             )}

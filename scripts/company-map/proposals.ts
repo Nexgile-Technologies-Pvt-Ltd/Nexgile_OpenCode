@@ -1,12 +1,13 @@
 /**
  * PRV-2 (#2477): what the programs propose for the map of Lumina Lamps before a person looks, held against the right map (`infra/dev/company/right-map`): the tables and links of each
- * system (`draftFromDatabase`), the things that several systems know with the rules of their keys and the links between systems (`proposeThings`, ONE-1 and ONE-2), and the records without
+ * system (`lookInside`, DRF-1), the things that several systems know with the rules of their keys and the links between systems (`proposeThings`, ONE-1 and ONE-2), and the records without
  * a common number (`decide`, ONE-3). A program counts, and no model judges.
  *
  * `right`: nothing has to be changed. `wrong`: it is not true, or it belongs in no map (`left-out.yaml`). `missing`: nobody proposed it.
  */
 import { proposeThings, keyBy, keyQuestions, type Proposals, type SideRule, type Source } from '@nexgile/agent-ontology/across'
-import { draftFromDatabase, placeOf, type DatabaseDrafts, type DatabaseReader, type SqlConnection, type TableName } from '@nexgile/agent-ontology/from-sql'
+import { type DraftSource, type Inside, lookInside, without } from '@nexgile/agent-ontology/drafting'
+import { placeOf, type DatabaseReader, type SqlConnection, type TableName } from '@nexgile/agent-ontology/from-sql'
 import { commonKeyMaker, type KeyReading } from '@nexgile/agent-spec/key-rules'
 import { cleanRecord, decide, FIELDS, type Field, type MatchRow } from '../../packages/data-across/src/match/index.ts'
 import { openDatabase } from '../../packages/agent-runtime/src/connectors/sql/index.ts'
@@ -20,10 +21,13 @@ export type Proposed = (typeof PROPOSED)[number]
 export interface ProposalCount { proposed: number; right: number; /** Of the right map, so many are there. */ found: number; of: number; wrong: string[]; missing: string[] }
 export interface ProposalCounts { counts: Record<Proposed, ProposalCount>; /** Of all entries that a person gets to see, without the pairs of records. */ right: number; proposed: number; seconds: number }
 
+/** All keys of a place, as its system writes them. */
+export type KeysOf = (place: Place) => Promise<Array<Array<string | null>>>
 /** One side of a link, or a part of a thing: `crm.accounts(account_no)` of the CRM. */
 export interface Place { system: SystemName; table: string; columns: string[] }
 export interface DraftedLink { from: Place; to: Place }
-export interface DraftedThing { parts: Array<Place & { rule: SideRule }> }
+/** `rule`: as the programs find it, or `reading`: as an entry of the map has it. */
+export interface DraftedThing { parts: Array<Place & ({ rule: SideRule } | { reading: KeyReading })> }
 export interface Drafted {
   tables: Array<Omit<Place, 'columns'>>
   links: DraftedLink[]
@@ -57,7 +61,7 @@ function theRightOne(objects = entriesOf('objects'), things = entriesOf('things'
 const short = (table: string): string => table.replaceAll('"', '').split('.').at(-1)!
 
 /** `keysOf`: all keys of a place, for the question whether two rules put the same records together. */
-export async function countProposals(drafted: Drafted, company: Company, keysOf: (place: Place) => Promise<Array<Array<string | null>>>): Promise<Omit<ProposalCounts, 'seconds'>> {
+export async function countProposals(drafted: Drafted, company: Company, keysOf: KeysOf): Promise<Omit<ProposalCounts, 'seconds'>> {
   const right = theRightOne()
   const counts = {} as Record<Proposed, ProposalCount>
 
@@ -104,8 +108,9 @@ export async function countProposals(drafted: Drafted, company: Company, keysOf:
       // with the columns of the right map: another column is another key
       const isSameColumn = say(first!) === say(lead.place) && say(part) === say(other.place)
       const [leadKeys, otherKeys] = [await keysOf(lead.place), await keysOf(other.place)]
+      const common = (one: DraftedThing['parts'][number]) => ('rule' in one ? (key: Array<string | null>) => keyBy(one.rule, key) : commonKeyMaker(one.columns, one.reading))
       const byRight = (one: typeof lead) => commonKeyMaker(one.fields, one.reading)
-      if (isSameColumn && meet(leadKeys.map((key) => keyBy(first!.rule, key)), otherKeys.map((key) => keyBy(part.rule, key))) === meet(leadKeys.map(byRight(lead)), otherKeys.map(byRight(other)))) keys.right += 1
+      if (isSameColumn && meet(leadKeys.map(common(first!)), otherKeys.map(common(part))) === meet(leadKeys.map(byRight(lead)), otherKeys.map(byRight(other)))) keys.right += 1
       else keys.wrong.push(`${say(first!)} and ${say(part)}`)
     }
     if (!thing) keys.missing.push(id)
@@ -131,9 +136,15 @@ export async function propose(databases: Readonly<Record<SystemName, string>>, c
   const began = performance.now()
   const opened = Object.fromEntries(SYSTEMS.map((system) => [system, openDatabase({ url: databases[system], name: system, timeoutMs: 30_000 })!])) as unknown as Record<SystemName, { reader: DatabaseReader; connection: SqlConnection; close(): Promise<void> }>
   try {
-    const drafts = Object.fromEntries(await Promise.all(SYSTEMS.map(async (system) => { const { reader } = opened[system]; return [system, await draftFromDatabase({ reader, tables: await reader.list() })] as const }))) as Record<SystemName, DatabaseDrafts>
-    const sources = SYSTEMS.map((system): Source => ({ name: system, tables: drafts[system].tables, links: drafts[system].links, ask: keyQuestions(opened[system].connection, 'postgresql') }))
+    const own = await Promise.all(SYSTEMS.map(async (system): Promise<DraftSource> => {
+      const { reader, connection } = opened[system]
+      return { name: system, connection: system, tables: (await reader.describe(await reader.list())).tables, reader, ask: keyQuestions(connection, 'postgresql') }
+    }))
+    const inside = new Map<string, Inside>(await Promise.all(own.map(async (source) => [source.name, await lookInside(source, { today: TODAY })] as const)))
+    // of two tables that hold the same things the one that fits better, as when nobody answers the question
+    const sources = own.map((source) => { const { doubles, drafts } = inside.get(source.name)!; return without(source, { drafts }, new Set(doubles.map(({ other }) => placeOf(other)))) })
     const found: Proposals = await proposeThings(sources, { today: TODAY })
+    const drafts = Object.fromEntries(sources.map(({ name, tables, links }) => [name, { tables, links: links! }])) as unknown as Record<SystemName, { tables: DraftSource['tables']; links: NonNullable<DraftSource['links']> }>
     const at = (system: string, table: TableName, columns: readonly string[]): Place => ({ system: system as SystemName, table: short(placeOf(table)), columns: [...columns] })
     const ask = async (system: SystemName, text: string): Promise<Array<Record<string, unknown>>> => [...(await opened[system].connection.query(text, []))] as Array<Record<string, unknown>>
     const objects = entriesOf('objects')
@@ -157,7 +168,7 @@ export async function propose(databases: Readonly<Record<SystemName, string>>, c
       pairs[id] = decide(left.rows.map(cleanRecord), right.rows.map(cleanRecord)).pairs.filter(({ result }) => result === 'same').map((pair) => ({ from: left.keys[pair.left]!, to: right.keys[pair.right]! }))
     }
     const counted = await countProposals({
-      tables: SYSTEMS.flatMap((system) => { const out = new Set(drafts[system].leftOut.map(({ table }) => table)); return drafts[system].tables.filter((table) => !out.has(placeOf(table))).map((table) => ({ system, table: table.name })) }),
+      tables: SYSTEMS.flatMap((system) => drafts[system].tables.map((table) => ({ system, table: table.name }))),
       links: SYSTEMS.flatMap((system) => drafts[system].links.map(({ from, to }) => ({ from: at(system, from, from.columns), to: at(system, to, to.columns) }))),
       things: found.things.map(({ parts }) => ({ parts: parts.map(({ source, table, key, rule }) => ({ ...at(source, table, key), rule })) })),
       across: found.links.map(({ from, to }) => ({ from: at(from.source, from.table, from.columns), to: at(to.source, to.table, to.columns) })),

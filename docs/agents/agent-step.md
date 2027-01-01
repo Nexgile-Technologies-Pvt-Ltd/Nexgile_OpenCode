@@ -14,7 +14,7 @@ An agent gets a task, some tools and some limits, and works until it has an answ
 | The input | A message of its own, marked as data. Its lists, and those that tools answer, can stand there in [a short form](short-lists.md) |
 | [The files that the input names](#a-file-in-the-input) | Their text, below the input and marked as data |
 
-Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
+Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order, and neither is what stands on a picture. The words with which a system refuses a call, the reason of a person who said no, the text of a window that a web page opens, and the names in a note about an answer are such texts too. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
 
 ### A file in the input
 
@@ -27,11 +27,11 @@ input:
   properties: { letter: { type: string, format: file } }
   required: [letter]
 
-# the step behind the question
+# workflows/letters.yaml: the step behind the question
 - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${steps.ask-letter.output.letter}" } }
 ```
 
-- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. In an area with `features: [files]`, also Excel, PowerPoint, emails, archives, files of old Office programs, and [scans and photos](files.md#scans-and-photos): the model hears which words in them are not sure. [What an agent reads](files.md#what-an-agent-reads-of-a-file) has every kind. A file with a password and every other kind have no text here. The model is told why, and that it must not guess.
+- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. In an area with the part **Files** ([how to turn it on](new-parts.md#turn-a-part-on-and-off)), also Excel, PowerPoint, emails, archives, files of old Office programs, and [scans and photos](files.md#scans-and-photos): the model hears which words in them are not sure. [What an agent reads](files.md#what-an-agent-reads-of-a-file) has every kind. A file with a password and every other kind have no text here. The model is told why, and that it must not guess.
 - **How much:** 40,000 characters of a file, and 100,000 of all files of one step. What is longer ends with a note that says how much is missing. A list of files works too, with at most 10 of them. The text counts against the [budget](#limits) of the agent as everything else that it reads.
 - **Which files:** only those of the same case: the ones with which its run began, and those that a person gave with an answer. For any other number the model reads that there is no such file. A helper reads a file when the agent hands the number over.
 - **What is in it is checked** as everything from outside ([content checks](content-checks.md)). When it seems to give orders to a model, the next action of the run waits for a person. A value that the area hides has a sign in its place, and what the area refuses ends the step with `content_refused`.
@@ -93,7 +93,7 @@ When you see `in_circles` in the record, let the model [think](models.md#how-muc
 
 ## The answer
 
-The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
+The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. That is also so for a text with the character 0 or half of a character in it, which a model writes when it gets the escape of a letter wrong: neither the database nor a business system takes it. The input of a tool with such a text is refused in the same way, before the tool begins. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
 
 With `lists`, the answer can stand in [the short form for long lists](short-lists.md#the-answer-of-the-agent). It is read back and checked in the same way.
 

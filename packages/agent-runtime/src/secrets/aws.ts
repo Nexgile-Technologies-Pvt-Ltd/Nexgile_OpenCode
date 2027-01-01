@@ -1,5 +1,6 @@
 /** Secrets in AWS Secrets Manager, with the library of AWS: it finds the identity of the machine in each place where it can be. */
 import { GetSecretValueCommand, PutSecretValueCommand, SecretsManagerClient, type SecretsManagerClientConfig } from '@aws-sdk/client-secrets-manager'
+import { beginningOf } from '../http/beginning.ts'
 import type { Fetch } from '../http/index.ts'
 import type { SecretSource } from './local.ts'
 import { type AwsSettings, splitReference } from './places.ts'
@@ -99,13 +100,17 @@ interface AwsRequest {
   headers: Record<string, string>
   body?: string | Uint8Array<ArrayBuffer>
 }
+/** A secret there has 64 KB at the most, which JSON can make longer. */
+const MOST_ANSWER_BYTES = 1024 * 1024
 /** In Bun, the calls that the library makes by itself pass the customer's proxy by. It also takes this for the sign-in with a role. */
 const throughNetwork = (fetch: Fetch): NonNullable<SecretsManagerClientConfig['requestHandler']> => ({
   async handle({ method, protocol, hostname, port, path, query = {}, headers, body }: AwsRequest, options?: { abortSignal?: unknown }) {
     const url = new URL(`${protocol}//${hostname}${port === undefined ? '' : `:${port}`}${path}`)
     for (const [name, values] of Object.entries(query)) for (const value of [values].flat()) url.searchParams.append(name, value ?? '')
     const response = await fetch(url, { method, headers, redirect: 'manual', signal: options?.abortSignal as AbortSignal | undefined, ...(body === undefined ? {} : { body }) })
-    return { response: { statusCode: response.status, headers: Object.fromEntries(response.headers), body: new Uint8Array(await response.arrayBuffer()) } }
+    const { bytes, isWhole } = await beginningOf(response, MOST_ANSWER_BYTES)
+    if (!isWhole) throw new SecretUnreadable('not_usable', `${SERVICE} gave an answer that is too long.`)
+    return { response: { statusCode: response.status, headers: Object.fromEntries(response.headers), body: bytes } }
   },
 })
 

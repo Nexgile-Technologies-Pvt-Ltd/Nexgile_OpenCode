@@ -4,6 +4,7 @@ import { NOT_HEARD, TOPICS_BY_MEANING, TRIED_LIMITS } from '@nexgile/agent-spec/
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioRuleTry, StudioTriedFit } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
+import { apart } from '../../shell/display'
 import type { Tone } from './try-words'
 
 export type Talk = NonNullable<StudioRuleTry['before']>
@@ -55,7 +56,7 @@ export function fitBy(t: TFunction, { topics }: StudioTriedFit): string | null {
 }
 
 /** One sentence for whoever hears the page. */
-export const fitSaid = (t: TFunction, fit: StudioTriedFit): string => [...fitChips(t, fit).map(({ text }) => `${text}.`), ...fitParts(t, fit).map(({ name, chip }) => `${name}: ${chip.text}.`), fitDoes(t, fit)].join(' ')
+export const fitSaid = (t: TFunction, fit: StudioTriedFit): string => [...fitChips(t, fit).map(({ text }) => `${text}.`), ...fitParts(t, fit).map(({ name, chip }) => `${apart(name)}: ${chip.text}.`), fitDoes(t, fit)].join(' ')
 
 /** What Studio cannot say for sure, a Runtime with a model for it can. */
 export const asksForModel = ({ topics }: StudioTriedFit): boolean => topics?.by === 'meaning' || (topics?.is === 'unknown' && topics.without === 'not_here')

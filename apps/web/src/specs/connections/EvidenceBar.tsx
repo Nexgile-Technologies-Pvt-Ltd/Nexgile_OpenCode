@@ -14,7 +14,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { SpecsProblemNotice } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useOneAction } from '../hooks/useOneAction'
 import { CheckEvidenceDialog } from './CheckEvidenceDialog'
 import { evidenceProblem, keepCode, keepPaper, keptCode, keptPaper } from './evidence'
@@ -109,7 +109,7 @@ export function EvidenceBar({ orgId, projectId, client, answer, locale }: Eviden
           </Menu.Portal>
         </Menu.Root>
       </div>
-      <p role="status" className={said ? 'connections-evidence-said' : 'sr-only'} data-evidence-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'connections-evidence-said' : 'sr-only'} data-evidence-said="">{said}</p>
       {problem && <div className="connections-evidence-said"><SpecsProblemNotice problem={problem} /></div>}
       {isChecking && (
         <CheckEvidenceDialog

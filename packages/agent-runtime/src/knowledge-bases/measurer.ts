@@ -16,7 +16,7 @@ import { peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { SearchAnswer } from '../search/index.ts'
 import {
-  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, hasDocument, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
+  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, hasDocument, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements, madeSaveable,
   keepBase, listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, modelThatAnswers, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
 } from '../store/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
@@ -301,8 +301,7 @@ export class Measurer {
     if (part) {
       const got = await drafts.write({ areaId, base: id, day, mostUsd: base.settings?.draftUsd ?? 1 }, { instructions: INSTRUCTIONS, text: `# ${part.title}\n${part.place}\n\n${part.text}`.slice(0, LONGEST_TEXT), maxOutputTokens: 200, withinMs: DRAFT_WITHIN_MS })
       if (got instanceof NoDraft) {
-        // the rules can keep one text from the model and allow the next one
-        if (got.why !== 'kept') return this.endDrafts(areaId, wish, WHY[got.why])
+        if (got.why !== 'kept' && !got.isOfText) return this.endDrafts(areaId, wish, WHY[got.why])
       } else question = questionIn(got)
     }
     return store.inArea(areaId, async (tx) => {
@@ -324,14 +323,14 @@ const WHY: Record<Exclude<NotDrafted, 'kept'>, NonNullable<DraftingRow['why']>> 
 
 /** The one question of what a model has written. Null: it says that there is none, or it wrote something else. */
 export function questionIn(written: string): string | null {
-  const line = written.split('\n').map((one) => one.trim()).find((one) => one !== '') ?? ''
+  const line = madeSaveable(written).split('\n').map((one) => one.trim()).find((one) => one !== '') ?? ''
   const question = line.replace(/^(?:[-*•]|\d+[.)]|(?:question|frage)\s*:)\s*/iu, '').replace(/^["'„“«»]+|(?<!["'“”«»])["'“”«»]+$/gu, '').trim()
   if (question === '' || question.toUpperCase().replace(/[^A-Z]/g, '') === NOTHING_TO_ASK) return null
   return question.length > LONGEST_QUESTION ? null : question
 }
 
 /** What passes by itself. A model that the area does not have is not missing: that is how its bases are searched. */
-export const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'late', 'too_slow', 'no_money'])
+export const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'stopped', 'late', 'too_slow', 'no_money'])
 function lacksOf(answer: SearchAnswer | null, notDrafted: NotDrafted | null): string | null {
   const lacks = [['meaning', answer?.without], ['sorting', answer?.notSorted], ['draft', notDrafted]].flatMap(([what, why]) => (why && PASSES.has(why) ? [`${what}: ${why}`] : []))
   return lacks.length === 0 ? null : lacks.join(', ')

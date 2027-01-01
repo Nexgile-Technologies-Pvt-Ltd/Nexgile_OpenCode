@@ -54,6 +54,12 @@ describe('proposals become drafts', () => {
     expect(findingsIn(map)).toEqual([])
   })
 
+  test('a table that questions may reach says nothing about rows and roles: for a company that is said at the source', () => {
+    const asked = draftsAcross(proposals, { sources: sources.map((one) => ({ ...one, asks: true })), map: EMPTY_MAP, at: AT }).finds.filter(({ kind }) => kind === 'object')
+    expect(asked.length).toBeGreaterThan(3)
+    for (const { content, open = [] } of asked) expect([content.id, typeof content.questions, open.some(({ code }) => code === 'rows_of_roles')]).toEqual([content.id, 'object', false])
+  })
+
   test('the thing says each key, each rule, who leads, and what its fields are called in each system', () => {
     const { in: parts, leading, source, title } = contentOf2(drafts, 'thing', 'customer') as unknown as MapThing
     expect(title).toBe('Customer')
@@ -84,6 +90,34 @@ describe('proposals become drafts', () => {
     expect(points.find(({ code }) => code === 'leading_part')!.reason).toMatch(/ leads: /)
     expect(points.find(({ code }) => code === 'who_counts')!.text).toMatch(/^Which system is right when they say different things about "name", "city", and "customer_since"\?/)
     expect(pointsOf(drafts, 'link')[0]).toMatchObject({ kind: 'guess', code: 'guessed_link', text: 'Does order_ref in tickets of Support hold the number of "Order"?' })
+  })
+
+  test('each guess says how sure it is, how many keys met, and three keys that nobody has', () => {
+    const [same, link] = [pointsOf(drafts, 'thing').filter(({ code }) => code === 'same_thing'), pointsOf(drafts, 'link')[0]!]
+    for (const { evidence, reason, field } of [...same, link]) {
+      expect([field, reason]).toEqual([field, expect.stringContaining(`How sure: ${evidence!.sure!.toFixed(2)}.`)])
+      expect(evidence!.keys!.found / evidence!.keys!.of).toBeGreaterThan(0.5)
+      expect(evidence!.examples).toHaveLength(3)
+    }
+    // the person decides about `ref` of the support, and the account beside it is the one that leads
+    const support = same.find(({ field }) => field === 'in.support')!.evidence!.examples!
+    const real = new Set(crm.map(({ number }) => String(number)))
+    const thing = contentOf2(drafts, 'thing', 'customer') as unknown as MapThing
+    const shapes = { crm: /^C-0*(\d+)$/, erp: /^0*(\d+)$/, support: /^c(\d+)$/ }
+    for (const { here, there, common } of support) {
+      expect([shapes.support.exec(here)?.[1], shapes[thing.leading as 'crm'].exec(there)?.[1]]).toEqual([common, common])
+      expect(real.has(common)).toBe(false)
+    }
+    // a question that only a person can answer has nothing to count
+    expect(pointsOf(drafts, 'thing').find(({ code }) => code === 'leading_part')!.evidence).toBeUndefined()
+  })
+
+  test('that only a part of a very large table was looked at is no doubt about it', () => {
+    const link = proposals.links[0]!
+    const about = (signs: typeof link.against) => pointsOf(draft(EMPTY_MAP, { links: [{ ...link, sure: 0.95, against: signs }] }), 'link').map(({ kind, code, risk }) => [kind, code, risk])
+    const [part, few] = [{ sign: 'only_a_part', side: 'right' }, { sign: 'few_keys', keys: 12 }] as const
+    expect(about([part])).toEqual([['guess', 'guessed_link', 'low'], ['warning', 'only_a_part', 'low']])
+    expect(about([part, few])).toEqual([['guess', 'guessed_link', 'low'], ['warning', 'speaks_against', 'middle'], ['warning', 'only_a_part', 'low']])
   })
 
   test('nobody has approved them, and no row is in them', async () => {

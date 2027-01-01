@@ -19,6 +19,8 @@ export type Places = Array<() => void>
 export const MOST_OF_ANY_BODY = MOST_OF_A_START + 20 * 1024 * 1024
 const isLarge = (request: Request, max: number): boolean => max > MAX_BODY && !(Number(request.headers.get('content-length') ?? NaN) <= MAX_BODY)
 
+const lineBroken = (): HttpError => new HttpError('bad_request', 'The connection ended before all bytes were here.', { reason: 'line_broken' })
+
 export async function readBody(request: Request, max: number, places: Places): Promise<Uint8Array> {
   const tooLarge = () => new HttpError('too_large', `The request is larger than ${max} bytes.`)
   if (Number(request.headers.get('content-length') ?? 0) > max) throw tooLarge()
@@ -26,10 +28,15 @@ export async function readBody(request: Request, max: number, places: Places): P
   const chunks: Uint8Array[] = []
   let size = 0
   // the length can be missing or wrong, so the bytes are counted too
-  for await (const chunk of request.body ?? []) {
-    size += chunk.byteLength
-    if (size > max) throw tooLarge()
-    chunks.push(chunk)
+  try {
+    for await (const chunk of request.body ?? []) {
+      size += chunk.byteLength
+      if (size > max) throw tooLarge()
+      chunks.push(chunk)
+    }
+  } catch (err) {
+    // a telephone that loses its network in the middle is no mistake of ours, and nobody has to look after it
+    throw err instanceof HttpError ? err : lineBroken()
   }
   return joined(chunks)
 }
@@ -70,7 +77,7 @@ export function readPieces(request: Request, { type, max }: { type: string; max:
           if (needsPlace) end ??= await coming.turn()
           const slow = setTimeout(leave, SLOW_MS)
           const piece = await reader.read().catch(() => {
-            throw new HttpError('bad_request', 'The connection ended before all bytes were here.', { reason: 'line_broken' })
+            throw lineBroken()
           }).finally(() => clearTimeout(slow))
           if (piece.done) return
           size += piece.value.byteLength

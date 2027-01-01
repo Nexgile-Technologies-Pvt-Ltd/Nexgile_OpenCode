@@ -25,7 +25,7 @@ import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, read
 import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
-  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
+  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, type ConversationToDelete, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
   giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
@@ -854,9 +854,9 @@ export class Conversations {
   async deleteOld(areaId: string): Promise<number> {
     const { store, clock } = this.options
     let gone = 0
-    const failed = new Set<string>()
-    for (;;) {
-      const found = (await store.inArea(areaId, (tx) => listConversationsToDelete(tx, clock.now()), 'conversations.old')).filter(({ id }) => !failed.has(id))
+    // one that cannot go yet is asked again in the next round. However many they are, they do not keep those behind them
+    for (let after: ConversationToDelete | undefined; ; ) {
+      const found = await store.inArea(areaId, (tx) => listConversationsToDelete(tx, clock.now(), { after }), 'conversations.old')
       if (found.length === 0) return gone
       for (const { id, state } of found) {
         const row = state === 'deleting'
@@ -864,8 +864,8 @@ export class Conversations {
           // a message that came a moment ago keeps it
           : await this.empty(areaId, id, { kind: 'system' }, TIME_IS_OVER, async (held, tx) => (held.until <= clock.now() || (await isNothingLeft(tx, id))) && (await listOpenRunsOfCase(tx, held.caseId)).length === 0 && !(await isCaseHeld(tx, held.caseId)))
         if (row && (await this.finish(areaId, row, TIME_IS_OVER))) gone++
-        else failed.add(id)
       }
+      after = found.at(-1)
     }
   }
 

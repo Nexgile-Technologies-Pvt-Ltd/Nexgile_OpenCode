@@ -11,9 +11,9 @@
  *
  * Entry names are relative, forward-slash paths of safe segments (`safeSegment`); a name given twice throws.
  */
-import { closeSync, fstatSync, mkdtempSync, openSync, rmSync, writeSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { closeSync, fstatSync, openSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
+import { type FolderForNow, folderForNow } from '@nexgile/file-readers/folders'
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { Zip, ZipDeflate } from 'fflate'
 
@@ -136,6 +136,7 @@ export interface FinishedArchive {
 /** A zip file written entry by entry to a temporary file (deflate, level 6). */
 export class ExportArchive {
   readonly dir: string
+  private readonly folder: FolderForNow
   readonly path: string
   private readonly fd: number
   private readonly zip: Zip
@@ -148,7 +149,8 @@ export class ExportArchive {
   private ending: { resolve: () => void; reject: (e: Error) => void } | null = null
 
   constructor(opts: { tmpDir?: string; mtime?: Date } = {}) {
-    this.dir = mkdtempSync(join(opts.tmpDir ?? tmpdir(), 'nexgile-export-'))
+    this.folder = folderForNow('export', opts.tmpDir)
+    this.dir = this.folder.path
     this.path = join(this.dir, 'export.zip')
     this.fd = openSync(this.path, 'w', 0o600)
     this.mtime = opts.mtime ?? new Date()
@@ -271,6 +273,6 @@ export class ExportArchive {
     } catch {
       // already closed
     }
-    rmSync(this.dir, { recursive: true, force: true })
+    this.folder.awayNow()
   }
 }

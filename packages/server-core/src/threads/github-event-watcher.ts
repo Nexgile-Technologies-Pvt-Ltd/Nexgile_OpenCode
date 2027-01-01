@@ -7,8 +7,8 @@
  * gave `gh`), at the project's PR interval (Project settings, **Check pull requests every**), for
  * each of the project's scheduled tasks that is On and has a GitHub event trigger:
  *
- * - **Only what is new.** The first read of a trigger takes note of what is there; only what
- *   happens from when the trigger was saved on counts. What was handled is kept by key in
+ * - **Only what is new.** The first read of a trigger that gets an answer takes note of what is
+ *   there; only what happens from when the trigger was saved on counts. What was handled is kept by key in
  *   `projects/{slug}/threads/github-events.json`, so a restart never starts a run twice.
  * - **Filters** must all match; what they leave out is handled and starts nothing.
  * - **Write access** (the trigger's default): an event by someone who cannot write to the
@@ -67,6 +67,8 @@ export interface GitHubEventWatchTask {
   /** The event, folder and save it was for: another of any of them starts again from then. */
   trigger: string
   polledAt?: string
+  /** No read had an answer yet: what it finds first is what was there before. */
+  unread?: true
   /** The events it handled. */
   seen: string[]
   /** Each pull request's head commit and draft state at the last read (updated, converted to draft). */
@@ -238,14 +240,13 @@ export class GitHubEventWatcher {
       let state = file.tasks[task.id]
       if (state?.trigger === identity && state.polledAt && now.getTime() - Date.parse(state.polledAt) < minutes * 60_000) continue
       own ??= ownPulls(this.host.threads(project))
-      const first = !state || state.trigger !== identity
-      if (first) {
-        state = { trigger: identity, seen: [] }
+      if (!state || state.trigger !== identity) {
+        state = { trigger: identity, unread: true, seen: [] }
         file.tasks[task.id] = state
       }
-      state!.polledAt = now.toISOString()
+      state.polledAt = now.toISOString()
       dirty = true
-      await this.watchTask(workspaceId, project, task, cwd, state!, file, own, first)
+      await this.watchTask(workspaceId, project, task, cwd, state, file, own)
     }
     if (dirty) this.writeWatch(project, file)
   }
@@ -257,7 +258,7 @@ export class GitHubEventWatcher {
   }
 
   /**
-   * One read of one task's trigger. On its first read (`first`) what is there is taken note of,
+   * One read of one task's trigger. On the first one with an answer (`unread`) what is there is taken note of,
    * and only what GitHub dates from the trigger's save on counts; a pull request's change against
    * the last read (updated, converted to draft) has no time of its own, so its first read only
    * takes note.
@@ -270,9 +271,9 @@ export class GitHubEventWatcher {
     state: GitHubEventWatchTask,
     file: GitHubEventWatchFile,
     own: OwnPulls,
-    first: boolean,
   ): Promise<void> {
     const trigger = task.githubTrigger!
+    const first = state.unread === true
     const now = this.now()
     let events: GitHubEvent[]
     let pulls: GitHubPull[] | undefined
@@ -287,17 +288,18 @@ export class GitHubEventWatcher {
       this.host.log?.warn(`[threads] ${project.config.slug}: ${task.name}'s GitHub trigger could not read ${cwd}: ${errorText(error)}`)
       return
     }
+    delete state.unread
     const markSeen = (key: string) => {
       state.seen = [...state.seen.filter(other => other !== key), key].slice(-SEEN_MAX)
     }
     const previous = state.pulls ?? {}
     if (pulls) state.pulls = snapshotOf(pulls.filter(pull => !isOwnPull(pull, own)))
     if (first) {
-      // What came before the trigger was saved on is only taken note of.
+      // What came before the trigger was saved on is only taken note of. Something may be younger than this read, which took
+      // its time, and a clock here may be behind GitHub's: that is new.
       const since = task.githubTriggerSince ? wholeSecond(task.githubTriggerSince) : now.getTime()
       for (const event of events) {
-        const at = Date.parse(event.at)
-        if (SNAPSHOT_KINDS.has(trigger.event) || !(at >= since && at <= now.getTime())) markSeen(event.key)
+        if (SNAPSHOT_KINDS.has(trigger.event) || !(Date.parse(event.at) >= since)) markSeen(event.key)
       }
     }
     const seen = new Set(state.seen)

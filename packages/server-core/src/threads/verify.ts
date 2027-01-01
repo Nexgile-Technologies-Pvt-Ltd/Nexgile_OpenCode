@@ -11,8 +11,9 @@
 
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, } from 'node:fs'
 import { join } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { readVerifierReply, type VerifierCall } from '@nexgile/shared/hooks/verifier-calls'
 import { verifierGlob, verifierGrep, verifierRead, VERIFIER_RUN_MAX_CHARS, type VerifierToolContext } from '@nexgile/shared/hooks/verifier-tools'
 import {
@@ -29,6 +30,7 @@ import {
 import { mainCheckoutFolder } from '@nexgile/shared/mcp-config/project-files'
 import { PLAIN_NAMES } from '../services/git'
 import type { SecondOpinionFinding } from '@nexgile/shared/threads/types'
+import { readAsInGit } from '@nexgile/shared/agent/project-files'
 
 /** One plain model request for a check: its answer text, told to `onText` as it comes in where the backend can. */
 export type ThreadCheckAsk = (request: { systemPrompt: string; prompt: string; signal: AbortSignal; timeoutMs: number; onText: (delta: string) => void }) => Promise<string>
@@ -253,7 +255,7 @@ export async function runSecondOpinion(ask: ThreadCheckAsk, input: SecondOpinion
 
 function git(folder: string, args: string[]): Promise<string | null> {
   return new Promise(resolve => {
-    execFile('git', [...PLAIN_NAMES, ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => resolve(error ? null : stdout))
+    execFile(programOnPath('git'), [...PLAIN_NAMES, ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => resolve(error ? null : stdout))
   })
 }
 
@@ -282,7 +284,7 @@ export async function folderChanges(folder: string, base = 'HEAD', until?: strin
     let lines = 0
     try {
       // As Git counts them once the file is added: the last line's end begins no line of its own
-      const text = readFileSync(join(folder, path), 'utf-8')
+      const text = readAsInGit(join(folder, path)).bytes.toString('utf-8')
       lines = text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
     } catch {
       // unreadable: listed with no lines
@@ -293,8 +295,9 @@ export async function folderChanges(folder: string, base = 'HEAD', until?: strin
   let diff = (await git(folder, ['diff', '--relative', ...range, '--'])) ?? ''
   for (const path of newFiles) {
     try {
-      const text = readFileSync(join(folder, path), 'utf-8')
-      diff += `\ndiff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n${text.split('\n').map(l => `+${l}`).join('\n')}`
+      const { mode, bytes } = readAsInGit(join(folder, path))
+      const text = bytes.toString('utf-8')
+      diff += `\ndiff --git a/${path} b/${path}\nnew file mode ${mode}\n--- /dev/null\n+++ b/${path}\n${text.split('\n').map(l => `+${l}`).join('\n')}`
     } catch {
       // skipped
     }
@@ -329,7 +332,7 @@ export function fileStamps(folder: string, paths: readonly string[]): Record<str
   const out: Record<string, string> = {}
   for (const path of paths) {
     try {
-      out[path] = createHash('sha256').update(readFileSync(join(folder, path))).digest('hex').slice(0, 16)
+      out[path] = createHash('sha256').update(readAsInGit(join(folder, path)).bytes).digest('hex').slice(0, 16)
     } catch {
       out[path] = ''
     }

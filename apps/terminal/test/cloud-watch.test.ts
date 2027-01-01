@@ -14,8 +14,8 @@ let output: MadeUpOutput
 let person: MadeUpPerson
 /** When set, nothing of the network arrives */
 let isAway = false
-/** When set, an answer with this in its address takes as long as the promise */
-let late: [words: string, until: Promise<unknown>] | null = null
+/** When set, an answer with this in its address takes as long as the promise; the last one hears that an answer waits */
+let late: [words: string, until: Promise<unknown>, isHeld?: () => void] | null = null
 beforeEach(() => {
   cloud = startMadeUpCloud()
   threads = cloud.threads = new MadeUpThreads()
@@ -25,7 +25,7 @@ beforeEach(() => {
     if (isAway) throw new TypeError('fetch failed')
     const answer = await fetch(input, init)
     const address = input instanceof Request ? input.url : String(input)
-    if (late && address.includes(late[0])) await late[1]
+    if (late && address.includes(late[0])) { late[2]?.(); await late[1] }
     return answer
   }) as typeof fetch)
   output = madeUpOutput()
@@ -102,14 +102,16 @@ describe('a person at the terminal', () => {
     const ending = begin(thread)
     await until(() => threads.asks('threads.messages').length > 0, 2_000, () => 'Nobody looks at the messages.')
     let go = () => {}
-    late = ['/messages', new Promise<void>((done) => { go = done })]
+    let isHeld = false
+    late = ['/messages', new Promise<void>((done) => { go = done }), () => { isHeld = true }]
+    // This look finds nothing yet, and while its answer is on the way the thread writes and asks. On a slow computer it is the look from
+    // above, whose answer has not come yet: then there is no other one to wait for
+    await until(() => isHeld, 2_000, () => 'Nobody looks again.')
     const before = threads.asks('threads.messages').length
-    // This look finds nothing yet, and while its answer is on the way the thread writes and asks
-    await until(() => threads.asks('threads.messages').length > before, 2_000, () => 'Nobody looks again.')
     const looks = threads.asks('threads.read').length
     threads.say(thread.id, 'agent', 'I found two ways.')
     threads.change(thread.id, question('Which one?'))
-    await until(() => threads.asks('threads.read').length > looks || threads.asks('threads.messages').length > before + 1, 300, () => '').catch(() => {})
+    await until(() => threads.asks('threads.read').length > looks || threads.asks('threads.messages').length > before, 300, () => '').catch(() => {})
     late = null
     go()
     await person.answers('the first')
@@ -302,6 +304,10 @@ describe('without a terminal', () => {
     const thread = working(question('Which one?'))
     expect(await begin(thread, { person: null })).toBe(4)
     expect(output.notes).toEqual(['Which one?', 'It waits for an answer: nexgile cloud send 0198a1b2-c311 --answer "…"'])
+    // the answers that it offers, without numbers: there is nobody to type one
+    output.notes.length = 0
+    expect(await begin(working(question('Which \x1b[31mcolumns?', ['Method, Path', 'Method, Path,\x1b[2J Status'])), { person: null })).toBe(4)
+    expect(output.notes[1]).toBe('  Method, Path\n  Method, Path, Status')
     const other = working()
     threads.ask(other.id, { what: 'npm publish' })
     expect(await begin(threads.of(other.id).thread, { person: null })).toBe(4)

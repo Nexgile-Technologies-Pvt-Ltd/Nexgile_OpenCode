@@ -27,6 +27,7 @@ import { isReadOnlyComputerUseInput } from '../computer-use/tool.ts';
 import type { PermissionsContext, MergedPermissionsConfig } from './permissions-config.ts';
 import {
   validateBashCommand,
+  validateWriteTo,
   hasControlCharacters,
   type BashValidationResult,
   type BashValidationReason,
@@ -39,6 +40,8 @@ import {
   type PowerShellValidationResult,
   type PowerShellValidationReason,
 } from './powershell-validator.ts';
+import { readsAlikeInEveryShell, type CommandShell } from './command-shell.ts';
+import { plainPowerShellWriteTarget } from './powershell-plan-write.ts';
 import { sanitizePromptLine } from '../prompts/prompt-sanitize.ts';
 import { isPermissionModeAllowed, permittedPermissionMode } from '../managed-settings/match.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
@@ -246,6 +249,44 @@ function isPathWithinDirectory(targetPath: string, baseDir: string): boolean {
     return false;
   }
   return isWithin(realPathAllowingMissing(resolvedBase), realPathAllowingMissing(resolvedTarget));
+}
+
+/** Where a path starts: at a drive, at the root, or at a server. Null for a path that starts where the shell stands, which is not known here. */
+function startOfPath(path: string): string | null {
+  const [whole, drive, slashes] = /^([A-Za-z]:)?([\\/]+)/.exec(path) ?? [];
+  return whole === undefined ? null : drive?.toLowerCase() ?? (slashes!.length > 1 ? '//' : '/');
+}
+
+/**
+ * Whether the file behind a redirect lies in one of these folders, as the shell reads the path. A path that the shell still works out
+ * (`*`, `{a,b}`, `..` behind a link), or that depends on where it stands, counts as another place.
+ */
+function isRedirectInto(path: string, folders: readonly (string | undefined)[]): boolean {
+  if (/[*?[\]{}]|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(path)) return false;
+  return folders.some(folder => !!folder && startOfPath(path) !== null && startOfPath(path) === startOfPath(folder)
+    && (!path.includes('\\') || folder.includes('\\')) && isPathWithinDirectory(path, folder));
+}
+
+/** What a line does besides reading and writing into these folders (the plan of a thread that plans), or null when that is all. */
+function rejectionOfPlanWrite(command: string, config: ToolCheckConfig, folders: readonly (string | undefined)[]): BashValidationReason | null {
+  const mayWrite = (path: string) => isRedirectInto(path, folders);
+  const shell = commandShell(config);
+  const byPowerShell = shell === 'other' ? null : plainPowerShellWriteTarget(command);
+  if (byPowerShell !== null && mayWrite(byPowerShell)) return null;
+  if (shell !== 'bash') return { type: 'parse_error', error: 'The shell of this chat is not bash, and only the plainest line that writes a file is known to do nothing else there' };
+  // As bash reads it, also on Windows: `> C:\plans\a.md` without quotes writes a file `C:plansa.md` beside the project
+  const result = validateWriteTo(command.trim(), config.readOnlyBashPatterns, mayWrite);
+  return result.allowed ? null : result.reason ?? { type: 'parse_error', error: 'The line cannot be read' };
+}
+
+/** That reason in one sentence */
+function besidesThePlan(reason: BashValidationReason): string {
+  switch (reason.type) {
+    case 'unsafe_command': return `\`${reason.command}\`: ${reason.explanation}`;
+    case 'parse_error': return reason.error;
+    case 'compound_partial_fail': return reason.failedCommands.join(', ');
+    default: return reason.explanation;
+  }
 }
 
 // ============================================================
@@ -576,6 +617,11 @@ export function cleanupModeState(sessionId: string): void {
  * Config type that works with both ModeConfig and MergedPermissionsConfig
  */
 type ToolCheckConfig = ModeConfig | MergedPermissionsConfig;
+
+/** The shell that will read the commands that are checked */
+function commandShell(config: ToolCheckConfig): CommandShell {
+  return ('shell' in config && config.shell) || 'bash';
+}
 
 /**
  * Dangerous control characters that could cause issues at lower levels.
@@ -1113,6 +1159,17 @@ export function normalizeWindowsPathsForBashParser(command: string): string {
 }
 
 /**
+ * What Git Bash makes of a line with Windows paths, when that is not allowed, or null. It takes `\"` and `\'` for signs, not for the end of a
+ * text: `ls "C:\" "; rm x; echo "C:\" "` runs `rm`, and the line with its paths made ready shows one long name there. Where the quotes
+ * do not close for bash (`ls "C:\My files\"`) it runs nothing of a line, but everything of the lines before.
+ */
+function validateAsWritten(command: string, config: ToolCheckConfig): BashValidationResult | null {
+  const result = validateBashCommand(command, config.readOnlyBashPatterns);
+  const runsNothing = result.reason?.type === 'parse_error' && /^Unclosed ["']/.test(result.reason.error) && !/[\r\n]/.test(command);
+  return result.allowed || runsNothing ? null : result;
+}
+
+/**
  * Get detailed reason why a bash command would be rejected.
  * Returns null if the command is safe, otherwise returns the specific reason.
  *
@@ -1120,8 +1177,7 @@ export function normalizeWindowsPathsForBashParser(command: string): string {
  * safe compound commands like `git status && git log` while still blocking
  * dangerous constructs.
  *
- * For PowerShell commands (detected by syntax or on Windows), uses the
- * PowerShell validator with native System.Management.Automation parsing.
+ * In a chat whose commands run in PowerShell (`config.shell`) the line is read by PowerShell's own parser instead.
  *
  * This is used to provide helpful error messages that explain exactly what
  * was blocked and why, helping the agent understand and avoid the issue.
@@ -1141,18 +1197,15 @@ export function getBashRejectionReason(command: string, config: ToolCheckConfig)
     };
   }
 
-  // Step 2: Determine if this is a PowerShell command
-  // Use PS validator only for commands that look like PowerShell syntax.
-  // On Windows, non-PowerShell commands (e.g. `git status && git log`) are
-  // validated via bash-parser with Windows path normalization instead, because
-  // the PS parser has different semantics for redirects, subshells, $(), etc.
-  const isWindows = process.platform === 'win32';
-  const isPsCommand = looksLikePowerShell(trimmedCommand);
-
-  if (isPsCommand && isPowerShellAvailable()) {
-    debug('[Mode] Using PowerShell validator for command:', trimmedCommand);
-    return getPowerShellRejectionReason(trimmedCommand, config);
+  // Step 2: Read the line as the shell of this chat will. Where that is bash (Git Bash on Windows too), a line of PowerShell is held
+  // against the list like every other: bash would start what PowerShell takes for a text.
+  const shell = commandShell(config);
+  if (shell !== 'bash' && !readsAlikeInEveryShell(trimmedCommand)) {
+    return shell === 'powershell'
+      ? getPowerShellRejectionReason(trimmedCommand, config)
+      : { type: 'parse_error', error: 'The shell of this chat reads quotes and signs in another way than bash, so this line cannot be read for certain. Plain words without quotes, variables and redirects can' };
   }
+  const isWindows = process.platform === 'win32';
 
   // Step 2b: On Windows, reject CMD-only syntax early.
   // Commands like `if not exist`, `for /f`, `set VAR=` are Windows CMD builtins
@@ -1173,7 +1226,10 @@ export function getBashRejectionReason(command: string, config: ToolCheckConfig)
 
   // Step 3: Use bash AST-based validation
   // This handles compound commands, pipelines, redirects, and substitutions properly
-  const astResult = validateBashCommand(commandForParser, config.readOnlyBashPatterns);
+  const normalizedResult = validateBashCommand(commandForParser, config.readOnlyBashPatterns);
+  const astResult = normalizedResult.allowed && commandForParser !== trimmedCommand
+    ? validateAsWritten(trimmedCommand, config) ?? normalizedResult
+    : normalizedResult;
 
   if (astResult.allowed) {
     debug('[Mode] Command allowed via AST validation:', trimmedCommand);
@@ -1300,9 +1356,7 @@ function getPowerShellRejectionReason(command: string, config: ToolCheckConfig):
         return { type: 'parse_error', error: reason.error };
 
       case 'powershell_unavailable':
-        // Fall back to bash validation if PowerShell is not available
-        debug('[Mode] PowerShell unavailable, falling back to bash validation');
-        return null;
+        return { type: 'parse_error', error: 'PowerShell could not be started to read this line' };
 
       case 'pipeline':
         return {
@@ -1965,23 +2019,31 @@ export function shouldAllowToolInMode(
       // Only run this branch for likely write attempts to avoid false positives.
       const likelyWriteAttempt =
         (rejection.type === 'dangerous_operator' && rejection.operatorType === 'redirect') ||
-        looksLikePotentialWrite(command);
+        looksLikePotentialWrite(command) || /^\s*mkdir\s/.test(command);
 
       if (likelyWriteAttempt && (options?.plansFolderPath || options?.dataFolderPath)) {
+        const folders = [options.plansFolderPath, options.dataFolderPath];
+        const besides = rejectionOfPlanWrite(command, config, folders);
+        if (!besides) {
+          debug('[Mode] Allowing write to plans or data folder');
+          return { allowed: true };
+        }
+
+        // Below here nothing is allowed any more: the file that the line seems to write only makes the answer clearer
         const targetPath = extractBashWriteTarget(command) ?? extractPowerShellWriteTarget(command);
+        if (targetPath && folders.some(folder => folder && isPathWithinDirectory(targetPath, folder))) {
+          return {
+            allowed: false,
+            reason: [
+              'Write blocked (Plan mode): this line does more than write a file into the folder of the plans or the data.',
+              '',
+              `  ${besidesThePlan(besides)}`,
+              '',
+              `Write the file with the Write tool${commandShell(config) === 'bash' ? `, or with a line that does nothing else: cat <<'EOF' > ${targetPath.replaceAll('\\', '/')}` : ''}`,
+            ].join('\n'),
+          };
+        }
         if (targetPath) {
-          // Check plans folder with robust path containment (prevents sibling-prefix bypasses)
-          if (options?.plansFolderPath && isPathWithinDirectory(targetPath, options.plansFolderPath)) {
-            debug(`[Mode] Allowing write to plans folder: ${targetPath}`);
-            return { allowed: true };
-          }
-
-          // Check data folder with robust path containment
-          if (options?.dataFolderPath && isPathWithinDirectory(targetPath, options.dataFolderPath)) {
-            debug(`[Mode] Allowing write to data folder: ${targetPath}`);
-            return { allowed: true };
-          }
-
           // Target path extracted but not in any allowed folder - give specific error with helpful hint
           debug(`[Mode] Write target "${targetPath}" is not in plans or data folder`);
           const pathHint = options?.plansFolderPath ? getPathHint(targetPath, options.plansFolderPath, options?.dataFolderPath) : null;
@@ -2115,6 +2177,9 @@ export function shouldAllowToolInMode(
         includeCodeHistory: true,
         includeRepositoryWiki: true,
         includeDatabases: true,
+        includeCompanyMap: true,
+        // A question to the company map from somebody's own computer only reads too (USE-2).
+        includeMapQuestions: true,
         // Looking at a folder of the person's computer changes nothing; computer_write and computer_run are not among the safe ones.
         includeComputers: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.

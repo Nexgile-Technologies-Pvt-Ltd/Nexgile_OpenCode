@@ -4,6 +4,7 @@
  * its memory cap, or that does not answer in time, is killed, and the next question starts another. No text goes into an error or a log line.
  */
 import { freeMemoryBytes, residentBytes } from './memory.ts'
+import { NO_REPORTS } from './no-reports.ts'
 
 /** The model could not be asked. The message never holds a text. */
 export class EmbedUnavailable extends Error {
@@ -67,7 +68,7 @@ function spawn(command: readonly string[], isLow: boolean) {
     stdout: 'pipe',
     stderr: 'ignore',
     // Only these: the process must hold no DATABASE_URL, storage keys or tokens.
-    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot ?? '' } : {}) },
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', ...NO_REPORTS, ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot ?? '' } : {}) },
   })
 }
 

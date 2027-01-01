@@ -96,6 +96,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
+import { TimeZone } from './workspaces.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { SPECS_TEST_DATA_ROUTES } from './specs-test-data.ts'
 import { SPECS_TEST_IMPORT_ROUTES, TestCaseOrigin } from './specs-test-imports.ts'
@@ -1582,7 +1583,7 @@ export const SPECS_TESTS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/test-runs/:runId/export.csv',
     params: RunParams,
-    query: SpreadsheetQuery,
+    query: SpreadsheetQuery.extend({ /** The clock of the times in the table. Left out, they stay as they are in JSON. */ timeZone: TimeZone.optional() }),
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session_or_token',
     scopes: ['specs:read'],

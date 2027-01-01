@@ -36,7 +36,8 @@ test('an address of before leads to the document, and to another one that has th
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: ADAM, orgRole: 'admin' }])
   const { page, adam, at, base } = await both(team)
-  const heading = (words: string) => page.locator('h1', { hasText: words })
+  // a screen reader has the title as the heading of the page too, before the text with its own is there
+  const heading = (words: string) => page.locator('h1', { hasText: words }).first()
   for (const { id, place, name, title, kind } of await documentsOf(adam, at)) {
     const one = { orgId: at.orgId, documentId: id }
     // the page that is open goes on under the new address
@@ -124,7 +125,7 @@ test('a dialog for a new name sends only what its person changed', async ({ brow
     await form.locator('[name="name"], [data-rename-skill-name]').fill(`${name}-new`)
     // Adam gives it another title while Olivia types a new address
     await adam.call('specs.projectDocs.update', { params: one, body: { title: `${title} by Adam` } })
-    await expect(page.locator('h1', { hasText: `${title} by Adam` }), kind).toBeAttached()
+    await expect(page.locator('h1', { hasText: `${title} by Adam` }).first(), kind).toBeAttached()
     await form.locator('button[type="submit"]').click()
     await expect(form, kind).toHaveCount(0)
     await expect.poll(async () => {

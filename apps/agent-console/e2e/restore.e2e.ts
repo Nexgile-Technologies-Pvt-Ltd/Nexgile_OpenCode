@@ -184,7 +184,7 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await expect(banner).toContainText('Nothing was done outside after that moment.')
 })
 
-test('a thousand of them come at once, can be searched, and show every name as it was written', async ({ browser, context, bench }) => {
+test('a thousand of them come at once, can be searched, and show every name as it was written', { tag: '@speed' }, async ({ browser, context, bench }) => {
   const many = actions(1_000)
   const long = `Müller & Söhne <b>🚲</b> שלום ${'x'.repeat(170)}`
   Object.assign(many[0]!, { about: [long], at: '2026-10-25T00:30:00Z' })
@@ -274,4 +274,34 @@ test('a copy to look at says so over every page, and says why nothing can be cha
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 320, height: 640 })
   await fits(page)
+})
+
+test('a copy to try something says over every page of both Consoles which of the two Runtimes it is', async ({ browser, bench }) => {
+  const from = `https://agents.${'very-long-name-of-a-company.'.repeat(4)}example.com/agents`
+  // a Runtime that was set apart answers so, which `copies.integration.ts` holds
+  const open = async (locale: string, name: string, roles: Record<string, string[]>) => {
+    const context = await browser.newContext({ locale, viewport: { width: 1280, height: 800 } })
+    await bench.signInAs(context, name, roles)
+    const page = await context.newPage()
+    await page.route('**/recovery', async (route) => {
+      const answer = await route.fetch()
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), copy: { from, since: '2026-12-30T10:00:00.000Z' } } })
+    })
+    return page
+  }
+  const page = await open('en-GB', 'Tess', { finance: ['operator', 'approver'] })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const banner = page.getByRole('region', { name: 'This is a copy, to try something' })
+  await expect(banner).toContainText(`It was made from the Runtime at ${from}, and set apart on 30 December 2026. What you do here happens only here.`)
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Runs', exact: true }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
+  await expect(banner).toBeVisible()
+
+  const phone = await open('de-DE', 'Timo', { 'desk-three': ['employee'] })
+  await phone.setViewportSize({ width: 320, height: 640 })
+  await phone.goto(`${bench.address}/work/desk-three/cases`)
+  await expect(phone.getByRole('region', { name: 'Das ist eine Kopie zum Ausprobieren' })).toContainText(`Diese Seiten sind eine Kopie von denen unter ${from} und seit dem 30. Dezember 2026 von ihnen getrennt.`)
+  await fits(phone)
+  await expectAccessible(phone)
 })

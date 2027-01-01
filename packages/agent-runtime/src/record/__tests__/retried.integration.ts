@@ -191,5 +191,22 @@ test('the program stops while the record cannot be reached: the run did not fail
 }, 30_000)
 
 test('a run that the store does not know is refused', async () => {
-  expect(write({ runId: 'nobody', step: 'book', by: 'mia', reason: 'x', number: 1, again: [] })).rejects.toBeInstanceOf(NotRecorded)
+  await expect(write({ runId: 'nobody', step: 'book', by: 'mia', reason: 'x', number: 1, again: [] })).rejects.toBeInstanceOf(NotRecorded)
 })
+
+test('a step is to run again at the moment in which the data of its case is deleted, and the run repeats another one: nobody waits for the other one', async () => {
+  const first = (await w.newRun()).runId
+  const runId = await failedRun()
+  await w.sql`update runs set repeats_run_id = ${first}, origin_run_id = ${first}, origin_at = created_at where id = ${runId}`
+  isBroken = false
+  const { started } = await w.sql.begin(async (tx) => {
+    // the deletion holds all runs of the case, the oldest first
+    await tx`select 1 from runs where id = ${first} for update`
+    const started = engine.retryStep({ runId, step: 'book', by: 'mia', reason: REASON })
+    while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+    await tx`select 1 from runs where id = ${runId} for update`
+    return { started }
+  })
+  expect(await started).toBe('started')
+  expect(await over(runId)).toEqual({ status: 'done', output: 'booked' })
+}, 30_000)

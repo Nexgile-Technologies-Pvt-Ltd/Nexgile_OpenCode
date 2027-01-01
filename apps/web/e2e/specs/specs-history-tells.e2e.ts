@@ -6,6 +6,7 @@
  * - **About** narrows it to one place of the menu, together with a person; the address keeps both.
  * - Somebody else's own view is told without its name; a Viewer, and a guest with a role on the project, read what they may open and get no link to
  *   settings that they do not have.
+ * - What happens while somebody reads moves nothing: a button says how many lines are new, and brings them (#2500).
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -141,4 +142,83 @@ test('each line says who did what to which thing and what changed, for everybody
     // neither the releases nor the views nor the roles are theirs to know
     for (const verb of ['specs.release.deleted', 'specs.view.created', 'specs.member.role_changed']) await expect(told(verb)).toHaveCount(0)
   })
+})
+
+test('what happens while somebody reads moves none of their lines: a button says how many are new, and brings them', async ({ browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: KIM, orgRole: 'editor' }])
+  const owner = team.owner.page
+  const project = await createProject(team, { name: 'Checkout', key: 'CO' })
+  await addProjectMember(team, project.id, KIM, 'editor')
+  const kim = clientOf(team, team.people[KIM]!)
+  const params = { orgId: team.orgId, projectId: project.id }
+  const term = (name: string) => kim.call('specs.terms.create', { params, body: { term: name, meaning: 'A card with an amount' } })
+  const item = (title: string) => kim.call('specs.workItems.create', { params, body: { title } })
+  await term('Gift card')
+  const history = `${specsPaths.project(team.orgSlug, project.key)}/history`
+  const entries = (page: Page) => page.locator('[data-history-entry]')
+  const fresh = (page: Page) => page.locator('[data-history-new]')
+  const ids = (page: Page) => entries(page).evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.historyEntry))
+  /** Where each line stands, in pixels. */
+  const places = (page: Page) => entries(page).evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))
+
+  // the same on a phone that a finger uses, where the button is taller than the line that it stands in
+  const pocket = await browser.newContext({ viewport: { width: 320, height: 800 }, hasTouch: true, isMobile: true, storageState: await owner.context().storageState() })
+  try {
+    const phone = await pocket.newPage()
+    for (const page of [owner, phone]) await openShown(page, team, history, lines(page, 'specs.term.created'))
+    const before = await Promise.all([owner, phone].map(async (page) => ({ ids: await ids(page), places: await places(page) })))
+
+    await term('Voucher')
+    await item('Print the vouchers')
+    for (const [at, page] of [owner, phone].entries()) {
+      await expect(fresh(page)).toHaveText('2 new')
+      expect({ ids: await ids(page), places: await places(page) }).toEqual(before[at])
+      expect(await sideways(page)).toEqual([])
+      await expectNoSeriousViolations(page, { include: '[data-project-history]' })
+      await page.screenshot({ path: test.info().outputPath(`history-new-${at === 0 ? 'computer' : 'phone'}.png`) })
+    }
+
+    await test.step('a press brings them, and the keyboard stands above the first', async () => {
+      await expect(fresh(owner)).toHaveAccessibleName('2 new lines, show them')
+      await fresh(owner).press('Enter')
+      await expect(entries(owner).first()).toContainText('Print the vouchers')
+      expect((await ids(owner)).slice(2)).toEqual(before[0]!.ids)
+      await expect(fresh(owner)).toHaveCount(0)
+      await expect(owner.locator('[data-history-day] h3').first()).toBeFocused()
+      await fresh(phone).tap()
+      await expect(entries(phone)).toHaveCount(before[1]!.ids.length + 2)
+      await expect(fresh(phone)).toHaveCount(0)
+    })
+
+    await test.step('with a filter, only what the filter lets through is new; where nothing stands yet, it comes by itself', async () => {
+      await openShown(owner, team, `${history}?about=settings`, lines(owner, 'specs.term.created').first())
+      await openShown(phone, team, `${history}?about=planning`, phone.locator('[data-history-empty]'))
+      await item('Print the gift cards')
+      await term('Points')
+      await expect(fresh(owner)).toHaveText('1 new')
+      await clientOf(team).call('specs.releases.create', { params, body: { name: 'Spring', kind: 'release', date: day(40) } })
+      await expect(lines(phone, 'specs.release.created')).toBeVisible()
+      await expect(fresh(phone)).toHaveCount(0)
+      await expect(fresh(owner)).toHaveText('1 new')
+    })
+
+    await test.step('an answer that fails changes nothing and is not told; the next one counts both', async () => {
+      consoleGuard.allow(/status of 503/)
+      const refused: string[] = []
+      await owner.route(/\/activity\?/, (route) => {
+        refused.push(route.request().url())
+        return route.fulfill({ status: 503, json: { error: { code: 'service_unavailable', message: 'Later.' } } })
+      })
+      await term('Stamp')
+      await expect.poll(() => refused.length).toBeGreaterThan(0)
+      await expect(fresh(owner)).toHaveText('1 new')
+      await expect(owner.locator('[data-specs-problem]')).toHaveCount(0)
+      await owner.unroute(/\/activity\?/)
+      await term('Coupon')
+      await expect(fresh(owner)).toHaveText('3 new')
+    })
+  } finally {
+    await pocket.close()
+  }
 })

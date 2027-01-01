@@ -103,7 +103,8 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
 | `count_different(customer)` | how many different values the column has |
 
-- Inside a function there can be `+ - * /` and `days_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- Inside a function there can be `+ - * /`, `days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
 - Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error.
 - A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
@@ -113,6 +114,131 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 **The known answer** is what finance has for a time that is over. The [checks of the map](map-checks.md) work the number out with the account that
 reads, and compare, up to as many digits as the answer has. When somebody changes the formula, or the system changes what it books, this shows
 on the page of the next [release](studio-releases.md#what-a-release-needs) and not in an answer. A number without a known answer is a [warning](checks.md#number_without_answer).
+
+## A number over several sources
+
+Turnover by the region of the CRM, claims for each 1,000 orders, freight cost out of the turnover: such a number names a
+[thing](package-format.md#things) in place of an object, and its parts may lie in several sources. The switch of the
+[company map](../cloud/company-map.md) says whether it is offered.
+
+```yaml
+id: claims-per-thousand
+title: Claims for each 1,000 orders
+thing: customer
+formula: 1000 * claims / orders   # two other numbers of the map
+```
+
+```yaml
+id: turnover
+title: Turnover
+thing: order
+formula: sum(net_amount)
+where: state != "cancelled" and customer.is_test != true   # the order stands in the ERP, and only the CRM knows the tests
+unit: EUR
+day: ordered_on
+rates: { object: rate }                                     # an amount in dollars becomes euros with the rate of its day
+```
+
+- **Other numbers stand in the formula by their names**, with `_` in place of `-`, outside of the functions. A number of a number of a number is
+  possible, up to 8 deep. A circle is refused.
+- **A name inside a function is a field of the thing**, whichever source has it. Where the sources of a thing disagree, the one that the thing names under
+  `leads` counts. A field of another thing or table has the name of this table in front, with `_` in place of `-`: `customer.country`, `order_line.pieces`.
+- **Each sum is worked out at its own table, and only the results are put together.** `sum(net_amount) - sum(order_line.pieces * order_line.cost)` goes through the
+  orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
+  lines never counts three times.
+- **`count()` counts things.** A claim with three letters is one claim.
+- **`where` holds for every number in the formula.** What it names has to be something that each of them leads to.
+- **Each number has its own day.** "Claims for each 1,000 orders by month" takes the claims that were written and the orders that were placed in the same month.
+  A month begins by a clock, so sources that hold times need the same `time_zone`. When one of them says another one, or none, there are no months, and the answer says which
+  file to change.
+- **Before a source begins there is no number, and not 0.** When the warehouse has parcels since January 2026, the share of the shipping cost in 2025 has none. Without a time the
+  answer says since when each source counts.
+
+**A number that looks back.** "Active customers" are those with an order in the last 90 days. That is a rule of the company, and not a time that somebody asks for, so it
+stands in the number and not in the head of whoever asks:
+
+```yaml
+id: active-customers
+title: Active customers
+thing: order
+formula: count_different(customer)
+day: ordered_on
+looks_back: 90 days                                         # or 4 weeks, 12 months, 2 quarters, 1 year
+```
+
+- **The days are set by the program, and no model works them out.** They end with the last day that somebody asks for, and with today when nobody names one or the time is not over yet.
+  "Active customers in December" counts the 90 days up to December 31, and not the customers with an order in December.
+- **By months, each line looks back from its own last day.** Each of them is a question of its own, so there are at most 12 lines.
+- **The answer says it:** the time, and the days that were counted.
+- It needs a `thing`, and a `day` by which it looks back. A number that is made of other numbers alone takes `looks_back` from them and has none itself. A known answer (`known`) names the last day (`to`).
+
+### What it can be split by
+
+The map says it, so no agent guesses: every field to which each row leads, over links that have one partner on the other side. An order leads to its customer
+and to the region of this customer. It does not lead to a product, because it can have several lines, and would count once for each of them. Turnover by
+product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
+A number that is made of several can be split by what all of them lead to.
+
+The shortest way counts. Of two that are equally short the one with fewer links is meant, because the parts of a thing are the same thing: money that was paid back for a return belongs to the
+customer of the return, and not to the one of its order. When that says nothing either, the number has no such split, and the reason names both ways. A link that leads there directly decides it.
+
+In the [company map](../cloud/company-map.md) the page of an approved number lists these fields under **Can be split by**, for whoever may ask its sources.
+
+### In a question
+
+It is written like every other number of the company, alone or beside others. Numbers of two tables can stand beside each other in the same way, such as the turnover of the ERP beside the
+claims of Support, though neither of them is made of several sources:
+
+```sql
+SELECT region, claims_per_thousand, turnover FROM customer WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+SELECT date_trunc('month'), claims_per_thousand WHERE during('this year') GROUP BY 1
+SELECT region, turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth
+FROM customer GROUP BY region
+```
+
+- **`FROM` and `JOIN` only name the tables by whose columns it is split or chosen.** Each number brings its own rows, so nothing counts twice, whatever is named there. Without a split the query needs no table at all.
+- **Days are written without a column**, because each sum has a day of its own: `date_trunc('month')` and `during('last quarter')`. `ordered_on` in their place is refused when one of the sums counts by another day.
+- **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
+- **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
+- **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
+- **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
+- **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
+- **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
+- **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
+- **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
+- **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
+- **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
+
+### Amounts in several currencies
+
+They are never added up as they are. A table of rates of one of the sources changes them first. Its object says what it holds:
+
+```yaml
+id: rate
+table: dbo.TCURR
+fields:
+  month: { type: string, format: date, agents_may: [show] }
+  currency: { type: string, agents_may: [show] }
+  euros: { type: string, format: decimal, agents_may: [show] }
+rates: { currency: currency, since: month, rate: euros, into: EUR }
+```
+
+A rate holds from its day until the next one of the same currency. A table that has one for each month needs one for every month that is asked about, and a table with one for each day
+may leave out ten days: otherwise a rate that somebody forgot to write would give a number that is nearly right. `rates: { object: rate, day: sent_on }` in the number takes another day than the one by which
+it counts. An amount for whose day there is no rate gives no number, and the answer says which rate is missing. The check also finds an amount without a currency in the map,
+when a field beside it holds EUR in one row and USD in the next.
+
+The currency often stands in another table: a line of an order is in the currency of its order, and so is the money that goes back for a claim. Then its field says so, with the name
+of a thing or an object in front, and `_` in place of `-`:
+
+```yaml
+id: order-line
+fields:
+  net_amount: { type: string, format: decimal, currency_field: order.currency, agents_may: [show, add_up] }
+```
+
+A number over a thing finds the order through the links of the map, and changes each line with the rate of its day. Each row has to lead to one order, and in one way. A question that adds these amounts up
+itself has to join that table and take one currency, or group by it. Without this word nobody knows that the amounts are in two currencies, and they would be added up as they are.
 
 ## A condition over rows
 
@@ -126,8 +252,9 @@ is_missing(shipped_day) and promised_day < today()
 days_between(order_day, shipped_day) > 14
 ```
 
-- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
+- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, `minutes_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
+- **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
@@ -200,8 +327,10 @@ group by 1 order by 1
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
 | `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
 | `days_between(opened, closed)` | whole days |
+| `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
+| `not customer.is_test` in a query for orders, without `join` | brings the customer along as with `left join`, when exactly one link leads there and an order has at most one customer |
 | `contains(name, 'pump')`, `starts_with`, `like 'A%'`, `in (…)`, `between … and …`, `is null` | conditions |
 | `group by`, `having`, `order by`, `limit`, `distinct` | as in SQL |
 
@@ -212,7 +341,9 @@ What is refused, each time with a sentence that says what to write instead:
 - everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
 - a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
-  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out;
+  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out, and so do the days between the two,
+  `avg(days_between(order.day, parcel.arrived))`. A table with a row for each language, whose key is the number and the language, brings one row
+  once the query takes one of them: `name.language = 'E'`;
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row.
 
@@ -228,8 +359,22 @@ What is refused, each time with a sentence that says what to write instead:
    when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
 4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
    what would make the question smaller: a shorter time, fewer tables, one group of rows.
+
+   **The first lines of an order come from your index.** "The newest 20 orders", "the 10 largest invoices" or "when was the last order" are there in a few thousandths of a second, also in
+   a table with millions of rows, when PostgreSQL, MySQL, MariaDB, SQL Server or Oracle has an index on this column. Without one the database reads the whole table, and a large one is then too much
+   (`too_expensive` or `timeout`). So make an index for each column by which people ask for the newest or the largest: the day of the order, its amount. Where nearly no row fits the
+   condition of the question, the index is the long way; the Runtime ends it after half of the time and asks without it.
+
+   **So does one row by its number.** "What is with order 4711?" goes to the index of this column, whatever the column is in the table: a text, a whole number that the map calls a text, an id of the type
+   `uuid` or `uniqueidentifier`, a `char(10)` as old systems have it, a `varchar` of SQL Server or of MySQL with one of the older orders of letters. The number has to be written as the database shows it.
+   Words in it that begin with something (`like '47%'`) are looked for in every row, because capitals do not count there.
+
+   **And so do the rows of one person.** With "each person sees their own rows" the address of the person stands in every question that this person asks, in whatever capitals the database has it. In MySQL,
+   MariaDB and SQL Server an index on the column of the address is enough, when its order of letters takes capitals and small letters as the same, as most of them do. In PostgreSQL and Oracle
+   make the index on the small letters: `create index on orders (lower(sales_person))`.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
-   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
+   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. When a query with a number of the company
+   chooses no time at all, a sentence says that it counts all days, so that a model that was asked for a quarter and forgot it notices. Of an answer with many lines the model reads the first
    100, and the person sees them all.
 6. **An answer without a query names no figure that nobody has said.** Asked "And yesterday?" after an answer about last week, two models of a vendor made up a sum in 7 of 48
    tries, and said it as if they had looked. So a program goes through each answer for which the tables were not asked. A figure in it has to stand in what the agent was told: the
@@ -245,6 +390,7 @@ What is refused, each time with a sentence that says what to write instead:
 | `bad_query` | The query does not fit the map, or the database cannot do it. The sentence says what to write |
 | `no_person` | Nobody is named for whom it is asked. An agent that starts by a clock has no rows to see, so a question needs a person |
 | `too_expensive` | It would read more than the connection allows |
+| `no_partner` | Of several sources: so many rows of one have [no partner](questions-across.md#in-a-runtime) in another that a number would be wrong. The sentence says how many, and what has an answer |
 | `timeout` | The database needed longer than it may |
 | `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
 
@@ -419,6 +565,9 @@ is a text in 12, "shippedAt" is missing in 204." Without a model the names of th
   unique index.
 - **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
   one, because the database would read all of that collection again for each row.
+- **What can be done before the look into another collection is done there.** MongoDB looks there once for each row, which takes about five times as long as reading the row. So rows with the
+  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take one to two seconds on a small machine. When that
+  needs more memory than MongoDB gives, or the answer could need rows that were left away, the question is asked once more without it, and **How this was asked** shows that one.
 
 | Limit | What holds |
 | --- | --- |
@@ -653,7 +802,7 @@ name that the object gives for it, and a value is handed over beside the query.
 `packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `patterns.ts` finds the examples that fit a question and the one that a query follows, `checkQuestion` holds a query against it and gives a tree
 without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
 nine databases from this tree. For MongoDB `writePipeline` beside it writes the steps, `guard.ts` has the lists of what may stand in them, and `way.ts` says in words how an answer was found.
-`packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
+`packages/agent-ontology/src/questions/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
 `packages/agent-runtime/src/ontology-checks/__tests__` hold the others against it on every database. `packages/agent-spec/src/own-tables` reads what
 people have written into the cells of a sheet, finds the lists in a file of JSON (`json.ts`), and holds the file of a package against its business object.
 `apps/agent-runtime/src/table-desk` and `apps/agent-console/src/asking` are the page of the Console.

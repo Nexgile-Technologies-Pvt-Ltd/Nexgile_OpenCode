@@ -19,8 +19,9 @@
 
 import { appendOutputLog } from '../output-logs/store.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { approveHookFingerprints, computeHooksJsonFingerprint, getHooksJsonApprovalState, hooksJsonApprovalId } from './trust.ts';
 import { hookIdFromName } from './schema.ts';
@@ -46,6 +47,7 @@ import {
   type HooksLoadResult,
   type LoadedHook,
 } from './types.ts';
+import { mustNotLeadOut } from '../agent/core/project-files.ts';
 
 export { getHooksDir, loadHooksFromDir } from './legacy-files.ts';
 
@@ -148,6 +150,7 @@ export function approveAllProjectHooks(projectRoot: string, ids?: readonly strin
 
 function readScopeText(scope: HookFileScope, projectRoot: string): { path: string; text: string } {
   const path = hooksJsonPathFor(scope, projectRoot);
+  if (scope === 'project') mustNotLeadOut(path);
   return { path, text: existsSync(path) ? readFileSync(path, 'utf-8') : '' };
 }
 
@@ -273,7 +276,7 @@ export function appendHookRunRecord(workspaceRootPath: string, record: HookRunRe
     ...(record.error !== undefined ? { error: truncate(record.error) } : {}),
   };
   mkdirSync(dirname(path), { recursive: true });
-  appendFileSync(path, JSON.stringify(entry) + '\n', 'utf-8');
+  appendLinesSync(path, JSON.stringify(entry) + '\n');
   logHookRunToOutput(entry);
 
   try {

@@ -3,8 +3,12 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
-import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
+import { isTold, pressedHere } from '../../notifications/left-behind'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, wayFromHere, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility, visitNow } from '../router'
+import { DEV_ROUTES, SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
+
+/** What a built app has. From Bun 1.5 on, `bun test` says `import.meta.env.DEV`, so the table has the pages of a development build too. */
+const BUILT = SHELL_ROUTES.filter(route => !DEV_ROUTES.includes(route))
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
   expect(canonicalChatUrl('/o/acme/agents/start?route=allSessions')).toBe('/o/acme/agents/open?route=allSessions')
@@ -113,7 +117,7 @@ describe('matchShellRoute', () => {
 
   test('every route of the table is in the list above (a new route gets a row here)', () => {
     const tested = new Set(RESERVED.map(([, name]) => name))
-    expect(SHELL_ROUTES.map(route => route.name).filter(name => !tested.has(name))).toEqual([])
+    expect(BUILT.map(route => route.name).filter(name => !tested.has(name))).toEqual([])
   })
 
   test('a trailing slash, a query and a fragment do not change the route', () => {
@@ -133,7 +137,7 @@ describe('matchShellRoute', () => {
     '/o/%E0%A4%A/agents',
     '/__dev/runner',
   ])('%s is the not-found page', path => {
-    const route = matchShellRoute(path)
+    const route = matchShellRoute(path, BUILT)
     expect(route.name).toBe('notFound')
     expect(route.pattern).toBeNull()
   })
@@ -143,9 +147,10 @@ describe('matchShellRoute', () => {
   })
 
   test('the development runner matches only in a table that has it (development builds)', () => {
-    const withDev: ShellRouteDefinition[] = [...SHELL_ROUTES, { name: 'devRunner', pattern: '/__dev/runner', page: () => null, signIn: false, area: 'workspace', fullScreen: true }]
+    const withDev: ShellRouteDefinition[] = [...BUILT, { name: 'devRunner', pattern: '/__dev/runner', page: () => null, signIn: false, area: 'workspace', fullScreen: true }]
     expect(matchShellRoute('/__dev/runner', withDev).name).toBe('devRunner')
-    expect(SHELL_ROUTES.some(route => route.name === 'devRunner')).toBe(false)
+    expect(BUILT.some(route => route.name === 'devRunner')).toBe(false)
+    expect(SHELL_ROUTES.some(route => route.name === 'devRunner')).toBe(Boolean(import.meta.env.DEV))
   })
 
   test('every route has an area and a placeholder names its issue', () => {
@@ -289,6 +294,65 @@ describe('navigateShell', () => {
     expect(fake.entries).toEqual(['/', '/o/acme/agents'])
     expect(currentPath()).toBe('/o/acme/agents')
     expect(told).toBe(1)
+  })
+
+  test('an answer that comes late leads on only on the page of the press', () => {
+    navigateShell('/o/acme/studio/groups/7')
+    const go = wayFromHere()
+    // another choice on the same page
+    navigateShell('/o/acme/studio/groups/7?find=mia')
+    navigateShell('/o/acme/specs')
+    go('/o/acme/studio/access')
+    go('/o/acme/studio/access', { replace: true })
+    go('/o/acme/studio/access', { isGone: true })
+    expect(fake.entries).toEqual(['/', '/o/acme/studio/groups/7', '/o/acme/studio/groups/7?find=mia', '/o/acme/specs'])
+    // who is back where they pressed has begun anew there: what was made does not take it away …
+    fake.history.back()
+    go('/o/acme/studio/access')
+    expect(currentPath()).toBe('/o/acme/studio/groups/7')
+    // … but what is deleted still leads to its list
+    go('/o/acme/studio/access', { isGone: true })
+    expect(currentPath()).toBe('/o/acme/studio/access')
+  })
+
+  test('back at what was deleted meanwhile, the list above it is shown, and it counts as a visit only to come to another page', () => {
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1')
+    const [go, visit] = [wayFromHere(), visitNow()]
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1?tab=runs')
+    expect(visitNow()).toBe(visit)
+    navigateShell('/o/acme/specs/SHOP/feedback')
+    expect(visitNow()).toBe(visit + 1)
+    navigateShell('/o/acme/specs/SHOP/tests/cases/1')
+    go('/o/acme/specs/SHOP/items/SHOP-1')
+    expect(currentPath()).toBe('/o/acme/specs/SHOP/tests/cases/1')
+    go('/o/acme/specs/SHOP/tests?view=list')
+    expect(currentPath()).toBe('/o/acme/specs/SHOP/tests')
+  })
+
+  test('a refusal is missed by whoever left the page, also when they are back on it', () => {
+    const here = globalThis as { document?: unknown }
+    const document = here.document
+    here.document = { querySelector: () => ({ textContent: 'Work' }) }
+    try {
+      navigateShell('/o/acme/specs/SHOP/items?view=list')
+      const pressed = pressedHere()
+      expect([pressed.to, pressed.page]).toEqual(['/o/acme/specs/SHOP/items?view=list', 'Work'])
+      const [refused, said] = [new Error('No.'), new Error('No.')]
+      // the form is still there and says it
+      navigateShell('/o/acme/specs/SHOP/items?view=board')
+      expect(pressed.isMissed(refused)).toBe(false)
+      navigateShell('/o/acme/specs/SHOP/feedback')
+      expect(pressed.isMissed(refused)).toBe(true)
+      // the page is drawn anew, without the form
+      fake.history.back()
+      navigateShell('/o/acme/specs/SHOP/items')
+      expect(pressed.isMissed(refused)).toBe(true)
+      isTold(said)
+      expect(pressed.isMissed(said)).toBe(false)
+    } finally {
+      if (document === undefined) delete here.document
+      else here.document = document
+    }
   })
 
   test('moving to the address already shown adds no entry, so Back leaves the page after a double click', () => {

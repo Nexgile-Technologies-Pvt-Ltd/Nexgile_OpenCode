@@ -100,11 +100,14 @@ const CARD_ACTIONS: Readonly<Record<string, readonly CloudNeed[]>> = {
   update_setup: [APPROVE, SETTINGS],
 }
 
-/** AUT-7: how a goal is measured: a command runs in the workspace without a question, and a source is asked in the person's name. */
+/**
+ * AUT-7: how a goal is measured: a command runs in the workspace without a question, and a source is asked in the person's name. Whether they may ask for a number
+ * of the company map is no right of the workspace: the platform looks at it each time.
+ */
 const goalNeeds = ([, , goal]: readonly unknown[]): readonly CloudNeed[] => {
   const guards = fieldOf(goal, 'guards')
   const kinds = [goal, ...(Array.isArray(guards) ? guards : [])].map((one) => fieldOf(fieldOf(one, 'measure'), 'kind'))
-  return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
+  return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source' && kind !== 'map') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
 }
 
 /** WIS-6: a proposal of a look back is written with the right that writing it by hand needs. */
@@ -164,6 +167,7 @@ const OTHER_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[], usu
   'threads:prAction': ([, , , action], usual) => (action === 'merge_it' ? [MERGE] : usual),
   // to turn it off again merges nothing
   'threads:setPrSwitch': ([, , , name, on], usual) => (name !== 'mergeWhenReady' ? usual : on === false ? [[START, MERGE]] : [MERGE]),
+  'threads:stackAction': ([, , , action], usual) => (action === 'merge' ? [MERGE] : action === 'stop_merging' ? [[START, MERGE]] : usual),
   'prWatch:setAutoMerge': ([, , on], usual) => (on === false ? [[START, MERGE]] : usual),
 }
 /** The channels whose arguments decide; a test names each. */

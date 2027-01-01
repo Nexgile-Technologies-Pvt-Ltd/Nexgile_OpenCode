@@ -112,6 +112,7 @@ describe('a message', () => {
       expect((await sm.admitMessage('chat', message)).outcome).toBe('started')
       await until(() => events.some(({ type }) => type === 'complete'))
       expect(managed.messages).toMatchObject([{ role: 'user', underRules: { did: 'refused', rules: rule } }, { role: 'error', content: says, errorCode: 'message_rules' }])
+      expect(events.find(({ type }) => type === 'error'), 'the page that is open calls it what it is called after a reload').toMatchObject({ error: says, title: managed.messages[1]!.errorTitle! })
       expect(managed.isProcessing).toBe(false)
       expect(ended).toMatchObject([{ reason: 'error', refused: true, finalText: says }])
       expect(events.some(({ type }) => type === 'ai title')).toBe(false)

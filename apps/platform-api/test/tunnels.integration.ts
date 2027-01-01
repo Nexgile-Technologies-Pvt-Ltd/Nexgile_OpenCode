@@ -21,6 +21,7 @@ import { TUNNEL_LINE, TUNNEL_LINE_PATH, type TunnelNo } from '@nexgile/platform-
 import type { JwksCache } from '../../cloud-runner/src/jwks.ts'
 import { RunnerTunnels, tunnelTokenVerifier } from '../../cloud-runner/src/tunnels/index.ts'
 import type { Entered, PersonShells } from '../../cloud-runner/src/tunnels/shells.ts'
+import { RunnerClock } from '../src/modules/keys/runner-clock.ts'
 import { insertCredential, newRunnerToken } from '../src/modules/runners/credentials.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
@@ -576,6 +577,7 @@ describe('a right that is lost ends the line that is open', () => {
     ['they signed out on that computer', 'not_allowed', ({ refreshToken }) => revokeToken(w.t.db, refreshToken, null, new Date(w.clock.now))],
     ['the account was suspended', 'not_allowed', ({ person }) => w.t.admin`update users set suspended_at = ${new Date(w.clock.now)}, suspended_reason = 'test', suspended_by = 'test' where id = ${person.userId}`],
     ['the organisation was suspended', 'not_allowed', () => w.t.admin`update organizations set suspended_at = ${new Date(w.clock.now)}, suspended_reason = 'test', suspended_by = 'test' where id = ${A.id}`, () => w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${A.id}`],
+    ['the own key of the organisation was refused', 'not_allowed', () => w.t.admin`update organizations set key_locked_at = ${new Date(w.clock.now)} where id = ${A.id}`, () => w.t.admin`update organizations set key_locked_at = null where id = ${A.id}`],
     ['an administrator switched it off', 'off', () => rules({ isOn: false, ownKeys: false }), () => rules({ isOn: true, ownKeys: false })],
     ['the operator switched it off', 'off', () => switched(false), () => switched(true)],
     ['they are in another network now', 'outside', async () => { outside.isOn = true }],
@@ -884,6 +886,18 @@ describe('the workspace', () => {
       expect(await it.ended).toBe(why)
     })
   }
+
+  test('that refuses the program because its clock is wrong is asked again with the time of the database (LST-4)', async () => {
+    const right = w.deps.keys.runnerClock
+    try {
+      for (const offMs of [600_000, -300_000]) {
+        w.deps.keys.runnerClock = new RunnerClock(() => w.clock.now + offMs, async () => new Date(w.clock.now))
+        expect(await line((await ticketFor(await signedIn(P.owner), SSH)).ticket)).toMatchObject({ about: { hostKey: HOST_KEY } })
+      }
+    } finally {
+      w.deps.keys.runnerClock = right
+    }
+  })
 
   test('that is stopping at this moment is waited for, and started again for a person', async () => {
     const id = await workspace('leaves')

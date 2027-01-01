@@ -48,26 +48,32 @@ export const ASKS = Object.values<{ id: string; method: string; path: string; sc
 function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; asks: string[] }): void {
   /** What was pressed a moment ago, and sends something only now. */
   const MOMENT_MS = 250
-  /** The client asks by itself twice more when a request has a key, after 200 ms and a second. */
+  /** The client asks by itself twice more, after 200 ms and a second, when a request has a key or its route is `repeatable`. */
   const GIVES_UP_MS = 1600
   // kept now: a test may stop the page's clock later (`page.clock`)
   const [later, real] = [window.setTimeout.bind(window), window.fetch.bind(window)]
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands }
   let last: Press | null = null
   let isOurs = false
-  const begins = (on: EventTarget | null, isKey: boolean): void => {
+  const begins = (on: EventTarget | null, isKey: boolean, saves: KeyboardEventInit | null = null): void => {
     if (isOurs || !(on instanceof HTMLElement)) return
-    last = { at: now(), on, isKey, first: null, second: [], isAgain: false, meanwhile: 'pressed' }
+    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed' }
   }
   document.addEventListener('click', ({ target }) => begins((target as Element).closest('button, a, label, input, [role=button], [role=menuitem], [role=option], [role=switch]'), false), true)
-  document.addEventListener('keydown', ({ key }) => { if (key === 'Enter' || key === ' ') begins(document.activeElement, true) }, true)
+  document.addEventListener('keydown', ({ key, code, ctrlKey, metaKey }) => {
+    const on = document.activeElement
+    if (key.toLowerCase() === 's' && (ctrlKey || metaKey)) return begins(on, true, { key, code, ctrlKey, metaKey, bubbles: true, cancelable: true })
+    // in a text they are letters of it; only Enter in a field may send its form
+    const isText = on instanceof HTMLElement && (on.isContentEditable || (key === ' ' && on.matches('textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit])')))
+    if ((key === 'Enter' || key === ' ') && !isText) begins(on, true)
+  }, true)
 
   /** The button that Enter in a field of a form presses. */
-  const buttonOf = ({ on, isKey }: Press): HTMLElement => {
-    if (!isKey || on instanceof HTMLButtonElement || on.closest('[role=button], [role=menuitem], a')) return on
+  const buttonOf = ({ on, isKey, saves }: Press): HTMLElement => {
+    if (!isKey || saves !== null || on instanceof HTMLButtonElement || on.closest('[role=button], [role=menuitem], a')) return on
     const form = on.closest('form')
     return [...(form?.elements ?? [])].find((one): one is HTMLButtonElement => one instanceof HTMLButtonElement && one.type === 'submit') ?? on
   }
@@ -75,17 +81,20 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   const says = (): string[] => [...document.querySelectorAll<HTMLElement>('[role=alert], [data-sonner-toast]')].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
   const pressOnceMore = async (press: Press): Promise<void> => {
     const on = buttonOf(press)
+    // some pages ask what is true now before they say that nobody answered
+    for (const end = now() + 4_000; how === 'lost' && now() < end && standsNow(on) === 'locked';) await wait(50)
     const before = how === 'lost' ? says() : []
-    const words = (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
-    // the canvas: what a person does there stands on the page already, and the page sends it again
-    const isByItself = how === 'lost' && press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null
+    const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
+    const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], [aria-pressed], input[type=checkbox], label:has(input[type=checkbox])'))
     const stands = isByItself ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
       // what it sends belongs to this press, also when the test has pressed something else meanwhile
       last = press
       isOurs = true
-      on.click()
+      if (press.saves) (on.isConnected ? on : document.body).dispatchEvent(new KeyboardEvent('keydown', press.saves))
+      else on.click()
       isOurs = false
     }
     // told as soon as it has an answer: the test may open another page
@@ -102,11 +111,12 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   }
 
   const sends = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href)
+    // one file after the other goes to the same address, and only its name stands behind it
+    const { pathname, search } = new URL(input instanceof Request ? input.url : String(input), location.href)
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const press = last
     if (method === 'GET' || !/^\/api\/.*\/studio(\/|$)/.test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
-    const sent: Sent = { route: `${method} ${pathname}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
+    const sent: Sent = { route: `${method} ${pathname}${search}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
     if (press.first === null) {
       if (now() - press.at > MOMENT_MS) return real(input, init)
       press.first = sent
@@ -116,7 +126,7 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
       }, 30)
       const [answer] = await Promise.all([real(input, init).catch((error: unknown) => { if (how === 'twice') throw error }), wait(MOMENT_MS)])
       if (answer && how === 'twice') return answer
-      later(() => void pressOnceMore(press), sent.key === null ? 500 : GIVES_UP_MS)
+      later(() => void pressOnceMore(press), GIVES_UP_MS)
       throw new TypeError('Failed to fetch')
     }
     // the client asks again by itself: it finds nobody

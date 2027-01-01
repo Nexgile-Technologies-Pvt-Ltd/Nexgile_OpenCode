@@ -10,12 +10,15 @@ import { presetTimeZone, timeZoneChoices } from '../../cloud/agents/new-workspac
 import { formatNumber, zoneName } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useLastLook } from '../components/last-look'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
 import { sendUnlessSo } from '../hooks/already-so'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { insideCutover, insideStep } from '../inside'
 import type { Members } from '../open-points/parts'
 import { describedBy, Field } from '../parity/parts'
 import { KIND_HINT_KEYS, KIND_KEYS, minutesOf, placeOf, samePerson } from './model'
@@ -322,6 +325,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
         <PersonField id={`${id}-owner`} label={t(form.kind === 'decision' ? 'specs.cutover.step.decider' : 'specs.cutover.step.owner')} hint={form.kind === 'decision' ? t('specs.cutover.step.deciderHint') : undefined} members={members} value={owner} was={step?.owner ?? null} busy={busy} fault={shown('owner-typed')} onChange={setOwner} />
         <PersonField id={`${id}-deputy`} label={t('specs.cutover.step.deputy')} members={members} value={deputy} was={step?.deputy ?? null} busy={busy} fault={shown('deputy-typed')} onChange={setDeputy} />
       </div>
+      <PeopleNotRead client={client} orgId={params.orgId} projectId={params.projectId} />
       <div className="flex min-w-0 flex-wrap gap-3">
         <div className="min-w-0 flex-1 basis-60">
           <Field id={`${id}-length`} label={t('specs.cutover.step.length')} hint={t('specs.cutover.step.lengthHint')} fault={shown('length')}>
@@ -385,15 +389,23 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
 export function DeleteDialog({ client, params, plan, step, onClose, onStale, onDone }: DialogProps & { params: ProjectParams; plan: CutoverPlan; step?: CutoverStep; onDone(plan: CutoverPlan | null): void }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
+  const at = { ...params, planId: plan.id }
+  const read = async () => {
+    const now = await client.call('specs.cutover.get', { params: at })
+    const left = step && now.steps.find((s) => s.id === step.id)
+    return step && !left ? null : { plan: now, step: left }
+  }
+  const { look, since } = useLastLook({ plan, step }, read, (row) => (row.step ? insideStep(row.step) : insideCutover(row.plan)))
   const remove = () =>
     send(async () => {
+      await look()
       if (step) {
-        const now = await unlessGone(client.call('specs.cutover.deleteStep', { params: { ...params, planId: plan.id, stepId: step.id } }))
+        const now = await unlessGone(client.call('specs.cutover.deleteStep', { params: { ...at, stepId: step.id } }))
         if (now) return onDone(now)
         onStale()
         return onClose()
       }
-      await unlessGone(client.call('specs.cutover.delete', { params: { ...params, planId: plan.id } }))
+      await unlessGone(client.call('specs.cutover.delete', { params: at }))
       onDone(null)
     })
   return (
@@ -405,6 +417,7 @@ export function DeleteDialog({ client, params, plan, step, onClose, onStale, onD
       onClose={onClose}
       actions={<Buttons busy={busy} onClose={onClose} save=""><DangerButton onClick={() => void remove()} disabled={busy} aria-disabled={busy} data-cutover-delete-confirm="">{busy ? t('specs.transition.deleting') : t('specs.parity.head.delete')}</DangerButton></Buttons>}
     >
+      {since}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

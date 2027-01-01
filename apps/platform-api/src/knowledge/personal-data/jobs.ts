@@ -21,7 +21,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { noteMarkdown } from '../documents.ts'
 import { ExtractError } from '../extractor.ts'
 import { recognisedText } from '../file-pages.ts'
-import { deleteFile, findFile } from '../files.ts'
+import { deleteFile, findFile, lockKnowledge } from '../files.ts'
 import { LARGE_FILE_BYTES, withRecognised, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
 import { readAgain, storedLimit } from '../long-files.ts'
 import { OriginalAway, readOriginal } from '../originals.ts'
@@ -80,6 +80,7 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
     const purge = await ctx.db.withOrg(
       v.orgId,
       async (tx) => {
+        await lockKnowledge(tx)
         const file = (await findFile(tx, v.fileId, { lock: true })) ?? (await waitingFile(tx, v.fileId))
         const [still] = await tx.named('knowledge.personal_data.still_due')`
           select 1 from knowledge_versions where file_id = ${v.fileId} and version = ${v.version} and org_id = ${v.orgId} and personal_data = 'held' and personal_data_at < ${cutoff}`

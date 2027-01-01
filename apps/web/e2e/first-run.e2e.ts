@@ -45,6 +45,12 @@ interface Me {
 }
 const me = async (page: Page) => (await (await page.request.get('/api/v1/me')).json()) as Me
 
+/** Takes the organisation away again. The page goes first: what it still reads of the organisation would be not found. */
+async function gone(page: Page, which: { params: { orgId: string }; body: { confirmSlug: string } }): Promise<void> {
+  await page.goto('about:blank')
+  await platformClient(page.request).call('orgs.delete', which)
+}
+
 test.describe('the first page after a first sign-in', () => {
   test.beforeEach(({ consoleGuard }) => {
     test.skip(!!STAGING_DIR(), "people of their own come in through the local stack's development sign-in")
@@ -90,7 +96,39 @@ test.describe('the first page after a first sign-in', () => {
     // The company alone: no space of their own beside it
     expect(now.memberships).toEqual([expect.objectContaining({ slug: `northwind-${tag}`, role: 'owner' })])
     recordOrg({ id: now.memberships[0]!.orgId, slug: `northwind-${tag}`, owner: { email } })
-    await platformClient(page.request).call('orgs.delete', { params: { orgId: now.memberships[0]!.orgId }, body: { confirmSlug: `northwind-${tag}` } })
+    await gone(page, { params: { orgId: now.memberships[0]!.orgId }, body: { confirmSlug: `northwind-${tag}` } })
+  })
+
+  test('the server could not say whether the company is here: the page asks again by itself, and leaves what somebody has begun', async ({ page, browser, consoleGuard }) => {
+    consoleGuard.allow(/ERR_FAILED/)
+    const isCompany = '**/api/v1/me/company'
+    const [early, late] = [hex(), hex()]
+    await page.route(isCompany, route => route.abort())
+    await arrive(page, `marco@northwind-${early}.test`)
+    const notice = (of: Page) => of.getByText(en('web.firstRun.lookFailed'))
+    await expect(notice(page)).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.personal.heading'))
+    await page.unroute(isCompany)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.create.heading'), { timeout: 30_000 })
+    await expect(notice(page)).toHaveCount(0)
+    await expect(page.getByLabel(en('web.firstRun.create.name'), { exact: true })).toHaveValue(new RegExp(`northwind.${early}`, 'i'))
+
+    const context = await browser.newContext()
+    try {
+      const other = await context.newPage()
+      await other.route(isCompany, route => route.abort())
+      await arrive(other, `mia@northwind-${late}.test`)
+      await nameField(other).fill('Mia')
+      await other.unroute(isCompany)
+      await expect(notice(other)).toHaveCount(0, { timeout: 30_000 })
+      await expect(other.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.personal.heading'))
+      await expect(nameField(other)).toHaveValue('Mia')
+      await expect(nameField(other)).toBeFocused()
+      await other.locator('[data-first-run-other="create"]').click()
+      await expect(other.getByLabel(en('web.firstRun.create.name'), { exact: true })).toHaveValue(new RegExp(`northwind.${late}`, 'i'))
+    } finally {
+      await context.close()
+    }
   })
 
   test('an address that the page made up from the name and somebody has already gives way to the next free one', async ({ page, org, consoleGuard }) => {
@@ -105,7 +143,7 @@ test.describe('the first page after a first sign-in', () => {
     await expect(page).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}-2/`), { timeout: 30_000 })
     const [own] = (await me(page)).memberships
     recordOrg({ id: own!.orgId, slug: own!.slug, owner: { email } })
-    await platformClient(page.request).call('orgs.delete', { params: { orgId: own!.orgId }, body: { confirmSlug: own!.slug } })
+    await gone(page, { params: { orgId: own!.orgId }, body: { confirmSlug: own!.slug } })
   })
 
   test('an address of the organisation that is taken shows its field with the reason, and another one goes through', async ({ page, org, consoleGuard }) => {
@@ -131,7 +169,7 @@ test.describe('the first page after a first sign-in', () => {
     await expect(page).toHaveURL(url => url.pathname.startsWith(`/o/ada-${tag}/`), { timeout: 30_000 })
     const [own] = (await me(page)).memberships
     recordOrg({ id: own!.orgId, slug: own!.slug, owner: { email } })
-    await platformClient(page.request).call('orgs.delete', { params: { orgId: own!.orgId }, body: { confirmSlug: own!.slug } })
+    await gone(page, { params: { orgId: own!.orgId }, body: { confirmSlug: own!.slug } })
   })
 
   test('a colleague finds the company, asks an owner, and goes in once they are let in; the next ones join with one press', async ({ page, browser, org, signInAs }) => {

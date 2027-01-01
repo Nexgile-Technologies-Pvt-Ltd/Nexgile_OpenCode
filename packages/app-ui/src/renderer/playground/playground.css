@@ -1,0 +1,4 @@
+/* The styles of the playground, a page for developers: those of the app and the classes that only this page uses, which are not in the
+   app's own stylesheet, because that one is loaded before the first paint (docs/quality.md). */
+@import "../index.css";
+@source "./**/*.{ts,tsx,jsx}";

@@ -10,6 +10,8 @@ describe('what is written after nexgile cloud', () => {
       command: 'run', rest: ['Export in', 'the time zone'], isHere: true, mode: 'safe', budgetUsd: 0.5, context: ['a.log', 'b.log'], isPullRequest: true, isWatched: true, key: 'k', isJson: false,
     })
     expect(parseCloudArgs(['--json', 'list', '--state', 'needs-you, Working', '--limit', '3', '--everyone'])).toMatchObject({ command: 'list', isJson: true, state: ['needs_you', 'working'], limit: 3, isEveryone: true })
+    // Without a word the platform decides about a pull request
+    expect([['run', 'x'], ['run', 'x', '--no-pull-request'], ['run', 'x', '--pull-request']].map((argv) => parseCloudArgs(argv).isPullRequest)).toEqual([undefined, false, true])
     expect([parseCloudArgs(['run', 'x', '--mode', 'manual']).mode, parseCloudArgs(['run', 'x', '--mode', 'AUTO']).mode]).toEqual(['ask', 'guarded'])
     expect(parseCloudArgs(['watch', '0198a1b2', '-C', '/tmp/x', '--org', 'acme-dev'])).toMatchObject({ command: 'watch', rest: ['0198a1b2'], folder: '/tmp/x', org: 'acme-dev' })
     // A single dash is the pipe, and after two of them everything is a word

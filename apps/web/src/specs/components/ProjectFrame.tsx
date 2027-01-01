@@ -135,10 +135,10 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
     <div className="project-page-list" data-project-page={project.key} data-project-home={current === 'home' ? '' : undefined} data-spec-details={specDetails ? '' : undefined}>
       <header className="specs-project-header" data-bar="">
         {!loading && bar}
-        {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} />}
+        {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} loading={loading} />}
       </header>
       <ScrollPlace>
-        <div className={SPECS_PAGE}>
+        <div className={`project-page-sheet ${SPECS_PAGE}`}>
           {!loading && project.areas && <PartNote areas={project.areas} />}
           {!loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
@@ -174,9 +174,11 @@ export function ProjectNotes({ orgSlug, project }: { orgSlug: string; project: S
 /** SGN-10: that the person is a guest here, and until when. */
 function GuestNote({ orgId, projectId }: { orgId: string; projectId: string }) {
   const { t, i18n } = useTranslation()
-  const { items } = useGuestOrgs(true)
+  const { status, items } = useGuestOrgs(true)
   const org = items.find(o => o.orgId === orgId)
   const mine = org?.projects?.find(p => p.id === projectId)
+  // the whole page stands below it
+  if (!org && status === 'unknown') return <div data-answer-waits="" />
   if (!org || !mine) return null
   return (
     <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground" data-project-guest={mine.endsOn}>

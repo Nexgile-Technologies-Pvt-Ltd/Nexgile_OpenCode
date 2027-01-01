@@ -201,6 +201,8 @@ export const countLook = (tx: OrgTx, me: string, trial: Held): Promise<TrialRow>
 
 /** When it is looked at again. A person who asked for something in the meantime does not wait for it, also not for a release that they sent. */
 export async function setNext(tx: OrgTx, me: string, trial: Held, next: Date | null): Promise<void> {
+  // held by a statement of its own: one that waited here for a person who sends a release would not see the release
+  await tx.named('studio.trials.hold_next')`select from studio_trials where org_id = ${tx.orgId} and id = ${trial.id} for no key update`
   await tx.named('studio.trials.set_next')`
     update studio_trials set next_at = case when state = 'ready' then least(${next}::timestamptz, (select min(s.next_at) from studio_trial_releases s where s.org_id = studio_trials.org_id and s.trial_id = studio_trials.id)) else ${next}::timestamptz end
     where org_id = ${tx.orgId} and id = ${trial.id} and state = ${trial.state} and held_by = ${me}`
@@ -208,7 +210,7 @@ export async function setNext(tx: OrgTx, me: string, trial: Held, next: Date | n
 
 /** Its organisation is not there any more, or it is shut. */
 export async function organizationOf(tx: OrgTx): Promise<'open' | 'shut' | 'gone'> {
-  const [row] = await tx.named('studio.trials.organization')<{ gone: boolean; shut: boolean }>`select deleted_at is not null as gone, suspended_at is not null as shut from organizations where id = ${tx.orgId}`
+  const [row] = await tx.named('studio.trials.organization')<{ gone: boolean; shut: boolean }>`select deleted_at is not null as gone, suspended_at is not null or key_locked_at is not null as shut from organizations where id = ${tx.orgId}`
   return !row || row.gone ? 'gone' : row.shut ? 'shut' : 'open'
 }
 

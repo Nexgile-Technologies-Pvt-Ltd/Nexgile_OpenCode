@@ -285,6 +285,27 @@ describe('refreshing', () => {
     await first
     expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
   })
+
+  test('whoever waits for an answer that a newer one overtook goes on with the newer session, and not with the one of before', async () => {
+    const h = harness()
+    h.answer(me({ currentOrgId: ACME.orgId }))
+    await h.store.ensureLoaded()
+    const calls: Array<(value: unknown) => void> = []
+    ;(h.store as unknown as { deps: { client: { call: () => Promise<unknown> } } }).deps.client.call = () => new Promise((resolve) => calls.push(resolve))
+    // the person left Acme: the dialog asks, and so does the page that hears of it
+    const left = me({ currentOrgId: BETA.orgId, memberships: [BETA] })
+    const seen: unknown[] = []
+    const gone = h.store.refresh().then(() => seen.push(h.store.snapshot().session?.memberships.map((m) => m.orgId)))
+    void h.store.refresh()
+    void h.store.refresh()
+    calls[0]!(left)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(seen).toEqual([])
+    calls[1]!(left)
+    calls[2]!(left)
+    await gone
+    expect(seen).toEqual([[BETA.orgId]])
+  })
 })
 
 describe('signed out', () => {
@@ -676,6 +697,18 @@ describe('signOut (step 11)', () => {
     k.answer({ endSessionUrl: 'https://accounts.example/logout' })
     await k.store.signOut({ next: '/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account' })
     expect(k.assigned).toEqual(['/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account'])
+  })
+
+  test('pressed twice it happens once, and the tab goes to the provider: the second call would answer 401 and lead to /sign-in', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: 'https://accounts.example/logout' })
+    h.fail(new PlatformApiError({ status: 401, code: 'unauthenticated', message: 'auth.signOut: no session', routeId: 'auth.signOut' }))
+    await Promise.all([h.store.signOut(), h.store.signOut()])
+    await h.store.signOut()
+    expect(h.calls.filter((c) => c.id === 'auth.signOut')).toHaveLength(1)
+    expect([h.assigned, h.posted]).toEqual([['https://accounts.example/logout'], [SIGNED_OUT_MESSAGE]])
   })
 
   test('a failed call still clears the tab and goes to /sign-in; a javascript: address is never followed', async () => {

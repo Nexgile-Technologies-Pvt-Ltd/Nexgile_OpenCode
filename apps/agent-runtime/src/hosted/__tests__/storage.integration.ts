@@ -74,10 +74,10 @@ test('the pages of a large database are looked through seldom, and its size is a
   expect((await measure()) - before).toBeGreaterThan(5 * MB)
 })
 
-test('files are counted in a folder with all below it, and a folder that is not there has none', async () => {
+test('files are counted in a folder with all below it but those that are being written, and a folder that is not there has none', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-storage-'))
-  await mkdir(join(folder, 'a/b'), { recursive: true })
-  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5))])
+  await Promise.all([mkdir(join(folder, 'a/b'), { recursive: true }), mkdir(join(folder, '.making'))])
+  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5)), writeFile(join(folder, '.making/half'), 'x'.repeat(100))])
   expect([await bytesOf(inFolder(folder)), await bytesOf(inFolder(join(folder, 'none')))]).toEqual([15, 0])
   await rm(folder, { recursive: true })
 })

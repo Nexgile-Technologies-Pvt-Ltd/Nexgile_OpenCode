@@ -63,7 +63,7 @@ class FakeHost implements ThreadGitHost {
   private may(call: string): void {
     if (this.failing.delete(call)) throw new Error(`${call}: HTTP 502`)
   }
-  async requestsBy() { return this.kind === 'github' ? 'agent' as const : this.kind }
+  async requestsBy(): Promise<'agent' | Exclude<TemplateHost, 'github'>> { return this.kind === 'github' ? 'agent' : this.kind }
   async prForBranch(_cwd: string, branch: string) {
     const found = this.prs.findLast(p => p.head === branch)
     return found && this.record(found)
@@ -251,7 +251,7 @@ describe('every way follows the template of the team', () => {
       const path = join(folder, name)
       return statSync(path).isDirectory() ? (/^(?:__tests__|__fixtures__|node_modules)$/.test(name) ? [] : files(path)) : /\.ts$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : []
     })
-    const all = files(join(import.meta.dir, '..')).map(path => ({ path, text: readFileSync(path, 'utf8') }))
+    const all = files(join(import.meta.dir, '..')).map(path => ({ path: path.replaceAll('\\', '/'), text: readFileSync(path, 'utf8') }))
     const own = all.find(({ path }) => path.endsWith('threads/runner.ts'))!.text.match(/^.*\bthis\.openRequest\([\s\S]{0,400}/gm) ?? []
     expect(own).toHaveLength(3)
     for (const use of own) expect(use).toContain('body: await this.prDescription(')
@@ -465,6 +465,23 @@ describe('new lines are held against public code before the app opens a pull req
     expect(sent.filter(text => text.includes('nobody could compare'))).toEqual([])
     expect(get(th.id).prLookup).toBe(1)
     isAway = false
+    await runner.lookUpMissedPr('ws', projectId, th.id)
+    expect(host.prs).toHaveLength(1)
+    expect(get(th.id).prLookup).toBeUndefined()
+  })
+
+  it('nobody can say just now whose host it is: that is no "the agent opens it itself", and the next look opens the pull request', async () => {
+    start('bitbucket')
+    landing('pr')
+    const th = await begin()
+    change(th.worktree!, th.branch!)
+    // every question that the report asks: the one of the lookup, and the ones that only wait for it
+    const requestsBy = host.requestsBy.bind(host)
+    host.requestsBy = async () => { throw new Error('Timed out after 10 s.') }
+    await report()
+    expect(host.prs).toEqual([])
+    expect(get(th.id)).toMatchObject({ prLookup: 1, lastReport: { report: {} } })
+    host.requestsBy = requestsBy
     await runner.lookUpMissedPr('ws', projectId, th.id)
     expect(host.prs).toHaveLength(1)
     expect(get(th.id).prLookup).toBeUndefined()

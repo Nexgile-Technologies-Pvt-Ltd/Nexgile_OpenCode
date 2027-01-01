@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { MessageSquareText, Ticket } from 'lucide-react'
 import { AUTOMATION_LABEL_STARTER_ROLES, AUTOMATION_LIMITS, createIdempotencyKey, type TicketStartsList, type TicketStartsProject, type TicketWritingSettings } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { guidePath } from '../../guides/guides'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadFailed } from '../../settings/components/LoadFailed'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
@@ -157,7 +158,7 @@ export function TicketStarts({ orgId, orgSlug, client }: { orgId: string; orgSlu
         id="settings-ticket-starts"
         icon={Ticket}
         title={t('specs.automations.tickets.title')}
-        subtitle={t('specs.automations.tickets.hint')}
+        subtitle={<p>{t('specs.automations.tickets.hint')} <a href={guidePath('ticket-agents')} target="_blank" rel="noreferrer noopener" className={LINK} data-ticket-guide="">{t('specs.automations.tickets.guide')}</a></p>}
         toolbar={isEmpty && text === '' ? undefined : <ListSearch label={t('specs.automations.tickets.search')} value={text} onChange={setText} />}
       >
         {problem && !problem.silent && (

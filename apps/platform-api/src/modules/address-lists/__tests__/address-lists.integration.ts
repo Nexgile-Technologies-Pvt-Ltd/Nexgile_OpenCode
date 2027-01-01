@@ -6,6 +6,7 @@ import { agentWith } from '../../../../test/helpers/ask-agent.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { type Answer, type Person, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService } from '../../../flags/flags.ts'
+import { setClosed } from '../../installation/gate.ts'
 import { AddressLists } from '../address-lists.ts'
 import { comesFrom } from '../came-from.ts'
 import { type AddressWorld, addressWorld, HOME, listOf, OFFICE, OFFICE_RANGE, setSwitch } from './world.ts'
@@ -204,6 +205,18 @@ describe('whom it refuses', () => {
     expect((await denied()).length).toBe(4)
   })
 
+  test('a tool that was refused first, and wrote its own row, takes the hour from nobody: the next route writes one', async () => {
+    await a.save()
+    const ip = '203.0.113.173'
+    const own = await a.token(people().editor, ['org:read', 'specs:read'])
+    const away = { fetch: (url: string, init?: RequestInit) => { const headers = new Headers(init?.headers); headers.set('x-test-ip', ip); return a.app.fetch(url, { ...init, headers }) } } as typeof a.app
+    const denied = async () => ((await a.w.t.admin`select details from audit_events where org_id = ${a.ctx.orgA.id} and action = 'authz.denied' and host(ip) = ${ip}`) as Array<{ details: { reason: string } }>).map(({ details }) => details.reason)
+    for (let i = 0; i < 2; i++) expect((await agentWith(own.token, away).call('list_projects', { organisation: a.ctx.orgA.slug })).isError).toBe(true)
+    expect(await denied()).toEqual([])
+    for (let i = 0; i < 2; i++) expect((await callWith(a.app, own, 'GET', orgPath(), undefined, { 'x-test-ip': ip })).status).toBe(403)
+    expect(await denied()).toEqual(['address_refused'])
+  })
+
   test('"only watch" refuses nobody, and writes down who would have been: once for each caller, address and program, counted', async () => {
     await a.save({ mode: 'watch' })
     const token = await a.token(people().editor, ['org:read'])
@@ -373,6 +386,18 @@ describe('the way back of an owner', () => {
   const use = (token: string, who = people().owner, ip = HOME) => a.from(ip, who, 'POST', '/api/v1/me/ways-back/use', { token })
   const linkOf = (i = -1) => /\/way-back#token=([A-Za-z0-9_-]{43})/.exec(a.mail.at(i)!.text)![1]!
 
+  test('an installation that sends no email says so instead of promising one, and keeps nothing (CTL-10)', async () => {
+    await a.save()
+    setClosed(['mail'])
+    try {
+      expect(said(await send())).toEqual([409, 'conflict', 'no_email'])
+    } finally {
+      setClosed([])
+    }
+    expect(a.mail).toEqual([])
+    expect(await a.w.t.admin`select id from org_address_ways_back where org_id = ${a.ctx.orgA.id}`).toHaveLength(0)
+  })
+
   test('by email, once, for the browser that used it, for an hour, and in the audit log', async () => {
     await a.save()
     const { owner } = people()
@@ -401,6 +426,26 @@ describe('the way back of an owner', () => {
     a.w.clock.now -= 3_600_001
     // nothing in the database opens it: only the hash of the link is there
     expect(JSON.stringify(await a.w.t.admin`select * from org_address_ways_back`)).not.toContain(linkOf())
+  })
+
+  test('who is no Owner any more is let in no longer, in the middle of the hour: not by a route, and not by a line or the address of an app', async () => {
+    await a.save()
+    const { owner, admin } = people()
+    await send()
+    expect((await use(linkOf())).status).toBe(200)
+    const role = (who: Person, to: string) => a.w.t.admin`update memberships set role = ${to} where org_id = ${a.ctx.orgA.id} and user_id = ${who.userId}`
+    const fromHome = comesFrom({ kind: 'user', userId: owner.userId, sessionId: owner.sessionId, identityProviderId: null } as const, { address: readAddress(HOME)!, userAgent: null, written: new Set() } as never)
+    const isOut = async () => {
+      await a.app.deps.addressLists.reread()
+      return [(await a.from(HOME, owner, 'GET', orgPath())).status, a.app.deps.addressLists.outside(fromHome, a.ctx.orgA.id)]
+    }
+    expect(await isOut()).toEqual([200, false])
+    await role(admin, 'owner')
+    await role(owner, 'editor')
+    expect(await isOut()).toEqual([403, true])
+    await role(owner, 'owner')
+    await role(admin, 'admin')
+    expect(await isOut()).toEqual([200, false])
   })
 
   test('who signs in again meanwhile stays let in', async () => {

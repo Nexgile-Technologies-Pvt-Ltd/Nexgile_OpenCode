@@ -20,6 +20,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { mayThere, TASK_LIMITED_BY, TASK_START_LIMITS, TRIGGER_CATALOGUE, type TaskWaitReason } from '@nexgile/platform-client'
 import { TASK_STARTS_PER_CALL, type TaskStart, type TaskStartResult } from '@nexgile/shared/threads/task-starts'
+import { orgHalted } from '../../authz/halted.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { placeFor } from '../../modules/runners/access.ts'
@@ -101,6 +102,21 @@ interface WaitingRow {
 /** A script has to look at it first. */
 const isUnchecked = (m: WaitingRow): boolean => m.script !== null && m.checkAnswer === null && m.againOf === null
 
+/**
+ * CTL-5: with the rights of each person, the Git host is asked for those in whose name something waits here, as at every other door. Their place closes by its
+ * answer, and the look each minute may come later than a message.
+ */
+async function askTheHost(env: TaskStartsEnv, orgId: string, workspaceId: string): Promise<void> {
+  if (!(await env.rights.byPerson(orgId))) return
+  const people = await env.db.withOrg(orgId, (tx) => tx.named('cowork.task_starts_people')<{ id: string }>`
+    select m.in_name_of as id from cowork_task_messages m where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting' and m.in_name_of is not null
+    union select s.made_by from cowork_task_messages m join cowork_task_starts s on s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id
+      where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting' and s.made_by is not null
+    union select c.made_by from cowork_task_messages m join cowork_task_checks c on c.org_id = m.org_id and c.workspace_id = m.workspace_id and c.task_id = m.task_id
+      where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting' and m.kind = 'event' and c.made_by is not null`, { name: 'cowork.task_starts_people' })
+  for (const { id: userId } of people) await env.rights.beforeWork({ orgId, userId }, { workspaceId })
+}
+
 type Next =
   | { kind: 'none' }
   /** `until`: when there is room again, for a limit of the task. */
@@ -172,7 +188,8 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   let isSkipped = false
   for (const [taskId, limit] of full) if (!limit.waits) isSkipped = (await skipWaiting(tx, env, { workspaceId, taskId }, limit, waiting.find((m) => m.taskId === taskId)!.toldAt, now)) > 0 || isSkipped
   if (isSkipped) return { kind: 'again' }
-  if (!isOn(env, tx.orgId) || !env.flags.isEnabled(TASKS_START_FLAG, { orgId: tx.orgId })) return { kind: 'rest', reason: 'off' }
+  // a halted organisation: not handed to a runner that is still on its way down, either
+  if (!isOn(env, tx.orgId) || !env.flags.isEnabled(TASKS_START_FLAG, { orgId: tx.orgId }) || (await orgHalted(tx))) return { kind: 'rest', reason: 'off' }
 
   const mayStart = new Map<string, boolean>()
   const may = async (userId: string | null): Promise<boolean> => {
@@ -471,6 +488,7 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
   try {
     for (;;) {
       if (lost || ctx.signal.aborted) return
+      await askTheHost(env, orgId, workspaceId)
       const next = await env.db.withOrg(orgId, (tx) => nextStarts(tx, env, workspaceId, me, { canCheck }), { name: 'cowork.task_starts_next' })
       if (next.kind === 'none') return
       if (next.kind === 'again') continue

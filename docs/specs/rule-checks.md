@@ -199,6 +199,8 @@ which chance drew them:
 - A column that would be empty for every rule is left out: an example is a test case with numbers that a person accepted for the rule, and the handbook is quoted
   for who may read it. When a source is restricted, whoever takes the file out is asked first, as before every download.
 - The **lines of the program** are in it only when somebody ticks that. Nothing says what others answered.
+- **On paper** the table is one page wide with the headings on each page, so a verdict can be written beside its rule. With the lines of the program or many other
+  columns it goes on beside that page, with the number of the rule again.
 - The headings and the lists are in English, German or French. **Only what nobody graded yet** leaves out the rules that have an answer.
 
 **What to write to the expert.** For example:
@@ -219,6 +221,7 @@ not understood and what is still empty, and for each row what will happen. **Tak
   files, a file with a password and a photo are refused with a sentence that says what to do.
 - **What is not clear is asked, with its sheet and row**: a word that is on no list ("ok" is understood, "hmm" is not), two verdicts of one person for a rule,
   words of a rule that somebody changed, "Right" beside something else that is right. You say what it means, or leave the row out.
+- **How sure somebody is, in their own words** ("80 %", "I asked Kim"), is not asked. It stands in the remark of the verdict, as they wrote it.
 - **A rule that has other words by now** keeps the verdict as one about the old words: it counts for the figure, and nothing happens to the rule.
 - **The same file twice** changes nothing the second time. A newer file of the same expert takes the place of what they said before.
 - **After the sample has ended** the verdicts still go to the rules, but the figure stays as it was. A file of another sample is refused with the way to that sample.

@@ -116,7 +116,8 @@ describe('the tests that the program does by itself', () => {
     expect((await t.store.inArea('finance', (tx) => modelFacts(tx))).states).toEqual([])
     settings.areas.finance!.main = { ...main(), next: [main().next![0]!] }
     await later(92 * 24 * HOUR)
-    await tests.round('finance')
+    // the second one was not tested for as long, and the settings have it still
+    await tests.clean('finance')
     expect([await of('third'), (await tests.known('finance')).size]).toEqual([undefined, 2])
   })
 })

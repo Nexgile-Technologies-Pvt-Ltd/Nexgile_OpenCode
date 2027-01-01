@@ -11,7 +11,7 @@
  * app: a native notification that opens the project).
  */
 
-import { i18n } from '@nexgile/shared/i18n'
+import { i18n } from '@nexgile/shared/i18n/instance'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { readProjectChat, readRemindedWaits, readThreadsIndex, writeRemindedWaits } from '@nexgile/shared/threads'
 import { noticeSnapshot, projectNotices, reminderNotice, waitsOver, type NoticeSnapshot, type NoticeView, type ThreadNotice } from '@nexgile/shared/threads/lifecycle'

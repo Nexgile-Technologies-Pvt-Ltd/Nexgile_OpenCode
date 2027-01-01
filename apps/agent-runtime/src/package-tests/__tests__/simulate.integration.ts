@@ -124,9 +124,9 @@ describe('what never happens', () => {
     const own = world.settings((text) => text.replace(/\n +test: \{[^\n]*/, ''))
     const here = (bench = world.bench({ rooms: 3 }, own))
     const order: RoundOrder = { users: USERS, wishes: ALL, turns: 8, usd: '1', atOnce: 5, seed: 7 }
-    expect(runRound({ bench: here, pkg: helpdesk(), order, money: new RoundMoney('1'), models: here.asked, modelOf: () => 'x', pricesOf: here.judgingPrices, onTalk: () => {}, signal: new AbortController().signal })).rejects.toThrow('The connection "ledgerly" is not marked as test in this area.')
+    await expect(runRound({ bench: here, pkg: helpdesk(), order, money: new RoundMoney('1'), models: here.asked, modelOf: () => 'x', pricesOf: here.judgingPrices, onTalk: () => {}, signal: new AbortController().signal })).rejects.toThrow('The connection "ledgerly" is not marked as test in this area.')
     const noWay = Object.assign(Object.create(here) as typeof here, { whyNoWay: () => 'Nobody has given the secret of the connection "ledgerly" yet.' })
-    expect(runRound({ bench: noWay, pkg: helpdesk(), order, money: new RoundMoney('1'), models: here.asked, modelOf: () => 'x', pricesOf: here.judgingPrices, onTalk: () => {}, signal: new AbortController().signal })).rejects.toThrow('Nobody has given the secret of the connection "ledgerly" yet.')
+    await expect(runRound({ bench: noWay, pkg: helpdesk(), order, money: new RoundMoney('1'), models: here.asked, modelOf: () => 'x', pricesOf: here.judgingPrices, onTalk: () => {}, signal: new AbortController().signal })).rejects.toThrow('Nobody has given the secret of the connection "ledgerly" yet.')
     expect(world.model.calls).toBe(calls)
   })
 

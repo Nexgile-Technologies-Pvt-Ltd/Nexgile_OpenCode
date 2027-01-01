@@ -4,11 +4,12 @@
  *
  * `content` and `about` go in and out as text: their columns are `json`, so the fields of an entry stay in the order of its file.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { aloneBecause, canonicalText, entryDigest, reviewRank, riskOf, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import { STUDIO_MAP_LIMITS as L, STUDIO_MAP_STATES, type StudioMapAlone, type StudioMapDecision, type StudioMapDecisionKind, type StudioMapItem, type StudioMapKey, type StudioMapReviewers, type StudioMapRisk, type StudioMapState } from '@nexgile/platform-client'
 import type { Source } from '@nexgile/agent-spec/schema'
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 
@@ -198,6 +199,19 @@ export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly
   return rows.map(fromRow)
 }
 
+/** The links and the things that name one of these, each as `object/order`. */
+export async function entriesBeside(tx: OrgTx, projectId: string, names: readonly string[]): Promise<MapRow[]> {
+  if (names.length === 0) return []
+  const idsOf = (kind: string) => textList(tx, names.flatMap((name) => (name.startsWith(`${kind}/`) ? [name.slice(kind.length + 1)] : [])))
+  const [objects, things] = [idsOf('object'), idsOf('thing')]
+  const isEnd = (side: SqlFragment) => tx.fragment`e.content->${side}->>'object' = any(${objects}) or e.content->${side}->>'thing' = any(${things})`
+  const rows = await tx.named('studio.map.beside')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state <> 'removed' and (
+      (e.kind = 'link' and (${isEnd(tx.fragment`'from'`)} or ${isEnd(tx.fragment`'to'`)}))
+      or (e.kind = 'thing' and exists (select 1 from json_each(case when json_typeof(e.content->'in') = 'object' then e.content->'in' end) part where part.value->>'object' = any(${objects}))))`
+  return rows.map(fromRow)
+}
+
 const nameOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
 /** Every entry whose first source is this one: what it is called, and where it stands there. */
@@ -311,7 +325,7 @@ const filtered = (tx: OrgTx, projectId: string, f: ListFilter) => tx.fragment`
   and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
   and (${f.source}::text is null or ${f.source}::text = any(e.sources))
-  and (${f.search} = '' or position(lower(${f.search}) in lower(e.title)) > 0 or position(lower(${f.search}) in e.entry_id) > 0)`
+  and (${f.search === ''} or e.title ~ ${lookedForIn(f.search)} or e.entry_id ~ ${lookedForIn(f.search)})`
 
 export const itemJson = ({ rank: _rank, updatedAt, ...row }: ItemRow): StudioMapItem => ({ ...row, updatedAt: updatedAt.toISOString() })
 

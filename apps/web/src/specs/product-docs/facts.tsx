@@ -22,7 +22,7 @@ export const FACTS_LISTED = 5
 export function FactList({ more, children }: { more?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <ul className="flex min-w-0 max-w-full flex-col gap-1">{children}</ul>
+      <ul className="flex min-w-0 max-w-full flex-col gap-1 pointer-coarse:[&>li>a]:inline-flex pointer-coarse:[&>li>a]:min-h-11 pointer-coarse:[&>li>a]:items-center">{children}</ul>
       {more}
     </div>
   )

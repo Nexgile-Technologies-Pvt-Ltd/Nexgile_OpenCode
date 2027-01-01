@@ -28,6 +28,7 @@ import {
   type TestCasePage,
 } from '@nexgile/platform-client'
 import { AI_TARGET_KINDS, AI_VERDICTS, compareAiRuns } from '@nexgile/spec-model/ai-behavior'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -220,6 +221,26 @@ describe('a run against a target', () => {
     const now = await detail(projectId, set.setId!)
     expect([now.resultCount, now.results.map((r) => r.id), now.targets.map((t) => [t.verdict, t.isCounted])]).toEqual([1, [first.resultId!], [['missed', true]]])
     expect((await audits(projectId)).map((a) => [a.verb, a.right, a.missed])).toEqual([['test_set.imported', undefined, undefined], ['test_result.imported', 93, 1], ['test_result.imported', 96, 0], ['test_result.deleted', undefined, undefined]])
+  })
+
+  test('counted while somebody imports the same test cases: neither waits for the other (#2487)', async () => {
+    const projectId = await aProject()
+    const specs = [await aSpec(projectId, [PLAIN, target(RIGHT())])]
+    const set = await bring(projectId)
+    await ran(projectId, set.setId!, runCsv({ Orders: 3 }), { ranOn: day(-3) })
+    // its target has no case yet
+    specs.push(await aSpec(projectId, [PLAIN, target(RIGHT())]))
+    let counted: ReturnType<typeof ran>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as an import takes them
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
+      counted = ran(projectId, set.setId!, runCsv({ Orders: 2 }), { ranOn: day(-1) })
+      expect(await answeredOrWaiting(w, counted)).toBe('waiting')
+      await tx`select 1 from test_cases where project_id = ${projectId} for no key update`
+    })
+    expect((await counted!).targets.map((t) => t.verdict)).toEqual(['reached', 'reached'])
+    expect((await criteria(projectId)).toSorted()).toEqual(specs.map(({ slug }) => `${slug}:1.2 pass`).toSorted())
   })
 
   test('a look at the file says the same and stores nothing', async () => {

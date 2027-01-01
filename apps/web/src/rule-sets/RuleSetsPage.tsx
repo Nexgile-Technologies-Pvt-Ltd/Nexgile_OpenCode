@@ -13,6 +13,7 @@ import { formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
@@ -107,7 +108,7 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.settings.ruleSets.title')}>{t('web.settings.ruleSets.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.ruleSets.title')}>{t('web.settings.ruleSets.description')} <SettingsGuide guide="company-control" section="rule-sets" /></SettingsPageHeading>
         {list && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={isFull} aria-describedby={isFull ? `${id}-full` : undefined} onClick={() => setOpen({ kind: 'new', from: '' })} data-rule-set-new="">
             <Plus aria-hidden="true" className="size-4" />{t('web.settings.ruleSets.new.open')}
@@ -117,7 +118,7 @@ function Loaded() {
       {isFull && <p id={`${id}-full`} className="text-label-sm text-secondary">{t('web.settings.ruleSets.full', { max: list.limit })}</p>}
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="rule-sets" />}
-      <p ref={sentence} tabIndex={-1} role="status" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
+      <p ref={sentence} tabIndex={-1} role="status" data-press-result="" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
       {list && (
         <div className="@container min-w-0">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_24rem]" data-rule-sets={list.items.length}>

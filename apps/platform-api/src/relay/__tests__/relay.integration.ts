@@ -106,6 +106,17 @@ describe('pairing', () => {
     expect((await new MadeUpRelay(app, w.clock).pair(await codeOf(id))).status).toBe(200)
   })
 
+  test('a code of somebody who is no Admin any more does not work either', async () => {
+    const admin = await w.signIn(`admin-${crypto.randomUUID().slice(0, 8)}@relay.test`)
+    await addMember(w, A, admin, 'admin')
+    const { id } = await create()
+    const { code } = ok(await call('POST', `/knowledge-connections/${id}/pairing-code`, undefined, admin))
+    ok(await w.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: 'editor' }))
+    expect(reasonOf(await new MadeUpRelay(app, w.clock).pair(code))).toEqual([400, 'code_invalid'])
+    ok(await w.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: 'admin' }))
+    expect((await new MadeUpRelay(app, w.clock).pair(code)).status).toBe(200)
+  })
+
   test('only the last code works, and a code of a removed connection does not', async () => {
     const { id } = await create()
     const [first, second] = [await codeOf(id), await codeOf(id)]
@@ -327,6 +338,8 @@ describe('orders', () => {
     expect((await other.relay.orders({ busy: [order!.id], free: 0 }))).toEqual([])
     await relay.answer(order!.id, { failed: 'unavailable' })
     expect(await asked).toBe('unavailable')
+    // the relay's own log has the error under the same number
+    expect(log.entries().filter(({ event }) => event === 'relay.order_failed').at(-1)).toMatchObject({ org_id: A, order_id: order!.id, reason: 'unavailable' })
   })
 
   test('one that the relay does not speak of any more is given again, and given up after three times', async () => {

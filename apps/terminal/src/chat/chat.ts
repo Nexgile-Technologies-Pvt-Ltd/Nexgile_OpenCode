@@ -6,10 +6,10 @@ import { processEvent } from '@nexgile/app-ui/renderer/event-processor/processor
 import type { AgentEvent, SessionState } from '@nexgile/app-ui/renderer/event-processor/types.ts'
 import type { Message, PermissionRequest, StoredAttachment } from '@nexgile/core/types'
 import type { FileAttachment } from '@nexgile/shared/utils/files'
-import { groupMessagesByTurn, type AssistantTurn, type Turn } from '@nexgile/ui/chat/turn-utils'
+import { groupMessagesByTurn, type ActivityItem, type AssistantTurn, type Turn } from '@nexgile/ui/chat/turn-utils'
 import type { CredentialResponse, McpElicitationRequest, PermissionResponseOptions, SendMessageOptions, Session, SessionCommand, SessionEvent, UserQuestionAnswer, UserQuestionRequest } from '@nexgile/shared/protocol'
 import { EngineGoneError, type EngineConnection } from '../engine/connection'
-import { useAppWords } from '../words'
+import { t, useAppWords } from '../words'
 
 // Before the app's functions put anything of a chat into words: without them each step would be an empty line
 useAppWords()
@@ -58,12 +58,19 @@ export class Chat {
   private readonly asked = new Map<string, Ask>()
   private isLoading = false
   private sent: Sent | null = null
+  private readonly onTheirWay = new Set<Promise<unknown>>()
+  /** Names of the messages that came through here, and not from another window of this chat */
+  private readonly own = new Set<string>()
   /** Plans that the person left for later */
   private readonly left = new Set<string>()
   private grouped: { messages: Message[]; isProcessing: boolean; turns: Turn[] } | null = null
   private readonly off: () => void
   /** Why the last answer did not come, when it is no message of the chat itself */
   problem: string | null = null
+  /** What happened to the chat as a whole, here or in another window, and stands nowhere in it: for whoever still shows what was there */
+  remark: { text: string } | null = null
+  /** What the tasks in the background do at this moment, by their name and by their step */
+  private readonly doing = new Map<string, string>()
 
   private constructor(private readonly engine: EngineConnection, session: Session, private readonly events: ChatEvents) {
     this.state = { session, streaming: null }
@@ -79,10 +86,24 @@ export class Chat {
   get session(): Session { return this.state.session }
   get id(): string { return this.state.session.id }
   get isWorking(): boolean { return this.state.session.isProcessing }
+  /** Whether there is something to stop: also a message on its way, which the engine has not said anything about yet */
+  get canStop(): boolean { return this.isWorking || this.onTheirWay.size > 0 }
   get asks(): Ask[] { return [...this.asked.values()] }
 
+  isOwn(message: Pick<Message, 'id' | 'sentAs'>): boolean { return this.own.has(message.sentAs ?? message.id) || this.own.has(message.id) }
+
   /** What the engine says about this moment ("Compacting the chat"), while it says something */
-  get status(): string | undefined { return this.state.session.currentStatus?.message }
+  get status(): string | undefined {
+    const { currentStatus: said } = this.state.session
+    if (said?.statusType === 'waiting_for_tools') return t('chat.processing.startingTools', { names: said.message })
+    if (said?.statusType === 'model_at_work') return t(said.message === 'writing' ? 'chat.processing.writing' : 'chat.processing.thinking')
+    return said?.message
+  }
+
+  /** What a step that goes on in the background does now, as far as it says so */
+  nowIn(step: ActivityItem): string | undefined {
+    return step.status === 'backgrounded' ? this.doing.get(step.taskId ?? '') ?? this.doing.get(step.toolUseId ?? '') : undefined
+  }
 
   get turns(): Turn[] {
     const { messages, isProcessing } = this.state.session
@@ -129,7 +150,20 @@ export class Chat {
       case 'user_question_closed':
       case 'elicitation_closed': this.asked.delete(event.requestId); break
       // The person took it back
-      case 'messages_truncated': this.sent = null; break
+      case 'messages_truncated': {
+        this.sent = null
+        const { messages } = this.state.session
+        const [words = ''] = (messages.find((message) => message.id === event.fromMessageId)?.content ?? '').trim().split('\n')
+        this.remark = { text: `The chat was taken back to before the message${words ? ` “${words.slice(0, 80)}${words.length > 80 ? '…' : ''}”` : ''}. What came after it, the agent does not know any more.` }
+        break
+      }
+      case 'messages_restored': this.remark = { text: 'The part of the chat that was gone is back again.' }; break
+      case 'session_deleted': this.remark = { text: 'This chat was deleted.' }; break
+      case 'task_activity': {
+        const words = event.summary ?? [event.lastToolName, event.toolUses ? `${event.toolUses} steps so far` : ''].filter(Boolean).join(', ')
+        for (const name of [event.taskId, event.toolUseId]) if (name && words) this.doing.set(name, words)
+        break
+      }
       case 'complete':
       case 'interrupted': this.dropAsks(); break
       default:
@@ -181,13 +215,16 @@ export class Chat {
 
   async send(text: string, options: SendMessageOptions = {}, id = `terminal-${crypto.randomUUID()}`, files: SentFiles = {}): Promise<void> {
     this.sent = { id, text, options, files }
+    this.own.add(id)
     this.problem = null
     // Shown at once; the engine's own message takes its place
     const message: Message = { id, role: 'user', content: text, timestamp: Math.max(Date.now(), ...this.state.session.messages.slice(-1).map((one) => one.timestamp + 1)), isPending: true, ...(this.isWorking ? { isQueued: true } : {}) }
     this.state = { ...this.state, session: { ...this.state.session, messages: [...this.state.session.messages, message] } }
     this.events.change()
+    const arrives = this.engine.api.sendMessage(this.id, text, files.attachments, files.stored, { ...options, optimisticMessageId: id, sentAs: id })
+    this.onTheirWay.add(arrives)
     try {
-      await this.engine.api.sendMessage(this.id, text, files.attachments, files.stored, { ...options, optimisticMessageId: id, sentAs: id })
+      await arrives
     } catch (error) {
       if (error instanceof EngineGoneError) return
       this.sent = null
@@ -195,6 +232,8 @@ export class Chat {
       this.problem = error instanceof Error ? error.message : String(error)
       this.events.giveBack?.(text)
       this.events.change()
+    } finally {
+      this.onTheirWay.delete(arrives)
     }
   }
 
@@ -216,6 +255,8 @@ export class Chat {
   }
 
   async stop(): Promise<void> {
+    // A Stop that overtakes the message would find nothing to stop, and the work would begin after it
+    await Promise.allSettled(this.onTheirWay)
     await this.engine.api.cancelProcessing(this.id)
   }
 

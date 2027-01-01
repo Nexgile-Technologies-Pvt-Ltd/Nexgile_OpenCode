@@ -13,6 +13,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { tryContent, tryEntry } from './checks.ts'
+import { seesDraft } from './drafting/view.ts'
 import { compareWith, putDrafts } from './drafts.ts'
 import { CompanyMapStreams } from './events.ts'
 import { SignedIn } from './people.ts'
@@ -35,9 +36,10 @@ const OWN_ROWS = { none: 'writes its own company_map.* rows in the transaction o
 
 const NO_ROW = { none: 'changes nothing: it says what would be wrong with a text, or what drafts would change' } as const
 
+const NO_DRAFT = '00000000-0000-0000-0000-000000000000'
 const LAST_EVENT = /^[0-9]{1,19}$/
 
-function doerOf(ctx: RequestContext): Doer {
+export function doerOf(ctx: RequestContext): Doer {
   const { actorType, actorId } = auditActor(ctx.principal)
   return { audit: { type: actorType, id: actorId }, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null } }
 }
@@ -55,7 +57,11 @@ export function companyMapHandlers(deps: AppDeps): Handlers<typeof COMPANY_MAP_R
   const keyOf = ({ kind, entryId }: { kind: Parameters<typeof mapEntry>[3]['kind']; entryId: string }) => ({ kind, id: entryId })
 
   return {
-    'companyMap.list': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { query }) => mapList(env, orgScope(ctx).tx, viewerOf(ctx), query) },
+    'companyMap.list': { authz: READ, rateLimit: READS, audit: null, handle: async (ctx, { query }) => {
+      const [{ tx }, viewer] = [orgScope(ctx), viewerOf(ctx)]
+      // one that is not for this person has no entries, as one that is not there
+      return mapList(env, tx, viewer, query.draft !== undefined && !(await seesDraft(tx, viewer, query.draft)) ? { ...query, draft: NO_DRAFT } : query)
+    } },
     'companyMap.get': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { params }) => mapEntry(env, orgScope(ctx).tx, viewerOf(ctx), keyOf(params)) },
     'companyMap.history': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => mapHistory(orgScope(ctx).tx, viewerOf(ctx), keyOf(params), query.before) },
     'companyMap.events': {
@@ -65,7 +71,7 @@ export function companyMapHandlers(deps: AppDeps): Handlers<typeof COMPANY_MAP_R
       async handle(ctx, { params, query }) {
         const { userId } = SignedIn.of(ctx)
         const isBack = LAST_EVENT.test(ctx.headers.get('last-event-id')?.trim() ?? '') || query.lastEventId !== undefined
-        return { body: await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { userId, isBack }), { userId, name: 'company_map.events.open' }) }
+        return { body: await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { userId, isBack, window: query.window ?? null, sessionId: ctx.principal.kind === 'user' ? ctx.principal.sessionId : null }), { userId, name: 'company_map.events.open' }) }
       },
     },
     'companyMap.settings': { authz: APPROVE, rateLimit: DECISIONS, audit: OWN_ROWS, handle: (ctx, { body }) => setMap(env, orgScope(ctx).tx, deciderOf(ctx), body) },

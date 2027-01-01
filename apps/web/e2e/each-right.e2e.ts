@@ -30,7 +30,9 @@ const SWITCHES = [
   'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections', 'cloud.company_map',
 ]
 
-test('each right brings its button, and without it the button is not there', async ({ page, org, addMember, signInAs, browser, consoleGuard }) => {
+/** In two halves, each with pages of its own: one after the other they take Firefox longer than the seven minutes that a test has. */
+const HALVES = 2
+for (const half of [1, HALVES]) test(`each right brings its button, and without it the button is not there (${half} of ${HALVES})`, async ({ page, org, addMember, signInAs, browser, consoleGuard }) => {
   test.setTimeout(420_000)
   // a page that somebody may not open asks nothing; its address opened by hand says so
   consoleGuard.allow(/status of (403|404)/)
@@ -100,7 +102,8 @@ test('each right brings its button, and without it the button is not there', asy
     'rules.manage': ['settings/rule-sets', '[data-rule-set-new]'],
   }
   const only = process.env.RIGHT_ONLY ? new RegExp(process.env.RIGHT_ONLY) : /./
-  const rights = (Object.keys(PLACES) as Outside[]).filter(id => only.test(id))
+  const everyPage = [...new Set(Object.values(PLACES).map(([path]) => path))]
+  const rights = (Object.keys(PLACES) as Outside[]).filter(id => only.test(id) && everyPage.indexOf(PLACES[id][0]) % HALVES === half - 1)
   expect(RIGHT_IDS.filter(id => RIGHTS[id].group !== 'cowork' && id !== 'skills.publish' && !(id in PLACES))).toEqual([])
 
   const role = await makeRole(client, org, { name: 'One right', rights: [] })

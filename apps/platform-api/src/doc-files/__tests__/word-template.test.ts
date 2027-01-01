@@ -108,6 +108,40 @@ describe('the header, the footer and the page', () => {
   })
 })
 
+describe('the page numbers of the contents', () => {
+  /** Styles with a font for the text and one for the headings, which have theirs from a style that they are based on. */
+  const styles = (text: string, headings: string, more = ''): TemplateParts['styles'] => [
+    ['Normal', 'Normal', `<w:rPr><w:rFonts w:ascii="${text}" w:hAnsi="${text}"/>${more}<w:sz w:val="22"/></w:rPr>`],
+    ['Heading', 'Heading', `<w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="${headings}" w:hAnsi="${headings}"/></w:rPr>`],
+    ['Heading1', 'heading 1', '<w:basedOn w:val="Heading"/>'],
+    ['Heading2', 'heading 2', '<w:basedOn w:val="Heading"/>'],
+  ]
+  /** As the template of a current Word has it. */
+  const KERNED = '<w:kern w:val="2"/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="standardContextual"/>'
+  /** Parts of about half a page each. The contents have a line for the document too. */
+  const parts = (count: number) => Array.from({ length: count }, (_, i) => `## Part ${i + 1}\n\n${'The customer chooses how to pay, and we accept cards and an invoice.\n\n'.repeat(24)}`).join('')
+  const numbers = (word: ReturnType<typeof wordFile>) => [...word.xml('word/document.xml').matchAll(/PAGEREF _Toc[^<]*<\/w:instrText>.*?<\/w:p>/g)].map((m) => /<w:t\b[^>]*>(\d*)<\/w:t>/.exec(m[0])?.[1] ?? '')
+
+  test('are there with the template of a current Word, whose text is kerned and whose headings have a font without known widths', async () => {
+    const exact = numbers((await made(templateFile({ styles: styles('Aptos', 'Aptos') }), parts(16))).word)
+    expect(exact).toHaveLength(17)
+    expect(exact[0]).toBe('2')
+    expect(Number(exact[16])).toBeGreaterThan(8)
+    for (const template of [styles('Aptos', 'Aptos Display', KERNED), styles('Aptos', 'Aptos', KERNED), styles('Aptos', 'Aptos Display')]) {
+      const { word } = await made(templateFile({ styles: template }), parts(16))
+      expect(numbers(word)).toEqual(exact)
+      // only the copy that is measured is set plainly
+      if (template![0]![2]!.includes('kern')) expect(word.xml('word/styles.xml')).toContain('<w:kern w:val="2"/>')
+    }
+  }, 60_000)
+
+  test('of a text in a font without known widths are there in a short file, and left for Word in a long one', async () => {
+    const template = templateFile({ styles: styles('House Sans', 'House Sans') })
+    expect(numbers((await made(template, parts(2))).word)).toEqual(['2', '2', expect.stringMatching(/^[23]$/)])
+    expect(numbers((await made(template, parts(16))).word)).toEqual(Array.from({ length: 17 }, () => ''))
+  }, 60_000)
+})
+
 describe('what never comes along', () => {
   test("the template's own text and properties", async () => {
     const { stored, word } = await made(templateFile({ body: line('Secret plan of the last project'), parts: { 'docProps/core.xml': new TextEncoder().encode('<x>Ada Author</x>'), 'customXml/item1.xml': new TextEncoder().encode('<x>secret data</x>') } }))

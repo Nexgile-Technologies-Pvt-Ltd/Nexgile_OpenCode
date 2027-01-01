@@ -186,7 +186,7 @@ export function TopicsView({ value, at, rights: given, busy, problem, onAction, 
               <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, null, startSearch({ from: 'topics', topic: null }))} className={`${SECONDARY_BUTTON_CLASS} mt-2 w-fit`} data-topics-people="">{t('specs.topics.askPeople')}</ShellLink>
             )}
           </div>
-          <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(24rem,100%),1fr))] gap-3 p-3">
+          <ul className="grid min-w-0 gap-3 p-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(24rem, 100%), 1fr))' }}>
             {group.items.map((topic) => <TopicRow key={topic.id} topic={topic} at={at} rights={rights} busy={busy} problem={problem?.topic === topic.id ? problem.problem : null} onAction={onAction} />)}
           </ul>
         </section>
@@ -308,6 +308,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const check = (from: Element | null) => askAboutTopics(params, t('specs.topics.agent.check'), TOPICS_SKILL_SOURCE, from)
   const own: OwnInBar = {
     fact: t('specs.topics.fact'),
+    waits: state.status === 'loading',
     action: mayCheck && { id: 'check', label: t('specs.topics.agent.checkButton'), icon: ListChecks, data: { 'data-topics-check': '' }, onSelect: check },
     entries: [{ id: 'orgTopics', label: t('specs.topics.ownLink'), icon: List, href: orgTopicsPath(org.slug), data: { 'data-topics-own': '' } }],
   }

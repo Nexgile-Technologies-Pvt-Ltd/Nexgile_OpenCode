@@ -14,6 +14,7 @@ import { formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptMost } from '../../shell/kept-place'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { KIND_LOOK } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -69,7 +70,7 @@ const percentOf = (n: number, all: number) => formatPercent(share(n, all))
 function Bar({ percent, className = '' }: { percent: number; className?: string }) {
   return (
     <span aria-hidden="true" className={`block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10 ${className}`}>
-      <span className="block h-full rounded-full bg-accent-solid motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
+      <span className="block h-full rounded-full bg-accent motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
     </span>
   )
 }
@@ -250,7 +251,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
   const { t } = useTranslation()
   const person = usePersonName()
   const id = useId()
-  const [shown, setShown] = useState(PAGES_SHOWN)
+  const [shown, setShown] = useKeptMost('writing-pages', PAGES_SHOWN)
   const rows = useMemo(() => readyRows(pages.pages), [pages])
   const body = useRef<HTMLTableSectionElement>(null)
   const goOn = useRef<number | null>(null)
@@ -329,7 +330,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
           className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`}
           onClick={() => {
             goOn.current = shown
-            setShown((n) => n + PAGES_MORE)
+            setShown(shown + PAGES_MORE)
           }}
           data-work-pages-more={rest}
         >
@@ -369,7 +370,7 @@ type LineButtonProps = Omit<Parameters<typeof LineButton>[0], 'line'>
 function Lines({ lines, isDiffers = false, isAnswered = false, ...button }: LineButtonProps & { lines: readonly RecoveryReportLine[]; isDiffers?: boolean; isAnswered?: boolean }) {
   const { t } = useTranslation()
   const stateWords = useStateWords()
-  const [shown, setShown] = useState(LINES_SHOWN)
+  const [shown, setShown] = useKeptMost(`writing-${isAnswered ? 'answered' : isDiffers ? 'differs' : 'waits'}`, LINES_SHOWN)
   const rest = lines.length - shown
   return (
     <>
@@ -386,7 +387,7 @@ function Lines({ lines, isDiffers = false, isAnswered = false, ...button }: Line
           </li>
         ))}
       </ul>
-      {rest > 0 && <button type="button" className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`} onClick={() => setShown((n) => n + LINES_MORE)} data-work-lines-more={rest}>{t('specs.recovery.work.waits.more', { count: rest, number: formatNumber(rest) })}</button>}
+      {rest > 0 && <button type="button" className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`} onClick={() => setShown(shown + LINES_MORE)} data-work-lines-more={rest}>{t('specs.recovery.work.waits.more', { count: rest, number: formatNumber(rest) })}</button>}
     </>
   )
 }
@@ -479,7 +480,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
       {notices}
       {lost && !isOutOfReach(lost) && <SpecsProblemNotice problem={lost} onRetry={readAgain} />}
       {goneSince !== null && isOutOfReach(lost) && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
-      <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
       <SaidOnceAMinute words={words} />
       {!work ? (
         error ? <SpecsProblemNotice problem={recoveryProblem(error)} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t('specs.recovery.work.loading')} />

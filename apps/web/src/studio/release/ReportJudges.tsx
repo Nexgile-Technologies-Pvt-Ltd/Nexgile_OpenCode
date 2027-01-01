@@ -18,7 +18,7 @@ function onScale(t: TFunction, result: number, { least, most }: { least: number;
 export const pointsOf = (t: TFunction, average: number | null, { least, most }: { least: number; most: number }): string =>
   average === null ? t('studio.releases.report.judges.dash') : least === 0 && most === 1 ? formatPercent(Math.round(average * 100)) : most === 100 ? formatPercent(Math.round(average)) : formatNumber(Math.round(average * 10) / 10)
 
-export function ReportJudges({ orgId, report: { judges, notGood, counts: { locked, rows = 0 } } }: { orgId: string; report: Pick<StudioTestReport, 'judges' | 'notGood' | 'counts'> }) {
+export function ReportJudges({ orgId, report: { judges, notGood, allNotGood = notGood.length, counts: { locked, rows = 0 } } }: { orgId: string; report: Pick<StudioTestReport, 'judges' | 'notGood' | 'allNotGood' | 'counts'> }) {
   const { t } = useTranslation()
   if (!useGap('qua', orgId) || judges.length === 0) return null
   const none = t('studio.releases.report.judges.dash')
@@ -52,8 +52,8 @@ export function ReportJudges({ orgId, report: { judges, notGood, counts: { locke
       </table>
       {locked + rows > 0 && <p className="text-label-sm text-secondary">{t(rows === 0 ? 'studio.releases.report.judges.locked' : 'studio.releases.report.judges.outside')}</p>}
       {notGood.length > 0 && (
-        <details data-report-not-good={notGood.length}>
-          <summary className={SUMMARY}>{t('studio.releases.report.judges.notGood', { count: notGood.length, number: formatNumber(notGood.length) })}</summary>
+        <details data-report-not-good={allNotGood}>
+          <summary className={SUMMARY}>{t('studio.releases.report.judges.notGood', { count: allNotGood, number: formatNumber(allNotGood) })}</summary>
           <ul role="list" className="mt-1 flex min-w-0 flex-col gap-1.5 text-label-sm">
             {notGood.map(({ caseId, caseTitle, judge, result, reason, ...scale }, index) => (
               <li key={index} dir="auto" className="min-w-0 wrap-anywhere" data-not-good-case={caseId}>
@@ -61,6 +61,7 @@ export function ReportJudges({ orgId, report: { judges, notGood, counts: { locke
                 <span className="block text-secondary">{reason}</span>
               </li>
             ))}
+            {allNotGood > notGood.length && <li className="text-secondary">{t('studio.asFile.more', { count: allNotGood - notGood.length, number: formatNumber(allNotGood - notGood.length) })}</li>}
           </ul>
         </details>
       )}

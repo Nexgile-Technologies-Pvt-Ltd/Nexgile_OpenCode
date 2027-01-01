@@ -8,8 +8,8 @@ const QUESTION_WITHIN_MS = 5_000
 const LATE_IS_AWAY = 3
 const QUESTIONS_KEPT = 200
 
-/** The model does not answer, or not in time, the rules of the area keep this question from it, or it gave nothing for this question. */
-export type NoVector = 'away' | 'late' | 'kept' | 'no_vector'
+/** The model does not answer, or not in time, a person has stopped it, the rules of the area keep this question from it, or it gave nothing for this question. */
+export type NoVector = 'away' | 'stopped' | 'late' | 'kept' | 'no_vector'
 
 /** For whom a text goes to a model. */
 export interface Asker {
@@ -62,7 +62,7 @@ export class QuestionVectors {
         return vector ? { vector, savedMs: 0 } : ({ without: 'no_vector', why: '' } as const)
       },
       // a question that it does not take says nothing about the next one
-      (err: unknown) => (err instanceof VectorProblem ? { without: err.code === 'bad_request' ? ('no_vector' as const) : ('away' as const), why: err.message } : { without: 'away' as const, why: 'The model did not answer.' }),
+      (err: unknown) => (err instanceof VectorProblem ? { without: err.code === 'bad_request' ? ('no_vector' as const) : err.code === 'stopped' ? err.code : ('away' as const), why: err.message } : { without: 'away' as const, why: 'The model did not answer.' }),
     )
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {

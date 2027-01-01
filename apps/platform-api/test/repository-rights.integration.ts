@@ -240,6 +240,35 @@ describe('a person and their account', () => {
     expect((await x.access(p.max, [main])).no).toEqual({ 'octo-org/alpha': 'not_linked' })
   })
 
+  test('one GitHub account that suspended or removed the App closes what is there, and not what the person may read at the others', async () => {
+    await byPerson()
+    const { main } = at('GitHub')
+    const [installation, vault] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const db = x.g.w.t.admin
+    await db`insert into user_git_identities (user_id, provider, host_user_id, login) values (${p.max.userId}, 'github', 5003, 'octo-rita') on conflict (user_id, provider) do update set host_user_id = excluded.host_user_id, login = excluded.login`
+    // the number is of no installation at the made-up GitHub, which answers that it is not there
+    await db`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+      values (${installation}, ${x.org.id}, 'github', '987654321', 'octo-vault', 'organization', 'selected', now(), now())`
+    await db`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${vault}, ${x.org.id}, ${installation}, 'github', '987654322', 'octo-vault/prices', 'main', true, 'https://github.com/octo-vault/prices', 'https://github.com/octo-vault/prices.git', now())`
+    try {
+      for (const [how, set] of [
+        ['suspended', db`suspended_at = now()`], ['with fewer rights', db`suspended_at = null`], ['removed without a word', db`permissions = '{"metadata":"read","members":"read"}'::jsonb`],
+      ] as const) {
+        await db`update git_installations set ${set} where id = ${installation}`
+        await x.rights.loginLinked(p.max.userId, true)
+        expect([how, await x.access(p.max, [main, vault])]).toEqual([how, { readable: [main], no: { 'octo-vault/prices': 'no_access' } }])
+      }
+    } finally {
+      await db`delete from repositories where id = ${vault}`
+      await db`delete from git_installations where id = ${installation}`
+      await db`delete from user_git_identities`
+      await x.rights.loginLinked(p.max.userId, true)
+    }
+  })
+
   test('an answer for another account takes the place of everything that the account before could read', async () => {
     const { main, pay, baseUrl } = at('GitLab')
     const answer = (account: string, readable: string) => x.g.w.t.db.withOrg(x.org.id, (tx) => writeAnswer(tx, { userId: p.olivia.userId, baseUrl, account, at: new Date(x.g.w.clock.now), asked: [readable], readable: new Set([readable]), isWhole: false }))
@@ -654,6 +683,46 @@ describe('beside the pages', () => {
     await run()
     expect(await x.placesOf(id)).toEqual(['rita owner'])
   })
+
+  test('a thousand workspaces that somebody made in one go are looked at, also before the database has counted them', async () => {
+    const admin = x.g.w.t.admin
+    const many = ['repositories', 'workspaces', 'workspace_repositories', 'workspace_access'] as const
+    await x.workspace(p.owner, [at('GitHub').main], [[p.max, 'viewer']])
+    for (const table of many) await admin.unsafe(`alter table ${table} set (autovacuum_enabled = false)`)
+    // two hundred other organisations with one of each
+    await admin`insert into organizations (id, name, slug) select gen_random_uuid(), 'One of many', 'one-of-many-' || n from generate_series(1, 200) n`
+    const copies: Array<[table: string, like: string, own: string]> = [
+      ['git_installations', `one.id = '${at('GitHub').installationId}'`, `'id', gen_random_uuid(), 'external_id', o.slug`],
+      ['repositories', `one.id = '${at('GitHub').main}'`, `'id', gen_random_uuid(), 'external_id', o.slug, 'installation_id', (select i.id from git_installations i where i.org_id = o.id)`],
+      ['workspaces', `one.org_id = '${x.org.id}'`, `'id', gen_random_uuid(), 'name', o.slug`],
+      ['workspace_repositories', `one.org_id = '${x.org.id}'`, `'workspace_id', (select w.id from workspaces w where w.org_id = o.id), 'repository_id', (select r.id from repositories r where r.org_id = o.id)`],
+      ['workspace_access', `one.user_id = '${p.max.userId}'`, `'workspace_id', (select w.id from workspaces w where w.org_id = o.id)`],
+    ]
+    for (const [table, like, own] of copies) {
+      await admin.unsafe(`insert into ${table} select (jsonb_populate_record(null::${table}, (select to_jsonb(one) from ${table} one where ${like} limit 1) || jsonb_build_object('org_id', o.id, ${own}))).*
+        from organizations o where o.slug like 'one-of-many-%'`)
+    }
+    try {
+      // what the database believes until it counts again: a handful of each
+      for (const table of many) await admin.unsafe(`analyze ${table}`)
+      await admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        select gen_random_uuid(), org_id, installation_id, provider, (800000000 + n)::text, 'octo-org/many-' || n, 'main', true, html_url, clone_url, synced_at from repositories, generate_series(1, 1000) n where id = ${at('GitHub').main}`
+      await admin`insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider)
+        select gen_random_uuid(), ${x.org.id}, 'Many ' || n, ${p.owner.userId}, 'interactive', 'stopped', 'stopped', now(), 'none' from generate_series(1, 1000) n`
+      await admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) select id, org_id, ${at('GitHub').main}, 0 from workspaces where org_id = ${x.org.id} and name like 'Many %'`
+      await admin`insert into workspace_access (workspace_id, org_id, user_id, role) select id, org_id, ${p.max.userId}, 'viewer' from workspaces where org_id = ${x.org.id} and name like 'Many %'`
+      await byPerson()
+      // a question that takes longer than 15 seconds is broken off, and then nobody's place was looked at
+      await x.sweep()
+      const [{ held }] = (await admin`select count(*)::int as held from workspace_access_held where org_id = ${x.org.id} and user_id = ${p.max.userId}`) as [{ held: number }]
+      expect(held).toBe(1_001)
+    } finally {
+      await admin`delete from workspaces where org_id = ${x.org.id} and name like 'Many %'`
+      await admin`delete from repositories where org_id = ${x.org.id} and full_name like 'octo-org/many-%'`
+      await admin`delete from organizations where slug like 'one-of-many-%'`
+      for (const table of many) await admin.unsafe(`alter table ${table} reset (autovacuum_enabled)`)
+    }
+  }, 90_000)
 
   test('switched off, the routes say so, the setting is not there, and whoever chose it before is not asked', async () => {
     await byPerson()

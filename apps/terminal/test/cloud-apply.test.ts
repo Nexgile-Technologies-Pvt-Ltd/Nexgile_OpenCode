@@ -3,7 +3,7 @@
  * is that something of the person is gone.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CoworkThreadPatch } from '@nexgile/platform-client/schemas/cowork-threads-api'
 import { apply, changedOf, type Applied } from '../src/cloud/apply'
@@ -238,6 +238,63 @@ describe('a folder with work of the person', () => {
     mine.git('config', 'core.ignorecase', 'true')
     mine.write({ 'README.md': 'mine\n' })
     await expect(bring(mine, thread((folder) => { folder.write({ 'Readme.md': 'theirs\n' }) }))).rejects.toThrow('the folder has README.md')
+  })
+
+  describe('on a system that takes names for the same when only their capitals differ', () => {
+    const blind = (files: Record<string, string>) => { const made = repos(files); made.mine.git('config', 'core.ignorecase', 'true'); return made }
+    /** What a thread on Linux adds, with names that a folder here may not hold beside each other. */
+    const adds = ({ clone }: Repos, ...files: Array<[path: string, text: string, mode?: string]>): CoworkThreadPatch => {
+      const folder = clone('thread-by-hand')
+      for (const [path, text, mode = '100644'] of files) {
+        const sha = folder.bytes(['hash-object', '-w', '--stdin'], Buffer.from(text)).toString('latin1').trim()
+        folder.git('-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `${mode},${sha},${path}`)
+      }
+      const [base, tree] = [folder.git('rev-parse', 'HEAD'), folder.git('write-tree')]
+      const text = folder.bytes(['diff', '--binary', '--full-index', '--no-renames', base, tree]).toString('base64')
+      return { state: 'read', notice: null, thread: madeUpThread(), base: 'main', baseCommit: base, sent: null, patch: { encoding: 'base64', text }, tooLarge: false }
+    }
+
+    test('two files of the thread, of which the folder can hold one: nothing is half done', async () => {
+      const made = blind({ 'a.ts': 'a\n' })
+      await expect(bring(made.mine, adds(made, ['Foo.ts', 'one\n'], ['foo.ts', 'two\n'], ['z.ts', 'z\n']))).rejects.toThrow('foo.ts: the thread has Foo.ts, and this system takes the two for the same file')
+      expect(made.mine.status).toEqual([])
+    })
+
+    test.each([['z', 'Z/id'], ['Z', 'z/id'], ['deep/z', 'Deep/Z/id']])('a link %s and a file %s: what lies where the link leads is left alone', async (link, file) => {
+      const made = blind({ 'a.ts': 'a\n' })
+      const outside = made.clone('outside').write({ id: 'of the person\n' })
+      await expect(bring(made.mine, adds(made, [link, outside.path, '120000'], [file, 'theirs\n']))).rejects.toThrow(`the thread has ${link}, and this system`)
+      expect([made.mine.status, outside.read('id')]).toEqual([[], 'of the person\n'])
+    })
+
+    test('a file that only gets other capitals, and one of the person that was changed', async () => {
+      const { mine, thread } = blind({ 'readme.md': 'Read me\n', 'b.ts': 'b\n' })
+      const patch = thread((folder) => { folder.git('mv', 'readme.md', 'README.md'); folder.write({ 'b.ts': 'theirs\n' }) })
+      mine.write({ 'readme.md': 'mine\n' })
+      await expect(bring(mine, patch)).rejects.toThrow('README.md: the folder has readme.md')
+      expect([mine.read('readme.md'), mine.read('b.ts')]).toEqual(['mine\n', 'b\n'])
+      mine.git('checkout', '-q', '--', 'readme.md')
+      expect(results(await bring(mine, patch))).toEqual({ 'README.md': 'taken', 'b.ts': 'taken', 'readme.md': 'taken' })
+      expect([readdirSync(mine.path).filter((name) => name !== '.git').toSorted(), mine.read('README.md')]).toEqual([['README.md', 'b.ts'], 'Read me\n'])
+      // And once more there is nothing to do
+      expect(changedOf((await bring(mine, patch))!)).toEqual([])
+    })
+
+    test('a folder that only gets other capitals keeps its files', async () => {
+      const { mine, thread } = blind({ 'src/a.ts': 'a\n', 'src/b.ts': 'b\n' })
+      await bring(mine, thread((folder) => { folder.git('mv', 'src', 'moving'); folder.git('mv', 'moving', 'Src'); folder.write({ 'Src/b.ts': 'theirs\n' }) }))
+      expect([readdirSync(mine.path).filter((name) => name !== '.git'), mine.read('Src/a.ts'), mine.read('Src/b.ts')]).toEqual([['Src'], 'a\n', 'theirs\n'])
+    })
+
+    test('a folder that is written in another way here than in the repository', async () => {
+      const { mine, thread } = blind({ 'src/a.ts': 'a\n' })
+      renameSync(join(mine.path, 'src'), join(mine.path, 'Src'))
+      const patch = thread((folder) => { folder.write({ 'src/a.ts': 'theirs\n' }) })
+      // Only where the system itself takes the two for the same does Git find the file
+      if (!existsSync(join(mine.path, 'src'))) return
+      expect(results(await bring(mine, patch))).toEqual({ 'src/a.ts': 'taken' })
+      expect([readdirSync(mine.path).filter((name) => name !== '.git'), mine.read('src/a.ts')]).toEqual([['Src'], 'theirs\n'])
+    })
   })
 
   test('another Git works in the folder at that moment: nothing is half done', async () => {

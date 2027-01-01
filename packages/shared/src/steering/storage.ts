@@ -25,9 +25,12 @@ import {
   yamlString,
 } from '@nexgile/spec-model/steering/front-matter';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { placeOutsideProject } from '../config/project-boundary.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { readInside } from '../utils/read-inside.ts';
 import { isWindowsDeviceName } from '../slash-commands/command-names.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 export {
   MAX_STEERING_FILE_BYTES,
@@ -67,7 +70,10 @@ export function readSteeringFile(path: string, scope: SteeringScope): SteeringFi
   try {
     const stat = statSync(path);
     if (!stat.isFile()) return null;
-    const parsed = parseSteeringContent(readFileSync(path, 'utf-8'));
+    // A file of the workspace came with the repository: a link that leads out of it is none (`<project>/.nexgile/steering/<file>`)
+    const text = scope === 'workspace' ? readInside(path, placeOutsideProject(dirname(dirname(dirname(path)))), Infinity) : readFileSync(path, 'utf-8');
+    if (text === null) return null;
+    const parsed = parseSteeringContent(text);
     const fileName = basename(path);
     const baseName = fileName.replace(/\.md$/i, '');
     return {
@@ -218,6 +224,7 @@ export function findSteeringFile(dirs: SteeringDirs, scope: SteeringScope, name:
 }
 
 function writeFileAtomic(path: string, content: string): void {
+  mustNotLeadOut(path);
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmp, content, 'utf-8');
@@ -312,7 +319,7 @@ export function updateFolderInstructions(projectRoot: string, update: FolderInst
   let frontMatter: string;
   let body: string;
   if (fileExisted) {
-    const text = readFileSync(path, 'utf-8');
+    const text = readProjectText(path);
     const m = text.match(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/);
     frontMatter = m ? m[0].replace(/\s*$/, '\n') : '';
     body = m ? text.slice(m[0].length) : text;

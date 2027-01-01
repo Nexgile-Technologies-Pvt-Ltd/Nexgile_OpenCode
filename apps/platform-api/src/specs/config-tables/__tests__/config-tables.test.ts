@@ -44,6 +44,16 @@ describe('reading a file', () => {
     expect(refusal(() => readTableFile(xlsx({ Cover: covered.Cover })))).toEqual(['one_column', {}])
   })
 
+  test('a long number that a spreadsheet has rounded is named with its column, and only that one', () => {
+    const LONG = 400000012345678901n
+    const book = xlsx({ Accounts: [['CODE', 'ACCOUNT', 'LIMIT', 'NOTE'], ['A', Number(LONG), 5_000_000_000_000_000, 'x'], ['B', 42, 7, 'y']] })
+    expect(readTableFile(book)).toMatchObject({ rounded: ['ACCOUNT'], rows: [{ cells: ['A', '400000012345679000', '5000000000000000', 'x'] }, { cells: ['B', '42', '7', 'y'] }] })
+    expect(readTableFile(bytesOf('CODE;ACCOUNT;LIMIT\nA;4,00000012345679E+017;1E+05\nB;42;7\n')).rounded).toEqual(['ACCOUNT'])
+    // as the database wrote it, and as a text in a workbook, nothing is gone
+    expect(readTableFile(bytesOf(`CODE;ACCOUNT\nA;${LONG}\n`)).rounded).toBeUndefined()
+    expect(readTableFile(xlsx({ Accounts: [['CODE', 'ACCOUNT'], ['A', String(LONG)]] })).rounded).toBeUndefined()
+  })
+
   test('words of a sheet that nobody sees are values without the marks that the knowledge base puts around them', () => {
     const tiny = { attributes: 's="1" t="inlineStr"', inside: '<is><t>new customer</t></is>' }
     const styles = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts><font><sz val="11"/></font><font><sz val="1"/></font></fonts><fills><fill><patternFill patternType="none"/></fill></fills><cellXfs><xf fontId="0" fillId="0"/><xf fontId="1" fillId="0"/></cellXfs></styleSheet>'

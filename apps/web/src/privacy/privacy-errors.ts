@@ -11,7 +11,7 @@
  * - 429 on starting an export: the 5 a day (`web.privacy.export.limit`); any other 429: the wait from `Retry-After`.
  */
 import { ORG_EXPORTS_PER_DAY, SoleOwnerDetails } from '@nexgile/platform-client'
-import { codeOf, isHandledBySession, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, isHandledBySession, lastWords, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
 export interface PrivacyProblem {
   key: string
@@ -25,8 +25,7 @@ function common(error: unknown): PrivacyProblem {
   const status = statusOf(error)
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 function session(error: unknown): PrivacyProblem | null {

@@ -17,7 +17,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { RUNNER_EVENT_TYPES, RUNNER_MAX_BODY_BYTES, RUNNER_TASKS_ROUTE, RunnerTasksResponse, type RunnerTask } from '@nexgile/platform-client/internal'
-import { TASK_START_LIMITS, withoutBidiControls } from '@nexgile/platform-client'
+import { withoutBidiControls } from '@nexgile/platform-client/schemas/common'
+import { TASK_START_LIMITS } from '@nexgile/platform-client/schemas/task-starts'
 import type { FullTask, TaskLimitNotice, TaskLimits } from '@nexgile/shared/automations/task-limits'
 import { githubEventFields, markOfGitHubEvent, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import type { StartableTask, TaskRunChange } from '@nexgile/shared/threads/task-starts'

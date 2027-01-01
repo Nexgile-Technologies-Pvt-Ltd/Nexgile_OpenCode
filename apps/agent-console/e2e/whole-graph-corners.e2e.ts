@@ -237,7 +237,7 @@ const picturesASecond = (page: Page): Promise<number> =>
     return (count * 1_000) / (now - begun)
   })
 
-test('100,000 facts, and 20,000 more around one thing: there in less than two seconds, and 2,000 marks move smoothly', async ({ page, context, bench, browserName }) => {
+test('100,000 facts, and 20,000 more around one thing: there in less than two seconds, and 2,000 marks move smoothly', { tag: '@speed' }, async ({ page, context, bench, browserName }) => {
   test.slow()
   const { id, at, api, get } = await factsOf(bench, context, page, { ...madePlant(), map: PLANT_KINDS, path: '/facts' })
   const few: number[] = []

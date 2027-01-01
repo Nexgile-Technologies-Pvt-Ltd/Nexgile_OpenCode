@@ -23,6 +23,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
+import { isStorage } from '../support/storage.ts'
 import { expectStatus, listed, openFile, panel, searchFor, showFacts } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -214,7 +215,7 @@ test('the connection goes away while a recording goes up: it goes on by itself, 
   await switchOn(team)
   await openShown(editor, team, path, panel(editor))
   let tries = 0
-  await editor.route((url) => url.searchParams.has('X-Amz-Signature'), async (route) => {
+  await editor.route(isStorage, async (route) => {
     if (route.request().method() !== 'PUT') return route.fallback()
     if (++tries > 1) return route.continue()
     // in the middle of the first try

@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { BaseRefused, type BaseRefusal } from '../../knowledge-bases/index.ts'
-import { getBase, readersOf } from '../../store/index.ts'
+import { filesOfOldGroups, getBase, readersOf } from '../../store/index.ts'
 import { ADA, AREA, BASE, EDDIE, HOUR, type Library, NILS, OLGA, type Site, SVEN, type ThereWorld, thereWorld } from './there-world.ts'
 
 setDefaultTimeout(60_000)
@@ -327,6 +327,27 @@ describe('who finds it', () => {
     expect(asked(/items.*permissions/)).toBe(2)
     expect(await w.finds(SVEN, 'laptop')).toEqual(['Four', 'One', 'Three', 'Two'])
     expect((await w.source(source.id)).last).toMatchObject({ number: 2, askedBy: { kind: 'system' } })
+  })
+
+  test('of more groups than a reading comes to, those that nobody has read for the longest time come first', async () => {
+    const names = ['First', 'Second', 'Third', 'Fourth']
+    for (const name of names) {
+      docs.addFile(`Guides/${name}.md`, guide(name))
+      docs.permissions(`Guides/${name}.md`, [{ group: w.docs.graph.group(name, [w.people.eddie]), role: 'read' }])
+    }
+    const source = await w.add('microsoft', ['IT Service', 'Documents', 'Guides'])
+    await w.round()
+    const groups = await w.sql<Array<{ number: string; address: string }>>`
+      select g.number::text, p.address from knowledge_readers g join knowledge_source_pages p on p.source_id = g.source_id and ('there:' || g.number = any(p.readers) or exists (
+        select 1 from knowledge_reader_sets s where s.source_id = g.source_id and s.number = g.number and 'there:' || s.name = any(p.readers))) where g.kind = 'group' order by p.place`
+    expect(groups).toHaveLength(4)
+    // the one of the last file was read the longest ago, and the one of the first file a moment ago
+    for (const [at, { number }] of groups.entries()) await w.sql`update knowledge_readers set asked_at = ${new Date(Date.UTC(2026, 0, 20 - at))} where number = ${number}::bigint`
+    const oldest = async (from: Date, limit: number) => (await w.t.store.inArea(AREA, (tx) => filesOfOldGroups(tx, source.id, 1, from, limit))).map(({ address }) => address)
+    const inTurn = groups.map(({ address }) => address).reverse()
+    expect(await oldest(new Date(Date.UTC(2026, 1, 1)), 2)).toEqual(inTurn.slice(0, 2))
+    expect(await oldest(new Date(Date.UTC(2026, 1, 1)), 10)).toEqual(inTurn)
+    expect(await oldest(new Date(Date.UTC(2026, 0, 19)), 10)).toEqual(inTurn.slice(0, 2))
   })
 
   test('a folder is shared with somebody else: also what is below it is, after the reading of the next hour', async () => {

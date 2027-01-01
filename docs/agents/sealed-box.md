@@ -8,7 +8,7 @@ Without a service that makes boxes, code is refused. The one other way is [an ac
 
 | In the box | |
 | --- | --- |
-| Languages | Python 3.12 and JavaScript (Node.js 22) |
+| Languages | Python 3.12 and JavaScript (Node.js 24) |
 | Folder | It starts in a folder with the files of its call. Every file that is new or changed at its end comes back, also from folders in it. A link does not |
 | Output | What it prints, and its errors |
 | Network | None. When the call names sites, it reaches those by `https` and `http`, and nothing else |
@@ -215,7 +215,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 
 A box takes `memoryMb` and `diskMb` and 192 MB for itself: its folder lies in memory, not on the disk of the machine. Ten boxes with the usual limits need 8 GB when all of them take what they may.
 
-The service answers `/health/live` without a key as long as it lives. Its log is one JSON object a line, as that of the Runtime: `boxes_work` and `boxes_do_not_work` with the reason, `box_not_made`, `box_not_taken_away`, and `boxes_of_before_taken_away` at the start after it was killed. It never says what a program was or printed.
+The service answers `/health/live` without a key as long as it lives. Its log is one JSON object a line, as that of the Runtime: `boxes_work` and `boxes_do_not_work` with the reason, `box_not_made`, `box_not_taken_away`, and `boxes_of_before_taken_away` at the start after it was killed. It never says what a program was or printed: of a browser, a desktop or a shell that wrote errors, it has their kind, the place in our program and how much was written (`browser_said`). [What to do with each line](log.md#sealed-boxes-browsers-and-computers).
 
 ## How fast it is
 

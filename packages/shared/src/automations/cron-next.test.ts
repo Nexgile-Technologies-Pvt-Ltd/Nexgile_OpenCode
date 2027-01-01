@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { Cron } from 'croner';
-import { nextCronTime } from './cron-next.ts';
+import { nextCronTime, nextCronTimes } from './cron-next.ts';
 
 /** The times `cron` runs in `(from, until]`, as the zone's clock shows them. */
 function runs(cron: string, timezone: string, from: string, until: string): string[] {
@@ -98,5 +98,22 @@ describe('every other day', () => {
     expect(nextCronTime('0 9 31 2 *', 'Europe/Berlin', new Date())).toBeNull();
     expect(() => nextCronTime('99 9 * * *', 'Europe/Berlin', new Date())).toThrow();
     expect(() => nextCronTime('0 9 * * *', 'Mars/Olympus', new Date())).toThrow();
+  });
+});
+
+describe('nextCronTimes', () => {
+  const minutesBetween = (times: Date[]) => times.slice(1).map((at, i) => (at.getTime() - times[i]!.getTime()) / 60_000);
+
+  it('names no time twice and none before the last one where the clock changes', () => {
+    for (const from of ['2027-03-28T00:20:00Z', '2027-10-30T23:20:00Z', '2027-10-31T00:20:00Z']) {
+      expect(minutesBetween(nextCronTimes('0 * * * *', 'Europe/Berlin', new Date(from), 6))).toEqual([60, 60, 60, 60, 60]);
+      expect(minutesBetween(nextCronTimes('*/30 * * * *', 'Europe/Berlin', new Date(from), 6))).toEqual([30, 30, 30, 30, 30]);
+    }
+  });
+
+  it('gives as many as asked for, and fewer when it stops before', () => {
+    expect(nextCronTimes('0 9 * * *', 'UTC', new Date('2027-01-31T12:00:00Z'), 2).map((at) => at.toISOString())).toEqual(['2027-02-01T09:00:00.000Z', '2027-02-02T09:00:00.000Z']);
+    expect(nextCronTimes('0 9 * * *', 'UTC', new Date('2027-01-31T12:00:00Z'), 0)).toEqual([]);
+    expect(nextCronTimes('0 0 30 2 *', 'UTC', new Date('2027-01-31T12:00:00Z'), 5)).toEqual([]);
   });
 });

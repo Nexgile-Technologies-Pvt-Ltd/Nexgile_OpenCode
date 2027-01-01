@@ -433,7 +433,7 @@ test('who sees what: an auditor and a builder read, a person who only starts som
   }
 })
 
-test('a thousand nights with their tries: each page is there within a second', async ({ context, bench }) => {
+test('a thousand nights with their tries: each page is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const area = 'nightfall'
   await bench.tell('nights', { area, tryAgain: FIVE })

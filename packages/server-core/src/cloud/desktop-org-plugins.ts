@@ -11,12 +11,15 @@
  * - The files of the plugins are fetched and looked after by `plugins/copies`, one folder for each organisation.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type PlatformClient, PlatformApiError, PluginRulesToHold, type Routes } from '@nexgile/platform-client'
+// The whole client, with the shapes of all its answers, comes only when the cloud is asked
+import type { PlatformClient, Routes } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
+import { PluginRulesToHold } from '@nexgile/platform-client/schemas/org-plugins'
 import { repositoryKey } from '@nexgile/shared/chat-moves/addresses'
 import { alignListedPlugins, getPluginRecord, hasPluginRules, joinPluginRules, listOwnPluginFolders, type PluginRules, type PluginRuleSource } from '@nexgile/shared/plugins'
-import { PluginCopies, type PluginToHold } from '@nexgile/shared/plugins/copies'
+import { PluginCopies, type PluginToHold, removeCopies } from '@nexgile/shared/plugins/copies'
 import { z } from 'zod'
 import { FoldersInGit } from '../all-work/repository'
 import type { NexgileCloudAccount } from './cloud-account'
@@ -109,7 +112,6 @@ export class DesktopOrgPlugins {
 
   /** Somebody signed in or out, or the address of the cloud is another. */
   accountChanged(): void {
-    this.asked.clear()
     void this.ask()
   }
 
@@ -256,7 +258,7 @@ export class DesktopOrgPlugins {
       if (!ORG.test(entry) || orgs[entry]) continue
       this.copies.get(entry)?.stop()
       this.copies.delete(entry)
-      rmSync(join(this.o.dir, entry), { recursive: true, force: true })
+      removeCopies(join(this.o.dir, entry))
     }
     await Promise.all(Object.keys(orgs).map((id) => (needed.has(id) || this.copies.has(id) ? this.copiesOf(id).hold([...(needed.get(id)?.values() ?? [])]) : undefined)))
   }

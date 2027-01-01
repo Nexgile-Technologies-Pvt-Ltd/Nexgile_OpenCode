@@ -190,10 +190,25 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     await page.goto(`${f.project}/items`)
     await openDrawer(page)
 
-    // `@` typed at the start opens the picker; axe with it open; a work item by its key, chosen with Enter
+    // `@` typed at the start opens the picker, which asks for the people now
+    const people = /\/spec-projects\/[^/]+\/members(\?|$)/
+    team.people[ANA]!.consoleGuard.allow(/status of 500/)
+    await page.route(people, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } }))
     await question(page).pressSequentially('@')
     await expect(picker(page)).toBeVisible()
     await expect(query(page)).toBeFocused()
+    // that they could not be read is no "nobody has this name" (#2496): it says so, and Retry brings them
+    await query(page).fill(f.viewerName)
+    const unread = picker(page).locator('[data-specs-problem="specs.project.notRead.people"]')
+    await expect(unread).toBeVisible()
+    await expect(picker(page).locator('[data-mention-choice="member"]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    await page.unroute(people)
+    await unread.getByRole('button', { name: en('specs.project.retry'), exact: true }).click()
+    await expect(picker(page).locator('[data-mention-choice="member"]').filter({ hasText: f.viewerName })).toBeVisible()
+    await expect(unread).toHaveCount(0)
+
+    // axe with it open; a work item by its key, chosen with Enter
     await expectNoSeriousViolations(page)
     await query(page).fill(f.item.key)
     await expect(picker(page).locator('[data-mention-choice="work_item"]').first()).toBeVisible()

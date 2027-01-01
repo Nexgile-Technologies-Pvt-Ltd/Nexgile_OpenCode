@@ -82,7 +82,7 @@ test('RPL-3: steps, records and cells by keyboard; the three mistakes; later day
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-transition-name]')).toBeFocused()
   await ana.keyboard.press('Enter')
-  await expect(ana.getByText(en('specs.transition.step.nameMissing'))).toBeVisible()
+  await expect(ana.getByText(en('specs.transition.step.nameMissing')).first()).toBeVisible()
   await ana.keyboard.type('Nur lesen')
   await ana.locator('[data-transition-planned]').fill('2027-03-01')
   await expectNoSeriousViolations(ana, { include: 'dialog[open]' })

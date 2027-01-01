@@ -3,6 +3,7 @@
  * the workspaces did. Each thing has to be there once, in the same state on every side, and nothing may hang. It is asked again and again until it holds,
  * for five minutes at most.
  */
+import { TASK_START_LIMITS } from '@nexgile/platform-client'
 import type { Held } from './runner.ts'
 import type { Load } from './load.ts'
 import type { CoworkWorld } from './world.ts'
@@ -37,6 +38,21 @@ const counted = <T>(all: Iterable<T>, key: (one: T) => string): Map<string, numb
   return out
 }
 
+/**
+ * Which messages the platform tidied away: of those that a limit of their task skipped it keeps the latest hundred, so an older one is not lost. A task of
+ * a real workspace gets there after an hour. Two that come in the same moment get their numbers in another order than their times: ten numbers of leeway.
+ */
+export function tidied(rows: ReadonlyArray<{ workspace: string; task: string; number: number; state: string; reason: string | null }>): (address: { workspaceId: string; taskId: string }, number: number) => boolean {
+  const skipped = new Map<string, number[]>()
+  for (const { workspace, task, number, state, reason } of rows) {
+    if (state !== 'skipped' || !reason?.startsWith('limit')) continue
+    const key = `${workspace} ${task}`
+    skipped.set(key, [...(skipped.get(key) ?? []), number])
+  }
+  const oldest = new Map([...skipped].filter(([, numbers]) => numbers.length >= TASK_START_LIMITS.skipped).map(([key, numbers]) => [key, Math.min(...numbers)]))
+  return ({ workspaceId, taskId }, number) => number < (oldest.get(`${workspaceId} ${taskId}`) ?? -Infinity) + 10
+}
+
 interface Now {
   differences: Difference[]
   /** What is still on its way, by what it is. */
@@ -61,7 +77,7 @@ export async function differencesNow(world: CoworkWorld, load: Load, until: numb
   }
   const old = new Date(Date.now() - ON_ITS_WAY_MS)
   // the workspaces first: what they do between the two looks is there in the database, and not the other way round
-  const told = [...load.threads.values()].filter(({ at }) => at <= until).map(one => ({ ...one, messages: [...one.messages] }))
+  const told = [...load.threads.values()].filter(({ at }) => at <= until).map(one => ({ ...one, messages: one.messages.filter(message => message.at <= until) }))
   const held: Held = await world.held()
 
   // ── messages at addresses: taken once, run once, told once ────────────────
@@ -69,6 +85,7 @@ export async function differencesNow(world: CoworkWorld, load: Load, until: numb
     select id, workspace_id as workspace, task_id as task, number, state, reason, taken_at is not null as taken, coalesce(taken_at, received_at) < ${old} as old
     from cowork_task_messages where number is not null`
   const byNumber = new Map(rows.map(row => [`${row.workspace} ${row.task} ${row.number}`, row]))
+  const isTidied = tidied(rows)
   const runs = new Map(held.runs.map(run => [run.id, run]))
   const seen = new Set<string>()
   for (const [id, sent] of load.messages) {
@@ -77,7 +94,9 @@ export async function differencesNow(world: CoworkWorld, load: Load, until: numb
     if (seen.has(key)) says('doubled', 'two messages have the same number', `${key} (${id})`)
     seen.add(key)
     const row = byNumber.get(key)
-    if (!row) says('lost', 'a message that was taken is not in the database', key)
+    if (!row) {
+      if (!isTidied(sent.address, sent.number)) says('lost', 'a message that was taken is not in the database', key)
+    }
     else if (row.state === 'waiting') unless(!row.old, 'hangs', 'a message still waits for its workspace', `${row.id} ${row.reason ?? ''}`)
     else if (row.taken && !runs.has(row.id)) unless(!row.old, 'lost', 'the platform says that a message was handed over, and the workspace never had it', row.id)
     else if (runs.get(row.id)?.isTold && row.state !== 'finished') unless(!row.old, 'differs', 'a run is finished in the workspace and not on the platform', `${row.id} is ${row.state}`)
@@ -104,7 +123,7 @@ export async function differencesNow(world: CoworkWorld, load: Load, until: numb
   let threadMessages = 0
   for (const thread of told) {
     const taken = counted(played.get(thread.id)?.messages ?? [], id => id)
-    for (const id of thread.messages) {
+    for (const { id } of thread.messages) {
       const row = messageRows.get(id)
       threadMessages++
       if (!row) says('lost', 'a message to a thread is not in the database', id)

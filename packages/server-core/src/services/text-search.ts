@@ -11,7 +11,7 @@
 
 import { spawn } from 'child_process'
 import { existsSync } from 'fs'
-import { readFile, realpath, stat, writeFile } from 'fs/promises'
+import { realpath, stat, writeFile } from 'fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import {
   WORKBENCH_SEARCH_MAX_FILES,
@@ -26,6 +26,7 @@ import {
 } from '@nexgile/shared/protocol'
 import { isSensitivePath, validateFilePath } from '../handlers/utils'
 import { decodeBytes, formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** Hard ceilings, whatever the client asks for. */
 const HARD_MAX_RESULTS = 20_000
@@ -583,7 +584,7 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
   for (const file of picked) {
     try {
       const before = await stat(file.path)
-      const { text, toFile } = countedText(await readFile(file.path))
+      const { text, toFile } = countedText(await readProjectFile(file.path))
       const usable = file.matches.filter(m =>
         m.replacement != null && text.subarray(m.byteStart, m.byteStart + m.matched.length).equals(m.matched))
       // The file changed after ripgrep read it: leave it alone rather than patch stale offsets.

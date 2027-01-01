@@ -1,11 +1,15 @@
 /** How often a hosted Runtime was there, in words (RDY-8, docs/agents/hosted-runtime.md#uptime). Days and months are those of UTC, times those of the person. */
 import type { TFunction } from 'i18next'
+import { APP_LANGUAGE_CODES, type AppLanguageCode } from '@nexgile/platform-client'
 import type { StudioHostedBreak, StudioHostedCause, StudioHostedDoor, StudioHostedDoorEnd, StudioHostedNow, StudioHostedUse, StudioHostedUsed, StudioHostedWatch } from '@nexgile/platform-client'
-import { activeLanguage, formatDateTime, formatDateTimeRange, formatDay, formatList, formatNumber, numberFormat } from '../../../format'
-import { codeOf, reasonOf } from '../../../shell/errors'
+import { activeLanguage, browserTimeZone, formatDateTime, formatDateTimeRange, formatDay, formatList, formatNumber, numberFormat } from '../../../format'
+import { codeOf, detailString, reasonOf } from '../../../shell/errors'
 import { studioProblem, type StudioProblem } from '../../studio-errors'
 import { hostedProblem } from '../real/words'
 import { GOOD, STILL, WAITS } from '../trial-words'
+
+/** For a search among what a page shows: which language its words have, and by which clock its days are. */
+export const asShown = (): { language: AppLanguageCode; timeZone: string } => ({ language: APP_LANGUAGE_CODES.find((code) => code === activeLanguage()) ?? 'en', timeZone: browserTimeZone() ?? 'UTC' })
 
 const BAD = 'border-destructive/40 bg-destructive-tint text-destructive'
 
@@ -19,7 +23,7 @@ export const NOWS: Readonly<Record<StudioHostedNow, { word: string; look: string
   off: { word: 'studio.hosted.now.off', look: STILL },
 }
 
-/** The platform finds a break by the same English words (`causesWith` of apps/platform-api). */
+/** The platform finds a break by the same words (`causesWith` of apps/platform-api). */
 export const CAUSES: Readonly<Record<StudioHostedCause, string>> = {
   no_room: 'studio.hosted.cause.no_room', away: 'studio.hosted.cause.away', broken: 'studio.hosted.cause.broken', slow: 'studio.hosted.cause.slow', bucket: 'studio.hosted.cause.bucket', sign_in: 'studio.hosted.cause.sign_in',
   settings: 'studio.hosted.cause.settings', key_away: 'studio.hosted.cause.key_away', export: 'studio.hosted.cause.export', lost: 'studio.hosted.cause.lost', platform: 'studio.hosted.cause.platform',
@@ -121,7 +125,7 @@ const REASONS: Readonly<Record<string, string>> = {
 }
 export function watchProblem(error: unknown): StudioProblem {
   const code = codeOf(error)
-  if (code === 'limit_reached') return { key: 'studio.hosted.help.refused.tooMany' }
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'studio_hosted_doors') return { key: 'studio.hosted.help.refused.tooMany' }
   const key = code === 'conflict' ? REASONS[reasonOf(error) ?? ''] : undefined
   return key ? { key } : code === 'conflict' ? hostedProblem(error) : studioProblem(error)
 }

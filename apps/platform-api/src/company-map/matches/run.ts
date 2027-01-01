@@ -4,16 +4,22 @@
  * Everything that can be known before the first record is read is asked first: whether both lists are still there and may be asked, how many records they have, whether that is
  * inside the limits, and whether this machine has the memory for it. Then both are read, matched in a closed process, and forgotten.
  */
+import { createHash } from 'node:crypto'
 import { ownProcess, roomInContainer } from '@nexgile/agent-runtime/own-process'
-import { type Borders, type ClosedProcess, type Learned, MATCH_LIMITS, MATCH_PROCESS, matchClosed, type MatchedPair, memoryFor, type MatchNumbers, RowsForMatch } from '@nexgile/data-across/match'
+import {
+  type AnsweredPair, type Borders, bordersNow, type ClosedProcess, type Learned, type Lessons, MATCH_LIMITS, MATCH_PROCESS, matchClosed, type MatchedPair, memoryFor, type MatchNumbers, RowsForMatch, type SaidOfPair,
+} from '@nexgile/data-across/match'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { countChanged, fitsIntoLimits, type ListOf, type ListState, type OpenList, openList, type Reader, readList, stateOf } from './lists.ts'
+import type { MadePairs } from './made.ts'
 import { NoMatch } from './why.ts'
 
 export interface MatchOf {
   from: ListOf
   to: ListOf
   borders: Borders
+  /** Somebody wrote into the match from where on a pair is sure, and somebody approved it. Then no answer moves it. */
+  isSureWritten: boolean
 }
 /** What the last match of these lists left for the next one. */
 export interface Before {
@@ -28,7 +34,12 @@ export interface RunOptions {
   isKept: boolean
   /** With it only what is new is read, where that is enough. */
   before?: Before | null
+  /** What people said about pairs of these lists, which holds, and what it taught (ONE-4). */
+  said?: readonly SaidOfPair[]
+  lessons?: Lessons | null
   onStep?: (step: Step) => void
+  /** What was compared a moment ago: for a match that is made for a question (`made.ts`). */
+  made?: Pick<MadePairs, 'compare'>
   own?: ClosedProcess
   room?: () => Promise<number | null>
 }
@@ -41,14 +52,14 @@ export type Ran = {
   /** Nothing is new in either list, so what was found before still holds. No record was read. */
   | { kind: 'nothing' }
   /** `again`: the keys of the records on the side "from" that were matched again. Of the others, what was found before still holds. */
-  | { kind: 'new'; again: ReadonlySet<string>; numbers: MatchNumbers; learned: Learned; pairs: MatchedPair[] }
-  | { kind: 'all'; numbers: MatchNumbers; learned: Learned; pairs: MatchedPair[] }
+  | { kind: 'new'; again: ReadonlySet<string>; numbers: MatchNumbers; learned: Learned; pairs: MatchedPair[]; answered: AnsweredPair[] }
+  | { kind: 'all'; numbers: MatchNumbers; learned: Learned; pairs: MatchedPair[]; answered: AnsweredPair[] }
 )
 
 let here: ClosedProcess | null = null
 
 /** Throws `NoMatch` with a sentence, or what stopped it. */
-export async function runMatch(env: DataEnv, reader: Reader, match: MatchOf, { isKept, before = null, onStep, own = (here ??= ownProcess(MATCH_PROCESS)), room = roomInContainer }: RunOptions, signal: AbortSignal): Promise<Ran> {
+export async function runMatch(env: DataEnv, reader: Reader, match: MatchOf, { isKept, before = null, said = [], lessons = null, onStep, made, own = (here ??= ownProcess(MATCH_PROCESS)), room = roomInContainer }: RunOptions, signal: AbortSignal): Promise<Ran> {
   onStep?.({ at: 'looking' })
   const [from, to] = await both(openList(env, reader, match.from), openList(env, reader, match.to))
   const [fromState, toState] = await both(stateOf(env, reader, from, signal), stateOf(env, reader, to, signal))
@@ -81,14 +92,23 @@ export async function runMatch(env: DataEnv, reader: Reader, match: MatchOf, { i
       reading(readList(env, reader, to, right, { most, onRead: says('to') }, stopped)),
     )
     onStep?.({ at: 'matching' })
-    const answer = await matchClosed(own, { left, right, borders: match.borders, learned: onlyNew ? before!.learned : null }, signal)
+    const given = { borders: bordersNow(match.borders, lessons, { isWritten: match.isSureWritten }), learned: onlyNew ? before!.learned : null, lessons, said }
+    const compared = (until: AbortSignal) => matchClosed(own, { left, right, ...given }, until)
+    const answer = await (made ? made.compare(gistOf(reader, given, left, right), compared, env.now, signal) : compared(signal))
     if (!answer.ok) throw answer.why === 'no_room' ? new NoMatch('no_room', { rows: fromRows + toState.rows }) : answer.why === 'too_much' ? new NoMatch('too_long', {}) : new NoMatch('broken', {})
-    const { numbers, learned, pairs } = answer
-    return onlyNew ? { states, news, kind: 'new', again, numbers, learned: before!.learned, pairs } : { states, news, kind: 'all', numbers, learned, pairs }
+    const { numbers, learned, pairs, answered } = answer
+    return onlyNew ? { states, news, kind: 'new', again, numbers, learned: before!.learned, pairs, answered } : { states, news, kind: 'all', numbers, learned, pairs, answered }
   } finally {
     left.forget()
     right.forget()
   }
+}
+
+/** A digest of everything that goes into a match, with each letter of both lists. Nobody can read a record out of it. */
+function gistOf({ orgId }: Reader, given: object, left: RowsForMatch, right: RowsForMatch): string {
+  const hash = createHash('sha256').update(JSON.stringify([orgId, left.count, right.count, given]))
+  for (const { pieces } of [left, right]) { hash.update('\0'); for (const piece of pieces) hash.update(piece) }
+  return hash.digest('hex')
 }
 
 /** Both end before anything is thrown, so that no question goes on that nobody waits for. */

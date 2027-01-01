@@ -218,7 +218,7 @@ test('what Confluence on own servers offers to no program stands at the end of i
   await looksRight(page)
 })
 
-test('a space with 1,000 pages: they are there on the page, and the page of Confluence opens in a second', async ({ page, context, bench }) => {
+test('a space with 1,000 pages: they are there on the page, and the page of Confluence opens in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   const key = `L${crypto.randomUUID().slice(0, 6).replaceAll('-', '').toUpperCase()}`
   await inConfluence(bench, 'space', { space: key, title: 'A large space', pages: 1_000 })

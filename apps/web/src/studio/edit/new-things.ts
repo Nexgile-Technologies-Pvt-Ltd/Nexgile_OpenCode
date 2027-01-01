@@ -7,6 +7,9 @@ import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { GROUP_OF_PART, type GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { newFile } from '@nexgile/agent-spec/starters'
+import { dateTimeFormat } from '../../format'
+import { serverNow } from '../../server-clock'
+import { ownerOf } from './owner'
 
 /** Steps with others inside have a place for them from the beginning. */
 const INSIDE: Partial<Record<StepKind, Record<string, Json>>> = {
@@ -46,22 +49,35 @@ export function templateName(file: string, taken: ReadonlySet<string> = new Set(
 const NO_FIELDS = { type: 'object', properties: {}, required: [] } satisfies Json
 
 /** Today where the person is, as the year, the month and the day. */
-export const today = (): string => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+export const today = (): string => new Date(serverNow() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+
+/**
+ * The first day of a new entry of the business map, so that it holds at once. Whatever uses it asks what day it is by a clock of the project: an
+ * agent by that of its conversations, a workflow by its own. In the morning in Sydney it is still the day before in Berlin, and an entry "from
+ * today on" would be refused there until the evening. So: the earliest of today where the person is, in UTC, and by each clock of the project.
+ */
+export function startsOn(files: PackageFiles): string {
+  const now = new Date(serverNow())
+  const clocks = [
+    ...idsOf(files, 'agents').map((id) => (lookAt(files, filePath('agents', id))?.value as { chat?: { time_zone?: unknown } } | null | undefined)?.chat?.time_zone),
+    ...idsOf(files, 'workflows').map((id) => (lookAt(files, filePath('workflows', id))?.value as { time_zone?: unknown } | null | undefined)?.time_zone),
+  ]
+  const days = [...new Set(clocks)].flatMap((timeZone) => {
+    if (typeof timeZone !== 'string') return []
+    // a zone that somebody wrote by hand may be none
+    try { return [dateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)] } catch { return [] }
+  })
+  return [today(), now.toISOString().slice(0, 10), ...days].sort()[0]!
+}
 
 export interface NewThing {
   title: string
   files: PackageFiles
-  /** As the year, the month and the day. */
+  /** From which an entry holds: `startsOn`. Of a note: when it was written. */
   day: string
   /** The workflow on the page, for a test. */
   workflow?: string
   timeZone?: string
-}
-
-/** Who is responsible for the project, as its head says. */
-export function ownerOf(files: PackageFiles): string | undefined {
-  const { owner } = (lookAt(files, filePath('manifest'))?.value ?? {}) as { owner?: unknown }
-  return typeof owner === 'string' ? owner : undefined
 }
 
 /** The value of a new thing for `addThing`. */

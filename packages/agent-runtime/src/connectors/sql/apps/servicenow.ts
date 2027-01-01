@@ -207,6 +207,11 @@ export class ServiceNow implements App {
     return all
   }
 
+  async whoAmI(signal: AbortSignal): Promise<string | null> {
+    const { rows: [me] } = await this.list('sys_user', 'sys_id=javascript:gs.getUserID()', ['user_name'], { limit: 1 }, signal)
+    return textIn(me?.user_name)
+  }
+
   async account(signal: AbortSignal): Promise<AccountReport> {
     // the one program that is ever sent: it gives the number of whoever asks
     const { rows } = await this.list('sys_user_has_role', 'user=javascript:gs.getUserID()^state=active', ['user', 'role.name'], { limit: 1_000 }, signal)

@@ -37,8 +37,8 @@
  * sandbox settings say, as the desktop does.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
 import type { DevServerHost, DevServerStartRequest } from '@nexgile/shared/dev-servers'
 import { CodedError, type PushTarget, RPC_CHANNELS, type TerminalInfo, type TerminalOutput, type TerminalSummary } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
@@ -64,6 +64,7 @@ import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-feature
 import { logEvent, type LogLevel, type RunnerLogEvent } from './log.ts'
 import type { OwnSecrets } from './own-secrets/index.ts'
 import type { PersonGitSessions } from './person-git/index.ts'
+import { inRealFolder, putFile, textIn } from './real-folder.ts'
 import { ownHistoryFolder } from './sandbox-launcher.ts'
 import type { MetricsRegistry } from './telemetry/metrics.ts'
 import { redactText } from './telemetry/redact.ts'
@@ -80,6 +81,9 @@ export const SHELL_INPUT_KEEPS_BUSY_MS = 15 * 60_000
 export const SHARED_WRITE_LOG_MS = 60_000
 /** Lines of shell history kept (`HISTSIZE`, `HISTFILESIZE`). */
 export const HISTORY_LINES = 5000
+const HISTORY_FILE = 'bash_history'
+/** Of what a person's own terminal begins with. */
+const HISTORY_BYTES = 4 << 20
 /** The shell every terminal runs (`-l`: a login shell, as the issue names it). */
 export const TERMINAL_SHELL: ShellCommand = Object.freeze({ file: '/bin/bash', args: ['-l'] })
 
@@ -213,9 +217,11 @@ export function terminalEnv(
   })
   env.HOME = options.homeDir
   env.SHELL = TERMINAL_SHELL.file
+  // The shell of Git for Windows, which goes to the home folder otherwise (MCH-11)
+  if (process.platform === 'win32') env.CHERE_INVOKING = '1'
   // en_US.UTF-8 (buildShellEnv's default off Linux) may not be installed in the image; C.UTF-8 always is
   if (!base.LANG && !base.LC_ALL && !base.LC_CTYPE) env.LANG = 'C.UTF-8'
-  env.HISTFILE = join(options.history ?? historyFolder(options.homeDir), 'bash_history')
+  env.HISTFILE = join(options.history ?? historyFolder(options.homeDir), HISTORY_FILE)
   env.HISTSIZE = String(HISTORY_LINES)
   env.HISTFILESIZE = String(HISTORY_LINES)
   // Each command reaches the history at the next prompt: a stop hangs up the shell inside bubblewrap, which dies
@@ -304,9 +310,13 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     const history = historyOf(context.sessionId)
     try {
       mkdirSync(history, { recursive: true, mode: 0o700 })
-      // The first of a person's own begins with what everybody's had
-      const before = join(historyFolder(homeDir), 'bash_history')
-      if (person !== null && !existsSync(join(history, 'bash_history')) && existsSync(before)) copyFileSync(before, join(history, 'bash_history'))
+      // The first of a person's own begins with what everybody's had. Shells write in both folders: a link there would show them any file of the runner
+      const names = (folder: string) => relative(homeDir, folder).split(sep)
+      if (person !== null) inRealFolder(homeDir, names(history), (own) => {
+        if (lstatSync(join(own, HISTORY_FILE), { throwIfNoEntry: false })) return
+        const before = inRealFolder(homeDir, names(historyFolder(homeDir)), all => textIn(all, HISTORY_FILE, HISTORY_BYTES))
+        if (before !== null) putFile(own, HISTORY_FILE, before, 0o600)
+      })
     } catch {
       // Without it the shell keeps its history in memory only
     }

@@ -3,7 +3,7 @@
  * wheel, and draws it anew only when something has changed. What is drawn, and what lies under a point, says the picture that extends it:
  * the whole graph of a knowledge base in the Console (KNW-5), and the company map in the web app (GRF-1).
  */
-import { type Camera, closer, onWay, type Point, type Size } from './camera.ts'
+import { type Camera, closer, onScreen, onWay, type Point, type Size } from './camera.ts'
 
 /** From where somebody looks at it. `isAll`: they have not come closer yet, or gone back to everything. */
 export interface Seen {
@@ -14,7 +14,7 @@ export interface Seen {
 export interface StageEvents<Mark> {
   /** Somebody points at it, or at nothing any more. */
   onPoint(mark: Mark | null, at: Point): void
-  onPress(mark: Mark | null): void
+  onPress(mark: Mark | null, at: Point): void
   /** The picture stands still again. */
   onRest(seen: Seen): void
 }
@@ -61,6 +61,9 @@ export abstract class PictureStage<Mark, Look> {
   /** What lies under this point can be held and moved by itself. */
   protected holds(_mark: Mark, _at: Point, _isTouch: boolean): Held | null {
     return null
+  }
+  protected cursorAt(mark: Mark | null, _at: Point): string {
+    return mark ? 'pointer' : 'grab'
   }
   /** Whether the wheel moves the picture without Ctrl. */
   protected hasWheel(): boolean {
@@ -127,6 +130,21 @@ export abstract class PictureStage<Mark, Look> {
   zoomBy(factor: number, at: Point = { x: this.size.width / 2, y: this.size.height / 2 }): void {
     this.touched()
     this.fly(closer(this.flight?.to ?? this.camera, this.size, factor, at, this.limits(this.all())))
+  }
+  /**
+   * The same with a button or a key. Coming closer goes to what is chosen, as long as it is on the screen: so every part of a large picture is reached by pressing
+   * alone, also by whoever cannot pull it (WCAG 2.5.7).
+   */
+  zoomTo(factor: number, chosen: Point | null): void {
+    const { camera, size } = this.sees()
+    const at = chosen && onScreen(camera, size, chosen)
+    if (factor <= 1 || !chosen || !at || at.x < 0 || at.y < 0 || at.x > size.width || at.y > size.height) return this.zoomBy(factor)
+    this.touched()
+    this.fly(this.around(chosen, closer(camera, size, factor, at, this.limits(this.all())).zoom))
+  }
+  /** From where this place is in the middle of what one sees. */
+  protected around({ x, y }: Point, zoom: number): Camera {
+    return { x, y, zoom }
   }
 
   /** As a file: of what is seen now, or of a picture of another size, `scale` times as fine. `lines`: what stands below it. Null: this browser makes none. */
@@ -221,11 +239,17 @@ export abstract class PictureStage<Mark, Look> {
   }
   private point(mark: Mark | null, at: Point): void {
     if (mark === null && this.last === null) return
-    if (!this.isSame(mark, this.last)) this.hears.style.cursor = mark ? 'pointer' : 'grab'
+    this.hears.style.cursor = this.cursorAt(mark, at)
     this.last = mark
     this.events.onPoint(mark, at)
   }
 
+  /** Whatever somebody pressed is nothing any more, as when a menu opens under their hand. */
+  letGo(): void {
+    this.held?.end(false)
+    this.held = this.pressed = null
+    this.pointers.clear()
+  }
   private down = (event: PointerEvent): void => {
     if (event.button !== 0) return
     this.hears.setPointerCapture(event.pointerId)
@@ -283,7 +307,7 @@ export abstract class PictureStage<Mark, Look> {
     held?.end(event.type === 'pointerup')
     if (this.pointers.size > 0) return
     this.pressed = null
-    if (pressed?.isStill && event.type === 'pointerup') this.events.onPress(this.under(pressed.at, event.pointerType === 'mouse' ? 2 : 14))
+    if (pressed?.isStill && event.type === 'pointerup') this.events.onPress(this.under(pressed.at, event.pointerType === 'mouse' ? 2 : 14), pressed.at)
   }
   /** The wheel scrolls the page, as everywhere, until somebody has pressed into the picture (`hasWheel`). With Ctrl, and with two fingers on a pad, it always comes closer. */
   private wheel = (event: WheelEvent): void => {

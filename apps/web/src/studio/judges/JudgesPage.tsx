@@ -16,7 +16,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { reasonOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -65,6 +65,7 @@ interface JudgesPageProps {
 type Take = Omit<StudioJudgeTake, 'base' | 'message'>
 
 export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, heading, project, files, model, findings, version, mayEdit, onReload }: JudgesPageProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, name: orgName, slug } = org
@@ -148,7 +149,8 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     let isSaved = false
     await severity.run('severity', async () => {
       try {
-        await orTold(client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') } }))
+        const body = { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') }
+        await orTold(once(['severity', changes], (idempotencyKey, asFirst) => client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: asFirst }, { idempotencyKey }), body))
       } catch (caught) {
         await isOutdated(caught)
         throw caught
@@ -159,13 +161,14 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     return isSaved
   }
   const keepInLibrary = (name: string, draft: Draft) => run(name, async () => {
+    const go = wayFromHere()
     const body = { file: cleaned(draft) as unknown as Record<string, unknown>, name, note: t('studio.judges.own.note') }
     const made = await once(body, (idempotencyKey) => client.call('studio.judges.create', { params: { orgId }, body }, { idempotencyKey }))
     // the file says from now on that it is version 1 of the library. Its tests and what they judge stay
     const isOn = has!.find((one) => one.name === name)!.isOn
     await send({ name, on: isOn, version: 1, replace: true }, written(made.judge.title))
     setSaid(t('studio.judges.did.kept', { title: written(made.judge.title) }))
-    navigateShell(hrefOf({ page: 'judges', isProject: place.isProject, judge: made.judge.id }), { replace: true })
+    go(hrefOf({ page: 'judges', isProject: place.isProject, judge: made.judge.id }), { replace: true })
   })
 
   const open = place.judge ?? place.file
@@ -179,13 +182,13 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const program = !hasPrograms ? undefined : place.judge === 'code' ? null
     : place.file !== null && (programIn(files, model, place.file) !== null || hasUnsavedProgram(projectId, place.file)) ? place.file : undefined
   const taken = useMemo(() => new Set([...Object.keys(model.judges), ...(has ?? []).map((one) => one.name), ...(judges ?? []).map((one) => one.name), ...READY.map((one) => one.id)]), [model, has, judges])
-  const goOn = useCallback((to: JudgePlace) => navigateShell(hrefOfJudge(to), { replace: true }), [hrefOfJudge])
+  const goOn = useCallback((to: JudgePlace) => leadOn(hrefOfJudge(to), { replace: true }), [hrefOfJudge, leadOn])
   useEffect(() => {
     if (isReady) onShown()
   }, [isReady, open, onShown])
   return (
     <CardLevel.Provider value={2}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
       {library.error === null && ofProject.error !== null && <Problem error={ofProject.error} onRetry={ofProject.again} />}
@@ -221,10 +224,10 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
               ? (
                 <NewJudge
                   key={`${place.judge} ${copy.turn}`} client={client} params={params} orgSlug={slug} mayEdit roles={roles} heading={heading} start={place.judge === 'program' ? 'program' : 'model'} onCode={hasPrograms ? () => { onMove(); navigateShell(hrefOfJudge({ judge: 'code' })) } : null} from={copy.turn > 0 && place.judge === 'new' ? copy.draft : null}
-                  onMade={async ({ judge }, isWanted) => {
+                  onMade={async ({ judge }, isWanted, go) => {
                     library.again()
                     onMove()
-                    navigateShell(hrefOf({ page: 'judges', judge: judge.id }), { replace: true })
+                    go(hrefOf({ page: 'judges', judge: judge.id }), { replace: true })
                     if (isWanted) await use({ name: judge.name, on: true }, written(judge.title))
                     else setSaid(t('studio.judges.did.made', { title: written(judge.title) }))
                   }}
@@ -233,15 +236,15 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
               : <p>{t('studio.errors.notAllowed')}</p>)}
             {place.judge !== null && !isNew && (
               <JudgePanel
-                key={place.judge} client={client} params={params} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
+                key={place.judge} client={client} params={params} version={version} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
                 fits={ofProject.value!.proposal.find(({ ready }) => ready === place.judge)} mayRule={memberAllows(org, 'studio.runtime.manage')}
                 onSay={setSaid} onChanged={() => { library.again(); ofProject.again() }} isTaking={busy !== null} hrefOfProgram={(file) => hrefOfJudge({ file })}
                 onTake={(name, newest) => void use({ name, on: has.find((one) => one.name === name)?.isOn ?? true, version: newest })}
-                onDeleted={(title) => {
+                onDeleted={(title, go) => {
                   library.again()
                   ofProject.again()
                   setSaid(t('studio.judges.did.deleted', { title }))
-                  navigateShell(hrefOf({ page: 'judges', isProject: place.isProject }), { replace: true })
+                  go(hrefOf({ page: 'judges', isProject: place.isProject }), { replace: true })
                 }}
                 onCopy={(draft) => {
                   setCopy((last) => ({ draft, turn: last.turn + 1 }))

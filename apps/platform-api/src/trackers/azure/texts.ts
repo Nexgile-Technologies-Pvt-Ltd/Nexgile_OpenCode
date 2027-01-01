@@ -12,10 +12,10 @@ import { readMarkdown, type Block, type Inline } from '../markdown.ts'
 
 export type TextFormat = 'html' | 'markdown'
 
-const MENTION = /<a\b[^>]*\bdata-vss-mention="version:2\.0[^"]*"[^>]*>\s*@?([\s\S]*?)<\/a>/gi
-const PICTURE = /<img\b[^>]*>/gi
+const MENTION = /<a\b[^<>]{0,2000}\bdata-vss-mention="version:2\.0[^"<>]{0,500}"[^<>]{0,2000}>\s*@?((?:(?!<\/?a\b)[\s\S])*)<\/a>/gi
+const PICTURE = /<img\b[^>]{0,2000}>/gi
 /** An empty line of their editor. */
-const EMPTY_LINE = /<(div|p)\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>/gi
+const EMPTY_LINE = /<(div|p)\b[^<>]{0,2000}>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>/gi
 const nameIn = (tag: string): string => /\balt="([^"]*)"/i.exec(tag)?.[1]?.trim() ?? ''
 
 export function htmlToMarkdown(html: string): string {
@@ -28,7 +28,7 @@ export const markdownHere = (markdown: string): string =>
   markdown
     .replaceAll('\r\n', '\n')
     .replace(/@<[0-9a-f-]{36}>/gi, '@somebody')
-    .replace(/!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, (_all, name: string) => name)
+    .replace(/!\[([^\]\n]{0,1000})\]\((?:[^()\n]|\([^()\n]{0,1000}\)){0,2000}\)/g, (_all, name: string) => name)
     .trim()
 
 export const textHere = (value: unknown, format: TextFormat): string => (typeof value !== 'string' ? '' : (format === 'markdown' ? markdownHere : htmlToMarkdown)(value.toWellFormed().replaceAll('\0', '')))

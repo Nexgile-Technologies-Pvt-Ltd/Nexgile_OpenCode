@@ -5,6 +5,7 @@ import { TrySheet, trySheetKey } from '@nexgile/agent-spec/studio-link'
 import type { SheetChange } from '@nexgile/agent-picture/sheets'
 import { renumbered } from '@nexgile/agent-picture/sheets/card'
 import type { StudioTryMessage } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
 import type { StudioClient } from '../../home-store'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
 import type { SeenTry } from '../seen'
@@ -175,7 +176,7 @@ export function useSheets({ client, params, chatId, columns, isBeside, onArrived
   const change = (what: SheetChange): number => {
     const { model, sheet } = open!
     const version = Math.max(what.newest, ...(versionsOf(model).get(sheet) ?? []).map((one) => one.version)) + 1
-    const one: ByHand = { sheet, version, at: new Date().toISOString(), change: { ...what, newest: version - 1 }, sentWith: null }
+    const one: ByHand = { sheet, version, at: new Date(serverNow()).toISOString(), change: { ...what, newest: version - 1 }, sentWith: null }
     write((now) => ({ ...now, byHand: { ...now.byHand, [keyOf(model)]: [...(now.byHand[keyOf(model)] ?? []), one] } }))
     return version
   }

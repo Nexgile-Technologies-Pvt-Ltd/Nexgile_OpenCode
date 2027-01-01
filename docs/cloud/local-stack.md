@@ -50,6 +50,10 @@ To deliver localhost sign-in codes to an inbox while using the shared staging da
 1. Save the approved SMTP connection URL as a single line in a private file outside the repository.
    The [environment template](../../infra/.env.example) includes the Microsoft 365 URL format for
    `notifications@nxgyle.ai`, using `smtp.office365.com` on port 587 with STARTTLS required.
+   Microsoft 365 takes a password only until the end of January 2027, or longer where an administrator allows it. For
+   [the sign-in without one](notifications.md#a-mailbox-of-microsoft-365), leave the password out of the URL and set
+   `NEXGILE_DEV_SMTP_MICROSOFT_TENANT`, `NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_ID` and
+   `NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_SECRET_FILE` (the path of a file with the secret).
 2. Set `NEXGILE_DEV_SMTP_URL_FILE` in `infra/.env.local` or your shell to the absolute path of that file.
 3. Restart `bun run local:dev` and request a fresh sign-in code from localhost.
 
@@ -592,8 +596,10 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
   that RUN-09's `nexgile-runner` profile is loaded (`sudo infra/runner/security/load-apparmor.sh`,
   once after each boot). platform-api gets `RUNNER_PROVIDER=docker`,
   `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
-  `RUNNER_DOCKER_NETWORK=nexgile-runners` and `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`
-  (a value you set in `infra/.env.local` wins). PLT-07's pull request changes the default in
+  `RUNNER_DOCKER_NETWORK=nexgile-runners`, `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`,
+  `WORKSPACE_VOLUME_RETENTION_DAYS=0` (the volume of a deleted workspace, about 0.4 GB, goes at once and is not kept
+  for seven days) and `RUNNERS_ON_ONE_HOST=12` (the kernel counts the processes of all runners of a machine together;
+  without it the browser of the seventh or eighth workspace ends by itself). A value you set in `infra/.env.local` wins. PLT-07's pull request changes the default in
   `infra/.env.example` to `provider` once its Docker provider passes WEB-11's smoke tests.
 
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
@@ -817,7 +823,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET`, `POST /new` | GitHub's page to create a repository (SCP-9), which a person opens from a project's settings: the form is filled in from `template_owner`, `template_name`, `owner`, `name`, `description` and `visibility`, and **Create repository** copies the template's files. The box **Grant … access** adds the new repository to the account's installations of chosen repositories. A taken name, a template that is none and an account that lets nobody create are refused on the page. |
 | `POST /_dev/repos/:owner/:repo/template` `{ template }`, `.../protected-branches` `{ branches }`, `POST /_dev/accounts/:login/repository-creation` `{ allowed }` | No auth (SCP-9). Marks the repository as a template or not (`is_template`); sets which branches answer `protected: true`; and lets the page `/new` create repositories in the account or refuse. |
 | `POST /_dev/repos/:owner/:repo/visibility` `{ private }` | No auth (SAG-06). Makes the repository public or private (private by default); its webhooks' `repository.private` and REST answers follow, so the public-repository rule of drift checks can be tested. |
-| `POST /_dev/repos/:owner/:repo/change` `{ full_name?, default_branch?, archived? }` | No auth (QAL-1). What somebody does in the settings of a repository on GitHub: gives it another name or account (the old address then answers 301), another default branch, or archives it (it can only be read) and takes it out again. Sends `repository` `renamed`, `transferred`, `edited`, `archived` or `unarchived`. |
+| `POST /_dev/repos/:owner/:repo/change` `{ full_name?, default_branch?, archived?, merge_methods?, delete_branch_on_merge? }` | No auth (QAL-1). What somebody does in the settings of a repository on GitHub: gives it another name or account (the old address then answers 301), another default branch, or archives it (it can only be read) and takes it out again. `merge_methods` are those of `merge`, `squash` and `rebase` that it allows, and `delete_branch_on_merge` takes the branch of a merged pull request away (PRQ-10). Sends `repository` `renamed`, `transferred`, `edited`, `archived` or `unarchived`. |
 | `POST /_dev/repos/:owner/:repo/alerts` `{ code?, secret?, package?, off?, analysed?, fixed?, artifact?, permissions? }` | No auth (SCN-3). What GitHub itself found there: alerts about code, secrets and packages, a list that is not switched on, what is repaired, SARIF files as the artifact of a workflow, and the rights that the App has for them ([Made-up scanners](#made-up-scanners)). |
 | `GET /app/hook/deliveries[?status=failure&per_page=&cursor=]`, `POST /app/hook/deliveries/:id/attempts` | The App's JWT (QAL-1). What the App was sent, with what became of it, newest first; and one of them once more. Stop platform-api for a moment, and `github.deliveries.lost` has something to ask for. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
@@ -957,6 +963,14 @@ fixtures).
   `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, in
   [platform-api.md](platform-api.md)). The connection still says `https://localhost:4111`: a runner
   container is handed `host.docker.internal:4111` for its clone URL, credentials and egress list.
+- **Behind a proxy that reads HTTPS** (a company's, or the one of a Claude Code web session) `npm` and `bun` in such
+  a container end with `SELF_SIGNED_CERT_IN_CHAIN`, because it does not know the proxy's authority. Put the fake's
+  certificate and that authority into one file, name it, and start the stack again:
+
+  ```bash
+  cat infra/.data/fake-gitlab/tls/cert.pem <the authority>.pem > infra/.data/fake-gitlab-and-proxy.pem
+  echo "RUNNER_DOCKER_DEV_GITLAB_CA_FILE=$PWD/infra/.data/fake-gitlab-and-proxy.pem" >> infra/.env.local
+  ```
 
 Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
 file rather than pasting it anywhere else:
@@ -1383,6 +1397,8 @@ curl -H "$J" -d '{"aws":{"account":"111122223333","buckets":["shop-demo"],
 AWS_ENDPOINT_URL_STS=$D/sts.us-east-1.amazonaws.com aws sts get-caller-identity
 # a cloud whose clock goes ten minutes ahead
 curl -H "$J" -d '{"ahead":600}' $D/_dev/clock
+# the key of an organisation in its own account (customer-keys.md): its owner switches it off, plans its deletion, turns it, makes it slow or lets it fail
+curl -H "$J" -d '{"name":"arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab","standing":"off"}' $D/_dev/key
 ```
 
 What was set is gone when the server stops.

@@ -2,6 +2,7 @@
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { FoundPart, SearchAnswer, WithoutMeaning } from '../search/index.ts'
 import type { FoundDocumentRow } from '../store/index.ts'
+import type { AboutPart } from '../document-records/in-search.ts'
 import { answerWith, type Found, type ReadDocument } from './found-documents.ts'
 
 /** What an answer names of a document, as it lies beside its parts in the index. */
@@ -13,6 +14,7 @@ const WHY_ONLY_WORDS: Record<Exclude<WithoutMeaning, 'only_codes'>, string> = {
   no_model: 'no model is set up for that',
   not_ready: 'the documents are still being read for that',
   away: 'the model that does it did not answer',
+  stopped: 'somebody has stopped the model that does it',
   late: 'the model that does it did not answer in time',
   kept: 'the rules of this area keep this question from the model that does it',
   no_vector: 'the model that does it gave nothing for this question',
@@ -37,12 +39,12 @@ export function notesOf(nothing: string, by: SearchWay, answer: SearchAnswer | n
 }
 
 /** The best part first. `aboutOf`: what the answer says of a document, when that does not lie beside its parts as it is. */
-export function fromIndex(parts: ReadonlyArray<Pick<FoundPart, 'of' | 'alsoIn' | 'place' | 'text'>>, more: boolean, schema: Parameters<typeof answerWith>[2], aboutOf = ({ about }: FoundDocumentRow): AboutRow => about as unknown as AboutRow): Found {
+export function fromIndex<Part extends Pick<FoundPart, 'of' | 'alsoIn' | 'place' | 'text'>>(parts: readonly Part[], more: boolean, schema: Parameters<typeof answerWith>[2], aboutOf = ({ about }: FoundDocumentRow): AboutRow => about as unknown as AboutRow, names?: (part: Part) => AboutPart): Found {
   const known = new Map<string, ReadDocument>()
   const documentOf = (row: FoundDocumentRow): ReadDocument => {
     let one = known.get(row.id)
     if (!one) known.set(row.id, (one = { ...aboutOf(row), title: row.title, parts: [] }))
     return one
   }
-  return answerWith(parts.map(({ of, alsoIn, place, text }) => ({ of: documentOf(of), alsoIn: alsoIn.map(documentOf), place, text })), more, schema)
+  return answerWith(parts.map((part) => ({ of: documentOf(part.of), alsoIn: part.alsoIn.map(documentOf), place: part.place, text: part.text, ...(names && { about: names(part) }) })), more, schema)
 }

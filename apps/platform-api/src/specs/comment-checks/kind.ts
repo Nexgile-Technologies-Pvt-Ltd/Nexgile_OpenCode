@@ -234,7 +234,7 @@ async function writeAnswer(env: CommentChecksEnv, job: AgentJobRow, actor: Comme
     return await env.db.withOrg(
       job.orgId,
       async (tx) => {
-        await tx.named('specs.comment_checks.hold_one')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = ${threadId} for update`
+        await tx.named('specs.comment_checks.hold_one')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = ${threadId} for no key update`
         const [thread] = await askedThreads(tx, { id: job.id, result: { threads: [threadId] } })
         if (!thread) return 'gone'
         if (!(await mayAllOpen(tx, await partReaders(tx, thread.projectId, thread.documentId), thread, places))) return 'not_for_all'

@@ -34,7 +34,7 @@ describe('the values of the last try', () => {
   })
 
   test('that cannot be read are an error to say, and no empty answer', async () => {
-    expect(service([one(1)], { instead: () => errorAnswer(500, 'internal') }).read()).rejects.toThrow()
+    await expect(service([one(1)], { instead: () => errorAnswer(500, 'internal') }).read()).rejects.toThrow()
   })
 
   test('of a try that began in the middle hold those of the one before it', async () => {

@@ -1,5 +1,5 @@
 /** One secret of the area: renewing it with every place that uses it, what was done with it, and what stands about it. */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
@@ -36,12 +36,13 @@ export function OneSecret({ area, name, back, isAlone, changed }: OneSecretProps
     // whoever has chosen it in the list goes on where it stands now, and whoever writes a search stays there
     if (!isAlone && address.hasMoved && !document.activeElement?.matches('select, input, textarea')) box.current?.querySelector<HTMLElement>('h2')?.focus()
   }, [one, isAlone])
-  /** Somebody deletes it here. When that answer gets lost, the next one says that it is gone. */
-  const isLeaving = useRef(false)
-  const isGone = known.error?.status === 404
+  // this person deletes it here, and the news comes before the answer, or instead of it
+  const [isLeaving, setLeaving] = useState(false)
+  const wasDeleted = isLeaving && known.error?.status === 404
   useEffect(() => {
-    if (isGone && isLeaving.current) address.go(back)
-  }, [isGone])
+    if (wasDeleted) address.go(back)
+  }, [wasDeleted])
+  const shown = wasDeleted ? { ...known, error: null } : known
   const refresh = async (): Promise<void> => {
     changed()
     await known.refresh()
@@ -52,16 +53,16 @@ export function OneSecret({ area, name, back, isAlone, changed }: OneSecretProps
       {one.purposes === null ? <RenewCard {...about} /> : <KeyCard {...about} />}
       <div className="min-w-0 space-y-4">
         {one.seesHistory && <HistoryCard area={area.id} name={name} title={titleOf(one)} newest={`${one.change} ${one.next?.id} ${one.next?.tested?.at} ${one.value?.at}`} />}
-        <FactsCard {...about} leaves={(is) => void (isLeaving.current = is)} gone={() => address.go(back)} />
+        <FactsCard {...about} leaves={setLeaving} gone={() => address.go(back)} />
       </div>
     </div>
   )
-  if (!isAlone) return <KnownPart known={known} isSecond>{cards}</KnownPart>
+  if (!isAlone) return <KnownPart known={shown} isSecond>{cards}</KnownPart>
   return (
     <Page
       title={one ? titleOf(one) : visible(name)}
       of={t('secrets.title')}
-      known={known}
+      known={shown}
       above={
         <p className="mb-2 text-label">
           <Link to={back} className="underline underline-offset-2">

@@ -29,6 +29,28 @@ describe.each(Object.entries(PLATFORM_DOORS) as Array<[DoorId, () => Promise<Ope
     return rows.map(({ id, action, by, details }) => ({ id, row: `${action} ${details.reason ?? details.code}`, by }))
   }
 
+  // no rule that an administrator sets, and no way around it either: an operator suspended the organisation, or its own key does not open its data any more (CTL-9)
+  test.each(['its own key is refused', 'it is suspended'])('nothing begins in an organisation that is halted: %s', async (why) => {
+    const halted = async (is: boolean) => {
+      const at = is ? new Date(door.w.clock.now) : null
+      await (why === 'it is suspended'
+        ? door.w.t.admin`update organizations set suspended_at = ${at}, suspended_reason = ${is ? 'test' : null}, suspended_by = ${is ? 'test' : null} where id = ${door.orgId}`
+        : door.w.t.admin`update organizations set key_locked_at = ${at} where id = ${door.orgId}`)
+      await hears(door)
+    }
+    const threads = async () => (await door.w.t.admin`select count(*)::int as n from cowork_threads where org_id = ${door.orgId}`)[0]!.n as number
+    const before = await door.knock()
+    const begun = await threads()
+    await halted(true)
+    const refused = await door.knock().catch((err: unknown) => ({ through: false, says: `threw ${err instanceof Error ? err.message : String(err)}` }))
+    const meanwhile = await threads()
+    await halted(false)
+    const after = await door.knock()
+    expect([id, before.through, refused.through, after.through]).toEqual([id, true, false, true])
+    // an alarm takes the threads of the one before away first
+    expect(meanwhile).toBeLessThanOrEqual(begun)
+  })
+
   // whoever left comes back without anything, so that rule is the last
   const tried = RULE_IDS.filter((rule) => RULES_SET[rule] && 'says' in FIELDS[rule][id] && FIELDS[rule][id].at !== 'stack').sort((a, b) => Number(a === 'left') - Number(b === 'left'))
   for (const way of WAYS) {
@@ -48,7 +70,7 @@ describe.each(Object.entries(PLATFORM_DOORS) as Array<[DoorId, () => Promise<Ope
       const rows = await recorded()
       const after = await knock(loosen)
       const what = `${RULES[rule].title}, ${DOORS[id].title}`
-      if (process.env.SHOW_KNOCKS) console.log('KNOCK', id, rule, way, JSON.stringify([before.through, refused.through, after.through, refused.says, before.through ? '' : before.says, after.through ? '' : after.says]))
+      if (process.env.SHOW_KNOCKS) console.log('KNOCK', id, rule, way, JSON.stringify([before.through, refused.through, after.through, refused.says, rows.filter((one) => !known.has(one.id)).map((one) => one.row), before.through ? '' : before.says, after.through ? '' : after.says]))
       expect([what, before.through, refused.through, after.through]).toEqual([what, true, false, true])
       expect(refused.says).toContain(field.says)
       // administrators read who was refused, and why; refusals from one address are written once in a while and not each time (docs/cloud/allowed-addresses.md)

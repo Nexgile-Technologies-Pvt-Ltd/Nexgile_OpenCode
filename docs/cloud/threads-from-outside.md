@@ -68,6 +68,11 @@ A caller that may use only some workspaces (`workspaces`) gets none made.
 - **The mode only narrows:** `safe` reads and changes nothing, `ask` asks before each change, `guarded` works as the threads of the
   workstream do.
 - **No door approves, merges or raises a limit.**
+- **An administrator closes a door** for the whole organisation. The API, other AI tools and the terminal program have a switch each under **Settings, API tokens, Ways in for
+  threads** (`closed-doors.ts`, table `cowork_closed_doors`, routes `/api/v1/orgs/:orgId/thread-doors`, for a person who is signed in and never for a token). Chat programs are paused on
+  their page, and tickets and comments have a switch for each project and repository. Through a closed door comes nothing new: no thread, no message, no answer. The caller
+  hears 403 with `reason: door_closed`, and the record has `cowork_thread.refused` with that reason. Reading and stopping go on, and so do the threads that work. It is asked in the
+  transaction of each start, message and answer, so it counts from the next call on.
 - **No chains.** A thread that came from outside may start one more through a door, and that one starts none (`COWORK_THREAD_LIMITS.levels`,
   409 with `reason: too_deep`). The row knows its level and the thread it was started in ([no chains](threads-from-other-tools.md#the-rules)).
 - **The same key starts one thread.** A door takes a key that says which event it was, such as the channel and the message. The same
@@ -124,6 +129,79 @@ They are kept only until the thread has them.
 - **Calls to an address** (`callbacks.ts`): each change is written into `cowork_thread_calls` in its own transaction, without the text of the
   thread, and the job sends the thread as it stands then. Only public addresses are called; the address that was looked at is the one that
   is called, and no redirect is followed. The secret of a host and the address of a thread are kept encrypted.
+
+## Tickets
+
+[agents-in-tickets.md](agents-in-tickets.md) is the guide for the people of an organisation; it is a page of the app too. The switch is `cloud.ticket_agents`, off by default
+([kill-switches.md](../runbooks/kill-switches.md#cloudticket_agents)), and it needs `cloud.start_outside`. The steps with a real Jira and a real Linear are in
+[#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+
+- **From the webhook.** What a message says of a ticket is written down by ids, once for each change however often it comes (`ticket_agent_news`), and never its text. The job
+  `ticket_agents.hear` waits a second and a half, looks at the ticket once in Jira, and decides: an assignment that was taken back at once starts nothing.
+- **When no webhook told it.** Each run that reads what changed, and each look at a ticket, shows the tickets that it read to `noteRead`. It asks nothing, and finds the ones that are the
+  agent's while nobody works on them, that are not its own any more or closed while it works, and those with a comment nobody told of. Only for these the job `ticket_agents.look` asks the tracker
+  who did what, and when, and keeps it as the news that the webhook would have told. After each run it also asks once whether the tickets with an agent at work are there still.
+- **To the agent.** It starts by the door `ticket` of this page. The ticket, its fields and its newest comments come along as something to read, with every key and token hidden; which comments those are is what the
+  project says about [reading comments](../specs/jira.md#comments-and-attached-files).
+- **To the ticket.** The job `ticket_agents.write` writes, one server at a time for a ticket. Before it writes a comment again whose fate nobody knows, it looks for it in the ticket.
+  Linear takes the id of a comment and of a step from Nexgile, so there a second try writes nothing twice. While an agent works in a session, the job looks at it once a minute, for **Stop**.
+- **Numbers.** `ticket_agent_news_total{result}` and `ticket_agent_comments_total{kind, result}`. The log events begin with `ticket_agents.`.
+- **What is kept.** `ticket_agent_projects`, `ticket_agent_settings`, `ticket_agent_news`, `ticket_agent_runs` and `ticket_agent_comments`
+  ([data inventory](../privacy/data-inventory.md)). The job `ticket_agents.tidy` deletes the news after 30 days and the text of an
+  answered question after 7.
+- **Another tracker** says in its `talk` (`apps/platform-api/src/trackers/talk.ts`) how it reads news, who gave a ticket to whom, whom a text names, and how a comment is written and changed. One with a place of its own for the work of an agent,
+  like Linear, gets each comment also as a step: plan, words, links, answers to choose from. All the rest is shared:
+  `apps/platform-api/src/automations/ticket-starts/`.
+
+The page uses these routes, and a program can with an [API token](api-tokens.md). They stand below `/api/v1/orgs/:orgId/ticket-starts`.
+
+| Route | What it does |
+| --- | --- |
+| `GET /` | The projects that you see, 50 at a time, with `q`; and what the agent writes |
+| `PATCH /` | What the agent writes: `status`, `questions`, `report`. Owners and Admins |
+| `GET /:trackerId` | One project, with the repositories and people to choose from. Owners and Admins |
+| `PATCH /:trackerId` | `assigned`, `mentioned`, `startedBy`, `repositoryId`. Owners and Admins. 409 `conflict` names in `details.reason` what is missing |
+
+Each change needs the `version` that was read: 409 `version_conflict` says that somebody else changed it meanwhile. It stands in the [audit log](audit-log.md), as each start does.
+
+## Commands in comments
+
+[pull-request-commands.md](pull-request-commands.md) is the guide, a page of the app too. The switch is `cloud.comment_commands`, off by default
+([kill-switches.md](../runbooks/kill-switches.md#cloudcomment_commands)), and it needs `cloud.start_outside`.
+
+The code is in `apps/platform-api/src/cowork/commands/`.
+
+| File | What it does |
+| --- | --- |
+| `read.ts` | the one reader of commands, for all hosts |
+| `webhooks.ts` | which events bring a new comment, and which end the work. An event only says that there is a comment |
+| `job.ts` | `cowork.comment_command` reads the comment and its writer at the host, decides, and starts; `cowork.comment_command_show` keeps the answer as the thread stands |
+| `rights.ts` | who may push, and what holds a branch back |
+| `task.ts` | what the thread is told |
+| `texts.ts` | every answer |
+| `host.ts` | GitHub's comments below a pull request and texts of reviews. All else goes through `review/hosts/` |
+
+A comment has one row in `comment_commands`, by its number at the host. The key of the thread is the row, so an event that comes twice, or two copies of the service, start one thread. The
+answer is found again by a hidden line in it. Rows without a thread are deleted after 180 days, the others with their thread.
+
+The commits go onto the branch through `ontoBase` of `startThread`: the runner makes a branch of its own, and the push at the end goes to the base branch
+(`packages/server-core/src/threads/outside.ts`). When the host refuses it, the thread opens a pull request instead.
+
+`bun run test:platform apps/platform-api/src/cowork/commands` runs the same tests over all five kinds of hosts.
+
+## Other AI tools
+
+[threads-from-other-tools.md](threads-from-other-tools.md) is the guide, a page of the app too. The switch is `cloud.start_outside`.
+
+- **Turn it on** for an organisation with `cloud.start_outside`. The discovery documents and the first refusal (401) of `/mcp` name the two new
+  rights as soon as the switch is on for anybody. Tools keep the documents for an hour, so a new sign-in can miss them that long.
+- **Turn it off** and the tools go from every list with the next request. Sign-ins keep their rights for the day it comes back, but no call is
+  answered. A tool that still asks for the rights signs in without them.
+- **Somebody without it.** A person in no organisation with the switch is not asked for the rights. When a tool asks for nothing else, the page
+  says that there is nothing to allow.
+- **Look** at `mcp_tool_calls_total{tool="start_code_thread"}` and the others on `/metrics`, and at `cowork_threads` for how deep a thread is
+  (`level`, `started_in`).
+- The code is in `apps/platform-api/src/mcp/cowork/`, the names and schemas in `packages/platform-client/src/cowork-mcp-tools.ts`.
 
 ## On the runner
 

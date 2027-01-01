@@ -13,7 +13,7 @@ import { useHostCapabilities } from '@/host'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useRegisterModal } from '@/context/ModalContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -32,6 +32,8 @@ import type { ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import { Choice, ScheduleTimesChoice, type ScheduleTimes } from '@/components/projects/ScheduleTimesChoice'
 import { defaultOnceValue, fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -78,9 +80,12 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: 
 
   const canSave = prompt.trim().length > 0 && (repeat === 'once' ? !!runAt : repeat === 'none' || !cronProblem(cron)) && !saving
 
+  const sameOpening = useSameOpening()
   const handleSave = async () => {
     if (!canSave) return
     setSaving(true)
+    const isThisOne = sameOpening()
+    const goFromHere = navigateFromHere()
     try {
       const created = await window.electronAPI.createProjectSchedule({
         workspaceId,
@@ -94,14 +99,14 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: 
         ...(project ? {} : { permissionMode: access }),
       })
       // What starts it is added on its page, so that is where it goes on
-      if (repeat === 'none') navigate(routes.view.automationsScheduled(created.id))
+      if (repeat === 'none') goFromHere(routes.view.automationsScheduled(created.id))
       toast.success(t('scheduleCommand.created'), repeat === 'none' ? undefined : {
         action: {
           label: t('scheduleCommand.view'),
           onClick: () => navigate(routes.view.automationsScheduled(created.id)),
         },
       })
-      onClose()
+      if (isThisOne()) onClose()
     } catch (err) {
       toast.error(t('projectSchedules.createFailed'), { description: cleanError(err) })
       setSaving(false)
@@ -120,6 +125,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: 
         </DialogHeader>
 
         <DialogBody>
+        <SavingFields saving={saving} className="contents">
 
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.nameLabel')}</div>
@@ -176,6 +182,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: 
             </div>
           </div>
         )}
+        </SavingFields>
         </DialogBody>
 
         <DialogFooter>

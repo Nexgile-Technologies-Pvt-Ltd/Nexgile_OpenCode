@@ -328,7 +328,7 @@ test('phone, zoom, light and dark: nothing goes sideways and axe finds nothing s
   await expect(look(page, 'refusals').locator('[data-look-seen]')).toContainText('Seen with the keyboard')
 })
 
-test('nothing yet, names of any kind, and 1,000 events within a second', async ({ page, org }) => {
+test('@speed nothing yet, names of any kind, and 1,000 events within a second', async ({ page, org }) => {
   test.setTimeout(180_000)
   await open(page, org)
   // an organisation of today: what was done to make it, and nothing to compare with

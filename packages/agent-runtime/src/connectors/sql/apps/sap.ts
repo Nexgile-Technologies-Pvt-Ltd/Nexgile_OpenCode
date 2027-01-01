@@ -256,7 +256,7 @@ function tableOf(service: Service, set: ODataSet): SapTable {
     // a file, or a part with fields of its own
     if (type === undefined) return []
     const [all, behind] = [precision ?? 38, scale ?? (precision === null ? 9 : 0)]
-    const said = `${edm.slice(4)}${type === 'decimal' ? `(${all}, ${behind})` : length !== null ? `(${length})` : ''}`
+    const said = `${type === 'day' ? 'Date' : edm.slice(4)}${type === 'decimal' ? `(${all}, ${behind})` : length !== null ? `(${length})` : ''}`
     const about = [label !== null && label !== name ? `${label}.` : '', hint !== null && hint !== label ? `${hint}.` : '', unit !== null && named.has(unit) ? `Its unit or currency is in ${unit}.` : '', words !== null && named.has(words) ? `In words it is in ${words}.` : '', type === 'local' ? 'SAP says no zone with this time.' : ''].filter((part) => part !== '').join(' ')
     const to = (links.get(name) ?? []).map((link) => ({ table: link.set, field: link.to }))
     return [{

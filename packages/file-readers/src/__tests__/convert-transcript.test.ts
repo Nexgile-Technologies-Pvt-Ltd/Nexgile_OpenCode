@@ -92,6 +92,19 @@ describe('times', () => {
 })
 
 describe('files that are not what they say', () => {
+  test('files that a program changed on the way say the same: doubled or missing empty lines, an arrow of a program for letters, the end of a DOS file', () => {
+    const id = (n: number) => `1f3c2a77-0d1a-4f7e-9a51-2f6d2a1f4b10/${n}-0`
+    const teams = ['WEBVTT', '', id(8), '00:00:01.000 --> 00:00:03.000', '<v Anna>How long?</v>', '', id(9), '00:00:03.000 --> 00:00:04.000', '<v Ben>14 days.</v>', ''].join('\n')
+    const zoom = ['WEBVTT', '', '1', '00:00:01.000 --> 00:00:03.000', 'Anna: How long?', '', '2', '00:00:03.000 --> 00:00:04.000', 'Ben: 14 days.', ''].join('\n')
+    const said = '## 00:00:01 Anna, Ben\n\n**Anna** (00:00:01): How long?\n\n**Ben** (00:00:03): 14 days.\n'
+    for (const text of [teams, zoom]) {
+      const ways = [text, text.replaceAll('\n', '\r\r\n'), text.replaceAll('\n', '\n\n'), `\n\n${text.replaceAll('\n', '\n\n')}`, text.replace(/\n\n/g, '\n'), ...['–>', '—>', '→'].map((arrow) => text.replaceAll('-->', arrow)), `${text}\x1a`, `${text}\0\0`]
+      expect(ways.map((way) => convertTranscript(way, 'text/vtt'))).toEqual(ways.map(() => said))
+    }
+    // a number that somebody says stays, where empty lines tell what belongs together
+    expect(vtt('00:00:01.000 --> 00:00:02.000', 'How many?', '14', '', '00:00:03.000 --> 00:00:04.000', 'Good.')).toBe('## 00:00:01\n\nHow many? 14 Good.\n')
+  })
+
   test('a file without a time stays the text it is; one without a word is empty', () => {
     expect(convertTranscript('WEBVTT - made by hand\n\nAnna: we agreed.\n', 'text/vtt')).toBe('Anna: we agreed.')
     expect(convertTranscript('just a text', 'application/x-subrip')).toBe('just a text')

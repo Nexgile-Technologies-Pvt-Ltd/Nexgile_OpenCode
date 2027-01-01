@@ -7,6 +7,7 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -163,6 +164,22 @@ test('the program of a partner gets the made-up key before anything was tried', 
   await form.locator('[data-try-keys] summary').click()
   await expect(form.locator('[data-try-key]').first()).toContainText(/[0-9a-f]{64}/)
   await expect(came(form)).toHaveCount(0)
+})
+
+test('when the made-up key for a partner does not come, the page says so, and brings it with a press', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Salaries', WHOLE)
+  await page.goto(projectPath(org, project, { workflow: 'take-receipt', step: 'open' }))
+  const form = formOf(page, 'open')
+  const lost = await loseAnswers(page, /\/protect\/try$/)
+  await form.locator('[data-try-from="there"]').check({ timeout: 60_000 })
+  await expect(form.getByRole('alert')).toContainText(en('cloud.common.offline'))
+  await expect(form.locator('[data-try-keys]')).toHaveCount(0)
+  await lost.arrive()
+  await form.locator('[data-studio-problem]').getByRole('button', { name: en('common.retry') }).click()
+  await form.locator('[data-try-keys] summary').click()
+  await expect(form.locator('[data-try-key]').first()).toContainText(/[0-9a-f]{64}/)
+  await expect(form.getByRole('alert')).toHaveCount(0)
 })
 
 test('a signature is made and checked, and a wrong one is named with its reason', async ({ page, org }) => {

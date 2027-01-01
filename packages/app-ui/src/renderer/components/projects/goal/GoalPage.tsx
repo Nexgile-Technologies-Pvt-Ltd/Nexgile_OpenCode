@@ -16,13 +16,13 @@ import { Button } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { CHAT_LAYOUT } from '@/config/layout'
-import { useRoleAllows } from '@/host'
+import { peekAppHost, useRoleAllows } from '@/host'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { GoalChannels } from './GoalChannels'
 import { GoalChart } from './GoalChart'
 import { GoalDialog } from './GoalDialog'
-import { changedMeasure, isUnderWay, lastProblem, plannedRows, pointsOf, searchedRows, sofar, stepsOf, triedRows, type GoalPoint, type GoalSteps, type TriedRow } from './goal-page-data'
+import { changedMeaning, changedMeasure, isUnderWay, lastProblem, plannedRows, pointsOf, searchedRows, sofar, stepsOf, triedRows, type GoalPoint, type GoalSteps, type TriedRow } from './goal-page-data'
 import { useGoalWords, useNotCounted, useRoundTime, useTargetWords } from './goal-words'
 import type { WorkstreamGoalState } from './use-goal'
 
@@ -50,6 +50,7 @@ export function GoalPage({ side, ...props }: GoalPageProps & { side: ReactNode }
   const { t } = useTranslation()
   const { state } = props
   const { view, error } = state
+  const goalGuide = peekAppHost()?.goalGuide
   return (
     <div className="@container/goal relative min-h-0 flex-1 overflow-y-auto" data-testid="goal-page">
       <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto flex min-h-full w-full min-w-0 flex-col gap-4 px-4 py-4 @min-[600px]/goal:px-6 @min-[600px]/goal:py-6')}>
@@ -61,6 +62,7 @@ export function GoalPage({ side, ...props }: GoalPageProps & { side: ReactNode }
             {error !== null && <NotRead error={error} onAgain={state.refresh} />}
             {view.file ? <Goal key={view.file.goal.id} {...props} view={view} file={view.file} side={side} /> : <NoGoal {...props} view={view} />}
             <Past view={view} />
+            {goalGuide && <a href={goalGuide} target="_blank" rel="noreferrer noopener" className="w-fit rounded-sm text-label text-accent underline underline-offset-2" data-goal-guide="">{t('projectGoal.guide')}</a>}
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center gap-2 text-label text-tertiary" role="status">
@@ -147,7 +149,7 @@ function Goal({ view, file, side, ...props }: GoalPageProps & { view: GoalView; 
   const steps = useMemo(() => stepsOf(file), [file])
   const points = useMemo(() => pointsOf(file, steps), [file, steps])
   const { state: stands } = goal
-  const now = sofar(goal, points)
+  const now = sofar(goal, points, t)
   const target = useTargetWords()(goal)
 
   const end = async () => {
@@ -196,7 +198,7 @@ function Goal({ view, file, side, ...props }: GoalPageProps & { view: GoalView; 
         {file.values.length > 0 && <Values file={file} steps={steps} />}
       </Card>
       {side}
-      <Tried rows={useMemo(() => triedRows(file, steps), [file, steps])} steps={steps} threads={props.threads} onOpenThread={props.onOpenThread} />
+      <Tried rows={useMemo(() => triedRows(file, t, steps), [file, t, steps])} steps={steps} threads={props.threads} onOpenThread={props.onOpenThread} />
       <GoalDialog open={isOpen} onOpenChange={setIsOpen} workspaceId={workspaceId} projectId={projectId} projectSlug={projectSlug} state={state} goal={goal} />
     </>
   )
@@ -206,6 +208,7 @@ function Notices({ view, file, mayAct, busy, act, onOpenChat }: { view: GoalView
   const { t } = useTranslation()
   const { goal } = file
   const files = changedMeasure(file)
+  const meanings = changedMeaning(file)
   const problem = lastProblem(file)
   const isActive = goal.state === 'active'
   if (goal.over) {
@@ -221,6 +224,13 @@ function Notices({ view, file, mayAct, busy, act, onOpenChat }: { view: GoalView
     <>
       {goal.state === 'paused' && <p className="text-label text-secondary" data-testid="goal-paused">{t('projectGoal.pausedText')}{goal.pausedBecause && ` ${goal.pausedBecause}`}</p>}
       {'missing' in view.place && <Missing why={view.place.missing} />}
+      {meanings && (
+        <Info_Alert variant="warning" icon={<TriangleAlert aria-hidden="true" />} data-testid="goal-changed-meaning">
+          <Info_Alert.Title>{t('projectGoal.changedMeasure.title')}</Info_Alert.Title>
+          <Info_Alert.Description>{t('projectGoal.changedMeaning.text', { count: meanings.length, names: meanings.map(name => t('projectGoal.changedMeaning.name', { name })).join(', ') })}</Info_Alert.Description>
+          {mayAct && <Button size="sm" variant="secondary" className="mt-2" disabled={busy !== null} onClick={() => void act('count_from_now')} data-testid="goal-count-from-now">{t('projectGoal.changedMeasure.count')}</Button>}
+        </Info_Alert>
+      )}
       {files && (
         <Info_Alert variant="warning" icon={<TriangleAlert aria-hidden="true" />} data-testid="goal-changed-measure">
           <Info_Alert.Title>{t('projectGoal.changedMeasure.title')}</Info_Alert.Title>
@@ -363,6 +373,7 @@ function Effect({ row: { effect, takenBack, files } }: { row: TriedRow }) {
   if (effect.kind === 'better') return takenBack ? <Info_Badge className={pill}>{t('projectGoal.effect.betterBack', { by: effect.by })}</Info_Badge> : <span className="tabular-nums">{effect.by}</span>
   if (effect.kind === 'worse') return <Info_Badge color="warning" className={pill}>{t('projectGoal.effect.worse', { by: effect.by })}{back}</Info_Badge>
   if (effect.kind === 'none') return <Info_Badge className={pill}>{t('projectGoal.effect.none')}</Info_Badge>
+  if (effect.kind === 'unknown') return <Info_Badge className={pill}>{t('projectGoal.effect.unknown')}{back}</Info_Badge>
   if (effect.kind === 'nothing') return <Info_Badge className={pill}>{t('projectGoal.effect.nothing')}{back}</Info_Badge>
   return (
     <>
@@ -386,7 +397,7 @@ export function GoalSide({ view, isTitled, ...props }: GoalPageProps & { view: G
 
 function Week({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & { file: GoalFile }; isTitled: boolean }) {
   const { t } = useTranslation()
-  const { file, spentUsd, weekEndsAt, nextAt } = view
+  const { file, spentUsd, withoutPrice, weekEndsAt, nextAt } = view
   const { goal } = file
   const mayAct = useRoleAllows(RPC_CHANNELS.threads.ACT_ON_GOAL)
   const { busy, act } = useGoalAction(props, goal.version)
@@ -394,15 +405,18 @@ function Week({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & {
   const used = Math.min(1, spentUsd / goal.weeklyUsd)
   const isUsedUp = spentUsd >= goal.weeklyUsd * 0.995
   const runs = isUnderWay(file) || view.isMeasuring
-  const spent = t('projectGoal.week.spent', { spent: spentUsd.toFixed(2), most: Number.isInteger(goal.weeklyUsd) ? goal.weeklyUsd : goal.weeklyUsd.toFixed(2) })
+  const most = Number.isInteger(goal.weeklyUsd) ? String(goal.weeklyUsd) : goal.weeklyUsd.toFixed(2)
+  const spent = t('projectGoal.week.spent', { spent: spentUsd.toFixed(2), most })
+  const isNotKnown = withoutPrice && spentUsd === 0
   return (
     <Card data-testid="goal-week" {...(isTitled ? { 'aria-labelledby': 'goal-week' } : { 'aria-label': t('projectGoal.week.title') })} className="space-y-3">
       {isTitled && <h3 id="goal-week" className="text-label-lg font-semibold text-foreground">{t('projectGoal.week.title')}</h3>}
       <div className="space-y-1.5">
-        <div className="text-label text-foreground" data-testid="goal-spent">{spent}</div>
-        <div className="h-2 overflow-hidden rounded-full bg-fill-pressed" role="progressbar" aria-label={t('projectGoal.week.money')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-valuetext={spent}>
+        <div className="text-label text-foreground" data-testid="goal-spent">{isNotKnown ? t('projectGoal.week.notKnown') : spent}</div>
+        {!isNotKnown && <div className="h-2 overflow-hidden rounded-full bg-fill-pressed" role="progressbar" aria-label={t('projectGoal.week.money')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-valuetext={spent}>
           <div className={cn('h-full rounded-full', isUsedUp ? 'bg-info-solid' : 'bg-accent-solid')} style={{ width: `${used * 100}%` }} />
-        </div>
+        </div>}
+        {withoutPrice && <p className="text-label-sm text-secondary" data-testid="goal-without-price">{t('projectGoal.week.withoutPrice', { most })}</p>}
       </div>
       {isUsedUp && goal.state === 'active' && weekEndsAt && <p className="text-label-sm text-info">{t('projectGoal.week.usedUp', { time: time(weekEndsAt) })}</p>}
       {goal.state === 'active' && (runs ? (

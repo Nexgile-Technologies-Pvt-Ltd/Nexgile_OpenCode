@@ -35,7 +35,7 @@ import {
 import { Spinner } from '@nexgile/ui'
 import { Switch } from '@/components/ui/switch'
 import { CardButton } from '@/components/ui/card-button'
-import { usePullRequestReview, useRightsAllow } from '@/host'
+import { usePullRequestReview, useRoleAllows } from '@/host'
 import type { PrAutoFixView, PrAutoMergeChange } from '@/hooks/usePrWatch'
 import { cn } from '@/lib/utils'
 import { formatShortAge } from '@/utils/session'
@@ -118,7 +118,7 @@ export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenU
   const { t } = useTranslation()
   const AutoReview = usePullRequestReview()
   // CTL-3: whoever may not merge does not turn it on, but may turn it off again
-  const mayMerge = useRightsAllow('prWatch:setAutoMerge', [undefined, undefined, true])
+  const mayMerge = useRoleAllows('prWatch:setAutoMerge', [undefined, undefined, true])
   const [, tick] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => {
     const id = setInterval(tick, AGE_TICK_MS)
@@ -135,7 +135,7 @@ export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenU
   const hasTabs = !!tabs && tabs.entries.length > 1
 
   return (
-    <div className="flex max-h-[min(560px,70vh)] flex-col">
+    <div className="flex max-h-[min(560px,70vh,var(--radix-popover-content-available-height,70vh))] flex-col">
       {hasTabs && <PrTabStrip {...tabs} />}
       <header className={cn('flex gap-2.5 px-3.5 pb-2.5', hasTabs ? 'pt-2' : 'pt-3')}>
         <StateIcon className={cn('mt-0.5 size-4 shrink-0', stateTone)} aria-hidden />

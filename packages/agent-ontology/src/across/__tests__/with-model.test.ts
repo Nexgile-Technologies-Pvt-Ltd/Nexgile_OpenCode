@@ -189,7 +189,7 @@ describe('a model that does not answer', () => {
   test('whoever stops the run stops it here too', async () => {
     const stop = new AbortController()
     const model = scripted(() => { stop.abort(new Error('stopped')); throw new Error('the request was broken off') })
-    expect(ask(model, { signal: stop.signal })).rejects.toThrow('the request was broken off')
-    expect(ask(scripted(GOOD), { signal: stop.signal })).rejects.toThrow('stopped')
+    await expect(ask(model, { signal: stop.signal })).rejects.toThrow('the request was broken off')
+    await expect(ask(scripted(GOOD), { signal: stop.signal })).rejects.toThrow('stopped')
   })
 })

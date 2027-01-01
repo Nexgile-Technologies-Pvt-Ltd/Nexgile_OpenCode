@@ -9,7 +9,7 @@ import { type GuardAsker, GuardDesk, type GuardSpending, GUARDS, type NamedPolic
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { compare, sum } from '@nexgile/agent-runtime/models'
 import type { StoredStops } from '@nexgile/agent-runtime/stops'
-import { endGuardCalls, endGuardDays, endGuardMaps, type Store, sumGuardCosts } from '@nexgile/agent-runtime/store'
+import { endGuardCalls, endGuardDays, endGuardMaps, listAreas, type Store, sumGuardCosts } from '@nexgile/agent-runtime/store'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { DoorLimit } from './door-limit.ts'
@@ -117,7 +117,7 @@ export function createGuard({ settings, areaSettings, store, clock, stops, model
 
   const stopped = new AbortController()
   let loop = Promise.resolve()
-  const clean = async (area: string): Promise<void> => {
+  const clean = async (area: string, timeZone: string): Promise<void> => {
     const at = clock.now()
     const untilNone = async (what: string, some: () => Promise<number>, most: number): Promise<void> => {
       let gone = 0
@@ -127,12 +127,16 @@ export function createGuard({ settings, areaSettings, store, clock, stops, model
     await untilNone('maps', () => store.inArea(area, (tx) => endGuardMaps(tx, at, 1_000), 'guard.maps_end'), 1_000)
     const before = new Date(at.getTime() - GUARD_CALL_DAYS * 86_400_000)
     await untilNone('calls', () => store.inArea(area, (tx) => endGuardCalls(tx, before, 5_000), 'guard.calls_end'), 5_000)
-    await store.inArea(area, (tx) => endGuardDays(tx, dayAfter(dayOf(at, timeZoneOf(area)), -GUARD_SUM_DAYS)), 'guard.days_end')
+    await store.inArea(area, (tx) => endGuardDays(tx, dayAfter(dayOf(at, timeZone), -GUARD_SUM_DAYS)), 'guard.days_end')
   }
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
-      // also in an area that had the part once: what stays there has an end too
-      for (const { id } of settings.areas) await clean(id).catch((err: unknown) => void (stopped.signal.aborted || log.warn('guard_not_cleaned', { area: id, ...errorWords(err) })))
+      // also in an area that had the part once, and in a closed one: what stays there has an end too
+      const areas = await store.asAdministrator((tx) => listAreas(tx), 'guard.areas').catch((err: unknown) => {
+        if (!stopped.signal.aborted) log.warn('guard_not_cleaned', errorWords(err))
+        return []
+      })
+      for (const { id, timeZone } of areas) await clean(id, timeZone).catch((err: unknown) => void (stopped.signal.aborted || log.warn('guard_not_cleaned', { area: id, ...errorWords(err) })))
       await pause(clock, lookEveryMs, stopped.signal).catch(() => {})
     }
   }

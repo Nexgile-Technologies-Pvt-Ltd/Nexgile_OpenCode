@@ -18,6 +18,7 @@ import { Check, ChevronDown, CircleHelp, FileText, Filter, FlaskConical, ListTod
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
 import type { ChatClient } from '../agent/chat/store'
@@ -320,6 +321,7 @@ function SearchOfText({ client }: { client: SpecsClient }) {
   // SGN-10: the places of a project are its members'
   const place = usePlaceChoice(org.orgId, org.guest ? '' : query, client)
   const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client, place: place?.chosen ?? null })
+  useMoreAgain('found', state.status === 'done' ? state.items.length : null, state.nextCursor && !state.loadingMore && state.problem === null ? state.more : null)
   const on = { tests: useFlag('specs.tests', org.orgId), openPoints: useFlag('specs.open_points', org.orgId) }
   const written = useRef(query)
   const field = useRef<HTMLInputElement>(null)

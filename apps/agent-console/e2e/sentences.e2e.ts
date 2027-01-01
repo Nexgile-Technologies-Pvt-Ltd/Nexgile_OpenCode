@@ -95,6 +95,10 @@ test('in a conversation each sentence says where it stands, and the one that sta
   // whoever takes the answer along takes along which sentence has no source
   await answer.getByRole('button', { name: 'Copy this answer' }).click()
   await expect.poll(() => pasted(page)).toContain('The money is on your account within two days. (no source says this)')
+  // and whoever marks the text and copies it: in one line, and a mark in brackets, or "30" with the source 1 behind it would be "301"
+  await answer.getByText('The money is on your account within two days.').evaluate((words) => getSelection()!.selectAllChildren(words.closest('p')!))
+  await page.keyboard.press('ControlOrMeta+c')
+  await expect.poll(() => pasted(page)).toBe('A lamp can be returned within 30 days. [1 Returns and refunds] After that it can be exchanged. [1 Returns and refunds] The money is on your account within two days.[No source says this] Is there anything else?')
 
   // a list and a table, and what a system said
   await talk.write('And when something is broken?')
@@ -148,7 +152,7 @@ test('an answer that waits for a person: nobody reads it before, and then withou
 test('whoever talks with the agent and may decide too reads each sentence with its sources in the conversation, and decides there', async ({ bench, context }) => {
   const { page } = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-asks', name: 'Berta Both', roles: ['employee', 'approver'] })
   const list = lastAnswer(page).getByRole('region', { name: 'Does every sentence have a source?' })
-  await expect(list.locator('[data-sentence=none]')).toHaveText('No source says this', { timeout: 30_000 })
+  await expect(list.locator('[data-sentence=none]')).toHaveText('[No source says this]', { timeout: 30_000 })
   await expect(list).toContainText('The money is on your account within two days.')
   await looksRight(page)
   await expect(list).not.toContainText('[source')
@@ -187,7 +191,7 @@ test('a letter with a sentence that stands nowhere: a person sees each source, t
   const list = main(page).getByRole('region', { name: 'Does every sentence have a source?' })
   await expect(list).toContainText('2 of 3')
   await expect(list).toContainText('67% have a source, and that is under the limit of 80%: a person decides before the answer goes on.')
-  expect(await marks(list)).toEqual(['Look at an order: 4711', 'Look at an order: 4711 · Refund rules, rules 1', 'No source says this'])
+  expect(await marks(list)).toEqual(['[Look at an order: 4711]', '[Look at an order: 4711 · Refund rules, rules 1]', '[No source says this]'])
 
   // with the keyboard: what stands in both sources, and then why the third has none
   const both = list.getByRole('button', { name: /^Look at an order: 4711 ·/ })
@@ -254,7 +258,7 @@ test('an answer that a person stops goes nowhere, and the run says why', async (
 })
 
 for (const [what, kind, about, name, role] of [['with a source', '', 'approval', 'Lea Lead', 'finance-lead'], ['without one', ' numbered', 'question', 'Anna Approver', 'approver']] as const)
-  test(`an answer of a thousand sentences ${what} is there in less than a second`, async ({ bench, browser }) => {
+  test(`an answer of a thousand sentences ${what} is there in less than a second`, { tag: '@speed' }, async ({ bench, browser }) => {
     test.setTimeout(240_000)
     const letter = await letterIn(bench, 'cited-long', () => browser.newContext(), `My order 4711 did not come. Please answer in 1000${kind} sentences.`)
     const page = await letter.open(name, role, `inbox/${await letter.waits(about)}`)

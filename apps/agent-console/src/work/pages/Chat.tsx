@@ -79,7 +79,7 @@ export function Chat({ area, me, look, rest }: WorkPageProps) {
       </KnownPart>
     )
   }
-  const list = <TalkList key="list" area={area} agents={agents} open={id} chosen={chosen ?? (talksWith?.id === id ? talksWith.agent : null)} isWide={isWide} changes={changes} />
+  const list = <TalkList key="list" area={area} agents={known} open={id} chosen={chosen ?? (talksWith?.id === id ? talksWith.agent : null)} isWide={isWide} changes={changes} />
   const content = <Main key="page" className="flex flex-col">{page()}</Main>
   // the same place in both, so that a phone that is turned keeps the files that wait to be sent, and the source that is open
   return <div className={isWide ? 'flex flex-1' : 'contents'}>{isWide ? [list, content] : [content, isStart && list]}</div>

@@ -46,7 +46,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | Runbook | Owner | Alerts | Severity | Last reviewed |
 |---|---|---|---|---|
 | [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-10 |
-| [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2026-12-03 |
+| [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2027-01-01 |
 | [agent-action-unknown.md](agent-action-unknown.md) | CNS-5 | `AgentActionUnknown` (CNS-5): an agent sent an action, and nobody can say whether it happened | ticket | 2026-12-25 |
 | [agent-gateway-refuses-all.md](agent-gateway-refuses-all.md) | CNS-5 | `AgentGatewayRefusesAll` (CNS-5): in one area no read and no action of an agent goes through | page | 2026-12-25 |
 | [agent-runs-fail.md](agent-runs-fail.md) | OBS-4 | `AgentRunsFail` (OBS-4): more than 5 % of the runs of an area failed within an hour | ticket | 2026-12-28 |
@@ -67,7 +67,9 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [code-index.md](code-index.md) | SAG-07 | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket | 2026-12-02 |
 | [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-12-10 |
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
+| [company-map.md](company-map.md) | PRV-4 | `CompanyMapAnswersFail`, `DataSourcesMostAway` (page), `DataSourcesAway`, `DataTogetherWaiting`, `CompanyMapTogetherSlow`, `DataQuestionsLost`, `DataClockLate`, `CompanyMapDraftLate` (ticket) (PRV-4): questions to databases of customers and to the company map | page, ticket | 2027-01-01 |
 | [cost.md](cost.md) | OPS-08 | `EnvironmentCostAnomaly` (OPS-08): a day's cost over 150 percent of the week before, next to OPS-02's budget alerts | ticket | 2026-12-10 |
+| [customer-keys.md](customer-keys.md) | CTL-9 | started by people: an organisation whose own key does not open its data, a change-over that stands still, the drill of a restore with such an organisation (CTL-9) | by the case | 2027-01-01 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |
 | [database.md](database.md) | OPS-04 | `DatabaseStorageCritical`, `DatabaseFailover`, `DatabasePoolWaiting` (page), `DatabaseStorageHigh`, `DatabaseConnectionsHigh`, `DatabaseCpuHigh` (ticket); `DatabasePoolWaiting` is PLT-02's, `DatabaseCpuHigh` is off until OPS-02 | page, ticket | 2026-12-10 |
 | [deploy-and-rollback.md](deploy-and-rollback.md) | OPS-03 | started by people, and from platform-tickets.md's deploy and drift sections: a failed deploy or promotion, a rollback, pausing the runner canary, migrations, infrastructure drift, the staging clean-up (OPS-03) | by the case | 2026-12-13 |

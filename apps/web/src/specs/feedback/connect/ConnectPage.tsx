@@ -26,7 +26,7 @@ import { useAddHelpEntry } from '../../../shell/help-entry'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../../shell/router'
 import { useNow } from '../../../shell/use-now'
 import { PageBar } from '../../components/PageBar'
 import { SkeletonRows } from '../../components/parts'
@@ -56,6 +56,7 @@ const REPOSITORIES_REFRESH_MS = 60_000
 const openGuide = () => void window.open(guidePath('feedback-button'), '_blank', 'noopener,noreferrer')
 
 function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
   const [search, agent] = useSearchAndAgent(org, project)
@@ -72,7 +73,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
 
   const address = useShellSearch()
   const place = useMemo(() => placeOfSearch(address), [address])
-  const go = useCallback((next: Partial<ConnectPlace>) => navigateShell(feedbackConnectPath(org.slug, project.key, searchOfPlace({ ...placeOfSearch(window.location.search), ...next })), { replace: true }), [org.slug, project.key])
+  const go = useCallback((next: Partial<ConnectPlace>) => leadOn(feedbackConnectPath(org.slug, project.key, searchOfPlace({ ...placeOfSearch(window.location.search), ...next })), { replace: true }), [org.slug, project.key, leadOn])
 
   const refresh = useCallback(() => void store.refresh().then(() => setNow(serverNow())), [store, setNow])
   useEffect(refresh, [refresh])
@@ -80,10 +81,10 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   useProjectEvents(org.orgId, project.id, refresh)
   useAddHelpEntry('feedbackButton', 'specs.feedback.connect.help', openGuide, 'guide')
 
-  const [hasRepository, setHasRepository] = useState<boolean | null>(null)
+  const [hasRepository, setHasRepository] = useState<boolean | null>()
   const askRepositories = useCallback(() => {
     if (!mayChange) return
-    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } }).then(({ items }) => setHasRepository(items.length > 0), () => {})
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } }).then(({ items }) => setHasRepository(items.length > 0), () => setHasRepository((known) => known ?? null))
   }, [client, org.orgId, project.id, mayChange])
   useEffect(askRepositories, [askRepositories])
   usePeriodicRefresh(askRepositories, REPOSITORIES_REFRESH_MS)

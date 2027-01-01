@@ -1,7 +1,7 @@
 /** Which models an area has for the search in documents: the one that makes vectors (the role `embedding`), and the one that sorts what was found (`search-sorting`). */
 import { machineNow } from '../clock/index.ts'
 import type { Network } from '../http/index.ts'
-import type { Clock } from '../contracts/index.ts'
+import type { Clock, Stop, Stops } from '../contracts/index.ts'
 import { azureTokens, type AzureTokens } from '../models/azure.ts'
 import { googleAccess, type GoogleAccess } from '../models/google-access.ts'
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '../models/settings.ts'
@@ -11,8 +11,9 @@ import { type HereOptions, modelHere } from './here.ts'
 import { sortingBeside, type SortingHere, sortingHere, type SortingHereOptions, type SortingModel } from './sorting.ts'
 import { vendorModel } from './vendor-models.ts'
 import { canSort, vendorSorting } from './vendor-sorting.ts'
-import type { VectorModel } from './vectors.ts'
+import { type VectorModel, VectorProblem } from './vectors.ts'
 
+/** Each of them asks before each call whether somebody has stopped the area, the connection or the model, so nobody who uses one can forget it. */
 export interface VectorModels {
   /** The model of the area. Null: the settings name none, so its documents are found by their words alone. */
   of(areaId: string): { model: VectorModel; uses: JsonObject } | null
@@ -40,6 +41,8 @@ export interface VectorModelsParts {
   sortingChoiceOf?(areaId: string): ModelChoice | undefined
   /** Why nothing may be sent to this model at all: the rules of the organisation (SAF-1). Null: they allow it. Without them, words alone find the documents. */
   whyNot?(names: { model: string; knownAs?: string | undefined }, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
+  /** Whether somebody has stopped the area, the connection or the model (RTM-10). Without it, nobody can: the command `try-models` has no database. */
+  stops?: Pick<Stops, 'covering'>
   secrets: SecretSource
   network: Network
   clock: Clock
@@ -50,28 +53,44 @@ export interface VectorModelsParts {
   sortsHere?: Pick<SortingHereOptions, 'command' | 'freeBytes'>
 }
 
+/** Whoever goes on by itself, such as the index, looks no sooner than this whether the stop is over: with its next round. */
+const STOPPED_AGAIN_MS = 5_000
+
+const stopped = ({ covers, id }: Pick<Stop, 'covers' | 'id'>): string => `Somebody has stopped ${covers === 'model' || covers === 'connection' ? `the ${covers} "${id}"` : covers === 'area' ? 'this area' : 'this Runtime'}.`
+
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = () => undefined, whyNot, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => machineNow(clock) }), here, sortsHere }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = () => undefined, whyNot, stops, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => machineNow(clock) }), here, sortsHere }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
   const sorting = new Map<string, SortingModel>()
   const sortingOnThisMachine = new Map<string, SortingHere>()
   const tools = { fetch: network.fetch, secrets, google, azure, now: () => machineNow(clock) }
 
-  const modelOf = (connection: ConnectionSettings, uses: Uses): VectorModel | null => {
+  /** Each of them has processes with the whole model in their memory, so all areas with the same files have one together. */
+  const hereOf = ({ folder, processes }: Extract<ConnectionSettings, { kind: 'on-this-machine' }>): VectorModel => {
+    let one = onThisMachine.get(folder)
+    if (!one) onThisMachine.set(folder, (one = modelHere({ folder, ...(processes !== undefined && { processes }), ...here })))
+    return one
+  }
+  /** The model on this machine is one for all areas, so each area has to say by which names it is stopped there. */
+  const mayAsk = async (areaId: string, { connection, model }: Pick<Uses, 'connection' | 'model'>): Promise<void> => {
+    const stop = (await stops?.covering({ areaId, connection, model }).then((one) => one && stopped(one), () => 'Nobody can say now whether it is allowed, so nothing was sent.')) ?? null
+    if (stop !== null) throw new VectorProblem('stopped', stop, STOPPED_AGAIN_MS)
+  }
+  const modelOf = (areaId: string, connection: ConnectionSettings, uses: Uses): VectorModel | null => {
     if (connection.kind === 'anthropic' || connection.kind === 'google-gemini') return null
-    if (connection.kind === 'on-this-machine') {
-      // each of them has processes with the whole model in their memory, so all areas with the same files have one together
-      const { folder, processes } = connection
-      let one = onThisMachine.get(folder)
-      if (!one) onThisMachine.set(folder, (one = modelHere({ folder, ...(processes !== undefined && { processes }), ...here })))
-      return one
-    }
-    const key = JSON.stringify([connection, uses])
+    const key = JSON.stringify([areaId, connection, uses])
     let one = made.get(key)
-    if (!one) made.set(key, (one = vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, tools)))
+    if (one) return one
+    const model = connection.kind === 'on-this-machine' ? hereOf(connection) : vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, tools)
+    one = {
+      ...model,
+      question: async (text, signal) => (await mayAsk(areaId, uses), model.question(text, signal)),
+      passages: async (texts, signal) => (await mayAsk(areaId, uses), model.passages(texts, signal)),
+    }
+    made.set(key, one)
     return one
   }
   const usesOf = ({ connection, model, knownAs, dimensions }: Uses): Uses => ({ connection, model, ...(knownAs !== undefined && { knownAs }), ...(dimensions !== undefined && { dimensions }) })
@@ -83,7 +102,7 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
   }
   const find = (areaId: string, uses: Uses): VectorModel | null => {
     const connection = allowed(areaId, uses)
-    return connection && modelOf(connection, uses)
+    return connection && modelOf(areaId, connection, uses)
   }
 
   /** `folder`: of the model that makes vectors. */
@@ -94,22 +113,26 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
     if (!one) sortingOnThisMachine.set(its, (one = sortingHere({ folder: its, ...sortsHere })))
     return one
   }
+  /** `named`: the model as the settings name it. Null: nobody did, and the one beside has only its own name. */
+  const sortsFor = (areaId: string, connection: string, named: string | null, model: SortingModel): SortingModel => ({
+    ...model,
+    scores: async (question, texts, signal) => (await mayAsk(areaId, { connection, model: named ?? model.called[0]! }), model.scores(question, texts, signal)),
+  })
 
   return {
     sorting(areaId) {
       const choice = sortingChoiceOf(areaId)
-      if (!choice) {
-        const embedding = choiceOf(areaId)
-        const connection = embedding ? allowed(areaId, embedding) : null
-        return connection?.kind === 'on-this-machine' ? sortsBeside(connection.folder) : null
+      const from = choice ?? choiceOf(areaId)
+      const connection = from ? allowed(areaId, from) : null
+      if (!from || connection === null || connection.kind === 'anthropic' || connection.kind === 'google-gemini') return null
+      if (connection.kind === 'on-this-machine') {
+        const beside = sortsBeside(connection.folder)
+        return beside && sortsFor(areaId, from.connection, choice?.model ?? null, beside)
       }
-      const connection = allowed(areaId, choice)
-      if (connection === null || connection.kind === 'anthropic' || connection.kind === 'google-gemini') return null
-      if (connection.kind === 'on-this-machine') return sortsBeside(connection.folder)
-      if (!canSort(connection)) return null
-      const key = JSON.stringify([connection, choice.connection, choice.model, choice.knownAs])
+      if (!choice || !canSort(connection)) return null
+      const key = JSON.stringify([areaId, connection, choice.connection, choice.model, choice.knownAs])
       let one = sorting.get(key)
-      if (!one) sorting.set(key, (one = vendorSorting(choice.connection, connection, choice, tools)))
+      if (!one) sorting.set(key, (one = sortsFor(areaId, choice.connection, choice.model, vendorSorting(choice.connection, connection, choice, tools))))
       return one
     },
     of(areaId) {

@@ -16,7 +16,8 @@ import { itemsOf, objectOf } from '../../modules/git/azure-devops/api.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { pullRequestDataOfAzure } from '../../drift/connected-host.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { ApprovalRefused, REVIEW_CHECK_NAME, type CheckState, type OwnAccount } from '../host.ts'
+import { personOf } from '../../specs/repo-sync/request-to-read.ts'
+import { ApprovalRefused, commitOrNone, PUSH_PAGES, REVIEW_CHECK_NAME, type BranchPush, type CheckState, type OwnAccount } from '../host.ts'
 import { changedFileOf, isRefused, openPullRequests, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 /** Files of a pull request whose differences are made. */
@@ -27,6 +28,9 @@ export const AZURE_REVIEW_STATUS = { genre: 'nexgile', name: 'review' } as const
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
 const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
+/** A service principal, or an account that Azure DevOps made for a service of its own. */
+const isProgram = (identity: Obj): boolean => /^(?:svc|aadsp|s2s)\./.test(text(identity.descriptor) ?? '')
 
 /** The number of a comment for the review, and back. */
 export const azureCommentId = (thread: number, comment: number): number => thread * COMMENTS_IN_THREAD + comment
@@ -64,7 +68,7 @@ function talkOf(t: Obj): Talk | null {
     return {
       id: azureCommentId(thread, c.id as number),
       body: text(c.content) ?? '',
-      writer: id === null ? null : { login: text(by.uniqueName) ?? text(by.displayName) ?? '', accountId: id.toLowerCase(), isProgram: /^(?:svc|aadsp|s2s)\./.test(text(by.descriptor) ?? '') },
+      writer: id === null ? null : { login: text(by.uniqueName) ?? text(by.displayName) ?? '', accountId: id.toLowerCase(), isProgram: isProgram(by) },
     }
   })
   return { key: String(thread), closed: CLOSED.has(String(t.status).toLowerCase()) ? 'unsure' : 'no', comments }
@@ -166,6 +170,25 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
         client.ok('reviewers.vote', await vote(number, us, 0))
       },
       checks: (number, headSha) => client.checksOfPush(number, headSha),
+      /** https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pushes/list */
+      async pushes({ headRef }, isEnough) {
+        const name = `refs/heads/${headRef}`
+        const found: BranchPush[] = []
+        for (let page = 0; page < PUSH_PAGES; page++) {
+          const query = `searchCriteria.refName=${encodeURIComponent(name)}&searchCriteria.includeRefUpdates=true&$top=100&$skip=${page * 100}`
+          const pushes = itemsOf(client.ok('pushes.list', await client.send('pushes.list', `/pushes?${query}`)))
+          for (const p of pushes.sort((a, b) => Number(b.pushId) - Number(a.pushId))) {
+            const update = (Array.isArray(p.refUpdates) ? p.refUpdates.map(obj) : []).find((u) => u.name === name)
+            const after = commitOrNone(update?.newObjectId)
+            if (after === null) continue
+            const who = obj(p.pushedBy)
+            const by = personOf(text(who.id)?.toLowerCase(), who.uniqueName, who.displayName)
+            found.push({ before: commitOrNone(update?.oldObjectId), after, by: by && { ...by, isProgram: isProgram(who) } })
+          }
+          if (pushes.length < 100 || isEnough(found)) break
+        }
+        return found
+      },
     },
     async showCheck({ number, headSha }, state, url) {
       const wanted: AzureStatusState = state.status !== 'completed' ? 'pending' : STATES[state.conclusion ?? 'neutral']

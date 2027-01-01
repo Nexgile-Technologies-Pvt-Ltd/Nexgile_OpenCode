@@ -8,19 +8,19 @@ import { MachineStarts, type FarThreads } from './home'
 import { LineError } from './line'
 import { FarRouter, THERE, WATCHES } from './router'
 
-const { threads, sessions, browserPane, browserWorkflow, terminal, file, workbench, sourceControl, hooks, debug } = RPC_CHANNELS
+const { threads, sessions, browserPane, screen, browserWorkflow, terminal, file, workbench, sourceControl, hooks, debug } = RPC_CHANNELS
 const FOLDER = '/data/config/worktrees/shop/thr_far'
 
 interface Sent { threadId: string; message: { kind: string; channel?: string; args?: unknown[]; clients?: string[]; as?: { role: string } }; wake: boolean }
 let sent: Sent[]
 let answer: (sent: Sent) => unknown
-let there: { runs: boolean; waits: boolean; any: boolean }
+let there: { runs: boolean; waits: boolean; any: boolean; over?: 'resolved' | 'deleted' }
 let told: unknown[][]
 let router: FarRouter
 
 const far = {
   hasAny: () => there.any,
-  placeOf: (id: string) => (id === 'thr_far' ? { workspaceId: 'ws', project: { config: { id: 'p' } }, thread: { id, machine: there.waits ? { at: 'x' } : { at: 'x', id: 'm', since: 'x' } } } : undefined),
+  placeOf: (id: string) => (id === 'thr_far' ? { workspaceId: 'ws', project: { config: { id: 'p' } }, thread: { id, ...(there.over === 'resolved' ? { resolvedAt: 'x' } : {}), machine: there.waits ? { at: 'x' } : { at: 'x', ...(there.over === 'deleted' ? {} : { id: 'm' }), since: 'x' } } } : undefined),
   threadAt: (path: string) => (path.startsWith(`${FOLDER}/`) || path === FOLDER ? 'thr_far' : undefined),
   runs: () => there.runs,
   doThere: async (_ws: string, _project: unknown, threadId: string, message: Sent['message'], { wake }: { wake: boolean }) => {
@@ -42,7 +42,7 @@ beforeEach(() => {
   told = []
   there = { runs: true, waits: false, any: true }
   answer = () => ({ ok: true, result: encodeWire('from there') })
-  router = new FarRouter({ far: () => far, threadOfChat: id => (id === 'chat-far' ? 'thr_far' : undefined), tell: (...args) => { told.push(args) } })
+  router = new FarRouter({ far: () => far, threadOfChat: id => (id === 'chat-far' ? 'thr_far' : undefined), chatsOfThread: id => (id === 'thr_far' ? ['chat-far', 'chat-far-2'] : []), tell: (...args) => { told.push(args) } })
 })
 
 describe('where a call of a page is answered', () => {
@@ -203,7 +203,7 @@ describe('the table', () => {
   /** What the workspace answers of a thread wherever it runs, from what its machine told it. A new call of these groups belongs here, or into `THERE`. */
   const ANSWERED_HERE: Record<string, string> = {
     // Its messages, files and marks are kept here; a message to it waits here until its machine has it
-    sessions: 'get getUnreadSummary markAllRead create getMessages getMetadata sendMessage getPendingPlanExecution getPermissionModeState getFiles getNotes setNotes watchFiles unwatchFiles searchContent export import',
+    sessions: 'get getUnreadSummary markAllRead create getMessages getMetadata sendMessage getPendingPlanExecution getPermissionModeState getFiles getNotes setNotes watchFiles unwatchFiles searchContent export getCopy import',
     // What a person picks or uploads comes to the workspace, and goes along with the message
     file: 'openDialog readUserAttachment storeAttachment generateThumbnail uploadToWorkspace',
     git: 'listRepos createWorktree',
@@ -211,9 +211,9 @@ describe('the table', () => {
     // Written into the workspace's own list
     'browser-workflow': 'save',
     threads: `getSettings setSettings getProject getSummaries checkGitHubCli sendMessage openProject stopThread setThreadMarks markRead resolveThread reopenThread updateProjectSettings getSettingsInfo
-      restartCoordinator stopCoordinator savePastedFile measureWorktrees cardAction getThreadSteps getApps recordingPreview getThreadStep sendToThread runInsights useInsightsChange rememberInsights setPrSwitch
+      restartCoordinator stopCoordinator savePastedFile measureWorktrees cardAction getThreadSteps getApps recordingPreview getThreadStep sendToThread runInsights useInsightsChange rememberInsights setPrSwitch stackAction
       getPrJobLog getPrText answerBudget resumeThreads setViewing editMessage deleteMessage toggleReaction retryCoordinator askSideQuestion stopSideQuestion getSideQuestions clearSideQuestions getThreadChanges
-      applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt setThreadMachine answerMemoryNote getGoal setGoal actOnGoal tryGoal`,
+      applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt setThreadMachine answerMemoryNote getGoal setGoal actOnGoal tryGoal findGoalNumbers`,
   }
 
   it('says of every call about a chat, a folder, a browser or a terminal where it is answered', () => {
@@ -229,5 +229,66 @@ describe('the table', () => {
 
   it('names only calls that a page of a workspace may make', () => {
     expect([...Object.keys(THERE), ...WATCHES].filter(channel => CLOUD_CHANNELS[channel]?.host !== 'runner')).toEqual([])
+  })
+})
+
+describe('the screen of a thread that works on a machine of its own', () => {
+  const running = { status: 'running', size: { width: 1440, height: 900 }, programs: ['Calculator'] }
+  const asleep = { status: 'asleep', size: { width: 1440, height: 900 }, programs: [], threadId: 'thr_far' }
+
+  it('is asked there, by the chat beside which a person looks; without one, or beside another chat, it is the workspace\'s', async () => {
+    answer = () => ({ ok: true, result: encodeWire(running) })
+    expect(await ask(screen.STATE, ['chat-far'])).toEqual({ ...running, threadId: 'thr_far' })
+    for (const args of [[], ['chat-near'], [undefined]]) expect(await ask(screen.STATE, args)).toBe('from here')
+    // What a person types there is no address, whatever it says
+    expect(await ask(screen.INPUT, [{ kind: 'text', text: 'chat-far' }])).toBe('from here')
+    expect(await ask(screen.INPUT, [[{ kind: 'text', text: `${FOLDER}/a` }], 'chat-near'])).toBe('from here')
+    expect(sent.splice(0)).toHaveLength(1)
+    answer = () => ({ ok: true, result: encodeWire('from there') })
+    for (const [channel, args] of [
+      [screen.TAKEOVER, ['take-over', 'chat-far']], [screen.COPY, ['chat-far']], [screen.WATCH, [{ width: 800 }, 'chat-far']], [screen.UNWATCH, ['chat-far']], [screen.FRAME_ACK, [7, 'chat-far']],
+      [screen.INPUT, [[{ kind: 'text', text: 'hello' }], 'chat-far']], [screen.SET_SIZE, [{ width: 1280, height: 800 }, 'chat-far']], [screen.STOP, ['chat-far']], [screen.START, ['chat-far']],
+    ] as const) expect([channel, await ask(channel, [...args])]).toEqual([channel, 'from there'])
+    expect(sent.map(one => one.wake)).toEqual([...Array<boolean>(8).fill(false), true])
+  })
+
+  it('while its machine sleeps nobody gets the workspace\'s in its place, and only Start wakes it, for who may', async () => {
+    there.runs = false
+    const workspace: HandlerFn = () => running
+    const state = (ctx = page()) => router.wrap(screen.STATE, workspace)(ctx, 'chat-far') as Promise<unknown>
+    expect(await state()).toEqual(asleep)
+    const off: HandlerFn = () => ({ ...running, status: 'off' })
+    expect(await router.wrap(screen.STATE, off)(page(), 'chat-far')).toMatchObject({ status: 'off', threadId: 'thr_far' })
+    for (const [channel, args] of [[screen.TAKEOVER, ['take-over']], [screen.COPY, []], [screen.WATCH, [{}]], [screen.INPUT, [[]]], [screen.STOP, []], [screen.SET_SIZE, [{}]]] as const) {
+      await expect(ask(channel, [...args, 'chat-far'])).rejects.toThrow('The screen is not running.')
+    }
+    expect([await ask(screen.UNWATCH, ['chat-far']), await ask(screen.FRAME_ACK, [3, 'chat-far'])]).toEqual([undefined, undefined])
+    await expect(ask(screen.START, ['chat-far'], page('viewer'))).rejects.toThrow('The screen is not running.')
+    expect(sent).toHaveLength(0)
+    expect(await ask(screen.START, ['chat-far'])).toBe('from there')
+    expect(sent.map(one => one.wake)).toEqual([true])
+  })
+
+  it('of a resolved thread, or one whose machine is deleted, nothing starts a machine for a look', async () => {
+    there.runs = false
+    for (const over of ['resolved', 'deleted'] as const) {
+      there.over = over
+      expect(await router.wrap(screen.STATE, () => running)(page(), 'chat-far')).toEqual({ ...asleep, gone: true })
+      await expect(ask(screen.START, ['chat-far'])).rejects.toThrow('The screen is not running.')
+    }
+    expect(sent).toHaveLength(0)
+  })
+
+  it('its state goes to the pages with the chats of the thread, its picture with the thread, and when the machine falls asleep they hear it once', () => {
+    expect(router.pushed('thr_far', { channel: screen.THREAD_STATE_CHANGED, args: [running] })).toEqual([{ ...running, threadId: 'thr_far' }, ['chat-far', 'chat-far-2']])
+    expect(router.pushed('thr_far', { channel: screen.FRAME, to: 'page-1', args: ['frame'] })).toEqual(['frame', 'thr_far'])
+    router.gone('thr_far')
+    router.gone('thr_far')
+    expect(told).toEqual([[screen.THREAD_STATE_CHANGED, asleep, ['chat-far', 'chat-far-2']]])
+    // Where the screen is switched off, there is nothing to hear
+    told = []
+    router.pushed('thr_far', { channel: screen.THREAD_STATE_CHANGED, args: [{ ...running, status: 'off' }] })
+    router.gone('thr_far')
+    expect(told).toEqual([])
   })
 })

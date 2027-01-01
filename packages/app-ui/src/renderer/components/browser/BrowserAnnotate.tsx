@@ -209,6 +209,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
                   ref={(element) => { if (element) inputs.current.set(item.id, element); else inputs.current.delete(item.id) }}
                   type="text"
                   value={item.note}
+                  readOnly={sending}
                   maxLength={BROWSER_ANNOTATION_NOTE_CHARS}
                   placeholder={t('browser.annotate.notePlaceholder')}
                   aria-label={t('browser.annotate.noteFor', { name: nameOf(item) })}
@@ -218,7 +219,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !sending) { event.preventDefault(); onSend() }
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-subtle bg-background px-2 text-foreground placeholder:text-tertiary"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-foreground placeholder:text-tertiary"
                 />
                 <button
                   type="button"

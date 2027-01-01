@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { detectWindowsBash, resolveWindowsBash, type WindowsBashProbe } from '../windows-bash.ts'
+import { detectWindowsBash, resolveWindowsBash, shellOfThisSystem, type WindowsBashProbe } from '../windows-bash.ts'
 
 const GIT = String.raw`C:\Program Files\Git\bin\bash.exe`
 const GIT_X86 = String.raw`C:\Program Files (x86)\Git\bin\bash.exe`
@@ -46,5 +46,24 @@ describe('the bash a Windows command runs in (as Pi finds it)', () => {
     const first = detectWindowsBash(undefined, 1_000)
     expect(first.kind).not.toBe('none')
     expect(detectWindowsBash(undefined, 30_000)).toBe(first)
+  })
+})
+
+describe('a program that names the shell of Linux', () => {
+  const found = (kind: 'git-bash' | 'wsl' | 'other', path: string) => () => ({ kind, path })
+
+  it('gets that of Git for Windows, and any other program stays as it is', () => {
+    for (const shell of ['/bin/bash', '/bin/sh']) expect(shellOfThisSystem(shell, 'win32', found('git-bash', GIT))).toBe(GIT)
+    expect(shellOfThisSystem('node.exe', 'win32', found('git-bash', GIT))).toBe('node.exe')
+  })
+
+  it('is asked for nowhere else than on Windows', () => {
+    const never = () => { throw new Error('asked for') }
+    for (const system of ['linux', 'darwin'] as const) expect(shellOfThisSystem('/bin/bash', system, never)).toBe('/bin/bash')
+  })
+
+  it("gets no shell of WSL, which is another computer, and says what is missing", () => {
+    expect(() => shellOfThisSystem('/bin/bash', 'win32', found('wsl', WSL))).toThrow('Git for Windows is not installed')
+    expect(() => shellOfThisSystem('/bin/sh', 'win32', () => ({ kind: 'none' }))).toThrow('Git for Windows is not installed')
   })
 })

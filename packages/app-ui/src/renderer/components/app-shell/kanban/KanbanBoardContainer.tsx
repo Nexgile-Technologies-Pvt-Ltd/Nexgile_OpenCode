@@ -8,6 +8,7 @@ import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/a
 import { projectsAtom } from '@/atoms/projects'
 import { kanbanProjectFilterAtom, kanbanColumnStatusAtom, kanbanEditorTargetAtom } from '@/atoms/kanban'
 import { useNavigation } from '@/contexts/NavigationContext'
+import { useMayChangeChat, useRoleAllows } from '@/host'
 import { changeAtOnce, type ShownSessionCommand } from '@/lib/change-at-once'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,10 @@ import type {
 export function KanbanBoardContainer() {
   const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions, leadingAction, isCompactMode } =
     useAppShellContext()
+  // in the cloud: somebody who only looks on sees the board and its tasks
+  const mayMakeTasks = useRoleAllows('tasks:create')
+  const mayChangeChats = useMayChangeChat()
+  const mayChangeColumns = useRoleAllows('projects:update')
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
   const projects = useAtomValue(projectsAtom)
@@ -556,7 +561,7 @@ export function KanbanBoardContainer() {
             }}
             className={HEADER_HIDE_BELOW.xs}
           />}
-          <PanelHeaderButton
+          {mayMakeTasks && <PanelHeaderButton
             variant="secondary"
             icon={<Plus />}
             label={t('kanban.newTask')}
@@ -564,7 +569,7 @@ export function KanbanBoardContainer() {
             onClick={() => setEditorTarget({ mode: 'create', initialProjectId: projectFilter[0] })}
             disabled={!activeWorkspaceId}
             className="@max-mobile/shell:h-9"
-          />
+          />}
           {!isCompactMode && <PanelHeaderOverflowMenu
             showBelow="xs"
             items={[{ key: 'list', icon: <List className="size-3.5" />, label: t('kanban.list'), onSelect: showList }]}
@@ -578,22 +583,22 @@ export function KanbanBoardContainer() {
           projectsById={projectsById}
           statusesById={statusesById}
           statuses={sessionStatuses ?? []}
-          onChangeStatus={handleChangeStatus}
+          onChangeStatus={mayChangeChats ? handleChangeStatus : undefined}
           treatment={treatment}
           expandedTaskIds={expandedTaskIds}
           onTaskClick={openSessionScoped}
-          onEditTask={handleEditTask}
+          onEditTask={mayMakeTasks ? handleEditTask : undefined}
           onToggleSubtasks={handleToggleSubtasks}
           onSubtaskClick={(taskId, subtaskId) => openSessionScoped(subtaskId, metaMap.get(taskId)?.projectId)}
-          onAddSubtask={handleAddSubtask}
-          onRunSubtasks={handleRunSubtasks}
+          onAddSubtask={mayMakeTasks ? handleAddSubtask : undefined}
+          onRunSubtasks={mayMakeTasks ? handleRunSubtasks : undefined}
           subtaskModelGroups={subtaskModelGroups}
           defaultSubtaskModel={defaultModel}
-          onCreateTask={handleCreateTask}
-          onMoveTask={handleMoveTask}
+          onCreateTask={mayMakeTasks ? handleCreateTask : undefined}
+          onMoveTask={mayChangeChats ? handleMoveTask : undefined}
           columnDropStatus={columnStatus}
-          onSelectDropStatus={handleSelectDropStatus}
-          {...(editingProject
+          onSelectDropStatus={mayChangeChats && (!editingProject || mayChangeColumns) ? handleSelectDropStatus : undefined}
+          {...(editingProject && mayChangeColumns
             ? {
                 onUpdateColumn: handleUpdateColumn,
                 onRemoveColumn: handleRemoveColumn,

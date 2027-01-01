@@ -5,9 +5,10 @@
  * - `https:` only, and no user name or password in the URL.
  * - The host is resolved (`dns.promises.lookup(host, { all: true })`, or the IP literal itself), and the call is
  *   refused when **any** address is loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local
- *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
+ *   (169.254.0.0/16, the metadata address included), Azure's 168.63.129.16, unspecified, multicast or reserved, an IPv6 unique-local,
  *   link-local, loopback or multicast address, or an IPv6 address that carries one of these (mapped, NAT64, 6to4), unless it is inside one of
- *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
+ *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments), or of those that the installation allows for calls of this
+ *   kind (`out`; `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for the programs that people connect, CTL-10).
  * - Redirects are refused (`redirect: 'manual'`) unless the caller allows up to `maxRedirects` of them (HND-06's client
  *   metadata documents allow 3; PLT-06 and PLT-18 allow none). Each hop's URL goes through the same checks, its host
  *   is resolved and checked again, and a hop to another origin drops `Authorization`, `Cookie` and the caller's
@@ -17,6 +18,9 @@
  *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only). With `stream: true`
  *   (SRC-4: files of a document system) an answer with a 2xx status keeps its body as a stream for the caller, who caps
  *   it; `timeoutMs` then ends with the headers, and the caller's `signal` ends the body.
+ *
+ * In an installation whose network knows no name outside (`PLATFORM_PROXY_RESOLVES`, CTL-10) a name that is not found goes to the company's proxy as it is,
+ * which looks it up. A name that is found is checked as always.
  *
  * Each call says to whom it goes (`out`), and is refused while the installation keeps that kind closed (CTL-10).
  *
@@ -28,7 +32,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import type { OutgoingKind } from '@nexgile/platform-client'
-import { isClosed } from '../modules/installation/gate.ts'
+import { allowedInside, isClosed, proxyResolves } from '../modules/installation/gate.ts'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
@@ -104,6 +108,8 @@ const BLOCKED_V4: ReadonlyArray<readonly [string, number, string]> = [
   ['10.0.0.0', 8, 'private'],
   ['100.64.0.0', 10, 'carrier-grade-nat'],
   ['127.0.0.0', 8, 'loopback'],
+  // A public address that only machines on Azure reach: it gives a machine its settings and certificates
+  ['168.63.129.16', 32, 'cloud-metadata'],
   ['169.254.0.0', 16, 'link-local'],
   ['172.16.0.0', 12, 'private'],
   ['192.0.0.0', 24, 'reserved'],
@@ -204,7 +210,7 @@ async function systemResolve(host: string): Promise<readonly string[]> {
   return found.map((f) => f.address)
 }
 
-type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'>
+type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'> & { out?: OutgoingKind }
 
 /** Checks the URL and every address of its host; throws `SafeFetchError`. Returns the parsed URL. */
 export const checkTarget = async (input: string | URL, opts: TargetOptions = {}): Promise<URL> => (await checkedTarget(input, opts)).url
@@ -227,12 +233,15 @@ async function checkedTarget(input: string | URL, opts: TargetOptions): Promise<
     try {
       addresses = await (opts.resolve ?? systemResolve)(host)
     } catch {
+      // In a network that knows no name outside, the company's proxy looks it up, and refuses what it must not lead to
+      if (!opts.resolve && hasProxy() && proxyResolves()) return { url, addresses: [] }
       throw new SafeFetchError('dns_failed', 'the host name does not resolve')
     }
     if (addresses.length === 0) throw new SafeFetchError('dns_failed', 'the host name does not resolve')
   }
+  const allowed = [...(opts.allowAddresses ?? []), ...(opts.out ? allowedInside(opts.out) : [])]
   for (const a of addresses) {
-    const range = blockedRange(a, opts.allowAddresses)
+    const range = blockedRange(a, allowed)
     if (range) throw new SafeFetchError('address_blocked', 'the host resolves to an address that may not be called', range)
   }
   return { url, addresses }
@@ -269,27 +278,24 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
     await res.body?.cancel().catch(() => {})
     throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
   }
-  if (!res.body) return new Uint8Array()
-  const reader = res.body.getReader()
+  const { bytes, isWhole } = await readBeginning(res, maxBytes)
+  if (!isWhole) throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
+  return bytes
+}
+
+/** The first bytes of an answer, `maxBytes` at the most: the rest is not read. One that never stops would fill the memory that all customers share. */
+export async function readBeginning(res: Response, maxBytes: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; isWhole: boolean }> {
+  const reader = res.body?.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  for (;;) {
+  while (reader && total <= maxBytes) {
     const { done, value } = await reader.read()
     if (done) break
-    total += value.byteLength
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {})
-      throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
-    }
     chunks.push(value)
+    total += value.byteLength
   }
-  const out = new Uint8Array(total)
-  let at = 0
-  for (const c of chunks) {
-    out.set(c, at)
-    at += c.byteLength
-  }
-  return out
+  if (total > maxBytes) await reader?.cancel().catch(() => {})
+  return { bytes: new Uint8Array(Buffer.concat(chunks).subarray(0, maxBytes)), isWhole: total <= maxBytes }
 }
 
 /** One call to a customer-given host, under the rules above. */
@@ -321,7 +327,8 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions): Pr
       res = await doFetch(url.href, {
         method,
         headers,
-        ...(body !== undefined ? { body } : {}),
+        // the browser's types, which the web app's tests read this file with, know fewer kinds of bytes
+        ...(body !== undefined ? { body: body as RequestInit['body'] } : {}),
         redirect: 'manual',
         signal,
       })

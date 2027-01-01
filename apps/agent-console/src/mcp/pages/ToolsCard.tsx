@@ -1,4 +1,5 @@
 /** The tools of a server: what each one does, as far as the server says it, and which ones an agent may use. A server can have hundreds. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { memo, useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -23,7 +24,7 @@ export interface OfferProps {
 
 type Tool = Offer['tools'][number]
 const EFFECTS = { reads: 'bg-success-tint text-success', changes: 'bg-info-tint text-info', final: 'bg-destructive-tint text-destructive', wide: 'bg-destructive-tint text-destructive' } as const
-const hasWords = ({ name, title, description }: Tool, search: string): boolean => [name, title, description].some((text) => text?.toLowerCase().includes(search))
+const hasWords = ({ name, title, description }: Tool, search: string): boolean => [name, title, description].some((text) => lookedFor(text ?? '').includes(search))
 /** With the column of the switches, and without it. */
 const COLUMNS = { yes: 'sm:grid sm:grid-cols-[2.25rem_minmax(0,2fr)_minmax(0,3.5fr)] sm:gap-x-3', no: 'sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3.5fr)] sm:gap-x-3' } as const
 
@@ -32,7 +33,7 @@ export function ToolsCard({ offer, chosen, onTurn, onPackage, children }: OfferP
   const { voice } = useConsole()
   const id = useId()
   const [search, setSearch] = useState('')
-  const wanted = useDeferredValue(search.trim().toLowerCase())
+  const wanted = useDeferredValue(lookedFor(search.trim()))
   const tools = offer?.tools ?? NONE
   const shown = useMemo(() => (wanted === '' ? tools : tools.filter((tool) => hasWords(tool, wanted))), [tools, wanted])
   const isLong = useIsLong(tools.length > FEW)

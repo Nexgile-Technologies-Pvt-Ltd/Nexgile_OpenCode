@@ -4,6 +4,17 @@ Each approval makes a new version of [the company map](company-map.md). Any vers
 
 The switch is the one of the map, `cloud.company_map`.
 
+![Two versions beside each other: in words what is different in Turnover, and what it was and is for December and for the year](assets/company-map-versions.webp)
+
+## Where to find it
+
+- **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.
+- **The page of an entry** says in how many places it is used and which, leads to its versions alone ("All its versions"), and shows what a change of a number does before somebody approves it.
+- A link to a version or to a pair of them opens the same two for everybody who may see them. On a phone the list and the two versions are one page each.
+- **Below the two versions**, on a phone below the list, stands each project of Studio that has a copy of the map: of which version, what is newer for it, and the buttons to take it ([a project and the company map](../agents/from-company-map.md)).
+
+The page reads itself again when another version counts.
+
 ## What a version is
 
 A version is made when something begins to count, counts no more, or counts with other words: by an approval, by stopping or taking out an entry, by the daily look at the sources, and by going back. It has the person, the time, and the sentence that they wrote. Nothing in it is ever changed.
@@ -24,6 +35,8 @@ Before somebody approves a number they see what it was and what it will be: for 
 
 Both values are counted now, in the source, and with the rights of the person who looks. Each question stands in the record of questions as theirs, under "Before and after: Turnover", and counts for their limits. Nothing of a value is kept. Where the source shows somebody only some of the rows (docs/cloud/data-rows.md), the values are theirs and not those of the company, and the page says so.
 
+When the text that waits has a known answer, its value for the days of that answer is counted too, and the page says whether the two are the same. A change that makes a known answer wrong can still be approved: perhaps the answer was wrong. A known answer for some of the rows only (`known.where`) is left to the check of the map, and for somebody who sees only some of the rows there is nothing to compare.
+
 A side without a value says why:
 
 | Reason | What it means |
@@ -32,30 +45,49 @@ A side without a value says why:
 | `not_complete` | Something is missing in the text or in its object, or the source shows no such table or column |
 | `closed` | The person may not ask for something in it, such as a hidden column |
 | `away` | The source did not answer. It is not asked for the other values then |
-| `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
-| `several_sources` | It is counted over several sources: ask for it in a chat |
-| `no_day` | The text does not say on which day a row counts, and the other side has one |
+| `too_long` | The time of a question is over, its answer is too large, or 40 seconds for all values together are over |
+| `limit` | A limit leaves no room for it, such as what one person may read at this source in a day. The sentence beside it says which one. |
+| `no_day` | The text does not say on which day a row counts, or the days of its sources begin by different clocks, and the other side has a month |
 | `other` | The message says it, such as: questions to databases are switched off |
 
-A number for which no row counts, or in which something is divided by zero, has no value and no reason. Approving stays possible without values.
+A number over the rows of one object for which no row counts, or a number in which something is divided by zero, has no value and no reason.
+
+A number over a thing is asked as one question of all its sources, as in a chat ([One question over several sources](questions-over-several-sources.md)), and has the same value there. It is all or nothing: when one source does not answer, there is no value, and the reason names the source. Each side goes by its own map:
+
+- **A version** is the map as it counted then: the number, the numbers inside of it, its things with their key rules, the links and the tables.
+- **A text that waits** is the map of today with this text. What the text names is taken as it counts, and where nothing of it counts yet, as somebody has written it. So the numbers of a new map have a value before anybody approves the first entry. What was stopped is not taken.
+
+In the record such a question stands once, with a part for each question to a source. With a text that waits it names no version of the map. A sum of no row is 0 there, as in every question. Where only words were changed, in the number or in what it goes over, the sources are asked once for both sides. When somebody changes one of the texts while the sources are asked, there is no value, and the page says so.
+
+**Approving stays possible without values.** When the source did not say them, or has not said them yet, the button asks for a second, clear yes, and says why. What is missing in a text is no reason to ask twice: that stands at the text itself.
+
+On the page both values of the first changed number are asked for by themselves, and those of every other one with a press, because each look asks the source.
 
 ## Who uses it
 
 | Where | What is in the list | Who sees it there |
 | --- | --- | --- |
 | The map itself | another entry that names it | as in the map |
-| Studio | a project that took it over | whoever may open the project |
+| Studio | a project that has a [copy](../agents/from-company-map.md) of it | whoever may open the project |
 | Cowork | a kept answer, and an answer that somebody gets by the clock | whoever may ask the database; a schedule only its own person |
-| Specs | an automation, a term, a document that names it | whoever may open the project |
+| The map itself | a [number that somebody watches](company-map-watched-numbers.md) | only its own person |
+| Cowork | the [goal of a workstream](workstream-goals.md#a-goal-that-a-number-of-the-company-map-measures) that it measures | whoever may open the workspace |
+| Specs | an automation, a term, a document that names it, with [the requirements in which it stands](../specs/terms.md#words-of-the-company-map) | whoever may open the project |
 | Other programs | a token that asked for it | its own person; of a service whoever looks after the tokens |
-
-Goals, watches and requirements follow with the tasks that connect them to the map (#2470, #2469).
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 
-**Places that somebody may not see are "others"**, without a name. How many there are is told only to people who may write in the map. To everybody else a "1" beside a place that they know of would say which one it is.
+**A project of Studio is a copy of one version**: the last one in which everything counted that it has of the map. It is behind when the map has a newer text of one of its copies. Which project has which copy stands in the files of the project and is written down with each save, so it is right as well for a project that came from a repository or a file. A branch is no place of its own: its project is, once it has the change.
+
+**Places that somebody may not see are "others"**, without a name. How many there are is told only to people who may write in the map. To everybody else a "1" beside a place that they know of would say which one it is. To a token all places outside of the map are others, whoever it works for: the right to read the map does not open the names of projects, answers and documents.
 
 The name of a place is asked for when somebody looks, so one that was renamed has its new name, and one that is gone is in no list.
+
+## A version that does not count yet
+
+Where the map has questions with known answers, a new version is measured before answers come out of it
+([before something new counts](company-map-quality.md#before-something-new-counts)). Until then it stands in the list as "does not count yet", and "counts now" stands at the one before it. It can be
+compared and gone back from like any other. Who uses an entry hears of the change when the version counts.
 
 ## Who hears of a change
 
@@ -76,6 +108,8 @@ Somebody who may approve goes back to an earlier version, with all of it or with
 - What is new since then is a draft again, and counts for nobody.
 - A change that waits for its approval goes on waiting.
 - What is outdated because its source changed stays outdated: whatever version counts, the source is another one.
+
+On the page, "Go back to 31" first lists what becomes of each entry. The list is the one that the person has read: when another version counts meanwhile, nothing goes back, and they look again. What they wrote stays. A single entry goes back with "Go back with this one only".
 
 It is an approval, with the same rules:
 
@@ -101,6 +135,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. A moment is written lik
 | `GET /versions/changes?from&to&entry&after&limit` | what is different between two; without `to` it is what counts now, without `from` the version before `to` | none | `company_map:read` |
 | `GET /versions/entry?entry&at` | an entry as it counted at a moment | none | `company_map:read` |
 | `GET /uses?entries` | who uses these entries, up to 50 of them, with commas in between | none | `company_map:read` |
+| `POST /values` | what a number is before and after, by a moment (`at`) or a change that waits (`revision`) on each side | Ask the company's data | never |
 | `POST /versions/back` | what counted at `to` counts again; `seen` is the version that the person looked at | Approve in the company map | never |
 
 The answer 409 says why nothing went back: `changed` (look again), `more` (there is more in it than you may see), or `some` with the entries and the reason of each: `you_wrote`, `more_people`, `not_complete`.

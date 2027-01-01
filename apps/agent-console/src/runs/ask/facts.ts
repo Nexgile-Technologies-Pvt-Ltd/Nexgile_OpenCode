@@ -84,6 +84,7 @@ export function factWords({ kind, value, name }: Pick<AnswerFact, 'kind' | 'valu
     }
     case 'release': return name ?? String(value)
     case 'run': return null
+    default: return name ?? String(value)
   }
 }
 

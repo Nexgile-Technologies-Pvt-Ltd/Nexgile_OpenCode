@@ -36,6 +36,7 @@ import {
   type ModesListing,
 } from './custom-modes.ts';
 import { customModesSettingsSchema, modeConfigSchema, type ModeConfig } from './types.ts';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 export const NEXGILEMODES_FILE_NAME = '.nexgilemodes';
 export const GLOBAL_CUSTOM_MODES_FILE_NAME = 'custom_modes.yaml';
@@ -125,7 +126,7 @@ function readModesFile(filePath: string, source: CustomModeSource): FileRead {
 
   let read: FileRead;
   try {
-    const parsed = parseModesText(readFileSync(filePath, 'utf-8'), filePath) as { customModes?: unknown };
+    const parsed = parseModesText(readProjectText(filePath), filePath) as { customModes?: unknown };
     const raw = parsed && typeof parsed === 'object' && Array.isArray(parsed.customModes) ? parsed.customModes : [];
     const result = customModesSettingsSchema.safeParse({ customModes: raw });
     if (result.success) {
@@ -214,7 +215,7 @@ export function loadCustomModesWithDetails(location: ModesLocation = {}): Loaded
     const root = location.projectRoot;
     const trusted = location.projectTrusted ?? isFolderTrusted(root);
     const agentsDir = join(root, '.nexgile', 'agents');
-    const agents = loadModeAgentsDir(agentsDir);
+    const agents = loadModeAgentsDir(agentsDir, root);
     warnings.push(...agents.warnings.map(fileWarning));
     const nexgilemodesFile = getFolderModesPath(root);
     const own = readModesFile(nexgilemodesFile, 'project');
@@ -330,6 +331,7 @@ export function listModes(location: ModesLocation & { projectRoot: string }): Mo
 // ---------------------------------------------------------------------------
 
 function writeFileAtomic(file: string, content: string): void {
+  mustNotLeadOut(file);
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(temp, content, 'utf-8');
@@ -347,7 +349,7 @@ function targetFile(source: CustomModeSource, location: ModesLocation): string {
 function updateModesInFile(file: string, operation: (modes: unknown[]) => unknown[]): void {
   let settings: Record<string, unknown> = {};
   if (existsSync(file)) {
-    const parsed = parseModesText(readFileSync(file, 'utf-8'), file);
+    const parsed = parseModesText(readProjectText(file), file);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) settings = parsed as Record<string, unknown>;
   }
   const current = Array.isArray(settings.customModes) ? settings.customModes : [];
@@ -432,7 +434,7 @@ export function modeAgentFiles(slug: string, location: ModesLocation = {}): Arra
   if (location.projectRoot) dirs.push({ dir: join(location.projectRoot, '.nexgile', 'agents'), source: 'project' });
   dirs.push({ dir: join(resolveConfigDir(), 'agents'), source: 'global' });
   return dirs.flatMap(({ dir, source }) => {
-    const file = loadModeAgentsDir(dir).files[slug];
+    const file = loadModeAgentsDir(dir, source === 'project' ? location.projectRoot : undefined).files[slug];
     return file && existsSync(file) ? [{ file, source }] : [];
   });
 }
@@ -524,8 +526,9 @@ export function ensureRulesFile(slug: string | null, scope: CustomModeSource, lo
     ? getModeRulesFolder(slug, scope, location.projectRoot)
     : scope === 'global' ? join(resolveConfigDir(), ALL_MODES_RULES_FOLDER) : location.projectRoot ? join(location.projectRoot, '.nexgile', ALL_MODES_RULES_FOLDER) : undefined;
   if (!folder) throw new Error(slug && !/^[a-zA-Z0-9-]+$/.test(slug) ? `"${slug}" is not a valid mode slug.` : 'Open a folder to keep rules in it.');
-  mkdirSync(folder, { recursive: true });
   const file = join(folder, 'rules.md');
+  mustNotLeadOut(file);
+  mkdirSync(folder, { recursive: true });
   if (!existsSync(file)) writeFileSync(file, '');
   return file;
 }
@@ -558,7 +561,7 @@ function readRulesFiles(folder: string): RuleFile[] {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile()) {
-        const content = readFileSync(path, 'utf-8');
+        const content = readProjectText(path);
         if (content.trim()) files.push({ relativePath: relative(folder, path).split(sep).join('/'), content: content.trim() });
       }
     }
@@ -645,6 +648,7 @@ export function importModes(yamlContent: string, source: CustomModeSource, locat
     for (const file of rulesFiles as Array<{ relativePath?: unknown; content?: unknown }>) {
       const target = safeRulePath(folder, file?.relativePath);
       if (!target || typeof file?.content !== 'string') continue;
+      mustNotLeadOut(target);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, file.content, 'utf-8');
     }

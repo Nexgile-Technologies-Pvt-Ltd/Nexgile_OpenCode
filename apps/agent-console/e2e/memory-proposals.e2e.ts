@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
@@ -262,7 +263,7 @@ test('with a thousand that wait the page is there within a second, and people lo
     for (let n = 0; n < 20; n++) {
       const from = Date.now()
       await page.reload()
-      await expect(shown.first()).toBeVisible()
+      await seen(shown.first())
       times.push(Date.now() - from)
     }
     times.sort((a, b) => a - b)

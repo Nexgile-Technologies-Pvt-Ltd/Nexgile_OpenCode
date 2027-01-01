@@ -2,15 +2,22 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { type DataAnswerLook, MAP_ASK_LIMITS, type MapAnswer, type MapAskResult } from '@nexgile/platform-client'
-import { type Asker, isOpenFor } from '../../data-connections/store.ts'
+import { isPageOpen, type PageAsker } from '../../data-connections/pages.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 
+export const HOW_MANY = 'how many'
 /** How a question was counted. Nothing in it says what came out. */
 export interface Plan {
   statement: string
   checkStatement: string | null
   look: DataAnswerLook
   noteIds: string[]
+  /** The statement is one SELECT over the names of the company map, and goes to as many sources as it needs: the question has no connection of its own. */
+  isMap?: true
+  /** With `isMap`: the days that the words of its time stood for ("last month"), as the program took them. What was said about the time holds only for these. */
+  days?: string
+  /** With `isMap`: the number is how many rows come back, such as the customers with more than one site. */
+  isCount?: true
 }
 export interface AskedRow {
   id: string
@@ -43,25 +50,25 @@ export async function askedById(tx: OrgTx, id: string): Promise<AskedRow | null>
   return row ? { ...row } : null
 }
 
-/** Somebody's question and those before it that it went on from, the oldest first. */
-export async function chainOf(tx: OrgTx, personId: string, id: string): Promise<AskedRow[]> {
+/** Somebody's question and those before it that it went on from, the oldest first. `personId` null: whoever asked them, for a place where everybody has read all of them. */
+export async function chainOf(tx: OrgTx, personId: string | null, id: string): Promise<AskedRow[]> {
   const rows = await tx.named('map_ask.chain')<AskedRow>`
     with recursive up as (
-      select a.*, 1 as n from company_map_asked a where a.org_id = ${tx.orgId} and a.id = ${id} and a.person_id = ${personId}
-      union all select b.*, up.n + 1 from company_map_asked b join up on b.org_id = up.org_id and b.id = up.follows where b.person_id = ${personId} and up.n < ${MAP_ASK_LIMITS.follows}
+      select a.*, 1 as n from company_map_asked a where a.org_id = ${tx.orgId} and a.id = ${id} and (${personId}::uuid is null or a.person_id = ${personId}::uuid)
+      union all select b.*, up.n + 1 from company_map_asked b join up on b.org_id = up.org_id and b.id = up.follows where (${personId}::uuid is null or b.person_id = ${personId}::uuid) and up.n < ${MAP_ASK_LIMITS.follows}
     ) select ${columns(tx)} from up a order by a.n desc`
   return rows.map((row) => ({ ...row }))
 }
 
 /** False: there is one with this id. */
-export async function beginAsked(tx: OrgTx, row: Pick<AskedRow, 'id' | 'personId' | 'question' | 'follows'> & { heldBy: string; heldUntil: Date; at: Date }): Promise<boolean> {
+export async function beginAsked(tx: OrgTx, row: Pick<AskedRow, 'id' | 'personId' | 'question' | 'follows'> & { heldBy: string; heldUntil: Date; at: Date; /** It belongs to a measurement (quality/work.ts), and is in nobody's list. */ isMeasured?: boolean }): Promise<boolean> {
   const made = await tx.named('map_ask.begin')<{ id: string }>`
-    insert into company_map_asked (org_id, id, person_id, question, question_key, follows, state, held_by, held_until, created_at)
-    values (${tx.orgId}, ${row.id}, ${row.personId}, ${row.question}, ${keyOf(row.question, row.follows)}, ${row.follows}, 'running', ${row.heldBy}, ${row.heldUntil}, ${row.at}) on conflict do nothing returning id`
+    insert into company_map_asked (org_id, id, person_id, question, question_key, follows, state, held_by, held_until, created_at, measured)
+    values (${tx.orgId}, ${row.id}, ${row.personId}, ${row.question}, ${keyOf(row.question, row.follows)}, ${row.follows}, 'running', ${row.heldBy}, ${row.heldUntil}, ${row.at}, ${row.isMeasured === true}) on conflict do nothing returning id`
   if (made.length === 0) return false
   await tx.named('map_ask.most')`
     delete from company_map_asked where org_id = ${tx.orgId} and id in (
-      select id from company_map_asked where org_id = ${tx.orgId} and person_id = ${row.personId} and state <> 'running' order by created_at desc, id desc offset ${MAP_ASK_LIMITS.kept - 1})`
+      select id from company_map_asked where org_id = ${tx.orgId} and person_id = ${row.personId} and state <> 'running' and not measured order by created_at desc, id desc offset ${MAP_ASK_LIMITS.kept - 1})`
   return true
 }
 
@@ -86,7 +93,8 @@ export async function reopen(tx: OrgTx, id: string, by: string, until: Date): Pr
 }
 
 export interface PlanOf {
-  connectionId: string
+  /** Null: it is one of the map. */
+  connectionId: string | null
   plan: Plan
   notes: string
 }
@@ -111,7 +119,7 @@ export const dropAsked = (tx: OrgTx, id: string, by: string) => tx.named('map_as
 /** How this person's same question was counted the last times. */
 export async function samePlans(tx: OrgTx, personId: string, key: string): Promise<AskedRow[]> {
   const rows = await tx.named('map_ask.same')<AskedRow>`
-    select ${columns(tx)} from company_map_asked a where a.org_id = ${tx.orgId} and a.person_id = ${personId} and a.question_key = ${key} and a.state in ('card', 'no') and a.plan is not null order by a.created_at desc, a.id desc limit 1`
+    select ${columns(tx)} from company_map_asked a where a.org_id = ${tx.orgId} and a.person_id = ${personId} and a.question_key = ${key} and a.state in ('card', 'no') and a.plan is not null and not a.measured order by a.created_at desc, a.id desc limit 1`
   return rows.map((row) => ({ ...row }))
 }
 
@@ -123,7 +131,7 @@ export async function pageOfAsked(tx: OrgTx, { personId, query, after, limit }: 
   const rows = await tx.named('map_ask.page')<AskedEntry>`
     select a.id, a.question, a.state, a.created_at as "createdAt", case when b.id is null then null else jsonb_build_object('id', b.id, 'question', b.question) end as before
     from company_map_asked a left join company_map_asked b on b.org_id = a.org_id and b.id = a.follows
-    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and (${like}::text is null or a.question ilike ${like}::text)
+    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured and (${like}::text is null or a.question ilike ${like}::text)
       and (${after?.at ?? null}::timestamptz is null or (a.created_at, a.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by a.created_at desc, a.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -132,7 +140,7 @@ export async function pageOfAsked(tx: OrgTx, { personId, query, after, limit }: 
 /** Without `ids`: all of them. One that is being answered goes too, and its answer ends. */
 export async function forgetAsked(tx: OrgTx, personId: string, ids?: readonly string[]): Promise<number> {
   const gone = await tx.named('map_ask.forget')<{ id: string }>`
-    delete from company_map_asked where org_id = ${tx.orgId} and person_id = ${personId} and (${ids === undefined} or id = any(${uuidArray(ids ?? [])}::uuid[])) returning id`
+    delete from company_map_asked where org_id = ${tx.orgId} and person_id = ${personId} and not measured and (${ids === undefined} or id = any(${uuidArray(ids ?? [])}::uuid[])) returning id`
   return gone.length
 }
 
@@ -143,10 +151,13 @@ export async function dropOldAsked(tx: Tx, before: Date, limit: number): Promise
 }
 
 /** A page that people keep under these words, in a source that is open for this person: it says how they want it counted. */
-export async function pageFor(tx: OrgTx, asker: Asker, question: string): Promise<{ connectionId: string; plan: Plan } | null> {
-  const [row] = await tx.named('map_ask.page_for')<Plan & { connectionId: string }>`
-    select p.connection_id as "connectionId", p.statement, p.check_statement as "checkStatement", p.look, p.note_ids::text[] as "noteIds" from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id
-    where p.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} and lower(regexp_replace(${question}::text, '[?!.[:space:]]+$', '')) in (lower(regexp_replace(p.title, '[?!.[:space:]]+$', '')), lower(regexp_replace(p.look ->> 'question', '[?!.[:space:]]+$', '')))
+export async function pageFor(tx: OrgTx, asker: PageAsker, question: string): Promise<{ connectionId: string | null; plan: Plan } | null> {
+  const [row] = await tx.named('map_ask.page_for')<Plan & { connectionId: string | null }>`
+    select p.connection_id as "connectionId", p.statement, p.check_statement as "checkStatement", p.look, p.note_ids::text[] as "noteIds" from data_pages p
+    where p.org_id = ${tx.orgId} and ${isPageOpen(tx, asker)} and lower(regexp_replace(${question}::text, '[?!.[:space:]]+$', '')) in (lower(regexp_replace(p.title, '[?!.[:space:]]+$', '')), lower(regexp_replace(p.look ->> 'question', '[?!.[:space:]]+$', '')))
     order by p.updated_at desc, p.id desc limit 1`
-  return row ? { connectionId: row.connectionId, plan: { statement: row.statement, checkStatement: row.checkStatement, look: row.look, noteIds: [...row.noteIds] } } : null
+  if (!row) return null
+  const { connectionId, statement, checkStatement, look, noteIds } = row
+  // one over the company map (USE-3) keeps its question in the names of the map
+  return { connectionId, plan: { statement, checkStatement, look, noteIds: [...noteIds], ...(connectionId === null && { isMap: true as const, ...(look.valueColumn === HOW_MANY && { isCount: true as const }) }) } }
 }

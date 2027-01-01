@@ -26,7 +26,7 @@ export function PickMany({ label, hint, empty, items, chosen, disabled, problem,
           <div className="flex min-w-0 max-w-2xl flex-col rounded-md border border-border bg-background">
             {items.length > LONG && <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.incidents.form.findIn', { what: label })} placeholder={t('web.incidents.form.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} m-2 h-9 pointer-coarse:h-11`} data-pick-find="" />}
             <div className="max-h-64 min-w-0 overflow-y-auto py-1">
-              <PickRows title="" items={found} chosen={picked} disabled={disabled} onToggle={toggle} name={name} />
+              <PickRows title={null} items={found} chosen={picked} disabled={disabled} onToggle={toggle} name={name} />
               {found.length === 0 && <p className="px-3 py-2 text-label-sm text-secondary">{t('web.incidents.form.noneFound')}</p>}
             </div>
           </div>

@@ -42,7 +42,9 @@ interface LocalFolders {
   close(): Promise<void>
 }
 const bridge = '../../../../packages/server-core/src/local-folders/bridge.ts'
+const rules = '../../../../packages/server-core/src/local-folders/rules.ts'
 const { LocalFolders: LocalFoldersOfTheApp } = (await import(bridge)) as { LocalFolders: new (options: Record<string, unknown>) => LocalFolders }
+const { ruleOf: ruleOfTheApp } = (await import(rules)) as { ruleOf(call: unknown, places: readonly unknown[]): unknown }
 
 /** In every folder, file and command: nothing on the platform may hold it. */
 export const WORDS = `secret-plan-${randomBytes(5).toString('hex')}`
@@ -142,7 +144,7 @@ export function useComputers() {
         dir: join(this.dir, '.app'), home: this.dir, clientName: 'desktop-test', places: () => [join(this.dir, '.ssh')], isManagedOff: () => this.isManagedOff,
         account: { address: () => (this.signedIn ? network.url : null), token: () => this.token(), organisations: async () => [{ id: org.A, slug: 'a', name: 'Acme' }] },
         secret: { get: async () => this.secret, set: async (secret: string) => { if (this.isStoreBroken) throw new Error('the store is locked'); this.secret = secret }, delete: async () => { this.secret = null } },
-        ruleOf: (call: unknown) => (this.denied !== null && JSON.stringify(call).includes(this.denied) ? { effect: 'deny', words: 'A rule of the app forbids it.' } : null),
+        ruleOf: (call: unknown) => (this.denied !== null && JSON.stringify(call).includes(this.denied) ? { effect: 'deny', words: 'A rule of the app forbids it.' } : ruleOfTheApp(call, [])),
         changed: (state: LocalFoldersState) => {
           this.states.push(state)
           for (const question of state.questions) {

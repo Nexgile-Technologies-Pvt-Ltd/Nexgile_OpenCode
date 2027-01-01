@@ -1,6 +1,7 @@
 /** AUT-8: what a workstream that lives in a channel is asked, and what it tells within the size of an event. */
 import { describe, expect, test } from 'bun:test'
-import { newsWithin, readWorkstreamCall, type WorkstreamNews, type WorkstreamNow } from '../outside-workstream.ts'
+import { goalSchema, type GoalFile, type GoalMeasure, type GoalValue } from '../goals.ts'
+import { goalNow, newsWithin, readWorkstreamCall, type WorkstreamNews, type WorkstreamNow } from '../outside-workstream.ts'
 
 const size = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
 const MAX = 7_000
@@ -18,6 +19,33 @@ describe('what a call asks', () => {
       const answer = readWorkstreamCall(wrong)
       expect('problem' in answer && answer.problem).toStartWith(field)
     }
+  })
+})
+
+describe('the goal of a workstream, for a channel', () => {
+  const value = (id: string, number: number, meanings?: Record<string, string>): GoalValue => ({ id, at: '2027-01-01T08:00:00Z', commit: 'abcdef0', value: number, measured: 'x', round: 1, ...(meanings ? { meanings } : {}) })
+  const file = (measure: GoalMeasure, values: GoalValue[]): GoalFile => ({
+    version: 1, tries: [], stepUsd: 0, values, rounds: values.map(({ id, value: number }, at) => ({ n: at + 1, at: '2027-01-01T08:00:00Z', state: 'done', usd: 0, value: id, report: `It is at ${number}.` })),
+    goal: goalSchema.parse({ id: 'g1', title: 'On time', measure, runs: 1, unit: '%', way: 'over', target: 95, guards: [], every: 'day', at: '08:00', timeZone: 'UTC', weeklyUsd: 20, state: 'active', setAt: '2027-01-01T00:00:00Z', version: 1 }),
+  })
+  const COMMAND: GoalMeasure = { kind: 'command', command: './measure.sh' }
+  const NUMBER: GoalMeasure = { kind: 'map', number: 'on-time', title: 'Delivered on time', days: 7 }
+  test('has its values and what was said of them', () => {
+    expect(goalNow(file(COMMAND, [value('v1', 90), value('v2', 92)]))).toMatchObject({ target: 95, values: [{ value: 90 }, { value: 92 }], report: { text: 'It is at 92.' } })
+  })
+  test('has none of a number of the company map: a channel has people who may not ask for it (#2470)', () => {
+    const now = goalNow(file(NUMBER, [value('v1', 90, { 'on-time': 'm1' })]))
+    expect(now).toMatchObject({ title: 'On time', target: 95, values: [] })
+    expect(now.report).toBeUndefined()
+    const guarded = file(COMMAND, [value('v1', 90, { 'on-time': 'm1' })])
+    guarded.goal.guards = [{ name: 'On time', measure: NUMBER, way: 'not_below' }]
+    expect(goalNow(guarded)).toMatchObject({ values: [] })
+  })
+  test('that is measured another way today keeps the values of the number of before to itself', () => {
+    const now = goalNow(file(COMMAND, [value('v1', 90, { 'on-time': 'm1' }), value('v2', 50)]))
+    expect(now.values).toMatchObject([{ value: 50 }])
+    expect(now.report?.text).toBe('It is at 50.')
+    expect(goalNow(file(COMMAND, [value('v1', 90, { 'on-time': 'm1' })])).report).toBeUndefined()
   })
 })
 

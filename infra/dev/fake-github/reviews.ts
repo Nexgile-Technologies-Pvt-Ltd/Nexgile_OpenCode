@@ -21,7 +21,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:n/delete-comment` `{ comment }`                | the comment is gone                        | `pull_request_review_comment` `deleted`   |
  */
 import type { DevPullsContext } from './dev-pulls.ts'
-import { mergeIntoBase, unverifiedFor } from './git-data.ts'
+import { mayMerge, mergeIntoBase, notAllowed, unverifiedFor } from './git-data.ts'
 import { git } from './repos.ts'
 import { authorJson, changedFilesJson, nodeId, pullJson, repoJson, type Bases } from './rest.ts'
 import type { Actor, FakeState, Pull, PullReview, Reaction, ReviewComment } from './state.ts'
@@ -190,6 +190,7 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     const { sha, merge_method: method = 'merge' } = (await req.json().catch(() => ({}))) as { sha?: unknown; merge_method?: unknown }
     if (method !== 'merge' && method !== 'squash' && method !== 'rebase') return refused(['merge_method is not included in the list'], docs)
     if (p.state !== 'open') return no('Pull Request is not mergeable')
+    if (!mayMerge(s.repo(fullName), method)) return no(notAllowed(method))
     if (sha !== undefined && sha !== s.headSha(p)) return no('Head branch was modified. Review and try the merge again.', 409)
     if (p.draft) return no('Pull Request is still a draft')
     const latest = new Map(p.reviews.filter((r) => r.state !== 'COMMENTED').map((r) => [r.author, r.state]))

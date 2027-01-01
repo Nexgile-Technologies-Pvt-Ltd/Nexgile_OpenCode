@@ -9,6 +9,9 @@ const WORD = new Set(['http://schemas.openxmlformats.org/wordprocessingml/2006/m
 export const isWord = (el: XmlElement, name: string) => el.localName === name && WORD.has(el.namespaceURI ?? '')
 export const allOf = (node: XmlNode, name: string): XmlElement[] => descendants(node).filter((el) => isWord(el, name))
 
+/** So many styles, each based on the next one, are looked at for a paragraph. Word makes far fewer, and a file can name thousands. */
+export const MOST_BASED_ON = 100
+
 /** `w:strike` and its like: there without a value, or with one that is not "off"; null when it is not there. */
 export function onOff(el: XmlElement | null): boolean | null {
   if (!el) return null

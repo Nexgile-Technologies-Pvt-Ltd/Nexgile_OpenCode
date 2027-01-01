@@ -106,6 +106,30 @@ test('conditions: a document without the field goes, unless somebody says that i
   expect((await settings()).settings.where).toEqual([])
 })
 
+test('whoever goes on right after saving keeps what they write, also when the page hears only then what holds', async ({ page, context, bench }) => {
+  const { settings, others, keep } = await settingsOf(bench, context, page)
+  const [limit, length] = [main(page).getByLabel('Parts for the agent'), main(page).getByLabel('Characters of a part', { exact: true })]
+  await limit.fill('15')
+  let letThrough = (): void => {}
+  const held = new Promise<void>((done) => (letThrough = done))
+  await page.route(/\/settings$/, async (route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  })
+  await keep()
+  await length.fill('900')
+  // somebody else was there in the same moment: what this person has not touched since is as it holds now
+  await others({ alike: 'once' })
+  letThrough()
+  await expect(main(page).getByLabel('When parts are alike')).toHaveValue('once')
+  await expect(length).toHaveValue('900')
+  await expect(limit).toHaveValue('15')
+  await keep()
+  // another length reads the document again, and until then the one before holds
+  const holds = await settings()
+  expect(holds.rebuild?.settings ?? holds.settings).toMatchObject({ limit: 15, alike: 'once', length: 900 })
+})
+
 test('somebody else changes the settings meanwhile: the page says what, and only what this person has changed is sent', async ({ page, context, bench }) => {
   const { settings, others, keep } = await settingsOf(bench, context, page)
   await main(page).getByLabel('Parts for the agent').fill('15')
@@ -272,4 +296,7 @@ test('what an area lacks is said beside the setting: no model for the meaning, n
   await main(page).getByLabel('At most for drafts in a day, in US dollars').fill('0')
   await main(page).getByRole('button', { name: 'Keep these settings' }).click()
   await expect(main(page)).toContainText('Write an amount from 0.01 to 1,000.')
+  await main(page).getByLabel('At most for drafts in a day, in US dollars').fill('1.000')
+  await main(page).getByRole('button', { name: 'Keep these settings' }).click()
+  await expect(main(page)).toContainText('This can be read in two ways.')
 })

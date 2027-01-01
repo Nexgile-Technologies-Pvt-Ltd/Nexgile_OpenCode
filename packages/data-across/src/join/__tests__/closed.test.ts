@@ -60,7 +60,7 @@ describe('what comes in comes out', () => {
     const at = (zone?: string): Promise<ClosedAnswer> => shared.ask({ tables: [column('timestamptz', '2027-07-01T22:30:00Z')], statements: [{ sql: "select cast(x as date), extract(hour from x), cast(timestamptz '2027-01-01 23:30:00+00' as date) from t", limit: 2 }], ...(zone && { zone }) })
     const [berlin, here, kolkata] = await Promise.all([at('Europe/Berlin'), at(), at('Asia/Kolkata')])
     expect([berlin, here, kolkata].map((one) => rowsOf(one!)[0])).toEqual([['2027-07-02', '0', '2027-01-02'], ['2027-07-01', '22', '2027-01-01'], ['2027-07-02', '4', '2027-01-02']])
-    for (const zone of ["UTC'; select 1; --", 'Mars/Base', '']) expect(shared.ask({ tables: [column('date', null)], statements: [], zone })).rejects.toThrow('no zone')
+    for (const zone of ["UTC'; select 1; --", 'Mars/Base', '']) await expect(shared.ask({ tables: [column('date', null)], statements: [], zone })).rejects.toThrow('no zone')
   })
   test('the other types, and names that SQL knows itself', async () => {
     const tables: ClosedTable[] = [{

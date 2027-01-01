@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { walkTo } from './support/walk.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -77,7 +78,7 @@ test('somebody without any role finds what is kept about them, corrects one entr
   const text = page.waitForEvent('download')
   await page.getByRole('link', { name: 'To read (Markdown)' }).click()
   const markdown = await readFile(await (await text).path(), 'utf8')
-  expect([(await text).suggestedFilename(), markdown.includes('Any room will do.'), markdown.includes('wheelchair')]).toEqual(['memory-about-me.md', true, false])
+  expect([(await text).suggestedFilename(), markdown.includes('Any room will do.'), markdown.includes('wheelchair')]).toEqual(['memory-about-me-annals.md', true, false])
   if (!(await page.getByRole('link', { name: 'For another program (JSON)' }).isVisible())) await page.getByText('Save as a file').click()
   const json = page.waitForEvent('download')
   await page.getByRole('link', { name: 'For another program (JSON)' }).click()
@@ -487,7 +488,7 @@ test('with a thousand entries the pages are there within a second', async ({ con
     for (let n = 0; n < 20; n++) {
       const from = Date.now()
       await page.reload()
-      await expect(shown()).toBeVisible()
+      await seen(shown())
       times.push(Date.now() - from)
     }
     times.sort((a, b) => a - b)

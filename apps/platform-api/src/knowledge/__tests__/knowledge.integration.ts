@@ -42,7 +42,7 @@ import { createExtractService } from '../extract-service.ts'
 import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler, SWITCH_OFF_WAIT_MS, type IngestDeps } from '../ingest.ts'
 import { ownerRefOf, withKnowledgeLimits } from '../object-class.ts'
-import { INGEST_JOB, RECONVERT_JOB } from '../queue.ts'
+import { enqueueReadAgain, INGEST_JOB, RECONVERT_JOB } from '../queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { knowledgeFileText } from '../text.ts'
 import { heading, table, wordFile } from '@nexgile/file-readers/testing/word-file'
@@ -759,6 +759,11 @@ describe('knowledge.reconvert (DRD-1)', () => {
     // a second command while it is queued or running
     expect((await admin('--org', slug)).out[1]).toBe('one organisation has a job for this already; it goes on')
     expect(await runs()).toHaveLength(1)
+    await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
+    // the files of one source that are read again after its sync are not all of them (#2506)
+    await t.db.withOrg(A(), (tx) => enqueueReadAgain(tx, { sourceId: crypto.randomUUID(), day: '2026-12-31', left: 10 }))
+    expect((await admin('--org', slug)).out[1]).toStartWith('started: ')
+    expect(await runs()).toHaveLength(2)
     await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
     expect((await admin('--all')).out).toEqual([`1 knowledge file in 1 organisation was read by a converter older than version ${KNOWLEDGE_CONVERTER_VERSION}`, 'nothing was started; run it again with --yes to read them again'])
     expect(await runs()).toEqual([])

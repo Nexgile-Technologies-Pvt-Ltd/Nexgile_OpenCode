@@ -1,6 +1,7 @@
 /** The addresses for events of an area in the Console with the real Runtime (FLW-2, #2063): made for a system that signs in its own way, given a secret and a new one, taught which value stands where, and looked at when something does not arrive. */
 import { createHmac } from 'node:crypto'
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard } from './support/clipboard.ts'
@@ -350,6 +351,50 @@ test('a renewed secret: the old one holds beside it, the page says who still use
   expect(JSON.stringify([(await api('GET', `event-addresses/${id}`)).body, (await api('GET', 'event-addresses')).body, await arrivals(api, id), (await api('GET', 'audit')).body])).not.toContain(now)
 })
 
+test('a person who asks what is known of them is found in what other systems have sent: where the case took less than came, and where no case came of it', async ({ context, browser, bench }) => {
+  await release(bench, 'threshold')
+  const admin = await browser.newContext()
+  const { api } = await open(bench, admin, 'threshold')
+  const id = await make(api, 'asks0000', NEEDS_CUSTOMER)
+  const [secret, to] = [await secretOf(api, id), `${bench.address}/api/v1/events/threshold.${id}`]
+  const send = async (number: string, customer: object): Promise<number> => (await github(to, secret, 'order.returned', order(number, customer))).status
+  expect([await send('T-1', { id: 'C-1', name: 'Rosa Beispiel' }), await send('T-2', { name: 'Rosa Beispiel' }), await send('T-3', { id: 'C-3', name: 'Paul Muster' })]).toEqual([202, 422, 202])
+
+  const { page, api: asOlga } = await open(bench, context, 'threshold', { roles: ['operator'], name: 'Olga' })
+  const { number } = (await asOlga('POST', 'person-requests', {
+    key: crypto.randomUUID(), what: 'delete', laws: ['gdpr'], came: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10), by: 'letter', name: 'Rosa Beispiel', contact: null, texts: ['Rosa Beispiel'],
+  })).body
+  await page.goto(`${bench.address}/areas/threshold/requests/${number}`)
+  await main(page).getByRole('radio', { name: /answered from an address or a number/ }).check()
+  await main(page).getByRole('button', { name: 'It is this person' }).click()
+  const [messages, cases] = [form(page, 'Messages from other systems'), form(page, 'Cases and runs')]
+  await expect(messages).toContainText('2 things found', { timeout: 30_000 })
+  await expect(cases).toContainText('Nothing found', { timeout: 30_000 })
+  await expectAccessible(page)
+  await hasRoom(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/requests-messages.png`, fullPage: true })
+
+  // each leads to the message itself, so that somebody can say whether it is this person
+  await messages.getByRole('link', { name: `Message to address ${id}` }).first().click()
+  await expect(form(page, 'Orders of the shop')).toBeVisible()
+  await expect(message(page)).toContainText('Rosa Beispiel')
+  await page.goBack()
+  await messages.getByRole('button', { name: /^Delete all 2/ }).click()
+  await settled(page)
+  await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(messages).toContainText('Deleted: 2', { timeout: 30_000 })
+
+  // that something came still stands there, and what it was not
+  await page.goto(`${bench.address}/areas/threshold/starts/systems?open=${id}`)
+  await expect(lines(page)).toHaveCount(3)
+  await lines(page).filter({ hasText: '422' }).getByRole('link').first().click()
+  await expect(message(page)).toContainText('or somebody has deleted it')
+  await expect(message(page)).not.toContainText('Rosa')
+  await expect(message(page).getByRole('button', { name: /^Take again/ })).toHaveCount(0)
+  expect(JSON.stringify(await arrivals(api, id))).not.toContain('T-2')
+  await admin.close()
+})
+
 test('an operator sees in the message what is missing, and has it taken again once the address is repaired', async ({ context, browser, bench }) => {
   await release(bench, 'porter')
   const admin = await browser.newContext()
@@ -468,8 +513,8 @@ test('what does not fit is said at its field, two people at once hear of each ot
   const name = '<b>Shop</b> 🗓️ مراجعة & Söhne'
   const id = await make(api, 'keyhole0', { ...GITHUB, title: name })
   await page.goto(`${bench.address}/areas/keyhole/starts/systems?open=${id}`)
-  await expect(row(page, id).getByRole('link').first()).toHaveText(name)
-  const its = form(page, name)
+  await expect(row(page, id).getByRole('link').first()).toHaveText(inItsPlace(name))
+  const its = form(page, inItsPlace(name))
   const place = its.getByRole('combobox', { name: 'Place in the message for order' })
   const tried = its.getByRole('textbox', { name: 'Message to try it with' })
   await tried.fill('{"number":"A-7"}')
@@ -619,7 +664,7 @@ test('an area to which nothing sends events says what to do first', async ({ con
   await expectAccessible(page)
 })
 
-test('a thousand addresses, and a thousand events at one: each page is there within a second, and one is found', async ({ context, bench }) => {
+test('a thousand addresses, and a thousand events at one: each page is there within a second, and one is found', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await release(bench, 'vestibule')
   const { page, api } = await open(bench, context, 'vestibule')

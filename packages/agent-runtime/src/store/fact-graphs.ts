@@ -201,7 +201,7 @@ export interface FactToWrite {
 export async function factsToWrite(tx: AreaTx, base: string, ids: readonly string[], links: readonly string[]): Promise<Map<string, FactToWrite>> {
   if (ids.length === 0) return new Map()
   const rows = all(await sqlOf(tx)<Omit<FactToWrite, 'readers' | 'document'> & { readers: string | null; docName: string; docTitle: string; docAbout: string }>`
-    select f.id::text as id, f.link, a.root_id::text as "from", b.root_id::text as "to", f.words, f.place, f.by_rule as "byRule", (select coalesce(p.name, p.email) from people p where p.id = f.decided_by) as "decidedBy", f.decided_at as "decidedAt",
+    select f.id::text as id, f.link, a.root_id::text as "from", b.root_id::text as "to", f.words, f.place, f.by_rule as "byRule", (select coalesce(shown_name(p), p.email) from people p where p.id = f.decided_by) as "decidedBy", f.decided_at as "decidedAt",
       to_jsonb(d.readers)::text as readers, d.name as "docName", d.title as "docTitle", d.about::text as "docAbout"
     from knowledge_facts f join search_documents d on d.area_id = f.area_id and d.id = f.document_id
       join knowledge_things a on a.area_id = f.area_id and a.id = f.from_id join knowledge_things b on b.area_id = f.area_id and b.id = f.to_id

@@ -34,6 +34,20 @@ export interface RedactionRule {
 }
 
 export const marker = (id: string): string => `[redacted:${id}]`
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * OPS-07: no file path of a repository in a line. The engine names the files its agent edits; the checkout's own
+ * folder (`<the workspace>/<owner>/<repository>`) stays. In quotes a path may hold spaces.
+ */
+function pathRules(workspace: string, hints?: readonly string[], separator = String.raw`\/`, flags = 'g'): RedactionRule[] {
+  const name = String.raw`[^\s"'\`/\\]+`
+  const checkout = `${workspace}${separator}${name}${separator}${name}${separator}`
+  return [
+    { id: 'path', pattern: new RegExp(String.raw`(["'\`]${checkout})(?![\\/]*\[redacted:)[^"'\`\n]+`, flags), replacement: `$1${marker('path')}`, hints },
+    { id: 'path', pattern: new RegExp(String.raw`(${checkout})(?![\\/]*\[redacted:)[^\s"'\`,;)\]}]+`, flags), replacement: `$1${marker('path')}`, hints },
+  ]
+}
 
 /** The runner's own rules, run before ART-23's (they are broader for the runner's tokens). */
 export const RUNNER_SECRET_RULES: readonly RedactionRule[] = [
@@ -57,10 +71,7 @@ export const RUNNER_SECRET_RULES: readonly RedactionRule[] = [
   // scheme://user:password@host
   { id: 'url-credentials', pattern: /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{1,64}:)(?!\[redacted:)[^\s@/'"<>]{1,256}@/gi, replacement: `$1${marker('url-credentials')}@`, hints: ['://'] },  // OPS-04's PII rule: no email address in a line (an SSH remote such as git@github.com:owner/repo is no person's)
   { id: 'email', pattern: EMAIL_ADDRESS, hints: ['@'] },
-  // OPS-07: no file path of a repository in a line. The engine names the files its agent edits; the checkout's own
-  // folder (`/data/workspace/<owner>/<repository>`) stays. In quotes a path may hold spaces.
-  { id: 'path', pattern: /(["'`]\/data\/workspace\/[^\s"'`/]+\/[^\s"'`/]+\/)(?!\[redacted:)[^"'`\n]+/g, replacement: `$1${marker('path')}`, hints: ['/data/workspace/'] },
-  { id: 'path', pattern: /(\/data\/workspace\/[^\s"'`/]+\/[^\s"'`/]+\/)(?!\[redacted:)[^\s"'`,;)\]}]+/g, replacement: `$1${marker('path')}`, hints: ['/data/workspace/'] },
+  ...pathRules(String.raw`\/data\/workspace`, ['/data/workspace/']),
 ]
 
 /** ART-23's rules as global patterns, each replacing with its own id. */
@@ -79,6 +90,14 @@ export const FALLBACK_RULES: readonly RedactionRule[] = [
 
 export const ALL_RULES: readonly RedactionRule[] = [...RUNNER_SECRET_RULES, ...ARTIFACT_RULES, ...FALLBACK_RULES]
 
+let rules = ALL_RULES
+/** MCH-11: on a company's own Windows or Mac the workspace lies at `folder`, which Windows writes with either stroke, and Git Bash as `/c/…`. Null: as in a container. */
+export function setRedactedWorkspace(folder: string | null): void {
+  const separator = String.raw`[\\/]+`
+  const parts = (folder ?? '').split(/[\\/]+/).map((part, at) => (at === 0 && /^[a-z]:$/i.test(part) ? `(?:${part}|/${part[0]})` : escapeRegExp(part)))
+  rules = folder === null ? ALL_RULES : [...pathRules(parts.join(separator), undefined, separator, 'gi'), ...ALL_RULES]
+}
+
 // ---------------------------------------------------------------------------
 // Registered values
 
@@ -86,8 +105,6 @@ const secretValues = new Set<string>()
 let valuesPattern: RegExp | null = null
 let valuesDirty = false
 let added = 0
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Keep `value` out of every line from now on (values under 4 characters are ignored: they would hide ordinary words). */
 export function registerSecretValue(value: string | undefined | null): void {
@@ -138,7 +155,7 @@ export function redactText(text: string): string {
   const values = registeredPattern()
   if (values) out = out.replace(values, marker('registered'))
   let lower: string | undefined
-  for (const rule of ALL_RULES) {
+  for (const rule of rules) {
     if (rule.hints) {
       lower ??= out.toLowerCase()
       if (!rule.hints.some(hint => lower!.includes(hint))) continue

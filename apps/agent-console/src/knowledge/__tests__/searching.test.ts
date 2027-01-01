@@ -17,6 +17,10 @@ test('what stands there is no change until somebody changes it, and then only th
   expect(changedIn(USUAL, written({ draft: true, draftUsd: '1,5' }))).toEqual({ draft: true, draftUsd: 1.5 })
   // money for drafts that nobody makes is no change, and nothing that could be wrong
   expect([changedIn(USUAL, written({ draftUsd: 'x' })), wrongSettings(written({ draftUsd: 'x' }))]).toEqual([{}, {}])
+  // an amount that can be read in two ways is asked again, and one that is kept stands there so that it cannot be
+  for (const draftUsd of ['1.500', '1,500']) expect(wrongSettings(written({ draft: true, draftUsd }))).toEqual({ draftUsd: 'inbox.field.unclear' })
+  const kept = { ...USUAL, draft: true, draftUsd: 1.125 }
+  expect([writtenOf(kept).draftUsd, wrongSettings(writtenOf(kept)), changedIn(kept, writtenOf(kept))]).toEqual(['1.1250', {}, {}])
   const where = [{ field: 'country', is: 'one_of' as const, values: ['DE', 'Berlin, Mitte'], today: false, orEmpty: true }]
   expect(changedIn({ ...USUAL, where }, writtenOf({ ...USUAL, where }))).toEqual({})
   expect(changedIn({ ...USUAL, where }, written({ where: [] }))).toEqual({ where: [] })

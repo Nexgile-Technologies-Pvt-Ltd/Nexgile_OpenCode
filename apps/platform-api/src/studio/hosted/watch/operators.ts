@@ -6,6 +6,7 @@
  *
  * For everybody else there is nothing at these addresses. Nobody here sees what is in a Runtime without a door of its customer: docs/agents/hosted-runtime.md#what-we-see has the list of what we see.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { createJobQueue, type OrgTx, type Tx } from '@nexgile/db'
 import {
   type AllHostedForOperators, type HOSTED_OPERATOR_ROUTES, type HostedForOperators, type OneHostedForOperators, STUDIO_HOSTED_WATCH as W, type StudioHostedProblem, type StudioHostedSize, type StudioHostedState,
@@ -101,7 +102,7 @@ export function hostedOperatorHandlers(deps: AppDeps): Handlers<typeof HOSTED_OP
         const at = now()
         const [row] = await tx.named('studio.hosted.operator_one')<Row>`select ${rowsWith(tx, at)} where h.id = ${hostedId}`
         if (!row) throw nothing()
-        const { breaks, next } = await listBreaks(tx, config, row.orgId, hostedId, { find: '', after })
+        const { breaks, next } = await listBreaks(tx, config, row.orgId, hostedId, { after })
         return { runtime: json(config, row, at), breaks, next, windows: plannedOf(await readWindows(tx, row.orgId, hostedId, at), at) }
       },
       { name: 'studio.hosted.operator_one' },
@@ -117,14 +118,14 @@ export function hostedOperatorHandlers(deps: AppDeps): Handlers<typeof HOSTED_OP
       async handle(ctx, { query }): Promise<AllHostedForOperators> {
         const { config } = await requirePerson(ctx, 'operators')
         const { at, id } = readCursor(query.after)
-        const find = `%${query.find.replace(/[\\%_]/g, '\\$&')}%`
+        const find = lookedForIn(query.find)
         const clock = now()
         return db.system(
           'studio.hosted',
           async (tx) => {
             // those that are over come last, by when they were ordered: `cursorOf` holds the time, and an ended one has a time before all others
             const rows = await tx.named('studio.hosted.operator_list')<Row & { sortedAt: Date }>`
-              select * from (select ${rowsWith(tx, clock)} where g.name ilike ${find}) as r, lateral (select case when r.state = 'ended' then r."createdAt" - interval '100 years' else r."createdAt" end as "sortedAt") as s
+              select * from (select ${rowsWith(tx, clock)} where g.name ~ ${find}) as r, lateral (select case when r.state = 'ended' then r."createdAt" - interval '100 years' else r."createdAt" end as "sortedAt") as s
               where ${id}::uuid is null or (s."sortedAt", r.id) < (${at}::timestamptz, ${id}::uuid) order by s."sortedAt" desc, r.id desc limit ${W.list + 1}`
             const page = rows.slice(0, W.list)
             const last = new Map(

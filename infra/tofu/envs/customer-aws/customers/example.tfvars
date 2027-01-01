@@ -29,7 +29,7 @@ customer = {
   platform_image = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   runner_image   = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
 
-  # The company's sign-in (OpenID Connect). Without it people get a code by email.
+  # The company's sign-in (OpenID Connect), and no other way in beside it.
   sign_in = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
 
   # Warnings go out at 50, 80 and 100 percent, and when the month is heading past it.
@@ -39,6 +39,7 @@ customer = {
 
   # Everything else has a default. The most used ones:
   #
+  # previews_domain = "shop-previews.example"   # previews of apps, on a third registered domain (the guide, "Previews of apps")
   # size    = "medium"                  # small (up to 50 people), medium (250), large (1,000)
   # sizes   = { max_hosts = 6 }         # single numbers over those of the size
   # mail    = { service = "own", from = "Nexgile <code@shop.example>" }

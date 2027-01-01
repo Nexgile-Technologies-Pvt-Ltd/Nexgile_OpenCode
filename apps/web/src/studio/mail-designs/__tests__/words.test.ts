@@ -74,6 +74,9 @@ describe('why a step did not go through', () => {
       expect([reason, /^studio\.|\{\{/.test(said), said.length > 20]).toEqual([reason, false, true])
     }
   })
+  test('an installation that sends no email says so (CTL-10)', () => {
+    expect(words({ code: 'conflict', status: 409, details: { reason: 'no_mail' } })).toBe('This installation sends no email, so there is no test.')
+  })
   test('a limit says its number, and what is not known stays what it is', () => {
     expect(words({ code: 'limit_reached', status: 422, details: { limit: 'studio_mail_designs', max: 100 } })).toContain('100')
     expect(words({ code: 'limit_reached', status: 422, details: { limit: 'studio_mail_fronts', max: 50 } })).toContain('50')

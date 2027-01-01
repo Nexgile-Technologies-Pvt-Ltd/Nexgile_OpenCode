@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps,
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
+import { MOST_MS } from '@nexgile/ui/from-above'
 import type { DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -25,7 +26,8 @@ import { useFlagOffByDefault } from '../../shell/flags'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useLateHeadingFocus } from '../../shell/page-heading'
-import { navigateShell, useShellHash, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellHash, useShellSearch, useWayFromHere } from '../../shell/router'
+import { useIsLate } from '../../shell/use-is-late'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
@@ -75,7 +77,7 @@ import { MapList } from './MapList'
 import { MapPicture, type PictureFeatures } from './MapPicture'
 import { documentHref, MapTree } from './MapTree'
 import { SYSTEM, useMapLevel } from './useDesignMap'
-import { useIsLate, useMapAbout, useMapFeatures } from './useMapFeatures'
+import { useMapAbout, useMapFeatures } from './useMapFeatures'
 import './map.css'
 
 /** The page of a box and its text draw a document, which needs the whole editor: fetched a moment after the map, or when one is opened (#2286). */
@@ -119,6 +121,7 @@ export interface MapPageProps {
 }
 
 export function MapPage({ org, project, client, documents }: MapPageProps) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   useFetchedAhead(boxCode, true, SHEET_AHEAD_MS)
@@ -134,8 +137,8 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const asked = place.show === 'features' ? 'state' : place.show
   const system = useMapLevel(client, org.orgId, project.id, SYSTEM, asked)
   const part = useMapLevel(client, org.orgId, project.id, place.part, asked)
-  // the view Text has its documents first: where the features live stands above them, and is asked when the map is there
-  const features = useMapFeatures(client, org.orgId, project.id, isFull && (view !== 'text' || system.map !== null))
+  // also for the view Text at once: where they live stands above the documents, which wait for it for a moment (`holdsText`)
+  const features = useMapFeatures(client, org.orgId, project.id, isFull)
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
@@ -153,7 +156,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const isWaiting = inDepth === 'wait' || (waitsForThem && !isLate)
   // #2231: nor do the documents stand there before "What lives where", which would push them down under the eyes of who reads them
   const textWaits = view === 'text' && hash === '' && place.part === null && inDepth !== 'off' && ((index === null && features.problem === null) || (system.map === null && system.problem === null))
-  const isTextLate = useIsLate(textWaits)
+  const isTextLate = useIsLate(textWaits, MOST_MS)
   const holdsText = textWaits && !isTextLate
   const look = about === 'features' && place.feature !== null && index?.byId.has(place.feature) ? place.feature : null
   const shown = useMemo(() => (system.map && !isWaiting ? shownMap(system.map, part.map, place, about, isFull, index && { index, look }) : null), [system.map, part.map, place, about, isFull, index, look, isWaiting])
@@ -396,7 +399,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     </div>
   )
   else content = (
-    <div className="map-room" data-map-room="">
+    <div className="map-room" data-keeps-place="map" data-map-room="">
       <div className="map-stage">
         <div className="map-over" data-print-hide="">
           <div className="map-notes empty:hidden"><PlaceTip />{notes}</div>
@@ -444,6 +447,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
               onView={(next) => next !== view && go({ view: next }, { isStep: false })}
               onUpdate={onUpdate}
               isUpdating={reading.isRunning}
+              waits={view !== 'text' && scene === null && system.problem === null}
               made={madeWords === '' ? null : { words: madeWords, href: made && recoveryPath(org.slug, project.key, made.runId) }}
               onPicture={isDrawn ? () => { const drawing = paper.current?.querySelector('svg'); if (drawing) void savePicture(drawing, `${project.key}-${name}`) } : null}
             />
@@ -487,7 +491,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
       {placing !== null && system.map && index?.byId.has(placing) && <PlaceFeature key={placing} orgId={org.orgId} client={client} system={system.map} feature={index.byId.get(placing)!} locale={locale} onClose={() => setPlacing(null)} onPlaced={(places: MapFeaturePlaces) => { put(places); setPlacing(null) }} onStale={() => void features.reload()} />}
       {ghost}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}
-      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
+      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => leadOn(designDocPath(org.slug, project.key, doc.name))} />}
     </ProjectFrame>
   )
 }

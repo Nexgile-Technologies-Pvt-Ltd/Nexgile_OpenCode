@@ -14,6 +14,7 @@ import type { z } from 'zod'
 import { digestOfRule, toMeasure } from '../../../../packages/agent-runtime/src/content-checks/judged/texts.ts'
 import { MadeUpRuntime, REAL_AREA, TEST_AREA } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expectNoBarOver } from '../support/bars.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
@@ -396,7 +397,7 @@ test('with the keyboard alone', async ({ page, org }) => {
   await expect.poll(focused).not.toBe('nothing')
 })
 
-test('thirty rules with a hundred texts each, all standards and two hundred areas are there at once', async ({ page, org }) => {
+test('@speed thirty rules with a hundred texts each, all standards and two hundred areas are there at once', async ({ page, org }) => {
   test.slow()
   await makeProject(page.request, org, 'Refunds', PACKAGE)
   const own = Array.from({ length: 30 }, (_, n) => ({
@@ -435,4 +436,8 @@ test('thirty rules with a hundred texts each, all standards and two hundred area
     await expectNoSidewaysScroll(page, name)
   }
   await shot(page, 'many')
+  // the head of the long table stays above its lines, and nobody presses a button that it hides
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.locator('[data-judged-start]').last().focus()
+  await expectNoBarOver(page, 'Shift+Tab', 20)
 })

@@ -1,6 +1,7 @@
 import type { AnchorHTMLAttributes, MouseEvent } from 'react'
 import { useConsole } from '../state/console.tsx'
 import { classOf, type Look } from './Button.tsx'
+import { linksTo } from './links-to.ts'
 
 /**
  * A link to a page of the Console, `areas/finance/inbox`. It is a real link, so it opens in another tab as every link does. On the pages for employees it
@@ -14,7 +15,7 @@ export function Link({ to: wanted, onClick, ...rest }: Omit<AnchorHTMLAttributes
     onClick?.(event)
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    address.go(to)
+    address.go(to, { nth: linksTo(address.base + to).indexOf(event.currentTarget) })
   }
   return <a href={address.base + to} onClick={go} {...rest} />
 }

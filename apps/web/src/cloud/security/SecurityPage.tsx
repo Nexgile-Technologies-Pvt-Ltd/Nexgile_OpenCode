@@ -6,7 +6,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Download, FileUp, PackageSearch, Radar, ScanSearch, Search, Settings } from 'lucide-react'
+import { ArrowLeft, Download, FileUp, PackageSearch, Radar, ScanSearch, Search, Settings, Swords } from 'lucide-react'
 import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, CODE_SEARCH_AREAS, CODE_SEARCHES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState, type CodeQualityArea } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { hintRoom } from '../../languages/hint-room'
@@ -26,6 +26,8 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
+import { attackTestsPath } from '../attack-tests/address'
+import { BackToCowork } from '../BackToCowork'
 import { searchesPath } from '../searches/address'
 import { KIND_KEYS } from '../searches/words'
 import { askedOf, isFiltered, isId, otherView, PACKAGES, packagesPath, SCANNERS, scannersPath, securityPath, viewOf, type Asked, type GroupsBy } from './asked'
@@ -41,6 +43,7 @@ import { RepairInGroups } from './RepairInGroups'
 import { SayAccepted, SayAssignee, SayNoProblem, SaySeverity, type Said } from './SayDialogs'
 import { ScannersPage } from './ScannersPage'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { useFinding, useFindingList, useGroups, useNumbers, type SecurityClient } from './use-findings'
 import { isAnyOpen, useRepairGroups } from './use-groups'
 import { areaWord, foundByWord, kindWord, severityWord, stateWord, untilRepairedWords, weekWords } from './words'
@@ -164,6 +167,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const isWide = useMedia(WIDE)
   const isAlone = openId !== null && !isWide
   const hasSearches = useFlagOffByDefault('cloud.weakness_search', orgId) === 'on'
+  const hasAttackTests = useFlagOffByDefault('cloud.attack_tests', orgId) === 'on'
   const view = viewOf(asked)
   const numbers = useNumbers(client, orgId, asked)
   const read = useFindingList(client, orgId, asked.by || isAlone ? null : asked)
@@ -296,6 +300,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   )
   return (
     <div className={PAGE} data-security-page="" data-ready={(list && !read.isOther) || (asked.by && groups.value && !groups.isOther) || isAlone ? '' : undefined}>
+      {!isAlone && <BackToCowork slug={slug} />}
       {isAlone ? <ShellLink href={securityPath(slug, asked)} className={PROJECT_BACK} data-back-to-list=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('web.security.back')}</ShellLink> : (
         <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-8 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1">
@@ -308,6 +313,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
             {list !== null && list.total > 0 && !asked.by && <SecondaryButton onClick={() => setDialog({ kind: 'write' })} className="min-h-10 gap-2" data-write-out=""><Download aria-hidden="true" className="size-4" />{t('web.security.write.button')}</SecondaryButton>}
             {!view && <ShellLink href={packagesPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10 gap-2`} data-open-packages=""><PackageSearch aria-hidden="true" className="size-4" />{t('web.security.packages.title')}</ShellLink>}
             {!view && <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10 gap-2`} data-open-scanners=""><Radar aria-hidden="true" className="size-4" />{t('web.security.scanners.title')}</ShellLink>}
+            {!view && hasAttackTests && <ShellLink href={attackTestsPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10 gap-2`} data-open-attack-tests=""><Swords aria-hidden="true" className="size-4" />{t('web.attackTests.title')}</ShellLink>}
             {numbers.value?.mayManage && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} className="min-h-10 gap-2" data-finding-settings=""><Settings aria-hidden="true" className="size-4" />{t('web.security.settings.button')}</SecondaryButton>}
           </div>
         </header>
@@ -391,6 +397,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
           )}
         </>
       )}
+      <WeakCodeGuide part="findings" />
       {dialog?.kind === 'take' && <TakeFile client={client} orgId={orgId} repositoryId={asked.repository} onClose={() => setDialog(null)} onTaken={() => { read.again(true); numbersAgain(); detailAgain(); groupsAgain() }} />}
       {dialog?.kind === 'write' && list && <WriteFile client={client} orgId={orgId} asked={asked} total={list.total} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && <FindingSettings client={client} orgId={orgId} isPersonal={personal} onClose={() => setDialog(null)} onSaved={() => { numbersAgain(); setSaid(t('web.security.settings.saved')) }} />}

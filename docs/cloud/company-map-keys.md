@@ -36,7 +36,7 @@ Three made-up examples stand beside it. They have the shape of the real keys, an
 
 These sentences can follow:
 
-- **Not every key was compared, but the same part on both sides.** More than 10,000 keys on one side. The part is the same customers on both sides, so the percentages hold for the whole.
+- **Not every key was compared, but the same part on both sides.** More than 10,000 keys on one side. The part is the same customers on both sides, so the percentages hold for the whole. When one side is small beside the other, such as 1,800 claims beside 430,000 orders, the part is made for the keys of the small one: about 200 of them, and every order that one of these could mean.
 - **ERP is very large.** From 20 million rows on, a part of a million rows is asked. Then only one direction is said: that a customer has no order in a part of the orders says nothing.
 - **The numbers of both sides follow one another without gaps.** Both count 1, 2, 3 and so on, so most keys find a partner whatever they mean. Customers and suppliers of two systems can look like this. Other signs have to show that they are the same.
 - **CRM writes its keys in 2 ways, and each needs a rule of its own.** Since a certain day the keys look different. The sentence names the day when a column says when each row was made.
@@ -44,6 +44,8 @@ These sentences can follow:
 ## Is it still right?
 
 Once a rule stands in the map, [`nexgile-agents map check`](../agents/map-checks.md#a-thing-in-several-sources) counts again with that rule, and writes "tested" with the day beside the thing, or what is wrong. It looks for no other rule then.
+
+Cowork counts it again each night by itself. When far fewer keys find their partner than before, the map says so: [when keys find no partner any more](company-map-changes.md#when-keys-find-no-partner-any-more).
 
 ## When no rule is proposed
 
@@ -60,7 +62,7 @@ Once a rule stands in the map, [`nexgile-agents map check`](../agents/map-checks
 
 - **It only reads.** Each statement is one `SELECT`, and an account that may only read is enough. In Cowork each one goes through the same check of statements as a question that somebody types, so a hidden column cannot be a key.
 - **At most 10,000 keys of each side** leave their database. They are compared in memory and are gone afterwards: no key stands in the result, in an error or in a log.
-- **Each table is read at most five times**: to count, to see what its keys look like, and for the keys. Where there are more than 10,000 keys, the database itself then counts for all of its rows whether the rule makes two keys one: first whether all keys look alike, which is quick, and only where they do not, with the rule on each of them. Only the count comes back. Two tables with a million rows each take between 4 and 11 seconds together, on PostgreSQL, MySQL and SQL Server on a laptop. With five million rows each it is 17 seconds on PostgreSQL. On MySQL one question can then take longer than the limit of the connection where the key has no index.
+- **Each table is read at most five times**: to count, to see what its keys look like, and for the keys. Where many keys of a large table end alike, up to two times more, each time for fewer of them. Where there are more than 10,000 keys, the database itself then counts for all of its rows whether the rule makes two keys one: first whether all keys look alike, which is quick, and only where they do not, with the rule on each of them. Only the count comes back. Two tables with a million rows each take between 4 and 11 seconds together, on PostgreSQL, MySQL and SQL Server on a laptop. With five million rows each it is 17 seconds on PostgreSQL. On MySQL one question can then take longer than the limit of the connection where the key has no index.
 - **The limits of the connection hold**, such as its seconds for one question. What goes over them gets the sentence "could not be looked at", and no half answer. Where a connection gives only 1,000 rows in one answer, fewer keys than that are compared, and the evidence says how many.
 - **In the name of one person.** In Cowork somebody has to be named who asks. Each question then goes the way that a typed one goes: their right to the connection, closed tables, hidden columns, the limit of the day and the record of questions. A column that is hidden, or shown in part, can be no key. In the record the question stands without its values, because they can be keys of customers.
 - A text with more than 200 letters is no key. It is counted, and stays where it is.

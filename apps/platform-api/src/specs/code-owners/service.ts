@@ -51,12 +51,12 @@ export async function byAccount(db: Db, logins: readonly string[], people: Peopl
   return new Map(rows.map((r) => [r.login, r.userId]))
 }
 
-/** The people of the project with one of these addresses, by the address in lower case. */
+/** The people of the project with one of these addresses, by the address in lower case. One that nobody proved makes no owner. */
 async function byEmail(tx: OrgTx, emails: readonly string[], people: People): Promise<Map<string, string>> {
   if (emails.length === 0) return new Map()
   const rows = await tx.named('specs.code_owners.emails')<{ email: string; userId: string }>`
     select lower(u.primary_email::text) as email, u.id as "userId" from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and lower(u.primary_email::text) = any(array(select email from jsonb_array_elements_text((${{ v: emails }}::jsonb) -> 'v') as e(email)))`
+    where m.org_id = ${tx.orgId} and u.email_verified and lower(u.primary_email::text) = any(array(select email from jsonb_array_elements_text((${{ v: emails }}::jsonb) -> 'v') as e(email)))`
   return new Map(rows.filter((r) => people.has(r.userId)).map((r) => [r.email, r.userId]))
 }
 

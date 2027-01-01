@@ -19,15 +19,17 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { projectsApart, withNames } from '../by-name'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion, useEditVersions } from '../edit-version'
 import { everyPage, pageAt } from '../every-page'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { OwnerOptions, type Members } from '../open-points/parts'
 import { Text, useSave } from '../parity/closing/dialogs'
-import { FolderSelect, useOnce } from '../parity/dialogs'
+import { FolderSelect, offered, OnceNotRead, useOnce } from '../parity/dialogs'
 import { describedBy, Field } from '../parity/parts'
 import { andMore, NAMED_IN_SENTENCE } from '../some-of'
 import { changeFields, choiceFields, chooseBody, chosenFields, LETTERS, mergeProblem, nameOfSide, pickOf, promisesLost, reasonFault, refOf, RISK_KEYS, rowChange, rowFaults, rowFields, rowForm, sideOfPick, sidesInAll, stillIn, tooLong, type Fault, type FeatureForm, type Choice } from './model'
@@ -94,11 +96,11 @@ function SideFields({ id, place, side, projects, here, orgId, client, busy, faul
       </Field>
       {side.project !== '' && (
         <Field id={`${id}-folder`} label={t('specs.productMerge.start.folder')} fault={folderFault}>
-          <FolderSelect id={`${id}-folder`} nodes={same ? here.nodes : tree.value} value={side.folder} onChange={(folder) => onChange({ ...side, folder })} disabled={busy} whole={!same} fault={folderFault} />
+          <FolderSelect id={`${id}-folder`} nodes={same ? here.nodes : offered(tree)} value={side.folder} onChange={(folder) => onChange({ ...side, folder })} disabled={busy} whole={!same} fault={folderFault} />
         </Field>
       )}
       {onRemove && <SecondaryButton className="w-fit gap-1.5" disabled={busy} onClick={onRemove} data-merge-start-less=""><X aria-hidden="true" className="size-4 shrink-0" />{t('specs.productMerge.start.less', { letter })}</SecondaryButton>}
-      <SpecsProblemNotice problem={tree.problem} />
+      <OnceNotRead of={[tree]} />
     </fieldset>
   )
 }
@@ -143,15 +145,16 @@ export function StartDialog({ orgId, project, client, onClose, onStarted }: { or
     >
       <Text id={`${id}-name`} label={t('specs.productMerge.start.name')} hint={t('specs.productMerge.start.nameHint')} fault={shown('name')} value={name} busy={busy} focus onChange={setName} />
       {sides.map((s, place) => (
-        <SideFields key={s.key} id={`${id}-${s.key}`} place={place} side={s} projects={projects.value} here={{ id: project.id, nodes: here.value }} orgId={orgId} client={client} busy={busy} fault={shown(`${s.key}-project`)} folderFault={shown(`${s.key}-folder`)} onChange={change} onRemove={sides.length > 2 ? () => setSides((now) => now.filter((x) => x.key !== s.key)) : null} />
+        <SideFields key={s.key} id={`${id}-${s.key}`} place={place} side={s} projects={offered(projects)} here={{ id: project.id, nodes: offered(here) }} orgId={orgId} client={client} busy={busy} fault={shown(`${s.key}-project`)} folderFault={shown(`${s.key}-folder`)} onChange={change} onRemove={sides.length > 2 ? () => setSides((now) => now.filter((x) => x.key !== s.key)) : null} />
       ))}
       {sides.length < PRODUCT_MERGE_LIMITS.sides && (
         <SecondaryButton className="w-fit gap-1.5" disabled={busy} onClick={() => setSides((now) => [...now, { key: Math.max(...now.map((s) => s.key)) + 1, project: '', folder: '' }])} data-merge-start-more=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.productMerge.start.more')}</SecondaryButton>
       )}
       <Field id={`${id}-target`} label={t('specs.productMerge.start.target', { name: project.name })} hint={t('specs.productMerge.start.targetHint')} fault={shown('target')}>
-        <FolderSelect id={`${id}-target`} nodes={here.value} value={target} onChange={setTarget} disabled={busy} whole={!within} wholeLabel={t('specs.productMerge.start.top')} fault={shown('target')} />
+        <FolderSelect id={`${id}-target`} nodes={offered(here)} value={target} onChange={setTarget} disabled={busy} whole={!within} wholeLabel={t('specs.productMerge.start.top')} fault={shown('target')} />
       </Field>
-      <SpecsProblemNotice problem={problem ?? projects.problem ?? here.problem} />
+      <OnceNotRead of={[projects, here]} />
+      <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
 }
@@ -252,6 +255,7 @@ export function ChooseDialog({ client, params, merge, rows, members, me, onClose
           <OwnerOptions members={members} me={me} value={owner} valueName={one?.choice?.owner?.name ?? null} others nobody={false} />
         </select>
       </Field>
+      <PeopleNotRead client={client} orgId={params.orgId} projectId={params.projectId} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -309,7 +313,13 @@ export function RowDialog({ client, params, merge, row, onClose, onStale, onChan
         const body = rowChange(opened, form, row)
         if (body === null) return onClose()
         const version = versionOf(opened, row, changeFields(body))
-        void run(async () => onChanged(await client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body: { ...body, version } })))
+        const send = () => client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body: { ...body, version } })
+        // by the title of a feature, which stays: the name of the row may be what changed
+        const read = async (): Promise<ProductMergeChanged> => {
+          const [merge, found] = await Promise.all([client.call('specs.productMerges.get', { params }), client.call('specs.productMerges.rows', { params, query: { q: row.features[0]!.title.slice(0, 200), limit: 100 } })])
+          return { merge, rows: found.items.filter((r) => r.id === row.id), gone: [] }
+        }
+        void run(async () => onChanged(await sendUnlessSo(changeFields(body), send, read, ({ rows }) => rows[0] && rowFields(rows[0]))))
       }}
       actions={<Buttons busy={busy} save={t('specs.parity.form.save')} onClose={onClose} />}
     >

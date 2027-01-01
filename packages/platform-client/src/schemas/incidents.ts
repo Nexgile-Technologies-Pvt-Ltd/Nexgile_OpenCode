@@ -208,6 +208,8 @@ export const IncidentAgentChoices = z.strictObject({
   severities: z.array(z.string()),
   services: z.array(z.string()),
   environments: z.array(z.string()),
+  /** The most that one thread may cost in this organisation, in US dollars. An agent that was given more works with this. */
+  mostUsd: z.number(),
 })
 export const IncidentTestMessage = z.strictObject({ ok: z.boolean(), problem: z.enum(INCIDENT_PROBLEMS).nullable() })
 

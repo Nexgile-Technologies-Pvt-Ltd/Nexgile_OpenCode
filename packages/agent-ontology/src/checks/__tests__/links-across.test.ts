@@ -37,12 +37,12 @@ function sources(rows: Rows = {}): Record<string, MadeTable[]> {
       made('dbo.KNA1', { KUNNR: 'text', NAME1: 'text', LAND1: 'text', KLIMK: 'decimal', VWERK: 'integer', VKBUR: 'text?' }, of('erp.KNA1', () => [...CUSTOMERS.slice(20), 90_001, 90_002, 90_003].map(kna1))),
       made('dbo.INVOICES', { INVNO: 'integer', CUSTNO: 'integer', XBLNR: 'text', POSREF: 'text', LAND1: 'text', NETWR: 'decimal', STATE: 'text', FKDAT: 'date' },
         of('erp.INVOICES', () => Array.from({ length: 400 }, (_, at) => ({ INVNO: String(at + 1), CUSTNO: String(CUSTOMERS[20 + (at % 180)]), XBLNR: `so-00${ORDERS[at % 120]}/26`, POSREF: at % 3 === 0 ? 'all' : '10.0', LAND1: 'DE', NETWR: '5.00', STATE: 'open', FKDAT: '2026-12-01' })))),
-      made('dbo.VBAP', { VBELN: 'text', POSNR: 'text', LAND1: 'text', WERKS: 'text' }, of('erp.VBAP', () => ORDERS.map((n) => ({ VBELN: pad(n, 10), POSNR: '000010', LAND1: 'DE', WERKS: '1000' })))),
+      made('dbo.VBAP', { VBELN: 'text', POSNR: 'text', LAND1: 'text', WERKS: 'text', ZOLLB: 'decimal' }, of('erp.VBAP', () => ORDERS.map((n) => ({ VBELN: pad(n, 10), POSNR: '000010', LAND1: 'DE', WERKS: '1000', ZOLLB: '1.00' })))),
       made('dbo.T001W', { WERKS: 'text', NAME1: 'text', LAND1: 'text' }, of('erp.T001W', () => [{ WERKS: '1000', NAME1: 'Hamburg', LAND1: 'DE' }, { WERKS: '2000', NAME1: 'Linz', LAND1: 'AT' }])),
     ],
     support: [made('support.clients', { ref: 'text', name: 'text', country: 'text', happy: 'integer' }, of('support.clients', () => CUSTOMERS.slice(0, 60).map((n, at) => ({ ref: at % 2 === 0 ? `c${n}` : `C ${n}`, name: `Name ${n}`, country: 'DE', happy: '4' }))))],
     freight: [
-      made('public.parcels', { ref: 'text', country: 'text', depot: 'text', sent_on: 'date' }, of('freight.parcels', () => ORDERS.map((n) => ({ ref: `de/${n}-10 (urgent)`, country: 'DE', depot: 'Depot DE/Hamburg (hall 3)*', sent_on: '2026-12-02' })))),
+      made('public.parcels', { ref: 'text', country: 'text', depot: 'text', cost: 'decimal', currency: 'text', sent_on: 'date' }, of('freight.parcels', () => ORDERS.map((n) => ({ ref: `de/${n}-10 (urgent)`, country: 'DE', depot: 'Depot DE/Hamburg (hall 3)*', cost: '12.50', currency: 'EUR', sent_on: '2026-12-02' })))),
       made('public.depots', { town: 'text', country: 'text', open_until: 'text' }, of('freight.depots', () => [{ town: 'Hamburg', country: 'DE', open_until: '18:00' }, { town: 'LINZ', country: 'AT', open_until: '18:00' }])),
     ],
   }
@@ -67,6 +67,24 @@ describe('a link to a thing in another source', () => {
     const invoices = (wrong: number): Rows => ({ 'erp.INVOICES': Array.from({ length: 100 }, (_, at) => ({ INVNO: String(at), CUSTNO: String(at < wrong ? 700_000 + at : CUSTOMERS[at]), XBLNR: '', POSREF: '', LAND1: 'DE', NETWR: '1', STATE: at < wrong ? 'open' : 'paid', FKDAT: '2026-12-01' })) })
     expect((await check(MAP, { rows: invoices(10) })).said('link/invoice-customer').partner).toBe('passed: 10 of 100 keys of invoice (10%) find no partner in crm.')
     expect((await check(MAP, { rows: invoices(11) })).said('link/invoice-customer').partner).toBe('failed: 11 of 100 keys of invoice (11%) find no partner in crm.')
+  })
+  test('a number that got a new one is found no more, and the finding says how many invoices still have the old one', async () => {
+    // the first ones of the CRM were typed in twice, and the second row names the other one
+    const map = withEntry('object/account', (object) => ({ ...object, fields: { ...(object.fields as object), now: { type: 'string', nullable: true, column: 'merged_into' } } }))
+    const moved = { ...map, entries: map.entries.map((entry) => (`${entry.kind}/${entry.content.id}` === 'thing/customer' ? { ...entry, content: { ...entry.content, in: { ...(entry.content.in as object), crm: { ...(entry.content.in as { crm: object }).crm, moved_to: 'now' } } } as EntryContent } : entry)) }
+    const ask = async (old: number, more: Partial<DatabaseToCheck['rows']['keys']> = {}) => {
+      const all = sources({ 'erp.INVOICES': Array.from({ length: 100 }, (_, at) => ({ INVNO: String(at), CUSTNO: String(CUSTOMERS[at]), XBLNR: '', POSREF: '', LAND1: 'DE', NETWR: '1', STATE: 'paid', FKDAT: '2026-12-01' })) })
+      all.crm = [made('public.accounts', { account_no: 'text', account_name: 'text', country: 'text', key_account: 'boolean', account_manager: 'text?', merged_into: 'text?' }, CUSTOMERS.map((n, at) => ({ ...account(n), merged_into: at < old ? `C-${pad(CUSTOMERS[150]!, 6)}` : null })))]
+      const databases = databasesFrom(all)
+      const { rows, ...erp } = databases.get('erp')!
+      databases.set('erp', { ...erp, rows: { ...rows, keys: { ...rows.keys!, have: async (_, keys) => ({ ok: true, value: new Set(keys.filter((key) => CUSTOMERS.slice(0, 100).includes(Number(key)))) }), ...more } } })
+      return (await check(moved, { databases })).said('link/invoice-customer').partner
+    }
+    expect(await ask(0)).toBe('passed')
+    expect(await ask(1)).toBe('passed: 1 key of invoice is the old number of a row in crm that got a new one. Nothing is found under an old number.')
+    expect(await ask(10)).toBe('passed: 10 keys of invoice are old numbers of rows in crm that got a new one. Nothing is found under an old number.')
+    expect(await ask(11)).toBe('failed: 11 keys of invoice are old numbers of rows in crm that got a new one. Nothing is found under an old number.')
+    expect(await ask(3, { have: async () => { throw new ConnectionLost('10.0.0.7 is gone') } })).toBe('not_run: The database does not answer any more.')
   })
   test('an entry that says "one for one" is wrong when two rows mean the same thing', async () => {
     const { said } = await check(withEntry('link/invoice-customer', (link) => ({ ...link, many: 'none' })))

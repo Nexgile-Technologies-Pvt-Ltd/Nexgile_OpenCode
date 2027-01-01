@@ -36,7 +36,7 @@ export function Shell({ title, acts, running, isOpen, place }: ShellProps) {
     <div
       ref={box} role="region" aria-label={t('workbenches.terminal', { step: t('runs.quoted', { text: visible(title) }) })} tabIndex={0} data-shell
       onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (isAtEnd.current = scrollHeight - scrollTop - clientHeight < 24)}
-      className="max-h-112 min-h-40 overflow-y-auto rounded-lg bg-[#14191b] px-4 py-3 font-mono text-mono-ui leading-relaxed text-[#e6eceb] [font-variant-ligatures:none] print:max-h-none"
+      className="max-h-112 min-h-40 overflow-y-auto rounded-lg bg-[#14191b] px-4 py-3 font-mono text-mono-ui leading-relaxed text-[#e6eceb] [font-variant-ligatures:none] print:max-h-none print:border print:text-foreground print:**:text-foreground"
     >
       {shown.length === 0 && running.length === 0 ? <p className={DIM}>{t('workbenches.terminal.empty')}</p> : (
         <ol className="space-y-1">
@@ -50,7 +50,7 @@ export function Shell({ title, acts, running, isOpen, place }: ShellProps) {
           ))}
         </ol>
       )}
-      {isWaiting && <p aria-hidden className="mt-1"><span className={DIM}>{visible(place)} $ </span><span className="inline-block h-[1.1em] w-[1ch] bg-[#7fd6c2] align-text-bottom motion-safe:animate-pulse" /></p>}
+      {isWaiting && <p aria-hidden className="mt-1"><span className={DIM}>{visible(place)} $ </span><span className="inline-block h-[1.1em] w-[1ch] bg-[#7fd6c2] align-text-bottom forced-colors:bg-[CanvasText] motion-safe:animate-pulse" /></p>}
     </div>
   )
 }

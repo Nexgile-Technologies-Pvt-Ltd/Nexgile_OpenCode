@@ -22,6 +22,9 @@ import { useHomeChat } from './home-chat-state'
 import type { ChatStartState } from './chat-start'
 import { openPersonalWorkspace } from './personal-workspace'
 import { createWorkspaceMenu } from './workspace-menu'
+import { hostAllWork } from '../all-work/waiting'
+import { CoworkTours } from '../tours'
+import { hostOverviews } from './cowork-places'
 import { workspacesStoreFor } from './workspaces-store'
 import { closedWorkspaceOf } from '../repository-rights/my-rights'
 
@@ -97,7 +100,7 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
       signOut: () => void sessionStore.signOut(),
     })
     if (direct) {
-      addDirectChat(menu, { orgId, slug, userId, mayCreate: canAddRepository, mayConnect: canInstallApp(org) })
+      addDirectChat(menu, { org, orgId, slug, userId, mayCreate: canAddRepository, mayConnect: canInstallApp(org) })
     } else if (hasComposer) {
       // Keep the unsent draft in this tab's app while navigating other panes.
       const draft = { text: '', input: null as HTMLTextAreaElement | null, focus: false }
@@ -105,7 +108,7 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
       menu.Composer = function Composer() {
         const pending = useHomeChat(orgId, userId)
         if (pending) return <HomeChat embedded key={pending.request.key} chat={pending} slug={slug} orgId={orgId} userId={userId} />
-        return workspace && <PersonalComposer workspace={workspace} orgId={orgId} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} mayConnectModel={canInstallApp(org)} />
+        return workspace && <PersonalComposer workspace={workspace} org={org} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} mayConnectModel={canInstallApp(org)} />
       }
       menu.focusComposer = () => {
         if (draft.input) draft.input.focus()
@@ -120,11 +123,14 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
     }
     return menu
   }, [org, orgId, slug, workspace, userId, canAddRepository, hasComposer, direct])
+  const allWork = useMemo(() => hostAllWork(orgId, slug), [orgId, slug])
+  const overviews = useMemo(() => hostOverviews(org), [org])
   const pending = direct ? <CoworkFallback orgId={orgId} userId={userId} />
     : chat && <HomeChat key={chat.request.key} chat={chat} slug={slug} orgId={orgId} userId={userId} />
   return (
     <Suspense fallback={pending ?? <LoadingScreen label={t('cloud.cowork.opening')} />}>
-      <WorkspaceAppPage cowork connection={null} workspaceMenu={workspaceMenu} memberId={userId} connectingFallback={pending || undefined} />
+      <WorkspaceAppPage cowork connection={null} workspaceMenu={workspaceMenu} memberId={userId} connectingFallback={pending || undefined} allWork={allWork} overviews={overviews} />
+      <CoworkTours orgId={orgId} userId={userId} />
     </Suspense>
   )
 }
@@ -135,7 +141,7 @@ function ReaderStart({ orgId, line }: { orgId: string; line: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 overflow-y-auto p-4 sm:p-6">
       <div className="flex flex-col items-center gap-2 text-center">
-        <h2 className="font-serif text-display text-foreground text-balance">{t('session.emptyTitleFirst')}</h2>
+        <h1 className="font-serif text-display text-foreground text-balance">{t('session.emptyTitleFirst')}</h1>
         <p className="max-w-prose text-copy text-secondary text-balance">{line}</p>
       </div>
       <div className="w-full max-w-xl"><AskForEditor orgId={orgId} title={t('cloud.start.askTitle')} /></div>

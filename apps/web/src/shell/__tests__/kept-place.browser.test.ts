@@ -120,4 +120,116 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
       expect(await down(page)).toBe(0)
     })
   }, 60_000)
+
+  test('a list that grew with its button has as many lines again, all at once or one part after the other, and an open group is open; another question begins anew', async () => {
+    await fixture.open(async (page) => {
+      const go = (path: string) => page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), path)
+      const lines = () => page.evaluate(() => ['most', 'group', 'part'].map((id) => document.querySelectorAll(`#${id} li`).length))
+      const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked)
+      await go('/o/acme/specs/SHOP/grows')
+      await page.getByRole('button', { name: 'More parts' }).click()
+      await page.locator('#part li').nth(39).waitFor()
+      await page.getByRole('button', { name: 'More of most' }).click()
+      await page.getByRole('button', { name: 'More of most' }).click()
+      await page.getByRole('button', { name: 'Group' }).click()
+      expect(await lines()).toEqual([60, 1, 40])
+      expect(await asked()).toBe(2)
+      const link = page.getByRole('link', { name: 'part 35' })
+      await link.scrollIntoViewIfNeeded()
+      const stood = await link.evaluate((one) => Math.round(one.getBoundingClientRect().top))
+      await link.press('Enter')
+      await page.locator('h1', { hasText: 'SHOP-part35' }).waitFor()
+      await page.goBack()
+      await page.locator('#part li').nth(39).waitFor()
+      await wait(page)
+      expect(await lines()).toEqual([60, 1, 40])
+      // two parts, and no third one
+      expect(await asked()).toBe(4)
+      expect(Math.abs(await link.evaluate((one) => Math.round(one.getBoundingClientRect().top)) - stood)).toBeLessThan(2)
+      expect(await link.evaluate((one) => one === document.activeElement)).toBe(true)
+
+      // a reload is the same
+      await page.reload()
+      await page.locator('#part li').nth(39).waitFor()
+      await wait(page)
+      expect(await lines()).toEqual([60, 1, 40])
+
+      // another question, and a visit by a link
+      await go('/o/acme/specs/SHOP/grows?find=a')
+      await wait(page)
+      expect((await lines())[0]).toBe(20)
+      await go(LIST)
+      await go('/o/acme/specs/SHOP/grows')
+      await wait(page)
+      expect(await lines()).toEqual([20, 0, 20])
+    })
+  }, 60_000)
+
+  test('places that another version of the app has kept in another form: the page begins anew, and does not stop', async () => {
+    for (const values of [null, 7, { most: 'many', groups: 7, part: {} }, { groups: [7, null, [1]] }]) {
+      await fixture.open(async (page) => {
+        const errors: string[] = []
+        page.on('pageerror', ({ message }) => errors.push(message))
+        await page.evaluate(() => (window as unknown as { go(path: string): void }).go('/o/acme/specs/SHOP/grows'))
+        await page.getByRole('button', { name: 'More of most' }).click()
+        // the page writes what holds when it goes, so the other form is put in its place before the next one begins
+        await page.addInitScript((other) => {
+          const all = JSON.parse(sessionStorage.getItem('nexgile.studio.places') ?? '[]') as [string, { values: unknown }][]
+          for (const [, kept] of all) kept.values = other
+          sessionStorage.setItem('nexgile.studio.places', JSON.stringify(all))
+        }, values)
+        await page.reload()
+        await page.locator('#part li').first().waitFor()
+        await wait(page)
+        expect(await page.evaluate(() => document.querySelectorAll('#most li').length)).toBe(20)
+        expect(errors).toEqual([])
+      })
+    }
+  }, 60_000)
+
+  test('a board stands as far to the side as it did, and a visit by a link begins at its first column', async () => {
+    await fixture.open(async (page) => {
+      const go = (path: string) => page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), path)
+      const aside = () => page.locator('#board').evaluate((one) => one.scrollLeft)
+      await go('/o/acme/specs/SHOP/grows')
+      await page.locator('#part li').nth(19).waitFor()
+      await page.locator('#board').evaluate((one) => { one.scrollLeft = 700 })
+      // the keyboard alone: a mouse would bring the link, which stands at the left, into the window
+      await page.locator('#board a').evaluate((one: HTMLElement) => one.focus({ preventScroll: true }))
+      await page.keyboard.press('Enter')
+      await page.locator('h1', { hasText: 'SHOP-card' }).waitFor()
+      await page.goBack()
+      await page.locator('#part li').nth(19).waitFor()
+      await wait(page)
+      expect(await aside()).toBe(700)
+      await go(LIST)
+      await go('/o/acme/specs/SHOP/grows')
+      await page.locator('#part li').nth(19).waitFor()
+      await wait(page)
+      expect(await aside()).toBe(0)
+    })
+  }, 60_000)
+
+  test('a part that does not come any more is asked for twice, and the page is left in peace', async () => {
+    await fixture.open(async (page) => {
+      const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked)
+      await page.evaluate(() => (window as unknown as { go(path: string): void }).go('/o/acme/specs/SHOP/grows'))
+      await page.getByRole('button', { name: 'More parts' }).click()
+      await page.locator('#part li').nth(39).waitFor()
+      await page.getByRole('link', { name: 'part 15' }).press('Enter')
+      await page.locator('h1', { hasText: 'SHOP-part15' }).waitFor()
+      await page.evaluate(() => Object.assign(window, { loses: true }))
+      await page.goBack()
+      await page.locator('#part li').nth(19).waitFor()
+      await wait(page, 1_500)
+      // two before, the first part, and two tries
+      expect(await asked()).toBe(5)
+      expect(await page.locator('#part li').count()).toBe(20)
+      // the button works as ever
+      await page.evaluate(() => Object.assign(window, { loses: false }))
+      await page.getByRole('button', { name: 'More parts' }).click()
+      await page.locator('#part li').nth(39).waitFor()
+      expect(await asked()).toBe(6)
+    })
+  }, 60_000)
 })

@@ -204,7 +204,7 @@ test('a text of an agent that a person writes anew: the agent gets it with a no,
   expect({ state, wanted: decisions[0].wanted, reason: decisions[0].reason }).toEqual({ state: 'refused', wanted: { text: 'Our reading lamp is back. 30 days to try it at home.', answerTo: '' }, reason: 'Please take my text.' })
 })
 
-test('a thousand posts that go out later: the list is there within a second, and the later ones page by page', async ({ page, context, bench }) => {
+test('a thousand posts that go out later: the list is there within a second, and the later ones page by page', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(40_000)
   const role = `lead-${Math.random().toString(36).slice(2, 10)}`
   const text = 'One of a thousand'

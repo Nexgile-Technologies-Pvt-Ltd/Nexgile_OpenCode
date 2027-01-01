@@ -108,8 +108,8 @@ function fakeTimers() {
   }
 }
 
-/** A stream body the test writes to. */
-function streamBody() {
+/** A stream body the test writes to. `isHeld`: something on the way keeps what the platform says to itself. */
+function streamBody(isHeld = false) {
   let controller!: ReadableStreamDefaultController<Uint8Array>
   const body = new ReadableStream<Uint8Array>({
     start(c) {
@@ -117,6 +117,8 @@ function streamBody() {
     },
   })
   const encoder = new TextEncoder()
+  // PLT-12 says this at once
+  if (!isHeld) controller.enqueue(encoder.encode(`retry: ${DEFAULT_RETRY_MS}\n\n`))
   return {
     response: new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
     write(text: string) {
@@ -399,6 +401,38 @@ describe('reconnects', () => {
     const polls = leader.polls.count
     await shared.timers.advance(POLL_INTERVAL_MS * 3)
     expect(leader.polls.count).toBe(polls)
+  })
+
+  test('a stream that opens and says nothing is held back on the way: every tab polls, and a stream that comes through stops it', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    let isHeld = true
+    const leader = tab(shared, async () => {
+      const stream = streamBody(isHeld)
+      leader.streams.push(stream)
+      return stream.response
+    })
+    const follower = tab(shared)
+    leader.center.start()
+    follower.center.start()
+    await settle(20)
+    await shared.timers.advance(5_000)
+    await settle(20)
+    expect([leader.center.state.degraded, follower.center.state.degraded, leader.polls.count, follower.polls.count]).toEqual([true, true, 1, 1])
+    for (let minute = 0; minute < 3; minute++) {
+      await shared.timers.advance(POLL_INTERVAL_MS)
+      await settle(20)
+    }
+    expect([leader.center.state.degraded, leader.polls.count, follower.polls.count]).toEqual([true, 4, 4])
+    expect(leader.opens.length).toBeGreaterThan(2)
+    isHeld = false
+    for (let minute = 0; minute < 2; minute++) {
+      await shared.timers.advance(POLL_INTERVAL_MS)
+      await settle(20)
+    }
+    expect([leader.center.state.degraded, follower.center.state.degraded]).toEqual([false, false])
+    leader.center.stop()
+    expect(shared.timers.pending()).toEqual([])
   })
 
   test('a 401 is left to the session (it signs the tab out): no retry', async () => {

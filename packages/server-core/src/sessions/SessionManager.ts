@@ -72,6 +72,7 @@ import * as ownSignIns from './session-manager/own-sign-ins'
 import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import { lookForComputers, type ComputersHost } from './session-manager/computers'
 import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
+import { lookForMapQuestions, type MapQuestionsHost } from './session-manager/map-questions'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
@@ -83,6 +84,7 @@ import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
+import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
@@ -319,6 +321,7 @@ export class SessionManager implements ISessionManager {
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
   databasesHost: DatabasesHost | null = null
+  mapQuestionsHost: MapQuestionsHost | null = null
   /** Folders of people's own computers, for their own chats (CLI-7): the cloud runner sets it. */
   computersHost: ComputersHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
@@ -496,6 +499,8 @@ export class SessionManager implements ISessionManager {
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
     setComputerUsePlace(host.place ?? 'computer')
+    // A cloud workspace has its screen only when its switch is known, and the agent of a thread on a machine of its own (MCH-2) is at work by then
+    for (const managed of this.sessions.values()) if (managed.agent) this.registerComputerUseFns(managed)
     // An app taken off "Always allowed" in Settings asks again in open sessions too.
     this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
       for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)
@@ -689,6 +694,15 @@ export class SessionManager implements ISessionManager {
     this.databasesHost = host
   }
 
+  /** The company map for the chats of somebody's own computer, which ask it in words (USE-2). */
+  setMapQuestionsHost(host: MapQuestionsHost | null): void {
+    this.mapQuestionsHost = host
+  }
+
+  lookForMapQuestions(managed: ManagedSession): Promise<void> {
+    return lookForMapQuestions(this.mapQuestionsHost, managed)
+  }
+
   /** The computers of whose folders the people of this Cowork workspace let their own chats use some (CLI-7). */
   setComputersHost(host: ComputersHost | null): void {
     this.computersHost = host
@@ -751,8 +765,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string, by?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note, by)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {
@@ -1768,6 +1782,14 @@ export class SessionManager implements ISessionManager {
 
   setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
     return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setSessionEditor(sessionId: string, given: editor.ChatEditor): boolean {
+    return editor.setSessionEditor.call(this, sessionId, given)
+  }
+
+  takeSessionEditor(sessionId: string, given: editor.ChatEditor): void {
+    editor.takeSessionEditor.call(this, sessionId, given)
   }
 
   setStepLimit(sessionId: string, steps: number | null): boolean {

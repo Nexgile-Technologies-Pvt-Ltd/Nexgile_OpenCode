@@ -11,7 +11,7 @@ import { type AggregateOptions, BSON, type Document, type FindOptions, Int32, Mo
 import { networkFailure } from '../../failure.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, MAX_READ_MS, type PipelineRequest, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
 import { noQueries, ownCertificateFailure, SqlFailure } from '../failure.ts'
-import { connectionLost, guarded, openedInTime, Rows, tooSlow } from '../guard.ts'
+import { connectionLost, guarded, openedInTime, Rows, speaksOtherwise, tooSlow } from '../guard.ts'
 import type { DatabaseSecret } from '../secret.ts'
 import { MOST_MEGABYTES, type SettingsOf, wayOf } from '../settings.ts'
 import type { ColumnKind } from '../values.ts'
@@ -185,7 +185,7 @@ class MongoSession implements Session {
         ...(label && { comment: labelText(label) }),
       }
       for (const filter of filtersOf(asked, this.filterOptions(collection))) {
-        const before = rows.all.length
+        const before = rows.count
         let isEmptyBefore = false
         const ask = (last: readonly string[]) =>
           this.each(collection, filter, { ...options, last, limit: limit + 1 - before, maxTimeMS: Math.max(1, Math.ceil(end - performance.now())) }, within, (document) => {
@@ -665,6 +665,8 @@ function connectFailure(error: unknown, { host, replica_set: set, tls, sign_in: 
   if (network.code === 'not_trusted') return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${/[A-Z]{2,}(?:_[A-Z]+)+/.exec(words)?.[0] ?? 'no authority that is known'}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (/before secure TLS|wrong version number|WRONG_VERSION|ERR_SSL|SSL routines|ECONNRESET.*TLS/i.test(words)) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')
   if (reasons.some(({ name }) => name === 'MongoCompatibilityError' || /wire version/i.test(name))) return refused('wrong_version', 'This MongoDB is too old. It has to be 4.4 or later.')
+  // the word of our patch of the driver
+  if (/Message size/.test(words)) return speaksOtherwise()
   if (hasWorked) return new SqlFailure('not_sent', 'not_reachable', `The database could not be reached (${/\bE[A-Z]{4,}\b/.exec(words)?.[0] ?? 'it ended the connection'}).`, true)
   if (/connection.*closed|socket.*closed|ECONNRESET|EPIPE/i.test(words)) return new SqlFailure('not_sent', tls === 'off' ? 'not_encrypted' : 'not_reachable', tls === 'off' ? 'The database ended the connection at once. One that takes only encrypted connections does so.' : 'The database ended the connection at once.', true)
   const code = /\bE[A-Z]{4,}\b/.exec(words)?.[0]

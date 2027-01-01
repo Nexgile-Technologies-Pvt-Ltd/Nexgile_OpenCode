@@ -2,11 +2,14 @@
 import { pngOfDots } from '@nexgile/text-recognition/show'
 import type { Dots } from '@nexgile/text-recognition/picture'
 import { dotsOfPicture } from '@nexgile/text-recognition'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ModelAnswer, ModelFailure, ModelRequest } from '../../../contracts/index.ts'
 import { createPageShower, type KeptPage, mostOfPage, pictureToSend, readerByModel, RulesAway, type RulesForPages, type Sends } from '../../index.ts'
 import type { PageToRead } from '../reader.ts'
 import { piecesSaid } from '../by-model.ts'
+
+// each page is read by a program that starts for it, which takes longer beside other tests
+setDefaultTimeout(30_000)
 
 const OWNER = { areaId: 'finance', caseId: 'case', runId: 'run' }
 const shower = createPageShower()
@@ -104,7 +107,7 @@ describe('what it gets', () => {
     expect([await none.answer, await never.answer, await away.answer]).toMatchObject([{ kind: 'failed', why: 'not_allowed' }, { kind: 'failed', why: 'not_allowed' }, { kind: 'failed', why: 'later', message: 'The check "words" does not answer.' }])
     expect([none, never, away].flatMap(({ model }) => model.asked)).toEqual([])
     const wrong = read([], { rules: { ...NOTHING_HIDDEN, forModel: async () => { throw new TypeError('a mistake of ours') } } })
-    expect(wrong.answer).rejects.toThrow('a mistake of ours')
+    await expect(wrong.answer).rejects.toThrow('a mistake of ours')
   })
 })
 
@@ -173,8 +176,8 @@ describe('what is taken of its answer', () => {
     for (const [failed, why] of WHY) expect([failed, await read([{ failed, costUsd: '0.001' }]).answer]).toMatchObject([failed, { kind: 'failed', why, message: 'It did not work.', costUsd: '0.001' }])
   })
 
-  test('whoever stops it hears no answer', () => {
-    expect(read([answerOf()], { signal: AbortSignal.abort(new Error('The run was stopped.')) }).answer).rejects.toThrow('The run was stopped.')
+  test('whoever stops it hears no answer', async () => {
+    await expect(read([answerOf()], { signal: AbortSignal.abort(new Error('The run was stopped.')) }).answer).rejects.toThrow('The run was stopped.')
   })
 
   test('a fence around the answer changes nothing, and a list of a million entries is none', () => {

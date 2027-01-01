@@ -22,7 +22,6 @@ import { listOf, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { AgeFields } from './AgeFields.tsx'
 import { FoundParts } from './FoundParts.tsx'
-import { FromRun } from './FromRun.tsx'
 import { KeepSettings, SettingsPanel, useWrittenHow, type WrittenHow } from './HowSearched.tsx'
 import { Refused } from './Refused.tsx'
 import { SearchAsField } from './SearchAs.tsx'
@@ -30,6 +29,9 @@ import { useMoved } from './use-moved.ts'
 
 /** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
 const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'inside', 'pieces', 'sending')).KnownAnswers }
+
+/** Only for whoever comes from the page of a run. */
+const FROM_RUN = { path: 'knowledge-bases/from-run', load: async () => (await withLateTexts(import('./FromRun.tsx'), 'bases', 'bases.test', 'inside', 'sending')).FromRun }
 
 export function TestSearch(of: OfBase) {
   const { base } = of
@@ -155,7 +157,7 @@ function Tester({ settings, ...of }: TesterProps) {
   const isStale = shown !== null && shown.of.run === null && !isMoved && (isOther || (!isSame(shown.of.tries, tries) && (isSomething(tries) || shown.found.version === base.inUse)))
   useMoved(isMoved ? JSON.stringify(tries.age ?? null) : null, () => void ask({ question: shown!.of.question, as, tries, run: null }, true))
   useHeard(() => (found ? (found.parts.length === 0 ? t('bases.test.nothing') : t('bases.test.heard', { count: found.parts.length })) : null), { when: state?.answer, isAnswer: true })
-  const form = useRef<HTMLElement>(null)
+  const form = useRef<HTMLDivElement>(null)
   const bar = useKeptBar()
   const howId = useId()
   return (
@@ -183,7 +185,8 @@ function Tester({ settings, ...of }: TesterProps) {
         )}
       </form>
       {run !== null && read !== null && (
-        <FromRun
+        <OpenPage
+          page={FROM_RUN}
           key={`${run} ${read}`}
           area={area.id}
           me={me}
@@ -240,7 +243,7 @@ function Tester({ settings, ...of }: TesterProps) {
           {settings && !standsOutside(base) && <OpenPage page={KNOWN} of={of} marks={marks} tries={tries} onTry={(way) => settings.mine.change(writtenOf({ ...settings.mine.now, ...way }))} />}
         </div>
         {settings && (
-          <aside aria-label={t('bases.tab.how')} ref={form} className="min-w-0 space-y-4">
+          <div ref={form} className="min-w-0 space-y-4">
             <AgeCard area={area.id} base={base.id} mine={settings.mine} />
             {/* always at the same place, and in sight for whoever changes something further down */}
             <div ref={bar} data-kept-bar="top" className={settings.mine.isDirty ? 'sticky top-2 z-10 rounded-lg border bg-paper p-4 pt-0 shadow-sm' : ''}>
@@ -253,7 +256,7 @@ function Tester({ settings, ...of }: TesterProps) {
               </h2>
               <SettingsPanel isShort days="elsewhere" isOutside={standsOutside(base)} written={settings.mine.written} wrong={settings.mine.wrong} models={settings.how.models} drafts={settings.how.drafts} onChange={settings.mine.change} />
             </section>
-          </aside>
+          </div>
         )}
       </div>
     </section>

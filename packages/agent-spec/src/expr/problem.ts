@@ -95,7 +95,7 @@ export function closest(name: string, names: Iterable<string>): string | null {
 }
 
 /** Letters to add, take away or change, and two neighbours that changed places count as one. From `enough` on nobody needs the number. */
-function editDistance(a: string, b: string, enough: number): number {
+export function editDistance(a: string, b: string, enough: number): number {
   // most names of a package begin and end alike
   let from = 0
   while (from < a.length && from < b.length && a[from] === b[from]) from++

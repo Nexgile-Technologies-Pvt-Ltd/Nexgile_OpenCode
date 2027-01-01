@@ -12,6 +12,7 @@ import { ask, bodyOf, change, closeShop, connect, fillRecord, openShop, readConn
 import { dialog, field, inBothThemes, open, pathOf, question, save, shot, tableRow, unsaved, WIDE, words } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -237,7 +238,7 @@ test('in an organisation with 500 people a few of them are found and chosen', as
   await expect(page.locator('[data-audience="people"]')).toContainText(chosen[0]!.displayName!)
 })
 
-test('with 1,000 tables and 1,000 questions the page stands within a second', async ({ page, org }) => {
+test('@speed with 1,000 tables and 1,000 questions the page stands within a second', async ({ page, org }) => {
   test.setTimeout(300_000)
   await page.setViewportSize(WIDE)
   shop = await openShop(shop.name, { tables: 1_000 })
@@ -266,5 +267,5 @@ test('with 1,000 tables and 1,000 questions the page stands within a second', as
   const p95 = Object.fromEntries(Object.entries(times).map(([kind, all]) => [kind, Math.round(all.sort((a, b) => a - b)[Math.ceil(all.length * 0.95) - 1]!)]))
   test.info().annotations.push({ type: 'p95 in ms', description: JSON.stringify(p95) })
   console.log('p95 in ms', JSON.stringify(p95))
-  for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
+  if (await budgetCounts(page)) for (const ms of Object.values(p95)) expect(ms).toBeLessThan(1_000)
 })

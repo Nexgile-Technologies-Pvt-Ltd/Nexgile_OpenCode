@@ -5,13 +5,17 @@
  *
  * What the agent says is text from outside, also here: it is drawn as text, and a link in it is only its letters.
  */
+// First: an older browser gets here what the rest calls
+import '@nexgile/ui/older-browsers'
 import { lettersOn, type TalkSettings, type WindowMessage } from '@nexgile/agent-spec/public-window'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { follow } from '../api/follow-stream.ts'
 import { type Face, type LiveEvent, type Message, type Proof, Refusal, type Talk, VisitorApi } from './api.ts'
 import { drawn, icon, type Inside, make, typed } from './draw.ts'
 import './page.css'
+import { put } from './put.ts'
 import { VisitorSecret } from './visitor.ts'
-import { wordsIn } from './words.ts'
+import { hasWord, wordsIn } from './words.ts'
 
 const settings = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="talk"]')!.content) as TalkSettings<Face>
 const isWindow = settings.door === 'window'
@@ -136,10 +140,12 @@ function write(turn: Turn, text: string): void {
 }
 function showState({ state, message, text }: Turn, isSlow = false): void {
   const { state: now } = message
-  const said = now === 'works' ? (isSlow && text === '' ? words('state.slow') : null) : now === 'answered' || now === 'waits' ? null : words(`state.${now}`)
+  const said = now === 'works' ? (isSlow && text === '' ? words('state.slow') : null) : now === 'answered' || now === 'waits' || !hasWord(`state.${now}`) ? null : words(`state.${now}`)
   state.replaceChildren(...[
     said === null ? null : make('p', {}, said),
     now === 'failed' && message.canTryAgain ? make('button', { type: 'button', className: 'plain', onclick: () => void sayAgain() }, words('again')) : null,
+    // the runs of a talk stand under its number
+    now === 'failed' && talk !== null ? helps(talk) : null,
   ].filter((one) => one !== null))
   state.classList.toggle('dots', isOpen(now) && now !== 'held' && text === '')
 }
@@ -149,7 +155,7 @@ function arrange(): void {
   const sorted = [...all.entries()].sort(([one], [other]) => (one || Infinity) - (other || Infinity))
   all.clear()
   for (const [turn, one] of sorted) all.set(turn, one)
-  let before = day.format(new Date())
+  let before = day.format(new Date(serverNow()))
   turns.replaceChildren(...sorted.flatMap(([, { part, message }]) => {
     const on = day.format(new Date(message.at))
     const isNew = on !== before
@@ -165,7 +171,7 @@ function settle(): void {
   sendButton.hidden = busy
   stopButton.hidden = !busy
   stopButton.disabled = isSending
-  talkPart.ariaBusy = String(busy)
+  put(talkPart, { ariaBusy: busy })
   const isShut = face.state !== 'open' && all.size === 0
   writing.hidden = isShut || personForm !== null
   clearTimeout(slow)
@@ -195,15 +201,19 @@ function say(...inside: Inside[]): void {
 }
 const hush = (): void => notice.replaceChildren()
 
+/** Whoever looks after the agent finds what went wrong with this number, when the visitor sends it along. */
+const helps = (number: string): HTMLElement => make('p', { className: 'data number' }, words('helps', { number }))
+
 /** In words, with the other way to the company when nothing can go on here. */
 function sayWhy(error: unknown, again?: () => void): void {
-  const { reason, say: ofCompany } = error instanceof Refusal ? error : new Refusal('line')
+  const { reason, say: ofCompany, number } = error instanceof Refusal ? error : new Refusal('line')
   const isShut = ['used_up', 'stopped', 'gone', 'away', 'limit'].includes(reason)
   if (reason === 'used_up' || reason === 'stopped') face = { ...face, state: reason }
   const why = ofCompany ?? (reason === 'used_up' && face.closed !== null ? face.closed : words(`not.${reason === 'empty' ? 'wrong' : reason}`, { most: face.mostLetters }))
   say(
     make('p', { dir: 'auto' }, typed(why)),
     (isShut || reason === 'line') && face.otherWay !== null && make('p', { dir: 'auto' }, typed(face.otherWay)),
+    number !== null && helps(number),
     reason === 'over' && make('button', { type: 'button', className: 'plain', onclick: () => begin() }, words('newTalk')),
     (reason === 'line' || reason === 'too_fast') && again !== undefined && make('button', { type: 'button', className: 'plain', onclick: again }, words('again')),
   )
@@ -239,7 +249,7 @@ async function send(text: string): Promise<void> {
   const isTyped = field.value === text
   if (isTyped) setField('')
   keepAtEnd(() => {
-    show({ turn: 0, at: new Date().toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
+    show({ turn: 0, at: new Date(serverNow()).toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
     arrange()
     settle()
   }, true)
@@ -462,7 +472,7 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
         // the agent hears that it can look now, without a word more from the visitor
         return void send(words(isCode ? 'code.typed' : 'number.typed'))
       }
-      says.textContent = words(`proof.${result}`, { left: left ?? 0 })
+      says.textContent = words(hasWord(`proof.${result}`) ? `proof.${result}` : 'proof.over', { left: left ?? 0 })
       if (result === 'wrong') input.select()
       else {
         go.hidden = true
@@ -593,7 +603,7 @@ function begin(): void {
 
 function openMore(isOpenNow: boolean): void {
   more.hidden = !isOpenNow
-  moreButton.ariaExpanded = String(isOpenNow)
+  put(moreButton, { ariaExpanded: isOpenNow })
   newButton.disabled = all.size === 0 || isBusy()
   deleteButton.disabled = secret.get() === null
 }

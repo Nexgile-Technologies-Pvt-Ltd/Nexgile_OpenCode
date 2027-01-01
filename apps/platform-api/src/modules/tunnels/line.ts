@@ -49,7 +49,7 @@ export interface LinesDeps {
   config: PlatformConfig
   service: TunnelService
   runners: Pick<RunnerServices, 'runningEndpoint' | 'wake'>
-  keys: Pick<KeyServices, 'signing'>
+  keys: Pick<KeyServices, 'signing' | 'runnerClock'>
   logger: Logger
   now(): number
   mayKnock(clientIp: string, perMinute: number): Promise<boolean>
@@ -169,6 +169,7 @@ export class TunnelLines {
     let askedAt = performance.now()
     const until = askedAt + this.timing.wakeMs
     let dialUntil: number | null = null
+    let hadRightTime = false
     for (;;) {
       const running = await this.running(ws, ticket, wake, until)
       if (!running || door.stage !== 'comes_in') return
@@ -184,6 +185,11 @@ export class TunnelLines {
       const came = await this.dial(ws, ticket, may, running, look === true)
       if (!isHere()) return
       if (came === 'open') break
+      // a runner says no more about a token that it does not take: the clock of this program may have been wrong (LST-4)
+      if (came === 'failed' && !hadRightTime && await this.o.keys.runnerClock.look()) {
+        hadRightTime = true
+        continue
+      }
       // it is stopping at this moment: whoever may start it waits for its end, and then starts it
       if (came === 'workspace_stopped' && performance.now() < until) this.say(ws, { t: 'waking' })
       else if (came !== 'again') return this.refuse(ws, came)
@@ -243,7 +249,7 @@ export class TunnelLines {
   private async dial(ws: Socket, ticket: Ticket, { holder, person, host }: Allowed, running: RunningRunner, look: boolean): Promise<Dialled> {
     const { door } = ws.data
     const base = baseOf(running)
-    const iat = Math.floor(this.o.now() / 1_000)
+    const iat = Math.floor(this.o.keys.runnerClock.now() / 1_000)
     const claims: TunnelCallClaims = {
       iss: this.o.config.publicOrigin, aud: `nexgile-runner:${ticket.ws}`, sub: holder, org: ticket.org, ws: ticket.ws, rid: running.runnerInstanceId, scope: 'tunnel', ...(person !== null && { person }), host,
       to: ticket.to.kind === 'ssh' ? { kind: 'ssh', key: ticket.to.key } : { kind: 'port', port: ticket.to.port, ...(look && { look }) }, ticket: ticket.jti, jti: Bun.randomUUIDv7(), iat, exp: iat + TUNNEL_CALL_MAX_LIFETIME_SECONDS,

@@ -24,6 +24,7 @@ describe('a trigger in words', () => {
     expect(TASK_TRIGGER_TYPES.map((type) => told(FULL[type], type.startsWith('ticket_') ? 'jira' : type.startsWith('chat_') ? 'slack' : isRepositoryEventType(type) ? 'gitlab' : null))).toEqual([
       'A message in Slack has a certain word · Shop · says “error” or “broken” · also of other programs · also answers in a thread',
       'Somebody marks a message in Slack with an emoji · Shop · marked with :bug: or :eyes: · says “checkout”',
+      'A watched number is not as it should be · Shop',
       'An alarm goes off · Shop · from Grafana or Sentry · severity is critical · service is checkout · environment is production · says “500” · only new ones',
       'A ticket of Jira gets a label · Shop · label “error” or “urgent” · type is Bug · says “checkout” or “pay”',
       'A ticket of Jira is assigned · Shop · assigned to Mia Member · type is Bug · says “checkout” or “pay”',
@@ -124,6 +125,9 @@ test('why it starts nothing: of a channel some have words of their own', () => {
   for (const type of TASK_TRIGGER_TYPES) for (const problem of TASK_TRIGGER_PROBLEMS) expect(en(problemKey(type, problem), { name: 'Mia Member' })).not.toMatch(/cloud\.|\{\{/)
   expect(en(problemKey('chat_marked', 'paused'))).toBe('It hears nothing: the chat program is paused.')
   expect(en(problemKey('ticket_status', 'paused'))).toBe('It hears nothing: the tracker is paused.')
+  // a Specs project that never had an address for alarms is not "not connected any more"
+  expect(en(problemKey('alarm', 'not_connected'))).toBe('It hears nothing: this Specs project has no address for alarms. Make one in the project, under Feedback, Connect.')
+  expect(en(problemKey('pr_opened', 'not_connected'))).toBe('It hears nothing: what it listens to is not connected any more.')
 })
 
 describe('an event of a repository (AUT-3)', () => {

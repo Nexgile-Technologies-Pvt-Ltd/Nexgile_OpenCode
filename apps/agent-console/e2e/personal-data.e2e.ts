@@ -135,7 +135,7 @@ test('each role sees what it may, its routes give no more, and the other area do
     // a role that only a package knows has no overview
     const isOffered = role !== 'head-nurse'
     if (isOffered) await expect(page.getByRole('table', { name: 'Personal data' }).getByRole('row')).toHaveCount(6)
-    else await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()
+    else await expect(page.getByRole('heading', { name: 'Your role does not show this page' })).toBeVisible()
     expect([role, (await context.request.get(at)).status()]).toEqual([role, isOffered ? 200 : 403])
 
     const answer = await context.request.get(`${at}/approvals/${id}`)
@@ -214,7 +214,7 @@ test('the whole way with the keyboard, with the same letter in two tabs: one yes
   }
 })
 
-test('the page with 1,000 entries stands within a second', async ({ context, page, bench }) => {
+test('the page with 1,000 entries stands within a second', { tag: '@speed' }, async ({ context, page, bench }) => {
   await bench.signInAs(context, 'Ada', { clinic: ['builder'] })
   const took: number[] = []
   for (let i = 0; i < 20; i++) {

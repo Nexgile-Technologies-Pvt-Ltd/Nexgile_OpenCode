@@ -27,6 +27,7 @@ import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { createAgentJobWith, invalid, registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { authorizeSpecs } from '../authz.ts'
+import { lockProject } from '../project-docs.ts'
 import { sourcesByPart, textArray, type SourceOfText, type SourceReader } from '../requirement-sources.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { withdrawSuggestion } from '../suggestions.ts'
@@ -273,6 +274,8 @@ export async function startChanges(tx: OrgTx, env: OpenPointsEnv, jobs: AgentJob
 /** Makes the work item that the agent proposed for a finished one; the second press answers the one that is there. */
 export async function createFollowUp(tx: OrgTx, env: OpenPointsEnv, items: WorkItemsContext, reader: SourceReader, actor: SpecsChangeActor & WorkItemActor, projectId: string, number: number, itemId: string): Promise<PointFollowUp> {
   requireOpenPoints(env, tx.orgId, reader.userId)
+  // the item takes its number from the project, which is held before the point's page (`holdPages`)
+  await lockProject(tx, projectId)
   // the point's row keeps a second press waiting
   const point = await lockedPoint(tx, reader, projectId, number)
   const job = await jobOf(tx, point)

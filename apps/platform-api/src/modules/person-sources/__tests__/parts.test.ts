@@ -97,7 +97,9 @@ describe('a call as somebody', () => {
   })
 
   test('what must not come back is known in each way in which a service could write it', () => {
-    expect(hiddenWords({ by: 'tokens', access: 'to/ken+"1', refresh: 'renewal', expiresAt: null })).toEqual(['to/ken+"1', 'to%2Fken%2B%221', 'to/ken+\\"1'])
+    const token = hiddenWords({ by: 'tokens', access: 'to/ken+"1', refresh: 'renewal', expiresAt: null })
+    for (const written of ['to/ken+"1', 'to%2Fken%2B%221', 'to%2fken%2b%221', 'to/ken+\\"1', 'to\\/ken+\\"1', 'to/ken+&quot;1']) expect(token).toContain(written)
+    expect(token.some((word) => word.includes('renewal'))).toBe(false)
     const basic = hiddenWords(key({ 'user name': 'mia', password: 'password1' }))
     expect(basic).toContain('password1')
     expect(basic).toContain(Buffer.from('mia:password1').toString('base64'))

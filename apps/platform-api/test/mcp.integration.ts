@@ -94,7 +94,7 @@ let dana: Person
 let acme: { id: string; slug: string; name: string }
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['cloud.company_map'] }) // its tools have tests of their own (src/mcp/company-map/__tests__)
   dana = await w.signIn(uniqueEmail('dana'))
   const slug = `acme-mcp-${Date.now().toString(36)}`
   acme = await createOrg(w, dana, 'Acme MCP', slug)

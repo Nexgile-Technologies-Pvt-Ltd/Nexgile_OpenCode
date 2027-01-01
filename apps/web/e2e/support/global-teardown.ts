@@ -4,11 +4,14 @@
  * the run naming any organisation of the run that platform-api still lists. Against staging
  * (`E2E_STORAGE_STATE_DIR`) the fixture keeps them, so nothing is checked.
  */
+import { everyPart } from './admin.ts'
+import { partsOn } from './parts.ts'
 import { platformClient } from './platform.ts'
 import { readRunOrgs, signedInRequestContext, STAGING_DIR } from './people.ts'
 
 export default async function globalTeardown(): Promise<void> {
   if (STAGING_DIR()) return
+  if (partsOn().length > 0) await everyPart('off')
   const orgs = readRunOrgs()
   if (orgs.length === 0) return
   const left: string[] = []

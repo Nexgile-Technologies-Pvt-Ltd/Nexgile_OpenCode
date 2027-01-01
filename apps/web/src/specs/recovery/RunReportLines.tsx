@@ -10,6 +10,7 @@ import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-mo
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
+import { useKeptMost } from '../../shell/kept-place'
 import { useKnownSession } from '../../shell/session'
 import { KIND_LOOK, type FindingKind } from '../components/KindChip'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -163,7 +164,7 @@ export function ChangeState({ line, isQueued = false }: { line: RecoveryReportLi
 /** The rows of a part of a group: at first the most costly ones, and on paper all of them. */
 function Rows({ lines, first, ...props }: LinesProps & { lines: readonly RecoveryReportLine[]; first: number }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(first)
+  const [shown, setShown] = useKeptMost(`report.${lines[0]?.id ?? ''}`, first)
   const isPrinting = usePrinting()
   const list = useRef<HTMLUListElement>(null)
   const goOn = useRef<number | null>(null)

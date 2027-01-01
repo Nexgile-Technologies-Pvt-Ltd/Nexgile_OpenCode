@@ -8,12 +8,13 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { executeScriptAction, clampScriptTimeout, createScriptHistoryEntry, DEFAULT_SCRIPT_TIMEOUT_MS, MAX_SCRIPT_TIMEOUT_MS } from './script-executor.ts';
 import { buildBaseScriptEnv, buildScriptEnv } from './utils.ts';
-import { loadPageConfig, savePageConfig } from '../pages/storage.ts';
+import { getPageDataPath, loadPageConfig, savePageConfig } from '../pages/storage.ts';
+import { setCommandLauncher, type CommandLauncher, type LaunchRequest } from '../sandbox/command-launcher.ts';
 import type { ScriptAction } from './types.ts';
 
 const IS_WINDOWS = process.platform === 'win32';
@@ -36,6 +37,47 @@ describe('script-executor', () => {
   function ctx(env: Record<string, string> = {}) {
     return { workspaceRootPath: workspaceDir, env };
   }
+
+  describe('in a cloud workspace', () => {
+    const FORCED = 'NEXGILE_SANDBOX_REQUIRED';
+    const before = process.env[FORCED];
+    beforeEach(() => { process.env[FORCED] = '1'; });
+    afterEach(() => {
+      setCommandLauncher(null);
+      if (before === undefined) delete process.env[FORCED]; else process.env[FORCED] = before;
+    });
+
+    it('does not start at all where there is no sandbox', async () => {
+      writeFileSync(join(workspaceDir, 'mark.ts'), `await Bun.write(${JSON.stringify(join(workspaceDir, 'ran'))}, 'x')`);
+      const result = await executeScriptAction(action({ script: 'mark.ts' }), ctx());
+      expect(result).toMatchObject({ blocked: true, success: false });
+      expect(result.stderr).toContain('sandbox');
+      expect(existsSync(join(workspaceDir, 'ran'))).toBe(false);
+    });
+
+    it('starts what the sandbox makes of it, which lets it write to its own folder and the data of its page alone', async () => {
+      const asked: LaunchRequest[] = [];
+      const released: unknown[] = [];
+      const launcher: CommandLauncher = async (request) => {
+        asked.push(request);
+        return { file: request.command, args: request.args!, env: { ...request.env, FROM: 'the sandbox' } };
+      };
+      launcher.release = (of) => { released.push(of); };
+      setCommandLauncher(launcher);
+      writeFileSync(join(workspaceDir, 'say.ts'), 'console.log(process.env.FROM, process.env.NEXGILE_SCRIPT_DATA_DIR)');
+      const env = buildBaseScriptEnv({ workspaceRootPath: workspaceDir, page: 'numbers' });
+      const result = await executeScriptAction(action({ script: 'say.ts', args: ['a'] }), ctx(env));
+      const own = join(workspaceDir, 'script-data');
+      expect(result).toMatchObject({ success: true, stdout: `the sandbox ${own}` });
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatchObject({ purpose: 'script', cwd: workspaceDir, cwdReadOnly: true, readable: [workspaceDir], writable: [own, getPageDataPath(workspaceDir, 'numbers')] });
+      expect(asked[0]!.args!.slice(-2)).toEqual([join(workspaceDir, 'say.ts'), 'a']);
+      expect(released).toEqual([{ purpose: 'script', sessionId: asked[0]!.sessionId }]);
+      await executeScriptAction(action({ script: 'say.ts' }), ctx());
+      expect(asked[1]!.writable).toEqual([own]);
+      expect(asked[1]!.sessionId).not.toBe(asked[0]!.sessionId);
+    });
+  });
 
   describe('path containment', () => {
     it('blocks absolute script paths', async () => {

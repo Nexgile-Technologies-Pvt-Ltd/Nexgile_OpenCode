@@ -3,9 +3,8 @@
  * with its sums. It writes the files into a new folder, because a plugin is read there by the same functions that load it later, and removes the folder
  * whatever happens. Runs on a thread of its own (thread.ts): 50 MB take seconds.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { folderForNow } from '@nexgile/file-readers/folders'
 import { type LibraryScanReport, ORG_PLUGIN_LIMITS as L, type PluginBrings } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { manifestFromEntry } from '@nexgile/shared/marketplaces/install'
@@ -68,14 +67,14 @@ function withManifest(name: string, files: readonly PluginFile[], entry: Marketp
   return [...files, { path: PLUGIN_MANIFEST_FILES[0]!, bytes: new TextEncoder().encode(JSON.stringify(manifestFromEntry(entry, name), null, 2)), executable: false }]
 }
 
-export function checkPlugin(given: PluginGiven, tmpRoot: string = tmpdir()): CheckedPlugin {
+export function checkPlugin(given: PluginGiven, tmpRoot?: string): CheckedPlugin {
   const isFile = given.kind === 'archive'
   const { name, files: own } = pluginIn(isFile ? filesOfArchive(given.bytes) : given.files, isFile ? given.fileName : given.fallback)
   const files = isFile ? own : withManifest(name, own, given.entry)
   if (isFile) refuseSecrets(files)
-  const above = mkdtempSync(join(tmpRoot, 'nexgile-plugin-'))
+  const above = folderForNow('plugin', tmpRoot)
   try {
-    const dir = join(above, name)
+    const dir = join(above.path, name)
     unpackPluginBundle(files, dir)
     const { manifest } = readPluginManifest(dir)
     const { hash, files: sums } = readPluginContent(dir)
@@ -94,7 +93,7 @@ export function checkPlugin(given: PluginGiven, tmpRoot: string = tmpdir()): Che
       scan: scanReportOf(dir, { kind: 'plugin', name }, 'warn'),
     }
   } finally {
-    rmSync(above, { recursive: true, force: true })
+    above.awayNow()
   }
 }
 

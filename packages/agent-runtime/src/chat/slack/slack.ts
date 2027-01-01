@@ -28,6 +28,8 @@ const MOST_KEPT = 5000
 const GROWS_EVERY_MS = 3000
 const PAGE = 200
 const MOST_PAGES = 10
+/** Of a thread, which Slack gives the oldest first: whoever stops before its end has not read what was said last. */
+const MOST_PAGES_OF_A_THREAD = 50
 /** Of the newest messages of a channel. */
 const NEWEST = 30
 /** Messages that somebody wrote. The others tell what happened to the channel. */
@@ -173,12 +175,12 @@ export class SlackChannel implements Channel {
         const now = objectIn(said.message)
         if (isOfBot(now) || said.hidden === false || isSame(now, objectIn(said.previous_message))) return { kind: 'nothing' }
         const about = `${channel}/${wordIn(now.ts)}`
-        return event({ kind: 'changed', key: `${about}:${ts || wordIn(said.event_ts)}`, about, user: wordIn(now.user), place: place(now.thread_ts), text: wordIn(now.text), files: filesIn(now) })
+        return event({ kind: 'changed', key: `${about}:${ts || wordIn(said.event_ts)}`, about, user: wordIn(now.user), place: place(now.thread_ts), text: wordIn(now.text), files: filesIn(now), ...timesOf(ts, wordIn(now.ts)) })
       }
       case 'message_deleted': {
         const before = objectIn(said.previous_message)
         const about = `${channel}/${wordIn(said.deleted_ts)}`
-        return isOfBot(before) ? { kind: 'nothing' } : event({ kind: 'deleted', key: `${about}:deleted`, about, user: wordIn(before.user), place: place(before.thread_ts) })
+        return isOfBot(before) ? { kind: 'nothing' } : event({ kind: 'deleted', key: `${about}:deleted`, about, user: wordIn(before.user), place: place(before.thread_ts), ...timesOf('', wordIn(said.deleted_ts)) })
       }
       default: return { kind: 'nothing' }
     }
@@ -337,13 +339,7 @@ export class SlackChannel implements Channel {
     // the message with which a thread begins has nothing before it
     if (thread === undefined || (latest === thread && !isChosen) || !key.startsWith(`${channel}/`)) return []
     const oldest = since?.startsWith(`${channel}/`) ? tsOf(since) : undefined
-    const found: Json[] = []
-    for (let page = 0, cursor: string | undefined; page < MOST_PAGES; page++) {
-      const said = await this.service.call('conversations.replies', { channel, ts: thread, latest, oldest, limit: PAGE, cursor, ...(isChosen && { inclusive: true }) })
-      found.push(...listIn(said.messages))
-      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
-      if (cursor === undefined) break
-    }
+    const found = await this.inThread({ channel, ts: thread, latest, oldest, ...(isChosen && { inclusive: true }) })
     const own = await this.whoAmI()
     const { works } = this.bot
     const all = found.filter(({ ts, text, files, user }) => {
@@ -360,13 +356,24 @@ export class SlackChannel implements Channel {
     })), leftOut, this.title)
   }
 
+  /** The messages of a thread, the oldest first. The one with which it begins comes along whatever is asked. */
+  private async inThread(asked: { channel: string; ts: string; oldest?: string | undefined; latest?: string; inclusive?: true }): Promise<Json[]> {
+    const found: Json[] = []
+    for (let page = 0, cursor: string | undefined; page < MOST_PAGES_OF_A_THREAD; page++) {
+      const said = await this.service.call('conversations.replies', { ...asked, limit: PAGE, cursor })
+      found.push(...listIn(said.messages))
+      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
+      if (cursor === undefined) break
+    }
+    return found
+  }
+
   async after(place: string, key: string): Promise<ChannelEvent[]> {
     const { works } = this.bot
     const { channel, thread_ts: ts } = readPlace(place)
     const oldest = key.slice(key.indexOf('/') + 1).split('!')[0]!
     if (!works || ts === undefined) return []
-    const { messages } = await this.service.call('conversations.replies', { channel, ts, oldest, limit: PAGE })
-    return listIn(messages).filter((one) => Number(one.ts) > Number(oldest)).flatMap((one) => {
+    return (await this.inThread({ channel, ts, oldest })).filter((one) => Number(one.ts) > Number(oldest)).flatMap((one) => {
       const told = toldOfRooms({ event: { ...one, type: 'message', channel, channel_type: 'channel' } }, works.user)
       const read = told && 'event' in told ? event(told.event) : null
       return read?.kind === 'event' ? [read.event] : []
@@ -425,6 +432,22 @@ export class SlackChannel implements Channel {
     const [own, person] = await Promise.all([this.whoAmI(), this.whoIs(personId)])
     const stranger = strangerOf(person, own)
     return person && !person.isGone ? { name: person.name, ...(stranger && { stranger }) } : null
+  }
+
+  /** https://docs.slack.dev/reference/methods/conversations.members: numbers alone, of people, guests, people of another company and bots. Who each of them is takes a question for each. */
+  async peopleIn(room: string, most: number): Promise<{ people: Array<{ id: string }>; isMore: boolean; isShared: boolean } | null> {
+    const [own, found] = await Promise.all([this.whoAmI(), this.roomOf(room, { isNew: true })])
+    if (found === null) return null
+    const all = new Set<string>()
+    for (let cursor: string | undefined; ; ) {
+      const said = await this.service.call('conversations.members', { channel: room, limit: PAGE, cursor })
+      // a list that lacks somebody would be read as one in which they are not
+      if (!Array.isArray(said.members)) throw new ChannelProblem('away', 'no_list')
+      for (const id of said.members) if (typeof id === 'string' && id !== own.user) all.add(id)
+      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
+      if (cursor === undefined || all.size > most) break
+    }
+    return { people: [...all].map((id) => ({ id })), isMore: all.size > most, isShared: found.isShared === true }
   }
 
   async messageNow(place: string, key: string): Promise<StandingMessage | null> {
@@ -493,6 +516,9 @@ export class SlackChannel implements Channel {
       return await this.service.call(method, { ...to, text: wordsOf(message), blocks: blocksOf(message, key) })
     } catch (error) {
       if (!(error instanceof ChannelProblem) || !/^(?:invalid_blocks|invalid_blocks_format|msg_blocks_too_long|msg_too_long)$/.test(error.word)) throw error
+      // a Slack that draws no chart still shows everything else as it is
+      const { chart, ...rest } = message
+      if (chart) return this.write(method, to, rest, key)
       // blocks that Slack does not take are said in words. An empty list takes those away that stand there
       return this.service.call(method, { ...to, text: wordsOf(message, { isAll: true }), blocks: [] })
     }
@@ -552,6 +578,9 @@ export class SlackChannel implements Channel {
 }
 
 /** Why this can be nobody of the company. Null: a program, or somebody whom Slack shows to nobody here. */
+/** When a message was changed, and when it was written. The number of a message is its time. */
+const timesOf = (changed: string, said: string): Pick<ChannelEvent, 'writtenAt' | 'saidAt'> => ({ ...(Number(changed) > 0 && { writtenAt: timeOf(changed) }), ...(Number(said) > 0 && { saidAt: timeOf(said) }) })
+
 const strangerOf = (person: Known | null, own: Own): NonNullable<ChannelEvent['stranger']> | undefined =>
   person === null || person.isBot ? 'bot' : person.team !== own.team && (own.company === '' || person.company !== own.company) ? 'other_company' : person.isGuest ? 'guest' : undefined
 const oneLine = (text: string, most: number): string => {

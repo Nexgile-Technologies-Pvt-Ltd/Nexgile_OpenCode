@@ -353,7 +353,8 @@ describe.skipIf(process.platform === 'win32')('a run that people decided at a te
     change(join(same, 'workflows/post.yaml'), 'kind: file, required: true }', 'kind: file, required: true, types: [application/pdf] }')
     await other.line(/^INV-P which: the answer of the recording is not taken\. This question does not take such a file, only application\/pdf\.$/)
     await stop(other)
-  }, 60_000)
+    // it starts the Runtime three times, here and in CI with every part of it on
+  }, 120_000)
 
   test('files with which a run began: a test hands its texts in, somebody else a file in the Console, and the agents of the colleague read both (FIL-1)', async () => {
     const folder = finance.fill(join(folders.root, 'papers'))
@@ -476,7 +477,10 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
   await dev.line(/^INV-1 invoice: done/)
   await dev.line(/^INV-1 goods: waits for the event goods-back with the key INV-1, at the latest until \d{4}-\S+Z$/)
   const developer = await comeIn(link, 'developer@localhost')
-  while ((await developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } })).body.heard === 0) await Bun.sleep(50)
+  const came = () => developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } }, { 'idempotency-key': 'goods-1' })
+  while ((await came()).body.heard === 0) await Bun.sleep(50)
+  // the same one once more is no second event
+  expect((await came()).body.heard).toBe(1)
   await dev.line(/^INV-1\/1 sure: waits for an answer of finance-lead: /)
   const [entry] = (await developer.call('GET', '/inbox')).body.entries
   expect((await developer.call('POST', `/questions/${entry.id}/answer`, { answer: { note: 'It is' } })).body.outcome).toBe('taken')
@@ -541,7 +545,8 @@ test('one run starts the same workflow several times, also inside another one: e
   await again.line(/: as in the recording, \d+ steps\.$/)
   await again.line(/^Replayed 1 run: as in the recording\.$/)
   await stop(again)
-}, 60_000)
+  // it starts the Runtime three times
+}, 120_000)
 
 test('a run that somebody has ended is not recorded, because nobody ends it in the replay', async () => {
   const folder = finance.fill(join(folders.root, 'ended'))

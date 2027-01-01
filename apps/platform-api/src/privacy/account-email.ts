@@ -10,7 +10,7 @@
 import { createJobQueue, type Db } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
 import { RetryJobAt, type JobRegistry } from '../jobs/registry.ts'
-import { EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
+import { EMAIL_SEND_TIMEOUT_MS, EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
 import { suppressIn, suppressionOf } from '../notifications/email/suppressions.ts'
 import { inLanguage, renderBody, type RenderedEmail } from '../notifications/email/templates/layout.ts'
 import type { AppLanguageCode } from '@nexgile/platform-client'
@@ -22,7 +22,6 @@ export const ACCOUNT_DELETED_EMAIL_JOB = 'privacy.account_deleted_email'
 /** The value of `X-Nexgile-Notification` for this email (no notification type: it is no notification). */
 export const ACCOUNT_DELETED_TEMPLATE = 'privacy.account_deleted'
 const MAX_ATTEMPTS = 8
-const SEND_TIMEOUT_MS = 10_000
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
@@ -90,7 +89,7 @@ export async function sendAccountDeletedEmail(o: AccountEmailOptions, payload: R
   if ('skip' in loaded) return log('skipped', { reason: loaded.skip })
 
   const email = renderAccountDeleted(loaded, o.publicUrl, loaded.language)
-  const timeout = AbortSignal.timeout(SEND_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS)
   try {
     await o.provider.send(
       {

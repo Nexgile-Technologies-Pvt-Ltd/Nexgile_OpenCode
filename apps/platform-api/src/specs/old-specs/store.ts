@@ -116,13 +116,13 @@ export async function listPlans(tx: OrgTx, projectId: string): Promise<PlanRow[]
 export async function readPlan(tx: OrgTx, id: string, opts: { projectId?: string; lock?: boolean } = {}): Promise<PlanRow | null> {
   const [row] = await tx.named('specs.old_specs.read')<PlanRow>`
     select ${PLAN(tx)} from old_spec_plans where org_id = ${tx.orgId} and id = ${id} and (${opts.projectId ?? null}::uuid is null or project_id = ${opts.projectId ?? null}::uuid)
-    ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ?? null
 }
 
 /** The plan that an agent job works for. Without `lock` while the job is dispatched: that holds the organisation's jobs, which a plan asks for after its own row. */
 export async function planOfJob(tx: OrgTx, jobId: string, { lock }: { lock: boolean }): Promise<PlanRow | null> {
-  const [row] = await tx.named('specs.old_specs.of_job')<PlanRow>`select ${PLAN(tx)} from old_spec_plans where org_id = ${tx.orgId} and agent_job_id = ${jobId} ${lock ? tx.fragment`for update` : tx.fragment``}`
+  const [row] = await tx.named('specs.old_specs.of_job')<PlanRow>`select ${PLAN(tx)} from old_spec_plans where org_id = ${tx.orgId} and agent_job_id = ${jobId} ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ?? null
 }
 

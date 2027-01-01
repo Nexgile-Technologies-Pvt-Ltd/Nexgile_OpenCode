@@ -19,11 +19,11 @@ const code = new Bun.Transpiler({ loader: 'ts' })
 const files = new Set<string>()
 const packages = new Set<string>()
 const go = (file: string): void => {
-  const name = relative(ROOT, file)
+  const name = relative(ROOT, file).replaceAll('\\', '/')
   if (files.has(name)) return
   files.add(name)
   const text = readFileSync(file, 'utf8')
-  for (const [, path] of text.matchAll(/new URL\('(\.[^']+)', import\.meta\.url\)/g)) files.add(relative(ROOT, resolve(dirname(file), path!)))
+  for (const [, path] of text.matchAll(/new URL\('(\.[^']+)', import\.meta\.url\)/g)) files.add(relative(ROOT, resolve(dirname(file), path!)).replaceAll('\\', '/'))
   for (const { path } of code.scanImports(text)) {
     if (path.startsWith('.')) go(resolve(dirname(file), path))
     else if (path.startsWith('@nexgile/')) go(Bun.resolveSync(path, dirname(file)))

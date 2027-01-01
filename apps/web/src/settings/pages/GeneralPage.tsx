@@ -19,7 +19,7 @@ import { TakeFreeSlug } from '../../pages/TakeFreeSlug'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { currentPath, navigateShell } from '../../shell/router'
 import { sessionStore, useSession } from '../../shell/session'
 import { SLUG_MAX_CHARS } from '../../shell/slug'
 import { allMembers } from '../all-members'
@@ -205,8 +205,11 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
       await sessionStore.refresh().catch(() => {})
       onSaved(true)
       if (answer.org.slug === org.slug) return
-      movedOrg = org.orgId
-      navigateShell(settingsPath(answer.org.slug, 'general'), { replace: true })
+      // whoever has gone on to another page of the organisation by then stays on it, at its new address
+      const at = currentPath()
+      if (at === settingsPath(org.slug, 'general')) movedOrg = org.orgId
+      const before = `/o/${org.slug}/`
+      if (at.startsWith(before)) navigateShell(`/o/${answer.org.slug}/${at.slice(before.length)}${window.location.search}`, { replace: true })
     } catch (error) {
       const found = generalProblem(error)
       setProblem(found)
@@ -279,7 +282,7 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
       </div>
       {problem && !problem.field && <ProblemNotice problem={problem} />}
       <div className="-mx-4 -mb-4 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t border-border bg-sunken px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
-        <span role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+        <span role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
           {saved && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.settings.general.saved')}</>}
           {dirty && !busy && !saved && t('web.settings.general.unsaved')}
         </span>
@@ -349,7 +352,7 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
               id={`${id}-to`}
               value={to}
               onChange={event => setTo(event.target.value)}
-              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm"
+              className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
             >
               <option value="">{t('web.settings.general.transferChoose')}</option>
               {members.map(m => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}

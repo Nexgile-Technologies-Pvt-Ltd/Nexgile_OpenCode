@@ -14,11 +14,14 @@ import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
+import { isLostValue } from '../../record/private-part.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
+import { withoutForeignLinks } from '../outside/words.ts'
+import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
-import { MailRefused, type Mailer } from './mailer.ts'
+import { MailDelayed, MailRefused, type Mailer } from './mailer.ts'
 import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
@@ -42,8 +45,8 @@ export interface OutboxOptions {
 
 export const inboxLink = (address: string, areaId: string, id?: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/inbox${id === undefined ? '' : `/${encodeURIComponent(id)}`}`
 
-/** Where a person takes a stop away. */
-export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/stops`
+/** Where a person takes a stop away: every stop of the area stands above its agents. */
+export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/agents`
 
 /** Where the owner of approved pages looks at their new versions. */
 export const pagesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/pages`
@@ -65,8 +68,8 @@ export const caseSetLink = (address: string, areaId: string, set: string): strin
 /** What came of a round of judging. */
 export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
 
-/** What does not wait in the inbox. */
-const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
+/** What does not wait in the inbox. `scripts/__tests__/links-of-emails.test.ts` holds each against the pages of the Console. */
+export const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
@@ -129,7 +132,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
-    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, error: codeOf(error) })
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, ...failureOf(error) })
     const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
       if (isRefused) return await endNotices(tx, ids, 'refused', at)
@@ -156,13 +159,22 @@ const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
 async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<{ lines: Line[]; design: DesignInUse | null }> {
   const { outside } = deps
   if (!outside?.isOn(areaId)) return { lines: [...lines], design: null }
-  const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
+  const mailOf = async (request: Kept): Promise<ApprovalRequest['mail']> => {
+    try {
+      return ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail
+    } catch (err) {
+      // the email still says that something waits, and what else waits for this person
+      if (isLostValue(err)) return undefined
+      throw err
+    }
+  }
+  const mails = await Promise.all(lines.map(({ kind, request }) => (request && WAITS.has(kind) ? mailOf(request) : undefined)))
   if (!outside.designs && mails.every((mail) => mail === undefined)) return { lines: [...lines], design: null }
   return await deps.store.inArea(areaId, async (tx) => {
     const own: Line[] = []
     for (const [index, line] of lines.entries()) {
       const mail = mails[index]
-      own.push(mail && line.caseId !== undefined && (await allowsInMail(deps, tx, line.caseId, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
+      own.push(mail && line.caseId !== undefined && (await allowsInMail(deps, tx, line.caseId, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: withoutForeignLinks(mail.text, mail.foreign) } } : line)
     }
     return { lines: own, design: (await outside.designs?.in(tx, (lines.length === 1 ? mails[0]?.design : undefined) ?? null)) ?? null }
   }, 'notices.words')
@@ -189,6 +201,9 @@ export const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }
+
+/** What a log says of it: with the words of this program where it knows what a person has to repair. */
+export const failureOf = (error: unknown): { error: string; why?: string } => ({ error: codeOf(error), ...(error instanceof MailDelayed && error.why !== undefined && { why: error.why }) })
 
 /** What the person reads. An answer to what they asked back is about its question, and what still waits for them is the approval. */
 async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
@@ -253,7 +268,11 @@ async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, 
   if (!may) return null
   // its class can have gone up since they were asked
   if (!isForOperators && classes && !(await classes.whoSees(tx, [row.caseId]))(row.caseId, person.roles)) return null
-  return { caseId: row.caseId, until: isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt, request: row.request }
+  // the clockwork has not been there yet, such as after a night in which nothing ran: whose time is over, nobody can answer any more, and whose stand-in is due now has longer
+  const due = stepDue<ApprovalRow | QuestionRow>(row, now)
+  if (due?.nextAt === null) return null
+  const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
+  return { caseId: row.caseId, until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

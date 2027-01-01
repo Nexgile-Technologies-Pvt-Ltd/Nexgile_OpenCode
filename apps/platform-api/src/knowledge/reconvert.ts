@@ -123,7 +123,7 @@ async function candidates(tx: OrgTx, after: string, limit: number, sourceId: str
 async function lockUnchanged(tx: OrgTx, file: Candidate): Promise<{ projectId: string | null; report: unknown; personalData: string | null } | null> {
   const [row] = await tx.named('knowledge.reconvert.lock')<{ status: string; currentVersion: number; documentId: string | null; projectId: string | null }>`
     select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId"
-    from knowledge_files where id = ${file.fileId} and org_id = ${tx.orgId} for update`
+    from knowledge_files where id = ${file.fileId} and org_id = ${tx.orgId} for no key update`
   if (!row || row.status !== 'ready' || row.currentVersion !== file.version || row.documentId !== null) return null
   const [version] = await tx.named('knowledge.reconvert.version')<{ converterVersion: number | null; report: unknown; personalData: string | null }>`
     select converter_version as "converterVersion", reading_report as report, personal_data as "personalData"
@@ -420,7 +420,9 @@ export async function startReconvert(db: Db, plan: ReconvertPlan, now: Date): Pr
       async (tx) => {
         // one start at a time in an organisation, so that two commands do not both see no job
         await tx.named('knowledge.reconvert.start_lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge.reconvert:${orgId}`}, 0))`
-        const [live] = await tx.named('knowledge.reconvert.live')<{ id: string }>`select id from jobs where org_id = ${orgId} and kind = ${RECONVERT_JOB} and status in ('queued', 'running', 'failed') limit 1`
+        // one that reads the files of a single source after its sync leaves out the others
+        const [live] = await tx.named('knowledge.reconvert.live')<{ id: string }>`
+          select id from jobs where org_id = ${orgId} and kind = ${RECONVERT_JOB} and status in ('queued', 'running', 'failed') and payload ->> 'sourceId' is null limit 1`
         if (live) return false
         await enqueueReconvert(tx, { orgId, after: FIRST_ID, tries: 0, runAt })
         return true

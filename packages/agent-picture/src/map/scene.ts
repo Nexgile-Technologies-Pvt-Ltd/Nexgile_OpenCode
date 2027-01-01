@@ -19,6 +19,10 @@ export interface MapBox {
   rows?: readonly string[]
   /** It stands for so many others: a folded group. */
   holds?: number
+  /** The person who looks at it has changed it, and nobody else sees that yet. */
+  isMine?: boolean
+  /** Which of the colours of `MapLook.hues` it has at its side, such as that of its area. The colour says nothing that no word says. */
+  hue?: number
 }
 export interface MapLine {
   key: string
@@ -31,6 +35,8 @@ export interface MapLine {
   isQuiet?: boolean
   nth: number
   of: number
+  /** It stands for so many lines, and is as strong. */
+  count?: number
 }
 /** Boxes that stand together, in a frame with a name. */
 export interface MapGroup {
@@ -39,6 +45,14 @@ export interface MapGroup {
   /** Beside its name: how many are in it. */
   note?: string
   boxes: readonly string[]
+  hue?: number
+}
+/** What is said of many at once, in the language of the reader. */
+export interface ManyWords {
+  /** "and 41 more" */
+  more(count: number): string
+  /** "41 links" */
+  lines(count: number): string
 }
 export interface MapInput {
   boxes: readonly MapBox[]
@@ -48,6 +62,7 @@ export interface MapInput {
   /** Where the boxes stood before: the middle of each, in a group counted from a corner of its own. Of a group (`x`): the how manieth it is, so that no group jumps when one becomes larger. */
   places?: ReadonlyMap<string, Place>
   wide?: number
+  words?: ManyWords
 }
 
 export interface SceneBox extends MapBox, Point {
@@ -64,6 +79,8 @@ export interface SceneBox extends MapBox, Point {
 export interface SceneLine extends MapLine {
   a: SceneBox
   b: SceneBox
+  /** So far its middle is pulled aside, because it would go behind a box that it has nothing to do with. */
+  past?: number
 }
 export interface SceneGroup extends MapGroup {
   left: number
@@ -80,13 +97,16 @@ export interface Scene {
   box: ReadonlyMap<string, SceneBox>
   /** The places as they are to be kept: `MapInput.places` with everything that is new. */
   places: Map<string, Place>
+  words?: ManyWords | undefined
+  /** Each box stands for many others: somebody looks at it from far away (`far.ts`). */
+  isFar?: boolean
 }
 
 /** What a box may grow to, and what stays free between two of them then. */
 const MOST = 96
 const FREE = 14
 /** Inside the frame of a group, and its name above. */
-const PAD = 36
+export const PAD = 36
 const NAME = 34
 export const BETWEEN = 72
 /** A group with one box in a row still has room for its name. */
@@ -95,12 +115,14 @@ const LEAST = 336
 const ALONE = { width: CELL.width - BETWEEN, height: CELL.height - BETWEEN }
 /** What is free above the boxes of a group, for its name. */
 export const ABOVE = PAD + NAME
+/** With more boxes than this a picture is large: each group is put together quickly, and from far away only a part of it is drawn (`far.ts`). */
+export const LARGE = 1_000
 /** So many ways to put groups in rows are tried. */
 const WAYS = 24
 
 export const NOTHING: Scene = { boxes: [], lines: [], groups: [], edges: { left: 0, top: 0, right: 0, bottom: 0 }, box: new Map(), places: new Map() }
 
-export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 1.6 }: MapInput): Scene {
+export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 1.6, words }: MapInput): Scene {
   if (boxes.length === 0) return NOTHING
   const own = new Map(boxes.map((box) => [box.key, box]))
   const grouped = new Map(groups.flatMap(({ key, boxes: inside }) => inside.flatMap((box) => (own.has(box) ? [[box, key] as const] : []))))
@@ -109,8 +131,9 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
   const spots = new Map<string, Place>()
   const origins = new Map<string, Point>()
   const frames: SceneGroup[] = []
+  const isLarge = boxes.length > LARGE
   if (groups.length === 0) {
-    for (const [key, place] of arrange([...own.keys()], joins, { kept: of(own.keys(), places), wide })) {
+    for (const [key, place] of arrange([...own.keys()], joins, { kept: of(own.keys(), places), wide, isLarge })) {
       kept.set(key, place)
       spots.set(key, place)
     }
@@ -119,7 +142,7 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
       const inside = group.boxes.filter((box) => own.has(box))
       if (inside.length === 0) return []
       const here = new Set(inside)
-      const local = arrange(inside, joins.filter(({ from, to }) => here.has(from) && here.has(to)), { kept: of(inside, places), wide })
+      const local = arrange(inside, joins.filter(({ from, to }) => here.has(from) && here.has(to)), { kept: of(inside, places), wide, isLarge })
       for (const [key, place] of local) kept.set(key, place)
       const { left, top, right, bottom } = around([...local.values()])
       const more = Math.max(LEAST - (right - left + 2 * PAD), 0)
@@ -142,7 +165,55 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
   const box = new Map(placed.map((one) => [one.key, one]))
   const edges = around(placed)
   for (const { left, top, width, height } of frames) Object.assign(edges, { left: Math.min(edges.left, left), top: Math.min(edges.top, top), right: Math.max(edges.right, left + width), bottom: Math.max(edges.bottom, top + height) })
-  return { boxes: placed, lines: lines.flatMap((line) => (box.has(line.from) && box.has(line.to) ? [{ ...line, a: box.get(line.from)!, b: box.get(line.to)! }] : [])), groups: frames, edges, box, places: kept }
+  const drawn = lines.flatMap((line): SceneLine[] => (box.has(line.from) && box.has(line.to) ? [{ ...line, a: box.get(line.from)!, b: box.get(line.to)! }] : []))
+  goPast(drawn, placed, edges)
+  return { boxes: placed, lines: drawn, groups: frames, edges, box, places: kept, words }
+}
+
+/** How far the middle of a line lies beside the straight way, when there are several between the same two. The same side for both directions: the second one of two must not lie on the first. */
+export const asideOf = ({ from, to, nth, of: all, past = 0 }: MapLine & Pick<SceneLine, 'past'>): number => (nth - (all - 1) / 2) * 56 * (from < to ? 1 : -1) + past
+/** So far to one side a line is pulled, the least first. */
+const PULLS = [120, 220, 320, 440]
+/** A longer one goes past so many boxes that no bend helps. */
+const LONG = 1_600
+const ROOM = 200
+/** What a word on a line needs beside it. */
+const [BESIDE, ROW] = [90, 24]
+/** A line that would go behind a box, and its word with it, goes past that box where there is room. Where there is none it stays straight. `edges` grow with what goes outside. */
+function goPast(lines: readonly SceneLine[], boxes: readonly SceneBox[], edges: Edges): void {
+  const centre = { x: (edges.left + edges.right) / 2, y: (edges.top + edges.bottom) / 2 }
+  const cells = new Map<number, SceneBox[]>()
+  const cell = (x: number, y: number): number => Math.floor(x / ROOM) * 1_000_003 + Math.floor(y / ROOM)
+  for (const box of boxes) for (const key of new Set([-1, 1].flatMap((right) => [-1, 1].map((down) => cell(box.x + (right * box.width) / 2, box.y + (down * box.most) / 2))))) (cells.get(key) ?? cells.set(key, []).get(key)!).push(box)
+  for (const line of lines) {
+    const { a, b } = line
+    const [x, y] = [b.x - a.x, b.y - a.y]
+    const long = Math.hypot(x, y)
+    if (a === b || long < 1 || long > LONG) continue
+    const steps = Math.ceil(long / 30)
+    const inTheWay = (past: number): SceneBox | undefined => {
+      const aside = asideOf({ ...line, past })
+      const middle = { x: (a.x + b.x) / 2 - (y / long) * aside, y: (a.y + b.y) / 2 + (x / long) * aside }
+      for (let step = 1; step < steps; step++) {
+        const [part, back] = [step / steps, 1 - step / steps]
+        const at = { x: back * back * a.x + 2 * back * part * middle.x + part * part * b.x, y: back * back * a.y + 2 * back * part * middle.y + part * part * b.y }
+        const box = cells.get(cell(at.x, at.y))?.find((one) => one !== a && one !== b && Math.abs(one.x - at.x) < one.width / 2 && Math.abs(one.y - at.y) < one.most / 2)
+        if (box) return box
+      }
+      return undefined
+    }
+    const first = inTheWay(0)
+    if (!first) continue
+    // to the side on which less of that box lies, and of one that lies right on the line to where more of the picture is
+    const beside = ({ x: px, y: py }: Point): number => ((px - a.x) * -y + (py - a.y) * x) / long
+    const side = Math.abs(beside(first)) > 12 ? -beside(first) : beside(centre)
+    const past = PULLS.flatMap((pull) => (side < 0 ? [-pull, pull] : [pull, -pull])).find((pull) => !inTheWay(pull))
+    if (past === undefined) continue
+    line.past = past
+    const aside = asideOf(line) / 2
+    const at = { x: (a.x + b.x) / 2 - (y / long) * aside, y: (a.y + b.y) / 2 + (x / long) * aside }
+    Object.assign(edges, { left: Math.min(edges.left, at.x - BESIDE), right: Math.max(edges.right, at.x + BESIDE), top: Math.min(edges.top, at.y - ROW), bottom: Math.max(edges.bottom, at.y + ROW) })
+  }
 }
 
 const of = (keys: Iterable<string>, places: ReadonlyMap<string, Place>): Map<string, Place> => new Map([...keys].flatMap((key) => (places.has(key) ? [[key, places.get(key)!] as const] : [])))

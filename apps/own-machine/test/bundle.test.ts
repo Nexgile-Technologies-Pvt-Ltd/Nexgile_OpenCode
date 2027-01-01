@@ -29,6 +29,7 @@ test('of platform-api what both sides say to each other, and how runners are sta
     'modules/runners/provider.ts',
     'modules/runners/providers/der.ts',
     'modules/runners/providers/docker-copies.ts',
+    'modules/runners/providers/docker-kvm.ts',
     'modules/runners/providers/docker-security.ts',
     'modules/runners/providers/docker-snapshots.ts',
     'modules/runners/providers/docker.ts',
@@ -41,11 +42,18 @@ test('of platform-api what both sides say to each other, and how runners are sta
   expect(inputs.filter((path) => !/^(?:apps\/(?:own-machine|platform-api)\/|apps\/cloud-runner\/src\/egress-allow-list\.ts$|infra\/runner\/security\/|packages\/(?:platform-client|redaction|shared)\/src\/|.*node_modules\/)/.test(path))).toEqual([])
 })
 
-test('it listens on no port: its two doors are Unix sockets', () => {
-  const serves = text.split('Bun.serve(').slice(1).map((after) => after.slice(0, 120))
-  expect(serves).toHaveLength(2)
-  for (const one of serves) expect(one).toContain('unix:')
-  for (const word of ['createServer', '.listen(', 'node:http2', 'node:cluster', 'eval(']) expect([word, text.includes(word)]).toEqual([word, false])
+test('no other computer reaches it: its doors are Unix sockets, and where the system has none for them (MCH-11), ports of this computer alone that want a word', () => {
+  const serves = text.split('Bun.serve(').slice(1).map((after) => after.slice(0, 600))
+  expect(serves).toHaveLength(3)
+  const [control, door, keeper] = serves as [string, string, string]
+  for (const one of serves) expect(one).toMatch(/unix: path|hostname: "127\.0\.0\.1",\s+port: 0/)
+  for (const one of serves) expect(one.match(/hostname: "(?!127\.0\.0\.1")/)).toBeNull()
+  // every account of this computer may knock at a port: control and keeper want the word of a file that only the service reads; what comes through a door has the runner's own token
+  for (const one of [control, keeper]) expect(one).toContain('request.headers.get("authorization") !== `Bearer ${word')
+  expect(door).toContain('through(this.o, workspace, request)')
+  const listens = text.split('.listen(').slice(1).map((after) => after.slice(0, 15))
+  expect(listens).toEqual(Array.from({ length: text.split('createServer(').length - 1 }, () => '0, "127.0.0.1",'))
+  for (const word of ['node:http2', 'node:cluster', 'eval(']) expect([word, text.includes(word)]).toEqual([word, false])
 })
 
 test('the confinement of a runner is in it, word for word', () => {

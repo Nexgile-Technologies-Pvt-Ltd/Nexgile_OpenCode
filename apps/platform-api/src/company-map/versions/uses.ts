@@ -12,7 +12,7 @@ import { seenEntries } from '../counting.ts'
 import { keyOfName, nameOf } from '../needs.ts'
 import { entriesNaming } from '../store.ts'
 import { PLACES, type Place, type UsingPart } from './places.ts'
-import { changedAfter, deleteUses, marksAt, restsOn, usesOf, writeUse, type UseRow } from './store.ts'
+import { changedAfter, deleteUses, lastOfCopies, marksAt, restsOn, usesOf, writeCopies, writeUse, type UseRow } from './store.ts'
 
 export type { UsingPart } from './places.ts'
 
@@ -34,6 +34,9 @@ export async function reportUse(tx: OrgTx, { part, id, entries, version, at, add
   if (!PLACES[part]) throw new Error(`nobody knows yet what a place of "${part}" is called: give it a row in company-map/versions/places.ts`)
   await writeUse(tx, { part, id, entries, version: version?.at ?? null, at: new Date(at), adds })
 }
+
+/** A project holds these copies from now on, and no others. Each says the moment from which its text counted, so they can be of different versions (CMP-5). */
+export const reportCopies = (tx: OrgTx, projectId: string, copies: ReadonlyArray<CompanyMapKey & { at: string }>, at: number | Date): Promise<void> => writeCopies(tx, 'studio', projectId, copies, new Date(at))
 
 /** The places do not use the map any more, or are gone. */
 export const endUse = (tx: OrgTx, part: UsingPart, ...ids: string[]): Promise<void> => deleteUses(tx, part, ids)
@@ -60,20 +63,47 @@ export async function thereAre(tx: OrgTx, rows: readonly UseRow[]): Promise<Map<
 export async function seenPlaces(tx: OrgTx, viewer: Viewer & { userId: string }, rows: readonly UseRow[]): Promise<Map<UseRow, Place>> {
   const seen = new Map<UseRow, Place>()
   for (const [part, uses] of ofPart(rows)) {
-    const places = await PLACES[part]!.seen(tx, viewer, uses.map(({ id }) => id))
+    const places = await PLACES[part]!.seen(tx, viewer, uses.map(({ id }) => id), new Map(uses.map(({ id, entries }) => [id, entries])))
     for (const use of uses) { const place = places.get(use.id); if (place) seen.set(use, place) }
   }
   return seen
 }
 
+/**
+ * The entries with which this place works, each with the moment of its version, out of `names`. What an entry rests on is of the same version as the entry, but for a project: it has a copy of
+ * everything that it took, and each of them is of its own version.
+ */
+export function fixedOf(use: UseRow, rests: ReadonlyMap<string, readonly string[]>): Map<string, string> {
+  if (use.part === 'studio') return new Map(use.moments)
+  const all = new Map<string, string>()
+  for (const [name, at] of use.moments) for (const on of rests.get(name) ?? [name]) if (at < (all.get(on) ?? '~')) all.set(on, at)
+  return all
+}
+
 /** Which of these uses work with a text that is another one by now: of an entry that they use, or of one that this rests on. Counted once for all of them. */
 async function behind(tx: OrgTx, uses: readonly UseRow[]): Promise<Set<UseRow>> {
-  const fixed = uses.filter(({ version }) => version !== null)
-  const rests = await restsOn(tx, [...new Set(fixed.flatMap(({ entries }) => entries.map(nameOf)))])
-  const onesOf = ({ entries }: UseRow) => [...new Set(entries.flatMap((key) => rests.get(nameOf(key)) ?? [nameOf(key)]))]
-  const pairs = new Map(fixed.flatMap((use) => onesOf(use).map((name) => [`${name} ${use.version}`, { name, moment: use.version! }])))
+  const rests = await restsOn(tx, [...new Set(uses.flatMap(({ part, moments }) => (part === 'studio' ? [] : [...moments.keys()])))])
+  const fixed = uses.map((use) => ({ use, all: [...fixedOf(use, rests)] }))
+  const pairs = new Map(fixed.flatMap(({ all }) => all.map(([name, moment]) => [`${name} ${moment}`, { name, moment }])))
   const changed = await changedAfter(tx, [...pairs.values()])
-  return new Set(fixed.filter((use) => onesOf(use).some((name) => changed.has(`${name} ${use.version}`))))
+  return new Set(fixed.filter(({ all }) => all.some(([name, moment]) => changed.has(`${name} ${moment}`))).map(({ use }) => use))
+}
+
+/** A moment after every version. */
+const NEWEST = 'infinity'
+/** With which version each of these places works, as this person may hear it. A project works with the last one in which all of these copies counted, whenever they began to. */
+async function versionsOf(tx: OrgTx, open: OpenSources, uses: readonly UseRow[]): Promise<Map<UseRow, CompanyMapVersionMark | null>> {
+  const projects = uses.filter(({ part }) => part === 'studio')
+  const last = new Map<UseRow, string>()
+  const copies = new Map(projects.flatMap(({ moments }) => [...moments].map(([name, at]) => [`${name} ${at}`, { ...keyOfName(name), at }])))
+  const ends = await lastOfCopies(tx, [...copies.values()])
+  for (const use of projects) {
+    const over = [...use.moments].flatMap(([name, at]) => ends.get(`${name} ${at}`) ?? [])
+    if (over.length > 0) last.set(use, over.reduce((first, one) => (one < first ? one : first)))
+  }
+  const momentOf = (use: UseRow): string | null => (use.part === 'studio' && use.moments.size > 0 ? (last.get(use) ?? NEWEST) : use.version)
+  const marks = await marksAt(tx, open, uses.flatMap((use) => momentOf(use) ?? []))
+  return new Map(uses.map((use) => { const moment = momentOf(use); return [use, moment === null ? null : (marks.get(moment) ?? null)] }))
 }
 
 /** The page of an entry, as the web app has it (apps/web/src/company-map/paths.ts). */
@@ -97,18 +127,18 @@ export async function mapUses(db: Db, tx: OrgTx, viewer: Viewer, keys: readonly 
   const names = (await seenEntries(tx, viewer, keys)).map(nameOf)
   const rows = await usesOf(tx, names)
   const map = await inTheMap(tx, viewer, open, names)
-  // a program without a person sees no place of anybody
-  const seen = viewer.userId === null ? new Map<UseRow, Place>() : await seenPlaces(tx, { ...viewer, userId: viewer.userId }, rows)
+  // a program that may read the map may not read the names of projects, answers and documents by that, whoever it works for
+  const seen = viewer.userId === null || !viewer.isPerson ? new Map<UseRow, Place>() : await seenPlaces(tx, { ...viewer, userId: viewer.userId }, rows)
   const unseen = rows.filter((row) => !seen.has(row))
   // for nobody: it only counts those that are there
   const hidden = map.hidden + (unseen.length === 0 ? 0 : (await asPlatform(() => db.withOrg(tx.orgId, (system) => thereAre(system, unseen), { name: 'company_map.uses.there' }))).size)
   const shown = [...seen.keys()].slice(0, Math.max(0, L.uses - map.uses.length))
-  const marks = await marksAt(tx, open, shown.flatMap(({ version }) => version ?? []))
+  const versions = await versionsOf(tx, open, shown)
   const isBehind = await behind(tx, shown)
   return {
     uses: [...map.uses.slice(0, L.uses), ...shown.map((use): CompanyMapUse => {
       const { title, about, path } = seen.get(use)!
-      return { part: use.part, id: use.id, title, about, path, entries: use.entries, version: use.version === null ? null : (marks.get(use.version) ?? null), isBehind: isBehind.has(use), lastUsedAt: use.usedAt.toISOString() }
+      return { part: use.part, id: use.id, title, about, path, entries: use.entries, version: versions.get(use) ?? null, isBehind: isBehind.has(use), lastUsedAt: use.usedAt.toISOString() }
     })],
     more: map.uses.length + seen.size - Math.min(L.uses, map.uses.length) - shown.length, hasOthers: hidden > 0, others: viewer.isPerson && mayWrite(viewer) ? hidden : null,
   }

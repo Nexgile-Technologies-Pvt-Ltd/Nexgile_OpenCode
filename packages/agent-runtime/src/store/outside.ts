@@ -294,7 +294,7 @@ export interface OutsideDomain {
 
 export async function listOutsideDomains(tx: AreaTx): Promise<OutsideDomain[]> {
   return all(await sqlOf(tx)<OutsideDomain>`
-    select d.domain, d.packages, d.reason, d.added_by as "addedBy", p.name as "addedByName", d.added_at as "addedAt"
+    select d.domain, d.packages, d.reason, d.added_by as "addedBy", shown_name(p) as "addedByName", d.added_at as "addedAt"
     from outside_domains d join people p on p.id = d.added_by where d.area_id = ${tx.area} order by d.domain`)
 }
 
@@ -335,7 +335,7 @@ export interface OutsideRules {
 /** Null: nobody has set them, so an email holds none of these values. */
 export async function getOutsideRules(tx: AreaTx): Promise<OutsideRules | null> {
   return one(await sqlOf(tx)<OutsideRules>`
-    select r.kinds, r.reason, r.set_by as "setBy", p.name as "setByName", r.set_at as "setAt" from outside_rules r join people p on p.id = r.set_by where r.area_id = ${tx.area}`)
+    select r.kinds, r.reason, r.set_by as "setBy", shown_name(p) as "setByName", r.set_at as "setAt" from outside_rules r join people p on p.id = r.set_by where r.area_id = ${tx.area}`)
 }
 
 export async function putOutsideRules(tx: AreaTx, { kinds, reason, by, at }: { kinds: readonly string[]; reason: string; by: string; at: Date }): Promise<void> {

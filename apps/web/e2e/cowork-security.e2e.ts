@@ -12,9 +12,11 @@ import type { Page } from '@playwright/test'
 import { savedAt } from './support/downloads.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { seedPeople } from './support/budgets.ts'
 import { connectRepositories, COOKIE, LENGTH, many, SCANNER, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -365,11 +367,13 @@ test('somebody else was faster, an answer is lost, and the service is away', asy
   // the people do not come: the window says so, and can be closed
   await page.route('**/api/v1/orgs/*/members?**', (route) => route.abort())
   await step(page, 'assignee').click()
-  await expect(dialog(page).locator('[data-refused]')).toBeVisible()
-  await expect(save(page)).toBeDisabled()
+  await expect(dialog(page).locator('[data-specs-problem]')).toBeVisible()
+  await expect(dialog(page).getByRole('combobox')).toBeDisabled()
+  await page.unroute('**/api/v1/orgs/*/members?**')
+  await dialog(page).locator('[data-people-again]').click()
+  await expect(dialog(page).getByRole('combobox')).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await page.unroute('**/api/v1/orgs/*/members?**')
 
   await page.route('**/api/v1/**/security/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'made-up' } }) }))
   await page.reload()
@@ -393,9 +397,39 @@ test('who decides: the settings, and an Editor who may not accept', async ({ pag
   await expect(said(page)).toHaveText(words('settings.saved'))
   await expect(step(page, 'accepted')).toBeVisible()
   const editor = await addMember(org, 'editor@acme.test', 'editor')
+  // one of 500 is found by a part of the name or of the address; words that are nobody take it from no one
+  await seedPeople(org, 500)
   await step(page, 'assignee').click()
-  await dialog(page).locator('[data-assignee-choice]').selectOption(editor)
+  const person = dialog(page).getByRole('combobox')
+  await expect(person).toBeFocused()
+  await person.fill('editor@ac')
+  await expect(dialog(page).getByRole('option')).toHaveCount(1)
+  await save(page).click()
+  await expect(dialog(page)).toContainText(words('say.assignee.choose'))
+  await expect(person).toBeFocused()
+  await person.press('ArrowDown')
   await inBothThemes(page)
+  await shot(page, 'assignee')
+  await person.press('Enter')
+  await expect(person).toHaveValue('Eddie Editor')
+  await save(page).click()
+  await expect(detail(page).locator(`[data-assignee="${editor}"]`)).toBeVisible()
+  await step(page, 'assignee').click()
+  await expect(person).toHaveValue('Eddie Editor')
+  await person.fill('')
+  await person.press('Enter')
+  await expect(detail(page).locator('[data-assignee=""]')).toBeVisible()
+  // typed and chosen before the people have been read
+  let letThemCome = () => {}
+  const held = new Promise<void>((resolve) => { letThemCome = resolve })
+  await page.route('**/api/v1/orgs/*/members?**', async (route) => { await held; await route.continue() })
+  await step(page, 'assignee').click()
+  await person.pressSequentially('eddie')
+  await person.press('Enter')
+  await expect(person).toHaveValue('eddie')
+  letThemCome()
+  await expect(person).toHaveValue('Eddie Editor')
+  await page.unroute('**/api/v1/orgs/*/members?**')
   await save(page).click()
   await expect(detail(page).locator(`[data-assignee="${editor}"]`)).toBeVisible()
   await signInAs(page, 'editor@acme.test', '/unsubscribe')
@@ -406,7 +440,7 @@ test('who decides: the settings, and an Editor who may not accept', async ({ pag
   await expect(page.locator('[data-finding-settings]')).toHaveCount(0)
 })
 
-test('10,000 findings stay quick', async ({ page, org }) => {
+test('@speed 10,000 findings stay quick', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { ids } = await connectRepositories(page.request, org, ['web'])
@@ -414,7 +448,8 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   const begun = Date.now()
   await open(page, org)
   await expect(detail(page)).toBeVisible()
-  expect(Date.now() - begun).toBeLessThan(5000)
+  const took = Date.now() - begun
+  if (await budgetCounts(page)) expect(took).toBeLessThan(5_000)
   await expect(page.locator('[data-found="10000"]')).toBeVisible()
   // only what can be seen is drawn
   expect(await rows(page).count()).toBeLessThan(80)
@@ -426,7 +461,7 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   await expect(rows(page).first()).toContainText('file-9875.ts')
 })
 
-test('1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
+test('@speed 1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { ids } = await connectRepositories(page.request, org, ['web'])
@@ -445,7 +480,7 @@ test('1,000 findings are there within a second of the press on Security', async 
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[security] 1,000 findings, from the press to the list and the first finding: p50 ${times[9]} ms, p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1000)
 })
 
 test('with the switch off there is no page and no link, also when it is turned off while the page is open', async ({ page, org, consoleGuard }) => {

@@ -50,7 +50,7 @@ export async function look(): Promise<void> {
 }
 
 /** So many at the same moment. The others wait in their order. */
-export function placesFor(atOnce: number): { enter(signal: AbortSignal | undefined): Promise<void>; leave(): void } {
+export function placesFor(atOnce: number): { enter(signal: AbortSignal | undefined): Promise<void>; leave(): void; now(): { taken: number; waiting: number } } {
   let open = 0
   const waiting: Array<() => void> = []
 
@@ -71,6 +71,7 @@ export function placesFor(atOnce: number): { enter(signal: AbortSignal | undefin
   }
   return {
     enter,
+    now: () => ({ taken: open, waiting: waiting.length }),
     /** The place goes to the next one, or it is free. */
     leave() {
       const next = waiting.shift()

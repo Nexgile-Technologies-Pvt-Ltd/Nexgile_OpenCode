@@ -102,10 +102,10 @@ describe('an original', () => {
     const [other, near] = [farm.library('Salaries'), farm.library('Plans 2', { folder: 'Plans2' })]
     const secrets = [farm.add(other, 'secret.txt', 'secret'), farm.add(near, 'secret.txt', 'secret')]
     for (const { id } of secrets) {
-      expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+      await expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
       expect((await readersOf(source(), [{ externalId: id } as RelayItem])).files).toEqual([{ externalId: id, reason: 'not_found' }])
     }
-    for (const id of ["x')/$value", '../lists', '']) expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+    for (const id of ["x')/$value", '../lists', '']) await expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
     expect(server.seen.some((s) => s.path.includes('$value'))).toBe(false)
   })
 })
@@ -181,12 +181,12 @@ describe('how it is', () => {
     expect(await source({ library: 'Tasks' }).check(never)).toEqual({ problem: 'places_closed', readers: 'none' })
   })
   test('a host that is not listed is not called', async () => {
-    expect(source({}, { hosts: ['sharepoint.example.test'] }).list(null, 'run', never)).rejects.toThrow('not in the list')
+    await expect(source({}, { hosts: ['sharepoint.example.test'] }).list(null, 'run', never)).rejects.toThrow('not in the list')
     expect(server.requests).toBe(0)
   })
   test('that asks to wait says for how long', async () => {
     server.fail({ path: '/_api/' }, { kind: 'status', status: 429, retryAfter: 90 })
-    expect(source().list(null, 'run', never)).rejects.toMatchObject({ code: 'throttled', retryAfter: '90' })
+    await expect(source().list(null, 'run', never)).rejects.toMatchObject({ code: 'throttled', retryAfter: '90' })
   })
 })
 

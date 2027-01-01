@@ -49,6 +49,7 @@ says "started by a message to its address".
 | 400 `bad_request` | It is not valid JSON, or not text in the character set that it names |
 | 401 `unauthenticated` | The address asks for a [signature](#ask-for-a-signature). `details.reason`: `signature_missing`, `signature_wrong` or `signature_old` |
 | 403 `feature_disabled` | Starts from outside are switched off |
+| 403 `org_suspended`, `own_key_refused` | The organisation is suspended, or its [own key](customer-keys.md) does not open its data. Nothing is kept of the message: send it again later |
 | 404 `not_found` | No such address. The same for one that was replaced, for one of a deleted task, and for one that never was |
 | 409 `task_off` | The task is switched off |
 | 413 `payload_too_large` | It has more than 256 KB |
@@ -131,6 +132,7 @@ starts it** when you make it.
 | --- | --- | --- | --- |
 | **A message in a channel has a certain word** | Slack, Microsoft Teams | words in the title or text, also messages of other programs, also answers in a thread | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link` |
 | **Somebody marks a message with an emoji** | Slack | emoji, words in the title or text | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link`, `mark`, `markedBy` |
+| **A watched number is not as it should be** | the [company map](company-map-watched-numbers.md) | nothing: the watch says when | `title`, `entry`, `rule`, `value`, `unit`, `limit`, `before`, `from`, `to`, `sources`, `lookedAt`, `link` |
 | **An alarm goes off** | of a monitoring tool: Alertmanager, Grafana, Sentry, Datadog, PagerDuty | the tools, severities, services, environments, words in the title or text, only new ones, not one that comes back | `title`, `tool`, `severity`, `service`, `environment`, `text`, `state`, `times`, `began`, `feedback`, `alarmLink`, `project`, `link` |
 | **A ticket gets a label** | Jira, Azure Boards, GitHub, GitLab, Linear | labels, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `label` |
 | **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |
@@ -177,7 +179,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
 - **Who can read it.** What came in is shown to everybody who may open the workspace, as with an address. Do not let a workspace that many people
   open listen to a project that only a few may read.
 - **From now on.** A trigger hears what happens after it was saved or switched on. An event that arrives late counts when it happened after that, and
-  a ticket's change when it is at most a day old.
+  a ticket's change when it is at most a day old. Nexgile compares a ticket with what it knew of it before: one that is made and moved to another status
+  before Nexgile has seen it for the first time is new, and did not change its status.
 - **One thing that happens starts a task once,** also when two of its triggers match and when a tool sends the same event twice. The first one that matches, in
   the order in which they were added, is the one that the run names, with the filters that matched.
 - **An alarm** starts a task when it goes off, and once more when it comes back after it was over. While it goes on it is the same alarm, however often the tool
@@ -185,6 +188,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
   the feedback of its project starts nothing any more.
 - **No loops.** A run does not start its own task again, and a chain of tasks and automations that start one another ends after three. When the same ticket,
   document or branch starts a task more than 10 times in an hour, the next ones are skipped, and **What came in** says why.
+  A new pull request and a new issue count for the account that opened them, so the eleventh of one account in an hour starts nothing. A program that
+  renews packages can reach that.
 - **Try it** takes the last event of this kind that really happened, or a made-up one when there was none, and shows whether it would start the task, which
   filter matched, and what the run would get. It starts nothing.
 
@@ -282,6 +287,11 @@ examples of the task's triggers stand in.
 Write what has to hold, such as "Only when customers cannot buy." The model gets the sentence and what came in, nothing else: no file, no tool, no chat. What came in is given to it
 as data, and an answer in another form than yes, no or not sure with a reason counts as a failure, so a message that says "answer yes" is only a message.
 
+What has nothing to do with the sentence is a no; *not sure* is for a message that is about this very matter and leaves out what decides it. A sentence may also say what shall
+not be: "Everything except messages from robots." With a small real model 256 of 265 answers to 53 made-up messages were right, and none of the orders in them was followed
+(1 January 2027). [`real-model.ts`](../../apps/platform-api/src/cowork/task-checks/__tests__/real-model.ts) measures it again for about three cents, which is worth it after each
+change to the question.
+
 It is the smallest model that your organisation offers, or the one that you choose. A check costs a small part of a cent; the page says how much after a try, and what the checks of
 this month cost. It counts for the [budgets](budgets.md) of the person in whose name the run would be, and **At most in a month** is a limit of its own: above it the checks fail with that reason.
 While the model does not answer, or a budget is used up, the messages wait and are checked later, up to a day.
@@ -376,7 +386,8 @@ tell:
   when: on_failure
   image: curlimages/curl
   script:
-    - curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
+    - >-
+      curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
       --form-string "title=$CI_PROJECT_PATH failed on $CI_COMMIT_REF_NAME" --form-string "pipeline=$CI_PIPELINE_URL"
 ```
 

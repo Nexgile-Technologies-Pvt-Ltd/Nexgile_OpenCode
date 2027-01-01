@@ -4,6 +4,7 @@
  * memories lie" (`WherePage.tsx`) an administrator changes it too.
  */
 import { type ReactNode, useId } from 'react'
+import { NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { SHARED_SECRET } from '../../secrets/shared.ts'
@@ -136,7 +137,7 @@ function HowItStands({ area, now, buttonsOf, children }: { area: AreaOfMe; now: 
       {services.length === 0 && (
         <>
           <p className="mt-3 text-label text-secondary">{t('memoryService.leaves')}</p>
-          {isAdministrator && !now.canChange && <p className="mt-2 text-label text-secondary">{t('memoryService.onlyFile')}</p>}
+          <div className="mt-3 empty:hidden"><NoSettingsHere area={area} /></div>
           <LastOne now={now} />
         </>
       )}
@@ -220,7 +221,11 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
       {state === 'used' && counts.changed > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 basis-40 font-medium">{t('memoryService.changed', { count: counts.changed })}</p>
-          {maySee({ needs: 'memory.service_differences' }, area.roles) && <LinkButton to={areaPath(area.id, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>}
+          {maySee({ needs: 'memory.service_differences' }, area.roles) ? (
+            <LinkButton to={areaPath(area.id, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>
+          ) : (
+            <p className="w-full max-w-prose text-secondary">{t('memoryService.changed.notYours')}</p>
+          )}
         </div>
       )}
       <div className="flex flex-wrap gap-2 empty:hidden">{children}</div>

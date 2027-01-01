@@ -185,7 +185,7 @@ test('each role sees its own rows, and one without the table sees none', async (
   await care.close()
 })
 
-test('an answer of a thousand lines: the page is there within a second, and all of them after one press', async ({ bench, browser }) => {
+test('an answer of a thousand lines: the page is there within a second, and all of them after one press', { tag: '@speed' }, async ({ bench, browser }) => {
   const context = await open(browser)
   const { page } = await talking(bench, context, 'Show me every line of every order', { area: 'figures-two', name: 'Thea', ...FINANCE })
   const card = cards(page).last()

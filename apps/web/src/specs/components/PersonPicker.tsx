@@ -8,6 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { matchPeople, nobodyToChoose, personLabel, type OrgPeople, type Pickable } from '../org-people'
@@ -61,6 +62,8 @@ export interface PersonInputProps<P extends Pickable = Member> {
   label: string
   value: P | null
   onChange(person: P | null): void
+  /** Every word that is typed, for a form in which an empty field has a meaning of its own. */
+  onTyped?(words: string): void
   /** Enter while no list is open. */
   onEnter?(): void
   /** Whom can be found, under the field; left out: somebody in the organisation. */
@@ -75,7 +78,7 @@ export interface PersonInputProps<P extends Pickable = Member> {
 }
 
 /** The type-ahead: `value` is the person chosen, null while something else is typed. */
-export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, hint, noMatch, problem, inputRef, children }: PersonInputProps<P>) {
+export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onTyped, onEnter, hint, noMatch, problem, inputRef, children }: PersonInputProps<P>) {
   const { t } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
@@ -86,7 +89,19 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
   const nobody = people.status === 'ready' && value === null ? nobodyToChoose(people.value, exclude) : null
   const searching = query.trim() !== '' && value === null
   const expanded = open && searching
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
+
+  // Enter pressed before the people were read picks the first match as soon as they are there
+  const isWanted = useRef(false)
+  const first = expanded ? matches.shown[0] : undefined
+  useEffect(() => {
+    if (people.status === 'loading' || !isWanted.current) return
+    isWanted.current = false
+    if (first) choose(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when they have been read
+  }, [people.status])
 
   // a value taken away from outside (it was added) empties the field
   const [was, setWas] = useState(value)
@@ -112,6 +127,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       const person = matches.shown[active]
       if (!expanded) onEnter?.()
       else if (person) choose(person)
+      else isWanted.current = people.status === 'loading'
     } else if (event.key === 'Escape' && expanded) {
       event.preventDefault()
       event.stopPropagation()
@@ -141,18 +157,23 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
             // can be typed in while the people are read: a dialog that opens then puts the focus here, not in the next field
             disabled={people.status === 'error'}
             onChange={(event) => {
+              isWanted.current = false
               setQuery(event.target.value)
+              onTyped?.(event.target.value)
               setOpen(true)
               setActive(0)
               if (value) onChange(null)
             }}
             enterKeyHint="done"
             onKeyDown={onKey}
+            // another name takes the place of the one that is chosen
+            onFocus={(event) => { if (value) event.currentTarget.select() }}
             onBlur={() => setOpen(false)}
             className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-person-input=""
           />
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}
@@ -165,10 +186,8 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
                 id={`${id}-option-${person.userId}`}
                 role="option"
                 aria-selected={index === active}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  choose(person)
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(person)}
                 className={`cursor-pointer px-3 py-1.5 text-label-sm wrap-anywhere ${index === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-person-option={person.userId}
               >
@@ -181,7 +200,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
         {children}
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
         {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t(people.again ? 'specs.members.peopleNotRead' : 'specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">

@@ -229,6 +229,24 @@ describe('before a turn', () => {
     spending.onHeartbeat(undefined)
     expect(changes).toBe(3)
   })
+
+  it('after a start what waits asks once, also when a report brought the version of the change before the first heartbeat', async () => {
+    on(1)
+    await use(1_000)
+    const killed = spending
+    // Raised while no runner was there; the report of what the last one left is answered with the new version
+    platform.version = 2
+    changes = 0
+    spending = open()
+    spending.settled()
+    await spending.before('chat-1')
+    expect(changes).toBe(0)
+    on(2)
+    expect(changes).toBe(1)
+    on(2)
+    expect(changes).toBe(1)
+    await killed.stop()
+  })
 })
 
 describe('what a report counts', () => {

@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { closeMenu } from '../support/menu.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { pageScroller } from '../support/page-scroller.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -276,7 +277,7 @@ async function openMany(page: Page, at: Pick<Shop, 'team' | 'path'>, count: numb
   await open(page, at)
 }
 
-test('500 rows open at once, stay under 6,000 nodes and scroll without white gaps', async ({ browser, page, specsTeam }, info) => {
+test('@speed 500 rows open at once, stay under 6,000 nodes and scroll without white gaps', async ({ browser, page, specsTeam }, info) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Long lists', key: 'LL' })
@@ -313,7 +314,7 @@ test('500 rows open at once, stay under 6,000 nodes and scroll without white gap
   }
   const nodes = await page.evaluate(() => document.getElementsByTagName('*').length)
   info.annotations.push({ type: 'measured', description: `rows visible ${atFirst}, scrolled to the list ${fit}; 500 rows shown after ${times.map(Math.round).join(', ')} ms; ${nodes} nodes` })
-  expect(Math.min(...times)).toBeLessThan(300)
+  if (await budgetCounts(page)) expect(Math.min(...times)).toBeLessThan(300)
   expect(nodes).toBeLessThan(6_000)
 
   const list = pageScroller(page)

@@ -87,6 +87,7 @@ describe('over the rows of a table', () => {
     ['sum(net_amount)', 'the sum of Net amount'],
     ['100 * count(shipped_day <= promised_day) / count()', '100 × (the number of rows where Shipped day is Promised day or less) ÷ the number of rows'],
     ['sum(net_amount, region == "DE") / sum(net_amount)', '(the sum of Net amount where Region is “DE”) ÷ the sum of Net amount'],
+    ['average(minutes_between(promised_day, shipped_day)) / 60', 'the average of the minutes from Promised day to Shipped day ÷ 60'],
     ['average(days_between(promised_day, shipped_day))', 'the average of the days from Promised day to Shipped day'],
     ['max(net_amount) - min(net_amount)', 'the largest Net amount − the smallest Net amount'],
     ['count_different(region)', 'the number of different values of Region'],
@@ -95,6 +96,16 @@ describe('over the rows of a table', () => {
     ['sum(net_amount, region, state)', 'sum(net_amount, region, state)'],
   ] as const
   for (const [source, words] of formulas) test(source, () => expect(expressionWords(t, source, columns)).toBe(words))
+  test('what is not missing says so, and not that it is not missing in brackets', () => expect(conditionWords(t, 'not is_missing(shipped_day)', columns)).toBe('Shipped day is not missing'))
+  test('days are before and after where somebody said which columns hold one, and values have their meaning', () => {
+    const more: StepTitles = { columns: new Map([['day', 'Day'], ['state', 'State'], ['line.sent', 'Sent of Lines']]), days: new Set(['day', 'line.sent']), means: new Map([['state', new Map([['X', 'cancelled']])]]), isOfTables: true, counted: 'Order' }
+    expect(conditionWords(t, 'day < today() or day >= line.sent', more)).toBe('Day is before today or Day is Sent of Lines or after')
+    expect(conditionWords(t, 'day <= 2026-12-31 and days_between(day, today()) > 3', more)).toBe('Day is Dec 31, 2026 or before and the days from Day to today is more than 3')
+    expect(conditionWords(t, '"X" == state or one_of(state, "A", "X")', more)).toBe('“cancelled” (X) is State or State is one of “A” or “cancelled” (X)')
+    expect(expressionWords(t, 'count(state != "X") / count()', more)).toBe('(the number of “Order” where State is not “cancelled” (X)) ÷ the number of “Order”')
+    // a name with a table in front is none where there is only one table
+    expect(conditionWords(t, 'line.sent > day', columns)).toBe('line.sent > day')
+  })
   test('a column whose title nobody knows has its name', () => expect(conditionWords(t, 'region == "DE"', COLUMNS)).toBe('region is “DE”'))
   test('in a workflow a name without a sign is no column', () => expect(conditionWords(t, 'region == "DE"')).toBe('region == "DE"'))
 })

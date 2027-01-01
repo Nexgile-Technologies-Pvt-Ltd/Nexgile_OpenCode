@@ -18,7 +18,7 @@ const LEAST: Record<string, Record<string, unknown>> = {
   chat_message: { words: ['error'] }, chat_marked: { marks: ['bug'] },
 }
 const least = (type: string) => {
-  const place = isRepositoryEventType(type) ? { repositoryId: PROJECT, filters: [], requireWriteAccess: true } : type === 'code_push' ? { repositoryId: PROJECT } : type.startsWith('ticket_') ? { trackerId: PROJECT } : type.startsWith('chat_') ? { roomId: PROJECT } : { projectId: PROJECT }
+  const place = isRepositoryEventType(type) ? { repositoryId: PROJECT, filters: [], requireWriteAccess: true } : type === 'code_push' ? { repositoryId: PROJECT } : type.startsWith('ticket_') ? { trackerId: PROJECT } : type.startsWith('chat_') ? { roomId: PROJECT } : type === 'number_watched' ? { watchId: PROJECT } : { projectId: PROJECT }
   return { type, ...place, ...LEAST[type] }
 }
 
@@ -74,7 +74,7 @@ describe('a trigger of a task', () => {
     for (const type of TASK_TRIGGER_TYPES) {
       const whole = least(type)
       expect([type, problems(whole)]).toEqual([type, []])
-      const { projectId: _p, repositoryId: _r, trackerId: _t, roomId: _c, ...without } = whole as Record<string, unknown>
+      const { projectId: _p, repositoryId: _r, trackerId: _t, roomId: _c, watchId: _w, ...without } = whole as Record<string, unknown>
       expect([type, problems(without).length > 0]).toEqual([type, true])
       expect([type, problems({ ...whole, more: 1 })]).toEqual([type, ['(all): unrecognized_keys']])
     }

@@ -46,9 +46,9 @@ export class MadeUpHouse extends MadeUpRuntime {
     expect((await this.send('POST', '/now', JSON.stringify({ keepsBack: [], areas: [{ id: 'finance', waiting: null, budget: null, sources: true }] }))).status).toBe(200)
   }
   /** `place`: two with the same one are the same database. */
-  async tells(sources: ReadonlyArray<{ name: string; place?: string; state?: StudioLinkSource['state']; system?: string }>): Promise<void> {
+  async tells(sources: ReadonlyArray<{ name: string; place?: string; state?: StudioLinkSource['state']; system?: string; atOnce?: number }>): Promise<void> {
     const mark = (text: string) => createHash('sha256').update(text).digest('base64url')
-    const said = sources.map(({ name, place = name, state = 'ready', system = 'postgresql' }) => ({ name, system, state, marks: { exact: [mark(place)], short: [mark(`short ${place}`)], isOnlyHere: false } }))
+    const said = sources.map(({ name, place = name, state = 'ready', system = 'postgresql', atOnce }) => ({ name, system, state, ...(atOnce !== undefined && { atOnce }), marks: { exact: [mark(place)], short: [mark(`short ${place}`)], isOnlyHere: false } }))
     for (;;) {
       const { status, body } = await this.send('POST', '/sources', JSON.stringify({ secret: this.secret, areas: [{ id: 'finance', sources: said }] }))
       expect(status, JSON.stringify(body).slice(0, 300)).toBe(200)

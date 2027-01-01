@@ -12,6 +12,8 @@ export interface Times {
   time(at: string): string
   /** `Friday, 4 December 2026` */
   day(at: string): string
+  /** `4 Dec 2026` */
+  date(at: string): string
   /** `4 Dec 2026, 10:02` */
   moment(at: string): string
   /** The same, for when something was changed in a system. Of one that keeps only days: `4 Dec 2026` */
@@ -36,6 +38,7 @@ export function timesIn(language: Language, timeZone: string, first: string, las
   const make = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => formatOf(tag, { timeZone, ...options })
   const clock = make({ hour: '2-digit', minute: '2-digit' })
   const day = make({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const date = make({ day: 'numeric', month: 'short', year: 'numeric' })
   const moment = make({ day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   const zone = make({ timeZoneName: 'shortOffset' })
   const offsetAt = (at: number): string => zone.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value ?? ''
@@ -55,6 +58,7 @@ export function timesIn(language: Language, timeZone: string, first: string, las
     timeZone,
     time: (at) => shown(clock, Date.parse(at)),
     day: (at) => day.format(Date.parse(at)),
+    date: (at) => date.format(Date.parse(at)),
     moment: atMoment,
     asOf: (at) => (isOnlyDay(at) ? dayIn(language, at.slice(0, 10)) : atMoment(at)),
   }

@@ -30,6 +30,7 @@ import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
 import { lookSoon } from './looks-in-a-row'
 import { useComesBack } from './use-comes-back'
+import { useListNotRead } from './use-list-not-read'
 import { useSpecsNotices } from './use-notices'
 
 export type SpecsClient = Pick<PlatformClient, 'call'>
@@ -103,9 +104,10 @@ export function useProjectSpecs(orgId: string, projectId: string, client?: Specs
   return { snapshot: useListStore(store), store }
 }
 
-/** The project's specs for a list to choose from: by name. */
+/** The project's specs for a list to choose from: by name. A form says in the place of the choice when they could not be read (`SpecsNotRead`). */
 export function useSpecsByName(orgId: string, projectId: string, client?: SpecsClient): Spec[] {
-  const { items } = useProjectSpecs(orgId, projectId, client).snapshot
+  const { snapshot: { items }, store } = useProjectSpecs(orgId, projectId, client)
+  useListNotRead(store, 'specs')
   return useMemo(() => byTitle(items), [items])
 }
 

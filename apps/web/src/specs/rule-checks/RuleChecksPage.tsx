@@ -38,7 +38,7 @@ import { keepKeys, keysAreOn } from './keys'
 import { ANSWER_WORDS, checkProblem, storedWords, tookProposal } from './model'
 import { ProgressBar } from './ProgressBar'
 import type { Queue, QueueNote } from './queue'
-import { RuleCard } from './RuleCard'
+import { RuleCard, type Draft } from './RuleCard'
 import { RuleCode } from './RuleCode'
 import { useRuleQueue } from './useRuleQueue'
 
@@ -249,6 +249,14 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const onWriting = useCallback((now: boolean) => {
     writing.current = now
   }, [])
+  /** What was begun for a rule, by its id: it is there again after a look at **Answered** or at the questions. */
+  const begun = useRef(new Map<string, Draft>())
+  const checkId = check?.id
+  const onDraft = useCallback((draft: Draft | null) => {
+    if (checkId === undefined) return
+    if (draft) begun.current.set(checkId, draft)
+    else begun.current.delete(checkId)
+  }, [checkId])
 
   const nothing = status === 'ready' && !check
   useEffect(() => {
@@ -324,8 +332,11 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                   </>
                 }
                 focus={focus}
+                begun={begun.current.get(check.id)}
+                onDraft={onDraft}
                 onAnswer={(body) => {
                   acted.current = true
+                  begun.current.delete(check.id)
                   answer(check, body)
                 }}
                 onWriting={onWriting}

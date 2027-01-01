@@ -12,8 +12,8 @@
  */
 import type { z } from 'zod'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
-import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, mostTokenDays, PERSONAL_TOKENS_MAX, scopeFits, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
-import { codeOf, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, type ApiTokenNumberChoice, mostTokenDays, PERSONAL_TOKENS_MAX, scopeFits, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { codeOf, detailsOf, invalidFields, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The days to choose from: fewer with a scope that a token has only for a while. */
 export const expiryDayChoices = (scopes: readonly ApiTokenScope[]): readonly number[] => {
@@ -48,6 +48,8 @@ export interface TokenFormValues {
   name: string
   scopes: ApiTokenScope[]
   expiry: ExpiryChoice
+  /** The numbers of the company map that it may ask (USE-9), as far as some were chosen. */
+  numbers?: ReadonlyArray<Required<ApiTokenNumberChoice>>
 }
 
 export function initialTokenForm(): TokenFormValues {
@@ -56,8 +58,9 @@ export function initialTokenForm(): TokenFormValues {
 
 /** Whether something that a page kept is such a form. A tab that is open since an older version may have kept another one. */
 export function isTokenForm(kept: unknown): kept is TokenFormValues {
-  const { name, scopes, expiry } = (kept ?? {}) as Record<keyof TokenFormValues, unknown>
+  const { name, scopes, expiry, numbers } = (kept ?? {}) as Record<keyof TokenFormValues, unknown>
   if (typeof name !== 'string' || !Array.isArray(scopes) || !scopes.every(scope => typeof scope === 'string')) return false
+  if (numbers !== undefined && !(Array.isArray(numbers) && numbers.every((one: Partial<ApiTokenNumberChoice> | null) => typeof one?.id === 'string' && Array.isArray(one.by) && one.by.every(by => typeof by === 'string')))) return false
   const { kind, days, date } = (expiry ?? {}) as Record<string, unknown>
   return (kind === 'days' && typeof days === 'number') || (kind === 'date' && typeof date === 'string')
 }
@@ -78,13 +81,16 @@ export const SERVICE_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOP
 const THREAD_SCOPES: ReadonlySet<string> = new Set<ApiTokenScope>(['threads:read', 'threads:write'])
 export const isForThreads = (token: Pick<ApiToken, 'scopes'>): boolean => token.scopes.some(scope => THREAD_SCOPES.has(scope))
 
+/** The rights for the company map (CMP-1, USE-9). */
+const MAP_SCOPES: ReadonlySet<string> = new Set<ApiTokenScope>(['company_map:read', 'company_map:write', ASK_NUMBERS_SCOPE])
+
 /**
  * The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), those of own machines while the organisation has these
- * (`cloud.own_machines`), those of threads while they can be started from outside the app (`cloud.start_outside`), and those of the settings while a
+ * (`cloud.own_machines`), those of threads while they can be started from outside the app (`cloud.start_outside`), those of the company map while it is on (`cloud.company_map`), and those of the settings while a
  * program may keep them (`cloud.settings_api`, CLI-10).
  */
-export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean; threads: boolean; settings: boolean }): readonly ApiTokenScopeInfo[] =>
-  scopes.filter(({ area, scope }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines) && (area !== 'settings' || on.settings) && (!THREAD_SCOPES.has(scope) || on.threads))
+export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean; threads: boolean; settings: boolean; map: boolean }): readonly ApiTokenScopeInfo[] =>
+  scopes.filter(({ area, scope }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines) && (area !== 'settings' || on.settings) && (!THREAD_SCOPES.has(scope) || on.threads) && (!MAP_SCOPES.has(scope) || on.map))
 
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {
@@ -173,6 +179,7 @@ export interface TokenFormProblems {
   name?: string
   scopes?: string
   expiry?: string
+  numbers?: string
 }
 
 /** What the dialog says before sending anything (en.json keys). */
@@ -187,6 +194,7 @@ export function tokenFormProblems(values: TokenFormValues, who: MemberStanding, 
     return info && scopeAllowed(info, who)
   })
   if (allowed.length === 0) problems.scopes = 'web.apiTokens.create.scopesRequired'
+  if (allowed.includes(ASK_NUMBERS_SCOPE) && !values.numbers?.length) problems.numbers = 'web.apiTokens.numbers.required'
   const days = expiresInDays(values.expiry, now)
   if (days === null) problems.expiry = 'web.apiTokens.create.expiryInvalid'
   else if (days > mostTokenDays(allowed)) problems.expiry = 'web.apiTokens.create.expiryTooLong'
@@ -194,17 +202,17 @@ export function tokenFormProblems(values: TokenFormValues, who: MemberStanding, 
 }
 
 /** The body of `me.apiTokens.create` (and WEB-18's service token create, with its role). */
-export function createTokenBody(values: TokenFormValues, who: MemberStanding, now: Date): { name: string; scopes: ApiTokenScope[]; expiresInDays: number } | null {
+export function createTokenBody(values: TokenFormValues, who: MemberStanding, now: Date): { name: string; scopes: ApiTokenScope[]; expiresInDays: number; numbers?: ApiTokenNumberChoice[] } | null {
   if (Object.keys(tokenFormProblems(values, who, now)).length > 0) return null
   const scopes = API_TOKEN_SCOPES.filter(info => values.scopes.includes(info.scope) && scopeAllowed(info, who)).map(info => info.scope)
-  return { name: values.name.trim(), scopes, expiresInDays: expiresInDays(values.expiry, now)! }
+  return { name: values.name.trim(), scopes, expiresInDays: expiresInDays(values.expiry, now)!, ...(scopes.includes(ASK_NUMBERS_SCOPE) && { numbers: [...values.numbers!] }) }
 }
 
 export interface TokenProblem {
   key: string
   values?: Record<string, string | number>
   /** The field it is about: the dialog shows it under that field (`role`: WEB-18's Role select, shown by the page). */
-  field?: 'name' | 'scopes' | 'expiry' | 'role'
+  field?: 'name' | 'scopes' | 'expiry' | 'role' | 'numbers'
   /** The session sends the person to sign in again (`reauth_required`). */
   reauth?: boolean
   /** A plan limit (WEB-18's service tokens): the words get a link to the usage page. */
@@ -224,16 +232,17 @@ export function tokenProblem(error: unknown): TokenProblem {
   }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
+    if (fields.some(field => field.startsWith('numbers'))) return { key: 'web.apiTokens.numbers.changed', field: 'numbers' }
     if (fields.includes('scopes')) return { key: 'web.apiTokens.error.scopeUnknown', field: 'scopes' }
     if (fields.includes('name')) return { key: 'web.apiTokens.create.nameTooLong', field: 'name' }
     if (fields.includes('expiresInDays')) return { key: 'web.apiTokens.create.expiryInvalid', field: 'expiry' }
   }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (code === 'feature_disabled' && detailsOf(error).flag === 'cloud.company_map') return { key: 'web.apiTokens.error.mapOff', field: 'scopes' }
   if (code === 'feature_disabled') return { key: 'web.apiTokens.error.studioOff', field: 'scopes' }
   if (status === 403 || code === 'forbidden') return { key: 'web.apiTokens.error.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 /** The tokens of one organisation the tab lists: not revoked, the soonest to expire first. */

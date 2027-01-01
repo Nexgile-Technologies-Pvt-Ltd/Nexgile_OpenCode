@@ -682,7 +682,8 @@ describe('deciding', () => {
       expect.objectContaining({ verb: 'specs.suggestion.created' }),
       { verb: 'specs.suggestion.outdated', source: 'system', actor: null, data: expect.objectContaining({ document_id: doc.id, kind: 'replace' }) },
     ])
-    expect(await markdownOf(doc.id)).not.toContain('Remove this')
+    // outdated is said of the page as it is now: this can come before its next copy is stored
+    await until(async () => !(await markdownOf(doc.id)).includes('Remove this'), 'the copy of the page without the paragraph', 5000)
   })
 
   test('#1116: an outdated suggestion waits again when an undo brings its text back, and can be accepted', async () => {

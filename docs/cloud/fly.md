@@ -635,6 +635,15 @@ port 587, with STARTTLS. Three things have to hold together:
 - Authenticated SMTP is allowed for the mailbox in Microsoft 365. A changed password, or a tenant policy that
   switches authenticated SMTP off, stops every sign-in code: the secret has to follow a password change at once.
 
+**This password ends.** Microsoft switches it off for every company that does not ask otherwise
+[at the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835).
+From then on nobody gets a code by email, until an administrator of Microsoft 365 switches it on again, which works for some
+months only. The way that stays is [an application that signs in](notifications.md#a-mailbox-of-microsoft-365): an
+administrator does steps 1 to 4 there, then `PLATFORM_SMTP_URL` becomes
+`smtp://notifications%40nxgyle.ai@smtp.office365.com:587?requireTLS=true`, and `PLATFORM_SMTP_MICROSOFT_TENANT`,
+`PLATFORM_SMTP_MICROSOFT_CLIENT_ID` and `PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET` come beside it, all four in one
+`fly secrets import`. This was not done yet on 1 January 2027.
+
 Before changing the secret, check that the sign-in works from the Machine without sending mail: nodemailer's `verify()`
 with the same URL, inside `nexgile-staging-api`. On 17 December 2026 it was accepted, and a sign-in by emailed code
 worked after it. The records Amazon SES used under `staging.nexgileaidynamics.com` went with the Route 53 zone.

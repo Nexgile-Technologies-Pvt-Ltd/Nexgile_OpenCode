@@ -34,13 +34,15 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
+import { isNetworkPath, openedPath } from '../../utils/file-place.ts';
 import { matchesAllowedWritePath } from '../mode-manager.ts';
 import { shippedModeFiles } from '../../modes/prompt-placeholders.ts';
 import { builtinSkillsDir } from '../../skills/builtin-skills.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
 import { getDangerousSedReason, onlyReadsByItsArguments, sedScriptArguments } from '../bash-validator.ts';
 import { READ_ONLY_ARGUMENT_INSPECTORS } from '../read-only-arguments.ts';
-import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
+import { containerLine } from './container-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, wrapperFolders } from './shell-commands.ts';
 import { foldersReadBelow, literalVariables, searchPatternIndex, withVariables } from './shell-reach.ts';
 
 export type ScopeAccess = 'read' | 'write';
@@ -128,11 +130,8 @@ function foldersAboveHome(path: string, home: string): number | null {
   return at.includes('**') ? 0 : Math.max(0, to.length - at.length);
 }
 
-function toAbsolute(word: string, base: string): string | null {
-  if (!word || word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(') || word.includes('`')) return null;
-  const expanded = expandHome(word);
-  return isAbsolute(expanded) ? resolve(expanded) : resolve(base, expanded);
-}
+/** The path of a file tool: no shell reads it, so `$(x)`, `-x` and `a://b` are names of files there, which `..` can leave as every other. */
+const toAbsolute = (path: string, base: string): string | null => (path.trim() ? openedPath(path, base) : null);
 
 /**
  * A word of a shell command as an absolute path, or null when it is no path or a
@@ -222,6 +221,12 @@ export function connectedFolders(ctx: FolderScopeContext): string[] {
  */
 export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: FolderScopeContext, folders = connectedFolders(ctx), below = 0): boolean {
   if (HARMLESS_TARGETS.has(absPath)) return true;
+  // Another computer: who only looks there has signed in at it, so the folders are compared as they are written
+  if (isNetworkPath(absPath) && !folders.some(folder => isPathInside(folder, absPath))) {
+    return access === 'write'
+      ? !!ctx.allowedWritePaths?.length && matchesAllowedWritePath(absPath, ctx.allowedWritePaths)
+      : !!ctx.readableFolders?.some(folder => isPathInside(folder, absPath));
+  }
   const target = normalizeFolderPath(absPath);
   if (folders.some(folder => isPathInside(folder, target))) return true;
   if (hostHome && (access === 'read' ? [hostHome.home] : hostHome.writable).some(folder => isPathInside(folder, target))) return true;
@@ -266,19 +271,25 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     // resolve inside it (`cd /etc && echo x > f` writes /etc/f). Windows QA run, F6.
     // Commands are followed in order without subshell scoping, which can only make
     // a later relative path look further away, never closer.
-    const moved = cmd.redirects.length === 0 ? changedDirectory(cmd.argv.map(word => withVariables(word, variables)), base, platform) : null;
-    if (moved) {
-      found.push({ path: moved, access: 'read' });
-      base = moved;
-      continue;
-    }
     for (const redirect of cmd.redirects) {
       if (/^\d+$/.test(redirect.target) || redirect.target.startsWith('&')) continue;
       const abs = shellWordToPath(withVariables(redirect.target, variables), base, platform);
       if (abs) found.push({ path: abs, access: redirect.op.includes('>') ? 'write' : 'read' });
     }
+    const moved = changedDirectory(cmd.argv.map(word => withVariables(word, variables)), base, platform);
+    if (moved) {
+      found.push({ path: moved, access: 'read' });
+      base = moved;
+      continue;
+    }
     const argv = unwrapCommand(cmd.argv).argv.map(word => withVariables(word, variables));
     if (argv.length === 0) continue;
+    // `env -C /etc tee hosts`: the command alone runs there
+    let here = base;
+    for (const folder of wrapperFolders(cmd.argv)) {
+      here = shellWordToPath(withVariables(folder, variables), here, platform) ?? here;
+      found.push({ path: here, access: 'read' });
+    }
     const name = commandBaseName(argv[0]!);
     // An interpreter's inline code or a shell script string is not a path
     if (/^(sh|bash|zsh|dash|eval|python3?|node|bun|deno|ruby|perl|php)$/.test(name) && argv.some(a => a === '-c' || a === '-e')) continue;
@@ -293,26 +304,31 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const scripts = name === 'sed' || name === 'gsed' ? sedScriptArguments(argv.slice(1)) : undefined;
     if ((name === 'gh' || name === 'glab') && argv[1] === 'api') {
       for (const file of filesApiCallReads(argv.slice(2))) {
-        const abs = shellWordToPath(file, base, platform);
+        const abs = shellWordToPath(file, here, platform);
         if (abs) found.push({ path: abs, access: 'read' });
       }
       continue;
     }
+    const container = containerLine(argv);
+    for (const { word, access, all } of container?.hostFiles ?? []) {
+      const abs = shellWordToPath(word, here, platform);
+      if (abs) found.push(all ? { path: abs, access, below: Infinity } : { path: abs, access });
+    }
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
-    const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), base, platform) : undefined;
+    const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), here, platform) : undefined;
     const classPaths = JVM_COMMANDS.has(name) ? classPathsOf(argv.slice(1), platform) : undefined;
     const below = foldersReadBelow(name, argv.slice(1));
     const pattern = searchPatternIndex(name, argv.slice(1));
     // After `cd /home` a bare name is a path too: `ls anna`
-    const aboveHome = (foldersAboveHome(base, normalizeFolderPath(homedir())) ?? 0) > 0;
+    const aboveHome = (foldersAboveHome(here, normalizeFolderPath(homedir())) ?? 0) > 0;
     let namesFolder = false;
     for (const [index, word] of argv.slice(1).entries()) {
-      if (scripts?.has(index)) continue;
+      if (scripts?.has(index) || container?.settled.has(index)) continue;
       const libraries = classPaths?.get(index);
       if (libraries) {
         for (const library of libraries) {
-          const abs = shellWordToPath(library, base, platform);
+          const abs = shellWordToPath(library, here, platform);
           if (abs) found.push({ path: abs, access: 'read' });
         }
         continue;
@@ -327,17 +343,17 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       if (!looksLikePath || /\s/.test(candidate)) continue;
       // Escape sequences (`tr ':' '\n'`, `'\t'`) are no paths: `\n` read as C:\n on Windows
       if (/^(?:\\.)+$/.test(candidate)) continue;
-      const abs = shellWordToPath(candidate, symlink?.targets.has(index) ? symlink.folder : base, platform);
+      const abs = shellWordToPath(candidate, symlink?.targets.has(index) ? symlink.folder : here, platform);
       // `cp` reads what it copies and writes only its destination
       const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) || readByOption?.has(index)
         ? 'read' : 'write';
-      if (!abs) continue;
+      if (!abs || (index === pattern && isNetworkPath(abs, platform))) continue;
       const goesBelow = access === 'read' && below > 0 && index !== pattern;
       namesFolder ||= goesBelow;
       found.push(goesBelow ? { path: abs, access, below } : { path: abs, access });
     }
     // `cd / && rg password` names no folder: it searches the one it runs in
-    if (below > 0 && !namesFolder) found.push({ path: base, access: 'read', below });
+    if (below > 0 && !namesFolder) found.push({ path: here, access: 'read', below });
   }
   return found;
 }

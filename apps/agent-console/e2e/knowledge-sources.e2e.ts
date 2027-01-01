@@ -171,7 +171,11 @@ test('a source is paused and goes on, and when it is deleted its pages stay or g
   await expect(card(page)).toContainText('Next time')
 
   const remove = async (): Promise<void> => {
-    await main(page).getByText('More settings').click()
+    // after the page was loaded again it can be open by itself, because it was before, and then a press would close it
+    await expect(async () => {
+      if ((await button(page, 'Delete this source').count()) === 0) await main(page).getByText('More settings').click()
+      await expect(button(page, 'Delete this source')).toBeVisible({ timeout: 1_000 })
+    }).toPass()
     await button(page, 'Delete this source').click()
     await expect(dialog(page)).toContainText('Delete the source')
   }
@@ -269,7 +273,7 @@ test('a site that is down is red with its reason, and its pages go on answering'
   expect(await site.get()).toMatchObject({ documents: 8, latest: 1 })
 })
 
-test('1,000 pages: the report is there in a second, somebody finds one of them, and goes through them with the keyboard', async ({ page, context, bench }) => {
+test('1,000 pages: the report is there in a second, somebody finds one of them, and goes through them with the keyboard', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.slow()
   await asOwner(bench, context)
   const site = await readSite(bench, context, { website: { depth: 0 } })

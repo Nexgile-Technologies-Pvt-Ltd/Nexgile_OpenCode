@@ -4,7 +4,7 @@
  * to the sender; no list, log or audit row has them.
  */
 import { createHash } from 'node:crypto'
-import type { Db, OrgTx, Tx } from '@nexgile/db'
+import { asUpkeep, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import { PUSH_LIMITS, type PushDevice, type PushDeviceInput, type PushSettings, type PushShows } from '@nexgile/platform-client'
 import { sealDevice, type PushKey } from './keys.ts'
 import { PUSH_DEFAULTS } from './quiet.ts'
@@ -44,7 +44,7 @@ const DEVICE = (tx: Tx) => tx.fragment`id::text as id, session_id::text as "sess
 
 /** The person's devices, those that ended last (`push.cleanup` takes them away after a month). In `withUser`. */
 export async function devicesOf(tx: Tx, userId: string, sessionId: string, now: Date): Promise<PushDevice[]> {
-  await endSignedOut(tx, userId, now)
+  await asUpkeep(tx, () => endSignedOut(tx, userId, now))
   const rows = await tx.named('push.devices_of')<DeviceRow>`
     select ${DEVICE(tx)} from push_devices where user_id = ${userId} order by ended_at is not null, coalesce(ended_at, created_at) desc, id limit 100`
   return rows.map((d) => deviceJson(d, sessionId, now))

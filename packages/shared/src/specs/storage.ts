@@ -3,7 +3,7 @@
  * `.nexgile/specs/` folder. See ./types.ts for the folder layout.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { join, resolve, sep } from 'path';
 import { getProjectSpecsDir } from '../nexgile-project/paths.ts';
 import {
@@ -24,6 +24,7 @@ import { approvePhase, createWorkflowState, defaultFlowForType, flowPhases, reop
 import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
 import { parsePropertiesDoc, PROPERTIES_FILE_NAME } from './property-tests.ts';
 import { parseTasksMd, tasksProgress } from '@nexgile/spec-model/tasks-md';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // SPC-01: the spec name rules live in spec-model, so platform-api names specs as this module does.
 export { slugifySpecName };
@@ -94,7 +95,7 @@ function mtimeOf(path: string): number | undefined {
 
 function readText(path: string): string | undefined {
   try {
-    return readFileSync(path, 'utf-8');
+    return readProjectText(path);
   } catch {
     return undefined;
   }

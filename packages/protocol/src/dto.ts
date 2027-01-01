@@ -643,11 +643,11 @@ export type SessionEvent =
   | { type: 'tool_start'; sessionId: string; toolName: string; toolUseId: string; toolInput: Record<string, unknown>; toolIntent?: string; toolDisplayName?: string; toolDisplayMeta?: ToolDisplayMeta; turnId?: string; parentToolUseId?: string; timestamp?: number }
   // toolInput: replaces the input sent with tool_start (a browser_tool password fill is redacted once its result is known)
   | { type: 'tool_result'; sessionId: string; toolUseId: string; toolName: string; result: string; turnId?: string; parentToolUseId?: string; isError?: boolean; timestamp?: number; toolInput?: Record<string, unknown>; toolDiffStats?: { additions: number; deletions: number }; artifact?: import('@nexgile/core/types').ArtifactToolRef; underRules?: import('@nexgile/core/types').MessageUnderRules }
-  | { type: 'error'; sessionId: string; error: string; timestamp?: number }
+  | { type: 'error'; sessionId: string; error: string; /** What the card of the error is called, where it is not only "Error". */ title?: string; timestamp?: number }
   | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean }
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
-  | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work' }
+  | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_memory' | 'waiting_for_tools' | 'model_at_work' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
   | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete' | 'computer_waits' | 'computer_answered'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice; /** Which limit of the chat ended the turn */ limit?: 'cost' | 'steps' }
   | { type: 'title_generated'; sessionId: string; title: string }
@@ -894,7 +894,7 @@ export type SessionCommand =
    * working directory. Returns `{ success: true, savedPath }` or `{ success: false, error }`.
    */
   | { type: 'saveUiPreviewToProject'; path: string }
-  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
+  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. Pages ask `sessions:getCopy` now, which needs no place as an editor; these two stay for a page that is older than its server. */
   | { type: 'exportMarkdown'; includeToolCalls?: boolean }
   | { type: 'exportHtml'; includeToolCalls?: boolean }
   | { type: 'refreshTitle' }
@@ -1049,7 +1049,7 @@ export type { SharedAuthRequest as AuthRequest }
  * Agent), as the chat shows it. A suggestion that names a mode carries the mode's display name.
  */
 export type UserQuestionRequest = { requestId: string; sessionId: string } & (
-  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string }>; approval?: boolean; spec?: SpecCheckpointCard }
+  | { kind: 'followup'; question: string; suggestions: Array<{ answer: string; mode?: string; modeName?: string; /** With `word`: what it can mean, and what sets it apart. */ title?: string; about?: string }>; approval?: boolean; spec?: SpecCheckpointCard; /** The app writes the question: what this word of the person means. */ word?: string }
   | { kind: 'questions'; questions: Array<{ header: string; question: string; options: Array<{ label: string; description: string }>; multiple?: boolean; default?: string }> }
 )
 

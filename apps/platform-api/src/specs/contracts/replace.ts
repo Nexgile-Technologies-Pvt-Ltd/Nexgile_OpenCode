@@ -4,9 +4,10 @@
  * lines that differ, and comments and suggestions on the other lines stay where they are.
  *
  * As a restore does it (`../versions/restore.ts`): under the document's row lock 409 `document_locked` for an approved
- * contract and 409 `stale_revision` when it is not at the revision the person saw, then a version of the text before
- * ("Before replace", which takes the change back), the change with the revision as its precondition, and a version
- * `import` of the result.
+ * contract and 409 `stale_revision` when it is not at the revision the person saw, also when somebody typed a moment ago
+ * and the revision has not followed yet; what the person themself typed since is no reason to refuse. Then a version of the
+ * text before ("Before replace", which takes the change back), the change with the revision as its precondition, and a
+ * version `import` of the result.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ReplaceContractResult } from '@nexgile/platform-client'
@@ -14,6 +15,7 @@ import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { onlyChangedBySince } from '../collab/authors.ts'
 import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion, type DocumentVersionKind } from '../collab/versions.ts'
@@ -36,7 +38,7 @@ const stale = (revision: number) => new ApiError('stale_revision', 'The API cont
 async function lockedState(tx: OrgTx, documentId: string, forUpdate: boolean): Promise<{ revision: number; lock: string; sha: string }> {
   const rows = await tx.named('specs.contracts.replace_state')<{ revision: number; lock: string; sha: string }>`
     select revision::float8 as revision, lock, markdown_sha256 as sha from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null
-    ${forUpdate ? tx.fragment`for update` : tx.fragment``}`
+    ${forUpdate ? tx.fragment`for no key update` : tx.fragment``}`
   if (!rows[0]) throw new ApiError('not_found')
   if (rows[0].lock === 'approved') throw new ApiError('document_locked')
   return rows[0]
@@ -56,9 +58,13 @@ export async function replaceContract(env: ReplaceEnv, orgId: string, actor: Spe
       const contract = await getContract(tx, documentId)
       if (!contract) throw new ApiError('not_found', 'There is no such API contract.')
       const state = await lockedState(tx, documentId, true)
-      if (state.revision !== revision) throw stale(state.revision)
-      if (state.sha === shaOf(text)) return { contract, before: null }
+      if (state.revision === revision && state.sha === shaOf(text)) return { contract, before: null }
+      // the version holds every stored letter, and its revision counts them: the document's own follows two seconds behind
       const before = await writeDocumentVersion(tx, documentId, { kind: 'auto', name: BEFORE_REPLACE_NAME, createdBy: actor.userId }, versionCtx)
+      if (before.revision !== revision) {
+        const own = actor.source === 'person' && revision < before.revision && (await onlyChangedBySince(tx, { specId: contract.specId, documentId, revision, userId: actor.userId! }))
+        if (!own) throw stale(before.revision)
+      }
       if (before.materialized) after.push(before.materialized)
       return { contract, before }
     },

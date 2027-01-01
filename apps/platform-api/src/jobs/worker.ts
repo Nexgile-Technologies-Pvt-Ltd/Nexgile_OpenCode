@@ -22,6 +22,7 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
+import { isOwnKeyAway } from '../modules/keys/provider.ts'
 import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
@@ -33,6 +34,8 @@ export const SOON_MS = 50
 export const NEXT_MS = 10
 /** How often a worker asks for the time of the database; in between it counts itself. */
 export const CLOCK_ASKED_MS = 60_000
+/** So long work for later waits while the lines before it keep every place full. From then on it has one place of eight, or the same noise that keeps them full would put it off for good. */
+export const LATER_MS = 5_000
 
 /** So long at least, and at most twice as long, a job that has ended counts for the turn of its organisation (jobs.ts of @nexgile/db). */
 export const RAN_MS = 10_000
@@ -63,9 +66,13 @@ export function createRanJobs(now: () => number = Date.now) {
 /** So long a job waits that found no room on the disk of the database. */
 export const DISK_FULL_AGAIN_MS = 60_000
 
+/** CTL-9: so long a job waits that needed an organisation's own key, and found it refused or away. Once the organisation is locked for it, its jobs are not taken at all. */
+export const OWN_KEY_AGAIN_MS = 5 * 60_000
+
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
   if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
+  if (isOwnKeyAway(err)) return { retryAt: new Date(Date.now() + OWN_KEY_AGAIN_MS), isNotCounted: true }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }
 
@@ -136,6 +143,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
   const taken = new Map<JobPlaces, number>()
+  /** Since when something of these places waits that no look came to, because the lines before it took every place. */
+  const passedOver = new Map<JobPlaces, number>()
   /** The claim in which the kinds of these places got something last. */
   const gotLast = new Map<JobPlaces | null, number>()
   let claims = 0
@@ -207,7 +216,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
-          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all(), kinds.filter((kind) => registry.get(kind)?.evenLocked))
           for (const job of jobs) startJob(job)
           if (jobs.length > 0) gotLast.set(of, ++claims)
           if (jobs.length < ask) return
@@ -216,13 +225,31 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         others ||= free === 0
         isFull ||= free === 0 && room <= places
       }
+      // One question for all lines: each claim is several more, and with a dozen lines most of them found nothing, while places that had got free stood empty
+      const due = shared.size > 0 && running.size < concurrency ? await queue.dueKinds() : null
+      const waiting = (kinds: string[]) => (due ? kinds.filter((kind) => due.has(kind)) : kinds)
+      const isFree = (places: JobPlaces) => places.most(concurrency) - (taken.get(places) ?? 0)
       // null: the kinds without places of their own
       const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
       const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
+      if (due) {
+        const later = [...shared.keys()].filter((places) => rank(places) === 2)
+        for (const places of later) if (waiting(shared.get(places)!).length === 0) passedOver.delete(places)
+        const late = [...passedOver].filter(([places, since]) => performance.now() - since >= LATER_MS && isFree(places) > 0).sort((a, b) => a[1] - b[1])[0]?.[0]
+        if (late && later.reduce((sum, places) => sum + (taken.get(places) ?? 0), 0) < Math.floor(concurrency / 8)) {
+          await claim(waiting(shared.get(late)!), late, 1)
+          // those that wait for longer are before it now
+          passedOver.set(late, performance.now() - LATER_MS)
+        }
+      }
       for (const places of inOrder) {
-        if (isFull && rank(places) === 2) break
-        if (places) await claim(shared.get(places)!, places, places.most(concurrency) - (taken.get(places) ?? 0))
-        else await claim(unshared, null, concurrency)
+        const kinds = waiting(places ? shared.get(places)! : unshared)
+        if (isFull && places && rank(places) === 2) {
+          if (due && kinds.length > 0 && !passedOver.has(places)) passedOver.set(places, performance.now())
+          continue
+        }
+        if (places) passedOver.delete(places)
+        await claim(kinds, places, places ? isFree(places) : concurrency)
       }
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0

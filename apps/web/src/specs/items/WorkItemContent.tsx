@@ -24,7 +24,6 @@ import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent,
 import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { unlessGone } from '../specs-errors'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
@@ -39,6 +38,7 @@ import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
+import { DeleteItemDialog } from './DeleteItemDialog'
 import { RunInCloudButton } from './RunInCloudButton'
 import { readOpenWaits } from './done-waits'
 import { useConfirmDone } from './DoneWaitsDialog'
@@ -509,16 +509,12 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       )}
       {doneDialog}
       {item && deleting && (
-        <ConfirmDialog
-          name="delete-item"
-          danger
-          title={t('specs.workItems.deleteItem.title', { key: item.key })}
-          description={t('specs.workItems.deleteItem.body')}
-          confirmLabel={t('specs.workItems.page.deleteItem')}
-          busyLabel={t('specs.workItems.deleteItem.busy')}
-          describe={workItemProblem}
-          onConfirm={async () => {
-            await unlessGone(client.call('specs.workItems.delete', { params }))
+        <DeleteItemDialog
+          item={item}
+          comments={comments.status === 'ready' ? comments.items.length : undefined}
+          params={params}
+          client={client}
+          onDeleted={() => {
             if (recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, item.key))
             onDeleted()
           }}

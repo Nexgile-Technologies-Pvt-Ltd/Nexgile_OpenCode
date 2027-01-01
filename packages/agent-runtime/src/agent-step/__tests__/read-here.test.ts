@@ -28,6 +28,18 @@ describe('what the agent has read, as sources', () => {
     ])
   })
 
+  test('the customer that a document names is a part of it, once, in both forms of an entry', () => {
+    const [deal, lamps] = [document('deal'), document('lamps')]
+    const about = [{ thing: 'customer', title: 'Customer', key: 'C-004711', name: 'Nordwerk Handels GmbH', in: 'crm', place: 'Parties', is_asked: true }, { thing: 'order', title: 'Order', key: null, name: null, in: 'erp', place: '', is_asked: false, may_be: [{ key: '17', name: null }, { key: '18', name: null }] }]
+    const names = { place: '', text: 'about Customer C-004711 (Nordwerk Handels GmbH) in crm' }
+    const entries = ['page 1', 'page 2'].map((place) => ({ title: deal.title, address: deal.address, place, text: 'One.', about }))
+    expect(ofDocuments(markAsData('read x', JSON.stringify([...entries, { title: lamps.title, address: lamps.address, place: '', text: 'Two.', about: [about[1]] }])), [deal, lamps], from).map(({ parts }) => parts.slice(1))).toEqual([
+      [{ place: 'page 1', text: 'One.' }, names, { place: 'page 2', text: 'One.' }], [{ place: '', text: 'Two.' }],
+    ])
+    const asText = `${deal.title}, page 1\n${deal.address}, version 7, about Customer C-004711 (Nordwerk Handels GmbH) in crm, named at Parties\n\nOne.`
+    expect(ofDocuments(markAsData('read x', JSON.stringify([asText])), [deal], from)[0]!.parts.slice(1)).toEqual([{ place: 'page 1', text: 'One.' }, { ...names, text: `${names.text}, named at Parties` }])
+  })
+
   test('a document that the package does not let the agent use names no source of its own', () => {
     const old = document('refunds', { why: 'not_approved' })
     const [only, ...more] = ofDocuments(markAsData('read find-rules', JSON.stringify([{ title: old.title, address: old.address, place: '', text: 'One.' }])), [old], from)

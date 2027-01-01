@@ -1,7 +1,7 @@
 /** Why something about findings was refused, in words. */
 import { agentsProblem } from '../agents/agents-errors'
 import type { FindingSourceKind } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidPaths, invalidReasons, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, detailString, invalidPaths, invalidReasons, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 export interface SecurityProblem {
   key: string
@@ -53,9 +53,10 @@ export function securityProblem(error: unknown): SecurityProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.security.problem.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.security.problem.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }
 
 export type ScannerField = 'address' | 'account' | 'key' | 'result'

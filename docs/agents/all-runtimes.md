@@ -31,7 +31,12 @@ Then comes one line for each Runtime and area:
 | Quality | The mean of what [judges](judges.md) said of the runs that they scored, from 1 to 5. Below 4 it is marked |
 | Answers for it | The people and roles that [answer for the agents](agents-list.md) of this area, whoever answers for the most first |
 
-An area for tests has a line only when something ran in it in these days, because that can cost money too. Its runs and its cost are in the sums, its agents are not in "Agents at work". An area that the settings of a Runtime do not have any more keeps its line while its days
+An area for tests has a line only when something ran in it in these days, because that can cost money too. Its runs and its cost are in the sums, its agents are not in "Agents at work".
+
+**Runs for tests are in none of these numbers**, in no area: what the tests of a package or of a draft did is no work. A run that another run started is a part of that one, so its
+cost counts, and it is no run of its own. The [reports for any days](#reports-for-any-days) have both, where an area lets Studio know its use, so their numbers can be higher for the same days.
+
+An area that the settings of a Runtime do not have any more keeps its line while its days
 count. A Runtime that was not heard for five minutes keeps its last numbers and says when it was heard last.
 
 **A number that is missing says why.** "Not known": the Runtime was not heard yet, or its version does not tell this number. "Kept back": the settings of the
@@ -45,7 +50,8 @@ Two lists stand below:
   newest [content rules](content-rules.md). Areas for tests are left out, because they try what comes.
 
 **Save as CSV** gives a file with one row for each Runtime and area, with the same numbers and the same words where a number is missing, written as
-[your spreadsheet](../specs/work-item-views.md#a-table-in-your-spreadsheet) takes it. The [record](../cloud/audit-log.md) says who took it.
+[your spreadsheet](../specs/work-item-views.md#a-table-in-your-spreadsheet) takes it. Its times are by the clock
+of your computer, and the heading says which: `Last heard (Europe/Berlin)`. With more than 5,000 lines the page and the name of the file say how many there are. The [record](../cloud/audit-log.md) says who took it.
 
 ## From a number to its runs
 
@@ -77,9 +83,9 @@ Middle, average and 95 of 100 come from sums of rough times, as in a Runtime: at
 
 ### What a Runtime tells for it
 
-By itself, only [what the page above has](#what-a-runtime-tells-and-what-it-keeps-back): runs, failed runs, cost and scores of each package. The report says "Not told"
-for all else, and names the areas below **What some areas do not tell**. An administrator of an area decides what more leaves the network, in the Console under
-**Studio**, **What Studio gets to know of the use**, with a reason, or in the settings file as [`tellsUse`](area-settings.md#which-settings):
+By itself, only [what the page above has](#what-a-runtime-tells-and-what-it-keeps-back): runs, failed runs, cost and scores of each package, without runs for tests and
+with the cost alone of a run that another run started. The report says "Not told" for all else, and names the areas below **What some areas do not tell**. An administrator of an area
+decides what more leaves the network, in the Console under **Studio**, **What Studio gets to know of the use**, with a reason, or in the settings file as [`tellsUse`](area-settings.md#which-settings):
 
 | `tellsUse` | Studio gets for each day |
 | --- | --- |

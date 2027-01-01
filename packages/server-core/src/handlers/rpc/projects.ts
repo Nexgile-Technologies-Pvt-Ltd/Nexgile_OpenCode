@@ -41,7 +41,11 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const projects = loadWorkspaceProjects(workspaceRootPath)
     pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId }, workspaceId, projects)
     const { threadsServiceStarted, getThreadsService } = await import('../../threads/service')
-    if (threadsServiceStarted()) getThreadsService().projectsSaved(projects.map(project => project.config.id))
+    if (threadsServiceStarted()) {
+      const ids = projects.map(project => project.config.id)
+      getThreadsService().projectsSaved(ids)
+      getThreadsService().goals?.saved(workspaceId, ids)
+    }
   }
 
   /**
@@ -383,6 +387,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     } catch (error) {
       log.warn(`Could not settle the artifacts of project ${projectSlug}: ${error instanceof Error ? error.message : String(error)}`)
     }
+    if (threadsServiceStarted()) getThreadsService().goals?.gone(workspace.id, project.config.id)
     deleteProject(workspace.rootPath, projectSlug)
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Deleted project ${projectSlug} (deleted ${deletedChats} thread and coordinator chats; unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks; ${options?.artifacts === 'delete' ? 'deleted' : 'kept'} ${artifacts} artifacts; kept ${keptWorktrees.length} thread worktrees)`)

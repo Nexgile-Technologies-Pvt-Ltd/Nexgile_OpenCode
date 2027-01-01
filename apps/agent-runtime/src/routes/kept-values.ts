@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { workflowTitles, type TitleOf } from '../runs/workflow-titles.ts'
+import { packagesForTitles, titledAs, titlesIn, type TitleOf, workflowTitles } from '../runs/workflow-titles.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const LIMIT = 50
@@ -67,7 +67,7 @@ export const keptValueRoutes = [
     who: READERS,
     feature: FEATURE,
     summary: 'What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries.',
-    query: z.object({ /** Words of a name, a workflow or a value, or the key, such as the number of a customer. */ search: Search.optional(), package: Id.optional(), workflow: Id.optional(), after: Cursor.optional() }),
+    query: z.object({ /** Words of a name, of a workflow or its title, or of a value, or the key, such as the number of a customer. */ search: Search.optional(), package: Id.optional(), workflow: Id.optional(), after: Cursor.optional() }),
     answer: z.object({
       values: z.array(z.object(Kept)),
       next: z.string().nullable(),
@@ -75,7 +75,11 @@ export const keptValueRoutes = [
       workflows: z.array(z.object({ package: z.string(), workflow: z.string(), title: z.string().nullable() })),
     }),
     async handle({ runtime, area, query: { search, package: name, workflow, after } }) {
-      const [{ values, workflows }, titleOf] = await Promise.all([runtime.kept.list(area, { text: search ?? null, package: name ?? null, workflow: workflow ?? null, after: after ? { changedAt: after.at, id: after.id } : null, limit: LIMIT }), workflowTitles(runtime, area)])
+      const packages = await packagesForTitles(runtime, area)
+      const titleOf = titlesIn(packages).workflow
+      const { values, workflows } = await runtime.kept.list(area, {
+        text: search ?? null, ...(search !== undefined && { titled: titledAs(packages, search) }), package: name ?? null, workflow: workflow ?? null, after: after ? { changedAt: after.at, id: after.id } : null, limit: LIMIT,
+      })
       const page = values.slice(0, LIMIT)
       const last = page.at(-1)
       return { values: page.map((one) => keptOf(one, titleOf)), next: last && values.length > LIMIT ? cursorOf(last.changedAt, last.id) : null, workflows: workflows.map((one) => ({ ...one, title: titleOf(one.package, one.workflow) })) }

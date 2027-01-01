@@ -1,38 +1,26 @@
 /** The fields that a formula or a condition names, and the same formula with other names for them (GRF-2). Everything else in it stays as somebody has written it. */
-import { type Expr, parseExpression, writeReference } from '@nexgile/agent-spec/expr'
+import { writeReference } from '@nexgile/agent-spec/expr'
+import { namesInText } from '@nexgile/agent-spec/meanings'
 
-function* fieldsIn(expr: Expr): Generator<{ from: number; to: number; path: readonly string[] }> {
-  switch (expr.kind) {
-    case 'literal': return
-    case 'reference':
-      if (expr.reference.root === 'row') yield { from: expr.from, to: expr.to, path: expr.reference.path }
-      return
-    case 'not':
-    case 'minus': return yield* fieldsIn(expr.of)
-    case 'call':
-      for (const arg of expr.args) yield* fieldsIn(arg)
-      return
-    default:
-      yield* fieldsIn(expr.left)
-      yield* fieldsIn(expr.right)
-  }
+/** Whose text it is: of a number over one object, or over a thing. There the name of a table can stand in front of a field, and in a formula a name outside of `sum( )` is another number. */
+export interface TextOf { over: 'object' | 'thing'; isFormula: boolean }
+const PLAIN: TextOf = { over: 'object', isFormula: false }
+
+/** `net_amount`, and over a thing also `invoice.net_amount`. Null: nobody can read it. */
+export function fieldsOfFormula(text: string, of = PLAIN): string[] | null {
+  const found = namesInText(text, of)
+  return found && [...new Set(found.filter(({ isNumber }) => !isNumber).map(({ name }) => name))]
 }
 
-/** Null: nobody can read it. */
-function read(text: string): { from: number; to: number; path: readonly string[] }[] | null {
-  const parsed = parseExpression(text, { inRows: true })
-  return parsed.ok ? [...fieldsIn(parsed.expr)] : null
-}
-
-export const fieldsOfFormula = (text: string): string[] | null => { const found = read(text); return found && [...new Set(found.flatMap(({ path }) => path.slice(0, 1)))] }
-
-export function withOtherNames(text: string, nameOf: (field: string) => string): string | null {
-  const found = read(text)
+/** `nameOf` gets a field as `fieldsOfFormula` gives it. Names of other numbers stay. */
+export function withOtherNames(text: string, nameOf: (field: string) => string, of = PLAIN): string | null {
+  const found = namesInText(text, of)
   if (found === null) return null
   let next = text
-  for (const { from, to, path: [first = '', ...rest] } of found.toSorted((a, b) => b.from - a.from)) {
-    const name = nameOf(first)
-    if (name !== first) next = next.slice(0, from) + writeReference({ root: 'row', path: [name, ...rest] }) + next.slice(to)
+  for (const { name, from, to, isNumber } of found.toSorted((a, b) => b.from - a.from)) {
+    const other = isNumber ? name : nameOf(name)
+    // a formula writes invoice.net_amount without a "${row.…}" around it
+    if (other !== name) next = next.slice(0, from) + (other.includes('.') ? other : writeReference({ root: 'row', path: [other] })) + next.slice(to)
   }
   return next
 }

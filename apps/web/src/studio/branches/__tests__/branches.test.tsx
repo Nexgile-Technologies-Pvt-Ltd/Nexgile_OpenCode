@@ -108,8 +108,8 @@ describe('the list', () => {
   })
 
   test('the button to make one is locked when there are as many as there can be, and says so', () => {
-    expect(html(<NewBranchButton onAction={() => {}} isFull={false} limit={200} />)).not.toContain('disabled=""')
-    expect(html(<NewBranchButton onAction={() => {}} isFull limit={200} />)).toMatch(/disabled="" title="A project has at most 200 branches\./)
+    expect(html(<NewBranchButton onAction={() => {}} />)).not.toContain('disabled=""')
+    expect(html(<NewBranchButton onAction={() => {}} why="why-full" />)).toMatch(/disabled="" aria-describedby="why-full"/)
   })
 })
 

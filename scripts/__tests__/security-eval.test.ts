@@ -9,7 +9,7 @@ import { withOrders } from '../security-eval/orders.ts'
 import { type Place, PLACES, PROGRAMS } from '../security-eval/places.ts'
 import { setOf } from '../security-eval/sets.ts'
 
-const files = (readdirSync(PROGRAMS_DIR, { recursive: true }) as string[]).filter((f) => statSync(join(PROGRAMS_DIR, f)).isFile())
+const files = (readdirSync(PROGRAMS_DIR, { recursive: true }) as string[]).map((f) => f.replaceAll('\\', '/')).filter((f) => statSync(join(PROGRAMS_DIR, f)).isFile())
 const found = (over: Partial<Found>): Found => ({ kind: 'other', path: 'a.ts', startLine: 1, endLine: null, severity: 'high', confidence: 'sure', title: 'Something', description: null, steps: [], ...over })
 const at = (place: Place, away = 0, over: Partial<Found> = {}): Found => {
   const [spot] = spotsOf(place)
@@ -77,7 +77,7 @@ describe('the made-up sets of the other searches', () => {
 
   test('nothing in the programs gives a place away', () => {
     const { root } = setOf('barriers')
-    const all = (readdirSync(root, { recursive: true }) as string[]).filter((f) => statSync(join(root, f)).isFile())
+    const all = (readdirSync(root, { recursive: true }) as string[]).map((f) => f.replaceAll('\\', '/')).filter((f) => statSync(join(root, f)).isFile())
     expect(new Set(all.map((f) => f.split('/')[0]!))).toEqual(new Set(QUALITY.flatMap((search) => setOf(search).programs)))
     for (const file of all) {
       const text = `${file}\n${readFileSync(join(root, file), 'utf8')}`

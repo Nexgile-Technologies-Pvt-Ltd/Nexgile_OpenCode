@@ -251,7 +251,7 @@ test('a person changes a cell, the name and a text by hand: the agent sees it, a
   await context.close()
 })
 
-test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows which lines are left', async ({ bench, browser }) => {
+test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows which lines are left', { tag: '@speed' }, async ({ bench, browser }) => {
   const context = await open(browser)
   const { page, write } = await begun(bench, context, 'sheet-five', {
     'List all lamps': [reads(), shows({ kind: 'table', title: 'All lamps', data: [{ source: 1, columns: [{ title: 'Month', field: 'month' }, { title: 'Lamp', field: 'product' }, { title: 'Turnover', field: 'amount', unit: 'EUR' }] }] }), 'All of them [source 1].'],
@@ -317,7 +317,7 @@ test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows wh
   await context.close()
 })
 
-test('1,000 points are drawn in less than a second after the answer, and two sheets in one answer each have a card', async ({ bench, browser }) => {
+test('1,000 points are drawn in less than a second after the answer, and two sheets in one answer each have a card', { tag: '@speed' }, async ({ bench, browser }) => {
   const context = await open(browser)
   await context.addInitScript(() => {
     const seen: Record<string, number> = {}
@@ -460,6 +460,11 @@ test('with the keyboard alone, and what is wrong is said: a line that is gone, a
   await expect(card(page, /^Turnover by month/)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(sheet.getByRole('heading')).toBeFocused()
+  // the card of an open sheet has a line around it, and another one when it has the focus
+  const lineOf = () => card(page, /^Turnover by month/).evaluate((one) => getComputedStyle(one).outlineWidth)
+  expect(await lineOf()).toBe('1px')
+  await card(page, /^Turnover by month/).focus()
+  expect(await lineOf()).toBe('2px')
   // Escape closes what was opened last: the list, the field of a cell, and then the sheet
   const save = sheet.locator('[data-sheet-save] > summary')
   await save.focus()

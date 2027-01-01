@@ -27,7 +27,7 @@ import { ContextMenuProvider, DropdownMenuProvider } from "@/components/ui/menu-
 import { HotkeyKeycaps } from "@/components/ui/hotkey-keycaps"
 import { SidebarMenu } from "./SidebarMenu"
 import { PANEL_GAP } from "./panel-constants"
-import { useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 
 /** One row of the primary navigation */
 export interface SidebarNavRow {
@@ -55,9 +55,8 @@ interface SidebarPaneProps {
   width: number
   /** Collapsed desktop sidebar keeps primary navigation available as an icon rail. */
   collapsed?: boolean
-  /** Sidebar is the active keyboard zone (roving tab stop) */
-  focused: boolean
-  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
+  /** The arrow keys go from entry to entry, past those that open a menu */
+  onKeyDownCapture: React.KeyboardEventHandler<HTMLDivElement>
   /** The window's title row over the sidebar */
   titleBar: React.ReactNode
   /** "New" — `openInNewWindow` is true for ⌘/Ctrl-click (Gmail-style compose) */
@@ -81,7 +80,7 @@ interface SidebarPaneProps {
 /** Primary-navigation row chrome: 34px, 14px text, 16px glyph */
 const NAV_ROW_CLASS =
   "group flex h-[2.125rem] w-full items-center gap-2.5 rounded-lg px-2 text-[0.875rem] text-foreground select-none outline-none " +
-  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
+  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
   "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
 
 export function SidebarPane({
@@ -89,8 +88,7 @@ export function SidebarPane({
   side,
   width,
   collapsed = false,
-  focused,
-  onKeyDown,
+  onKeyDownCapture,
   titleBar,
   onNewSession,
   newSessionLabel,
@@ -105,7 +103,7 @@ export function SidebarPane({
   getItemProps,
 }: SidebarPaneProps) {
   const { t } = useTranslation()
-  const mayStart = useRightsAllow("sessions:create")
+  const mayStart = useRoleAllows("sessions:create")
   // The list is scrolled: the title row gets its hairline (none while New is at the top)
   const [scrolled, setScrolled] = React.useState(false)
 
@@ -116,8 +114,8 @@ export function SidebarPane({
       className="h-full font-sans relative"
       data-focus-zone="sidebar"
       data-sidebar-collapsed={collapsed ? "true" : "false"}
-      tabIndex={focused ? 0 : -1}
-      onKeyDown={onKeyDown}
+      tabIndex={-1}
+      onKeyDownCapture={onKeyDownCapture}
     >
       <div className="flex h-full flex-col select-none">
         {titleBar}

@@ -107,7 +107,8 @@ test('a door that Studio closes while the dialog is open says so, one whose time
   await dialog.getByRole('button', { name: 'Let in for 1 hour', exact: true }).click()
   await expect(card(page, late)).toContainText('Can look inside')
   await bench.tell('help', { area: AREA, later: HOUR + 1_000 })
-  await expect(card(page, late)).toContainText('Its time was over', { timeout: 15_000 })
+  // the page asks every ten seconds, and leaves a time out when it asked shortly before
+  await expect(card(page, late)).toContainText('Its time was over', { timeout: 25_000 })
 
   await card(page, no).getByRole('button', { name: `Refuse ${no.person} …` }).click()
   await dialog.getByRole('button', { name: 'Refuse', exact: true }).click()

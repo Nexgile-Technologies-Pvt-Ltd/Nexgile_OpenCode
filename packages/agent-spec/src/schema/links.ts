@@ -6,9 +6,10 @@
  * object (`key_rule`) makes the common key of the thing of them.
  */
 import { z } from 'zod'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { keyReadingProblems, KeyReadingSchema } from './key-rules.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { MissingSchema } from './missing.ts'
 import { RUNS_ALWAYS, sayMissing } from './problems.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
 
@@ -54,6 +55,8 @@ export const LinkSchema = z
       })
       .describe('The link holds only then. For a column that means two things: type 1 is a person, type 2 a company.')
       .optional(),
+    missing: MissingSchema.optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((value, ctx) => {

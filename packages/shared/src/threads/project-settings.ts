@@ -166,6 +166,8 @@ export const projectThreadSettingsSchema = z.object({
   landingPrompt: z.string().max(LANDING_PROMPT_MAX).optional(),
   /** SHW-2: **Share the app of each thread in its pull request**, in a cloud workspace. Absent: off. */
   previewInPullRequest: z.boolean().optional(),
+  /** PRQ-10: **When a part of a stack changes, bring those above it up to date with**: a merge (the default), or a rebase of branches that only threads wrote. */
+  stackUpdate: z.enum(['merge', 'rebase']).optional(),
   /** **Coordinator profile and effort**. */
   coordinator: projectModelChoiceSchema.optional(),
   /** **Thread profile and effort**. */
@@ -202,6 +204,7 @@ export interface ProjectThreadSettings {
   landing: ThreadLanding
   landingPrompt: string
   previewInPullRequest: boolean
+  stackUpdate: 'merge' | 'rebase'
   coordinator: ProjectModelChoice
   threads: ProjectModelChoice
   approvals: ThreadApprovals
@@ -274,6 +277,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     landing: threadLanding(config),
     landingPrompt: stored.landingPrompt ?? '',
     previewInPullRequest: stored.previewInPullRequest ?? false,
+    stackUpdate: stored.stackUpdate ?? 'merge',
     coordinator: { effort: DEFAULT_COORDINATOR_EFFORT, ...stored.coordinator },
     threads: { ...stored.threads },
     approvals: { ...stored.approvals },

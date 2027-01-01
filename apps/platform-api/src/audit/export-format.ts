@@ -15,7 +15,7 @@
  * spreadsheets; JSON Lines is the format that proves anything.
  */
 import { AUDIT_GENESIS_HASH, chainedLine } from '@nexgile/shared/audit/chain'
-import { CSV_BEGIN, csvCell, csvLines, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { CSV_BEGIN, csvCell, csvLines, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import type { AuditExportScope, AuditPlatformEventRecord, AuditPlatformExportFooter, AuditPlatformExportHeader } from '@nexgile/shared/audit/types'
 import { sortKeysDeep, type ChainRow } from './canonical.ts'
 
@@ -118,8 +118,9 @@ export const CSV_COLUMNS = [
 
 const csvLine = (cells: readonly unknown[], separator?: CsvSeparator): string => (separator ? csvLines([cells], separator) : `${cells.map(csvCell).join(',')}\n`)
 
-/** `separator`: the file is for the spreadsheet of a person. Without one it is for programs. */
-export const csvHeaderLine = (separator?: CsvSeparator): string => (separator ? CSV_BEGIN : '') + csvLine(CSV_COLUMNS, separator)
+/** `separator`: the file is for the spreadsheet of a person. Without one it is for programs. `timeZone`: the clock of its times. */
+export const csvHeaderLine = (separator?: CsvSeparator, timeZone?: string): string =>
+  (separator ? CSV_BEGIN : '') + csvLine(CSV_COLUMNS.map((column) => (column === 'timestamp' ? csvTimeHead(column, timeZone) : column)), separator)
 
 const FORMULA_START = /^[=+\-@\t\r]/
 
@@ -134,10 +135,10 @@ export function guardFormulaStrings(value: unknown, depth = 0): unknown {
 }
 
 /** One CSV line (with its newline) for the `n`th event of the file. */
-export function csvEventLine(n: number, row: ExportRow, separator?: CsvSeparator): string {
+export function csvEventLine(n: number, row: ExportRow, separator?: CsvSeparator, timeZone?: string): string {
   const cells: Record<(typeof CSV_COLUMNS)[number], unknown> = {
     seq: n,
-    timestamp: row.ts,
+    timestamp: csvTimes(timeZone)(row.ts),
     actor_type: row.actor_type,
     actor_id: row.actor_id,
     actor_name: row.display_name,

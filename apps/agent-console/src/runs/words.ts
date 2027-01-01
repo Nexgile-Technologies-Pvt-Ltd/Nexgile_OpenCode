@@ -3,6 +3,7 @@ import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-ru
 import { checkIn } from '@nexgile/agent-spec/content'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
 import type { Times } from './times.ts'
 import { nameIn, type RunNames } from './types.ts'
 
@@ -86,7 +87,7 @@ export class Words {
   }
 
   quoted(text: string): string {
-    return this.t('runs.quoted', { text: text.replace(/\s+/g, ' ').trim() })
+    return this.t('runs.quoted', { text: visible(text.replace(/\s+/g, ' ').trim()) })
   }
 
   /** `of`: the other package that has it. */
@@ -105,7 +106,7 @@ export class Words {
     return at < 1 ? null : this.agent(id.slice(at + 1), id.slice(0, at))
   }
   /** Of somebody outside the company, the name is a value of the case. */
-  person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
+  person = (id: string): string => visible(nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id))
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
   /** A tool by the name that a model knows: its id, or its kind and its id when two have the same id. */

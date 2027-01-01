@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_LIMITS, type DemandList, type DemandSection, type DemandSectionDetail } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptLine } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { ReadState } from '../feature-rules/useQuietRead'
@@ -38,7 +39,7 @@ export function SectionsView({ client, orgId, projectId, list, sections, mayEdit
   const { t } = useTranslation()
   const id = useId()
   const [{ sections: filter }, setFilter] = useChoicesInAddress<{ sections: SectionFilter }>(ALL_SECTIONS, { sections: FILTERS })
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useKeptLine('sections')
   if (sections.status === 'loading') return <SkeletonRows rows={4} label={t('specs.demands.loading')} />
   if (sections.status === 'error') return <SpecsProblemNotice problem={demandsProblem(sections.error)} onRetry={onRetry} />
   // an open one stays while it is worked on, whatever the filter says

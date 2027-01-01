@@ -72,22 +72,6 @@ export async function listClassMarks(tx: AreaTx, caseId: string): Promise<ClassM
     where area_id = ${tx.area} and case_id = ${caseId} order by set_aside_by is not null, rank desc, at, mark limit 100`)
 }
 
-/**
- * What these runs of a case have said about its class goes with their data: the words of people about a lower one, and the digests of texts, because whoever has a digest can try texts until one
- * fits. The class stays, and so does who has agreed to what.
- */
-export async function forgetClassWords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  await sql`update class_marks x set mark = 'deleted ' || gen_random_uuid() where ${saidIn(tx, runIds)}`
-  await sql`update class_changes x set reason = '[deleted]', note = case when note is null then null else '[deleted]' end where ${saidIn(tx, runIds)}`
-}
-
-/** The records of these runs are gone, and what they have said about a class goes too. The class itself stays with the case. */
-export async function deleteClassWords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  await sql`delete from class_changes x where ${saidIn(tx, runIds)}`
-  await sql`delete from class_marks x where ${saidIn(tx, runIds)}`
-}
 /** Both tables are found by the case. */
 function saidIn(tx: AreaTx, runIds: readonly string[]) {
   const those = JSON.stringify(runIds)

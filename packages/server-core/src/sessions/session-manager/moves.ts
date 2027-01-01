@@ -58,7 +58,7 @@ export async function chatToMove(this: SessionManager, sessionId: string, worksp
   const sources = loadWorkspaceSources(rootPath).filter(source => (managed.enabledSourceSlugs ?? []).includes(source.config.slug)).map(source => source.config)
   const tools = new Set(stored.messages.map(message => message.toolName).filter(name => name !== undefined))
   return {
-    id: sessionId, name: managed.name ?? '', folder: getSessionStoragePath(rootPath, sessionId), messages: stored.messages,
+    id: sessionId, name: managed.name ?? '', folder: getSessionStoragePath(rootPath, sessionId), messages: stored.messages, createdAt: stored.createdAt,
     settings: {
       ...(managed.codingMode ? { codingMode: true } : {}), ...(managed.modeSlug ? { modeSlug: managed.modeSlug } : {}),
       ...(managed.permissionMode ? { permissionModeAtMost: managed.permissionMode } : {}),

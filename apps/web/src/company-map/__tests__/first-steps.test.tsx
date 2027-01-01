@@ -6,6 +6,8 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { firstSteps, type StepFacts } from '../first-steps'
 import { FourSteps, type FirstStepsProps } from '../FirstSteps'
 import { readStepFacts } from '../use-step-facts'
+import type { KnownSource } from '../sources'
+import { WALKS } from '../walks'
 import { madeUpMap, OLIVIA, ORG } from './server'
 
 setupI18n()
@@ -43,8 +45,8 @@ describe('the page', () => {
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/companyMap\.|\{\{/)
   })
   test('leads an owner to the page of each step, and to the settings while the map has no page of its sources', () => {
-    expect(hrefs(draw({ tabs: ALL }).html)).toEqual(['/o/acme/map/sources', '/o/acme/map/drafts', '/o/acme/map/entries?state=open', '/o/acme/map/ask', '/o/acme/map/example'])
-    expect(hrefs(draw({ tabs: ['graph'] }).html)).toEqual(['/o/acme/settings/databases', '/o/acme/map/example'])
+    expect(hrefs(draw({ tabs: ALL }).html)).toEqual(['/guides/company-map', '/o/acme/map/sources', '/o/acme/map/drafts/new', '/o/acme/map/entries?state=open', '/o/acme/map/ask', '/o/acme/map/example'])
+    expect(hrefs(draw({ tabs: ['graph'] }).html)).toEqual(['/guides/company-map', '/o/acme/settings/databases', '/o/acme/map/example'])
     expect(hrefs(draw({ tabs: ['graph', 'entries'] }).step('draft'))).toEqual(['/o/acme/map/entries?page=new'])
     expect(draw({ tabs: ['graph'] }).step('ask')).toContain('data-step-soon')
   })
@@ -54,23 +56,58 @@ describe('the page', () => {
     expect(hrefs(step('sources'))).toEqual([])
     expect(hrefs(step('ask'))).toEqual(['/o/acme/map/ask'])
     const writes = draw({ may: { write: true, approve: false }, tabs: ALL })
-    expect([hrefs(writes.step('draft')), hrefs(writes.step('decide'))]).toEqual([['/o/acme/map/drafts'], []])
+    expect([hrefs(writes.step('draft')), hrefs(writes.step('decide'))]).toEqual([['/o/acme/map/drafts/new'], []])
     const viewer = draw({ org: { slug: 'acme', role: 'viewer' }, sources: null, may: { write: false, approve: false }, tabs: ALL })
-    // the made-up company is for everybody
-    expect(hrefs(viewer.html)).toEqual(['/o/acme/map/example'])
+    // the guide and the made-up company are for everybody
+    expect(hrefs(viewer.html)).toEqual(['/guides/company-map', '/o/acme/map/example'])
     // whoever may ask no source is not told that there is none
     expect(viewer.step('sources')).not.toContain('data-step-there')
+    // and nobody tells them that the map is empty, only that nothing of it is open for them
+    expect([viewer, writes].map(({ html }) => html.includes('data-first-nothing'))).toEqual([true, false])
   })
   test('somebody with a right of an own role finds the button', () => {
     expect(hrefs(draw({ org: { slug: 'acme', role: 'editor', rights: ['data.manage'] }, tabs: ALL }).step('sources'))).toEqual(['/o/acme/map/sources'])
   })
+  test('does not count a source whose database somebody has deleted', () => {
+    const gone = [{ state: 'gone' as const }]
+    const { step } = draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: [...gone, { state: 'ready' }] }, { name: 'Support', ways: [{ state: 'failing' }] }] })
+    expect(step('sources').replace(/<[^>]+>/g, '|')).toContain('2 are connected: ERP and Support.')
+    expect(draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: gone }] }).step('sources')).toMatch(/data-step-state="next"[\s\S]*None is connected yet\./)
+  })
+  test('a source of which nobody has said what may be seen is connected and not ready: the step is the next one, and says what to do', () => {
+    const ways = (...states: NonNullable<KnownSource['ways']>[number]['state'][]) => states.map((state) => ({ state }))
+    const both = draw({ sources: [{ name: 'CRM', ways: ways('choose') }, { name: 'ERP', ways: ways('gone', 'choose') }] }).step('sources')
+    expect(both).toContain('data-step-state="next"')
+    expect(both.replace(/<[^>]+>/g, '|')).toMatch(/2 are connected: CRM and ERP\.\|+Nobody has said yet what may be seen of: CRM and ERP\.\|+Choose what may be seen/)
+    // one way that gives answers is enough, and a database that is away for a minute is a source all the same
+    const ready = draw({ sources: [{ name: 'CRM', ways: ways('choose', 'ready') }, { name: 'ERP', ways: ways('failing') }] }).step('sources')
+    expect([ready.includes('data-step-state="done"'), ready.includes('data-step-unchosen')]).toEqual([true, false])
+  })
   test('names the sources that are there, and not all of many', () => {
     const named = (many: number) => draw({ sources: Array.from({ length: many }, (_, at) => ({ name: `Source ${at + 1}` })) }).step('sources').replace(/<[^>]+>/g, '|')
     expect(named(0)).toContain('None is connected yet.')
+    // an editor sees only those that are open for them, and is not told that the company has none
+    expect(draw({ org: { slug: 'acme', role: 'editor' }, sources: [] }).step('sources')).toContain('None is open for you yet.')
     expect(named(1)).toContain('1 is connected: Source 1.')
     expect(named(3)).toContain('3 are connected: Source 1, Source 2, and Source 3.')
     expect(named(9)).toContain('9 are connected: Source 1, Source 2, Source 3, and others.')
     expect(draw({ sources: [{ name: 'CRM' }, { name: 'ERP' }] }).step('sources')).toContain('data-step-state="done"')
+  })
+})
+
+describe('the walk through everything', () => {
+  const draw = () => renderToStaticMarkup(<I18nextProvider i18n={i18n}><FourSteps org={{ slug: 'acme', role: 'viewer' }} sources={null} /></I18nextProvider>).split('data-walks=""')[1]!
+  const wordsOf = (html: string) => html.replace(/<[^>]+>/g, '|').split('|').filter((one) => one.trim() !== '')
+
+  test('stands below the steps, and says of each walk who made it and how it ended', () => {
+    const rows = draw().split('data-walk="').slice(1).map((row) => row.slice(0, row.indexOf('</tr>')))
+    expect(rows.map((row) => row.slice(0, row.indexOf('"')))).toEqual(WALKS.map(({ id }) => id))
+    expect(wordsOf(rows[0]!.slice(rows[0]!.indexOf('>') + 1))).toEqual(['From nothing to the first answer', 'Olivia, owner', 'A right number over CRM and ERP, in under 60 minutes', 'done'])
+    for (const row of rows) expect(wordsOf(row.slice(row.indexOf('>') + 1))).toHaveLength(4)
+  })
+  test('counts them, and holds no raw key', () => {
+    expect(wordsOf(draw())).toContain('6 of 6 done')
+    expect(wordsOf(draw()).join(' ')).not.toMatch(/companyMap\.|\{\{/)
   })
 })
 

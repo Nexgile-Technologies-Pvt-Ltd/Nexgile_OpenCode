@@ -14,6 +14,7 @@ import { openPointKey, type OpenPointDetail, type SuggestedWording } from '@nexg
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { documentActionsOf } from '../authz.ts'
+import { lockProject } from '../project-docs.ts'
 import type { SourceReader } from '../requirement-sources.ts'
 import { correctRule, rightWords } from '../rule-checks/correction.ts'
 import { checkableRules } from '../rule-certainty.ts'
@@ -68,6 +69,8 @@ export async function holdPoint(tx: OrgTx, env: OpenPointsEnv, items: WorkItemsC
   requireOpenPoints(env, tx.orgId, reader.userId)
   requireOddities(env, tx.orgId, reader.userId)
   await rightsOn(tx, reader, projectId)
+  // the item takes its number from the project, which is held before the point's page (`holdPages`)
+  await lockProject(tx, projectId)
   const point = await lockedPoint(tx, reader, projectId, number, seen)
   const now = new Date(env.now())
   if ((await makeTestItem(tx, items, actor, point, now)) === null) return pointDetail(tx, reader, point)

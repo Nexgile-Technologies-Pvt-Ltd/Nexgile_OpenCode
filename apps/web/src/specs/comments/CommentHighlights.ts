@@ -122,6 +122,7 @@ function markerButton(id: string, label: string, words: string, active: boolean,
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'spec-comment-marker'
+  button.setAttribute('data-over-picture', '')
   button.contentEditable = 'false'
   button.setAttribute('aria-label', label)
   if (words) button.setAttribute('aria-description', words)

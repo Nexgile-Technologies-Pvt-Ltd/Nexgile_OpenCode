@@ -21,8 +21,8 @@ import { BOOK, INVOICE, stepOf, triesPath, TryRuntime } from './support/tries.ts
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-  // 404: what is deleted already. 409: somebody else was faster
-  consoleGuard.allow(/status of (404|409|502)|net::ERR_FAILED/)
+  // 403: a filter in between. 404: what is deleted already. 409: somebody else was faster
+  consoleGuard.allow(/status of (403|404|409|502)|net::ERR_FAILED/)
   await openStudio(page.request, org)
   // Keys and decisions need a sign-in of the last 15 minutes, and a run of all tests is longer
   await signInAs(page, org.owner.email, studioPaths.home(org.slug), { fresh: true })
@@ -73,6 +73,49 @@ test('while the service starts again, each page says so until it can be read', a
       await expect(why).toHaveCount(0)
     })
   }
+})
+
+test('a filter of the network, or a sign-in of it, answers with a page of its own: nobody reads that it is their role, or that something is gone', async ({ page, org }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const at = projectPath(org, project)
+  const words = page.getByText(en('studio.errors.onTheWay'))
+  const PAGES: Array<[path: string, reads: RegExp, there: string]> = [
+    [studioPaths.home(org.slug), /\/studio$/, '[data-studio-home][data-ready]'],
+    [at, new RegExp(`/studio/projects/${project.id}$`), '[data-studio-project][data-ready]'],
+    [`${at}/code`, /\/versions\/1\/package$/, '[data-studio-code="1"][data-ready]'],
+    [mapPath(org, project), /\/map$/, '[data-map-total]'],
+    [releasesPath(org, project, { page: 'key' }), /\/signing$/, '[data-key-page="none"]'],
+    [`${studioPaths.home(org.slug)}/runtimes`, /\/studio\/runtimes$/, '[data-studio-runtimes][data-ready]'],
+  ]
+  for (const [number, [path, reads, there]] of PAGES.entries()) {
+    const status = [403, 404, 200][number % 3]!
+    await test.step(`${status} ${path.replace(at, '')}`, async () => {
+      const service = await serverAway(page, reads, status)
+      await page.goto(path)
+      await expect(page.locator('main').getByRole('alert').filter({ has: words })).toHaveCount(1)
+      for (const wrong of ['studio.errors.notAllowed', 'studio.errors.gone'] as const) await expect(page.getByText(en(wrong))).toHaveCount(0)
+      await service.back()
+      await page.locator('main').getByRole('button', { name: en('common.retry') }).click({ timeout: 10_000 }).catch(async (error: unknown) => { if (!(await page.locator(there).first().isVisible())) throw error })
+      await expect(page.locator(there).first()).toBeVisible()
+    })
+  }
+
+  // what somebody has typed stays, and the next press does it once
+  await page.goto(studioPaths.home(org.slug))
+  await page.locator('[data-studio-new]').first().click()
+  const box = page.getByRole('dialog')
+  await box.getByRole('textbox').first().fill('Answer a letter')
+  const filter = await serverAway(page, /\/studio\/projects$/, 403)
+  await box.locator('button[type="submit"]').click()
+  await expect(words.first()).toBeVisible()
+  await expect(page.getByText(en('studio.errors.notAllowed'))).toHaveCount(0)
+  await expect(box.getByRole('textbox').first()).toHaveValue('Answer a letter')
+  await filter.back()
+  await box.locator('button[type="submit"]').click()
+  await expect(page).toHaveURL(/\/studio\/projects\/[0-9a-f-]{36}/)
+  const all = await platformClient(page.request).call('studio.projects.list', { params: { orgId: org.id } })
+  expect(all.projects.filter(({ title }) => title === 'Answer a letter')).toHaveLength(1)
 })
 
 test('one lost answer: the person notices nothing, and each thing happened once', async ({ page, org, addMember }) => {

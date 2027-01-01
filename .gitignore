@@ -73,6 +73,8 @@ pnpm-lock.yaml
 
 # SSH keys and secrets
 *.pem
+# CTL-10: certificates of authorities that everybody may read, which platform-api's image brings along
+!infra/db/aws-database-authorities.pem
 *.key
 sshkey
 id_rsa*

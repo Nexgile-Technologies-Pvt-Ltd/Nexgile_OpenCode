@@ -153,7 +153,7 @@ describe('threadPrOfMr', () => {
 
   test('the card\'s record: the project path as repo, the iid as number', () => {
     expect(threadPrOfMr(mr({ head_pipeline: { id: 1, status: 'running' } }), 'acme/platform/api', at)).toEqual({
-      number: 7, url: WEB, repo: 'acme/platform/api', title: 'Add the cache', state: 'open', checks: 'pending', review: 'none', mergeable: 'mergeable', at,
+      number: 7, url: WEB, repo: 'acme/platform/api', title: 'Add the cache', state: 'open', checks: 'pending', review: 'none', mergeable: 'mergeable', into: 'main', at,
     })
   })
 

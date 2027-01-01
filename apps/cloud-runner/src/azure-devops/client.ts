@@ -237,6 +237,16 @@ export class AzureDevOpsClient {
     await this.request('pr_update', r.webBase, 'PATCH', this.at(r, r.repository, `/pullrequests/${numberOf(number)}`), r, { description: cutDescription(description) })
   }
 
+  /** PRQ-10: an active pull request takes another target branch (`targetRefName`). */
+  async setTargetBranch(r: AzureRepoRef, number: number, branch: string): Promise<void> {
+    await this.request('pr_update', r.webBase, 'PATCH', this.at(r, r.repository, `/pullrequests/${numberOf(number)}`), r, { targetRefName: HEADS + branch })
+  }
+
+  /** PRQ-10: an abandoned pull request is active again. */
+  async reactivate(r: AzureRepoRef, number: number): Promise<void> {
+    await this.request('pr_update', r.webBase, 'PATCH', this.at(r, r.repository, `/pullrequests/${numberOf(number)}`), r, { status: 'active' })
+  }
+
   /** The newest status of each name, of the last push to the branch: one of an earlier push says nothing about the files now. */
   async statuses(r: AzureRepoRef, number: number): Promise<AzureStatus[]> {
     const a = await this.request('pr_statuses', r.webBase, 'GET', this.at(r, r.repository, `/pullRequests/${numberOf(number)}/statuses`), r)

@@ -7,6 +7,7 @@
 #   sources    what one needs to ask for it. `is_test` stands in the CRM only, so nearly every question about orders needs the CRM too
 #   unit       EUR, %, days, hours, or what is counted
 #   sql        one column for a single value, two for a name and a value. Runs on `customers`, `sales` (the orders that count, in euros), `order_lines`, …
+#   also       right too, where the words of the question leave something open: a line for what belongs to nobody, or a customer who has left us
 #   wrong      what somebody asks who steps into a trap of `traps.yaml`: each gives another number, and a test shows it
 #   ranked     the order of the rows is part of the answer
 #
@@ -37,6 +38,7 @@
   sources: [crm, erp]
   unit: EUR
   sql: select region, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1
+  also: select case when branch is not null then region end, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1
   wrong:
     tests: select region, sum(eur) from every_order where state <> 'cancelled' and ordered_on between '2026-10-01' and '2026-12-31' group by 1
 - id: orders-december
@@ -227,6 +229,7 @@
   sources: [crm, erp]
   unit: customers
   sql: select count(*) from customers c where in_crm and not is_test and not has_left and not exists (select 1 from sales s where s.customer_no = c.no)
+  also: select count(*) from customers c where in_crm and not is_test and not exists (select 1 from sales s where s.customer_no = c.no)
   wrong:
     doubles: select count(*) from crm.accounts a where not is_test and deleted_at is null and not exists (select 1 from sales s where s.customer_no = right(a.account_no, 6)::int)
 - id: orders-on-30-september
@@ -283,7 +286,7 @@
   wrong:
     tests: select channel, 100.0 * count(*) filter (where state = 'cancelled') / count(*) from every_order where ordered_on between '2026-01-01' and '2026-12-31' group by 1
 - id: loyal-customers
-  question: How many customers ordered something in each of the years 2024, 2025 and 2026?
+  question: How many customers ordered something in all three years 2024, 2025 and 2026?
   sources: [crm, erp]
   unit: customers
   sql: select count(*) from (select customer_no from sales group by 1 having count(distinct extract(year from ordered_on)) = 3) x
@@ -312,6 +315,7 @@
   sources: [crm, support]
   unit: customers
   sql: select count(distinct customer_no) from claims where is_open
+  also: select count(distinct customer_no) from claims where is_open and not has_left
   wrong:
     letters: select sum(letters) from claims where is_open and customer_no is not null
 - id: three-customers-with-most-claims
@@ -341,6 +345,7 @@
   sources: [crm, support]
   unit: stars
   sql: select branch, avg(stars) from claims where branch is not null and stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select coalesce(branch, 'unknown'), avg(stars) from claims where stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     letters: select branch, sum(stars * letters) * 1.0 / sum(letters) from claims where branch is not null and stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
 - id: claims-of-service-contracts
@@ -381,6 +386,7 @@
   sources: [erp, support]
   unit: claims
   sql: select country, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select country, count(*) from claims where written_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     letters: select country, sum(letters) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
 - id: claims-2026-by-product-group
@@ -442,6 +448,7 @@
   sources: [crm, salesforce]
   unit: EUR
   sql: select branch, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select coalesce(branch, 'unknown'), sum(eur) from (select branch, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     stages: select branch, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
 - id: open-opportunities-key-accounts
@@ -456,6 +463,7 @@
   sources: [crm, salesforce]
   unit: EUR
   sql: select region, sum(eur) from opportunities where is_open group by 1
+  also: select region, sum(eur) from (select region, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where is_open group by 1
   wrong:
     stages: select region, sum(eur) from opportunities where stage <> 'Closed Won' group by 1
 - id: won-of-left-customers
@@ -487,6 +495,7 @@
   sources: [crm, salesforce]
   unit: customers
   sql: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-03' and '2026-12-31')
+  also: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-10-02' and '2026-12-30')
   wrong:
     twelve_months: select count(distinct customer_no) from opportunities where is_open and customer_no not in (select customer_no from calls where called_on between '2026-01-01' and '2026-12-31')
 - id: won-2026-by-country
@@ -494,6 +503,8 @@
   sources: [erp, salesforce]
   unit: EUR
   sql: select country, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select country, sum(eur) from (select country, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  instead: select a.country, sum(o.eur) from opportunities o join crm.accounts a on right(a.account_no, 6)::int = o.customer_no where o.stage = 'Closed Won' and o.closes_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     stages: select country, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
 - id: opportunities-over-credit-limit
@@ -518,14 +529,15 @@
   unit: EUR
   sql: select coalesce(branch, 'unknown'), sum(cost) from shipments where sent_on between '2026-10-01' and '2026-12-31' group by 1
   wrong:
-    tests: select coalesce(o.branch, 'unknown'), sum(k.cost) from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-10-01' and '2026-12-31' group by 1
+    which_day: select coalesce(branch, 'unknown'), sum(cost) from shipments where arrived_on between '2026-10-01' and '2026-12-31' group by 1
 - id: parcels-december-by-region
   question: How many parcels did we send in December 2026, by region?
   sources: [crm, warehouse]
   unit: parcels
   sql: select region, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1
+  also: select case when branch is not null then region end, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1
   wrong:
-    tests: select o.region, count(*) from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-12-01' and '2026-12-31' group by 1
+    which_day: select region, count(*) from shipments where arrived_on between '2026-12-01' and '2026-12-31' group by 1
 - id: days-on-the-way-key-accounts
   question: How many days was a parcel to a key account on its way on average in the fourth quarter of 2026, among those that arrived?
   sources: [crm, warehouse]
@@ -544,7 +556,7 @@
   question: How many customers got parcels from more than one of our sites in the second half of 2026?
   sources: [crm, warehouse]
   unit: customers
-  sql: select count(*) from (select customer_no from shipments where sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct site) > 1) x
+  sql: select count(*) from (select customer_no from shipments where not is_test and sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct site) > 1) x
   wrong:
     tests: select count(*) from (select o.customer_no from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct k.site) > 1) x
 - id: returns-paid-on-time-third-quarter
@@ -567,6 +579,7 @@
   sources: [erp, warehouse]
   unit: returns
   sql: select country, count(*) from returns where arrived_on between '2026-01-01' and '2026-12-31' group by 1
+  instead: select a.country, count(*) from returns r join crm.accounts a on right(a.account_no, 6)::int = r.customer_no where r.arrived_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     which_day: select country, count(*) from returns where paid_back_on between '2026-01-01' and '2026-12-31' group by 1
 
@@ -586,6 +599,9 @@
   sql: |
     select t.region, 100.0 * (select sum(s.eur) from sales s where s.region = t.region and s.ordered_on between '2026-10-01' and '2026-12-31') / sum(t.eur)
       from targets t where t.month between '2026-10-01' and '2026-12-01' group by 1
+  also: |
+    select case t.region when 'North' then 'Nord' when 'South' then 'Süd' when 'East' then 'Ost' else t.region end, 100.0 * (select sum(s.eur) from sales s where s.region = t.region and s.ordered_on between '2026-10-01' and '2026-12-31') / sum(t.eur)
+      from targets t where t.month between '2026-10-01' and '2026-12-01' group by t.region
   wrong:
     ready_made: select initcap(t."REGION"), 100.0 * sum(m."SALES") / sum(t."TARGET_EUR") from "LOGISTICS"."TARGETS" t join "LOGISTICS"."SALES_MONTHLY" m using ("MONTH", "REGION") where t."MONTH" between '2026-10-01' and '2026-12-01' group by 1
 - id: turnover-over-target-november
@@ -738,9 +754,9 @@
   question: What are the orders worth whose parcel left us more than 30 days ago and has not arrived, in euros?
   sources: [crm, erp, warehouse]
   unit: EUR
-  sql: select coalesce(sum(eur), 0) from shipments where arrived_on is null and sent_on < '2026-12-01'
+  sql: select coalesce(sum(eur), 0) from shipments where not is_test and arrived_on is null and sent_on < '2026-12-01'
   wrong:
-    not_arrived: select sum(eur) from shipments where arrived_on is null
+    not_arrived: select sum(eur) from shipments where not is_test and arrived_on is null
 
 # ── One source ──
 - id: open-claims

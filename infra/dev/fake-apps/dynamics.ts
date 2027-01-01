@@ -122,7 +122,7 @@ export function createDynamics(around: Around): AppService {
     reads = new Map()
     mostAdded = MOST_ADDED
     const start = (table: string, id: string, values: Record<string, Value>): Row => put(tableOf(table)!, values, 'olivia', id)
-    for (const { key, name, email } of USERS) start('systemuser', userId(key), { fullname: name, internalemailaddress: email })
+    for (const { key, name, email } of USERS) start('systemuser', userId(key), { fullname: name, domainname: email, internalemailaddress: email })
     start('systemuser', userId(APP_USER), { fullname: '# Nexgile Agents', internalemailaddress: 'agents@fabrikam.test', applicationid: DEV_ENTRA.connections.clientId, accessmode: 4 })
     start('transactioncurrency', uuidOf('dynamics/transactioncurrency/EUR'), { currencyname: 'Euro', isocurrencycode: 'EUR', currencysymbol: '€', exchangerate: 1 })
     for (const [name, emailaddress] of QUEUES) start('queue', queueId(name), { name, emailaddress })

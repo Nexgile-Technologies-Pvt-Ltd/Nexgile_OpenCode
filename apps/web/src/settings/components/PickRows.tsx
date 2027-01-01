@@ -25,13 +25,15 @@ export function PickedChips<T extends Named>({ items, disabled, onTakeOut }: { i
   )
 }
 
-export function PickRows({ title, items, chosen, disabled, onToggle, name }: { title: string; items: readonly Named[]; chosen: readonly Named[]; disabled: boolean; onToggle(one: Named): void; name: string }) {
+/** `title`: null where the field around it has a name already: then there is no heading, and no group without a name. */
+export function PickRows({ title, items, chosen, disabled, onToggle, name }: { title: string | null; items: readonly Named[]; chosen: readonly Named[]; disabled: boolean; onToggle(one: Named): void; name: string }) {
   const { t } = useTranslation()
   const id = useId()
   if (items.length === 0) return null
+  const Rows = title === null ? 'div' : 'fieldset'
   return (
-    <fieldset aria-labelledby={id} className="flex min-w-0 flex-col" data-pick-rows={name}>
-      <span id={id} className="px-3 pb-1 pt-2 text-caption font-medium text-secondary">{title}</span>
+    <Rows {...(title !== null && { 'aria-labelledby': id })} className="flex min-w-0 flex-col" data-pick-rows={name}>
+      {title !== null && <span id={id} className="px-3 pb-1 pt-2 text-caption font-medium text-secondary">{title}</span>}
       {items.slice(0, LISTED).map((one) => (
         <label key={one.id} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 px-3 py-1 text-label-sm hover:bg-fill-hover has-[:focus-visible]:bg-fill-hover">
           <input type="checkbox" className="size-4 shrink-0 accent-accent-solid" checked={chosen.some((other) => other.id === one.id)} disabled={disabled} onChange={() => onToggle(one)} data-pick={one.id} />
@@ -39,6 +41,6 @@ export function PickRows({ title, items, chosen, disabled, onToggle, name }: { t
         </label>
       ))}
       {items.length > LISTED && <span className="px-3 py-1 text-label-sm text-secondary">{t('web.settings.pick.more', { number: formatNumber(items.length - LISTED) })}</span>}
-    </fieldset>
+    </Rows>
   )
 }

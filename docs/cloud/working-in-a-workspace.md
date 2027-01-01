@@ -97,6 +97,12 @@ unless it was set to another, from 5 minutes to 4 hours; see
 [Workspaces and runners](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
 Its files, chats and threads are kept. A scheduled task wakes it at its time.
 
+Each chat that works takes 150 to 200 MB of the workspace's memory, so a workspace of 2 GiB has room for five to seven
+at once. When it gets short, chats that have answered give their memory back, the longest idle first; their next message
+goes on where they were. Where every chat works, the next message waits up to two minutes until one of them is through,
+and its chat says "Waiting for memory: other chats are working here". Chats that waited for the same
+[sign-in of yours](personal-sign-ins.md) go on one after the other, as the memory allows, the one that you used last first.
+
 Opening it again wakes it: "Waking the workspace" shows while it starts, then the app opens where it was. If the
 workspace's machine ends by itself (out of memory, a lost host), it is started again at once, and an open page says that
 it stopped unexpectedly and comes back by itself. A thread that
@@ -113,7 +119,8 @@ same time then have five machines, and none makes another one slow.
 - **Where the threads of a workstream work** is said under **Workstream settings, Threads, Threads work on**: this workspace's machine, or a machine
   of their own in one of the sizes that the plan has. It holds for threads that start from then on.
 - **For one thread** the same choice, **Works on**, stands on the coordinator's card before you start it, and in the thread's pane until it starts.
-- **What it begins with** is a copy of the workspace as it is at that moment: the repositories, installed packages, caches and databases. It has its own processors, memory,
+- **What it begins with** is a copy of the workspace as it is at that moment: the repositories, installed packages, caches and [databases](databases-in-a-workspace.md#one-database-for-each-thread) with what is in them. What Git
+  ignores in a checkout (`node_modules`, `.venv`, `.env`, what a build made) is in the folder of the thread too, so nothing has to be installed again. It has its own processors, memory,
   ports and Docker. It gets the workstream's memory, instructions, skills, sources and variables, and no other chat.
 - **You work with it as with every thread.** Steps, questions, Review changes, Run app, Browser, the terminal, Rewind, Update from base, Fix CI and Resolve are in the same
   places. Its app has its own port there, so two threads can both use port 3000: **Open** shows it in the thread's own browser.
@@ -156,7 +163,7 @@ If sending is turned off for a while (an operator's switch), a message says so a
 
 ## Building a project
 
-The agent's commands and your terminal have the same programs. Ready to use are Node.js 22 with `npm`, `npx`, `yarn` and
+The agent's commands and your terminal have the same programs. Ready to use are Node.js 24 with `npm`, `npx`, `yarn` and
 `pnpm`, Bun, Python 3.12 with `pip` and `uv`, a C and C++ compiler with `make`, Git and `gh`. Nothing else needs an
 administrator: what you or the agent install goes into the workspace's home folder and is there again after a stop.
 Of the home folder, only the folders of such tools can be written (`~/.local`, `~/.cache`, `~/.m2`, `~/.cargo`, `~/.dotnet`
@@ -165,6 +172,9 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
 - **Python**: `pip install` works in a virtual environment and outside one, where it writes to `~/.local`. An old project
   that asks for `distutils` needs `pip install setuptools`, since Python 3.12 no longer has it. For another version of
   Python, `uv python install 3.11` puts it in the workspace, and `uv venv --python 3.11` uses it.
+- **Node.js** is version 24 since January 2027. Before, it was 22, which gets no repairs after April 2027. A package with a part in C or C++
+  that was built before the change says "was compiled against a different Node.js version": delete `node_modules` and install the packages again. A project that
+  needs another version names it, and the agent installs it into the home folder.
 - **Java, .NET, Go, Rust, PHP, Ruby**: ask the agent to install the version your project needs. An owner or admin first
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
   next starts. Two threads may build with Gradle at the same time: the second build gets a folder of its own beside

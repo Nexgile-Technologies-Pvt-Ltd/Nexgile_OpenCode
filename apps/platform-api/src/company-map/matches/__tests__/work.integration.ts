@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { matchClosed, MATCH_PROCESS, outcomesOf } from '@nexgile/data-across/match'
 import { ownProcess } from '@nexgile/agent-runtime/own-process'
 import { FIELDS } from '@nexgile/data-across/match'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
+import { MADE_MS, madePairs } from '../made.ts'
 import { keptPairs, putPairs } from '../pairs.ts'
 import type { Reader } from '../lists.ts'
 import { digestOf } from '../resolve.ts'
@@ -120,7 +122,7 @@ describe('pairs that are kept', () => {
     const done = await lastRun()
     expect(all.length).toBe(done.numbers!.same + done.numbers!.look)
     expect(await keep()).toMatchObject({ numbers: done.numbers, paused: null, before: { from: { rows: 120 }, to: { rows: 130 } } })
-    expect(await forPerson()).toEqual({ pairs: all, at: (await keep())!.matchedAt })
+    expect(await forPerson()).toEqual({ pairs: all.map(({ answer: _answer, later: _later, ...pair }) => pair), at: (await keep())!.matchedAt })
 
     // every value of both lists, and every key of the CRM, looked for in each table of the platform
     const { lists, x } = w
@@ -150,7 +152,7 @@ describe('pairs that are kept', () => {
 
   test('are bound to their match and their row: a piece that somebody copied does not open', async () => {
     await keepIt()
-    const some = [{ left: '1', right: 'a', sure: 0.99, result: 'same' as const, pattern: 7, others: 0 }]
+    const some = [{ left: '1', right: 'a', sure: 0.99, result: 'same' as const, pattern: 7, others: 0, answer: null, later: false }]
     await inOrg((tx) => putPairs(env, tx, ENTRY, some))
     expect(await pairs()).toEqual(some)
     const { admin } = w.x.w.t
@@ -166,7 +168,7 @@ describe('pairs that are kept', () => {
     const { x, support } = w
     const all = async (personId?: string, match = w.match) => {
       await keepIt(personId, match)
-      await inOrg((tx) => putPairs(env, tx, ENTRY, [{ left: '1', right: 'a', sure: 0.99, result: 'same', pattern: 7, others: 0 }]))
+      await inOrg((tx) => putPairs(env, tx, ENTRY, [{ left: '1', right: 'a', sure: 0.99, result: 'same', pattern: 7, others: 0, answer: null, later: false }]))
       await order('person', personId, match)
       expect(await counts()).toEqual({ runs: 1, keeps: 1, pieces: 1 })
     }
@@ -258,10 +260,11 @@ describe('each night', () => {
     const before = await pairs()
     await x.change(crmDb.id, { isPaused: true })
     const run = await night()
-    expect(run).toMatchObject({ state: 'waiting', reason: 'away', tries: 1, details: { list: 'Customers of the CRM', said: 'This connection is paused.' } })
+    expect(run).toMatchObject({ state: 'waiting', reason: 'away', tries: 1, details: { list: 'Customers of the CRM', source: 'CRM', said: 'This connection is paused.' } })
     expect(run.nextTryAt!.getTime() - x.w.clock.now).toBe(5 * 60_000)
     expect((await lookForMatches(env)).again).toBe(0)
     x.w.clock.now += 5 * 60_000
+    await whileShut(w.x.w.t.admin, w.x.A, async () => expect(await lookForMatches(env)).toMatchObject({ due: 0, again: 0 }))
     expect((await lookForMatches(env)).again).toBe(1)
     await work()
     expect(await lastRun()).toMatchObject({ state: 'waiting', tries: 2 })
@@ -302,6 +305,35 @@ describe('each night', () => {
     w.x.w.clock.now += 2 * 24 * HOUR
     expect((await lookForMatches(env)).dropped).toBe(1)
   })
+
+  test('two people who read the same two lists wait for one comparison, and each of them has read the lists themselves', async () => {
+    const { x, crm } = w
+    madePairs(env.db).forget()
+    let compared = 0
+    const own = ownProcess(MATCH_PROCESS)
+    const counting: Partial<MatchEnv> = { matching: { own: { run: (...given) => { compared++; return own.run(...given) } } } }
+    const asks = async (userId: string) => pairsFor({ ...env, ...counting }, (await inOrg((tx) => readerNow(tx, userId)))!, ENTRY, w.match, never)
+    await x.w.t.admin`delete from data_questions`
+    const [one, two] = await Promise.all([asks(w.editor.userId), asks(x.P.admin.userId)])
+    expect([compared, sorted(one!.pairs as never)]).toEqual([1, sorted(two!.pairs as never)])
+    expect(one!.pairs.length).toBeGreaterThan(70)
+    const readers = (await x.w.t.admin`select distinct user_id as "userId", connection_id as "connectionId" from data_questions where state = 'ok'`) as unknown[]
+    expect(readers.length).toBe(4)
+    // a third person a minute later, and the first one when ten minutes are over: both read the lists, and nothing is compared
+    x.w.clock.now += 60_000
+    expect(sorted((await asks(x.P.owner.userId))!.pairs as never)).toEqual(sorted(one!.pairs as never))
+    expect(compared).toBe(1)
+    // one letter of one record is another one, and the lists are others
+    const change = (by: string) => crm.admin.query(`update sales.customers_of_crm set name = ${by} where "No" = (select min("No") from sales.customers_of_crm)`)
+    await change(`name || 'x'`)
+    try {
+      x.w.clock.now += MADE_MS
+      await asks(w.editor.userId)
+      expect(compared).toBe(2)
+    } finally {
+      await change(`left(name, length(name) - 1)`)
+    }
+  }, 60_000)
 
   test('whoever gets only some rows gets pairs of these alone, made anew, and nobody keeps any (ACR-5)', async () => {
     await keepIt()

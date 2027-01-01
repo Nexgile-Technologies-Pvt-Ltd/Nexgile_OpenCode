@@ -1,9 +1,10 @@
-/** The doors of workspaces on this machine: what a runner asks the platform, over a real Unix socket and the two ends of a real connection. */
+/** The doors of workspaces on this machine: what a runner asks the platform, over a real Unix socket (on Windows the port that a door is there) and the two ends of a real connection. */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { CLOSED, Mux, type Header, type Message, type MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
 import { Doors, SOCKET } from '../src/doors.ts'
+import { isWindows, shortFolder } from './folders.ts'
 
 const workspace = Bun.randomUUIDv7()
 const cleanups: Array<() => void> = []
@@ -16,17 +17,18 @@ interface Asked {
 
 /** A door, and the platform behind the connection: what it does with each request. */
 function door(onAsked: (asked: Asked) => void) {
-  const folder = mkdtempSync('/tmp/nxm-doors-')
+  const folder = shortFolder('nxm-doors-')
   const wire = (to: () => Mux) => ({ send: (frame: Uint8Array) => void queueMicrotask(() => to().receive(frame)), bufferedAmount: 0, close: () => {} })
   const here: Mux = new Mux(wire(() => there), { isOpener: true, onOpen: (s) => s.close(CLOSED.unknown), onDown: () => {} })
   const there: Mux = new Mux(wire(() => here), { isOpener: false, onOpen: (stream, header) => onAsked({ stream, header }), onDown: () => {} })
   const state = { isAway: false }
   const logs: string[] = []
   const say = (event: string) => void logs.push(event)
-  const doors = new Doors(join(folder, 'doors'), { begin: (header) => (state.isAway ? null : here.begin(header)), log: { info: say, warn: say } })
+  const doors = new Doors(join(folder, 'doors'), { begin: (header) => (state.isAway ? null : here.begin(header)), log: { info: say, warn: say } }, isWindows ? 'port' : 'socket')
   cleanups.push(() => (doors.stop(), rmSync(folder, { recursive: true, force: true })))
   const path = join(doors.open(workspace), SOCKET)
-  const ask = (way: string, init: RequestInit = {}) => fetch(`http://platform.machine.internal:4101${way}`, { ...init, unix: path } as RequestInit)
+  const ask = (way: string, init: RequestInit = {}) =>
+    isWindows ? fetch(`http://127.0.0.1:${readFileSync(doors.portFileOf(workspace), 'utf8')}${way}`, init) : fetch(`http://platform.machine.internal:4101${way}`, { ...init, unix: path } as RequestInit)
   return { doors, path, ask, state, here, there, logs }
 }
 
@@ -160,8 +162,11 @@ describe('a door', () => {
       stream.send(head(200))
       stream.end()
     })
-    expect(statSync(path).mode & 0o777).toBe(0o666)
-    expect(statSync(join(path, '..')).mode & 0o777).toBe(0o755)
+    // on Windows the rights of the machine's folder count, which native.integration.ts tries
+    if (!isWindows) {
+      expect(statSync(path).mode & 0o777).toBe(0o666)
+      expect(statSync(join(path, '..')).mode & 0o777).toBe(0o755)
+    }
     expect(doors.open(workspace)).toBe(join(path, '..'))
     expect((await ask('/x')).status).toBe(200)
     doors.stop()

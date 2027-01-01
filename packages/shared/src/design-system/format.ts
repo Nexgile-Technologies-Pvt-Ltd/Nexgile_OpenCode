@@ -14,6 +14,7 @@ import {
 
 
 import type { Disagreement } from "./collect"
+import { mustNotLeadOut, readProjectText } from "../agent/core/project-files.ts"
 
 /**
  * Reading and writing a design-system folder (AR-10, #1101). The format is
@@ -50,7 +51,7 @@ function readJson(file: string): { value: unknown } | { missing: true } | { prob
 			return { problem: `${file} is larger than ${MAX_JSON_BYTES / 1024} KB` }
 		}
 
-		raw = fs.readFileSync(file, "utf8")
+		raw = readProjectText(file)
 	} catch (error) {
 		return isMissing(error) ? { missing: true } : { problem: `${file} cannot be read: ${(error as Error).message}` }
 	}
@@ -282,6 +283,7 @@ export function writeDesignSystemFolder(
 
 /** Writes `data` to `file` through a temporary file and a rename, making its folder first. */
 function writeFileAtomic(file: string, data: string | Uint8Array): void {
+	mustNotLeadOut(file)
 	fs.mkdirSync(path.dirname(file), { recursive: true })
 	const temp = `${file}.${process.pid}.${Date.now()}.tmp`
 	fs.writeFileSync(temp, data)

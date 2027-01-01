@@ -209,7 +209,12 @@ test('an event goes to every step that waits, also when the engine has forgotten
   for (const key of ['R-7 ', '\u00a0R-7', 'R-\u200b7']) expect([key, await waits.tell({ ...event, key })]).toEqual([key, 2])
   for (const key of ['r-7', 'R7', 'R- 7', ' ']) expect([key, await waits.tell({ ...event, key })]).toEqual([key, 0])
   await waits.forget({ scope, step: 'one' })
-  expect(await waits.tell(event)).toBe(1)
+  expect(await waits.tell({ ...event, eventId: 'e-2' })).toBe(1)
+  // the same event once more: both have heard it, whether they still wait or not, and no other step hears it
+  await waits.expect({ ...wait, step: 'later' })
+  told.length = 0
+  expect(await waits.tell(event)).toBe(2)
+  expect(told).toEqual(['event:two'])
   // a key out of the data of another system, with signs that no text in the database can have
   for (const [n, key] of ['R\0-8', 'R-8\ud83d'].entries()) {
     await waits.expect({ ...wait, step: `odd-${n}`, key })
@@ -220,7 +225,7 @@ test('an event goes to every step that waits, also when the engine has forgotten
   const away = new StoredEventWaits({ store: w.t.store, engine: { signal: () => Promise.reject(new Error('The database is away')) }, clock: w.clock, content: w.services.content, keys: KEYS })
   await expect(away.tell(event)).rejects.toThrow('away')
   await w.journal.runIsCanceled('finance', scope.runId, 'Over.')
-  expect(await waits.tell(event)).toBe(0)
+  expect(await waits.tell({ ...event, eventId: 'e-3' })).toBe(0)
 })
 
 test('the id of an inner run is the same each time, another one for every step, and has the form of a UUID', () => {

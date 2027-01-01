@@ -161,7 +161,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const connections = Object.fromEntries(beside.map(({ name, connection, secret }, i) => [name, { ...connection, ...(secret !== null && { secret: { env: `TRIAL_SYSTEM_${i}` } }) }]))
     const all = { ...env, ...secrets }
     const settings = parseSettings(trialSettings({ address, port: freePort(), studio: of.studio, models: of.models }, { ...holds, connections, keys: now.keys }), { folder, env: all })
-    program = await startProgram(settings, { log, env: all, fetch: signIn.fetch, signal: ending.signal, ...of.program })
+    program = await startProgram(settings, { log, env: all, fetch: signIn.fetch, signal: ending.signal, mayMove: true, ...of.program })
     for (const { name, account } of beside) if (account) await program.runtime.areaAccess.give(TRIAL_AREA, name, 'trial', account)
     return { settings, env: all }
   }

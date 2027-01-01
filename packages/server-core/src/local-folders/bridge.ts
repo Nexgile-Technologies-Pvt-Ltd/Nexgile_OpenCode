@@ -27,11 +27,11 @@ import { CloudNotSignedInError, isCloudUnreachable } from '../cloud/cloud-accoun
 import type { MovesAccount, MovesLog } from '../chat-moves/cloud-line'
 import { CallList, type Noted, requestOf } from './calls'
 import { LocalCommands, type LocalCommandsOptions } from './commands'
-import { type BegunWrite, ComputerRefusal, LocalFiles, reasonOf, type SharedFolder, shownIn, whatBecame } from './files'
+import { type BegunWrite, ComputerRefusal, LocalFiles, reasonOf, type SharedFolder, shownIn, whatBecame, withReal } from './files'
 import { mayPick, plainly } from './paths'
 
 /** What a rule of the app says to a command or a change. */
-export type RuleSays = { effect: 'deny' | 'ask'; words: string } | null
+export type RuleSays = { effect: 'deny' | 'ask'; words: string; /** The place starts programs or says what agents may do. */ isProtected?: true } | null
 
 export interface LocalFoldersOptions {
   /** Of this program alone. */
@@ -234,7 +234,7 @@ export class LocalFolders {
 
   /** One folder, as the person picked it; or why it cannot be. */
   async look(path: string): Promise<{ real: string } | { why: ShareFoldersNo }> {
-    const checks = { platform: process.platform, home: await realpath(this.home).catch(() => this.home), places: this.o.places() }
+    const checks = { platform: process.platform, home: await realpath(this.home).catch(() => this.home), places: await withReal(this.o.places()) }
     const early = mayPick(path, checks)
     if (early) return { why: early }
     try {
@@ -282,7 +282,7 @@ export class LocalFolders {
       } catch (error) {
         // What this computer cannot remember it could not stop after a restart either: nothing is shared
         this.o.log.warn(`[local-folders] The share could not be kept: ${error instanceof Error ? error.message : String(error)}`)
-        await this.forget(null, share).catch(() => {})
+        await this.forget(null, share)
         void this.tell()
         this.changed()
         return { ok: false, why: 'failed' }
@@ -336,11 +336,12 @@ export class LocalFolders {
     this.connect()
   }
 
-  /** The app ends. What was shared goes on when it starts again. */
+  /** The app ends. What was shared goes on when it starts again, and a share that somebody stopped in the last moment does not: that is on the disk before this is over. */
   async close(): Promise<void> {
     this.isClosed = true
     const { live } = this
     this.cease()
+    await this.changing
     await live?.commands.close().catch(() => {})
     await this.calls.close()
   }
@@ -358,6 +359,11 @@ export class LocalFolders {
     const next = `${this.file}.new`
     await writeFile(next, JSON.stringify(kept), { mode: 0o600 })
     await rename(next, this.file)
+  }
+
+  /** For what nobody waits for: what cannot be written is known until the app is closed, and is said in the log. */
+  private async keepIfItCan(kept: Kept): Promise<void> {
+    await this.keep(kept).catch((error: unknown) => this.o.log.warn(`[local-folders] What is shared could not be kept: ${error instanceof Error ? error.message : String(error)}`))
   }
 
   private async begin(share: Share, secret: string): Promise<void> {
@@ -407,9 +413,10 @@ export class LocalFolders {
     })
   }
 
+  /** A share that ended stays ended, also on a full disk: without its secret the next start does not go on with it. */
   private async forget(ended: Kept['ended'], untold: Share | null): Promise<void> {
-    await this.keep({ ...this.kept, share: null, ended, untold: [...this.kept.untold, ...(untold ? [untoldOf(untold)] : [])].slice(-50) })
-    await this.o.secret.delete().catch(() => {})
+    await this.keepIfItCan({ ...this.kept, share: null, ended, untold: [...this.kept.untold, ...(untold ? [untoldOf(untold)] : [])].slice(-50) })
+    await this.o.secret.delete().catch((error: unknown) => this.o.log.warn(`[local-folders] The secret of a share that ended could not be deleted: ${error instanceof Error ? error.message : String(error)}`))
     this.changed()
   }
 
@@ -424,7 +431,9 @@ export class LocalFolders {
         // what is refused now is refused later too
         if (!(error instanceof PlatformApiError) || error.status >= 500 || error.status === 429 || error.status === 401) continue
       }
-      await this.inTurn(() => this.keep({ ...this.kept, untold: this.kept.untold.filter(({ id }) => id !== one.id) }))
+      // nothing is written any more: the next start tells it once more
+      if (this.isClosed) return
+      await this.inTurn(() => this.keepIfItCan({ ...this.kept, untold: this.kept.untold.filter(({ id }) => id !== one.id) }))
     }
   }
 
@@ -618,7 +627,7 @@ export class LocalFolders {
         const before = await files.lookBeforeWrite(found, what.expects)
         const rule = this.o.ruleOf({ kind: 'write', path: found.real })
         if (rule?.effect === 'deny') throw new ComputerRefusal('rule', rule.words)
-        if (share.asksBeforeWrite || rule) await this.ask(one, { kind: 'write', about: found.path, folder: found.folder.path, isSandboxed: true, isNew: before === null, bytes: what.bytes }, from, signal)
+        if (share.asksBeforeWrite || rule) await this.ask(one, { kind: 'write', about: found.path, folder: found.folder.path, isSandboxed: true, isNew: before === null, bytes: what.bytes, ...(rule?.isProtected && { isProtected: true }) }, from, signal)
         return { said: await files.write(what, content, signal, noted) }
       }
       case 'run': {
@@ -655,7 +664,7 @@ export class LocalFolders {
   }
 
   /** Only a person at this computer answers this. Whoever asks from the cloud cannot. */
-  private async ask(one: Running, about: Pick<FolderQuestion, 'kind' | 'about' | 'folder' | 'isSandboxed' | 'isNew' | 'bytes'>, from: ComputerCaller, signal: AbortSignal): Promise<void> {
+  private async ask(one: Running, about: Pick<FolderQuestion, 'kind' | 'about' | 'folder' | 'isSandboxed' | 'isNew' | 'bytes' | 'isProtected'>, from: ComputerCaller, signal: AbortSignal): Promise<void> {
     if (this.questions.size >= QUESTIONS) throw new ComputerRefusal('too_many', 'Other questions wait for the person at the computer.')
     signal.throwIfAborted()
     one.asks = true

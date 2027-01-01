@@ -54,6 +54,8 @@ export interface AuditExportOptions {
   format: 'jsonl' | 'csv'
   /** The CSV file is for the spreadsheet of a person. */
   separator?: CsvSeparator | undefined
+  /** The clock of the times in a CSV file. */
+  timeZone?: string | undefined
   filters: AuditFilters
   actor: { type: AuditActorType; id: string | null }
   request: { ip: string | null; userAgent: string | null; requestId: string | null }
@@ -276,7 +278,7 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
           for (;;) {
             if (phase === 'header') {
               phase = 'rows'
-              if (o.format === 'csv') controller.enqueue(encoder.encode(csvHeaderLine(o.separator)))
+              if (o.format === 'csv') controller.enqueue(encoder.encode(csvHeaderLine(o.separator, o.timeZone)))
               else {
                 const header = exportHeaderRecord({
                   timestamp: iso(),
@@ -304,7 +306,7 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
               let text = ''
               for (const row of rows) {
                 written++
-                text += o.format === 'csv' ? csvEventLine(written, row, o.separator) : chain.line(exportEventRecord(row))
+                text += o.format === 'csv' ? csvEventLine(written, row, o.separator, o.timeZone) : chain.line(exportEventRecord(row))
               }
               controller.enqueue(encoder.encode(text))
               return

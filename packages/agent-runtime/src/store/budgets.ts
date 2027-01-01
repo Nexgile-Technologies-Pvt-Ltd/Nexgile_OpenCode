@@ -543,7 +543,7 @@ export async function addBudgetExtra(tx: AreaTx, extra: BudgetExtra): Promise<vo
 /** Those that hold in these windows now. */
 export async function listBudgetExtras(tx: AreaTx, windows: readonly string[], now: Date): Promise<Array<BudgetExtra & { byName: string | null }>> {
   return all(await sqlOf(tx)<BudgetExtra & { byName: string | null }>`
-    select e.id, e.budget, e.subject, e."window", e.what, trim_scale(e.amount)::text as amount, e.reason, e.given_by as by, p.name as "byName", e.given_at as at, e.ends_at as "endsAt"
+    select e.id, e.budget, e.subject, e."window", e.what, trim_scale(e.amount)::text as amount, e.reason, e.given_by as by, shown_name(p) as "byName", e.given_at as at, e.ends_at as "endsAt"
     from budget_extras e left join people p on p.id = e.given_by
     where e.area_id = ${tx.area} and e."window" = any(array(select jsonb_array_elements_text(${JSON.stringify(windows)}::text::jsonb))) and (e.ends_at is null or e.ends_at > ${now}) order by e.given_at, e.id`)
 }

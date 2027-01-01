@@ -39,6 +39,7 @@ import {
   type TestBugStatus,
   type TestComment,
 } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -51,7 +52,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
@@ -70,6 +71,7 @@ import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
+import { emptied } from '../hooks/emptied'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { pasteMarkdown } from '../markdown-paste'
@@ -323,7 +325,7 @@ export function TestBugView(props: TestBugViewProps) {
   const [itemDraft, setItemDraft] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
-  const [showLogs, setShowLogs] = useState(false)
+  const [showLogs, setShowLogs] = useKeptOpen('logs')
   const [titleFaults, setTitleFaults] = useState<CaseFault[]>([])
   const titleFault = faultOf(titleFaults, 'title') ?? (problem?.faults ? faultOf(problem.faults, 'title') : undefined)
   const assigneeFault = problem?.faults ? faultOf(problem.faults, 'assigneeId') : undefined
@@ -515,7 +517,7 @@ export function TestBugView(props: TestBugViewProps) {
               event.preventDefault()
               if (!itemOk || props.linkBusy) return
               void props.onLink(itemKey).then((ok) => {
-                if (ok) setItemDraft('')
+                if (ok) setItemDraft(emptied(itemDraft))
               })
             }}
           >
@@ -650,7 +652,7 @@ export function TestBugView(props: TestBugViewProps) {
     <section aria-labelledby={id('history-h')} className={SPECS_SECTION} data-bug-history="">
       <div className="flex items-center justify-between gap-2">
         <h2 id={id('history-h')} className={SPECS_HEADING}><History aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.page.history')}</h2>
-        <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-bug-logs="">
+        <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs(!showLogs)} data-bug-logs="">
           {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
         </SecondaryButton>
       </div>
@@ -915,6 +917,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
 
   /** TST-7: Create regression test makes the Draft case and opens it; one case for a double press. */
   const createRegression = async () => {
+    const leadOn = wayFromHere()
     if (!bugId || regressing.current) return
     regressing.current = true
     setRegressionBusy(true)
@@ -922,7 +925,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setFlash(null)
     try {
       const made = await client.call('specs.testBugs.regressionCase', { params: { orgId: org.orgId, bugId } })
-      navigateShell(testCasePath(org.slug, project.key, made.testCase.number))
+      leadOn(testCasePath(org.slug, project.key, made.testCase.number))
     } catch (error) {
       if (alive.current) failed(error, setRegressionProblem)
     } finally {
@@ -950,7 +953,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const own = bugInBar(t, { bug, mayDelete: answer !== null && testsRights(answer.allowed).manage, path: testBugPath(org.slug, project.key, number), backPath: testBugsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={{ ...own, waits: state.status === 'loading' }}>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.bugs.loadingOne')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -1051,8 +1054,9 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } }))
-            navigateShell(testBugsPath(org.slug, project.key), { isGone: true })
+            leadOn(testBugsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

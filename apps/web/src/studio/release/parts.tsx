@@ -113,5 +113,7 @@ export function useStep(onRefused?: () => void, problemOf: ProblemOf = releasePr
     running.current = false
     setBusy(null)
   }, [press, onRefused])
-  return { busy, error, run }
+  /** No answer came, and what the page has read after that says that it is done. */
+  const isDone = useCallback(() => setError(null), [])
+  return { busy, error, run, isDone }
 }

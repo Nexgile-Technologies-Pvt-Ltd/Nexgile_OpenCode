@@ -27,6 +27,15 @@ beforeAll(async () => {
     { fullName: 'octo-colleague/tools', id: 50204, private: true, defaultBranch: 'main' },
     { fullName: 'octo-team/code', id: 50202, private: true, defaultBranch: 'main' },
   )
+  // An organisation whose owner gave the App two repositories; the others see them with fewer rights
+  const readers = ['octo-member', 'octo-guest', 'octo-repo-admin']
+  readers.forEach((login, n) => fixtures.users.push({ login, id: 5010 + n, name: login, email: `${login}@octo.test` }))
+  fixtures.accounts.push({ login: 'octo-shared', id: 7005, type: 'Organization', people: { 'octo-member': 'member', 'octo-guest': null, 'octo-repo-admin': 'member' } })
+  fixtures.installations.push(
+    { id: 49, account: 'octo-shared', repositorySelection: 'selected', repositories: ['octo-shared/shop', 'octo-shared/stock'], users: ['octo-colleague', ...readers] },
+    { id: 50, account: 'octo-colleague', repositorySelection: 'selected', repositories: ['octo-colleague/notes'], users: readers },
+  )
+  fixtures.repositories.push(...['octo-shared/shop', 'octo-shared/stock', 'octo-colleague/notes'].map((fullName, n) => ({ fullName, id: 50210 + n, private: true, defaultBranch: 'main' })))
   g = await githubWorld({ fixtures })
 })
 afterAll(async () => {
@@ -103,6 +112,48 @@ describe('install flow', () => {
     expect(res.headers.get('location')).toBe(settings(g.org.slug, 'error=state_invalid'))
     // still one row (the first callback refreshed it)
     expect((await installations(g.org.id)).length).toBe(1)
+  })
+
+  test('not_owner: whoever only works in some repositories of the installation hands it to nobody; its owner and the administrator of all of them do', async () => {
+    const may = (login: string, role: string, ...repositories: string[]) => {
+      for (const name of repositories) {
+        const key = `octo-shared/${name}`
+        g.fake.state.collaboratorRoles.set(key, new Map([...(g.fake.state.collaboratorRoles.get(key) ?? []), [login, role]]))
+      }
+    }
+    const { org, owner } = await g.newOrg('reader')
+    const refused = async (user: string, installation = 49) => {
+      expect((await g.install(owner, org.id, { installation, user })).location, `${user} ${installation}`).toBe(settings(org.slug, 'error=not_owner'))
+      expect(await installations(org.id)).toEqual([])
+    }
+    await refused('octo-member')
+    await refused('octo-guest')
+    // the administrator of one of two repositories
+    may('octo-guest', 'admin', 'shop')
+    may('octo-guest', 'maintain', 'stock')
+    await refused('octo-guest')
+    // the repository of somebody's own account, which others work in
+    await refused('octo-member', 50)
+    expect((await refusals(org.id)).map((a) => a.details.reason)).toEqual(Array(4).fill('not_owner'))
+
+    // every repository there is today is not every one to come
+    may('octo-repo-admin', 'admin', 'shop', 'stock')
+    const shared = g.fixtures.installations.find((i) => i.id === 49)!
+    shared.repositorySelection = 'all'
+    await refused('octo-repo-admin')
+    shared.repositorySelection = 'selected'
+    // GitHub not answering is no refusal, and the install can go on afterwards
+    const reset = g.fake.fault({ path: '/user/memberships/orgs', status: 503, times: 1 })
+    try {
+      expect((await g.install(owner, org.id, { installation: 49, user: 'octo-repo-admin' })).location).toBe(settings(org.slug, 'error=github_unavailable'))
+    } finally {
+      reset()
+    }
+    // as GitHub lets them install it
+    const installed = settings(org.slug, 'installed=1&account=octo-shared')
+    expect((await g.install(owner, org.id, { installation: 49, user: 'octo-repo-admin' })).location).toBe(installed)
+    expect((await g.install(owner, org.id, { installation: 49, user: 'octo-colleague' })).location).toBe(installed)
+    await g.until(10_000, async () => (await repoNames(org.id, owner)).length === 2, 'the sync lists 2 repositories')
   })
 
   test('not_owner: the person cannot see the installation; nothing is attached and the refusal is audited', async () => {
@@ -496,7 +547,7 @@ describe('without the App', () => {
       expect(sync.status).toBe(503)
       expect((await w.call(owner, 'GET', `/api/v1/orgs/${orgId}/repositories`)).status).toBe(200)
       expect((await w.call(owner, 'GET', `/api/v1/orgs/${orgId}/git/installations`)).body).toEqual({ items: [] })
-      await expect(w.deps.git.botIdentity()).rejects.toThrow('not configured')
+      await expect(w.deps.git.botIdentity('ghs_none')).rejects.toThrow('not configured')
     } finally {
       await w.close()
     }

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LayoutGrid, Plus } from 'lucide-react'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
+import { useRoleAllows } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
 import { HookFormDialog } from './HookFormDialog'
 import { StarterHooksDialog } from './StarterHooksDialog'
@@ -13,6 +14,8 @@ export function NewHookButton({ workspaceId, workingDirectory }: { workspaceId: 
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const maySave = useRoleAllows('hooks:save')
+  if (!maySave) return null
   return (
     <>
       <HeaderIconButton

@@ -10,7 +10,7 @@
  *
  * Opened from the document toolbar, the selection menu, and Ctrl+Alt+K (Cmd+Option+K on a Mac) in the editor.
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -18,9 +18,12 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } 
 import { N } from '@nexgile/spec-editor'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
 import type { DesignDocumentSummary, RepositoryPath, SpecProjectRepository } from '@nexgile/platform-client'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { keepsItsPlace } from '../../settings/components/dialog-place'
 import { platform } from '../../shell/platform'
+import { NotRead, useChoices } from '../components/choices'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeOf, reasonOf } from '../../shell/errors'
@@ -248,28 +251,20 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   const [errorKey, setErrorKey] = useState<string | null>(null)
   const designs = useRef<DesignDocumentSummary[] | null>(null)
   // RPO-1: the project's repositories, asked for only when there is more than one; until then the document's own
-  const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
+  const listed = useChoices('repositories', useMemo(() => (mode === 'code' && repositoryId ? async () => pickerRepositories(await allRepositories(client, { orgId, projectId }), repositoryId) : null), [client, mode, orgId, projectId, repositoryId]))
+  const repositories = listed.items ?? []
   const [chosen, setChosen] = useState<string | null>(null)
   const searched = chosen ?? repositoryId
   const other = searched !== repositoryId ? repositories.find(r => r.id === searched) : undefined
 
   useEffect(() => {
-    if (mode !== 'code' || !repositoryId) return
-    let stale = false
-    allRepositories(client, { orgId, projectId }).then(
-      items => !stale && setRepositories(pickerRepositories(items, repositoryId)),
-      // the document's own repository can be searched without the list
-      () => undefined,
-    )
-    return () => {
-      stale = true
-    }
-  }, [client, mode, orgId, projectId, repositoryId])
-
-  useEffect(() => {
     const dialog = ref.current
     showDialog(dialog)
-    return () => dialog?.close()
+    const ends = dialog?.open ? [keepsItsPlace(dialog), fillsFromAbove(dialog)] : []
+    return () => {
+      for (const end of ends) end()
+      dialog?.close()
+    }
   }, [])
 
   const withoutRepository = mode === 'code' && repositoryId === null
@@ -381,6 +376,8 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
                   setChoices([])
                 }}
               />
+              {/* the document's own repository can be searched without the list */}
+              <NotRead choices={listed} waits={listed.isReading} />
               <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{mode === 'code' ? t('specs.designDocs.picker.codeLabel') : t('specs.designDocs.picker.designLabel')}</label>
               <input
                 id={`${id}-q`}

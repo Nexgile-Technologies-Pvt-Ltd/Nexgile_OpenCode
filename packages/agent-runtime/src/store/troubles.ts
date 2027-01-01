@@ -1,6 +1,7 @@
 /** What an operator has to see and act on, beside the runs (RTM-5): one row for each thing that is wrong. */
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import type { Json } from '../contracts/json.ts'
+import { NUMBER_THERE_IN_TEXT } from '../http/number-there.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { sha256 } from './objects.ts'
 import { madeSaveable } from './saveable.ts'
@@ -56,10 +57,10 @@ export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArra
   if (rows.length === 0) return
   await sqlOf(tx)`
     insert into troubles (area_id, id, code, about, message, first_at, last_at)
-    select ${tx.area}, r.id, ${code}, r.about, r.message, ${at}, ${at} from jsonb_to_recordset(${JSON.stringify(rows satisfies Json)}::text::jsonb) as r (id text, about jsonb, message text)
+    select ${tx.area}, r.id, ${code}, r.about, r.message, ${at}, ${at} from jsonb_to_recordset(${JSON.stringify(rows satisfies Json)}::text::jsonb) as r (id text, about jsonb, message text) order by r.id
     on conflict (area_id, id) do update set
       times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
-      where troubles.message <> excluded.message and not ${firstWordsStay}::boolean`
+      where regexp_replace(troubles.message, ${NUMBER_THERE_IN_TEXT}, '') <> regexp_replace(excluded.message, ${NUMBER_THERE_IN_TEXT}, '') and not ${firstWordsStay}::boolean`
 }
 
 /** Whether this trouble is written down, also when somebody took note of it: for what is found again after each start of the program. */

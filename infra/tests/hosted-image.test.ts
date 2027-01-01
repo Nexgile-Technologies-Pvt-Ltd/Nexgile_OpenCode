@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { RUNNER_COMMAND, RUNNER_WORKDIR } from '../../apps/platform-api/src/modules/runners/providers/fly-machines-host.ts'
 import { createRunnerCa, RunnerCaIssuer } from '../../apps/platform-api/src/modules/runners/providers/runner-ca.ts'
 import { parseDockerfile, safetyProblems, type Instruction } from '../dockerfile-rules.ts'
@@ -36,7 +36,7 @@ function needs(entry: string, found = new Set<string>()): Set<string> {
   found.add(entry)
   if (!/\.tsx?$/.test(entry)) return found
   const { imports } = new Bun.Transpiler({ loader: entry.endsWith('x') ? 'tsx' : 'ts' }).scan(read(entry).replace(/^#!.*/, ''))
-  for (const { path } of imports) if (path.startsWith('.')) needs(relative(ROOT, join(ROOT, dirname(entry), path)), found)
+  for (const { path } of imports) if (path.startsWith('.')) needs(posix.join(dirname(entry), path), found)
   return found
 }
 

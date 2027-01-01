@@ -240,7 +240,10 @@ test.describe('with the switch on', () => {
     await field(page).fill('present is worth nothing')
     await field(page).press('Enter')
     await expect(field(page)).toBeFocused()
-    await expect(rows(page)).toHaveCount(1)
+    // what fits these words comes first; where the search by meaning runs, the handbook follows it
+    await expect(rows(page).first().locator('mark').filter({ hasText: 'worth' }).first()).toBeVisible()
+    await expect(rows(page).filter({ has: page.locator('mark') })).toHaveCount(1)
+    await expect(rows(page).first().locator('[data-search-result-link]')).toBeFocused()
     await expect(link(page, 'feedback')).toBeFocused()
     await page.unroute(/\/api\/.*specs-search\/everywhere/)
     await field(page).fill('voucher ends')

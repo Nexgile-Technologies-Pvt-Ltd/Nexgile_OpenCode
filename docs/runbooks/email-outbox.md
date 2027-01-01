@@ -21,8 +21,8 @@ worker is not running, or a burst bigger than the limits (`PLATFORM_EMAIL_MAX_PE
 ### Email failures
 
 `EmailSendFailures`: more than 5% of send attempts ended `failed` over 30 minutes (`emails_sent_total{result}`): the
-provider refused them for good (`invalid_address`, `rejected`, `bounced`) or a row failed 8 attempts. A spike of
-`rejected` usually means the provider blocked the sender (domain authentication, reputation).
+provider refused them for good (`invalid_address`, `rejected`, `bounced`) or a row failed 32 attempts, about a day
+of them. A spike of `rejected` usually means the provider blocked the sender (domain authentication, reputation).
 
 ### Email complaints
 

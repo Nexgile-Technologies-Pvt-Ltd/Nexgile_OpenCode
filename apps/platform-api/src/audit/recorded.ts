@@ -69,3 +69,11 @@ export async function isCommentRecorded(tx: OrgTx, previewId: string, commentId:
     where org_id = ${tx.orgId} and left(target_id, 200) = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
   return rows.length > 0
 }
+
+/** Whether the last change of who hears that a hosted agent is down gave its address a secret of its own, for an answer that got lost and is asked for again. */
+export async function wasLastTellingNew(tx: OrgTx, hostedId: string): Promise<boolean> {
+  const [told] = await tx.named('studio.hosted.told_anew')<{ isNew: boolean | null }>`
+    select (details->>'signsAnew')::boolean as "isNew" from audit_events
+    where org_id = ${tx.orgId} and target_type = 'studio_hosted' and target_id = ${hostedId} and action = 'studio.hosted.told_changed' order by occurred_at desc limit 1`
+  return told?.isNew === true
+}

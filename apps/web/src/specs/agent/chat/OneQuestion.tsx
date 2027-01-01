@@ -315,7 +315,7 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
             aria-invalid={tooLong || undefined}
             aria-describedby={tooLong ? `${id}-too-long` : undefined}
             onChange={(event) => type(event.target.value)}
-            className={`field-sizing-content max-h-60 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${tooLong ? 'border-destructive' : chosen === OWN ? 'border-accent-solid' : 'border-[color:var(--border-control)]'}`}
+            className={`field-sizing-content max-h-60 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${tooLong ? 'border-destructive' : chosen === OWN ? 'border-accent' : 'border-[color:var(--border-control)]'}`}
             data-course-own=""
             data-keeps-itself=""
           />
@@ -332,10 +332,11 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
 
 /** Who may know it: the form of the walk through a document, with the people of the project, who are read when it opens. */
 function AskHere({ ask, isBusy, sendLabel, onAsk, onCancel }: { ask: AskPeople; isBusy: boolean; sendLabel: string | undefined; onAsk(personId: string, note: string): void; onCancel(): void }): ReactNode {
-  const { mention } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
+  const { mention, unread } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
   return (
     <AskSomebody
       people={mention}
+      unread={unread}
       userId={ask.userId}
       isBusy={isBusy}
       onAsk={(person, note) => {

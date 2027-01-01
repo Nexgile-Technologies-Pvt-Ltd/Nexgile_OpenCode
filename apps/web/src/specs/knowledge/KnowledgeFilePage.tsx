@@ -206,7 +206,7 @@ export function FileContent({ detail, text: asRead, read, projectKey, passageId,
           </Notice>
         </div>
       )}
-      <div role="status" className="flex min-w-0 flex-col gap-1 text-sm empty:hidden" data-passage-state={passage?.state} data-passage-page={hasLooked && page !== null ? page : undefined}>
+      <div role="status" data-press-result="" className="flex min-w-0 flex-col gap-1 text-sm empty:hidden" data-passage-state={passage?.state} data-passage-page={hasLooked && page !== null ? page : undefined}>
         {said && (
           <>
             <p data-passage-said="">{said}</p>

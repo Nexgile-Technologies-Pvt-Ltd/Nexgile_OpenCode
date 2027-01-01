@@ -4,7 +4,7 @@
  * Each change is planned first and kept in the workspace's file (`state.ts`), then done. `finish` looks at what stands there, so a program that ended between the
  * two does it at the next start, once; and what somebody wrote there meanwhile stays.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SideServiceKind } from '@nexgile/protocol/side-services'
 import { isMap, isSeq, parseDocument, YAMLSeq } from 'yaml'
@@ -22,6 +22,7 @@ import { getProjectSteeringDir } from '../nexgile-project/paths.ts'
 import type { Alike, Proposal, ProposalKind } from './proposal.ts'
 import type { LookBackChange } from './state.ts'
 import type { LookBackTarget } from './types.ts'
+import { readProjectText } from '../agent/core/project-files.ts'
 
 /** The databases beside a cloud workspace. */
 export interface ServicesHere {
@@ -188,7 +189,7 @@ export function finishTake(change: LookBackChange, isBack: boolean, place: Pick<
       return
     }
     case 'file': {
-      const stands = existsSync(change.path) ? readFileSync(change.path, 'utf8') : null
+      const stands = existsSync(change.path) ? readProjectText(change.path) : null
       if (isBack) {
         if (stands === null) return
         if (stands !== change.content) throw new TakeError('It was changed since then. Change or delete it on its own page.')

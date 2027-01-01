@@ -1,7 +1,7 @@
 /** Azure DevOps, in the cloud and as a server of the company. https://learn.microsoft.com/rest/api/azure/devops/ */
 import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, recordIn, textAt } from './api.ts'
-import { endOfLog, type Host, MOST_READ } from './host.ts'
+import { endOfLog, type Host, MOST_READ, newestOf, NOT_READ } from './host.ts'
 
 const VERSION = { 'api-version': '7.1' }
 const PREVIEW = { 'api-version': '7.1-preview.1' }
@@ -59,7 +59,7 @@ export const azureDevOps: Host = {
     let read = 0
     const add = async (name: string, state: CheckOfServer['state'], address: string, words: string, build = '') => {
       if (checks.some((one) => one.name === name)) return
-      checks.push({ name, state, address, words: state === 'red' && build !== '' && read++ < MOST_READ ? (await whyRed(api, repository, build)) || words : words })
+      checks.push({ name, state, address, words: state !== 'red' || build === '' ? words : read++ < MOST_READ ? (await whyRed(api, repository, build)) || words : words || NOT_READ })
     }
     const pageOf = (build: string): string => `${api.site}${projectOf(repository)}/_build/results?buildId=${build}`
     if (number !== null) {
@@ -88,13 +88,13 @@ export const azureDevOps: Host = {
   },
   async comments(api, repository, number, most) {
     const talks = listOf(api, await api.get(`${base(repository)}/pullRequests/${number}/threads`, VERSION))
-    return talks.flatMap((talk) => (Array.isArray(at(talk, 'comments')) ? (at(talk, 'comments') as Json[]) : []).filter((one) => textAt(one, 'commentType') !== 'system' && at(one, 'isDeleted') !== true).map((one): CommentOfServer => {
+    return newestOf(talks.flatMap((talk) => (Array.isArray(at(talk, 'comments')) ? (at(talk, 'comments') as Json[]) : []).filter((one) => textAt(one, 'commentType') !== 'system' && at(one, 'isDeleted') !== true).map((one): CommentOfServer => {
       const line = at(talk, 'threadContext', 'rightFileStart', 'line') ?? at(talk, 'threadContext', 'leftFileStart', 'line')
       return {
         id: `${textAt(talk, 'id')}:${textAt(one, 'id')}`, author: textAt(one, 'author', 'displayName'), text: textAt(one, 'content'), file: textAt(talk, 'threadContext', 'filePath').replace(/^\//, ''), line: typeof line === 'number' ? line : null,
         at: textAt(one, 'publishedDate'), is_done: ['fixed', 'closed', 'wontFix', 'byDesign'].includes(textAt(talk, 'status')),
       }
-    })).sort((a, b) => a.at.localeCompare(b.at)).slice(-most)
+    })), most, true)
   },
   async answer(api, repository, number, { text, to }) {
     const path = `${base(repository)}/pullRequests/${number}/threads`

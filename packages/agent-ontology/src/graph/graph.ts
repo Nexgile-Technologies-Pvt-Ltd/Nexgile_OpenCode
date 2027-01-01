@@ -3,7 +3,8 @@
  * so all of them show the same. Pure.
  */
 import type { EntryState } from '@nexgile/agent-spec/schema'
-import { type GraphEntry, graphKey, type GraphKind } from './entry.ts'
+import { GRAPH_KINDS, type GraphEntry, graphKey, type GraphKind } from './entry.ts'
+import { aloneIn } from './way.ts'
 
 /** What stands in the picture as a box. A link is a line. */
 export type BoxKind = Exclude<GraphKind, 'link'>
@@ -52,6 +53,8 @@ export interface GraphFilter {
   owner?: string
   /** The objects of a thing stand beside it, each in its own box. */
   isApart?: boolean
+  /** Only what stands alone in the whole map, whatever else is left out. */
+  isAlone?: boolean
 }
 
 /** In the order of their keys, so that the same entries give the same graph. */
@@ -63,9 +66,10 @@ export function graphOf(entries: readonly GraphEntry[], filter: GraphFilter = {}
   const kinds = new Set(filter.kinds ?? FIRST_KINDS)
   const all = new Map(entries.map((entry) => [graphKey(entry), entry]))
   const home = filter.isApart ? new Map<string, string>() : homesOf(entries, kinds, all)
+  const alone = filter.isAlone ? aloneIn(graphOf(entries, { kinds: GRAPH_KINDS, isApart: filter.isApart ?? false })) : null
   const boxes = new Map<string, GraphBox>()
   for (const [key, entry] of all) {
-    if (entry.kind === 'link' || !kinds.has(entry.kind) || home.has(key)) continue
+    if (entry.kind === 'link' || !kinds.has(entry.kind) || home.has(key) || alone?.has(key) === false) continue
     const parts = entry.kind === 'thing' ? (entry.parts ?? []).flatMap((part) => (home.get(part) === key ? [all.get(part)!] : [])) : []
     const sources = [...new Set([...entry.sources, ...parts.flatMap((part) => part.sources)])]
     if (filter.states && ![entry, ...parts].some(({ state }) => filter.states!.includes(state))) continue
@@ -133,6 +137,11 @@ export function groupsOf({ boxes }: Graph, by: GroupBy): GraphGroup[] {
 // --- Finding, and what belongs to a box ----------------------------------------------------------------------------------------------------------
 
 const plain = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replaceAll('ß', 'ss')
+/** Whether an entry has these letters anywhere, as `findIn` reads them. For whoever has all of what is in it. */
+export const hasWords = (query: string): ((entry: GraphEntry) => boolean) => {
+  const asked = plain(query.trim())
+  return (entry) => asked !== '' && fits(entry, asked) > 0
+}
 /** How well an entry fits what somebody typed. 0: not at all. */
 function fits(entry: GraphEntry, asked: string): number {
   const title = plain(entry.title)
@@ -151,8 +160,8 @@ export interface Found {
   /** Of a part: the thing in whose box it stands. */
   box?: GraphBox
 }
-/** Everything in the picture that fits these letters, the best first. */
-export function findIn({ boxes, lines }: Graph, query: string): Found[] {
+/** Everything in the picture that fits these letters, the best first. `also`: keys of entries that fit because of something in them that the picture does not have. */
+export function findIn({ boxes, lines }: Graph, query: string, also?: ReadonlySet<string>): Found[] {
   const asked = plain(query.trim())
   if (asked === '') return []
   const all: Found[] = [
@@ -160,7 +169,7 @@ export function findIn({ boxes, lines }: Graph, query: string): Found[] {
     ...lines.flatMap((line): Found[] => (line.entry ? [{ key: line.key, entry: line.entry, line }] : [])),
   ]
   return all
-    .map((found) => ({ found, how: fits(found.entry, asked) }))
+    .map((found) => ({ found, how: fits(found.entry, asked) || Number(also?.has(graphKey(found.entry)) ?? false) }))
     .filter(({ how }) => how > 0)
     .sort((a, b) => b.how - a.how || Number(a.found.line !== undefined) - Number(b.found.line !== undefined) || a.found.entry.title.length - b.found.entry.title.length || (a.found.entry.title < b.found.entry.title ? -1 : 1))
     .map(({ found }) => found)

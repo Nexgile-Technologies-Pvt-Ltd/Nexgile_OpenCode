@@ -63,6 +63,11 @@ describe('a save that was stored before, its answer lost', () => {
     // a reading that fails says nothing about the change
     await expect(save({ name: 'The night of the change' }, undefined, async () => { throw new TypeError('Failed to fetch') })).rejects.toThrow('changed')
   })
+  test('a few routes say it as the reason of a conflict', async () => {
+    const changed = (reason: string) => async () => { throw new PlatformApiError({ status: 409, code: 'conflict', message: reason, details: { reason } }) }
+    expect(await sendUnlessSo({ name: 'x' }, changed('changed'), async () => ({ name: 'x' }))).toEqual({ name: 'x' })
+    await expect(sendUnlessSo({ name: 'x' }, changed('name_taken'), async () => ({ name: 'x' }))).rejects.toThrow('name_taken')
+  })
   test('another refusal reads nothing', async () => {
     const reads: string[] = []
     const gone = new PlatformApiError({ status: 404, code: 'not_found', message: 'gone' })

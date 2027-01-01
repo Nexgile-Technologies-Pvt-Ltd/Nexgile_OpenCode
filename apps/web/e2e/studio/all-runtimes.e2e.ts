@@ -198,6 +198,7 @@ test('the whole way with the keyboard, and a number that a Runtime does not tell
   const rows = (await readFile(await savedAt(file), 'utf8')).trim().split('\r\n')
   expect(rows).toHaveLength(4)
   expect(rows[0]).toContain('Runtime')
+  expect([rows[0]!.match(/Last heard \([\w/+-]+\)/)?.length, /\d{4}-\d\d-\d\dT\d/.test(rows.join()), /,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,/.test(rows.join())], 'times for a person, and whose clock that is').toEqual([1, false, true])
   expect(rows.find((row) => row.includes('finance'))).toContain('Kept back')
   await expect(page.locator('[data-all-runtimes-csv]')).toBeFocused()
 
@@ -346,7 +347,7 @@ test('slow answers, an error, a lost line, and other days that cannot be read: o
   await expect(page.locator('.web-request-error')).toHaveCount(0)
 })
 
-test('1,000 lines: the page is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
+test('@speed 1,000 lines: the page is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
   test.slow()
   for (let i = 0; i < 5; i++) {
     const plant = await connect(page.request, org, `Plant ${i}`, Array.from({ length: 200 }, (_, k) => ({ id: `area-${k}` })))

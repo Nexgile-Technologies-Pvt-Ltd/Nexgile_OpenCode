@@ -17,7 +17,8 @@
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
-import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
+import { HEALTH_ROUTES, PERSONAL_SECRETS_FLAG, ROUTES, type FlagKey, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
   checkDatabaseRole,
@@ -63,6 +64,7 @@ import { registerModelHosts } from './modules/installation/workspaces.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
 import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
+import { registerCustomerKeyJobs } from './modules/customer-keys/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
 import { orgPluginsEnv } from './modules/org-plugins/handlers.ts'
@@ -217,6 +219,7 @@ import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerLookBackSink } from './cowork/look-back.ts'
 import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
+import { registerNumberGoalSink } from './company-map/watched-numbers/goals.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -334,6 +337,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
 import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { TRACKER_SENDING_FLAG } from './trackers/send/send.ts'
 import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
@@ -350,6 +354,7 @@ import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerEndingJobs } from './endings/tell.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
@@ -397,17 +402,42 @@ import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
+import { startDataHealth } from './data-connections/health.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { matchEnv } from './company-map/matches/env.ts'
+import { draftEnv } from './company-map/drafting/env.ts'
+import { registerDraftJobs } from './company-map/drafting/jobs.ts'
+import { registerWatchedNumberJobs } from './company-map/watched-numbers/clock.ts'
+import { registerWatchedNumberExportParts } from './company-map/watched-numbers/privacy.ts'
+import { registerDraftExportParts } from './company-map/drafting/privacy.ts'
 import { registerMatchJobs } from './company-map/matches/jobs.ts'
 import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
 import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerMapWordsExportPart } from './company-map/across/words-privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
+import { qualityEnv } from './company-map/quality/env.ts'
+import { registerQualityJobs } from './company-map/quality/jobs.ts'
+import { registerQualityExportParts } from './company-map/quality/privacy.ts'
+import { wrongEnv } from './company-map/wrong/env.ts'
+import { registerWrongJobs } from './company-map/wrong/jobs.ts'
+import { settleAll } from './company-map/wrong/work.ts'
+import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
+import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
+import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
+import { mapReadsEnv, registerMapReadJobs } from './specs/map-words/jobs.ts'
+import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
+import { COMPANY_MAP_FLAG } from './company-map/flag.ts'
+import { homeEnv } from './company-map/files/home/env.ts'
+import { registerHomeJobs } from './company-map/files/home/jobs.ts'
+import { registerHomePushes } from './company-map/files/home/pushes.ts'
+import { MapFiles } from './company-map/files/thread.ts'
+import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
+import { lookAfterRead, registerMapWatchJobs } from './company-map/watch/jobs.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -609,6 +639,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  const lookNoMore = takeAwayLeft()
+  deps.lifecycle.onShutdown('left_folders', async () => lookNoMore())
   // CTL-10: what may go out of this installation is known before anything does
   await deps.installation.start()
   deps.lifecycle.onShutdown('installation', () => deps.installation.stop())
@@ -715,6 +747,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-7: what people did with the goal of a workstream (`workstream_goal.changed`)
   const removeGoalSink = registerWorkstreamGoalSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.workstream_goal_sink', async () => removeGoalSink())
+  // USE-6: how the goals stand that numbers of the company map measure (`workstream_goal.number`)
+  const removeNumberGoalSink = registerNumberGoalSink()
+  deps.lifecycle.onShutdown('company_map.number_goal_sink', async () => removeNumberGoalSink())
   // WIS-6: what people decided about the proposals of a look back (`look_back.changed`)
   const removeLookBackSink = registerLookBackSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.look_back_sink', async () => removeLookBackSink())
@@ -1401,6 +1436,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // END-5: whoever looks after something that ends by itself is told in time, and once it is over
+    registerEndingJobs(registry, {
+      notifier: deps.notifier,
+      logger,
+      now: deps.now,
+      enabled: (kind, orgId) => {
+        const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId })
+        if (kind === 'own_secret') return isOn(PERSONAL_SECRETS_FLAG)
+        if (kind === 'publishing') return isOn('specs.enabled') && isOn(PUBLISHING_FLAG)
+        if (kind === 'tracker') return isOn('specs.enabled') && isOn(TRACKERS_FLAG) && isOn(TRACKER_SENDING_FLAG)
+        return kind !== 'outside_agent' || studioRegistryOn(orgId)
+      },
+    })
     // KNW-6: the meetings that people chose are looked for every 5 minutes, with the account of each
     const readsMeetings = meetingsEnv(deps)
     registerMeetingJobs(registry, {
@@ -1523,6 +1571,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAddressListJobs(registry)
     registerInstallationJobs(registry, deps.installation, config.installation.updatesUrl !== null)
     registerCloudSignInJobs(registry)
+    registerCustomerKeyJobs(registry, () => deps.customerKeys)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
@@ -1569,13 +1618,34 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
-    registerDataJobs(registry, () => dataEnv(deps))
+    registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
+    // USE-6: the numbers of the company map that somebody watches
+    registerWatchedNumberJobs(registry, () => dataEnv(deps))
+    // PRV-4: how the databases are, and whether answers by the clock and drafts come in time, every minute
+    startDataHealth(deps)
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
     registerMatchJobs(registry, () => matchEnv(deps))
+    // CMP-6: notes on databases and terms of Specs become entries of the company map
+    registerCompanyNoteJobs(registry, () => notesEnv(deps))
+    // USE-5: which words of the company map stand in the documents of Specs
+    registerMapReadJobs(registry, () => mapReadsEnv(deps))
+    // DRF-1: the agent that drafts the company map
+    registerDraftJobs(registry, () => draftEnv(deps))
     // CMP-7: who uses an entry of the company map hears that it gives other numbers
     registerCompanyMapTellJob(registry, () => tellEnv(deps))
+    // CMP-8: what changed in a source stops the entries of the map that rest on it
+    registerMapWatchJobs(registry, () => mapWatchEnv(deps))
+    // USE-9: a repository as the home of the company map
+    const homeFiles = new MapFiles()
+    registerHomeJobs(registry, () => homeEnv(deps, homeFiles))
+    const removeHomePushes = registerHomePushes({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('company_map.home', async () => { removeHomePushes(); homeFiles.close() })
+    // PRV-2: questions with known answers
+    registerQualityJobs(registry, () => qualityEnv(deps), (orgId) => settleAll(wrongEnv(deps), orgId))
+    // DRF-5: why an answer that somebody called wrong is as it is
+    registerWrongJobs(registry, () => wrongEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1717,11 +1787,18 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WIS-4: the databases that a chat can ask, and what a person asked them
     registerDataExportParts()
     registerMapAskExportParts()
+    registerMapWordsExportPart()
     // CMP-3: the sources of the company map
     registerSourcesExportParts()
     registerMatchExportParts()
+    registerQualityExportParts()
+    registerWrongExportParts()
+    registerDraftExportParts()
+    registerWatchedNumberExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
+    registerCompanyModelExportParts()
+    registerCompanyNoteExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()
@@ -1738,6 +1815,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       from: config.email.from,
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
+      isSingleOrg: config.singleOrg,
       maxPerMinute: config.email.maxPerMinute,
       limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,

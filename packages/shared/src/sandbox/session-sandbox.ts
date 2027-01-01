@@ -29,6 +29,7 @@ import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts'
 import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
 import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { ownLocalPorts, ownSystem } from './own-system.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
@@ -195,6 +196,8 @@ export interface SessionSandboxOptions {
    * every command. Default: `NEXGILE_SANDBOX_NPROC`; none on the desktop.
    */
   nproc?: () => number | undefined;
+  /** How soon the system ends these commands when the memory is used up (`oom_score_adj`), where there is a cap. Default 1000, the first to go. */
+  oomScore?: number;
   /**
    * Targets the commands' egress proxy reaches itself, whatever the allow-list says (RUN-17's port router: the
    * workspace's dev servers, for a command that asked for them). Only where the proxy is the command's one way out.
@@ -218,6 +221,12 @@ export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
 /** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
 export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+/**
+ * Between `prlimit` and bubblewrap: the system ends a command before the agent that runs it when the container's memory is used up
+ * (the runner gives the agent's own process a lower score). Without it an agent that used a little more than its command went first,
+ * and its run with it. Fails closed.
+ */
+const firstToGo = (score = 1000) => ['/bin/sh', '-c', `echo ${score} > /proc/self/oom_score_adj || exit 125; exec "$@"`, 'first-to-go'];
 
 /**
  * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
@@ -417,6 +426,17 @@ export function overlapsAny(path: string, paths: readonly string[]): boolean {
   });
 }
 
+/** MCH-11: the ports at `localhost` through which the chats of this program go out, each with the limits of its own. */
+const waysOut = new Set<number>();
+
+async function startWayOut(...args: Parameters<typeof startEgressProxy>): Promise<EgressProxy> {
+  const proxy = await startEgressProxy(...args);
+  const { port } = proxy;
+  if (!port) return proxy;
+  waysOut.add(port);
+  return { ...proxy, close: () => proxy.close().finally(() => waysOut.delete(port)) };
+}
+
 export class SessionSandbox {
   private readonly options: SessionSandboxOptions;
   private readonly platform: NodeJS.Platform;
@@ -572,7 +592,7 @@ export class SessionSandbox {
     if (!this.proxyStarting) {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
-      this.proxyStarting = startEgressProxy(listen, {
+      this.proxyStarting = startWayOut(listen, {
         ...this.routeOf(this.options.route),
         isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
@@ -665,6 +685,8 @@ export class SessionSandbox {
         egress = { kind: 'tcp' as const, port: proxy.port! };
       }
     }
+    // MCH-11: on a company's Mac a test finds the server that it started. Not the runner itself, and not the way out of another chat
+    const ownMac = ownSystem(process.env, this.platform) === 'macos' ? { closedPorts: [...new Set([...ownLocalPorts(), ...waysOut])], rules: backend.closedOnOwnMac ?? [] } : undefined;
 
     const plan: SandboxPlan = buildSandboxPlan({
       backend: backend.kind,
@@ -677,6 +699,7 @@ export class SessionSandbox {
       tmpDir: join(base, 'tmp'),
       network,
       egress,
+      ...(ownMac ? { ownMac } : {}),
       runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
@@ -705,7 +728,7 @@ export class SessionSandbox {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
       const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
       if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...firstToGo(this.options.oomScore), plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
     return { ...plan, sandboxed: true, ...inboundSocket };
   }
@@ -716,7 +739,7 @@ export class SessionSandbox {
    */
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
-    this.tcpProxy ??= startEgressProxy({ port: 0 }, {
+    this.tcpProxy ??= startWayOut({ port: 0 }, {
       ...this.routeOf(undefined),
       isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {

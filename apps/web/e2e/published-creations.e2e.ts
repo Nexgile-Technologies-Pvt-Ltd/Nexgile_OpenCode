@@ -106,7 +106,7 @@ async function exportMenu(page: Page, id: string): Promise<void> {
 }
 
 /** The page of these tests tries to reach the network, which the browser refuses and says so. */
-const TRIES = /Content Security Policy/
+const TRIES = /Content.Security.Policy/
 const publishPage = (org: TestOrg, workspaceId: string, id: string) => `${listPath(org)}/of/${workspaceId}/${id}`
 
 test.describe('in a workspace', () => {
@@ -260,6 +260,10 @@ test.describe('in a workspace', () => {
     await expect(victor.getByTestId('artifact-put-online')).toHaveCount(0)
     await gotoReady(victor, publishPage(org, workspace.id, id), () => expect(victor.locator('[data-published-one]')).toHaveAttribute('data-published-one', 'gone'))
     await expect(card(victor)).toHaveCount(0)
+    // Their own list is empty, and does not tell them to publish something
+    await victor.goto(`/o/${org.slug}/agents/published`)
+    await expect(victor.getByText(en('cloud.published.list.emptyHintReader'), { exact: true })).toBeVisible()
+    await expect(victor.getByText(en('cloud.published.list.emptyHint'), { exact: true })).toHaveCount(0)
 
     // Everybody with the link: an administrator allows it, here the owner themselves
     await card(page).locator('[data-publish-refused="link"] a').click()

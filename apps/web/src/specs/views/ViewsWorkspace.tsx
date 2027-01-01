@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { ListTodo } from 'lucide-react'
 import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -173,6 +174,13 @@ export interface ViewsWorkspaceProps {
   whenEmpty?: ReactNode
   /** Tests: today (the roadmap opens on it). */
   today?: string
+}
+
+/** The focus goes to an item: its button on the board, its bar or its line on the roadmap, its title in the table and in the list. */
+function focusItem(key: string): void {
+  const its = CSS.escape(key)
+  const found = document.querySelector<HTMLElement>(`[data-move-to="${its}"], [data-roadmap-bar="${its}"], [data-unscheduled="${its}"] a, [data-work-item-row="${its}"] [data-work-item-title]`)
+  ;(found?.closest<HTMLElement>('[data-grid-cell], [data-list-stop]') ?? found)?.focus()
 }
 
 function currentSearch(): string {
@@ -530,6 +538,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const statusesUnread = !myWork && lookups.statuses === null && (kind === 'board' ? field === 'status' : kind === 'table' && group === 'status')
   const phasesUnread = asList && state.group === 'phase' && !phasesRead
   const waiting = !!pending || statusesUnread || phasesUnread
+  // without the project's phases each item of one would stand under "Deleted phase" for a moment, and then move to its own
+  const chartIsRead = snap.status !== 'loading' && !(project !== null && roadLanes === 'phase' && !phasesRead && !phasesFailed)
+  /** At first the lanes come with what stands in them: empty ones would grow under the hand. With another filter they stay, and empty until it is read. */
+  const [hasLanes, setHasLanes] = useState(chartIsRead)
+  if (chartIsRead && !hasLanes) setHasLanes(true)
   const inTurnOf = useRef<(item: WorkItemListItem, seen: number | undefined, save: (seen: number | undefined) => Promise<boolean>) => Promise<boolean>>((_, seen, save) => save(seen))
   const phasesTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { onPhasesChanged } = props
@@ -851,6 +864,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   const failing = snap.failure ? store : sideSnap.failure ? side : null
   const failure = snap.failure ?? sideSnap.failure
+  // "Try again" and "Close" go away with their line: whoever pressed one goes on at the item that it was about
+  const wasAbout = useRef<string | null>(null)
+  const goingOn = (act: () => void) => () => {
+    wasAbout.current = failure?.keys[0] ?? null
+    act()
+  }
+  useEffect(() => {
+    const key = wasAbout.current
+    if (key === null || failure) return
+    wasAbout.current = null
+    if (isFocusLost()) focusItem(key)
+  }, [failure])
   const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
   const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)
   const empty =
@@ -982,9 +1007,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         // in sight also far down in a long list, where the change was made
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md bg-background" data-views-failure={failure.kind}>
           <Notice>{failureWords(failure, snap.bulkBusy, t)}</Notice>
-          {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
-          {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
-          <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
+          {failure.retry && <PrimaryButton onClick={goingOn(failure.retry)} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
+          {failure.withChildren && <PrimaryButton onClick={goingOn(failure.withChildren)} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
+          <SecondaryButton onClick={goingOn(() => failing?.dismissFailure())} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
       <ItemSheet
@@ -1008,7 +1033,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           }
         }}
       />
-      {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
+      {(kind === 'roadmap' ? !hasLanes && snap.status !== 'error' : snap.status === 'loading' || waiting) && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {phasesFailed && (
         <div className="flex flex-wrap items-center gap-2" data-phases-failed="">
@@ -1114,18 +1139,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onMove={onMove}
         />
       )}
-      {kind === 'roadmap' && !waiting && snap.status !== 'error' && (
-        <div aria-busy={snap.status === 'loading' || undefined} data-roadmap-loading={snap.status === 'loading' ? '' : undefined}>
+      {kind === 'roadmap' && hasLanes && !waiting && snap.status !== 'error' && (
+        <div aria-busy={chartIsRead ? undefined : true} data-roadmap-loading={chartIsRead ? undefined : ''}>
           <RoadmapView
             label={title}
             zoom={zoom}
             lanes={roadLanes}
             window={roadWindow}
             today={today}
-            items={chart}
-            loading={snap.status === 'loading'}
+            items={chartIsRead ? chart : []}
+            loading={!chartIsRead}
             cutOff={snap.cutOff}
-            unscheduled={unscheduled}
+            unscheduled={chartIsRead ? unscheduled : null}
             phases={phases}
             specs={lookups.specs}
             people={lookups.people}

@@ -4,9 +4,14 @@ import type { keyedDigests } from '../ledger/keyed-digest.ts'
 
 const V4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
 
+/** `203.0.113.7:51234` and `[2001:db8::1]:443`: some proxies, such as the Application Gateway of Azure, write the port behind the address. */
+const PORT = /^(?:\[([^\]]*)\]|(\d+(?:\.\d+){3}))(?::\d+)?$/
+
 /** One address of version 4, or the first half of one of version 6: all of it belongs to one household or one company. An address that cannot be read is a network of its own. */
 export function networkOf(address: string): string {
-  const plain = address.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0]!
+  const typed = address.trim().toLowerCase()
+  const [, new6, old4] = PORT.exec(typed) ?? []
+  const plain = (new6 ?? old4 ?? typed).split('%')[0]!
   const inside = /^(?:::ffff:|::)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(plain)?.[1] ?? plain
   if (V4.test(inside) && inside.split('.').every((part) => Number(part) < 256)) return inside
   const halves = plain.split('::')

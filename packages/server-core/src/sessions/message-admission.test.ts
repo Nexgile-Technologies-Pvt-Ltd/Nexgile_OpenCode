@@ -95,6 +95,63 @@ describe('message admission', () => {
     return release
   }
 
+  /** Holds the message in the moment after it was announced, before its turn claims the session. */
+  function holdBeforeClaim() {
+    const gate = Promise.withResolvers<void>()
+    const flush = sm.flushSession.bind(sm)
+    ;(sm as any).flushSession = async (id: string) => { await flush(id); await gate.promise }
+    return gate.resolve
+  }
+
+  it('hears a Stop that comes while the message is being taken in: its turn ends before it asks the model', async () => {
+    const { managed, turns } = idleSession('stopped-early')
+    const goOn = holdBeforeClaim()
+    const admitted = sm.admitMessage('stopped-early', 'hello')
+    await waitFor(() => managed.messages.length === 1, 'the message')
+    expect(managed.isProcessing).toBe(false)
+
+    const stopped = sm.cancelProcessing('stopped-early')
+    expect(await settlesWithin(stopped, 30)).toBe(false)
+    goOn()
+    await stopped
+
+    expect((await admitted).outcome).toBe('started')
+    await waitFor(() => !managed.isProcessing, 'the end of the turn')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(turns).toEqual([])
+    expect(events.filter(event => event.type === 'interrupted')).toHaveLength(1)
+    // The chat is free again: the next message starts a turn of its own
+    const next = await sm.admitMessage('stopped-early', 'again')
+    expect(next.outcome).toBe('started')
+    await waitFor(() => turns.length === 1, 'the next turn')
+    turns[0]!.release()
+    await waitFor(() => !managed.isProcessing, 'its end')
+  })
+
+  it('does not let a silent stop of the program itself end a turn that only begins', async () => {
+    const { managed, turns } = idleSession('silent-stop')
+    const goOn = holdBeforeClaim()
+    const admitted = sm.admitMessage('silent-stop', 'hello')
+    await waitFor(() => managed.messages.length === 1, 'the message')
+    await sm.cancelProcessing('silent-stop', true)
+    goOn()
+    expect((await admitted).outcome).toBe('started')
+    await waitFor(() => turns.length === 1, 'the turn')
+    turns[0]!.release()
+    await waitFor(() => !managed.isProcessing, 'its end')
+  })
+
+  it('stops nothing in a chat where nothing was sent, and nothing that is sent after the Stop', async () => {
+    const { managed, turns } = idleSession('nothing-sent')
+    const stopped = sm.cancelProcessing('nothing-sent')
+    expect((await sm.admitMessage('nothing-sent', 'hello')).outcome).toBe('started')
+    await stopped
+    await waitFor(() => turns.length === 1, 'the turn')
+    expect(events.filter(event => event.type === 'interrupted')).toEqual([])
+    turns[0]!.release()
+    await waitFor(() => !managed.isProcessing, 'its end')
+  })
+
   it('resolves `started` for an idle session while its turn is still running', async () => {
     const { managed, turns } = idleSession('idle')
 

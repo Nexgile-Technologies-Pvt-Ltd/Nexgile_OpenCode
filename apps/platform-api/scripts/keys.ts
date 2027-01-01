@@ -21,7 +21,8 @@
  *       A new key for messages on phones and computers (EVR-1). Devices subscribe with it when the app is opened next, and the
  *       key before serves them until then. `--leaked`, for a suspected leak: the devices of the key before end at once.
  *   bun scripts/keys.ts verify [--batch-size 500]
- *       Opens every organisation key, signing key, secret and workspace key and reports failures by id.
+ *       Opens every organisation key, signing key, secret and workspace key and reports failures by id. An organisation whose own key (CTL-9) was taken away is
+ *       named and left out: that is no failure.
  *
  * Each rotation writes an audit event with counts only (`keys.master_rotated`, `keys.org_rotated`,
  * `keys.signing_rotated`, `keys.push_rotated`). Progress goes to stderr as `keys_rotation_progress` JSON lines; the result to stdout. No
@@ -32,8 +33,9 @@ import type { Db } from '@nexgile/db'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { ConfigError, loadConfig, parseMasterKey } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
+import { HeldCustomerKeys } from '../src/modules/customer-keys/held.ts'
 import { OrgKeyring } from '../src/modules/keys/crypto.ts'
-import { isKeyUnavailable, kekIdOf, LocalKeyProvider, createKeyProvider, type KeyProvider } from '../src/modules/keys/provider.ts'
+import { isKeyUnavailable, isOwnKeyAway, kekIdOf, LocalKeyProvider, createKeyProvider, type KeyProvider } from '../src/modules/keys/provider.ts'
 import { rotateMaster, rotateOrg, verifyKeys, ROTATION_BATCH_SIZE, type KeyFailure } from '../src/modules/keys/rotation.ts'
 import { CloudKeys, SigningKeys } from '../src/modules/keys/signing.ts'
 import { PushKeys } from '../src/notifications/push/keys.ts'
@@ -153,8 +155,10 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
   }
   try {
     const provider = createKeyProvider(config.keys)
-    const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, logger })
     const audit = createAuditSink({ db, env: config.env, logger })
+    // CTL-9: the data keys of some organisations lie under a key in their own cloud, which takes tokens signed with the identity key
+    const customers = new HeldCustomerKeys({ config, identity: new CloudKeys({ db, provider, logger, audit }), logger, now: Date.now })
+    const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, logger, customers })
     switch (args.command) {
       case 'rotate-master': {
         let rotation: KeyProvider
@@ -239,11 +243,16 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
         const r = await verifyKeys(db, keyring, { batchSize: args.batchSize, logger })
         io.out(`verify: ${r.orgKeys} organisation keys, ${r.signingKeys} signing keys, ${r.secrets} secrets, ${r.workspaceKeys} workspace keys, ${r.others} other values opened`)
         for (const line of describeFailures(r.failures)) io.out(line)
+        for (const orgId of r.ownKeyAway) io.out(`organisation ${orgId}: its own key does not open its data now, so nothing of it was looked at`)
         io.out(`${r.failures.length} failures`)
         return r.failures.length === 0 ? 0 : 1
       }
     }
   } catch (err) {
+    if (isOwnKeyAway(err)) {
+      io.err('keys.ts: the organisation\'s own key does not open its data now (docs/cloud/customer-keys.md); nothing was changed. Run the command again when the key is back')
+      return 1
+    }
     // The key service did not answer or refused (PLT-20): what finished stays done; run the command again later.
     if (isKeyUnavailable(err) && err.reason === 'provider_unavailable') {
       io.err(`keys.ts: the key service cannot be used now (${err.code ?? 'error'}, key ${err.kekId ?? '?'}); what finished stays done, run the command again`)

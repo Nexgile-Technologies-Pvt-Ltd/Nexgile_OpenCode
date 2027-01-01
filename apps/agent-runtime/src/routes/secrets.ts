@@ -9,6 +9,7 @@ import { pageServiceKind } from '@nexgile/agent-runtime/recognition'
 import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, type SecretSetting } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, listAccessKeys, ROLES } from '@nexgile/agent-runtime/store'
 import { KEY_PURPOSES, PROTECT_WAYS } from '@nexgile/agent-spec/protect'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { NEW_KEYS } from '@nexgile/protect'
 import { z } from 'zod'
 import { USES_OF } from '../area-settings/secret-uses.ts'
@@ -151,11 +152,22 @@ async function whoOf(runtime: Runtime, area: string, ids: readonly string[]): Pr
 }
 const actorsOf = (all: readonly SecretToSee[]): string[] => [...new Set(all.flatMap(({ value, next }) => [...(value ? [value.by] : []), ...(next ? [next.by] : [])]))]
 
+type Addresses = ReadonlyMap<string, { id: string; title: string | null; workflowTitle: string | null; workflow: string }>
+/** The event addresses by their names, when one of these secrets is used by one. */
+const addressesOf = async (runtime: Runtime, area: string, all: readonly SecretToSee[]): Promise<Addresses> =>
+  all.some(({ uses }) => uses.some(({ of }) => of === 'event_address')) ? new Map((await runtime.eventAddresses.list(area)).map((one) => [one.name, one])) : new Map()
+/** How the page calls whoever uses a secret. */
+function titleOfUse({ of, name }: SecretToSee['uses'][number], addresses: Addresses): string {
+  const address = of === 'event_address' ? addresses.get(name) : undefined
+  const title = of === 'channel' ? programOf(name)?.title : of === 'page_service' ? pageServiceKind(name)?.title : of === 'outside_place' && isPlaceName(name) ? OUTSIDE_PLACES[name].title : address ? (address.title ?? address.workflowTitle ?? address.workflow) : undefined
+  return title ?? name
+}
+
 type Shown = (one: SecretToSee) => z.input<typeof Secret>
 async function showing(runtime: Runtime, area: string, caller: Caller, all: readonly SecretToSee[]): Promise<Shown> {
   const isAll = seesAll(caller, area)
   const who = await whoOf(runtime, area, actorsOf(all))
-  const addresses = all.some(({ uses }) => uses.some(({ of }) => of === 'event_address')) ? new Map((await runtime.eventAddresses.list(area)).map((one) => [one.name, one])) : new Map<string, never>()
+  const addresses = await addressesOf(runtime, area, all)
   const [now, timeZone] = [runtime.clock.now(), zoneOf(runtime, area)]
   return ({ name, setting: { title = null, about = null, owner = null, place, renewBy = null, purposes = null }, value, next, uses, change, from, isWritable, oldUntil, usedAt }) => ({
     name, title, about, owner, renewBy, purposes, change, from, isWritable, oldUntil, usedAt,
@@ -166,9 +178,7 @@ async function showing(runtime: Runtime, area: string, caller: Caller, all: read
     next: next && isAll ? { id: next.id, by: who(next.by), at: next.at, keepHours: next.keepHours, tested: next.looks && testedToSee(next.looks) } : null,
     uses: uses.map((use) => {
       const { id, of, name: of_, part, from: said } = use
-      const address = of === 'event_address' ? addresses.get(of_) : undefined
-      const title = of === 'channel' ? programOf(of_)?.title : of === 'page_service' ? pageServiceKind(of_)?.title : of === 'outside_place' && isPlaceName(of_) ? OUTSIDE_PLACES[of_].title : address ? (address.title ?? address.workflowTitle ?? address.workflow) : undefined
-      return { id, of, part, from: said, takesOld: runtime.secretDesk.takesOld(area, use), title: title ?? of_, page: of === 'start' || of === 'check' ? null : of === 'event_address' ? (address?.id ?? null) : of_ }
+      return { id, of, part, from: said, takesOld: runtime.secretDesk.takesOld(area, use), title: titleOfUse(use, addresses), page: of === 'start' || of === 'check' ? null : of === 'event_address' ? (addresses.get(of_)?.id ?? null) : of_ }
     }),
   })
 }
@@ -187,10 +197,10 @@ const FILTERS = {
   old: ({ value }, { now }) => value !== null && now.getTime() - value.at.getTime() > OLD_DAYS * 86_400_000,
 } satisfies Record<string, (one: SecretToSee, at: { now: Date; timeZone: string }) => boolean>
 type Filter = keyof typeof FILTERS
-const text = (word: string | undefined): string => (word ?? '').toLocaleLowerCase()
-function fits({ name, setting: { title, about, owner }, uses }: SecretToSee, search: string): boolean {
-  const all = [name, title, about, owner, ...uses.map((use) => use.name)].map(text).join('\n')
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
+const text = (word: string | undefined): string => lookedFor(word ?? '')
+function fits({ name, setting: { title, about, owner }, uses }: SecretToSee, search: string, addresses: Addresses): boolean {
+  const all = [name, title, about, owner, ...uses.flatMap((use) => [use.name, titleOfUse(use, addresses)])].map(text).join('\n')
+  return lookedFor(search).split(/\s+/).every((word) => all.includes(word))
 }
 
 const Place = z.union([z.literal('stored'), ...PLACES_OUTSIDE.map((kind) => z.strictObject({ [kind]: z.string().min(1).max(1000) }))], { error: 'is "stored", or one of { vault, aws, azure, google, env, file } with what the secret is called there' })
@@ -288,7 +298,8 @@ export const secretRoutes = [
       const all = await runtime.secretDesk.list(area)
       const at = { now: runtime.clock.now(), timeZone: zoneOf(runtime, area) }
       const count = (filter: Filter): number => all.filter((one) => FILTERS[filter](one, at)).length
-      const found = all.filter((one) => (after === undefined || one.name > after) && (only === undefined || FILTERS[only](one, at)) && (search === undefined || fits(one, search)))
+      const addresses = search === undefined ? new Map<string, never>() : await addressesOf(runtime, area, all)
+      const found = all.filter((one) => (after === undefined || one.name > after) && (only === undefined || FILTERS[only](one, at)) && (search === undefined || fits(one, search, addresses)))
       const page = found.slice(0, limit)
       const left = seesAll(caller, area) ? await runtime.secretDesk.leftBehind(area) : []
       const [show, who] = [await showing(runtime, area, caller, page), await whoOf(runtime, area, left.map(({ by }) => by))]
@@ -625,10 +636,13 @@ export const secretRoutes = [
     who: RENEWS,
     summary: 'The new value that waits goes, and the one that holds stays.',
     params,
+    query: z.object({ /** The `id` of the one that the caller has seen. When another one waits by now, it stays. Left out: whichever waits. */ id: z.string().max(100).optional() }),
     errors: ['not_found', 'conflict'],
     answer: z.object({}),
-    async handle({ runtime, area, caller, params: { secret } }) {
-      if (!(await runtime.secretDesk.drop(area, secret, actorOf(caller)))) throw new HttpError('conflict', 'No new value waits for this secret.', { reason: 'nothing_waits' })
+    async handle({ runtime, area, caller, params: { secret }, query: { id } }) {
+      const dropped = await runtime.secretDesk.drop(area, secret, actorOf(caller), id ?? null)
+      if (dropped === 'other') throw new HttpError('conflict', 'Another new value waits by now, which you have not seen. It stays. Look at the page again.', { reason: 'waits_already' })
+      if (!dropped) throw new HttpError('conflict', 'No new value waits for this secret.', { reason: 'nothing_waits' })
       return {}
     },
   }),

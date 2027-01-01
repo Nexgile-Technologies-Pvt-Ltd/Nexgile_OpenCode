@@ -1,4 +1,5 @@
 /** "Where and how" (RDY-6): in which region a hosted Runtime is, how large, whose key it uses, how people come in, and what it reaches. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Settings2 } from 'lucide-react'
@@ -38,8 +39,8 @@ function Reaches({ hosted, mayChange, onAdd, onOpen }: { hosted: StudioHosted; m
   const id = useId()
   const [find, setFind] = useState('')
   const { addresses, ownAddresses } = hosted
-  const wanted = find.trim().toLowerCase()
-  const shown = wanted === '' ? addresses : addresses.filter(({ address, note }) => address.includes(wanted) || note.toLowerCase().includes(wanted))
+  const wanted = lookedFor(find.trim())
+  const shown = wanted === '' ? addresses : addresses.filter(({ address, note }) => lookedFor(address).includes(wanted) || lookedFor(note).includes(wanted))
   return (
     <div className="flex min-w-0 flex-col gap-2" data-hosted-reaches={addresses.length}>
       <h3 id={id} className="text-label font-semibold">{t('studio.hosted.reach.title')}</h3>
@@ -56,10 +57,10 @@ function Reaches({ hosted, mayChange, onAdd, onOpen }: { hosted: StudioHosted; m
             {shown.map(({ address, note }) => (
               <li key={address} className="min-w-0">
                 <button
-                  type="button" onClick={() => onOpen(address)} title={note || undefined} data-hosted-address={address}
+                  type="button" onClick={() => onOpen(address)} data-hosted-address={address}
                   className="inline-flex min-h-8 max-w-full items-center rounded-2xl border border-border bg-background px-3 py-1 text-start text-label-sm outline-none wrap-anywhere hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-10"
                 >
-                  {address}
+                  <span className="min-w-0">{address}{note && <span dir="auto" className="block text-secondary" data-address-note="">{note}</span>}</span>
                 </button>
               </li>
             ))}

@@ -340,6 +340,16 @@ describe('the report for a time', () => {
     expect(ruleOf(made, asked.id)).toMatchObject({ verdict: 'said', question: expect.stringMatching(/\?$/), answer: { says: 'yes', words: 'Done in the office.', on: day(3), by: expect.any(String) }, areas: [] })
     expect(ruleOf(made, apart)).toMatchObject({ verdict: 'not_ours', answer: { words: 'The database is run by another company.' } })
     expect(made.sets[0]!.points.find(({ id }) => id === point.id)).toMatchObject({ list: 'yours', verdict: 'said', answer: { words: 'The board meets each quarter.' } })
+
+    // in the table, a time is by the clock of whoever saves it, as a spreadsheet takes it for a time. A program gets it as it is
+    const table = async (more = '') => new TextDecoder().decode((await saved(`from=${day(30)}&to=${day(1)}&format=csv${more}`)).bytes)
+    const times = (text: string, like: RegExp): string[] => text.match(like) ?? []
+    const [inUtc, here] = [await table(), await table('&timeZone=Asia/Kolkata')]
+    const before = times(inUtc, /\d{4}-\d\d-\d\dT[\d:.]+Z/g)
+    expect(before.length).toBeGreaterThan(0)
+    expect(times(here, /\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g)).toEqual(before.map((at) => new Date(Date.parse(at) + 5.5 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')))
+    expect([times(here, /T[\d:.]+Z/g), times(here.split('\r\n')[0]!, /\(Asia\/Kolkata\)/g).length]).toEqual([[], 2])
+    expect(here).toContain(`,${day(3)},`)
   })
 
   test('an empty month: nothing happened in the record, and the settings held all the same', async () => {

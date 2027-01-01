@@ -1,9 +1,10 @@
 /** What a database answered to the question of a person: a chart, the lines, the file, and how it was asked (docs/agents/questions.md). */
-import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, TableAnswerCard, wayText } from '@nexgile/ui/figures'
+import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, SourcesAsked, TableAnswerCard, wayText } from '@nexgile/ui/figures'
 import { useMemo } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { lengthIn, tagOf } from '../../runs/lengths.ts'
+import { sourcesWords } from '../../runs/sources-words.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -51,6 +52,7 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
           sql={visible(query.sql)}
           values={query.values.map(visible)}
           valuesLabel={t('figures.how.values')}
+          {...(query.sources && { sources: <SourcesAsked label={t('figures.how.sources.label')} sources={query.sources} together={query.together ?? null} count={answer.rows.length} words={sourcesWords(texts)} /> })}
           numbers={query.numbers.map(({ title, about, formula, where }) => ({
             title: visible(title), about: about === null ? null : visible(about),
             formula: formula === null ? null : where === null ? t('figures.how.formula', { formula: visible(formula) }) : t('figures.how.formulaWhere', { formula: visible(formula), where: visible(where) }),
@@ -59,7 +61,7 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
           factsLabel={t('figures.how.facts')}
         >
           <p className="text-label text-secondary">
-            {t('figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{query.example && `${t('figures.how.example', { example: visible(query.example.title) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })} {t('figures.how.at', { at: momentIn(language, Date.parse(data.at)) })}
+            {t(query.sources ? 'figures.how.whoAcross' : 'figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{query.example && `${t('figures.how.example', { example: visible(query.example.title) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })} {t('figures.how.at', { at: momentIn(language, Date.parse(data.at)) })}
           </p>
         </HowItWasAsked>
       )}

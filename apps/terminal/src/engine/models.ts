@@ -1,6 +1,8 @@
 /** The models that the person can use: those of the connections that the app and the program share, and a first one from a key. */
 import type { LlmConnectionWithStatus } from '@nexgile/shared/config/llm-connections'
 import { getModelShortName } from '@nexgile/shared/config/models'
+import { filterAllowedModels } from '@nexgile/shared/managed-settings/match'
+import type { ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import type { EngineApi } from './connection'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -58,6 +60,12 @@ export interface ModelChoice {
 }
 
 export const usable = (connections: LlmConnectionWithStatus[]): LlmConnectionWithStatus[] => connections.filter((one) => one.isAuthenticated)
+
+/** A connection with the models that the organisation allows. The engine refuses the others, so nobody is to choose them. */
+export function offered<T extends LlmConnectionWithStatus>(connection: T, managed: ManagedSettings | undefined): T {
+  if (!managed?.allowedModels) return connection
+  return { ...connection, models: filterAllowedModels(managed, connection.models ?? (connection.defaultModel ? [connection.defaultModel] : [])) }
+}
 
 export function choicesOf(connections: LlmConnectionWithStatus[]): ModelChoice[] {
   return usable(connections).flatMap((connection) => (connection.models ?? (connection.defaultModel ? [connection.defaultModel] : [])).map((one) => {

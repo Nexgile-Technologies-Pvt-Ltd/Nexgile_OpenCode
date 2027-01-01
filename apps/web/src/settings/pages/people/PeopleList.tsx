@@ -4,12 +4,12 @@
  * shows what single people do. What one row can do (role, rights, last day, pass on, take out) is the page's own, as it is without the switch.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, SearchX } from 'lucide-react'
 import { memberAllows, PEOPLE_LIMITS, PEOPLE_USUAL_COLUMNS, type Member, type MemberStanding, type OrgRole, type PeopleColumn, type PersonLine } from '@nexgile/platform-client'
 import { formatDate, formatDay } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
 import { statusOf } from '../../../shell/errors'
+import { useOwnTranslation } from '../../../shell/own-installation'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ColumnsButton } from '../../../studio/report/ColumnsButton'
 import { ListEmpty } from '../../components/SettingsList'
@@ -52,6 +52,8 @@ export interface PeopleListProps {
   actionsOf(line: PersonLine): RowAction[]
   /** The columns that the file gets, and what is chosen. Null before the first answer. */
   onShown(asked: Asked, columns: readonly PeopleColumn[]): void
+  /** Several people were changed at once: what else the page says about them is read again. */
+  onChanged(): void
 }
 
 // One row after the other on a phone: the box, the name and the menu in one line, and below it each column with its name
@@ -67,8 +69,8 @@ const TICK_AREA = 'inline-flex size-6 items-center justify-center pointer-coarse
 const WORDS: ReadonlySet<PeopleColumn> = new Set(['looks_after', 'way', 'invited_by'])
 const OF_NUMBERS: ReadonlySet<PeopleColumn> = new Set(['projects', 'tries', 'releases', 'answers', 'tokens', 'cost', 'tasks', 'runs'])
 
-export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, lastDays, roleOf, aboutOf, actionsOf, onShown }: PeopleListProps) {
-  const { t } = useTranslation()
+export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, lastDays, roleOf, aboutOf, actionsOf, onShown, onChanged }: PeopleListProps) {
+  const { t } = useOwnTranslation()
   const search = useShellSearch()
   const asked = useMemo(() => askedOf(search), [search])
   const [kept, setKept] = useState(keptColumns)
@@ -258,6 +260,7 @@ export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, l
             setSaid(lines)
             tick(done, false)
             void list.refresh()
+            onChanged()
           }}
         />
       </section>

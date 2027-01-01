@@ -122,6 +122,15 @@ export function framesOriginSandbox(sandbox: string): string {
   return ['allow-scripts', ...new Set(extra)].join(' ')
 }
 
+/**
+ * For a desktop frame, before its document. A call between browsers (WebRTC) goes past every content policy, also past
+ * `connect-src 'none'`, and its very first packet can carry a text to a server of the page's choice. No creation makes
+ * one, so a page finds no way to begin it. The frames origin's own page does the same (`apps/web/frames/frame-host.ts`).
+ */
+export const WITHOUT_CALLS_SCRIPT =
+  `<script>(function () { ['RTCPeerConnection', 'webkitRTCPeerConnection'].forEach(function (name) {` +
+  ` try { Object.defineProperty(window, name, { value: undefined }); } catch (x) {} }); document.currentScript.remove(); })();</script>`
+
 /** Whether the content may run scripts: only when the caller said so and its sandbox allows them. */
 export function frameRunsScripts(scripts: boolean, sandbox: string): boolean {
   return scripts && sandbox.split(/\s+/).includes('allow-scripts')

@@ -3,6 +3,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowUpToLine } from 'lucide-react'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { ChatMoveMark } from '@nexgile/core/types'
 import type { CloudChat } from '@nexgile/shared/chat-moves/to-computer'
 import { chatsToComputerAtom } from '@/atoms/chats-to-computer'
@@ -16,7 +17,7 @@ const CODE = { code: <code className="break-all font-mono text-caption" /> }
 
 function when(at: number, language: string | undefined): string {
   const date = new Date(at)
-  const isToday = date.toDateString() === new Date().toDateString()
+  const isToday = date.toDateString() === new Date(hostNow()).toDateString()
   return new Intl.DateTimeFormat(language, isToday ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 

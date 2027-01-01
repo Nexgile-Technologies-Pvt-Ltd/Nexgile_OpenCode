@@ -6,6 +6,7 @@
  */
 
 import { withoutRetractedMessages } from '@nexgile/core/types'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { SessionState, StreamingState, TextDeltaEvent, TextCompleteEvent, TextDiscardEvent, MessagesRetractedEvent, MessagesTruncatedEvent, ProcessResult } from '../types'
 import type { Message } from '../../../shared/types'
 import {
@@ -107,7 +108,7 @@ export function handleTextDelta(
     content: event.delta,
     // The server's time replaces it when the text is complete
     timestamp: timestampAtEnd(session.messages),
-    seenAt: Date.now(),
+    seenAt: hostNow(),
     isStreaming: true,
     isPending: true,
     turnId: event.turnId,

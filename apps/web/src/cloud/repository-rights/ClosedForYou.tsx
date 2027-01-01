@@ -76,7 +76,7 @@ export function ClosedForYouPage({ name, closed, slug, isLooking, look, onOpen, 
       <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-info-tint text-info"><LockKeyhole className="size-5" /></span>
       <h1 ref={heading} tabIndex={-1} className="max-w-xl text-title font-semibold outline-none wrap-anywhere">{t('cloud.rights.closedTitle', { name: shortName(name, 80) })}</h1>
       <ClosedReason closed={closed} ownerHelps isLooking={isLooking} onLook={() => void again()} />
-      <p role="status" className="text-label-sm text-secondary empty:hidden">{said && t(said)}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden">{said && t(said)}</p>
       <p className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-label-sm">
         <ShellLink href={agentsPath(slug)} className="inline-flex min-h-6 items-center text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11">{t('cloud.rights.allWorkspaces')}</ShellLink>
         <a href={RIGHTS_GUIDE_PATH} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11">{t('cloud.rights.guide')}</a>

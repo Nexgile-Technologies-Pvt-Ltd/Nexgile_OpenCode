@@ -295,6 +295,8 @@ test('an answer that fails or is slow: one sentence, Try again, what was typed i
   await field(page, 'labels').getByRole('button', { name: en(`${T}removeWord`, { name: 'checkout' }) }).click()
   await field(page, 'labels').getByRole('textbox').pressSequentially('Error,checkout,')
   await expect(field(page, 'labels').getByRole('listitem')).toHaveText(['error', 'checkout'])
+  // the specs and the phases of the project are there: each list that cannot be read says so itself
+  await expect(form(page).getByText(en('cloud.taskStarts.loading'))).toHaveCount(0)
   answer = 'fails'
   await saveNew(page).click()
   await expect(form(page).getByRole('alert')).toBeVisible()
@@ -404,7 +406,7 @@ function tenStarts(real: TaskOverview): ShownTaskTrigger[] {
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Take note.')
     // one real project, so that what happens in one is offered
     await project(ws, 'Shop')

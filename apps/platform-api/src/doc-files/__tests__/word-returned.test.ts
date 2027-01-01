@@ -1,7 +1,8 @@
 /**
  * Word files that came back (SGN-3.3): the file of `fixtures/returned/checkout.md`, edited as in Word
- * (`word-editor.ts`), and `fixtures/returned/libreoffice.docx`, which LibreOffice saved with comments, an answer and
- * tracked changes (`libreoffice.py` made it).
+ * (`word-editor.ts`), and two files of `fixtures/returned` that LibreOffice saved: `libreoffice.docx` with comments, an
+ * answer and tracked changes, `libreoffice-paragraphs.docx` with changes of paragraphs, rows and spaces (#2498). The
+ * script beside each of them made it.
  */
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
@@ -129,6 +130,76 @@ describe('tracked changes', () => {
     ])
   })
 
+  test('where paragraphs begin and end: one becomes two, two become one, and what was written there', () => {
+    // the words that a new paragraph begins with say where it is
+    expect(brief(edited((w) => w.splitBefore('The cart stays')))).toEqual([['insert', 'The cart stays as it was, and the customer can try again.', '', 'split', 'was charged.'.padStart(12).slice(-11) + ' ']])
+    // a sentence before the new beginning goes on in the paragraph, with a space
+    expect(changes(edited((w) => w.insert('was charged. ', 'We are sorry.').splitBefore('The cart stays'))).map((c) => [c.text, c.words, c.paragraph])).toEqual([
+      ['We are sorry. ', '', null],
+      ['', 'The cart stays as it was, and the customer can try again.', 'split'],
+    ])
+    expect(changes(edited((w) => w.insert('was charged.', ' Now:').splitBefore(' The cart stays'))).map((c) => [c.text, c.paragraph])).toEqual([[' Now:', null], ['', 'split']])
+    // joined, and with the words on both sides of the end taken out
+    expect(brief(edited((w) => w.joinAfter('When the bank')))).toEqual([['delete', 'If the same card is refused three times, we ask for another…', '', 'joined', '']])
+    expect(changes(edited((w) => w.remove(' can try again.').joinAfter('When the bank').remove('If the same card is '))).map((c) => [c.words, c.paragraph])).toEqual([
+      [' can try again.', null],
+      ['refused three times, we ask for another way to pay.', 'joined'],
+      ['If the same card is ', null],
+    ])
+    // a paragraph that goes as a whole joins nothing, and without its end it goes as well: no empty one stays
+    expect(changes(edited((w) => w.removeParagraph('A parcel to an island').remove('Orders placed before 14:00 leave the same day. Orders placed on a Sunday leave on Monday.'))).map((c) => c.paragraph)).toEqual(['whole', 'whole'])
+    expect(changes(edited((w) => w.joinAfter('When the bank').remove('If the same card is refused three times, we ask for another way to pay.'))).map((c) => c.paragraph)).toEqual(['whole'])
+    // with its end as well, the heading after it goes on in the paragraph before
+    expect(changes(edited((w) => w.joinAfter('When the bank').removeParagraph('If the same card'))).map((c) => [c.paragraph, c.words.slice(0, 11)])).toEqual([['whole', 'If the same'], ['joined', 'Rückgabe']])
+    // an empty cell stays a cell
+    expect(changes(edited((w) => w.remove('5,000 EUR'))).map((c) => c.paragraph)).toEqual([null])
+  })
+
+  test('of spaces alone have the words beside them, so that somebody can see them', () => {
+    expect(brief(edited((w) => w.insert('invoi', ' ')))).toEqual([['replace', 'invoice', 'invoi ce', null, 'PayPal and an '.slice(-12)]])
+    const spaces = (edit: (w: WordEditor) => unknown) => changes(edited(edit)).map((c) => [c.words, c.text])
+    // two on both sides of one word are one change, and the words of somebody else are not in it
+    expect(spaces((w) => w.replace('is refused', 'isrefused'))).toEqual([['is refused', 'isrefused']])
+    expect(spaces((w) => w.insert('we need', ' ').insert('we need  a', ' '))).toEqual([['need a paper', 'need  a  paper']])
+    expect(spaces((w) => w.insert('we need', ' ').insert('we need  a', ' ', { author: 'Anna' }))).toEqual([['need a', 'need  a'], ['a paper', 'a  paper']])
+    // nobody sees them at the beginning and the end of a paragraph
+    expect(spaces((w) => w.insert('way to pay.', ' '))).toEqual([])
+  })
+
+  test('of rows are one for the rows that stand together, and the cells of others stay', () => {
+    expect(brief(edited((w) => w.removeRow('2,500 EUR').removeRow('20 EUR')))).toEqual([['delete', 'PayPal | 1 EUR | 2,500 EUR | Everyone\nInvoice | 20 EUR | 500 EUR | Customers with three paid orders', '', null, '']])
+    const apart = changes(edited((w) => w.removeRow('5,000 EUR').removeRow('2,500 EUR', { author: 'Anna' }).removeRow('20 EUR')))
+    expect(apart.map((c) => [c.author, c.words.split(' | ')[0], c.row])).toEqual([['Bob Reviewer', 'Card', true], ['Anna', 'PayPal', true], ['Bob Reviewer', 'Invoice', true]])
+  })
+
+  test('of pictures say what they show, and are no text', () => {
+    const shown = (edit: (w: WordEditor) => unknown) => changes(edited(edit)).map((c) => [c.kind, c.words, c.text, c.paragraph])
+    expect(shown((w) => w.picture('the tax', 'The new bill'))).toEqual([['insert', '', 'The new bill', 'picture']])
+    expect(shown((w) => w.picture('the tax', ''))).toEqual([['insert', '', '', 'picture']])
+    expect(shown((w) => w.insert('the tax', ', as here:').picture(', as here:', 'The new bill'))).toEqual([
+      ['insert', '', 'The new bill', 'picture'],
+      ['insert', '', ', as here:', null],
+    ])
+    // without tracking, it is a change of its paragraph
+    const silent = edited((w) => w.picture('the tax', 'The new bill').rewrite('word/document.xml', (xml) => xml.replace(/<w:ins [^>]*>(<w:r><w:drawing>.*?)<\/w:ins>/s, '$1')))
+    expect([silent.items, silent.marks.filter((m) => m.changed)]).toEqual([[], [expect.objectContaining({ place: 7 })]])
+  })
+
+  test('in the contents are told when a person made them, and not when Word wrote the lines again', () => {
+    const by = 'w:author="Anna" w:date="2026-12-22T09:15:00Z"'
+    const changed = (from: string, to: string) => `<w:del w:id="1" ${by}><w:r><w:delText>${from}</w:delText></w:r></w:del><w:ins w:id="2" ${by}><w:r><w:t>${to}</w:t></w:r></w:ins>`
+    // the contents stand before the headings
+    const [limits, page] = ['<w:r><w:t xml:space="preserve">Limits</w:t></w:r>', '<w:r><w:t>2</w:t></w:r>']
+    const inContents = (edit: (xml: string) => string, more: (w: WordEditor) => unknown = () => {}) => edited((w) => { more(w); w.rewrite('word/document.xml', edit) })
+    expect(brief(inContents((xml) => xml.replace(limits, changed('Limits', 'Amounts'))))).toEqual([['replace', 'Limits', 'Amounts', null, '']])
+    expect(inContents((xml) => xml.replaceAll(page, changed('2', '3'))).items).toEqual([])
+    expect(inContents((xml) => xml.replace(`${limits}<w:r><w:tab/></w:r>`, changed('Limits\t', 'Amounts\t')).replaceAll(page, changed('2', '3'))).items).toEqual([])
+    // with the heading, it is one change: the heading's
+    const both = inContents((xml) => xml.replace(limits, changed('Limits', 'Amounts')), (w) => w.replace('Limits', 'Amounts'))
+    expect(both.items).toEqual([expect.objectContaining({ words: 'Limits', text: 'Amounts' })])
+    expect(both.blocks.map((b) => b.mark !== null)).toEqual([true])
+  })
+
   test('a comment on changed words has them as they were, and one on new words has those', () => {
     const file = edited((w) => w.replace('three times', 'five times').comment('is refused ', 'Why?').insert('the tax', ' of the country').comment(' of the country', 'Which?'))
     expect(comments(file).map((c) => [c.words, c.text])).toEqual([
@@ -170,6 +241,26 @@ describe('files', () => {
     expect(file.documents).toEqual([])
     expect(file.blocks[0]).toMatchObject({ text: expect.stringContaining('The payment page shows the total'), mark: { document: 0 } })
     expect(file.marks.length).toBeGreaterThan(40)
+  })
+
+  test('that LibreOffice saved after somebody split and joined paragraphs, and changed rows, spaces and a line of the contents', async () => {
+    const file = readReturned(await Bun.file(join(RETURNED_FIXTURES, 'libreoffice-paragraphs.docx')).bytes())
+    // it gives both halves of a paragraph the bookmark of the whole one: that is no change without tracking
+    expect(file.marks.filter((m) => m.changed)).toEqual([])
+    expect(new Set(file.marks.map((m) => m.place)).size).toBe(file.marks.length)
+    expect(changes(file).map((c) => [c.author.split(' ')[0], c.kind, c.words, c.text, c.paragraph ?? (c.row ? 'row' : c.inside && `in ${c.inside.author}`)])).toEqual([
+      ['Anna', 'replace', 'Delivery', 'Shipping', null],
+      ['Anna', 'replace', 'pay. We', 'pay.\n We', null],
+      ['Anna', 'insert', '', ' or a bank transfer ', null],
+      ['Luis', 'replace', 'from Europe', 'from the EU', 'in Anna Schmidt'],
+      ['Anna', 'replace', 'customers we', 'customerswe', null],
+      ['Anna', 'insert', '', 'From the day of the invoice.', 'note'],
+      ['Anna', 'insert', '', 'Gift card | 5 EUR | 250 EUR | Everyone\nCheque | 50 EUR |  | Shops', 'after'],
+      ['Anna', 'delete', 'Invoice | 20 EUR | 500 EUR | Customers with three paid orders', '', 'row'],
+      ['Anna', 'delete', 'Orders placed before 14:00 leave the same day. Orders placed…', '', 'joined'],
+      ['Anna', 'insert', '', 'We are sorry. ', null],
+      ['Anna', 'insert', 'The cart stays as it was, and the customer can try again.', '', 'split'],
+    ])
   })
 
   test('that LibreOffice saved', async () => {

@@ -241,7 +241,11 @@ export class ThreadGuest {
     this.home = answer.home
     // What the last run wrote and could not tell any more is told from the disk. A chat that is not read yet is left out of what is told
     await this.host.chats.waitForSessionsLoaded()
-    for (const id of this.host.chats.sessionIdsOf(this.workspaceId)) await this.host.chats.getSession(id)
+    for (const id of this.host.chats.sessionIdsOf(this.workspaceId)) {
+      // One of a thread that had a machine before came as the workspace has it, as a chat that is elsewhere: it is here now
+      await this.host.chats.keepFarSession(id)
+      await this.host.chats.getSession(id)
+    }
     if (answer.now) await this.takeNow(answer.now)
     await this.host.runner().schedule(workspaceId, projectId)
     // What ended while nobody could be told

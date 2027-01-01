@@ -16,6 +16,7 @@ import { automationsAtom } from '@/atoms/automations'
 import { artifactsAtom } from '@/atoms/artifacts'
 import { projectIdOf } from '@/components/artifacts/artifact-gallery-model'
 import { Button } from '@/components/ui/button'
+import { navigateFromHere, type GoFromHere } from '@/lib/navigate'
 import {
   Dialog,
   DialogBody,
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/dialog'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { canDeleteProject, summarizeProjectDelete } from './project-archive'
+import { useRoleAllows } from '@/host'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -39,17 +41,23 @@ export interface ProjectActions {
   unarchive: (project: LoadedProject) => Promise<boolean>
   /** Opens the delete confirmation (does nothing for an archived project). */
   requestDelete: (project: LoadedProject) => void
+  /** Whether the person's role allows them: a control that would be refused is not shown. */
+  mayArchive: boolean
+  mayDelete: boolean
   /** Render once wherever the hook is used. */
   deleteDialog: React.ReactNode
 }
 
 export function useProjectActions(
   workspaceId: string | null | undefined,
-  options: { onDeleted?: (project: LoadedProject) => void } = {},
+  /** `goFromHere` goes only while the person is still where they pressed Delete. */
+  options: { onDeleted?: (project: LoadedProject, goFromHere: GoFromHere) => void } = {},
 ): ProjectActions {
   const { t } = useTranslation()
   const [pendingDelete, setPendingDelete] = React.useState<LoadedProject | null>(null)
   const { onDeleted } = options
+  const mayArchive = useRoleAllows('projects:archive')
+  const mayDelete = useRoleAllows('projects:delete')
 
   const archive = React.useCallback(async (project: LoadedProject) => {
     if (!workspaceId) return false
@@ -86,14 +94,14 @@ export function useProjectActions(
       workspaceId={workspaceId}
       project={pendingDelete}
       onClose={() => setPendingDelete(null)}
-      onDeleted={(project) => {
+      onDeleted={(project, goFromHere) => {
         setPendingDelete(null)
-        onDeleted?.(project)
+        onDeleted?.(project, goFromHere)
       }}
     />
   ) : null
 
-  return { archive, unarchive, requestDelete, deleteDialog }
+  return { archive, unarchive, requestDelete, mayArchive, mayDelete, deleteDialog }
 }
 
 function ProjectDeleteDialog({
@@ -105,7 +113,7 @@ function ProjectDeleteDialog({
   workspaceId: string
   project: LoadedProject
   onClose: () => void
-  onDeleted: (project: LoadedProject) => void
+  onDeleted: (project: LoadedProject, goFromHere: GoFromHere) => void
 }) {
   const { t } = useTranslation()
   const automations = useAtomValue(automationsAtom)
@@ -131,6 +139,7 @@ function ProjectDeleteDialog({
 
   const handleDelete = async () => {
     setDeleting(true)
+    const goFromHere = navigateFromHere()
     try {
       const options = {
         ...(deleteUnpushed ? { unpushed: true } : {}),
@@ -141,9 +150,9 @@ function ProjectDeleteDialog({
       // THR-23: thread worktrees with unpushed work stay, named here.
       const keptWorktrees = result?.keptWorktrees ?? []
       if (keptWorktrees.length > 0) {
-        toast.info(t('projectDelete.worktreesKept', { count: keptWorktrees.length }), { description: keptWorktrees.join('\n'), duration: 15_000 })
+        toast.info(t('projectDelete.worktreesKept', { count: keptWorktrees.length }), { description: keptWorktrees.join('\n') })
       }
-      onDeleted(project)
+      onDeleted(project, goFromHere)
     } catch (err) {
       console.error('[ProjectActions] Delete failed:', err)
       toast.error(t('projectInfo.deleteFailed'), { description: cleanError(err) })

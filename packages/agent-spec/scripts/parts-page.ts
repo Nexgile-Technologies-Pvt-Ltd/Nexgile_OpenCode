@@ -20,6 +20,7 @@ export const PARTS_PAGES = ['docs/agents/runtime.md', 'docs/agents/new-parts.md'
 const TRIED: Record<Tried['with'], string> = { account: 'Real account', program: 'Real program', made_up: 'Made-up service' }
 const NEEDS: Record<Exclude<NeedKind, 'model'>, string> = {
   box: '[sealed box](sealed-box.md)', browser_box: '[sealed box](sealed-box.md) with a browser', computer_box: '[sealed box](computer.md) that stays open', workbench_box: '[sealed box](workbench.md#install-it) with a shell', studio: '[connection with Studio](connect-studio.md)', mail: 'mail server', office: '[service for old Office files](files.md#files-of-old-office-programs)',
+  closed_process: '[closed process](questions-across.md#in-a-runtime), which comes with the Runtime,',
 }
 const inTable = (text: string): string => text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replace(/\s+/g, ' ')
 const tried = ({ with: how, on }: Tried | StudioGroup['tried']): string => `${TRIED[how]}, ${on}`

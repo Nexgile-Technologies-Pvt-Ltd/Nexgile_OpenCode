@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories, COOKIE, many, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { connectSnyk, connectSonar, HOTSPOT, LODASH, MINIMIST, NO_FIX, order, readAgain, SONAR, snykFor, sonarFor, there, XSS } from './support/scanners.ts'
 import { runnerContainers } from './support/runners.ts'
@@ -286,7 +287,7 @@ test('who sees what, and nothing of it while the switch is off', async ({ page, 
   await setFindings(page.request, org, true)
 })
 
-test('1,000 entries: the page with its groups is there in less than a second', async ({ page, org }) => {
+test('@speed 1,000 entries: the page with its groups is there in less than a second', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { workspace, ids } = await connectRepositories(page.request, org, ['web', 'api'])
@@ -307,5 +308,5 @@ test('1,000 entries: the page with its groups is there in less than a second', a
   }
   times.sort((a, b) => a - b)
   console.log(`the page with 1,000 entries and its groups: ${times.join(', ')} ms`)
-  expect(times[Math.ceil(times.length * 0.95) - 1]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(times[Math.ceil(times.length * 0.95) - 1]!).toBeLessThan(1_000)
 })

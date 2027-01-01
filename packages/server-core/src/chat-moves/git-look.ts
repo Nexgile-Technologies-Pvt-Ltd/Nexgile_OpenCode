@@ -7,7 +7,8 @@ import { lstat, mkdtemp, readFile, readlink, rm, mkdir, writeFile, copyFile } fr
 import { devNull, tmpdir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import type { PackedIndexEntry } from '@nexgile/shared/chat-moves/types'
-import { git, gitLine, gitSays, nameOf, zeroEnded } from './git-call'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
+import { git, gitLine, gitSays, MoveGitError, nameOf, zeroEnded } from './git-call'
 
 /** A folder that Git does not know: no commit and no index, and `git status` of an empty repository names its files. */
 export interface GitPlace {
@@ -55,7 +56,13 @@ const UNDER_WAY = ['MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'CHERRY_PICK_HEAD', 
 /** A row of steps: what is left of it stands in files that name this computer, so it is finished here first. */
 const BUSY = ['rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_LOG']
 
-export async function gitPlaceOf(folder: string): Promise<GitPlace | null> {
+/**
+ * Where Git keeps what belongs to a folder; null when it is in no repository. Throws where Git could start a program of a
+ * folder that nobody trusts. `isOwnCommand`: a person typed a command about Git in that folder, so it does what Git would do.
+ */
+export async function gitPlaceOf(folder: string, { isOwnCommand = false } = {}): Promise<GitPlace | null> {
+  const program = isOwnCommand ? null : gitProgramOf(folder)
+  if (program) throw new MoveGitError(gitRestsText(program), ['rev-parse'])
   // One question instead of three: in a workspace each call of Git starts a sandbox. A name with a line break in it is asked one by one
   const ASKED = ['--show-toplevel', '--absolute-git-dir', '--git-common-dir']
   const said = await gitLine(folder, ['rev-parse', ...ASKED])

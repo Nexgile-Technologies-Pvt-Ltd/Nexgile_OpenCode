@@ -55,6 +55,11 @@ export const ERROR_CODES = {
   /** The organisation is reached only from its own addresses, and this is none of them (CTL-4): `AddressRefusedDetails`, nothing of the list. */
   address_refused: { status: 403, i18nKey: 'cloud.errors.addressRefused' },
   /**
+   * The data of the organisation lies under its own key, and that key refuses or does not answer (CTL-9): `OwnKeyRefusedDetails`. Every route of it answers
+   * this but the ones of the key, and nothing of it runs.
+   */
+  own_key_refused: { status: 403, i18nKey: 'cloud.errors.ownKeyRefused' },
+  /**
    * The installation runs for one customer only (CTL-10, `PLATFORM_SINGLE_ORG`): a second organisation and a personal
    * space cannot be made. The one organisation is set up when the installation is built, and members join it by
    * invitation.
@@ -510,9 +515,12 @@ export interface PlatformApiErrorInit {
   retryAfterSeconds?: number
   /** The route id of the call. */
   routeId?: string
-  /** The method of a `call()` that was refused or got no answer: a `GET` changed nothing and may be asked again. A download has none. */
+  /** The method of a `call()` that was refused, got no answer, or got one that the client cannot read: a `GET` changed nothing and may be asked again. A download has none. */
   method?: string
 }
+
+/** `details.reason` of `network`, when a page came in the place of an answer: it did not reach the service, and something on the way says why in its own words. */
+export const ANSWERED_ON_THE_WAY = 'answered_on_the_way'
 
 /**
  * Every failure of a client call. Branch on `code`, never on `message` (English text for developers; people see the

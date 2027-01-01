@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { extractLabelId, flattenLabels, type LabelConfig } from '@nexgile/shared/labels'
 import type { PermissionMode } from '@nexgile/shared/agent/modes'
-import type { BackgroundTaskOutput } from '@nexgile/shared/protocol'
+import type { BackgroundTaskOutput, PermissionRequest } from '@nexgile/shared/protocol'
 import { pendingLabelValueEditAtom } from '@/atoms/label-value-edit'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { PageEditsOfChat } from '@/components/browser/PageEditsCard'
@@ -14,8 +14,9 @@ import type { BackgroundTask } from '../ActiveTasksBar'
 import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
+import { TrustBesideRequest } from './TrustBesideRequest'
 import { COMPOSER_META_CHIP } from './composer-styles'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 /**
@@ -91,12 +92,14 @@ export function ChatInputZone({
   inputProps,
 }: ChatInputZoneProps) {
   const setPendingLabelValueEdit = useSetAtom(pendingLabelValueEditAtom)
-  const mayWrite = useRightsAllow('sessions:sendMessage')
+  const mayWrite = useRoleAllows('sessions:sendMessage')
   const looksOnly = React.useContext(LooksOnlyContext)
   const shell = useOptionalAppShellContext()
   const panelId = shell?.panelId
   const sendsWordsOnly = shell?.sendsWordsOnly
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
+  const asked = inputProps.structuredInput
+  const asksForCommand = asked?.type === 'permission' && (asked.data as PermissionRequest).type === 'bash'
   const inputResetKey = `${sessionId}::${inputProps.structuredInput?.type ?? 'freeform'}`
 
   // A pasted console snippet offers "Run in background" until it is run, dismissed, or deleted from
@@ -147,7 +150,8 @@ export function ChatInputZone({
       'mx-auto w-full mt-1',
       // The card lines up with the transcript's text edge: the 16px gutter in compact, the column's
       // 24px gutters on desktop, where the controls row under the card sits close to the window edge
-      compactMode ? 'px-gutter pb-gutter' : 'px-3 @xs/panel:px-6 pb-2.5',
+      // (10px: the row has 4 of them itself, for the focus rings; a decision takes the row's place)
+      compactMode ? 'px-gutter pb-gutter' : cn('px-3 @xs/panel:px-6', inputProps.structuredInput ? 'pb-2.5' : 'pb-1.5'),
       className,
     )}>
       {shouldShowOptionBadges && (
@@ -179,8 +183,12 @@ export function ChatInputZone({
         <PastedCommandChip command={pastedSnippet.command} onRun={handleRunPasted} onDismiss={() => setPastedSnippet(null)} />
       )}
 
+      {asksForCommand && inputProps.workingDirectory && inputProps.workingDirectory !== sessionFolderPath && !looksOnly && (
+        <TrustBesideRequest folder={inputProps.workingDirectory} sessionId={sessionId} workspaceId={inputProps.workspaceId} />
+      )}
+
       {/* A question of the agent stays there for whoever may answer it (CTL-3) */}
-      {looksOnly ? <LooksOnly /> : !mayWrite && !inputProps.structuredInput ? <NoStartRight /> : (
+      {looksOnly ? <LooksOnly unsent={inputProps.inputValue} /> : !mayWrite && !inputProps.structuredInput ? <NoStartRight unsent={inputProps.inputValue} /> : (
         <InputErrorBoundary
           sessionId={sessionId}
           resetKey={inputResetKey}

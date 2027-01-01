@@ -52,6 +52,16 @@ describe('one reading for all pages', () => {
     expect(calls).toEqual([MINE, MINE])
   })
 
+  test('a door that closed while the answer was on its way is asked for once more after it, once for all who ask (#2493)', async () => {
+    const { rights, calls } = store([{ ...ANSWER, workspaces: [] }])
+    const before = rights.read()
+    const sure = [rights.read(true), rights.read(true)]
+    expect(calls).toEqual([MINE])
+    expect((await before)!.rights!).toMatchObject({ workspaces: [] })
+    expect((await Promise.all(sure)).map((r) => r!.rights)).toEqual([ANSWER, ANSWER])
+    expect(calls).toEqual([MINE, MINE])
+  })
+
   test('Look again has the hosts asked, after a reading that is under way', async () => {
     const { rights, calls } = store([])
     void rights.read()

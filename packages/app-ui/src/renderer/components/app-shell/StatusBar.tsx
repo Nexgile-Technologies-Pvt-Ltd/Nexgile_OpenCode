@@ -86,7 +86,7 @@ function useGitStatus(dir: string | undefined, refreshKey: unknown): SourceContr
 }
 
 const ITEM = 'flex items-center gap-1 h-full px-1.5 rounded-[4px] whitespace-nowrap min-w-0'
-const BUTTON = 'hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent'
+const BUTTON = 'hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
 
 /** Errors and warnings in the workspace; opens the Problems view beside the editor (#28). */
 function ProblemsItem() {

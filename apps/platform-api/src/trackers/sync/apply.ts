@@ -24,12 +24,12 @@ import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
 import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { TrackerError } from '../errors.ts'
 import { onlyClosedOf, onlyOpenOf, stateOf } from '../mapping.ts'
-import { mappingOf } from '../mappings.ts'
+import { mappingOf, mappingSavedAt } from '../mappings.ts'
 import { isOfPlan } from '../levels/store.ts'
 import { finishMade, isBeingMade } from '../send/making.ts'
 import { sendSoon } from '../send/queue.ts'
 import { productOf } from '../products.ts'
-import { findTracker, isUuid, type TrackerRow } from '../store.ts'
+import { findTracker, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { becomes, makeItem, type Into } from './arrivals.ts'
 import { whoLabeled } from './labeled.ts'
 import { applySoon, TRACKER_APPLY_JOB } from './queue.ts'
@@ -86,6 +86,7 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
   const prepared = await ctx.db.withOrg(
     orgId,
     async (tx) => {
+      await holdTracker(tx, trackerId)
       const kept = await keptInStep(tx, trackerId)
       if (!kept) return null
       const { tracker, sync } = kept
@@ -94,11 +95,11 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
       const arrived = sync.newTickets.on && sync.newSince ? await arrivals(tx, trackerId, sync) : []
       // the mapping's counts read every ticket: only when there is something to apply
       if (arrived.length === 0 && (await duePairs(tx, trackerId, 1)).length === 0) return null
-      const { mapping } = await mappingOf(tx, tracker)
+      const { mapping, savedAt } = await mappingOf(tx, tracker)
       const into = becomes(mapping)
       const means = mapping.statuses.map((s) => ({ means: s.to }))
       const says = { onlyOpen: onlyOpenOf(means) !== null, onlyClosed: productOf(tracker.kind).forms.noReasons === true && onlyClosedOf(means) !== null }
-      return { stateIn: stateOf(mapping), says, arrived: arrived.flatMap((ticket) => (into(ticket) ? [{ ticket, into: into(ticket)! }] : [])) }
+      return { stateIn: stateOf(mapping), savedAt: savedAt?.getTime() ?? null, says, arrived: arrived.flatMap((ticket) => (into(ticket) ? [{ ticket, into: into(ticket)! }] : [])) }
     },
     { name: 'trackers.pair_up' },
   )
@@ -116,15 +117,19 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
       applied.more = true
       break
     }
-    let result: 'made' | 'failed' | 'full' | null
+    let result: 'made' | 'failed' | 'full' | typeof OUTDATED | null
     try {
-      result = await ctx.db.withOrg(orgId, (tx) => makeOne(tx, deps, ctx, trackerId, ticket, into), { name: 'trackers.make_item' })
+      result = await ctx.db.withOrg(orgId, (tx) => makeOne(tx, deps, ctx, trackerId, ticket, into, prepared.savedAt), { name: 'trackers.make_item' })
     } catch (err) {
       // the project has all the work items it can have: the ticket waits, and is tried again when there is room
       result = err instanceof ApiError && err.code === 'limit_reached' ? 'full' : failed(err)
     }
     if (result === 'full') {
       ctx.log.warn('New tickets make no work items: the project is full', { event: 'trackers.items_full', org_id: orgId, tracker_id: trackerId })
+      break
+    }
+    if (result === OUTDATED) {
+      applied.more = true
       break
     }
     if (result === null) continue
@@ -139,11 +144,15 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
         applied.more = true
         break rounds
       }
-      let result: PairResult | null
+      let result: PairResult | typeof OUTDATED | null
       try {
         result = await ctx.db.withOrg(orgId, (tx) => applyOne(tx, deps, ctx, trackerId, pair, prepared), { name: 'trackers.apply' })
       } catch (err) {
         result = failed(err)
+      }
+      if (result === OUTDATED) {
+        applied.more = true
+        break rounds
       }
       if (result === null || result === 'failed') passed.add(pair.id)
       if (result === null) continue
@@ -167,19 +176,26 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
   return applied
 }
 
-async function makeOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, ticket: Arrival, into: Into): Promise<'made' | null> {
+/** A person kept another mapping since the turn began: what a status means is read anew, by the next turn (#2506). */
+const OUTDATED = 'outdated'
+
+async function makeOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, ticket: Arrival, into: Into, savedAt: number | null): Promise<'made' | typeof OUTDATED | null> {
+  // whoever keeps another mapping waits for this pair, and then has it looked at again
+  await holdTracker(tx, trackerId)
+  if ((await mappingSavedAt(tx, trackerId)) !== savedAt) return OUTDATED
   const kept = await keptInStep(tx, trackerId)
   if (!kept?.sync.newTickets.on || (await isBeingMade(tx, trackerId, ticket.externalId)) || (await isOfPlan(tx, trackerId, ticket.externalId))) return null
   return (await makeItem(tx, contextOf(deps, ctx), kept.tracker, kept.sync, ticket, into)) ? 'made' : null
 }
 
 /** Applies one ticket; null when another job did it meanwhile, or the pair is none any more. */
-async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, pair: DuePair, { stateIn, says }: { stateIn: ReturnType<typeof stateOf>; says: Pick<Meanings, 'onlyOpen' | 'onlyClosed'> }): Promise<PairResult | null> {
+async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, pair: DuePair, { stateIn, savedAt, says }: { stateIn: ReturnType<typeof stateOf>; savedAt: number | null; says: Pick<Meanings, 'onlyOpen' | 'onlyClosed'> }): Promise<PairResult | typeof OUTDATED | null> {
   const item = await readItem(tx, pair.itemId, { forUpdate: true })
   const ticket = await takePair(tx, pair.id)
   // what a person changed or stopped since the turn began counts
   const kept = ticket && (await keptInStep(tx, trackerId))
   if (!item || !ticket || !kept) return null
+  if ((await mappingSavedAt(tx, trackerId)) !== savedAt) return OUTDATED
   const context = contextOf(deps, ctx)
   if (ticket.state === 'gone') {
     await pairGone(tx, pair.id)

@@ -467,7 +467,7 @@ test('a question that several sets ask is answered once: it goes to each that sa
   await expect(line(page, 'incident-plan')).toHaveAttribute('data-state', 'needs_answer')
 })
 
-test('all sets at once: what several ask for stands there once with all their names, and the page is there within a second', async ({ page, org, addMember }, testInfo) => {
+test('@speed all sets at once: what several ask for stands there once with all their names, and the page is there within a second', async ({ page, org, addMember }, testInfo) => {
   test.slow()
   await addMember(org, ADMIN, 'admin')
   await makeKey(page.request, org, 'Key of 2027')

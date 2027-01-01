@@ -85,7 +85,7 @@ describe('a question of a step', () => {
 
   test('a form that nobody can fill in is a fault of the package', async () => {
     const runId = await w.newRun()
-    expect(w.questions.ask(reasonQuestion(w, runId, { form: { type: 'object', properties: {} } }))).rejects.toThrow('ask-reason: ')
+    await expect(w.questions.ask(reasonQuestion(w, runId, { form: { type: 'object', properties: {} } }))).rejects.toThrow('ask-reason: ')
   })
 
   test('a long question with odd characters, and a long answer, come back as they were', async () => {

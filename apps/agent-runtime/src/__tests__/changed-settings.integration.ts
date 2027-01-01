@@ -52,7 +52,8 @@ test('with another object store the Runtime does not start and changes nothing, 
   expect(said).toContain('objects.folder: is not the object store of this database')
   expect(said).toContain('recovery restored')
   expect(await rows()).toEqual(before)
-  expect(readdirSync(folder('objects-new'))).toEqual(['health'])
+  // the value with which a start tries the store, and the folder in which each file is written
+  expect(readdirSync(folder('objects-new')).sort()).toEqual(['.making', 'health'])
 
   // the disk is not mounted: the folder is there, and it is empty
   renameSync(folder(), folder('objects-away'))

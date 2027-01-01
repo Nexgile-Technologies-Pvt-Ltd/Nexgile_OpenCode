@@ -333,7 +333,7 @@ export function VariantsSettings({ org, project, client, onNotAllowed }: { org: 
               <div className="flex min-w-0 flex-wrap items-center gap-3">
                 <PrimaryButton type="submit" disabled={isBusy || !isDirty} data-variants-save="">{t(isBusy ? 'specs.variants.saving' : 'specs.variants.save')}</PrimaryButton>
                 {isDirty && <SecondaryButton onClick={() => change(formOf(dimensions))} disabled={isBusy} data-variants-discard="">{t('specs.variants.discard')}</SecondaryButton>}
-                <span role="status" className="text-label-sm" data-variants-saved={isSaved}>{isSaved && t('specs.variants.saved')}</span>
+                <span role="status" data-press-result="" className="text-label-sm" data-variants-saved={isSaved}>{isSaved && t('specs.variants.saved')}</span>
               </div>
             </form>
           ) : dimensions.length === 0 ? (

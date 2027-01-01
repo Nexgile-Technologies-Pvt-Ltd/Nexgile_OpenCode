@@ -182,8 +182,8 @@ export class McpServersService {
     this.installed = true
     this.previousObserver = setMcpPoolObserver({
       connected: ({ pool, workspaceRootPath, slug, tools }) => {
-        // A server a skill started (MCP-11) is no source: Started by skills lists it
-        if (!workspaceRootPath || pool.isSkillServer(slug)) return
+        // A server a skill started (MCP-11) is no source: Started by skills lists it. One of an editor (CLI-3) is that chat's alone
+        if (!workspaceRootPath || pool.isBroughtServer(slug)) return
         const k = key(workspaceRootPath, slug)
         let pools = this.running.get(k)
         if (!pools) this.running.set(k, pools = new Set())
@@ -196,7 +196,7 @@ export class McpServersService {
         this.onChanged(workspaceRootPath)
       },
       features: ({ pool, workspaceRootPath, slug, features }) => {
-        if (!workspaceRootPath || pool.isSkillServer(slug)) return
+        if (!workspaceRootPath || pool.isBroughtServer(slug)) return
         writeMcpServerCache(workspaceRootPath, slug, {
           promptCount: features?.prompts?.count ?? 0,
           resourceCount: features?.resources?.count ?? 0,
@@ -207,8 +207,8 @@ export class McpServersService {
         this.onChanged(workspaceRootPath)
       },
       disconnected: ({ pool, workspaceRootPath, slug }) => {
-        // A server a skill started (MCP-11) is no source: Started by skills lists it
-        if (!workspaceRootPath || pool.isSkillServer(slug)) return
+        // A server a skill started (MCP-11) is no source: Started by skills lists it. One of an editor (CLI-3) is that chat's alone
+        if (!workspaceRootPath || pool.isBroughtServer(slug)) return
         const k = key(workspaceRootPath, slug)
         const pools = this.running.get(k)
         pools?.delete(pool)
@@ -216,7 +216,7 @@ export class McpServersService {
         this.onChanged(workspaceRootPath)
       },
       failed: ({ pool, workspaceRootPath, slug, error }) => {
-        if (!workspaceRootPath || pool.isSkillServer(slug)) return
+        if (!workspaceRootPath || pool.isBroughtServer(slug)) return
         this.errors.set(key(workspaceRootPath, slug), error)
         this.onChanged(workspaceRootPath)
         void this.learnSignIn(workspaceRootPath, slug, error)

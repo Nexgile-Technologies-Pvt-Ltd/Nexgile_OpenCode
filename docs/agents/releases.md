@@ -118,6 +118,12 @@ A new version may give an agent another name or leave it out, and somebody may r
 | `alert.agent_gone` | An [alert](alerts.md) about this agent or this package never comes |
 | `quality.agent_gone` | Nobody [judges](quality.md) the work of this agent |
 | `channel.agent_gone` | The agent answers nobody in this [chat program](channels.md) |
+| `public.agent_gone` | An agent that is [open to people without an account](public-agents.md) gives its visitors no answer |
+| `a2a.agent_gone` | [Agents of other platforms](other-agents.md) ask for an agent or a workflow that is offered to them, and find nothing |
+
+`alert.subject_gone` says the same of an alert about a connection or a budget that is not there any more.
+
+**It is said before, too.** The dialogs **Activate** and **Retire it** list what stands still then: schedules, addresses for events, limits, alerts, the judging, chat programs, agents for visitors and what agents of other platforms ask for. They name only what this release changes, not what stands still already. They keep nobody from it. A program reads the same at `GET …/releases/<id>/stands-still?by=activate` (or `by=retire`), with at most 100 of them and the number of all.
 
 The entry goes away by itself when the setting names an agent that is there, or when a release has the agent again. A package of which there has never been an active release is no problem: somebody may write the settings before the first release comes. For a workflow that is gone, see [schedules](schedules.md) and [addresses for events](event-addresses.md).
 

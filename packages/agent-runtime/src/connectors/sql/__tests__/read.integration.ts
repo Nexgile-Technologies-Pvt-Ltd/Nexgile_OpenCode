@@ -2,12 +2,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
+import type { Session } from '../driver.ts'
 import { SqlSettingsSchema, createSqlConnector } from '../index.ts'
 import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
-import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
+import { estimateOf, expectOwnLine, queryOf, withSession } from './own-line-tests.ts'
 import { AROUND, BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
 let shop: Shop
@@ -99,6 +100,31 @@ describe('a table with its columns', () => {
     const any = await read({ table: 'shop.orders', columns: { id: 'order_no' }, limit: 2 })
     expect(any).toMatchObject({ kind: 'done', more: true, notes: [expect.stringContaining('names no order')] })
   })
+
+  test('the newest of many rows come from the index that the table has, with the empty ones at the end when there is room for them', async () => {
+    await shop.admin.query(`create table shop.arrivals (id text, at timestamptz, closed_at timestamptz, customer text);
+      insert into shop.arrivals select 't-' || i, timestamptz '2027-01-01' + i * interval '1 minute', case when i % 5000 = 0 then timestamptz '2027-02-01' + i * interval '1 minute' end, 'c-' || i % 400 from generate_series(1, 20000) i;
+      insert into shop.arrivals values ('t-none', null, null, 'c-9999');
+      create index arrivals_at on shop.arrivals (at); create index arrivals_closed on shop.arrivals (closed_at); analyze shop.arrivals; grant select on shop.arrivals to ${shop.reader}`)
+    const newest = (column: string, limit: number, where: JsonObject[] = []) => read({ table: 'shop.arrivals', columns: { id: 'id' }, where, order: [{ column, direction: 'down' }], limit })
+    const used = async (index: string): Promise<number> => Number((await shop.admin.query('select idx_scan from pg_stat_user_indexes where indexrelname = $1', [index])).rows[0].idx_scan)
+    const before = await used('arrivals_at')
+    expect(await newest('at', 3)).toMatchObject({ kind: 'done', more: true, output: [{ id: 't-20000' }, { id: 't-19999' }, { id: 't-19998' }] })
+    // a session tells its numbers at most once a second, at the end of a read
+    for (let at = 0; at < 20 && (await used('arrivals_at')) === before; at++) { await Bun.sleep(300); await newest('at', 3) }
+    expect(await used('arrivals_at')).toBeGreaterThan(before)
+    expect(await newest('closed_at', 3)).toMatchObject({ kind: 'done', more: true, output: [{ id: 't-20000' }, { id: 't-15000' }, { id: 't-10000' }] })
+    const all = (await newest('closed_at', 6)) as Extract<ToolOutcome, { kind: 'done' }>
+    expect([all.more, (all.output as Array<{ id: string }>).slice(0, 4).map(({ id }) => id), (all.output as unknown[]).length]).toEqual([true, ['t-20000', 't-15000', 't-10000', 't-5000'], 6])
+    expect(idsOf(await newest('at', 5, [{ column: 'customer', is: 'equals', value: 'c-9999' }]))).toEqual(['t-none'])
+    expect(idsOf(await newest('at', 2, [{ column: 'at', is: 'less', value: '2027-01-01T00:03:00Z' }]))).toEqual(['t-2', 't-1'])
+
+    // each row that is looked at in this order takes its time, as when nearly none fits
+    await shop.admin.query(`create view shop.slow_arrivals as select * from shop.arrivals where not exists (select 1 from pg_cursors where statement like '%is not null%') or pg_sleep(0.5) is not null; grant select on shop.slow_arrivals to ${shop.reader}`)
+    const began = performance.now()
+    expect(idsOf(await read({ table: 'shop.slow_arrivals', columns: { id: 'id' }, order: [{ column: 'at', direction: 'down' }], limit: 8 }))).toEqual(Array.from({ length: 8 }, (_, at) => `t-${20_000 - at}`))
+    expect(performance.now() - began).toBeGreaterThan(2_400)
+  }, 30_000)
 
   test('a field with the name of another column does not change the order', async () => {
     const crossed = (more: JsonObject = {}) => table({ columns: { id: 'order_no', price: 'lines', lines: 'price' }, order: [{ column: 'lines', direction: 'down' }], limit: 1, ...more })
@@ -260,6 +286,20 @@ describe('values', () => {
     expect(await read(query("select repeat('x', 100000) as a from generate_series(1, 1000)", { limit: 1000 }), {}, NATURAL)).toMatchObject({ kind: 'refused', code: 'too_large' })
     expect(await read(BY_ID, { id: 'r-1' })).toMatchObject({ kind: 'done' })
   })
+
+  test('whole files in the rows: with the first that is too much the line ends, and they do not fill the memory', async () => {
+    const before = process.memoryUsage.rss()
+    let most = before
+    const look = setInterval(() => (most = Math.max(most, process.memoryUsage.rss())), 10)
+    const files = (count: number, size: number) => read(query(`select repeat('x', ${size}) as a from generate_series(1, ${count})`, { limit: 100 }), {}, NATURAL)
+    // the whole batch of rows lay in the memory before one of them was counted, which took 500 MB here
+    expect(await files(20, 20_000_000)).toMatchObject({ kind: 'refused', code: 'too_large', message: expect.stringContaining('more than 4 MB') })
+    // and one value is never taken, when its length alone says that it is too much
+    expect(await files(1, 200_000_000)).toMatchObject({ kind: 'refused', code: 'too_large', message: expect.stringContaining('more than 64 MB') })
+    clearInterval(look)
+    expect((most - before) / 1024 / 1024).toBeLessThan(250)
+    expect(await files(5, 200_000)).toMatchObject({ kind: 'done' })
+  }, 60_000)
 })
 
 describe('nothing can change the query or the data', () => {
@@ -310,7 +350,7 @@ describe('nothing can change the query or the data', () => {
         expect(await code('select id from shop.log for update')).toMatch(/^refused (read_only|no_access|bad_query)$/)
       }
       // and our own code sends no second statement and nothing that is no query
-      for (const text of ["insert into shop.log (text) values ('x')", 'select 1; delete from shop.log']) expect(read(query(text))).rejects.toThrow('no read of a database')
+      for (const text of ["insert into shop.log (text) values ('x')", 'select 1; delete from shop.log']) await expect(read(query(text))).rejects.toThrow('no read of a database')
       expect((await shop.admin.query('select count(*)::int as n from shop.log')).rows).toEqual([{ n: 0 }])
     } finally {
       await shop.admin.query(`drop owned by ${writer}; drop role ${writer}`)
@@ -323,7 +363,7 @@ describe('nothing can change the query or the data', () => {
     try {
       for (const text of ['select 1 as id; delete from shop.log', 'select 1 as id; commit; select 2']) {
         const question = { kind: 'query' as const, parts: [text], values: new Map() }
-        expect(session.read({ question, person: null, limit: 1, timeoutMs: 1_000 }, AbortSignal.timeout(5_000))).rejects.toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('multiple commands') })
+        await expect(session.read({ question, person: null, limit: 1, timeoutMs: 1_000 }, AbortSignal.timeout(5_000))).rejects.toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('multiple commands') })
       }
     } finally {
       session.destroy()
@@ -516,6 +556,14 @@ test('a line that somebody else opens is used, and what they say when there is n
   await expectOwnLine(settings, { password: SECRET }, { host: settings.host!, port: settings.port! })
 })
 
+test('no list is read once for each row of another one: that took 100 seconds in place of 0.1, and holds only for such a question', async () => {
+  const loops = (session: Session, more: object) => session.read({ question: { ...queryOf("select current_setting('enable_nestloop') as loops"), ...more }, person: null, limit: 5, timeoutMs: 5_000 }, AbortSignal.timeout(5_000))
+  await withSession(SqlSettingsSchema.parse(shop.settings), { password: SECRET }, {}, async (session) => {
+    expect((await loops(session, { isInLists: true })).rows).toEqual([['off']])
+    expect((await loops(session, {})).rows).toEqual([['on']])
+  })
+})
+
 test('how much a query would read is said before it runs, and nothing is read for it', async () => {
   await shop.admin.query(`create table shop.big as select n, repeat('x', 1000) as filler from generate_series(1, 20000) n; create index on shop.big (n); analyze shop.big;
     create view shop.big_view as select n from shop.big; create table shop.nothing (n int); grant select on shop.big, shop.big_view, shop.nothing to ${shop.reader}`)
@@ -540,8 +588,8 @@ test('how much a query would read is said before it runs, and nothing is read fo
   })
 })
 
-test('an output that is no schema, and an operation of another connector, are mistakes of our code', () => {
-  expect(read(BY_ID, { id: 'a' }, { outputSchema: { type: 'number' } })).rejects.toThrow(TypeError)
-  expect(read({ method: 'GET', path: '/a' })).rejects.toThrow(TypeError)
+test('an output that is no schema, and an operation of another connector, are mistakes of our code', async () => {
+  await expect(read(BY_ID, { id: 'a' }, { outputSchema: { type: 'number' } })).rejects.toThrow(TypeError)
+  await expect(read({ method: 'GET', path: '/a' })).rejects.toThrow(TypeError)
   expect(ROWS).toBeDefined()
 })

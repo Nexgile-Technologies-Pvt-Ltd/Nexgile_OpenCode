@@ -125,7 +125,7 @@ export async function specsOfWorkspace(deps: CoworkDeps, who: { orgId: string; w
       async (tx) => {
         if (!(await worksHere(tx, who.workspaceId, who.userId, now))) return NOTHING
         const member = await standingIn(tx, who.userId)
-        const [org] = await tx.named('cowork.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId} and deleted_at is null and suspended_at is null`
+        const [org] = await tx.named('cowork.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId} and deleted_at is null and suspended_at is null and key_locked_at is null`
         if (!member || !org) return NOTHING
         const connected = await projectsOfWorkspace(tx, who.workspaceId, who.userId, member, org.slug)
         const isOwnPlace = connected.length === 0 && (await personalWorkspaceId(tx, who.userId)) === who.workspaceId

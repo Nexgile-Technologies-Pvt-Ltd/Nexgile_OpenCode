@@ -17,7 +17,8 @@ Under **Settings**, **Git**, the card **Which repositories does a person see?** 
 | **What the person may read at the host** | Each person sees and takes only what their own account may read at GitHub, GitLab, Azure DevOps or Bitbucket. The host is asked again at each opening and every hour. |
 
 Before the second answer is saved, the page says how many people have linked an account. Whoever has linked none sees only public repositories from that moment, and the workspaces
-in which they work close for them until they link one. They get a message that asks for it. So tell your people first, and let them link their accounts.
+in which they work close for them before the page says "saved", also what they have open there. They get a message that asks for it. So tell your people first, and let them link their
+accounts. Whoever has linked one stays in until their Git host answered for them, which takes seconds.
 
 An Owner or Admin changes the rule, here or through the [settings API](/guides/settings-api) (`git.repositories`). Each change has an entry in the audit log.
 
@@ -39,11 +40,12 @@ repositories stay closed for everybody, and the card names the server.
 | Bitbucket Cloud | [The person's permissions in the workspace](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/) | `read`, `write` or `admin` |
 | Bitbucket Data Center | [The repositories that the person can see](https://developer.atlassian.com/server/bitbucket/rest/) | The repository is in the list |
 
-- On a page an answer of the last ten minutes counts. An older one is shown, and asked for again behind the page. At a door (somebody opens a workspace, makes one, or starts a thread) the
-  host is asked when its answer is older than a minute.
+- On a page an answer of the last ten minutes counts. An older one is shown, and asked for again behind the page. At a door (somebody opens a workspace, makes one, or starts a thread, also
+  with a program that connects to the workspace directly) the host is asked when its answer is older than a minute.
 - Whoever has a place in a workspace is asked for again before an hour is over, also while they keep it open.
 - **When the host does not answer**, what it said last holds for an hour. Then what is there stays closed, and the page says that the host does not answer. It opens with the next answer.
 - A public repository is open to everybody in the organisation, and nobody is asked.
+- Where the organisation has more than one GitHub account connected and one of them suspended or removed the App, what is there stays closed. What a person may read at the others counts all the same.
 - When somebody unlinks their account, or links another one, everything that the account before could read is closed in the same moment.
 
 This was tried with made-up services that answer as the documents of the hosts say, not yet with accounts at real ones.
@@ -62,11 +64,16 @@ What a person may not read is answered as if it were not there. A page never say
 It is one limit for all of them: the database gives a page only the rows that its person may read, whatever the page asks for. A test walks over every address of the API as somebody
 without rights and fails when one names a repository.
 
+**Administrators read it in the audit log**: that the place of somebody in a workspace closed (`workspace.access_held`), and each time they tried to begin or open something there all the same
+(`authz.denied`, with the reason `repository_rights`). A page that is left open and asks again and again is written once an hour.
+
 **Who runs the organisation** still sees every repository where a rule is set for one: the connections, cost limits, machines, sets of rules, sign-ins for clouds. A rule for a repository
 that they cannot see would hold unseen. They do not see its code there. The description of an environment is their text, and shown as they wrote it.
 
 **Specs** asks the same question before it shows code or gives it to an agent: the wiki, answers from the code, coverage and checks. The settings of a spec project name its repositories to
-the people of the project, as before.
+the people of the project, as before. The lines of code that a document quotes, such as the
+[evidence of a rule](../specs/rule-evidence.md) or the file of an oddity, are part of that document: whoever has a role on the spec project reads them there, also without the
+right to read the repository. So give a role on a project only to people who may see its code.
 
 ## Workspaces
 

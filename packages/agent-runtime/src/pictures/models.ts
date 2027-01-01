@@ -66,7 +66,7 @@ const LONGEST_WAIT_MS = 20_000
 /** A vendor that says nothing for so long was at work, and a second call would be paid once more. */
 const AT_WORK_MS = 60_000
 const FAILURES: Readonly<Record<Exclude<VectorProblemCode, 'refused'>, ModelFailure>> = {
-  not_there: 'not_set_up', away: 'server_error', not_allowed: 'not_allowed', model_gone: 'model_gone', too_many: 'rate_limited', bad_request: 'bad_request', bad_answer: 'broken_answer',
+  stopped: 'stopped', not_there: 'not_set_up', away: 'server_error', not_allowed: 'not_allowed', model_gone: 'model_gone', too_many: 'rate_limited', bad_request: 'bad_request', bad_answer: 'broken_answer',
 }
 const TOLD: ReadonlySet<ModelFailure> = new Set(['not_set_up', 'not_allowed', 'model_gone'])
 const AWAY: ReadonlySet<ModelFailure> = new Set(['server_error', 'rate_limited'])

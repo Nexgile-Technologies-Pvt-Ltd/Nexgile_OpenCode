@@ -25,6 +25,8 @@ export const MOST_WAITING = 20
 interface WhatWasSeen {
   observationIds: readonly string[]
   personalReads: readonly string[]
+  /** The step whose agent this is, which need not be over yet. */
+  during?: string
 }
 
 /** Why nothing of a case may be proposed. */
@@ -192,10 +194,10 @@ export class Proposals {
   }
 }
 
-async function whyNothing(options: AgentMemoryOptions, tx: AreaTx, { scope }: MemoryPlace, { personalReads, observationIds }: WhatWasSeen): Promise<NoProposals | null> {
+async function whyNothing(options: AgentMemoryOptions, tx: AreaTx, { scope }: MemoryPlace, { personalReads, observationIds, during }: WhatWasSeen): Promise<NoProposals | null> {
   if (await isRunMarked(tx, scope.runId)) return 'marked'
   if (await isClosed(options, tx, scope.runId)) return 'classed'
-  return (await restsOnPerson(tx, scope, personalReads, observationIds)) ? 'of_a_person' : null
+  return (await restsOnPerson(tx, scope, personalReads, observationIds, during)) ? 'of_a_person' : null
 }
 
 /**

@@ -11,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { pathToPerson } from '../asked.ts'
 
-type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'email'>
+type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'shownName' | 'email'>
 interface Elsewhere {
   id: string
   name: string
@@ -44,7 +44,7 @@ export function LeftElsewhere({ area, person }: { area: string; person: Person }
   return (
     <Said when={found.length} className="mb-3 empty:hidden">
       {found.length > 0 && (
-        <Notice title={t('access.hasLeft.elsewhere', { name: visible(person.name) })}>
+        <Notice title={t('access.hasLeft.elsewhere', { name: visible(person.shownName) })}>
           <ul className="space-y-1">
             {found.map(({ id, name, hasRole }) => (
               <li key={id} className="break-words">

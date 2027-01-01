@@ -238,7 +238,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   })
   const views = isStarted && <FeatureTreeControls among={nodes.length} view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={{ ...own, waits: state.status === 'loading' }} besideTabs={views}>
       <div ref={list} className="min-w-0">
         <FeatureList
           orgSlug={org.slug}
@@ -264,7 +264,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
         />
       </div>
       {links.length > 0 && (
-        <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2" data-feature-links="">
+        <ul className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(16rem, 100%), 1fr))' }} data-feature-links="">
           {links.map(link => (
             <li key={link.id} className="min-w-0">
               <PageLink href={link.href} label={link.label} icon={featureIcons[link.id] ?? Layers3} {...{ [`data-${link.id}-link`]: '' }} />

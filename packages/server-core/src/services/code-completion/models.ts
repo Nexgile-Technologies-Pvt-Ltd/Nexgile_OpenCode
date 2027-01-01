@@ -26,6 +26,8 @@ export interface CompletionAsk {
   maxTokens: number
   signal: AbortSignal
   timeoutMs: number
+  /** Nobody waits between two letters, and the answer is better when the model thinks first. What it thinks counts in `maxTokens`. */
+  thinks?: true
 }
 
 export interface CompletionModels {
@@ -116,7 +118,7 @@ export function createCompletionModels(options: { idleMs?: number; nameOf?: (per
         const agent = await one.agent
         const { model } = request.model
         const result = await agent.queryLlm(
-          { prompt: request.prompt, systemPrompt: request.systemPrompt, model, maxTokens: request.maxTokens, thinking: 'off' },
+          { prompt: request.prompt, systemPrompt: request.systemPrompt, model, maxTokens: request.maxTokens, ...(!request.thinks && { thinking: 'off' }) },
           // The program that asks gives up earlier than the host by this much
           { signal: request.signal, timeoutMs: request.timeoutMs + LLM_QUERY_CLEANUP_MS },
         )

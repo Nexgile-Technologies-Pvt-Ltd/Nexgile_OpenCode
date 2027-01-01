@@ -183,7 +183,7 @@ describe('what was taken holds', () => {
     const { rules } = await copy({ store })
     await rules.take(await fileOf(8), STUDIO)
     isAway = true
-    expect(rules.look()).rejects.toThrow('away')
+    await expect(rules.look()).rejects.toThrow('away')
     expect(holds(rules)).toEqual([8, 'hide'])
     isAway = false
     await rules.look()

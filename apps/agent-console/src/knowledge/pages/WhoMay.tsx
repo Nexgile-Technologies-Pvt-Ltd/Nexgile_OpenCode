@@ -1,7 +1,7 @@
 /** Who may do what with a knowledge base, in words, and the ways to change it for whoever looks after it. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { TextKey, Texts } from '../../i18n/index.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -209,7 +209,8 @@ function Fields({ area, mayGive, isOutside, ...fields }: { area: string; mayGive
 function Delete({ area, base, known, kept }: OfBase) {
   const texts = useTexts()
   const { t } = texts
-  const { client, address } = useConsole()
+  const { client } = useConsole()
+  const leadOn = useWayOn()
   const { users, documents } = base
   return (
     <ReasonDialog
@@ -226,7 +227,7 @@ function Delete({ area, base, known, kept }: OfBase) {
       at={kept.at}
       hasArrived={() => kept.isGone}
       said={() => t('bases.delete.said', { title: visible(base.title) })}
-      onDone={() => address.go(basesPath(area.id))}
+      onDone={() => leadOn(basesPath(area.id))}
     >
       <p className="text-label">{t('bases.delete.more', { count: documents })}</p>
       {base.index !== null && (

@@ -229,7 +229,7 @@ export function RepositoryRightsView({ rule, canEdit, busy, said, problem, onCho
         )}
         {by === 'person' && noSignIn.length > 0 && <Notice tone="info"><span data-silent="no_sign_in">{t('web.settings.git.rights.silentSignIn', { hosts: formatList(noSignIn), count: noSignIn.length })}</span></Notice>}
         {by === 'person' && noRights.length > 0 && <Notice tone="info"><span data-silent="no_rights">{t('web.settings.git.rights.silentRights', { hosts: formatList(noRights), count: noRights.length })}</span></Notice>}
-        <div role="status" className="contents">
+        <div role="status" data-press-result="" className="contents">
           {said?.kind === 'chosen' && <Notice tone="info">{t(by === 'person' ? 'web.settings.git.rights.savedPerson' : 'web.settings.git.rights.savedList')}</Notice>}
           {said?.kind === 'reminded' && (
             <Notice tone="info">

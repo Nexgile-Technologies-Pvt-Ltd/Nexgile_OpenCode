@@ -297,14 +297,14 @@ export class PermissionManager {
    * Check if a base command has been whitelisted for this session.
    */
   isCommandWhitelisted(baseCommand: string): boolean {
-    return this.alwaysAllowedCommands.has(baseCommand.toLowerCase());
+    return this.alwaysAllowedCommands.has(asRemembered(baseCommand));
   }
 
   /**
    * Whitelist a command key for the remainder of the session.
    */
   whitelistCommand(baseCommand: string): void {
-    this.alwaysAllowedCommands.add(baseCommand.toLowerCase());
+    this.alwaysAllowedCommands.add(asRemembered(baseCommand));
   }
 
   /**
@@ -364,6 +364,9 @@ export class PermissionManager {
     return new Set(this.alwaysAllowedDomains);
   }
 }
+
+/** `exact:` holds a command as it was typed: `-d` is not `-D`, and `./build` not `./Build`. */
+const asRemembered = (key: string): string => (key.startsWith('exact:') ? key : key.toLowerCase());
 
 /**
  * After an "Always Allow": approve the other prompts still waiting whose remembered entry it now

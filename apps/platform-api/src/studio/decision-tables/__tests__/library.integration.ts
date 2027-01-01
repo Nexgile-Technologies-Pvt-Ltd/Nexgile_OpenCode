@@ -1,6 +1,7 @@
 /** The library of decision tables: what comes in, who approves it, who reads it, and its end (FLW-4). Run by `bun run test:platform studio/decision-tables/__tests__/library`. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_DECISION_TABLE_LIMITS, STUDIO_DECISION_TABLE_ROUTES } from '@nexgile/platform-client'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { DELAYS, FILE, KEY_IS_50, LATE_IS_15, OTHER, points, POINTS, tablesWorld, type TablesWorld } from './tables-world.ts'
 
@@ -224,9 +225,42 @@ describe('who answers for a table, and its end', () => {
     await t.refused(A.editor, 'GET', `/projects/${second}/decision-tables/${at.id}/effect`, undefined, 404)
     await t.refused(A.editor, 'POST', `/projects/${second}/decision-tables/take`, { tableId: at.id, version: 1, base: (await t.files(second)).version }, 404)
     expect((await t.audits(at.id)).at(-1)).toEqual({ action: 'studio.decision_table.deleted', details: { projects: 2 } })
-    // the name is free again, and the number of the old one means nothing in the new library
+    // the name is free again. The new table goes on after the numbers that projects have, so that a copy of the old one is never taken for it
     const again = await t.create(at.from)
-    expect(again.table).toMatchObject({ newest: 1, projects: 2 })
+    expect(again.table).toMatchObject({ newest: 2, projects: 2 })
+    await t.decide(again.table.id, 2)
+    expect([await t.has(at.from), await t.has(second), (await t.get(again.table.id)).table.older]).toEqual(['copy 2', 'copy 1 changed', 1])
+    // and no row of the old one comes into it without a word: the person says whether the new one takes its place
+    await t.next({ id: again.table.id, from: at.from }, KEY_IS_50)
+    for (const conflicts of [undefined, 'keep'] as const) {
+      const refused = await t.takeCall(second, again.table.id, { ...(conflicts && { conflicts }) })
+      expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'name_taken', name: POINTS }])
+    }
+    await t.take(second, again.table.id, { conflicts: 'replace' })
+    expect(await t.has(second)).toBe('copy 3')
+  })
+
+  test('whoever does not see a project is told that there is one more which has it; a deleted project and a branch count for the number of a new one', async () => {
+    await empty()
+    const at = await t.open()
+    const shut = await t.project(OTHER)
+    await t.next(at, LATE_IS_15)
+    await t.take(shut, at.id)
+    await t.ok(A.editor, 'PUT', `/projects/${shut}/access`, { access: 'people', was: 'everyone' })
+    const seen = async (who: Person) => {
+      const { uses, unseen, table } = await t.get(at.id, who)
+      return [uses.map(({ project }) => project.id).sort(), unseen, table.projects]
+    }
+    expect([await seen(A.editor), await seen(t.other)]).toEqual([[[at.from, shut].sort(), 0, 2], [[at.from], 1, 1]])
+    // who may not delete it hears nothing of that one
+    expect(await seen(A.viewer)).toEqual([[at.from], 0, 1])
+    await t.ok(A.editor, 'DELETE', `/projects/${shut}`, undefined, 204)
+    await t.ok(A.editor, 'DELETE', `/decision-tables/${at.id}`, undefined, 204)
+    // a project that never had it, and a number that somebody typed by hand
+    const fresh = await t.project()
+    const typed = await t.project([{ path: 'agent-package.yaml', content: DELAYS.find(({ path }) => path === 'agent-package.yaml')!.content }])
+    await t.save(typed, [{ path: FILE, content: points().content.replace('id: delay-points', 'id: delay-points\nversion: 9000') }])
+    expect((await t.create(fresh)).table.newest).toBe(3)
   })
 })
 

@@ -13,6 +13,7 @@ import { visible } from '../ui/outside.ts'
 import { Field } from '../ui/PageField.tsx'
 import { Segments } from '../ui/Segments.tsx'
 import { Tick } from '../ui/Tick.tsx'
+import { isTooSoon } from '../ui/too-soon.ts'
 import type { PieceView } from './found.ts'
 import { PartOfPaper } from './Paper.tsx'
 import { contentOfDraft, type Draft, draftOf, isSameContent } from './piece-draft.ts'
@@ -23,8 +24,6 @@ const LONGEST_CELL = 2_000
 /** So many rows of a large table have their fields at first. */
 const FIRST_ROWS = 40
 const MOST_COLUMNS = 200
-/** The second press on Enter was meant for the one before. */
-const TOO_SOON_MS = 700
 
 export interface PieceFormProps {
   area: string
@@ -68,7 +67,7 @@ export function PieceForm({ area, file, page, at, sheet, piece, refresh, onDone,
   // somebody else was here meanwhile, or the page was read again: the next press is about what stands there now
   const isOther = isNew && !isSending && !(failure instanceof Lost && isTheirs)
   const send = async (now: PieceContent | null): Promise<void> => {
-    if (isSending || performance.now() - cameAt.current < TOO_SOON_MS) return
+    if (isSending || isTooSoon(cameAt.current)) return
     if (isOther) seen.current = { was: piece.content, since: corrected?.at ?? null }
     setWrong(null)
     setState({ sent: now, failure: null })

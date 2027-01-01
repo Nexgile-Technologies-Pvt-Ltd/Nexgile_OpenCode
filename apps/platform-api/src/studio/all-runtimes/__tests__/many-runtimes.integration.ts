@@ -1,6 +1,6 @@
 /** OBS-5: the page with as many Runtimes as an organisation can have, 1,000 areas, and 90 days of numbers. It has to answer within a second. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_ALL_RUNTIMES_LIMITS as L, STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
 import { allWorld, type AllWorld } from './all-world.ts'
 
 const RUNTIMES = STUDIO_RUNTIME_LIMITS.runtimes
@@ -65,3 +65,16 @@ test(`${RUNTIMES} Runtimes with ${RUNTIMES * AREAS} areas and ${DAYS} days: the 
   const places = page.behind.reduce((sum, one) => sum + one.places.length + one.morePlaces, 0)
   expect(places).toBe(rows.reduce((sum, { said }) => sum + said.areas.reduce((all, { active }) => all + active.filter(({ version }) => version === '1.0.0').length, 0), 0))
 }, 240_000)
+
+test('with more lines than one answer has, the page and the name of the file say how many there are', async () => {
+  const csv = async () => (await s.call(s.c.members.A.owner, 'GET', '/all-runtimes/csv?days=1'))
+  expect((await csv()).headers.get('content-disposition')).not.toContain('first')
+  await s.w.t.admin`
+    insert into studio_runtime_numbers (org_id, runtime_id, day, area, package, started, done, failed, canceled, overdue, cost_usd, judged, score_sum, told_at)
+    select ${s.A}, r.id, ${new Date(s.w.clock.now)}::date, 'gone-' || k, 'x', 1, 1, 0, 0, 0, 0, 0, 0, ${new Date(s.w.clock.now)} from studio_runtimes r, generate_series(1, 30) k where r.org_id = ${s.A}`
+  const page = await s.page(s.c.members.A.owner, 1)
+  expect([page.lines.length, page.moreLines]).toEqual([L.lines, RUNTIMES * (AREAS + 30) - L.lines])
+  const file = await csv()
+  expect([file.status, file.text.split('\r\n').length]).toEqual([200, L.lines + 2])
+  expect(file.headers.get('content-disposition')).toContain(`-first-${L.lines}-of-${RUNTIMES * (AREAS + 30)}.csv`)
+}, 120_000)

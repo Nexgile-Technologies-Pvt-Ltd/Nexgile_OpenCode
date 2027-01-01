@@ -102,7 +102,7 @@ export function AddDocuments({ client, projectId, editing, room }: { client: Stu
           }}
         />
       </div>
-      <SaidHere>{done !== null && <p dir="auto" className="text-label-sm font-medium wrap-anywhere" data-documents-added="">{done}</p>}</SaidHere>
+      <SaidHere isResult>{done !== null && <p dir="auto" className="text-label-sm font-medium wrap-anywhere" data-documents-added="">{done}</p>}</SaidHere>
       {given.length > 0 && (
         <>
           <ul role="list" aria-label={t('studio.documents.add.list')} className="flex min-w-0 flex-col gap-3">

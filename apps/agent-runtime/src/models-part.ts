@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
-import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
+import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, type CostsBesideRuns, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import { connectionNotAllowed, type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { createPictureModels, type PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -12,7 +12,7 @@ import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { ModelRules, PlaceRules } from './area-settings/not-allowed.ts'
 import { hasFeature } from './features.ts'
-import type { Log } from './log.ts'
+import { errorWords, type Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
 
 export type Environment = Record<string, string | undefined>
@@ -76,7 +76,7 @@ export interface ModelsBase {
 }
 
 const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelStates =>
-  statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
+  statesInStore({ store, say: (error) => log.warn('model_states_failed', { ...errorWords(error), says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
 
 /**
  * What a connection promises to the organisation. Its rules ask for labels, such as where the data goes: only the settings file can say that, and
@@ -137,7 +137,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 /** The models that make pictures for agents: only where the area works with files, because a picture is one. */
 export const createPictures = (base: ModelsBase): PictureModels => createPictureModels({ ...ofEveryCall(base), states: statesOf(base), isOn: (area) => hasFeature(base.settings, area, 'files') })
 
-type OfOneModel = Omit<ModelsBase, 'releases' | 'rules' | 'classes'>
+type OfOneModel = Omit<ModelsBase, 'releases' | 'rules' | 'classes'> & { beside: Pick<CostsBesideRuns, 'add'> }
 interface HowToAsk {
   /** Another way there, on which a check sees what comes back (RDY-4). */
   fetch?: Network['fetch']
@@ -146,13 +146,22 @@ interface HowToAsk {
   unsaved?: { name: string; connection: ConnectionSettings; secrets: SecretSource }
 }
 /** Asks one model of an area alone, for a test of it. */
-export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> =>
-  askOne({
+export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock, beside }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> => {
+  const ask = askOne({
     connectionsOf: (area) => (unsaved ? { [unsaved.name]: unsaved.connection } : areaSettings.of(area, 'modelConnections')), secrets: unsaved?.secrets ?? secrets, network: { ...network, fetch }, azure, stops, whyNot,
     // whoever tries what is not saved sees at once what is wrong with it
     tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), clock: machineClock,
     hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }),
   })
+  return (areaId, ...which) => {
+    const one = ask(areaId, ...which)
+    return async (...question) => {
+      const answer = await one(...question)
+      await beside.add(areaId, 'tests', answer)
+      return answer
+    }
+  }
+}
 
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
 export function createModelTests(base: OfOneModel): ModelTests {

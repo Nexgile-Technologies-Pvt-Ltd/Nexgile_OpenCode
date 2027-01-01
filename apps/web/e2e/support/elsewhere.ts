@@ -41,7 +41,9 @@ export async function goTo(page: Page, address: string): Promise<() => Promise<v
     const request = route.request()
     const url = new URL(request.url())
     try {
-      const { status, headers, body } = await askFrom(address, `${url.pathname}${url.search}`, { method: request.method(), headers: await request.allHeaders(), body: request.postDataBuffer() })
+      // WebKit adds the cookies only after a request went through here
+      const cookie = (await context.cookies(url.href)).map(({ name, value }) => `${name}=${value}`).join('; ')
+      const { status, headers, body } = await askFrom(address, `${url.pathname}${url.search}`, { method: request.method(), headers: { ...(cookie && { cookie }), ...(await request.allHeaders()) }, body: request.postDataBuffer() })
       if (headers['content-type']?.startsWith('text/event-stream')) return await route.fallback()
       const { 'content-length': _, 'transfer-encoding': __, connection: ___, ...rest } = headers
       await route.fulfill({ status, body, headers: Object.fromEntries(Object.entries(rest).flatMap(([key, value]) => (value === undefined ? [] : [[key, Array.isArray(value) ? value.join('\n') : value]]))) })

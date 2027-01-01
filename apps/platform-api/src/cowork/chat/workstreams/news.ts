@@ -172,12 +172,17 @@ async function tellThread(tx: OrgTx, env: Env, h: HomeRow, t: WorkstreamThreadNo
   }
   if (isOver) {
     const thread: ShownThread = {
-      title: seen.title, state, waitsFor: null, isPaused: false, step: null, repository: null, isDefault: false, since: t.startedAt, endedAt: t.since, spentUsd: t.spentUsd, report: t.report ? clean(t.report) : null,
+      title: seen.title, state, waitsFor: null, isPaused: false, step: null, repository: null, isDefault: false, since: t.startedAt, endedAt: t.since, spentUsd: t.spentUsd, ...(t.withoutPrice ? { costUnknown: true as const } : {}), report: t.report ? clean(t.report) : null,
       errorCode: null, stoppedBy: null, branch: t.branch ?? null, pullRequest: t.pr ?? null, waitsForPullRequest: false, link, of: h.name,
     }
     const end = await readMessage(tx, { programId: h.programId, place: placeIn(c), slot: slotIn(c, `end:${c.round}`) }, { lock: true })
     if (end?.content) {
       const was = end.content as unknown as Contents['end']
+      // its chat may be gone from the workspace by now, and what it cost with it
+      if (thread.spentUsd < was.thread.spentUsd) {
+        thread.spentUsd = was.thread.spentUsd
+        delete thread.costUnknown
+      }
       if (JSON.stringify(was.thread) !== JSON.stringify(thread)) await changeMessage(tx, end.id, { ...was, thread } satisfies Contents['end'], at)
     } else if (!end && isNews) await wantIn(tx, c, { slot: `end:${c.round}`, kind: 'end', content: { thread, files: null, report: null, isRead: true } satisfies Contents['end'] }, at)
   }

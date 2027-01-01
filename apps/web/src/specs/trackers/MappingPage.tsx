@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { TRACKER_LIMITS, type SpecProjectDetail, type Tracker, type TrackerMappingSet, type TrackerMappingView } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -29,7 +30,7 @@ import { MappingForm } from './MappingForm'
 const drafts = new Map<string, { draft: MappingDraft; savedAt: string | null }>()
 
 /** Today where the person is, as a date field has it. */
-const todayHere = (now = new Date()): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+const todayHere = (now = new Date(serverNow())): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 
 export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, client, onNotAllowed }: { orgId: string; orgSlug: string; project: SpecProjectDetail; trackerId: string; tracker: Tracker | null; client: SpecsClient; onNotAllowed(): void }) {
   const { t, i18n } = useTranslation()
@@ -206,7 +207,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
                   </SecondaryButton>
                 )}
               </div>
-              <p ref={told} tabIndex={-1} role="status" className="text-label-sm outline-none wrap-anywhere" data-mapping-notice="">{notice}</p>
+              <p ref={told} tabIndex={-1} role="status" data-press-result="" className="text-label-sm outline-none wrap-anywhere" data-mapping-notice="">{notice}</p>
             </form>
           )}
         </>

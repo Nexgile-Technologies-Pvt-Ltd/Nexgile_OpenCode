@@ -1,6 +1,7 @@
 /** The library of judges, and the judges of a project (QUA-1), through the routes. Run by `bun run test:platform studio/judges/__tests__/library`. */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_JUDGE_LIMITS as L, STUDIO_READY_JUDGES, StudioJudgeList } from '@nexgile/platform-client'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { FlagService } from '../../../flags/flags.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { COMPLETE, judgesWorld, letters, POLITE, type JudgesWorld } from './judges-world.ts'
@@ -225,9 +226,29 @@ describe('deleting one', () => {
     await j.refused(A.editor, 'DELETE', `/judges/${judge.id}`, undefined, 404, 'not_found')
     expect(await j.inProject(project, judge.name)).toMatchObject({ of: null, title: 'Soon gone', isOn: true })
     expect((await audited('studio.judge.deleted')).at(-1)).toEqual({ judge: judge.id, projects: 1 })
-    // its name is free again: a new judge is another one, and the project still has the old one
+    // its name is free again: a new judge is another one, and the project still has the old one. No number of the old one stands for the new one
     const { judge: next } = await j.judge({ ...COMPLETE, title: 'Soon gone' })
-    expect(next.name).toBe(judge.name)
+    expect([next.name, next.version]).toEqual([judge.name, 2])
+    expect((await j.get(next.id)).judge).toMatchObject({ version: 2, projects: 1, older: 1 })
+    expect(await j.inProject(project, judge.name)).toMatchObject({ of: { id: next.id, version: 1, newest: 2, changed: true } })
+  })
+
+  test('whoever does not see a project is told that there is one more which has it, and a new one goes on after its number', async () => {
+    const { judge } = await j.judge({ ...COMPLETE, title: 'Behind a door' })
+    const { judge: second } = await j.write(judge.id, { ...COMPLETE, title: 'Behind a door', question: 'Is everything that was asked for in it?' }, 1)
+    const [open, shut] = [await j.project(), await j.project()]
+    for (const project of [open, shut]) await j.use(project, { name: judge.name })
+    await j.ok(A.owner, 'PUT', `/projects/${shut}/access`, { access: 'people', was: 'everyone' })
+    const seen = async (who: Person) => {
+      const { uses, unseen } = await j.ok(who, 'GET', `/judges/${judge.id}`)
+      return [uses.map(({ project }: { project: { id: string } }) => project.id), unseen]
+    }
+    expect([second.version, await seen(A.admin)]).toEqual([2, [[open], 1]])
+    // who may not delete it hears nothing of that one
+    expect(await seen(A.viewer)).toEqual([[open], 0])
+    await j.ok(A.owner, 'DELETE', `/projects/${open}`, undefined, 204)
+    await j.ok(A.editor, 'DELETE', `/judges/${judge.id}`, undefined, 204)
+    expect((await j.judge({ ...COMPLETE, title: 'Behind a door' })).judge).toMatchObject({ name: judge.name, version: 3 })
   })
 })
 

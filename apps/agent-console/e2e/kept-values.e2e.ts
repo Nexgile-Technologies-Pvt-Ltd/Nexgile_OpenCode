@@ -214,7 +214,7 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   await others.close()
 })
 
-test('with a thousand values the page is there within a second, in parts, in German and in the dark', async ({ context, bench }) => {
+test('with a thousand values the page is there within a second, in parts, in German and in the dark', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   await bench.tell('thousandKept', {})
   const page = await open(bench, context, { area: 'archive' })

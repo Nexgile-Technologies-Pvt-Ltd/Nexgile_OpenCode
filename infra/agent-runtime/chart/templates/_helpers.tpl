@@ -94,16 +94,23 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{ required "settings are missing: --set-file settings=runtime.yaml. docs/agents/runtime.md explains them." .Values.settings }}
 {{- end }}
 
+{{- /* OpenShift gives each project numbers of its own for its user and its files, and refuses a pod that names another one. "yes" there, and nothing elsewhere */ -}}
+{{- define "agents.openshift" -}}
+{{- if kindIs "bool" .Values.openshift }}{{ ternary "yes" "" .Values.openshift }}{{ else if .Capabilities.APIVersions.Has "security.openshift.io/v1" }}yes{{ end }}
+{{- end }}
+
 {{- /* What the pods of the program and the task have in common. The root of the file system is only read, and nobody needs a right of the system */ -}}
 {{- define "agents.pod" -}}
 automountServiceAccountToken: false
 enableServiceLinks: false
 securityContext:
   runAsNonRoot: true
+  {{- if not (include "agents.openshift" .) }}
   runAsUser: 10001
   runAsGroup: 10001
   # so that it can read the files of Secrets
   fsGroup: 10001
+  {{- end }}
   seccompProfile: { type: RuntimeDefault }
 {{- with .Values.image.pullSecrets }}
 imagePullSecrets:
@@ -174,13 +181,42 @@ envFrom:
 {{- end }}
 {{- end }}
 
+{{- /* The way to the name service of the cluster. A rule counts the port of the pod, and not that of the Service before it: the pods of OpenShift listen at 5353 */ -}}
+{{- define "agents.names" -}}
+- to:
+    {{- toYaml .Values.network.dns | nindent 4 }}
+    {{- if include "agents.openshift" . }}
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openshift-dns } }
+    {{- end }}
+  ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }{{ if include "agents.openshift" . }}, { protocol: UDP, port: 5353 }, { protocol: TCP, port: 5353 }{{ end }}]
+{{- end }}
+
+{{- /* With Cilium, a rule for addresses never fits what runs on the machine itself, such as a name service there. This one of its own lets the pods of these "parts" ask it, at the port of names alone */ -}}
+{{- define "agents.cilium" -}}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .name }}
+  labels: {{- include "agents.labels" .root | nindent 4 }}
+  {{- with .annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "agents.selector" .root | nindent 6 }}
+    matchExpressions: [{ key: app.kubernetes.io/component, operator: In, values: {{ toJson .parts }} }]
+  egress:
+    - toEntities: [host]
+      toPorts: [{ ports: [{ port: "53", protocol: UDP }, { port: "53", protocol: TCP }] }]
+{{- end }}
+
 {{- /* The ways out: the name service of the cluster, and what the installation names */ -}}
 {{- define "agents.egress" -}}
 {{- if not .Values.network.targets }}
 {{- fail "network.targets is empty, so the Runtime could reach nothing. Name the database, the object store, the sign-in service, the models and the business systems, or set network.enabled=false when something else guards the network." }}
 {{- end }}
-- to: {{- toYaml .Values.network.dns | nindent 4 }}
-  ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+{{ include "agents.names" . }}
 {{- range .Values.network.targets }}
 # {{ .name }}
 - to: {{- toYaml .to | nindent 4 }}

@@ -188,7 +188,7 @@ test('a question, a no with its reason, and again from a step with another input
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-no-reason]')).toBeFocused()
   await page.locator('[data-send-no]').click()
-  await expect(page.getByText(en('studio.try.ask.reasonMissing'))).toBeVisible()
+  await expect(page.getByText(en('studio.try.ask.reasonMissing')).first()).toBeVisible()
   await expect(page.locator('[data-no-reason]')).toBeFocused()
   await page.locator('[data-no-reason]').fill('Zu viel <b>Geld</b> 💶')
   await page.locator('[data-send-no]').click()

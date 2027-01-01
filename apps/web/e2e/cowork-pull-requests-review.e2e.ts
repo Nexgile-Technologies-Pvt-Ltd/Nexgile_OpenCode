@@ -378,6 +378,19 @@ test('who may not, and why: their own, two approvals, an account that is unlinke
   await expect(page.locator('[data-merge-box]')).toHaveCount(0)
   await expect(page.locator('[data-merge]')).toBeFocused()
 
+  // what speaks against a merge stands in the question, and nothing when nothing does (#2296)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-merge-box]')).toBeVisible()
+  await expect(page.locator('[data-merge-against]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await fakeGithub.changePullRequest(shop.fullName, theirs, 'checks', { conclusion: 'failure' })
+  await openPage(page, org, shop, theirs)
+  await page.locator('[data-merge]').click()
+  await expect(page.locator('[data-merge-against] li')).toHaveText([words('merge.against.checksRed')])
+  await expect(page.locator('[data-merge-now]')).toBeEnabled()
+  await inBothThemes(page, 'review-merge-against')
+  await page.keyboard.press('Escape')
+
   // the account is unlinked in another tab, in the middle: nothing goes in their name, and nothing that was written is lost
   await comment(page, 4, 'Is this how we say it?', { path: 'src/mail.ts' })
   await unlinkGithub(page)

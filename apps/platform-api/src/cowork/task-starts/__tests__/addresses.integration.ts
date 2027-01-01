@@ -3,14 +3,15 @@
  * answered, what is kept of it, its number and its id, signatures, the limits, the list of what came in, "Start again", the switch, other
  * organisations. What starts the runs is in starts.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TASK_START_LIMITS, TASK_START_SECRET, TaskAddressChanged, TaskAddressMade, TaskList, TaskMessageContent, TaskMessageList, TaskMessageReceived, TaskOverview } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { callWith, mintToken, type MintedToken } from '../../../../test/helpers/api-tokens.ts'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { newSecret } from '../address.ts'
-import { readTask } from '../store.ts'
+import { addMessages, readTask } from '../store.ts'
 import { HOUR, MINUTE, startsWorld, task, type StartsWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -232,6 +233,14 @@ describe('a message', () => {
     // the same address again, and the task that the runner said nothing of meanwhile
     expect((await s.send(url, {})).status).toBe(202)
   })
+  test('nothing is taken in for an organisation that is suspended, without its own key or deleted, and the same address goes on afterwards', async () => {
+    const { ws, id, url } = await fresh()
+    const answers: Record<string, unknown> = {}
+    await whileShut(s.w.t.admin, s.A, async (state) => { answers[state] = codeOf(await s.send(url, { title: 'Not now' })) })
+    expect(answers).toEqual({ suspended: [403, 'org_suspended'], 'without its own key': [403, 'own_key_refused'], deleted: [404, 'not_found'] })
+    expect(await s.messages(ws, id)).toEqual([])
+    expect((await s.send(url, {})).status).toBe(202)
+  })
   test('Linear is answered 200, because it takes every other answer for a failure', async () => {
     const { url } = await fresh()
     const headers = { 'linear-delivery': 'd1', 'linear-event': 'Issue' }
@@ -309,6 +318,33 @@ describe('limits', () => {
     expect(over.headers.get('retry-after')).toBe('60')
     for (let i = 0; i < 25; i++) await s.send(url, '{', { 'content-type': 'application/json' })
     expect((await s.messages(ws, id)).filter((m) => m.number === null).length).toBeLessThanOrEqual(TASK_START_LIMITS.refused)
+    await s.w.t.admin`delete from cowork_tasks where workspace_id = ${ws}`
+  })
+})
+
+describe('a task that has been busy for weeks', () => {
+  test('a new message reads none of the thousands before it, whether its id came already or not', async () => {
+    const { ws, id, url } = await fresh()
+    expect((await s.send(url, { a: 1 })).status).toBe(202)
+    const hash = (n: number) => createHash('sha256').update(`old ${n}`).digest('hex')
+    await s.w.t.admin`
+      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, ended_at, state, bytes)
+      select gen_random_uuid(), ${s.A}, ${ws}, ${id}, 'address', n + 1, encode(sha256(convert_to('old ' || n, 'UTF8')), 'hex'), now() - n * interval '1 minute', now(), 'finished', 10 from generate_series(1, 4000) n`
+    await s.w.t.admin`update cowork_tasks set last_number = 4001 where workspace_id = ${ws}`
+    await s.w.t.admin`analyze cowork_task_messages`
+    const message = (keyHash: string) => ({ kind: 'address' as const, title: null, content: { kind: 'json' as const, value: {} }, bytes: 2, keyHash, inNameOf: s.P.owner.userId })
+    // an index that reads all of a task is chosen by a plan that is made once for every task, and that is the one that a busy connection keeps
+    const { taken, read } = await s.w.t.db.withOrg(s.A, async (tx) => {
+      // these numbers still hold what earlier transactions of the same connection read
+      const readSoFar = async () => (await tx.named('test.read')<{ n: number }>`
+        select (coalesce(sum(idx_tup_fetch), 0) + coalesce(sum(seq_tup_read), 0))::int as n from pg_stat_xact_user_tables where relname = 'cowork_task_messages'`)[0]!.n
+      await tx.named('test.plans')`set local plan_cache_mode = 'force_generic_plan'`
+      const before = await readSoFar()
+      const { taken } = await addMessages(tx, { workspaceId: ws, taskId: id }, [message(hash(7)), message(hash(0))], new Date(s.w.clock.now))
+      return { taken, read: (await readSoFar()) - before }
+    })
+    expect(taken).toMatchObject([{ result: 'taken', number: 8, repeated: true }, { result: 'taken', number: 4002, repeated: false }])
+    expect(read).toBeLessThan(20)
     await s.w.t.admin`delete from cowork_tasks where workspace_id = ${ws}`
   })
 })

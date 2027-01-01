@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { CODE_SEARCH_AREAS, type CodeSearch, type CodeSearchKind } from '@nexgile/platform-client'
+import { CODE_SEARCH_AREAS, memberAllows, type CodeSearch, type CodeSearchKind } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
@@ -19,11 +19,12 @@ import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
-import { CARD, FIELD, LABEL, LINK } from '../looks'
+import { CARD, FIELD, GUIDE_LINK, LABEL, LINK } from '../looks'
 import { isPublicCode } from '../public-code/asked'
+import { AttackTestCard } from '../attack-tests/AttackTestCard'
 import { PublicCodeCard } from '../public-code/PublicCodeCard'
 import { PublicCodePage } from '../public-code/PublicCodePage'
 import type { PublicCodeClient } from '../public-code/use-public-code'
@@ -33,6 +34,7 @@ import { RightsNote } from '../repository-rights/RightsNote'
 import { securityPath } from '../security/asked'
 import { isGone, useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { placeOf, searchesPath } from './address'
 import { LookFor } from './LookFor'
 import { NotRead, Refused } from './parts'
@@ -50,10 +52,13 @@ const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-
 
 type Dialog = { kind: 'start' | 'settings'; search: OneKind['search'] } | { kind: 'continue'; search: CodeSearch }
 
-function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient & PublicCodeClient; rest: string; hasPublicCode: boolean }) {
+function OpenSearches({ client, rest, hasPublicCode, hasAttackTests }: { client: SearchesClient & PublicCodeClient; rest: string; hasPublicCode: boolean; hasAttackTests: boolean }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
-  const { orgId, slug } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
+  const mayConnect = memberAllows(org, 'git.installation.manage')
   const forThem = useNoneWords(orgId)
   const place = placeOf(rest, useShellSearch())
   const heading = usePageHeadingFocus()
@@ -106,7 +111,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
     setDialog(null)
     // beside another one that is at work, the new one has a page of its own
     const isFirst = !of || firstOf(withSearch(of, search).searches)?.id === search.id
-    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) navigateShell(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
+    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) leadOn(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
   }
   const stop = (search: CodeSearch) => step.run(async () => {
     try {
@@ -177,13 +182,13 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
       {isNone && (
         <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-8`} data-no-repository="">
           <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.searches.noRepository.title')}</h2>
-          <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.searches.noRepository.about')}</p>
-          {!forThem && <ShellLink href={settingsPage('git')} className={LINK}>{t('web.searches.noRepository.connect')}</ShellLink>}
+          <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? (mayConnect ? 'web.searches.noRepository.about' : 'web.searches.noRepository.ask'))}</p>
+          {!forThem && mayConnect && <ShellLink href={settingsPage('git')} className={GUIDE_LINK}>{t('web.searches.noRepository.connect')}</ShellLink>}
         </div>
       )}
       {!isLoading && !isNone && repositoryId === null && !place.searchId && last.error === null && <p className={`${CARD} px-5 py-6 text-label text-secondary`} data-choose-first="">{t('web.searches.chooseFirst')}</p>}
       {last.error !== null && <NotRead error={last.error} reading={last.reading} onRetry={last.again} />}
-      {(of || shown || hasPublicCode) && (
+      {(of || shown || hasPublicCode || hasAttackTests) && (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
           {shown ? (
             <SearchCard
@@ -197,11 +202,13 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
                 {dialog === null && <Refused error={planning.error} />}
               </LookFor>
             )}
+            {hasAttackTests && <AttackTestCard client={client} />}
             {hasPublicCode && <PublicCodeCard client={client} orgId={orgId} slug={slug} />}
           </div>
         </div>
       )}
       {!isNone && !openError && !(isLoading && repositoryId === null) && <SearchHistory key={repositoryId ?? 'all'} client={client} orgId={orgId} repositoryId={repositoryId} shownId={shown?.id ?? null} news={of?.searches.map(({ latest }) => `${latest?.id}.${latest?.status}`).join() ?? ''} hrefOf={(row) => searchesPath(slug, { searchId: row.id })} onOff={onOff} />}
+      <WeakCodeGuide part="searches" />
       {dialog?.kind === 'start' && of && kindOf(dialog.search) && <StartDialog client={client} orgId={orgId} repository={of.repository} kind={kindOf(dialog.search)!} onClose={() => setDialog(null)} onStarted={begun} onOld={refresh} />}
       {dialog?.kind === 'settings' && of && kindOf(dialog.search) && <SearchSettings client={client} orgId={orgId} repository={of.repository} kind={kindOf(dialog.search)!} onClose={() => setDialog(null)} onSaved={(settings) => { takeSettings(dialog.search, settings); setDialog(null) }} onOld={refresh} />}
       {dialog?.kind === 'continue' && <ContinueDialog client={client} orgId={orgId} search={dialog.search} onClose={() => setDialog(null)} onStarted={begun} onOld={refresh} />}
@@ -219,5 +226,5 @@ export default function SearchesPage({ params, client = platform }: ShellPagePro
   if (isPublicCode(rest) && !hasPublicCode) return <FeatureDisabledPage flag="cloud.public_code_check" />
   // SCN-7 stands alone where nobody searches whole repositories
   if (hasPublicCode && (isPublicCode(rest) || !hasSearches)) return <PublicCodePage key={orgId} client={client} isOwnPage={!hasSearches} />
-  return <OpenSearches key={orgId} client={client} rest={rest} hasPublicCode={hasPublicCode} />
+  return <OpenSearches key={orgId} client={client} rest={rest} hasPublicCode={hasPublicCode} hasAttackTests={isOn('cloud.attack_tests') && isOn('cloud.findings')} />
 }

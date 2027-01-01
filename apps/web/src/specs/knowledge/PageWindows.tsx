@@ -92,7 +92,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
         </>
       }
     >
-      <div className="[&_input]:h-9 [&_input]:rounded-md [&_input]:border-border pointer-coarse:[&_input]:h-11">
+      <div className="[&_input]:h-9 [&_input]:rounded-md pointer-coarse:[&_input]:h-11">
         <ListSearch
           aria-label={t('specs.knowledge.pages.move.find')}
           placeholder={t('specs.knowledge.pages.move.find')}

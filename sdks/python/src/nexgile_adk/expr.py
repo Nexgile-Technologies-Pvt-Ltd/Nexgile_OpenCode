@@ -25,7 +25,7 @@ __all__ = [
     "Column", "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
     "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
-    "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
+    "min_of", "minutes_between", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
     "pick", "round_to",
     "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between",
 ]  # fmt: skip
@@ -225,14 +225,17 @@ class Column(Reference):
 
     __slots__ = ()
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, table: str | None = None) -> None:
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or len(name) > 100:
             raise WrongExpression(
                 f'{name!r} is no field of an object. It has at most 100 letters a to z, digits and "_", and does not begin with a digit.'
             )
         super().__init__(name)
         # a word of the language needs the sign that it is a column
-        object.__setattr__(self, "_text", f"${{row.{name}}}" if name.lower() in _KEPT else name)
+        text = f"${{row.{name}}}" if name.lower() in _KEPT else name
+        # a column of another table stands behind the name of this table, in a number over a thing
+        object.__setattr__(self, "_text", text if table is None else f"{table}.{name}")
+        object.__setattr__(self, "_path", (name,) if table is None else (name, table))
 
     def __reduce__(self) -> tuple[object, ...]:
         return Column, self._path
@@ -526,6 +529,11 @@ def max_of(*values: Operand) -> Expr:
 def days_between(start: Operand, end: Operand) -> Expr:
     """How many days the end is after the start, by the calendar: below zero when it is before."""
     return _call("days_between", start, end)
+
+
+def minutes_between(start: Operand, end: Operand) -> Expr:
+    """How many minutes the end is after the start, each of them without its seconds: below zero when it is before. Hours are this ``/ 60``."""
+    return _call("minutes_between", start, end)
 
 
 def today() -> Expr:

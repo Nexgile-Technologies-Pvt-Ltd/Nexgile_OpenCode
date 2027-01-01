@@ -2,6 +2,7 @@
  * Tests out of real cases, until they are in Studio (QUA-3, #2043). What stands in one is encrypted with the key of its case before it comes here.
  * Each change names the revision that its person has seen, and answers false when that is not the newest one.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** `asked`: somebody else has to agree. `agreed`: it goes to Studio. `sent`: it is there. */
@@ -87,7 +88,7 @@ export async function listCaseTests(tx: AreaTx, { states, runIds, isAlone, searc
         ${states ? part`and t.state = any(array(select jsonb_array_elements_text(${JSON.stringify(states)}::text::jsonb)))` : part``}
         ${runIds ? part`and t.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))` : part``}
         ${isAlone ? part`and t.set_id is null` : part``}
-        ${search ? part`and (select strpos(c.search_key, lower(${search})) > 0 or strpos(r.search_subject, lower(${search})) > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = t.run_id)` : part``}
+        ${search ? part`and (select c.key ~ ${lookedForIn(search)} or r.subject ~ ${lookedForIn(search)} from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = t.run_id)` : part``}
         ${before ? part`and (t.made_at, t.id) < (${before.madeAt}::timestamptz, ${before.id}::uuid)` : part``}
       order by t.made_at desc, t.id desc limit ${pageSize(limit)}`,
   )
@@ -153,14 +154,3 @@ export async function noteCaseTestSent(tx: AreaTx, id: string, at: Date): Promis
   return rows.length > 0
 }
 
-/** The tests of these runs go with the data of their case. Of one that is in Studio stays that it was given out, by whom and when. */
-export async function forgetCaseTests(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  await sql`delete from case_tests where area_id = ${tx.area} and state <> 'sent' and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-  await sql`update case_tests set body = null where area_id = ${tx.area} and body is not null and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-}
-
-/** With the record of their runs goes that they were given out, too. */
-export async function deleteCaseTests(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from case_tests where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-}

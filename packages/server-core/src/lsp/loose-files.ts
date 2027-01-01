@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 
 /** More than anybody names alike in a folder without a project; those that import the file itself come first */
 export const MAX_LOOSE_FILES = 300
@@ -52,7 +53,7 @@ function filesWith(root: string, texts: readonly string[], extensions: readonly 
     '--', ...extensions.map(extension => `:(icase)*${extension}`), ':(exclude,glob)**/node_modules/**',
   ]
   return new Promise((resolve) => {
-    execFile('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: SEARCH_TIMEOUT_MS }, (error, stdout) => {
+    execFile(programOnPath('git'), args, { cwd: root, maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: SEARCH_TIMEOUT_MS }, (error, stdout) => {
       // It ends with 1 when nothing has the text
       if (error && error.code !== 1) resolve(null)
       else resolve(stdout.split('\0').filter(Boolean).map(name => join(root, name)))

@@ -2,6 +2,7 @@
  * ONE-3 (#2443): the jobs of matching (docs/agents/matching.md). `company_map.match_due` looks once a minute what this night, or a worker that was stopped, has left to do;
  * `company_map.match` does one match (work.ts). With `cloud.company_map` or `cloud.data_agent` off for an organisation no source of it is read.
  */
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { lookForMatches, MATCH_DUE_JOB, MATCH_JOB, type MatchEnv, workOnMatch } from './work.ts'
 
@@ -14,13 +15,13 @@ export function registerMatchJobs(registry: JobRegistry, envOf: () => MatchEnv):
     maxAttempts: 3,
     // a large match takes a minute and up to two gigabytes in a process of its own: others have work too
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 8)) },
-    async handler({ runId }, ctx) {
+    handler: unlessHalted(async ({ runId }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || typeof runId !== 'string' || !env.isOn(orgId) || !env.matchesOn(orgId)) return
       const state = await workOnMatch(env, orgId, runId, ctx.signal)
       ctx.log.info('Two lists of the company map were matched', { event: MATCH_JOB, run_id: runId, state })
-    },
+    }),
   })
   registry.register(MATCH_DUE_JOB, {
     samplePayload: {},

@@ -1,4 +1,5 @@
 /** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { endingIn, EVERY_CATALOGUE_MS } from '../catalogue.ts'
@@ -13,6 +14,7 @@ import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -47,8 +49,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const [every, setEvery] = useState(EVERY_MS)
   const known = useAnswer('models.list', { params: { area: area.id } }, { every })
   const catalogue = useAnswer('models.catalogue', { params: { area: area.id } }, { every: EVERY_CATALOGUE_MS })
-  const [shown, setShown] = useState(FIRST_ROLES)
-  const [shownProviders, setShownProviders] = useState(FIRST_PROVIDERS)
+  const [shown, setShown] = useOpened('roles', FIRST_ROLES)
+  const [shownProviders, setShownProviders] = useOpened('providers', FIRST_PROVIDERS)
   /** Somebody has just added it, and wants to know whether this model of it answers. */
   const [added, setAdded] = useState<Added | null>(() => broughtProvider(area.id))
   const { data } = known
@@ -57,8 +59,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   if (next !== every) setEvery(next)
   const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES || (data?.connections.length ?? 0) > FEW_PROVIDERS)
   const [found, providers] = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-    const fits = (...parts: readonly string[]): boolean => words.every((word) => parts.join(' ').toLowerCase().includes(word))
+    const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
+    const fits = (...parts: readonly string[]): boolean => words.every((word) => lookedFor(parts.join(' ')).includes(word))
     return [
       (data?.roles ?? []).filter(({ role, models, packages }) => fits(role, ...packages, ...models.flatMap(({ connection, model }) => [connection, model]))),
       (data?.connections ?? []).filter((one) => fits(one.name, whereOf(texts, one), ...one.labels, ...one.tested.map(({ model }) => model))),

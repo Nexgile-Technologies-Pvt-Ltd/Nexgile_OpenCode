@@ -169,9 +169,10 @@ async function visibleInstallations(client: GitHubClient, userToken: string): Pr
 }
 
 type VerifiedInstallation = { id: string; accountId: number; type: 'User' | 'Organization' }
+type PersonsRepository = { id?: unknown; permissions?: { admin?: unknown } }
 type Membership = { state?: unknown; role?: unknown; organization?: { id?: unknown } }
 
-/** Seeing one repository is not permission to share the whole installation with a team. */
+/** An owner of the organisation, by GitHub's own list. */
 async function ownsOrganization(client: GitHubClient, userToken: string, id: number): Promise<boolean> {
   try {
     const memberships = await client.paginate<Membership[], Membership>(
@@ -183,6 +184,49 @@ async function ownsOrganization(client: GitHubClient, userToken: string, id: num
     if (err instanceof GitHubAuthError || err instanceof GitHubNotFoundError) return false
     unavailableOr(err, 'organisation membership list')
   }
+}
+
+/**
+ * Whether every repository that the installation reaches is one this person administers. GitHub lets the administrator of
+ * a repository install an App that asks for no right over the organisation, as ours does, for the repositories they
+ * administer: https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party. The App says
+ * how many there are, and the person's own list which of them they administer.
+ */
+async function administersAll(git: GitServices, userToken: string, installationId: string): Promise<boolean> {
+  const { signer } = git.requireApp()
+  try {
+    const made = await git.client.request<{ token?: unknown }>({
+      endpoint: 'app.installation.access_tokens', method: 'POST', path: `/app/installations/${installationId}/access_tokens`,
+      auth: await signer.auth(), json: { permissions: { metadata: 'read' } }, rateLimitKey: 'app',
+    })
+    if (typeof made.data?.token !== 'string' || !made.data.token) return false
+    const all = (await git.client.request<{ total_count?: unknown }>({
+      endpoint: 'installation.repositories', path: '/installation/repositories', query: { per_page: 1 }, auth: { kind: 'token', token: made.data.token },
+    })).data?.total_count
+    if (typeof all !== 'number' || !Number.isSafeInteger(all) || all < 1) return false
+    const theirs = await git.client.paginate<{ repositories?: PersonsRepository[] }, PersonsRepository>(
+      { endpoint: 'user.installation.repositories', path: `/user/installations/${installationId}/repositories`, query: { per_page: 100 }, auth: { kind: 'token', token: userToken } },
+      page => page?.repositories,
+    )
+    return new Set(theirs.filter(r => r.permissions?.admin === true).map(r => r.id)).size >= all
+  } catch (err) {
+    if (err instanceof GitHubAuthError || err instanceof GitHubNotFoundError) return false
+    unavailableOr(err, 'repository list of the installation')
+  }
+}
+
+/**
+ * Whether the installation is this person's to hand to an organisation here. GitHub lists an installation to everybody who
+ * can read one of its repositories (`GET /user/installations`), so that alone would let any member of a GitHub
+ * organisation, or a guest in one of its repositories, attach all that it shares with the App to an organisation of their own.
+ */
+async function mayHandOver(git: GitServices, userToken: string, installationId: string, installation: AppInstallation | null): Promise<boolean> {
+  const id = installation?.account?.id
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return false
+  if (installation?.account?.type === 'User') return (await githubAccountOf(git.client, userToken)).id === id
+  if (await ownsOrganization(git.client, userToken, id)) return true
+  // "All repositories" takes in the ones to come, which only an owner of the organisation can give.
+  return installation?.repository_selection === 'selected' && await administersAll(git, userToken, installationId)
 }
 
 async function verifyReconnect(client: GitHubClient, token: string, visible: AppInstallation[], teamAccount: string | null): Promise<VerifiedInstallation | null> {
@@ -322,6 +366,10 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
       || (teamAccount && (typeof inst.account.login !== 'string' || inst.account.login.toLowerCase() !== teamAccount)))) {
       await consume(git, found1, now)
       throw new Refusal('not_owner', 'the installation no longer belongs to the authenticated GitHub account')
+    }
+    if (!verified && !(await mayHandOver(git, userToken, installationId, inst))) {
+      await consume(git, found1, now)
+      throw new Refusal('not_owner', 'the person can see the installation, but does not manage it')
     }
     const accountLogin = typeof inst?.account?.login === 'string' ? inst.account.login.slice(0, 255) : null
     if (!accountLogin) throw new Error('GitHub answered the installation without an account')

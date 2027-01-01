@@ -11,7 +11,7 @@ import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { PageBar, type PageBarGroup, type PageBarProps } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -82,9 +82,10 @@ interface ItemPageProps {
 }
 
 function ItemPage({ org, project, itemKey, client, first, lookups, memory, steps, note, onRead, onProjectChanged }: ItemPageProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   return (
-    <WorkItemContent org={org} project={project} itemKey={itemKey} client={client} lookups={lookups} memory={memory} first={first} heading={1} onRead={onRead} onProjectChanged={onProjectChanged} onDeleted={() => navigateShell(list(org, project), { isGone: true })}>
+    <WorkItemContent org={org} project={project} itemKey={itemKey} client={client} lookups={lookups} memory={memory} first={first} heading={1} onRead={onRead} onProjectChanged={onProjectChanged} onDeleted={() => leadOn(list(org, project), { isGone: true })}>
       {({ item, is, body, state, menu }) =>
         is === 'missing' ? (
           <NotFoundPage />

@@ -1,18 +1,20 @@
 /**
  * Classification of external URLs for `shell.openExternal`-style handlers.
  *
- * We use a blocklist instead of an allowlist: the OS only dispatches URL
- * schemes that have a registered handler, so passing through
- * `obsidian://`, `vscode://`, etc. is safe in practice. Known-dangerous
- * schemes (XSS primitives and `file:` as an RCE vector on Windows) stay
- * explicitly blocked, with a per-scheme reason so blocked attempts produce a
- * useful error message instead of a generic "Invalid URL".
+ * The computer starts a program for an address whose scheme a program has taken for itself. So there are three kinds:
+ * pages of the web and mail, which open at once; addresses of other programs (`obsidian://`, `vscode://`), which are
+ * useful, and about which the desktop app asks first, as a browser does (`asksBeforeOpening`); and those that are
+ * never opened, each with its reason, so that a blocked attempt gives a useful message and not only "Invalid URL".
  */
 
 export type UrlClassification =
   | { kind: 'dangerous'; scheme?: string; reason: string }
   | { kind: 'internal-deeplink' }
   | { kind: 'safe-external' }
+
+const INTO_THE_SYSTEM = 'Addresses of this kind reach into the operating system and have been used to start programs. They are never opened from here.'
+const OTHER_COMPUTER = 'Addresses of this kind connect this computer to a folder of another one, which can give away your sign-in to the network. Open the folder from your file manager.'
+const INSIDE_A_BROWSER = 'This address means something only inside of a browser.'
 
 /**
  * Blocked URL schemes (including trailing `:`) mapped to a human-readable
@@ -30,9 +32,17 @@ const DANGEROUS_SCHEMES: ReadonlyMap<string, string> = new Map([
   ],
   // ART-05: a link inside a previewed page resolves against its folder grant; it must never navigate the app window.
   ['nexgile-preview:', 'This link is inside a preview of a page. Open the page in your browser to follow its links.'],
+  // What Chromium never hands to the system either, and what was used against Windows since
+  ...['shell:', 'hcp:', 'mk:', 'res:', 'its:', 'ms-its:', 'ms-help:', 'ms-msdt:', 'search:', 'search-ms:', 'ms-officecmd:', 'ms-appinstaller:', 'ms-cxh:', 'ms-cxh-full:', 'vnd.ms.radio:', 'jnlp:', 'jnlps:', 'jar:', 'help:', 'disk:', 'disks:']
+    .map((scheme): [string, string] => [scheme, INTO_THE_SYSTEM]),
+  ...['smb:', 'cifs:', 'afp:', 'nfs:'].map((scheme): [string, string] => [scheme, OTHER_COMPUTER]),
+  ...['about:', 'chrome:', 'chrome-extension:', 'edge:', 'filesystem:', 'view-source:', 'intent:', 'cid:'].map((scheme): [string, string] => [scheme, INSIDE_A_BROWSER]),
 ])
 
 const INTERNAL_DEEPLINK_SCHEME = 'nexgilecode:'
+
+/** These go to the person's browser or their mail program, which show what it is before anything happens. */
+const OPENS_AT_ONCE: ReadonlySet<string> = new Set(['https:', 'http:', 'mailto:'])
 
 export function classifyExternalUrl(rawUrl: string): UrlClassification {
   if (typeof rawUrl !== 'string' || rawUrl.trim() === '') {
@@ -68,6 +78,27 @@ export function classifyExternalUrl(rawUrl: string): UrlClassification {
 
 export function isSafeExternalUrl(rawUrl: string): boolean {
   return classifyExternalUrl(rawUrl).kind === 'safe-external'
+}
+
+/**
+ * The name of the kind of address (`obsidian`) when it belongs to another program of the computer, about which a person
+ * is asked before it opens. Null for pages of the web, mail, the app's own links and what is never opened.
+ */
+export function asksBeforeOpening(rawUrl: string): string | null {
+  if (classifyExternalUrl(rawUrl).kind !== 'safe-external') return null
+  const { protocol } = new URL(rawUrl.trim())
+  return OPENS_AT_ONCE.has(protocol) ? null : protocol.slice(0, -1)
+}
+
+/** A page that a browser opens: the only thing that a sign-in leads to, whatever a server names as its address. */
+export function isWebPage(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== 'string') return false
+  try {
+    const { protocol } = new URL(rawUrl)
+    return protocol === 'https:' || protocol === 'http:'
+  } catch {
+    return false
+  }
 }
 
 /**

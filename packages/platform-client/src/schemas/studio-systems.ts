@@ -27,6 +27,8 @@ export const STUDIO_SYSTEMS_LIMITS = {
 const L = STUDIO_SYSTEMS_LIMITS
 
 const Name = z.string().min(1).max(100)
+/** As the connections of an area are named in the settings of a Runtime. */
+const ConnectionName = Name.regex(/^[a-z0-9][a-z0-9-]*$/, 'is a name: small letters, digits and "-"')
 
 export const StudioSystem = z.strictObject({
   runtimeId: Id,
@@ -63,7 +65,7 @@ export const StudioSystemsPlaces = z.strictObject({
 })
 export type StudioSystemsPlaces = z.infer<typeof StudioSystemsPlaces>
 
-const at = { runtimeId: Id, area: Name, connection: Name }
+const at = { runtimeId: Id, area: Name, connection: ConnectionName }
 const ChoiceName = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
 const Within = z.record(ChoiceName, z.string().min(1).max(L.value)).refine((all) => Object.keys(all).length <= L.within, { message: `At most ${L.within} of them.` })
 export const StudioSystemsAsk = z.discriminatedUnion('do', [
@@ -107,5 +109,5 @@ export const STUDIO_SYSTEMS_ROUTES = {
   'studio.systems.places': defineRoute({ ...studioRead, id: 'studio.systems.places', method: 'GET', path: SYSTEMS, params: ofProject, response: StudioSystemsPlaces }),
   'studio.systems.ask': defineRoute({ ...studioWrite, id: 'studio.systems.ask', method: 'POST', path: WORK, params: ofProject, body: StudioSystemsAsk, response: StudioSystemsWork, status: 201, idempotency: 'supported' }),
   'studio.systems.work': defineRoute({ ...studioRead, id: 'studio.systems.work', method: 'GET', path: `${WORK}/:workId`, params: ofWork, response: StudioSystemsWork }),
-  'studio.systems.stop': defineRoute({ ...studioWrite, id: 'studio.systems.stop', method: 'POST', path: `${WORK}/:workId/stop`, params: ofWork, response: StudioSystemsWork }),
+  'studio.systems.stop': defineRoute({ ...studioWrite, id: 'studio.systems.stop', method: 'POST', repeatable: true, path: `${WORK}/:workId/stop`, params: ofWork, response: StudioSystemsWork }),
 } as const

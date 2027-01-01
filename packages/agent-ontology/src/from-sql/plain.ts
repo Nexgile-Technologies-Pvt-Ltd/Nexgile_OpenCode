@@ -8,7 +8,7 @@ import { columnOf, tableKey, type AccountReport, type ColumnDescription, type Da
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
 /** What a query has to know about a column. */
-export type ColumnSort = Pick<ColumnDescription, 'kind' | 'type' | 'maxLength'>
+export type ColumnSort = Pick<ColumnDescription, 'kind' | 'type' | 'maxLength' | 'signs' | 'anyCase'>
 
 /** Some rows of a table, with the alias `f`. */
 export interface PartOfTable {

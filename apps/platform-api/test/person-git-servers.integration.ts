@@ -4,7 +4,7 @@
  * `git` and `git lfs` go through the platform's own address over HTTP (src/modules/git/person/, docs/security/person-git-tokens.md).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { watching } from '../src/modules/git/person/proxy.ts'
+import { HostAway } from '../src/modules/git/person/hosts.ts'
 import { mayConnectionPush, mayPersonPush } from '../src/modules/git/person/may-push.ts'
 import { commandRepository } from '../src/cowork/commands/store.ts'
 import { PERSON_ACCOUNTS_SWEEP_JOB, registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
@@ -162,6 +163,30 @@ async function clone(who: Person, at: PeopleServer): Promise<string> {
   await run(dir, 'commit', '-q', '-m', `change ${clones}`)
   return dir
 }
+const MB = 1024 * 1024
+/** What the server says to the first question of a push, instead of its own answer, while `work` goes on. Nobody waits longer than a moment. */
+async function saying<T>(answer: (init: RequestInit) => Promise<Response>, work: () => Promise<T>): Promise<T> {
+  const rules = s.gitTokens.fetchRules!
+  const real = rules.fetch!
+  rules.fetch = (url, init) => (url.includes('/info/refs') ? answer(init) : real(url, init))
+  const { timeout } = AbortSignal
+  const sooner = spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout.call(AbortSignal, ms === 20_000 || ms === 30_000 ? 300 : ms))
+  try {
+    return await work()
+  } finally {
+    sooner.mockRestore()
+    rules.fetch = real
+  }
+}
+/** What Git is told here, when the server says that. */
+const firstAnswer = (at: PeopleServer, token: string, answer: (init: RequestInit) => Promise<Response>): Promise<[status: number, said: string]> =>
+  saying(answer, async () => {
+    const res = await fetch(`${addressOf(at, 'push')}/info/refs?service=git-receive-pack`, { headers: { authorization: `Basic ${btoa(`nexgile-person:${token}`)}` } })
+    return [res.status, (await res.text()).trim()]
+  })
+const AWAY = expect.stringMatching(/^[\w ]+ does not answer now\. Nothing was pushed; try again in a minute\.$/)
+/** Takes the question, and says nothing for as long as somebody waits. */
+const silent = (init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))
 const headOf = (dir: string) => git(['rev-parse', 'HEAD'], { cwd: dir }).stdout.trim()
 const push = async (dir: string, at: PeopleServer, token: string, ref: string) => run(dir, 'push', addressOf(at, 'push', token), `HEAD:${ref}`)
 let earlier: string[] = []
@@ -418,6 +443,37 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     expect(branchAt(at, `${branch}-2`)).toBeNull()
   })
 
+  test('a server that never comes to an end is told as one that is away, and fills no memory', async () => {
+    const at = it()
+    await register(at)
+    await link(olivia, at)
+    const token = await accessFor(olivia, at, 'push')
+    let sent = 0
+    const endless = (status: number, type: string) => () => {
+      sent = 0
+      const body = new ReadableStream<Uint8Array>({
+        pull(line) {
+          sent += MB
+          // so that a reader without a limit fails here and does not fill the machine
+          if (sent > 200 * MB) return line.close()
+          line.enqueue(new Uint8Array(MB).fill(0x20))
+        },
+      })
+      return Promise.resolve(new Response(body, { status, headers: { 'content-type': type } }))
+    }
+    expect(await firstAnswer(at, token, endless(200, 'application/x-git-receive-pack-advertisement'))).toEqual([503, AWAY])
+    expect(sent).toBeLessThan(70 * MB)
+    // of a no, and of a page of somebody else, the first words are enough
+    expect((await firstAnswer(at, token, endless(404, 'text/html')))[0]).toBe(403)
+    expect(sent).toBeLessThan(4 * MB)
+    expect(await firstAnswer(at, token, endless(500, 'text/html'))).toEqual([503, AWAY])
+    expect(sent).toBeLessThan(4 * MB)
+    expect(await firstAnswer(at, token, silent)).toEqual([503, AWAY])
+    // and then everything is as before
+    const dir = await clone(olivia, at)
+    expect((await push(dir, at, token, `refs/heads/work/no-end-${clones}`)).code).toBe(0)
+  })
+
   test('nothing is pushed to a branch that the person could pass by the rules of', async () => {
     const at = it()
     await register(at)
@@ -455,6 +511,11 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     const before = git(['for-each-ref'], { cwd: at.gitDir() }).stdout
     expect([await asked(olivia), await asked(rita), await asked(victor)]).toEqual([true, false, { needs: 'not_linked' }])
     expect(await mayConnectionPush(app.deps, org.id, repository)).toBe(true)
+    // a server that says nothing is away, and nobody is told that something went wrong here
+    for (const ask of [() => asked(olivia), () => mayConnectionPush(app.deps, org.id, repository)]) {
+      const problem = await saying(silent, () => ask().then(() => null, (err: unknown) => err))
+      expect(problem).toBeInstanceOf(HostAway)
+    }
     // the server ended the access of a person in the meantime: they are asked to link again
     at.oauth.endAll(at.olivia.login)
     expect(await asked(olivia)).toEqual({ needs: 'ended' })
@@ -481,6 +542,7 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
       const dir = await clone(olivia, at)
       expect((await push(dir, at, RunnerPersonPush.parse(may.body).token, 'refs/heads/work/our-bot')).code).toBe(0)
       expect(branchAt(at, 'work/our-bot')).toBe(headOf(dir))
+      expect(await firstAnswer(at, RunnerPersonPush.parse(may.body).token, silent)).toEqual([503, AWAY])
       // not their name is on it at the server, but the access of the organisation
       expect(await audits('git.person_push')).toEqual([])
       expect((await audits('git.bot_push')).at(-1)).toMatchObject({ actor_id: olivia.userId, target_id: connected[name].repositoryId, details: { provider: at.provider, refs: 1, people: 1 } })

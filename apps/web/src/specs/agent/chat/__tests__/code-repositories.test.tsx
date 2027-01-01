@@ -77,7 +77,8 @@ describe('before a question', () => {
 
   test('nothing for a project without a repository or while it is first read; a failure says so and offers another try', () => {
     expect(line({ repositories: [], cached: true, mayRead: false })).toBe('')
-    expect(line(null, 'loading')).toBe('')
+    // an empty place, for which what stands below it waits (`@nexgile/ui/from-above`)
+    expect(line(null, 'loading')).toBe('<div data-answer-waits=""></div>')
     const failed = line(null, 'failed', () => {})
     expect(textOf(failed)).toContain('Which repositories the agent reads could not be loaded.')
     expect(failed).toContain('data-chat-code-retry')

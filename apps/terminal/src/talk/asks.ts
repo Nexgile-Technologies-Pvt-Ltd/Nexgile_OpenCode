@@ -68,7 +68,8 @@ function messageRule({ requestId: id, messageRules }: PermissionRequest, chat: C
       ...(about ? shownCommand(about, cells) : []),
       ...wrap([{ text: t('chat.hidden.ask.foot'), style: QUIET }], cells),
     ],
-    options: [{ label: t('chat.hidden.ask.send'), run: () => chat.allow(id, true) }, { label: t('chat.hidden.ask.hide'), run: () => chat.allow(id, false) }],
+    options: [{ label: t('chat.hidden.ask.send'), run: () => chat.allow(id, true) }, { label: t('chat.hidden.ask.hide'), means: 'no', run: () => chat.allow(id, false) }],
+    refuse: () => chat.allow(id, false),
     cancel: () => chat.stop(),
   }
 }
@@ -82,8 +83,36 @@ function review({ requestId: id, reviewFiles = [] }: PermissionRequest, chat: Ch
       ...wrap([{ text: t('supervised.reviewTitle'), style: WARN }, { text: `  ${t('supervised.reviewBody', { count: reviewFiles.length })}` }], cells),
       ...reviewFiles.flatMap((file) => wrap([{ text: cleanVisibly(file) }], cells, [{ text: '  ' }], [{ text: '    ' }])),
     ],
-    options: [{ label: t('supervised.continue'), run: () => chat.allow(id, true) }, { label: t('supervised.stop'), run: () => chat.stop() }],
+    options: [{ label: t('supervised.continue'), run: () => chat.allow(id, true) }, { label: t('supervised.stop'), means: 'no', run: () => chat.stop() }],
     cancel: () => chat.stop(),
+  }
+}
+
+/** What a person must know to answer, for whoever shows it. */
+export interface PermissionFacts {
+  /** The question itself, without the command or the file that it is about */
+  title: string
+  /** A change: the file as the person in the folder writes it */
+  file: string | null
+  command: string | null
+  reason: string | null
+  risks: string[]
+  notes: string[]
+}
+
+export function permissionFacts(request: PermissionRequest, folder: string): PermissionFacts {
+  const { change } = request
+  const file = change && request.command ? shownPath(request.command, folder) : null
+  const command = !file && request.command && request.command !== request.toolName ? request.command : null
+  const why = request.alwaysAsk === 'rules' ? t('chat.alwaysAskRulesTip') : request.alwaysAsk === 'own_rights' ? t('chat.alwaysAskOwnRightsTip') : request.alwaysAsk ? t('chat.alwaysAskTip') : null
+  return {
+    title: request.type === 'computer_use' ? (request.appName ? t('chat.computerUsePermissionTitle', { app: request.appName }) : t('chat.computerUseScreenTitle'))
+      : change ? 'Allow this change?' : command ? 'Allow this command?' : `Allow ${permissionToolName(request.toolName)}?`,
+    file,
+    command,
+    reason: approvalReason(request.description, request.toolName, request.command) || null,
+    risks: (request.risks ?? []).flatMap((risk) => (RISKS[risk] ? [t(RISKS[risk])] : [])),
+    notes: [request.reason, request.impact, why].filter((text): text is string => !!text),
   }
 }
 
@@ -94,20 +123,22 @@ function permission(request: PermissionRequest, { chat, reply }: AskPlace): Dial
   const isComputerUse = request.type === 'computer_use'
   const canRemember = request.canRemember !== false && !request.alwaysAsk
   const folder = chat.session.workingDirectory ?? '/'
-  const file = change && request.command ? shownPath(request.command, folder) : null
-  const command = !file && request.command && request.command !== request.toolName ? request.command : null
+  const { title: words, file, command, reason, risks, notes } = permissionFacts(request, folder)
   const answer = (isAllowed: boolean, isAlways = false, mode?: 'accept-edits' | 'guarded') => chat.allow(id, isAllowed, isAlways, mode ? { switchToMode: mode } : undefined)
   const options: Option[] = [{ label: isComputerUse ? t('chat.permissionAllow') : t('chat.permissionYes'), run: () => answer(true) }]
   if (canRemember) {
     options.push({
       label: isComputerUse ? t('chat.permissionAlwaysAllow') : request.allowRule ? `Yes, and do not ask again for ${cleanVisibly(ruleText(request.allowRule))}` : t('chat.permissionYesDontAskAgainSession'),
+      means: 'always',
       run: () => answer(true, true),
     })
   }
-  if (request.offerAcceptEdits) options.push({ label: t('chat.permissionYesAllowAllEdits'), run: () => answer(true, false, 'accept-edits') })
-  if (request.offerAutoMode) options.push({ label: t('chat.permissionYesSwitchToAuto'), run: () => answer(true, false, 'guarded') })
+  if (request.offerAcceptEdits) options.push({ label: t('chat.permissionYesAllowAllEdits'), means: 'always', run: () => answer(true, false, 'accept-edits') })
+  if (request.offerAutoMode) options.push({ label: t('chat.permissionYesSwitchToAuto'), means: 'always', run: () => answer(true, false, 'guarded') })
   options.push({
     label: 'No, and say what to do instead',
+    plain: 'No',
+    means: 'no',
     run: () => reply({
       prompt: 'Say what to do instead, or press Enter for a plain no',
       isOptional: true,
@@ -124,13 +155,9 @@ function permission(request: PermissionRequest, { chat, reply }: AskPlace): Dial
     isFromWork: true,
     options,
     body: (cells) => {
-      const reason = approvalReason(request.description, request.toolName, request.command)
       const short = command && !command.includes('\n') && command.length < cells - 28 ? cleanVisibly(command) : null
-      const title: Piece[] = isComputerUse
-        ? [{ text: request.appName ? t('chat.computerUsePermissionTitle', { app: request.appName }) : t('chat.computerUseScreenTitle'), style: WARN }]
-        : file ? [{ text: 'Allow this change?', style: WARN }, { text: '  ' }, { text: cleanVisibly(file), style: { bold: true as const } }]
-        : command ? [{ text: 'Allow this command?', style: WARN }, ...(short ? [{ text: '  ' }, { text: short, style: { bold: true as const } }] : [])]
-          : change ? [{ text: 'Allow this change?', style: WARN }] : [{ text: `Allow ${permissionToolName(request.toolName)}?`, style: WARN }]
+      const named = isComputerUse ? null : file ? cleanVisibly(file) : short
+      const title: Piece[] = [{ text: words, style: WARN }, ...(named ? [{ text: '  ' }, { text: named, style: { bold: true as const } }] : [])]
       const lines = wrap(title, cells)
       if (reason) lines.push(...indent(wrap([{ text: cleanVisibly(reason), style: QUIET }], cells - 2)))
       if (command && !short) lines.push(...shownCommand(command, cells))
@@ -139,12 +166,11 @@ function permission(request: PermissionRequest, { chat, reply }: AskPlace): Dial
       }
       for (const text of request.skillCommands ?? []) lines.push(...shownCommand(text, cells))
       if (change) lines.push(...indent(askedChange(change, cells - 2, CHANGE_LINES, change.replaces || !request.command ? null : readSmall(resolve(folder, request.command)))))
-      const risks = (request.risks ?? []).flatMap((risk) => (RISKS[risk] ? [t(RISKS[risk])] : []))
-      const why = request.alwaysAsk === 'rules' ? t('chat.alwaysAskRulesTip') : request.alwaysAsk === 'own_rights' ? t('chat.alwaysAskOwnRightsTip') : request.alwaysAsk ? t('chat.alwaysAskTip') : null
       if (risks.length) lines.push([{ text: `  ${risks.join(' · ')}`, style: { tone: 'bad' } }])
-      for (const text of [request.reason, request.impact, why]) if (text) lines.push(...indent(wrap([{ text: cleanVisibly(text), style: QUIET }], cells - 2)))
+      for (const text of notes) lines.push(...indent(wrap([{ text: cleanVisibly(text), style: QUIET }], cells - 2)))
       return lines
     },
+    refuse: () => answer(false),
     // Escape stops the turn, as everywhere; the answer to this is then no
     cancel: () => chat.stop(),
   }
@@ -158,6 +184,7 @@ function question(request: UserQuestionRequest, { chat, reply }: AskPlace): Dial
   const own = (prompt: string, send: (text: string) => unknown): Option => ({
     label: 'Something else',
     detail: 'write it',
+    takesWords: true,
     run: () => reply({ prompt, cancelWords: 'back to the question', send, cancel: () => reply(null) }),
   })
   if (request.kind === 'followup') {
@@ -229,7 +256,7 @@ function form(request: McpElicitationRequest, { chat, reply, openPage, problem }
   const id = request.requestId
   const says: (cells: number) => Line[] = (cells) => [...wrap([{ text: `${cleanVisibly(request.serverName)} asks: `, style: WARN }, { text: cleanVisibly(request.message) }], cells)]
   const end = (action: 'accept' | 'decline' | 'cancel', content?: Record<string, unknown>) => { filled.delete(id); return chat.answerForm(id, action, content) }
-  const decline: Option = { label: 'Decline', run: () => end('decline') }
+  const decline: Option = { label: 'Decline', means: 'no', run: () => end('decline') }
   if (request.mode === 'url') {
     return {
       id,
@@ -266,6 +293,7 @@ function form(request: McpElicitationRequest, { chat, reply, openPage, problem }
   const isNumber = field.type === 'number' || field.type === 'integer'
   const write: Option = {
     label: 'Write it',
+    takesWords: true,
     run: () => reply({
       prompt: field.title,
       cancelWords: 'back to the question',
@@ -293,6 +321,7 @@ function plan(ask: Extract<Ask, { kind: 'plan' }>, { chat, reply, problem }: Ask
   }
   const words: Option = {
     label: 'No, and say what to change in the plan',
+    means: 'no',
     run: () => reply({
       prompt: 'What should change in the plan?',
       cancelWords: 'back to the plan',
@@ -308,7 +337,7 @@ function plan(ask: Extract<Ask, { kind: 'plan' }>, { chat, reply, problem }: Ask
     isFromWork: true,
     body: () => [[{ text: 'Go on with this plan?', style: WARN }]],
     options: ask.isPlanExit
-      ? [{ label: 'Yes, go on', run: () => go('guarded') }, { label: 'Yes, in a new chat with only the plan', run: () => chat.command({ type: 'planExitChoice', messageId: id, choice: 'fresh' }).catch(problem) }, words]
+      ? [{ label: 'Yes, go on', run: () => go('guarded') }, { label: 'Yes, in a new chat with only the plan', opensChat: true, run: () => chat.command({ type: 'planExitChoice', messageId: id, choice: 'fresh' }).catch(problem) }, words]
       : [{ label: 'Yes, and use Auto', run: () => go('guarded') }, { label: 'Yes, and ask me before each change', run: () => go('ask') }, words],
     cancel: () => chat.leavePlan(id),
   }
@@ -323,7 +352,7 @@ function hook({ id, message }: Extract<Ask, { kind: 'hook' }>, { chat }: AskPlac
     body: (cells) => [
       ...wrap([{ text: `The hook ${cleanVisibly(confirm.hookName)} asks: `, style: WARN }, { text: cleanVisibly(confirm.message) }], cells),
     ],
-    options: [...confirm.options.map((option) => ({ label: cleanVisibly(option.label), run: () => answer(option.value) })), { label: 'Skip this hook', run: () => answer(null) }],
+    options: [...confirm.options.map((option) => ({ label: cleanVisibly(option.label), run: () => answer(option.value) })), { label: 'Skip this hook', means: 'no', run: () => answer(null) }],
     cancel: () => answer(null),
   }
 }
@@ -336,7 +365,7 @@ function signIn({ id, message }: Extract<Ask, { kind: 'sign-in' }>, { chat, repl
   const name = cleanVisibly(message.authSourceName ?? message.authSourceSlug ?? 'A source')
   const slug = message.authSourceSlug ?? ''
   const cancel = () => { typed.delete(id); return chat.answerSignIn(id, { type: 'credential', cancelled: true }) }
-  const without: Option = { label: 'Go on without it', run: cancel }
+  const without: Option = { label: 'Go on without it', means: 'no', run: cancel }
   const body = (cells: number): Line[] => [
     ...wrap([{ text: message.authRequestType === 'credential' ? `${name} needs a key.` : `${name} needs a sign-in.`, style: WARN }, { text: message.authDescription ? ` ${cleanVisibly(message.authDescription)}` : '' }], cells),
     ...(message.authHint ? wrap([{ text: cleanVisibly(message.authHint), style: QUIET }], cells) : []),
@@ -346,6 +375,7 @@ function signIn({ id, message }: Extract<Ask, { kind: 'sign-in' }>, { chat, repl
     const paste: Option = {
       label: 'Paste the code that the page shows',
       detail: 'when the browser is on another computer',
+      needsSecret: true,
       run: () => reply({
         prompt: 'The code, or the whole address that the browser ended at',
         isSecret: true,
@@ -366,6 +396,7 @@ function signIn({ id, message }: Extract<Ask, { kind: 'sign-in' }>, { chat, repl
   const enter: Option = {
     label: `Type the ${field.label}`,
     detail: 'it goes into the store for keys, not to the agent',
+    ...(fields.some((one) => one.isSecret) ? { needsSecret: true as const } : {}),
     run: () => reply({
       prompt: field.label,
       ...(field.isSecret ? { isSecret: true } : {}),

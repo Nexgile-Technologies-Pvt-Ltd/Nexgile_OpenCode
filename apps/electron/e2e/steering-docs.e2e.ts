@@ -16,6 +16,7 @@ import { expect, test } from './support/fixtures'
 import { trustFolder } from './support/trust'
 import { agentTurnRequests, lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
+import { steeringRow } from './support/steering'
 
 const REFINED = 'GEN-REFINED-PRODUCT-7a1: a todo app for small teams.'
 
@@ -122,7 +123,7 @@ test('Generate steering docs writes product, tech and structure docs and the age
 
   // Generating again keeps the existing docs unless "Replace" is turned on
   await openCustomizeEntry(window, 'Steering')
-  await expect(window.getByRole('button', { name: 'product (Workspace, Always)' })).toBeVisible()
+  await expect(steeringRow(window, 'product', 'Always')).toBeVisible()
   await window.getByRole('button', { name: 'Generate steering docs' }).first().click()
   await expect(dialog.getByRole('switch', { name: 'Replace existing steering docs' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Generate', exact: true }).click()

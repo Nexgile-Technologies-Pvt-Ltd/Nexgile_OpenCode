@@ -212,6 +212,8 @@ jobs:
       # cloud:dev reads it from the shell (NEXGILE_DEV_*)
       NEXGILE_DEV_RUNNERS: provider
       BREAKOUT_TARGET: stack
+      # Containers, databases, the screen, phones and the other parts of the machine at the same moment (check 48)
+      BREAKOUT_STACK_PARTS: all
       BREAKOUT_REPORT: ${{ github.workspace }}/breakout-stack-report.json
     steps:
       - name: Checkout

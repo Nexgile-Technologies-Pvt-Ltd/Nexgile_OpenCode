@@ -6,6 +6,7 @@
  * (`hidden.ts`): these months are left out, and the answer says how many.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
+import { csvName } from '@nexgile/shared/audit/csv'
 import { BENEFIT_LIMITS as L, BENEFIT_WORKS, type BenefitAgentNumbers, type BenefitBy, type BenefitFilters, type BenefitLine, type BenefitLineKind, type BenefitLines, type BenefitNumbers, type BenefitReport, type BenefitShare, type BenefitUsed } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
@@ -366,7 +367,7 @@ export function fileRows(by: BenefitBy, all: readonly BenefitLine[]): unknown[][
   return [
     [by, 'kind', 'months_left_out', 'people_who_used_it', 'of_people', ...five('agents'), 'agents_usd', 'agents_usd_for_each_merged', 'agents_threads_finished', ...five('people'), 'programs_merged'],
     ...all.map((l) => [
-      l.name ?? (l.kind === 'none' ? '' : by === 'person' ? '' : l.key), l.kind, l.monthsLeftOut, l.used?.n ?? '', l.used?.of ?? '',
+      l.name !== null ? csvName(l.name) : (l.kind === 'none' ? '' : by === 'person' ? '' : l.key), l.kind, l.monthsLeftOut, l.used?.n ?? '', l.used?.of ?? '',
       ...cells(l.agents), l.agents?.usd ?? '', l.agents?.usdForEach ?? '', l.agents?.finished ?? '', ...cells(l.people), l.programsMerged ?? '',
     ]),
   ]

@@ -137,7 +137,7 @@ function ChangeForm({ change, onClose }: { change: LineChange; onClose(): void }
         dir="auto"
         aria-invalid={isTooLong || undefined}
         aria-describedby={problem || isTooLong ? `${id}-problem` : undefined}
-        className="max-h-60 min-w-0 rounded-md border border-border-strong bg-background px-2 py-1.5 text-label-sm text-foreground max-sm:text-body"
+        className="max-h-60 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 py-1.5 text-label-sm text-foreground max-sm:text-body"
       />
       {(problem || isTooLong) && (
         <p id={`${id}-problem`} role="alert" className="wrap-anywhere text-destructive">

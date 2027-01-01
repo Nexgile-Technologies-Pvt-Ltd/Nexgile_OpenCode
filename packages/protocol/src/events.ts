@@ -164,14 +164,15 @@ export interface BroadcastEventMap {
 
   // Browser pane events (global)
   [RPC_CHANNELS.browserPane.STATE_CHANGED]: [info: BrowserInstanceInfo]
-  [RPC_CHANNELS.browserPane.REMOVED]: [id: string]
+  [RPC_CHANNELS.browserPane.REMOVED]: [id: string, end?: 'lost']
   [RPC_CHANNELS.browserPane.INTERACTED]: [id: string]
   // The cloud browser's live view (RUN-14), to one watching client
   [RPC_CHANNELS.browserPane.FRAME]: [instanceId: string, frame: BrowserPanelFrame]
 
-  // The cloud workspace's screen (MCH-7): its state to everybody, its picture to one watching client
+  // The cloud workspace's screen (MCH-7): its state to everybody, its picture to one watching client, and the same of the screens of threads' machines
   [RPC_CHANNELS.screen.STATE_CHANGED]: [state: ScreenState]
-  [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame]
+  [RPC_CHANNELS.screen.THREAD_STATE_CHANGED]: [state: ScreenState, sessionIds: string[]]
+  [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame, threadId?: string]
   // The cloud workspace's phones (MCH-8): their state to everybody, the picture of one to one watching client
   [RPC_CHANNELS.phone.STATE_CHANGED]: [state: PhonesState]
   [RPC_CHANNELS.phone.FRAME]: [phoneId: string, frame: BrowserPanelFrame]

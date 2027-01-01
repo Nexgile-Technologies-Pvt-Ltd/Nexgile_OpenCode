@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { checkMap, databasesOf, sourcesOfThing, reportOn, RESULTS_FORMAT, resultsFile, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
+import { type AskSeveral, checkMap, databasesOf, sourcesOfThing, reportOn, RESULTS_FORMAT, resultsFile, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { keyOf, reviewRank, type BusinessMap, type CheckResult, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { isZone } from '@nexgile/agent-spec/expr'
@@ -30,6 +30,8 @@ export interface SystemCalls {
   examples: Command['examples']
   /** What else `--help` says about them. */
   more: string
+  /** Puts the rows of several databases together, for the numbers over things. Only the Runtime brings the process for it. */
+  several?: AskSeveral
   /** Null: the command line names no system. */
   open(call: Call, around: Surroundings): OpenedSystems | null
 }
@@ -84,7 +86,7 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
   async run(call, around): Promise<Result> {
     const systems = calls?.open(call, around) ?? null
     try {
-      return await checkWith(systems, call, around, calls !== undefined)
+      return await checkWith(systems, call, around, calls)
     } finally {
       await systems?.close()
     }
@@ -93,11 +95,11 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
 
 export const mapCheck = mapCheckWith()
 
-/** `knowsSystems`: this program can call systems, also when nobody named one. */
-async function checkWith(systems: OpenedSystems | null, { words, options, lists, switches }: Call, around: Surroundings, knowsSystems: boolean): Promise<Result> {
+/** `calls`: this program can call systems, also when nobody named one. */
+async function checkWith(systems: OpenedSystems | null, { words, options, lists, switches }: Call, around: Surroundings, calls: SystemCalls | undefined): Promise<Result> {
   const { name, cases: file, results: forStudio } = options
   const [variables, zones] = [lists['from-sql'] ?? [], lists['time-zone'] ?? []]
-  if (variables.length === 0 && file === undefined && !systems) throw wrongUse(`Say what to check with: --from-sql <variable> for objects, links and numbers, --cases <file> for rules, ${knowsSystems ? '--connection <name>=<file> for reads and actions, or several of them' : 'or both'}.`)
+  if (variables.length === 0 && file === undefined && !systems) throw wrongUse(`Say what to check with: --from-sql <variable> for objects, links and numbers, --cases <file> for rules, ${calls ? '--connection <name>=<file> for reads and actions, or several of them' : 'or both'}.`)
   if (name !== undefined && variables.length === 0) throw wrongUse('--name belongs to --from-sql.')
   if (zones.length > 0 && variables.length === 0) throw wrongUse('--time-zone belongs to --from-sql.')
   if (switches.has('with-examples') && forStudio === undefined) throw wrongUse('--with-examples belongs to --results. Without --results, the examples are always written.')
@@ -125,7 +127,7 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   // first the calls: their answers are the records of the objects that have no database
   const called = systems ? await systems.check({ map, files: read.folder.files, only, report }) : null
   const look = (opened: Parameters<typeof checkMap>[0]['databases']): Promise<Looks> =>
-    checkMap({ map, databases: opened, today: today(), only, examples, report, ...(cases ? { cases } : {}), ...(called ? { records: called.records } : {}) })
+    checkMap({ map, databases: opened, today: today(), only, examples, report, ...(cases ? { cases } : {}), ...(called ? { records: called.records } : {}), ...(calls?.several ? { several: calls.several } : {}) })
   const withAll = async (waiting: readonly NamedDatabase[], open: ReadonlyMap<string, OpenedDatabase>): Promise<readonly [Looks, string[]]> => {
     const [first, ...rest] = waiting
     if (first) return first.use((opened) => withAll(rest, new Map([...open, [first.name, opened]])))
@@ -202,10 +204,10 @@ function chooseIn(map: BusinessMap, { wanted, databases, cases, systems }: { wan
   const known = new Set(map.entries.map(keyOf))
   for (const key of wanted ?? []) if (!known.has(key)) throw wrongUse(`There is no ${key} in the package.`)
   const inside = new Map<unknown, string[]>(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, databasesOf(content)]))
-  // a link and a number lie where their objects do, also one that a person wrote, and a link to a thing where that thing does
+  // a link and a number lie where their objects do, also one that a person wrote, and one that names a thing where that thing does
   const inSources = new Map<unknown, string[]>(map.entries.filter(({ kind }) => kind === 'thing').map(({ content }) => [content.id, sourcesOfThing(content)]))
   const placesOfSide = (side: unknown): string[] => { const { object, thing } = (side ?? {}) as { object?: string; thing?: string }; return inside.get(object) ?? inSources.get(thing) ?? [] }
-  const placesOf = ({ kind, content }: MapEntry): string[] => (kind === 'thing' ? inSources.get(content.id)! : kind === 'link' ? [content.from, content.to].flatMap(placesOfSide) : kind === 'number' ? inside.get(content.object) ?? [] : databasesOf(content))
+  const placesOf = ({ kind, content }: MapEntry): string[] => (kind === 'thing' ? inSources.get(content.id)! : kind === 'link' ? [content.from, content.to].flatMap(placesOfSide) : kind === 'number' ? placesOfSide(content) : databasesOf(content))
   const isInDatabase = (entry: MapEntry) => ['object', 'link', 'number', 'thing'].includes(entry.kind) && placesOf(entry).some((place) => databases.includes(place))
   const isCalled = ({ kind, content }: MapEntry) => (kind === 'read' || kind === 'action') && systems !== null && systems.has(String(content.connection))
   const read = new Set(map.entries.flatMap((entry) => (entry.kind === 'read' && isCalled(entry) && typeof entry.content.object === 'string' ? [entry.content.object] : [])))

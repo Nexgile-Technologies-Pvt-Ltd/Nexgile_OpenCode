@@ -18,6 +18,7 @@ import { AlertCircle, ChevronDown, ChevronRight, FileInput } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Info_Badge } from '@/components/info/Info_Badge'
+import { useRoleAllows } from '@/host'
 import type { HooksListResult } from '../../../shared/types'
 import { hookTriggerLabel } from './hook-format'
 
@@ -93,6 +94,7 @@ export function HookMigrationReport({ workspaceId, workingDirectory, migration, 
   const [dismissed, setDismissed] = useState<string[]>(readDismissed)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [retrying, setRetrying] = useState(false)
+  const mayRetry = useRoleAllows('hooks:retryMigration')
   if (!migration) return null
 
   const failed = migration.reports.filter(r => r.status === 'failed')
@@ -134,9 +136,11 @@ export function HookMigrationReport({ workspaceId, workingDirectory, migration, 
           </span>
           {error && <span className="break-words text-secondary">{error}</span>}
           <span className="text-secondary">{t('hooks.migration.failedDescription')}</span>
-          <div>
-            <Button variant="secondary" size="sm" disabled={retrying} onClick={() => void retry()}>{t('hooks.migration.retry')}</Button>
-          </div>
+          {mayRetry && (
+            <div>
+              <Button variant="secondary" size="sm" disabled={retrying} onClick={() => void retry()}>{t('hooks.migration.retry')}</Button>
+            </div>
+          )}
         </div>
       ))}
       {untrusted.map(pending => (

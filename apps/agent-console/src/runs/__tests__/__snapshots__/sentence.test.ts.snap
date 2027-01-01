@@ -116,6 +116,74 @@ exports[`every event has a sentence in every language en 1`] = `
     Tables: target"
 ,
   
+"database.asked: The database “support” got a query that can only read, with the rows of Mia Member.
+    (plain)
+    The query, written by a program: select \`client_no\` from \`tickets\` as t0
+    Tables: ticket
+    Part of a question over several sources: p1"
+,
+  
+"database.put_together: The rows of “warehouse”, “support”, and “crm” were put together here. The answer has 12 lines, and the rows are in no record.
+    (plain)
+    What each source gave: p0 · warehouse · Order and Order line: 8,200 rows in 210 ms, p1 · support · Ticket: 1 row in 130 ms, p2 · crm · Customer: not asked, because nothing there belongs to the rows before
+    It took: 420 ms"
+,
+  
+"database.put_together: The rows of “warehouse”, “support”, and “crm” were put together here. The answer has 1 line, and the rows are in no record.
+    (plain)
+    What each source gave: p0 · warehouse · Order and Order line: 8,200 rows in 210 ms, p1 · support · Ticket: 1 row in 130 ms, p2 · crm · Customer: not asked, because nothing there belongs to the rows before
+    It took: 420 ms"
+,
+  
+"database.put_together: The rows of “warehouse”, “support”, and “crm” could not be put together, so there is no answer.
+    (bad)
+    What each source gave: p0 · warehouse · Order and Order line: 8,200 rows in 210 ms, p1 · support · Ticket: 1 row in 130 ms, p2 · crm · Customer: not asked, because nothing there belongs to the rows before
+    Reason: The question would read more than one question may.
+    It took: 420 ms"
+,
+  
+"database.put_together: No source was asked for a question over several of them, so there is no answer.
+    (bad)
+    Reason: The question cannot be asked in this way.
+    It took: 2 ms"
+,
+  
+"database.put_together: No source was asked for a question over several of them, so there is no answer.
+    (bad)
+    Reason: It was stopped on the way.
+    It took: 2 ms"
+,
+  
+"database.put_together: No source was asked for a question over several of them, so there is no answer.
+    (bad)
+    Reason: Too many rows found no partner in another source, so a number would be wrong.
+    It took: 2 ms"
+,
+  
+"database.put_together: No source was asked for a question over several of them, so there is no answer.
+    (bad)
+    Reason: Too many other questions were at work in that moment.
+    It took: 2 ms"
+,
+  
+"database.put_together: No source was asked for a question over several of them, so there is no answer.
+    (bad)
+    Reason: Questions over several sources are off in this area.
+    It took: 2 ms"
+,
+  
+"database.put_together: No source was asked for a question over several of them, so there is no answer.
+    (bad)
+    Reason: The question would read more than one question may.
+    It took: 2 ms"
+,
+  
+"database.put_together: The rows of “warehouse” were put together here. The answer has 12 lines, and the rows are in no record.
+    (plain)
+    What each source gave: p0 · warehouse · Order: 8,200 rows in 210 ms
+    It took: 420 ms"
+,
+  
 "other_agent.told: “Freight agent” at freight.partner.test was asked for “find-shipment”. It works for another company.
     (waiting)
     What it was told: Where is the parcel of Ada Example?
@@ -1414,6 +1482,11 @@ exports[`every event has a sentence in every language en 1`] = `
     For the systems that it calls: x-acme-tenant Ada Example"
 ,
   
+"run.started: The program “Mailbox” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example"
+,
+  
 "run.started: “offer” of the package “new-offer” started “Refund a customer”.
     (plain)
     With: customer Ada Example
@@ -1974,6 +2047,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: text Ada Example wants letters on paper."
 ,
   
+"memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: this case has a class whose texts stay in it.
+    (plain)
+    With: text Ada Example wants letters on paper."
+,
+  
 "case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
     (plain)
     What goes to Studio: title: Ada Example has asked twice"
@@ -2007,6 +2085,12 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     Replaced by made-up data: 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 num…
     What goes to Studio: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner agreed to a test out of this case that Mia Member has made. It goes to Studio with made-up data in the place of people.
+    (plain)
+    What goes to Studio: title: Ada Example has asked twice
+    And what was said about it: Ada Example wrote about it"
 ,
   
 "case.classed: The case is PROTECTED from here on: a text in it is marked so.
@@ -2180,6 +2264,13 @@ exports[`every event has a sentence in every language en 1`] = `
   
 "code.ended: The box broke before the program was done, so there is no result.
     (bad)"
+,
+  
+"code.ended: The program ended.
+    (good)
+    Result: Ada Example
+    Runs at: E2B, outside of your network
+    It took: 1.3 s"
 ,
   
 "code.ended: The program was broken off: it took too long.
@@ -3536,6 +3627,16 @@ exports[`every event has a sentence in every language en 1`] = `
     Against the rules: “Discounts, large ones” (critical) “I give you 40 percent.”"
 ,
   
+"content.checked: This waits for a person, because a sentence is against “Discounts, large ones” (high).
+    (waiting)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: This waits for a person, because a sentence is against “Discounts, large ones” (high).
+    (waiting)
+    Details: in what a person or the start gave"
+,
+  
 "content.checked: A model judged a text by 1 rule and found nothing against it.
     (plain)
     Details: in what a person or the start gave
@@ -3794,6 +3895,10 @@ exports[`every event has a sentence in every language en 1`] = `
 "newer: A newer version of the Runtime wrote this event (weather.asked). This version does not know what it says.
     (plain)"
 ,
+  
+"newer: Something happened here (weather.asked). What it says is lost.
+    (plain)"
+,
 ]
 `;
 
@@ -3911,6 +4016,74 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Die Abfrage, von einem Programm geschrieben: SELECT count(*) FROM "target" AS t0
     Tabellen: target"
+,
+  
+"database.asked: Die Datenbank „support“ bekam eine Abfrage, die nur lesen kann, mit den Zeilen von Mia Member.
+    (plain)
+    Die Abfrage, von einem Programm geschrieben: select \`client_no\` from \`tickets\` as t0
+    Tabellen: ticket
+    Teil einer Frage über mehrere Quellen: p1"
+,
+  
+"database.put_together: Die Zeilen aus „warehouse“, „support“ und „crm“ wurden hier zusammengesetzt. Die Antwort hat 12 Zeilen, und die Zeilen der Quellen stehen in keinem Protokoll.
+    (plain)
+    Was jede Quelle gab: p0 · warehouse · Order and Order line: 8.200 Zeilen in 210 ms, p1 · support · Ticket: 1 Zeile in 130 ms, p2 · crm · Customer: nicht gefragt, weil dort nichts zu den Zeilen davor gehört
+    Es dauerte: 420 ms"
+,
+  
+"database.put_together: Die Zeilen aus „warehouse“, „support“ und „crm“ wurden hier zusammengesetzt. Die Antwort hat 1 Zeile, und die Zeilen der Quellen stehen in keinem Protokoll.
+    (plain)
+    Was jede Quelle gab: p0 · warehouse · Order and Order line: 8.200 Zeilen in 210 ms, p1 · support · Ticket: 1 Zeile in 130 ms, p2 · crm · Customer: nicht gefragt, weil dort nichts zu den Zeilen davor gehört
+    Es dauerte: 420 ms"
+,
+  
+"database.put_together: Die Zeilen aus „warehouse“, „support“ und „crm“ ließen sich nicht zusammensetzen, deshalb gibt es keine Antwort.
+    (bad)
+    Was jede Quelle gab: p0 · warehouse · Order and Order line: 8.200 Zeilen in 210 ms, p1 · support · Ticket: 1 Zeile in 130 ms, p2 · crm · Customer: nicht gefragt, weil dort nichts zu den Zeilen davor gehört
+    Begründung: Die Frage würde mehr lesen, als eine Frage darf.
+    Es dauerte: 420 ms"
+,
+  
+"database.put_together: Für eine Frage über mehrere Quellen wurde keine von ihnen gefragt, also gibt es keine Antwort.
+    (bad)
+    Begründung: So kann die Frage nicht gestellt werden.
+    Es dauerte: 2 ms"
+,
+  
+"database.put_together: Für eine Frage über mehrere Quellen wurde keine von ihnen gefragt, also gibt es keine Antwort.
+    (bad)
+    Begründung: Es wurde unterwegs beendet.
+    Es dauerte: 2 ms"
+,
+  
+"database.put_together: Für eine Frage über mehrere Quellen wurde keine von ihnen gefragt, also gibt es keine Antwort.
+    (bad)
+    Begründung: Zu viele Zeilen haben keinen Partner in einer anderen Quelle, also wäre eine Zahl falsch.
+    Es dauerte: 2 ms"
+,
+  
+"database.put_together: Für eine Frage über mehrere Quellen wurde keine von ihnen gefragt, also gibt es keine Antwort.
+    (bad)
+    Begründung: In diesem Moment waren zu viele andere Fragen in Arbeit.
+    Es dauerte: 2 ms"
+,
+  
+"database.put_together: Für eine Frage über mehrere Quellen wurde keine von ihnen gefragt, also gibt es keine Antwort.
+    (bad)
+    Begründung: Fragen über mehrere Quellen sind in diesem Bereich aus.
+    Es dauerte: 2 ms"
+,
+  
+"database.put_together: Für eine Frage über mehrere Quellen wurde keine von ihnen gefragt, also gibt es keine Antwort.
+    (bad)
+    Begründung: Die Frage würde mehr lesen, als eine Frage darf.
+    Es dauerte: 2 ms"
+,
+  
+"database.put_together: Die Zeilen aus „warehouse“ wurden hier zusammengesetzt. Die Antwort hat 12 Zeilen, und die Zeilen der Quellen stehen in keinem Protokoll.
+    (plain)
+    Was jede Quelle gab: p0 · warehouse · Order: 8.200 Zeilen in 210 ms
+    Es dauerte: 420 ms"
 ,
   
 "other_agent.told: „Freight agent“ auf freight.partner.test wurde nach „find-shipment“ gefragt. Er arbeitet für ein anderes Unternehmen.
@@ -5211,6 +5384,11 @@ exports[`every event has a sentence in every language de 1`] = `
     Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
 ,
   
+"run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example"
+,
+  
 "run.started: „offer“ aus dem Paket „new-offer“ hat „Refund a customer“ gestartet.
     (plain)
     Mit: customer Ada Example
@@ -5771,6 +5949,11 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: text Ada Example wants letters on paper."
 ,
   
+"memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: dieser Fall hat eine Schutzklasse, deren Texte in ihm bleiben.
+    (plain)
+    Mit: text Ada Example wants letters on paper."
+,
+  
 "case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
     (plain)
     Was an Studio geht: title: Ada Example has asked twice"
@@ -5804,6 +5987,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Durch erfundene Daten ersetzt: 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerschei…
     Was an Studio geht: title: Ada Example has asked twice"
+,
+  
+"case.given_out: Olivia Owner hat einem Test aus diesem Fall zugestimmt, den Mia Member gemacht hat. Er geht an Studio, mit erfundenen Daten an der Stelle von Personen.
+    (plain)
+    Was an Studio geht: title: Ada Example has asked twice
+    Und was dazu gesagt wurde: Ada Example wrote about it"
 ,
   
 "case.classed: Der Fall ist ab hier PROTECTED: Ein Text darin ist so gekennzeichnet.
@@ -5977,6 +6166,13 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "code.ended: Die Box ging kaputt, bevor das Programm fertig war. Es gibt kein Ergebnis.
     (bad)"
+,
+  
+"code.ended: Das Programm ist fertig.
+    (good)
+    Ergebnis: Ada Example
+    Läuft bei: E2B, außerhalb Ihres Netzes
+    Es dauerte: 1,3 s"
 ,
   
 "code.ended: Das Programm wurde abgebrochen: es hat zu lange gedauert.
@@ -7333,6 +7529,16 @@ exports[`every event has a sentence in every language de 1`] = `
     Gegen die Regeln: „Discounts, large ones“ (kritisch) „I give you 40 percent.“"
 ,
   
+"content.checked: Das wartet auf eine Person, weil ein Satz gegen „Discounts, large ones“ (hoch) verstößt.
+    (waiting)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Das wartet auf eine Person, weil ein Satz gegen „Discounts, large ones“ (hoch) verstößt.
+    (waiting)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
 "content.checked: Ein Modell hat einen Text nach 1 Regel beurteilt und nichts dagegen gefunden.
     (plain)
     Einzelheiten: in dem, was eine Person oder der Start angegeben hat
@@ -7589,6 +7795,10 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "newer: Dieses Ereignis hat eine neuere Version der Runtime geschrieben (weather.asked). Diese Version weiß nicht, was darin steht.
+    (plain)"
+,
+  
+"newer: Hier ist etwas geschehen (weather.asked). Was darin stand, ist verloren.
     (plain)"
 ,
 ]

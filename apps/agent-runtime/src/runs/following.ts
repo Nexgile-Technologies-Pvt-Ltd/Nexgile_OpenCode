@@ -73,5 +73,6 @@ export async function whenEnough<Seen>(runtime: Base, place: Place, { look, isEn
     }, (error) => done(() => reject(error)))
     closing.addEventListener('abort', stop)
     signal.addEventListener('abort', stop)
+    if (closing.aborted || signal.aborted) stop()
   })
 }

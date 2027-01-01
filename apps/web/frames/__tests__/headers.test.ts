@@ -16,6 +16,7 @@ describe('framesSecurityHeaders', () => {
         "default-src 'none'; script-src 'unsafe-inline' https://frames.example.test/kit/; style-src 'unsafe-inline' https://frames.example.test/kit/; " +
         "font-src https://frames.example.test/kit/ data:; img-src data: blob:; media-src data: blob:; worker-src blob:; connect-src 'none'; " +
         "frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors https://app.example.test",
+      'Connection-Allowlist': '(response-origin)',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'Cross-Origin-Resource-Policy': 'cross-origin',

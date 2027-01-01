@@ -25,6 +25,7 @@ import { useRoleAllows } from '@/host'
 import { PageGrantList } from '@/components/pages/PageGrantList'
 import type { LoadedPage } from '@nexgile/shared/pages/types'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string }>> = {
   artifact: FileCheck2,
@@ -137,7 +138,7 @@ function AiUsageLine({ artifact, locale }: { artifact: ArtifactConfig; locale: s
   return (
     <span className="text-label-sm text-tertiary" data-testid="artifact-ai-usage" data-calls={usage?.calls ?? 0} data-input-tokens={usage?.inputTokens ?? 0} data-output-tokens={usage?.outputTokens ?? 0}>
       {usage && usage.calls > 0
-        ? t('artifacts.capabilities.aiUsage', { calls: number(usage.calls), today: number(artifactAiCallsToday(usage)), input: number(usage.inputTokens), output: number(usage.outputTokens) })
+        ? t('artifacts.capabilities.aiUsage', { calls: number(usage.calls), today: number(artifactAiCallsToday(usage, new Date(hostNow()))), input: number(usage.inputTokens), output: number(usage.outputTokens) })
         : t('artifacts.capabilities.aiUsageNone')}
     </span>
   )

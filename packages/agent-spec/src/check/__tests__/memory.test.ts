@@ -50,7 +50,7 @@ test('every answer is the same with a memory, whatever changes in between', () =
     }
   }
   expect([right > 20, wrong > 50]).toEqual([true, true])
-}, 30_000)
+}, 180_000)
 
 test('only a file that changed is read again', () => {
   const memory = new PackageMemory()

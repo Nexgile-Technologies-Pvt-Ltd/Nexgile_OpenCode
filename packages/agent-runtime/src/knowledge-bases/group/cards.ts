@@ -64,7 +64,7 @@ export class CardVectors {
         return texts.map((_, at) => ({ vector: vectors[at] ?? null }))
       } catch (err) {
         if (!(err instanceof VectorProblem) && !(err instanceof Error)) throw err
-        return texts.map(() => ({ without: 'away' }))
+        return texts.map(() => ({ without: err instanceof VectorProblem && err.code === 'stopped' ? err.code : 'away' }))
       }
     })()
     texts.forEach((text, at) => {

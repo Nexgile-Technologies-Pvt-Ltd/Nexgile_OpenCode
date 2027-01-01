@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Go comes with the machines of GitHub, and fetches the version that go.mod names
+  # Go comes with the Linux machines of GitHub, and fetches the version that go.mod names. Their Mac has none any more
   GOTOOLCHAIN: auto
 
 jobs:
@@ -46,6 +46,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: integrations/terraform-provider-nexgile/go.mod
+          cache-dependency-path: integrations/terraform-provider-nexgile/go.sum
 
       - name: Format and vet
         run: |

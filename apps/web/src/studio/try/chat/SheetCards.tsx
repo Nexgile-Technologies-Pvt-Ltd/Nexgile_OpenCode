@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SheetCard } from '@nexgile/agent-picture/sheets/card'
+import { written } from '@nexgile/agent-spec/signs'
 import type { TrySheetAbout } from '@nexgile/agent-spec/studio-link'
 import { activeLanguage } from '../../../format'
 import { sheetWords } from './sheet-words'
@@ -28,7 +29,7 @@ export function SheetCards({ made, sheets: { versions, open, onOpen } }: { made:
         const all = versions.get(sheet) ?? []
         return (
           <SheetCard
-            key={sheet} title={title} kind={all.find((one) => one.version === version)?.kind ?? null} version={version} all={Math.max(version, all.at(-1)?.version ?? 0)}
+            key={sheet} title={title === null ? null : written(title)} kind={all.find((one) => one.version === version)?.kind ?? null} version={version} all={Math.max(version, all.at(-1)?.version ?? 0)}
             isOpen={open?.sheet === sheet && open.version === version} onOpen={(button) => onOpen({ sheet, version }, button)} words={words}
           />
         )

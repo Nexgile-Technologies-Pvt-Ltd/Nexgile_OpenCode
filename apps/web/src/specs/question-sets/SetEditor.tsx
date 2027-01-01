@@ -6,10 +6,10 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QuestionSet, QuestionSetList } from '@nexgile/platform-client'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideQuestionSet } from '../inside'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import { useOrgPeople } from '../hooks/useOrgPeople'
@@ -129,19 +129,19 @@ export function SetEditor({ set, start, around, at, orgId, projectId, client, on
         />
       )}
       {dialog === 'delete' && set && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-question-set"
-          danger
+          row={set}
+          read={() => client.call('specs.questionSets.get', { params: { ...params, setId: set.id } })}
+          inside={insideQuestionSet}
           title={t('specs.questionSets.remove.title')}
-          description={t('specs.questionSets.remove.text')}
+          description={() => t('specs.questionSets.remove.text')}
           confirmLabel={t('specs.questionSets.remove.open')}
           busyLabel={t('specs.questionSets.remove.busy')}
           describe={questionSetsProblem}
           onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            await unlessGone(client.call('specs.questionSets.delete', { params: { ...params, setId: set.id } }))
-            onDeleted()
-          }}
+          remove={() => client.call('specs.questionSets.delete', { params: { ...params, setId: set.id } })}
+          onDeleted={onDeleted}
         />
       )}
     </section>

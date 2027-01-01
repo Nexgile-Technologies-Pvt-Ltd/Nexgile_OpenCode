@@ -10,11 +10,13 @@
  * A person is waited for only where that says nothing to a stranger: once the address is confirmed (a new account), or for
  * the code before it, by a confirmed domain, or by the token of the link that the person holds.
  */
+import type { Tx } from '@nexgile/db'
 import type { SignInError } from '@nexgile/platform-client'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { isExpected } from '../company/store.ts'
+import { isExpectedIn } from '../company/store.ts'
 import { isPublicEmailDomain } from '../sso/public-email-domains.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /**
  * OPS-13: new accounts one address may make in an hour (the bound is 10 an hour or stricter) of people nobody waits for.
@@ -64,12 +66,12 @@ export function companyDomain(email: string): string | null {
  * `mayCreateAccount` of a sign-in: whether this network address may make one more account. `person` is their confirmed
  * email address, null without one, or `byCompany` when the identity provider of an organisation let them in.
  */
-export function mayCreateAccount(deps: Deps, ctx: RequestContext, person: string | null | 'byCompany'): () => Promise<boolean> {
-  return async () => {
-    const expected = person === 'byCompany' || (person !== null && (await isExpected(deps.db, { email: person, domain: companyDomain(person) }, new Date(deps.now()))))
+export function mayCreateAccount(deps: Deps, ctx: RequestContext, person: string | null | 'byCompany'): (tx: Tx) => Promise<boolean> {
+  return async (tx) => {
+    const expected = person === 'byCompany' || (person !== null && (await isExpectedIn(tx, { email: person, domain: companyDomain(person) }, new Date(deps.now()))))
     const quota = expected
-      ? await deps.rateLimitStore.hit(`auth.accounts.expected:${ctx.clientIp}`, EXPECTED_ACCOUNTS_PER_IP_HOUR, 3600)
-      : await deps.rateLimitStore.hit(`auth.accounts:${ctx.clientIp}`, ACCOUNTS_PER_IP_HOUR, 3600)
+      ? await deps.rateLimitStore.hit(`auth.accounts.expected:${networkOf(ctx.clientIp)}`, EXPECTED_ACCOUNTS_PER_IP_HOUR, 3600)
+      : await deps.rateLimitStore.hit(`auth.accounts:${networkOf(ctx.clientIp)}`, ACCOUNTS_PER_IP_HOUR, 3600)
     if (!quota.allowed) {
       deps.metrics.rateLimitRefusals.inc({ route: 'auth.accounts' })
       ctx.log.warn('New accounts from this address are over their limit', { event: 'rate_limited', reason: expected ? 'auth.accounts.expected' : 'auth.accounts' })

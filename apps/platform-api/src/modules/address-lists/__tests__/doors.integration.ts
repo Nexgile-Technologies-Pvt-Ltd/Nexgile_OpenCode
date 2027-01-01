@@ -82,4 +82,13 @@ describe('every route of an organisation, from an address that it did not list',
     const [route] = only
     expect((await open.call(null, route!.method, pathOf(route!), bodyOf(route!), { authorization: `Bearer ${accessToken}`, 'x-test-ip': OFFICE })).text).not.toContain('address_refused')
   })
+
+  // USE-2 (#2466): this one belongs to no organisation and names several, so it says for each what stands in the way
+  test('tells a program where it cannot ask the company map, also one that signed in before there was one', async () => {
+    for (const scopes of [['data:read'], ['workspaces:connect']] as const) {
+      const { accessToken } = await issueTestGrant({ db: a.w.t.db, userId: a.ctx.members.A.owner.userId, scopes: [...scopes], resources: ['/api'], now: new Date(a.w.clock.now) })
+      const from = async (ip: string) => (await open.call(null, 'GET', '/api/v1/company-map/places', undefined, { authorization: `Bearer ${accessToken}`, 'x-test-ip': ip })).body.items.find((one: { organisation: { id: string } }) => one.organisation.id === a.ctx.orgA.id).refused
+      expect([scopes[0], await from(HOME), await from(OFFICE)]).toEqual([scopes[0], 'address_refused', 'off'])
+    }
+  })
 })

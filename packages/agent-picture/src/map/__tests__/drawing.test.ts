@@ -3,13 +3,13 @@ import { onScreen } from '../../stage/camera.ts'
 import { arrange, BOX, closedUp } from '../arrange.ts'
 import { ICONS } from '../icons.ts'
 import { type MapBox, type MapInput, type MapLine, type Scene, sceneOf } from '../scene.ts'
-import { cut, headOf, heightAt, isFromRight, type MapLook, type MapMarked, markAt, type Measure, rectOf, type Shape, shapesOf, UNMARKED, wayOf, wordsOf } from '../shapes.ts'
+import { alongAt, cut, headOf, heightAt, isFromRight, type MapLook, type MapMarked, markAt, type Measure, portsOf, rectOf, type Shape, shapesOf, UNMARKED, wayOf, wordsOf } from '../shapes.ts'
 import { freeNear } from '../map-stage.ts'
 import { svgOf } from '../svg.ts'
 
 /** About as wide as the letters of the app. */
 const measure: Measure = (text, size) => [...text].length * size * 0.56
-const LOOK: MapLook = { ground: '#f4f5f6', dot: '#ccc', box: '#fff', edge: '#888', text: '#111', second: '#555', accent: '#066', glow: '#cee', draft: '#a60', draftText: '#850', outdated: '#c00', outdatedText: '#a00', group: '#def', groupEdge: '#ddd', font: 'Inter' }
+const LOOK: MapLook = { ground: '#f4f5f6', dot: '#ccc', box: '#fff', edge: '#888', text: '#111', second: '#555', accent: '#066', glow: '#cee', draft: '#a60', draftText: '#850', outdated: '#c00', outdatedText: '#a00', group: '#def', groupEdge: '#ddd', hues: ['#090'], font: 'Inter' }
 const box = (key: string, more: Partial<MapBox> = {}): MapBox => ({ key, icon: 'box', title: key, under: 'ERP', state: 'plain', ...more })
 const line = (from: string, to: string, word?: string, more: Partial<MapLine> = {}): MapLine => ({ key: `${from}-${to}-${word}`, from, to, ...(word !== undefined && { word }), state: 'plain', nth: 0, of: 1, ...more })
 const SIZE = { width: 1090, height: 820 }
@@ -66,6 +66,21 @@ describe('what is seen at the first view', () => {
     expect(texts.some(({ text }) => text === 'Business object 0')).toBe(true)
     for (const [a, b] of pairs(texts.map(rectOfText))) expect(isApart(a, b)).toBe(true)
   })
+  test('a box that somebody moved onto another one does not take the names of both', () => {
+    const { boxes, lines } = large(12)
+    const first = boxes[0]!.key
+    const plain = sceneOf({ boxes, lines })
+    const at = plain.boxes.find(({ key }) => key === first)!
+    const other = boxes[5]!.key
+    const places = new Map(plain.boxes.map(({ key, x, y }) => [key, { x, y }]))
+    for (const [dx, dy] of [[0, 0], [60, 30], [0, at.height + 10], [at.width + 10, 0]] as const) {
+      const scene = sceneOf({ boxes, lines, places: new Map([...places, [other, { x: at.x + dx, y: at.y + dy }]]) })
+      const shapes = shapesOf(scene, { ...fits(scene), zoom: 0.3 }, { width: 20_000, height: 20_000 }, LOOK, UNMARKED, measure)
+      const texts = shapes.flatMap((shape) => (shape.is === 'text' ? [shape.text] : []))
+      const both = scene.boxes.filter(({ key }) => key === first || key === other).map(({ title }) => title)
+      expect([dx, dy, both.some((title) => texts.some((text) => title.startsWith(text.slice(0, 5)) && text.length >= 5))]).toEqual([dx, dy, true])
+    }
+  })
   test('a whole map of 60 boxes has a name for nearly every box, and none lies on another box, another name or the head of a group', () => {
     const { boxes, lines } = large(60)
     const some = boxes.map((box, n) => ({ ...box, title: ['Turnover', 'Share of cancelled orders', 'Hours to close a claim', 'Customer', 'Accounts of Salesforce', 'Zahlungszielüberschreitungen'][n % 6]! }))
@@ -86,6 +101,24 @@ describe('what is seen at the first view', () => {
         const [left, right] = [scene.edges.left, scene.edges.right].map((x) => onScreen(camera, size, { x, y: 0 }).x) as [number, number]
         for (const { x, width } of names) expect(x >= left - 9 && x + width <= right + 9).toBe(true)
         for (const group of scene.groups) { const head = headOf(group, camera, size); for (const name of names) expect(isApart(name, { ...head, width: 50 })).toBe(true) }
+      }
+    }
+  })
+  test('a short name lies in the frame of its box: from far away too each box is drawn once, and no text is under its name', () => {
+    const scene = sceneOf({ boxes: [box('a', { title: 'Claim' }), box('b', { title: 'Share of cancelled orders' }), box('c', { title: 'Stock', state: 'draft' })], lines: [line('a', 'b'), line('b', 'c')] })
+    for (const zoom of [0.22, 0.3, 0.36, 0.41]) {
+      const camera = { ...fits(scene), zoom }
+      for (const chosen of [null, 'a']) {
+        const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, chosen }, measure)
+        const frames = shapes.flatMap((shape): (Rect & { stroke?: string })[] => (shape.is === 'rect' && shape.fill === LOOK.box ? [shape] : []))
+        expect(frames).toHaveLength(3)
+        expect(textsIn(shapes).filter(({ text }) => 'Claim'.startsWith(text[0]!)).map(({ text }) => text)).toEqual(['Claim'])
+        for (const key of ['a', 'b', 'c']) {
+          const own = rectOf(scene.box.get(key)!, camera, SIZE)
+          expect(frames.filter((one) => one.x <= own.x + 0.01 && one.y <= own.y + 0.01 && one.x + one.width >= own.x + own.width - 0.01 && one.y + one.height >= own.y + own.height - 0.01)).toHaveLength(1)
+        }
+        // who chose it sees that in the frame
+        expect(frames.filter(({ stroke }) => stroke === LOOK.accent)).toHaveLength(chosen === null ? 0 : 1)
       }
     }
   })
@@ -171,6 +204,55 @@ describe('lines', () => {
     for (const [p, q] of pairs(middles)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(40)
     expect(wordsOf(scene, 1, UNMARKED, measure).map(({ text }) => text.join(' ')).sort()).toEqual(['itself', 'one', 'three', 'two'])
   })
+  describe('one that would go behind a box', () => {
+    const places = (all: ReadonlyArray<readonly [string, number, number]>) => new Map(all.map(([key, x, y]) => [key, { x, y }]))
+    /** The boxes that a line touches on its way, without its own. */
+    const touched = (scene: Scene, one: Scene['lines'][number]): string[] => {
+      const way = wayOf(one, 1)!
+      const at = Array.from({ length: 101 }, (_, i) => alongAt(way, i / 100))
+      return scene.boxes.filter((other) => other !== one.a && other !== one.b && at.some(({ x, y }) => Math.abs(x - other.x) < other.width / 2 && Math.abs(y - other.y) < other.height / 2)).map(({ key }) => key)
+    }
+    test.each([
+      ['below each other', [['a', 0, 0], ['b', 0, 128], ['c', 0, 256]]],
+      ['beside each other', [['a', 0, 0], ['b', 288, 0], ['c', 576, 0]]],
+      ['on a slope', [['a', 0, 0], ['b', 288, 128], ['c', 576, 256]]],
+      ['with two in the way', [['a', 0, 0], ['b', 0, 128], ['d', 0, 256], ['c', 0, 384]]],
+      ['with one more on the side where it would go first', [['a', 0, 0], ['b', 0, 128], ['d', 150, 128], ['c', 0, 256]]],
+    ] as const)('goes past it, and its word is seen: %s', (_, all) => {
+      const scene = sceneOf({ boxes: all.map(([key]) => box(key)), lines: [line('a', 'c', 'is about')], places: places(all) })
+      expect(touched(scene, scene.lines[0]!)).toEqual([])
+      expect(wordsOf(scene, 1, UNMARKED, measure).map(({ text }) => text.join(' '))).toEqual(['is about'])
+      // the line is where somebody presses it
+      const [x, y] = [alongAt(wayOf(scene.lines[0]!, 1)!, 0.5).x, alongAt(wayOf(scene.lines[0]!, 1)!, 0.5).y]
+      expect(markAt(scene, { x, y, zoom: 1 }, SIZE, { x: SIZE.width / 2, y: SIZE.height / 2 }, 2)?.key).toBe(scene.lines[0]!.key)
+    })
+    test('both of two go past it, and not on each other', () => {
+      const all = [['a', 0, 0], ['b', 0, 128], ['c', 0, 256]] as const
+      const scene = sceneOf({ boxes: all.map(([key]) => box(key)), lines: [line('a', 'c', 'one', { nth: 0, of: 2 }), line('c', 'a', 'two', { nth: 1, of: 2 })], places: places(all) })
+      for (const one of scene.lines) expect(touched(scene, one)).toEqual([])
+      const [one, two] = scene.lines.map((each) => alongAt(wayOf(each, 1)!, 0.5))
+      expect(Math.hypot(one!.x - two!.x, one!.y - two!.y)).toBeGreaterThan(20)
+    })
+    test('goes to where more of the picture is, and one that has to go outside is still in the picture', () => {
+      const all = [['a', 0, 0], ['b', 0, 128], ['c', 0, 256]] as const
+      const draw = (more: ReadonlyArray<readonly [string, number, number]>) => {
+        const scene = sceneOf({ boxes: [...all, ...more].map(([key]) => box(key)), lines: [line('a', 'c', 'is about')], places: places([...all, ...more]) })
+        return { scene, x: alongAt(wayOf(scene.lines[0]!, 1)!, 0.5).x }
+      }
+      expect(draw([['d', 576, 0]]).x).toBeGreaterThan(84)
+      expect(draw([['d', -576, 0]]).x).toBeLessThan(-84)
+      const { scene, x } = draw([['d', 170, 128], ['e', 340, 128]])
+      expect(x).toBeLessThan(-84)
+      expect(scene.edges.left).toBeLessThan(x - 40)
+    })
+    test('stays straight where nothing is in the way, and where there is no room at all', () => {
+      const free = sceneOf({ boxes: ['a', 'b', 'c'].map((key) => box(key)), lines: [line('a', 'c')], places: places([['a', 0, 0], ['b', 288, 128], ['c', 0, 256]]) })
+      expect(free.lines[0]!.past).toBeUndefined()
+      const wall = Array.from({ length: 9 }, (_, i) => [`w${i}`, (i - 4) * 160, 128] as const)
+      const full = sceneOf({ boxes: ['a', 'c', ...wall.map(([key]) => key)].map((key) => box(key)), lines: [line('a', 'c')], places: places([['a', 0, 0], ['c', 0, 256], ...wall]) })
+      expect(full.lines[0]!.past).toBeUndefined()
+    })
+  })
   test('each one ends at the border of its boxes', () => {
     const scene = sceneOf(example())
     for (const one of scene.lines) {
@@ -208,6 +290,21 @@ describe('what lies under the mouse', () => {
     const view = fits(plain)
     const way = wayOf(plain.lines.find(({ word }) => word === 'contains')!, view.zoom)!
     expect(markAt(plain, view, SIZE, onScreen(view, SIZE, way[1]), 2)).toEqual({ is: 'line', key: 'Order-Product-contains' })
+  })
+  test('a way is wider than the lines of what is open, and another way as long as the first one takes its place', () => {
+    const scene = sceneOf(example())
+    // from so far away only the words of strong lines are written
+    const camera = { ...fits(scene), zoom: 0.49 }
+    const at = (...keys: string[]) => {
+      const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, chosen: 'Order', way: new Set(keys) }, measure)
+      const wide = shapes.flatMap((shape) => (shape.is === 'line' ? [shape.wide] : [])).sort((a, b) => b - a)
+      return { most: wide[0]!, then: wide[1]!, words: shapes.flatMap((shape) => (shape.is === 'text' ? [shape.text] : [])).join(' ') }
+    }
+    const line = (word: string) => scene.lines.find((one) => one.word === word)!
+    const [first, second] = ['goes to', 'is signed by 0.93'].map((word) => { const { key, from, to } = line(word); return at(from, key, to) })
+    expect(first!.most).toBeGreaterThan(first!.then * 1.5)
+    expect([first!.words.includes('goes to'), first!.words.includes('is signed by 0.93')]).toEqual([true, false])
+    expect([second!.words.includes('goes to'), second!.words.includes('is signed by 0.93')]).toEqual([false, true])
   })
   test('a finger between two boxes means the nearer one', () => {
     const scene = sceneOf({ boxes: [box('a'), box('b')], lines: [], places: new Map([['a', { x: 0, y: 0 }], ['b', { x: 0, y: 70 }]]) })
@@ -330,5 +427,46 @@ describe('the file', () => {
   })
   test('each sign begins where it stands, so that several parts can be one path', () => {
     for (const parts of Object.values(ICONS)) for (const part of parts) expect(part).toMatch(/^M-?[\d.]+ -?[\d.]+/)
+  })
+})
+
+describe('a line that somebody draws (GRF-2)', () => {
+  const near = { x: 0, y: 0, zoom: 1 }
+  const lookingAt = (scene: Scene, key: string, zoom: number) => { const { x, y } = scene.box.get(key)!; return { x, y, zoom } }
+  const round = (shapes: readonly Shape[]) => shapes.flatMap((shape) => (shape.is === 'rect' && shape.r === shape.width / 2 && shape.stroke === LOOK.accent ? [shape] : []))
+
+  test('a box that is large enough has a beginning on each side, a small one at the two ends of its name, and a folded group none', () => {
+    const scene = sceneOf(large(60))
+    for (const [zoom, sides] of [[1, 4], [0.3, 2]] as const) {
+      const camera = lookingAt(scene, 'b0', zoom)
+      const shapes = shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, ports: 'b0' }, measure)
+      const ports = portsOf(scene, scene.box.get('b0')!, camera, SIZE)
+      expect(ports).toHaveLength(sides)
+      expect(round(shapes)).toHaveLength(sides)
+      // none of them covers a word
+      for (const { x, y, width, height } of round(shapes)) for (const text of textsIn(shapes)) expect(isApart({ x, y, width, height }, rectOfText(text))).toBe(true)
+    }
+    const folded = sceneOf({ boxes: [box('group/a', { holds: 4 })], lines: [] })
+    expect(portsOf(folded, folded.box.get('group/a')!, near, SIZE)).toEqual([])
+  })
+  test('while it is drawn the line goes along, and the box that it has reached has a frame', () => {
+    const scene = sceneOf(example())
+    const [from, to] = [scene.box.get('Complaint')!, scene.box.get('Order')!]
+    const camera = fits(scene)
+    const drawnTo = (key: string | null): readonly Shape[] => shapesOf(scene, camera, SIZE, LOOK, { ...UNMARKED, ports: 'Complaint', drawn: { from, at: to, to: key } }, measure)
+    const [free, there] = [drawnTo(null), drawnTo('Order')]
+    const lineOf = (shapes: readonly Shape[]) => shapes.filter((shape) => shape.is === 'line').at(-1)
+    expect(lineOf(free)).toMatchObject({ stroke: LOOK.accent, dash: [6, 4] })
+    expect(lineOf(there)).toMatchObject({ stroke: LOOK.accent })
+    expect(lineOf(there)).not.toHaveProperty('dash')
+    expect(there.length).toBe(free.length + 1)
+    // the beginnings of other lines are not in the way then
+    expect(round(free)).toEqual([])
+  })
+  test('what only this person has changed has a sign that the others do not have', () => {
+    const plain = sceneOf({ boxes: [box('a'), box('b')], lines: [] })
+    const mine = sceneOf({ boxes: [box('a', { isMine: true }), box('b')], lines: [] })
+    const count = (scene: Scene) => shapesOf(scene, fits(scene), SIZE, LOOK, UNMARKED, measure).length
+    expect(count(mine)).toBe(count(plain) + 1)
   })
 })

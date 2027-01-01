@@ -20,7 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { ALL_ON, closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -144,7 +144,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expect(canvas(page)).toBeVisible()
   const order = await steps(page)
 
-  // Tab reaches the search, the switch, the sizes, and one step of the picture
+  // Tab reaches the search, the page for programs where that part is on, the switch, the sizes, and one step of the picture
   const search = page.getByRole('searchbox', { name: en('studio.canvas.search.label') })
   const reached: string[] = []
   await search.focus()
@@ -153,6 +153,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent!.slice(0, 20)))
   }
+  if (ALL_ON) expect(en('studio.useIt.title')).toContain(reached.shift()!)
   expect(reached.slice(0, 6)).toEqual([en('studio.canvas.form.picture'), en('studio.canvas.form.list'), en('studio.canvas.size.smaller'), en('studio.canvas.size.full', { size: '100%' }), en('studio.canvas.size.larger'), en('studio.canvas.size.fit')])
   expect(await focused(page)).toBe('think')
 
@@ -455,6 +456,8 @@ test('a newer version while the page is open, a deleted project that comes back,
   await expectNoSeriousViolations(page)
   await page.getByRole('button', { name: en('studio.project.deleted.bringBack') }).click()
   await expect(canvas(page)).toBeVisible()
+  // how far it is stands there again too
+  await expect(page.locator('[data-project-progress]')).toContainText('rules checked')
   await expect(details(page, 'book')).toBeVisible()
 
   const outside = await signedInRequestContext('owner@globex.test')
@@ -464,7 +467,7 @@ test('a newer version while the page is open, a deleted project that comes back,
     await outside.request.dispose()
   }
   await page.goto(projectPath(org, { id: '00000000-0000-4000-8000-000000000000' }))
-  await expect(page.getByText(en('studio.errors.gone'))).toBeVisible()
+  await expect(page.getByText(en('web.shell.notFound.description'))).toBeVisible()
   await page.goto(`${projectPath(org, project)}/nothing`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
 

@@ -149,11 +149,13 @@ test('a release, a test run and feedback that are saved again after the answer w
   await page.locator('[data-feedback-bulk-apply]').click()
   const result = page.locator('[data-feedback-bulk-result]')
   await expect(result).toContainText(en('specs.feedback.bulk.failed_other', { count: 2 }), { timeout: 60_000 })
+  // what could not be changed stays ticked with what was chosen for it: one press more
+  await expect(page.locator('[data-feedback-tick-all]')).toBeChecked()
+  await expect(page.locator('[data-bulk-status]')).toHaveValue('planned')
   answers.lost = false
-  await page.locator('[data-feedback-tick-all]').check()
-  await page.locator('[data-bulk-status]').selectOption('planned')
   await page.locator('[data-feedback-bulk-apply]').click()
   await expect(result).toContainText(en('specs.feedback.bulk.done_other', { count: 2 }), { timeout: 30_000 })
+  await expect(page.locator('[data-feedback-tick-all]')).not.toBeChecked()
 })
 
 test('a plan for the switch-over and one of its steps are saved again after the answer was lost, and a colleague who was there is still named', async ({ browser, page, specsTeam, consoleGuard }) => {

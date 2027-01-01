@@ -41,6 +41,12 @@ export interface ChartRenderOptions {
   hidden?: ReadonlySet<string>
   /** Draw the legend inside the SVG (exports, canvas); a dashboard draws its own toggles */
   legend?: boolean
+  /** Dashed lines from the top to the bottom, at the beginning or the end of these labels: something happened there */
+  marks?: readonly ChartMark[]
+}
+export interface ChartMark {
+  at: number
+  side: 'start' | 'end'
 }
 
 /** Where one value is drawn. */
@@ -146,7 +152,7 @@ function renderLegend(style: ChartStyle, items: Array<{ name: string; color: str
 /** Nothing is known for this place, which is not the same as zero. */
 const isGap = (series: ChartSpec['series'][number], i: number): boolean => series.gaps?.includes(i) ?? false
 
-function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], hidden: ReadonlySet<string>, box: ChartBox, targets: ChartTarget[]): string {
+function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], hidden: ReadonlySet<string>, box: ChartBox, targets: ChartTarget[], marks: readonly ChartMark[] = []): string {
   const parts: string[] = []
   const fs = style.fontSize
   const visible = spec.series.map((s, i) => ({ s, i, color: colors[i]! })).filter(({ s }) => !hidden.has(s.name))
@@ -294,6 +300,10 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
       })
     })
   }
+  for (const { at, side } of scatter ? [] : marks) {
+    const x = plotX + slot * (at + (side === 'end' ? 1 : 0))
+    parts.push(`<line x1="${n(x)}" y1="${n(top)}" x2="${n(x)}" y2="${n(top + plotH)}" stroke="${style.textColor}" stroke-width="1.5" stroke-dasharray="4 3"/>`)
+  }
   parts.push(`<line x1="${n(plotX)}" y1="${n(yOf(0))}" x2="${n(plotX + plotW)}" y2="${n(yOf(0))}" stroke="${style.textColor}" stroke-opacity="0.4" stroke-width="1.5"/>`)
   return parts.join('')
 }
@@ -373,7 +383,7 @@ export function renderChartSvg(spec: ChartSpec, box: ChartBox, style: ChartStyle
     : spec.series.map((s, i) => ({ name: s.name, color: colors[i]!, off: hidden.has(s.name) }))
   const lh = showLegend ? legendHeight(style, legendItems.length, innerW) : 0
   const body: ChartBox = { x: box.x + pad, y: top, w: innerW, h: box.y + box.h - pad - lh - top }
-  parts.push(radial ? renderRadial(spec, style, colors, hidden, body, targets) : renderCartesian(spec, style, colors, hidden, body, targets))
+  parts.push(radial ? renderRadial(spec, style, colors, hidden, body, targets) : renderCartesian(spec, style, colors, hidden, body, targets, options.marks))
   if (lh > 0) parts.push(renderLegend(style, legendItems, box.x + pad, box.y + box.h - pad - lh + style.fontSize * 0.95, innerW))
   return { svg: parts.join(''), targets, colors }
 }

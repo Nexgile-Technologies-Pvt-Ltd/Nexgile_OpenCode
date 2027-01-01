@@ -20,6 +20,13 @@ import { workOut } from './work-out.ts'
 type SignIn = ClientOptions['signIn']
 
 const byToken = (token: (refused: boolean) => Promise<string>): SignIn => async (refused) => ({ authorization: `Bearer ${await token(refused)}` })
+/** A person who signed in on a page of the system. Whoever keeps their sign-in renews it. */
+const byPerson = (access: NonNullable<Around['access']>): SignIn => {
+  let last: string | null = null
+  return byToken(async (refused) => (last = await access(refused ? last : null)))
+}
+/** Whoever signed in there, when it is asked with their own sign-in, and the program of the connection otherwise. */
+const asPersonOr = (program: SignIn, { access }: Pick<Around, 'access'>): SignIn => (access === undefined ? program : byPerson(access))
 const byPassword = (user: string, password: string): SignIn => () => Promise.resolve({ authorization: `Basic ${Buffer.from(`${user}:${password}`, 'utf8').toString('base64')}` })
 
 const opener = <System extends AppSystem>(made: (settings: SettingsOf<System>, secret: DatabaseSecret, at: { base: string; around: Around }) => App) =>
@@ -37,7 +44,7 @@ const opener = <System extends AppSystem>(made: (settings: SettingsOf<System>, s
   }
 
 /** https://help.salesforce.com/s/articleView?id=xcloud.remoteaccess_oauth_client_credentials_flow.htm */
-export const openSalesforce = opener<'salesforce'>((settings, { password }, { base, around }) => new Salesforce({ base, around, signIn: byToken(byOAuth('Salesforce', { token_url: `${base}/services/oauth2/token`, client_id: settings.client_id, client_in: 'body' }, password, around)) }))
+export const openSalesforce = opener<'salesforce'>((settings, { password }, { base, around }) => new Salesforce({ base, around, signIn: asPersonOr(byToken(byOAuth('Salesforce', { token_url: `${base}/services/oauth2/token`, client_id: settings.client_id, client_in: 'body' }, password, around)), around) }))
 
 export const openSap = opener<'sap'>((settings, { password }, { base, around }) => new Sap({
   base, around, services: servicesIn(settings.services), client: settings.client, language: settings.language,
@@ -46,13 +53,13 @@ export const openSap = opener<'sap'>((settings, { password }, { base, around }) 
 
 /** https://www.servicenow.com/docs/bundle/zurich-platform-security/page/administer/security/concept/c_OAuthApplications.html */
 export const openServiceNow = opener<'servicenow'>((settings, { password }, { base, around }) => new ServiceNow({
-  base, around, signIn: wayOf(settings) === 'oauth' ? byToken(byOAuth('ServiceNow', { token_url: `${base}/oauth_token.do`, client_id: settings.client_id!, client_in: 'body' }, password, around)) : byPassword(settings.user!, password),
+  base, around, signIn: wayOf(settings) === 'oauth' ? asPersonOr(byToken(byOAuth('ServiceNow', { token_url: `${base}/oauth_token.do`, client_id: settings.client_id!, client_in: 'body' }, password, around)), around) : byPassword(settings.user!, password),
 }))
 
 /** The clouds of Microsoft beside the usual one: https://learn.microsoft.com/power-platform/admin/new-datacenter-regions */
-const signInOf = (host: string): string => (/\.microsoftdynamics\.us$/i.test(host) ? 'https://login.microsoftonline.us' : /\.dynamics\.cn$/i.test(host) ? 'https://login.partner.microsoftonline.cn' : 'https://login.microsoftonline.com')
+export const entraOf = (host: string): string => (/\.microsoftdynamics\.us$/i.test(host) ? 'https://login.microsoftonline.us' : /\.dynamics\.cn$/i.test(host) ? 'https://login.partner.microsoftonline.cn' : 'https://login.microsoftonline.com')
 export const openDynamics = opener<'dynamics'>((settings, secret, { base, around }) => {
-  const access = entraAccess({ ...settings, sign_in: settings.sign_in ?? 'oauth' }, { signIn: settings.sign_in_url ?? signInOf(settings.host), audience: `https://${settings.host}` }, secret, around)
+  const access = entraAccess({ ...settings, sign_in: settings.sign_in ?? 'oauth' }, { signIn: settings.sign_in_url ?? entraOf(settings.host), audience: `https://${settings.host}` }, secret, around)
   let last: string | null = null
-  return new Dynamics({ base, around, signIn: byToken(async (refused) => (last = await access.token(refused ? last : null).catch((error: unknown) => { throw ofAzure(error) }))) })
+  return new Dynamics({ base, around, signIn: asPersonOr(byToken(async (refused) => (last = await access.token(refused ? last : null).catch((error: unknown) => { throw ofAzure(error) }))), around) })
 })

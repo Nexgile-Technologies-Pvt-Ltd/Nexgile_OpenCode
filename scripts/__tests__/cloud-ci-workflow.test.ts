@@ -36,7 +36,7 @@ interface Job {
   'runs-on'?: string
   'timeout-minutes'?: number
   permissions?: Record<string, string>
-  services?: Record<string, { image: string; env?: Record<string, string> }>
+  services?: Record<string, { image: string; env?: Record<string, string>; options?: string }>
   strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>>; shard?: number[] } }
   steps?: Step[]
   uses?: string
@@ -116,7 +116,9 @@ describe('cloud-ci.yml', () => {
   })
 
   test('runtime: what stack leaves out, a job per twelfth, and each has the time for its files', () => {
-    const { name, strategy } = workflow.jobs.runtime!
+    const { name, strategy, services } = workflow.jobs.runtime!
+    // an index for vectors that several processes make together
+    expect(services!.postgres!.options).toContain('--shm-size 1g')
     const shards = strategy!.matrix!.shard!
     expect(shards).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
     expect(name).toBe('runtime (${{ matrix.shard }}/12)')
@@ -171,7 +173,7 @@ describe('cloud-ci.yml', () => {
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
     const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
-    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'phase4'])
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'speed', 'phase4'])
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
     expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
@@ -189,6 +191,12 @@ describe('cloud-ci.yml', () => {
     }
     // Vite's server takes twice as long for each test, and then the jobs reach their time limit
     expect(jobs.stack!.steps!.find((s) => s.name === 'Start the local stack')?.run).toBe('bun run cloud:dev --detach --web=tests')
+    // A budget of time is the page's alone, on the app that people get: one test at a time, and every one in exactly one job
+    const speed = jobs.speed!.strategy?.matrix?.shard ?? []
+    expect(speed).toEqual(Array.from({ length: speed.length }, (_, i) => i + 1))
+    expect(jobs.speed!.steps!.find((s) => s.name === 'Start the local stack with the built app')?.run).toBe('bun run cloud:dev --detach --web=dist')
+    expect(jobs.speed!.steps!.find((s) => s.name === 'Budgets of time (@perf, @speed)')?.run)
+      .toBe(`bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1 --shard=\${{ matrix.shard }}/${speed.length}`)
     const include = strategy?.matrix?.include ?? []
     expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
     const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)

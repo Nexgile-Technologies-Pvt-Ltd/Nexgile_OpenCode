@@ -161,7 +161,7 @@ export async function askWhy(env: RuleWhyEnv, asked: WhyAsked): Promise<Pick<See
     async (tx) => {
       const { projectId } = await featureWithRules(tx, documentId, new Date(env.now()))
       // two presses at once: the second waits here, and finds the first one's job
-      await tx.named('specs.rule_why.lock')`select id from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and id = ${ruleId} for update`
+      await tx.named('specs.rule_why.lock')`select id from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and id = ${ruleId} for no key update`
       const seen = await see(tx, env, asked, scope, projectId)
       if (seen.why.state === 'asking') return seen
       if (!(await rightsOf(tx, asked)).suggest) throw new ApiError('forbidden')

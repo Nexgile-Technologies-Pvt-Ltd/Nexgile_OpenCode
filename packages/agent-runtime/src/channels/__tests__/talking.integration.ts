@@ -1,8 +1,8 @@
 /** Between a question and its answer (CHN-2): an answer that grows, Stop, a question that is changed or deleted, files, and whoever is known without a link. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { listWhoIsWho } from '../../store/index.ts'
+import { holdArea, listWhoIsWho, setChannel } from '../../store/index.ts'
 import { OFFER_MS } from '../links.ts'
-import type { Turn } from '../talks.ts'
+import type { TalkAnswer, Turn } from '../talks.ts'
 import { saying } from '../testing/index.ts'
 import { channelWorld, type ChannelWorld } from './world.ts'
 
@@ -44,6 +44,8 @@ const later = async (ms = SECOND): Promise<void> => {
   await w.desk.round()
 }
 const last = () => w.chat.sent.at(-1)!
+/** So many seconds from now. */
+const at = (seconds: number) => new Date(w.clock.now().getTime() + seconds * SECOND).toISOString()
 const here = (place = MIA) => w.chat.in(place).slice(2)
 type Asked = { conversation: string; turn: Turn }
 const HALF = 'The invoice inv-1001 was paid on 3 December'
@@ -381,6 +383,80 @@ describe('a question is changed or deleted', () => {
     expect([...w.talks.turns.values()][0]!.turn.kind).toBe('stopped')
   })
 
+  test('before the message itself arrives, which the chat program brings once more: what was written last is the question, and it is asked once', async () => {
+    await w.link('ada')
+    const saidAt = w.clock.now().toISOString()
+    const change = { key: 'q:1', kind: 'changed', about: 'q', text: 'Was inv-2 paid?', saidAt } as const
+    await w.write(change)
+    expect(await w.write({ key: 'q', text: 'Was inv-1 paid?' })).toEqual({ kind: 'repeated' })
+    await w.write(change)
+    await later()
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['Was inv-2 paid?'])
+    // and it is a question like every other: it is changed once more, and not by what is older
+    await w.write({ key: 'q:3', kind: 'changed', about: 'q', text: 'Was inv-3 paid?', saidAt, writtenAt: at(3) })
+    await w.write({ key: 'q:2', kind: 'changed', about: 'q', text: 'Was inv-0 paid?', saidAt, writtenAt: at(2) })
+    w.talks.now('inv-3 was paid.', { kind: 'done' })
+    await later()
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['Was inv-2 paid?', 'Was inv-3 paid?'])
+    expect(here()).toEqual(['inv-3 was paid.'])
+    // after the answer nothing happens
+    await w.write({ key: 'q:4', kind: 'changed', about: 'q', text: 'Was inv-4 paid?', saidAt })
+    await w.write({ key: 'q', text: 'Was inv-1 paid?' })
+    expect(w.talks.said).toHaveLength(2)
+  })
+
+  test('deleted before the message itself arrives: nobody is asked, and a change of it that comes later asks nobody either', async () => {
+    await w.link('ada')
+    const saidAt = w.clock.now().toISOString()
+    await w.write({ key: 'q:deleted', kind: 'deleted', about: 'q', text: '', saidAt })
+    await w.write({ key: 'q:1', kind: 'changed', about: 'q', text: 'Was inv-2 paid?', saidAt })
+    await w.write({ key: 'q', text: 'Was inv-1 paid?' })
+    await later()
+    expect(w.talks.said).toEqual([])
+    expect(here()).toEqual([])
+  })
+
+  test('before the message itself, which waits behind it: both came at the same moment', async () => {
+    await w.link('ada')
+    const saidAt = w.clock.now().toISOString()
+    await w.desk.take('finance', 'chat', w.chat.event({ key: 'q:1', kind: 'changed', about: 'q', text: 'Was inv-2 paid?', saidAt }))
+    await w.desk.take('finance', 'chat', w.chat.event({ key: 'q', text: 'Was inv-1 paid?' }))
+    await w.desk.round()
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['Was inv-2 paid?'])
+  })
+
+  test('a message that nobody has brought for more than an hour, in a place where not every message is for the bot, or of which nobody knows when it was written: its change asks nobody', async () => {
+    await w.link('ada')
+    const [now, long] = [w.clock.now().toISOString(), new Date(w.clock.now().getTime() - 61 * MINUTE).toISOString()]
+    await w.write({ key: 'a:1', kind: 'changed', about: 'a', text: 'Two?', saidAt: long })
+    await w.write({ key: 'b:1', kind: 'changed', about: 'b', text: 'Two?', saidAt: now, place: GROUP })
+    await w.write({ key: 'c:1', kind: 'changed', about: 'c', text: 'Two?' })
+    expect(w.talks.said).toEqual([])
+    // the message itself is a question when it comes after all
+    await w.write({ key: 'c', text: 'One?' })
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['One?'])
+  })
+
+  test('an older change after a newer one changes nothing', async () => {
+    await w.link('ada')
+    await w.write({ key: 'q', text: 'One?', writtenAt: at(0) })
+    await w.write({ key: 'q:2', kind: 'changed', about: 'q', text: 'Three?', writtenAt: at(2) })
+    await w.write({ key: 'q:1', kind: 'changed', about: 'q', text: 'Two?', writtenAt: at(1) })
+    w.talks.now('Three.', { kind: 'done' })
+    await later()
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['One?', 'Three?'])
+    expect(here()).toEqual(['Three.'])
+  })
+
+  test('a change that comes very late to a question whose answer is still on its way is asked, and not dropped together with the question', async () => {
+    await w.link('ada')
+    await w.write({ key: 'q', text: 'One?' })
+    const writtenAt = at(1)
+    w.clock.forward(90 * MINUTE)
+    await w.write({ key: 'q:1', kind: 'changed', about: 'q', text: 'Two?', writtenAt })
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['One?', 'Two?'])
+  })
+
   test('nobody changes the question of somebody else', async () => {
     await w.link('ada')
     await w.link('ben', { person: { id: 'T1/bo', name: 'Bo' } })
@@ -404,6 +480,19 @@ describe('whoever is not known yet', () => {
     expect(w.chat.in(MIA)).toHaveLength(1)
     await w.write({ text: await claim() })
     expect(w.chat.in(MIA).slice(1)).toEqual(['You are linked with the account of Ada. I am looking at your question now.', 'About "What is open?"'])
+  })
+
+  test('a question that was changed waits as long as every other, and what was written last counts, also when it came first', async () => {
+    answers()
+    const saidAt = at(0)
+    await w.write({ key: 'q:2', kind: 'changed', about: 'q', text: 'What is open today?', saidAt, writtenAt: at(2) })
+    await w.write({ key: 'q:1', kind: 'changed', about: 'q', text: 'What is open?', saidAt, writtenAt: at(1) })
+    await w.write({ key: 'q', text: 'What is opne?' })
+    await w.write({ key: 'q:3', kind: 'changed', about: 'q', text: 'What is open now?', saidAt, writtenAt: at(3) })
+    await later(OFFER_MS - MINUTE)
+    await w.write({ text: await claim() })
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['What is open now?'])
+    expect(w.chat.in(MIA).at(-1)).toBe('About "What is open now?"')
   })
 
   test('a question in a group is answered there, and one that was deleted is not', async () => {
@@ -435,6 +524,23 @@ describe('whoever is not known yet', () => {
     // the link of before does nothing any more
     expect(await w.desk.links.look('finance', w.tokenIn(MIA))).toBeNull()
     expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toMatchObject([{ person: { id: 'ada' } }])
+  })
+
+  test('the sign-in service says who it is while somebody changes the settings of the channel: each waits for the other in one order', async () => {
+    await w.sql`update people set directory_id = 'tenant/ada' where id = 'ada'`
+    const held = Promise.withResolvers<void>()
+    const goOn = Promise.withResolvers<void>()
+    const changed = w.t.store.inArea('finance', async (tx) => {
+      await holdArea(tx)
+      held.resolve()
+      await goOn.promise
+      await setChannel(tx, 'chat', true, w.clock.now())
+    })
+    await held.promise
+    const shown = w.desk.take('finance', 'chat', w.chat.event({ key: 'e', signsIn: 'tenant/ada' } as never))
+    while (((await w.sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as Array<{ n: number }>)[0]!.n === 0) await Bun.sleep(5)
+    goOn.resolve()
+    expect(await Promise.all([changed, shown])).toMatchObject([undefined, { body: 'known' }])
   })
 
   test('somebody without a role, with a closed account, or with a number that two accounts have is not known by it', async () => {
@@ -562,5 +668,26 @@ test('a question that cannot be worked on is told to the person in the end', asy
     await broken.round()
     w.clock.forward(5 * MINUTE)
   }
-  expect(here()).toEqual(['Something went wrong here, so there is no answer. Ask your question once more.'])
+  // the line in the log has the number that the person can send along
+  const event = w.logged.findLast((line) => line.event === 'channels.event_failed')!.details.event
+  // a chat program takes the signs in front of the dashes away
+  expect(here().map((text) => text.replaceAll('\\', ''))).toEqual([`Something went wrong here, so there is no answer. Ask your question once more. Number for the people who run this: ${event}`])
+})
+
+test('an answer that has failed is said in the language of the person, with the number of its run where others have to look', async () => {
+  await w.link('ada')
+  const run = '0199d2c4-86f2-72d7-a570-02086e4cc8fe'
+  const fails = (code: NonNullable<TalkAnswer['failed']>['code'], of: string | null = run) => { w.talks.answer = () => ({ kind: 'done', answer: saying('In English', { failed: { code, run: of } }) }) }
+  fails('failed')
+  await w.write({ text: 'One', language: 'de' })
+  expect(here().at(-1)).toBe(`Etwas ist schiefgegangen, und es gibt keine Antwort. Versuchen Sie es noch einmal. Wenn es wieder geschieht, sagen Sie es den Leuten, die sich um diesen Agenten kümmern. Nummer für die Leute, die das hier betreiben: ${run}`)
+  await w.write({ text: 'Two' })
+  expect(here().at(-1)).toEndWith(`Number for the people who run this: ${run}`)
+  // a person who says it in other words helps themselves
+  fails('no_sense')
+  await w.write({ text: 'Three' })
+  expect(here().at(-1)).toBe('Your message was not understood. Write it again in a few words.')
+  fails('model_away', null)
+  await w.write({ text: 'Four', language: 'de' })
+  expect(here().at(-1)).toBe('Das Modell hat nicht geantwortet. Ihre Nachricht bleibt erhalten. Versuchen Sie es noch einmal.')
 })

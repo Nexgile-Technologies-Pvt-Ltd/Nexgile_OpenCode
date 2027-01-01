@@ -12,7 +12,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { Problem } from '../changes/parts'
 import { makeOnce } from '../once'
 import { Problem as MapProblem } from '../ontology/parts'
-import { studioProblem, untilGone } from '../studio-errors'
+import { studioProblem, untilGone, untilGoneIfLost } from '../studio-errors'
 
 setupI18n()
 const lost = { code: 'network', message: 'fetch failed' }
@@ -63,6 +63,28 @@ describe('the same press again', () => {
     expect(new Set(sent.map(({ key }) => key)).size).toBe(3)
   })
 
+  test('a first time that was never done and is too old by now goes out as the page shows it, and a real "somebody was faster" is said', async () => {
+    const once = makeOnce()
+    const sent: { key: string; version: number }[] = []
+    const newer = { code: 'conflict', status: 409, details: { reason: 'changed' } }
+    let now = 3
+    const press = (version: number, isAway = false) => once('a note', async (key, body) => {
+      sent.push({ key, ...body })
+      if (isAway) throw { code: 'unavailable', status: 502 }
+      if (body.version !== now) throw newer
+    }, { version })
+    await expect(press(3, true)).rejects.toMatchObject({ status: 502 })
+    now = 4
+    await press(4)
+    expect(sent.map(({ version }) => version)).toEqual([3, 3, 4])
+    expect([sent[0]!.key === sent[1]!.key, sent[1]!.key === sent[2]!.key]).toEqual([true, false])
+
+    await expect(press(4, true)).rejects.toMatchObject({ status: 502 })
+    now = 5
+    await expect(press(4)).rejects.toBe(newer)
+    expect(sent.slice(3).map(({ version }) => version)).toEqual([4, 4])
+  })
+
   test('each page and each form has its own', async () => {
     const one = service()
     for (const once of [makeOnce(), makeOnce()]) await once('sign', one.send).catch(() => {})
@@ -100,6 +122,20 @@ test('what is not there any more is deleted, and nothing else counts as that', a
   expect(await untilGone(Promise.resolve(undefined))).toBeUndefined()
   expect(await untilGone(Promise.reject({ code: 'not_found', status: 404 }))).toBeUndefined()
   for (const error of [lost, { code: 'forbidden', status: 403 }, { code: 'conflict', status: 409 }]) await expect(untilGone(Promise.reject(error))).rejects.toBe(error)
+  // a dialog about the thing itself looks when nobody answers, and only then
+  const gone = { code: 'not_found', status: 404 }
+  expect(await untilGone(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
+  await expect(untilGone(Promise.reject(lost), () => Promise.resolve('there'))).rejects.toBe(lost)
+  await expect(untilGone(Promise.reject({ code: 'forbidden', status: 403 }), () => Promise.reject(gone))).rejects.toEqual({ code: 'forbidden', status: 403 })
+})
+
+test('deleted in one of several ways: what somebody else has deleted is no answer to the press, and a lost answer is looked after', async () => {
+  const gone = { code: 'not_found', status: 404 }
+  expect(await untilGoneIfLost(Promise.resolve(3), () => Promise.reject(gone))).toBe(3)
+  expect(await untilGoneIfLost(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
+  await expect(untilGoneIfLost(Promise.reject(lost), () => Promise.resolve({}))).rejects.toBe(lost)
+  await expect(untilGoneIfLost(Promise.reject(lost), () => Promise.reject(lost))).rejects.toBe(lost)
+  await expect(untilGoneIfLost(Promise.reject(gone), () => Promise.reject(gone))).rejects.toBe(gone)
 })
 
 /** The text between the bracket before `at` and the one that closes it. */
@@ -135,5 +171,5 @@ test('whatever deletes is done when the thing is not there any more', () => {
   const others = ['assistant.removeDocument', 'tryFiles.delete', 'answers.unmark', 'git.disconnect', 'tests.takeBack'].map((id) => `studio.${id}`)
   const found = callsOf(({ method }) => method === 'DELETE')
   expect(found.length).toBeGreaterThan(25)
-  expect(found.filter(({ place, before }) => !others.some((id) => place.startsWith(`${id} `)) && !/untilGone\((once\([^()]*\(\) => )?(this\.)?client\.$/.test(before)).map(({ place }) => place)).toEqual([])
+  expect(found.filter(({ place, before }) => !others.some((id) => place.startsWith(`${id} `)) && !/untilGone\((once\([^()]*\(\) => )?(this\.)?(client|platform)\.$/.test(before)).map(({ place }) => place)).toEqual([])
 })

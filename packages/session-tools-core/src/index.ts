@@ -213,6 +213,8 @@ export type {
   ProposeThreadsToolInput,
   StartAttemptsToolInput,
   PlanThreadsToolInput,
+  StackPartToolInput,
+  StackThreadsToolInput,
   ScheduleTaskToolInput,
   ScheduleTaskToolRow,
   ScheduleTaskToolResult,
@@ -333,6 +335,7 @@ export {
   handleComputers,
   handleDatabases,
   handleFetchLargeFile,
+  handleSaveInEditor,
   handleLookAt3dModel,
   handleAskHelpers,
   handleSecurityScan,
@@ -474,6 +477,7 @@ export {
   CODE_GRAPH_TOOL_NAMES,
   COMPUTER_TOOL_NAMES,
   DATABASE_TOOL_NAMES,
+  COMPANY_MAP_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TRY_OUT_ONLY_TOOLS,
@@ -518,7 +522,7 @@ export {
   isPathWithinDirectory,
   isPathWithinDirectoryForCreation,
 } from './runtime/path-security.ts';
-export { createScriptRuntimeEnv } from './runtime/sandbox-env.ts';
+export { createSanitizedEnv, createScriptRuntimeEnv, definedEnv } from './runtime/sandbox-env.ts';
 export { applyScriptIsolation } from './runtime/script-isolation.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';

@@ -92,7 +92,7 @@ async function look(db: Pick<Db, 'withOrg'>, orgId: string, taken: readonly Take
 
 /** Stores where its words stand and takes the file away; answers its objects, null when another run did it. */
 async function finish(tx: OrgTx, objects: RemovalDeps['objects'], removal: Taken, found: PlacesFound | undefined, now: Date): Promise<string[] | null> {
-  const [open] = await tx.named('knowledge.removal.finishing')`select 1 from knowledge_removals where id = ${removal.id} and org_id = ${tx.orgId} and state = 'removing' for update`
+  const [open] = await tx.named('knowledge.removal.finishing')`select 1 from knowledge_removals where id = ${removal.id} and org_id = ${tx.orgId} and state = 'removing' for no key update`
   if (!open) return null
   if (found && found.places.length > 0) {
     const places = found.places.map((p) => ({ kind: p.kind, object_id: p.objectId, project_id: p.projectId, document_id: p.documentId, passages: p.passages, chars: p.chars, current_text: p.current }))

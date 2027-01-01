@@ -83,7 +83,7 @@ describe('the page', () => {
     // every step is done, so nothing says how far it is
     expect(steps(markup)).toEqual([])
     // what somebody typed is a text
-    expect(markup).toContain('title="Orders &lt;b&gt;"')
+    expect(markup).toContain('data-address-note="">Orders &lt;b&gt;</span>')
   })
 
   test('an Admin changes how it is reached, and a Viewer nothing', () => {

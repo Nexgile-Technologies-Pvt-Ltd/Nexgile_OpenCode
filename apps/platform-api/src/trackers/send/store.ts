@@ -7,7 +7,7 @@ import type { KnowledgeConnectionProblem, TrackerCategory, WorkItemStatus, WorkI
 import type { ConnectionCredential } from '../../knowledge/connections/kinds.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Known } from '../sync/rules.ts'
-import { pairsOf, type LinkToPair } from '../sync/store.ts'
+import { changedTurn, pairsOf, type LinkToPair } from '../sync/store.ts'
 import type { TicketNow } from './rules.ts'
 
 // ── the token that may write ─────────────────────────────────────────────────
@@ -82,8 +82,8 @@ const noneStarts = (tx: OrgTx, trackerIds: readonly string[]) => tx.named('track
   update tracker_links set starts = false where org_id = ${tx.orgId} and starts and tracker_id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(trackerIds)}::text::jsonb)))`
 
 export async function setSending(tx: OrgTx, trackerId: string, on: boolean): Promise<void> {
-  if (!on) await noneStarts(tx, [trackerId])
   await tx.named('trackers.sending.set')`update tracker_sync set sending = ${on ? 'on' : 'off'} where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  if (!on) await noneStarts(tx, [trackerId])
   await letSend(tx, trackerId)
 }
 /** What held the sending up counts no more, because a person did something about it. A time that Jira named is kept. */
@@ -99,17 +99,24 @@ export async function takeTurn(tx: OrgTx, trackerId: string, holder: string, now
     where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'on' and sending = 'on' and (send_at is null or send_at <= ${now}) returning 1`
   return rows.length > 0
 }
-/** Before each call that changes something in Jira: false once a person pressed Stop, or the turn is another job's. */
+/** Before each call that changes something in Jira: false once a person pressed Stop or changed the settings, or the turn is another job's. */
 export async function keepTurn(tx: OrgTx, trackerId: string, holder: string, now: Date): Promise<boolean> {
   const rows = await tx.named('trackers.sending.keep')`
     update tracker_sync set send_at = ${new Date(now.getTime() + TURN_MS)} where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by = ${holder} and state = 'on' and sending = 'on' returning 1`
   return rows.length > 0
 }
-export async function endTurn(tx: OrgTx, trackerId: string, holder: string, end: { sentAt: Date | null; until: Date | null; problem: KnowledgeConnectionProblem | null }): Promise<boolean> {
+/** Whether a person changed the settings since the turn began (`lookAgain`). Until this transaction is over nobody does. */
+export async function isChangedTurn(tx: OrgTx, trackerId: string, holder: string): Promise<boolean> {
+  const rows = await tx.named('trackers.sending.turn')<{ holder: string | null }>`select send_by as holder from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId} for no key update`
+  return rows[0]?.holder === changedTurn(holder)
+}
+/** Null: the turn is another job's. */
+export async function endTurn(tx: OrgTx, trackerId: string, holder: string, end: { sentAt: Date | null; until: Date | null; problem: KnowledgeConnectionProblem | null }): Promise<'ended' | 'changed' | null> {
+  const isChanged = await isChangedTurn(tx, trackerId, holder)
   const rows = await tx.named('trackers.sending.end')`
     update tracker_sync set send_by = null, send_at = ${end.until}, send_problem = ${end.problem}, sent_at = coalesce(${end.sentAt}, sent_at)
-    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by = ${holder} returning 1`
-  return rows.length > 0
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by in (${holder}, ${changedTurn(holder)}) returning 1`
+  return rows.length === 0 ? null : isChanged ? 'changed' : 'ended'
 }
 
 // ── the pairs ────────────────────────────────────────────────────────────────
@@ -203,9 +210,9 @@ export async function noteOnItsWay(tx: OrgTx, pairId: string, sent: Known): Prom
 
 /**
  * What the two were when they were compared, and what Jira did not take. `started`: a new ticket has the item's values, all
- * of them or not; what Jira sets, and did not take, is applied to the item then.
+ * of them or not; what Jira sets, and did not take, is applied to the item then. `digest` null: the two are compared again.
  */
-export async function settleSent(tx: OrgTx, pairId: string, to: { version: number; digest: string; known: Known; forget?: readonly string[]; problems: WorkItemTicket['problems']; started?: 'all' | 'some' }): Promise<void> {
+export async function settleSent(tx: OrgTx, pairId: string, to: { version: number; digest: string | null; known: Known; forget?: readonly string[]; problems: WorkItemTicket['problems']; started?: 'all' | 'some' }): Promise<void> {
   await tx.named('trackers.sending.settle')`
     update tracker_links set sent_version = ${to.version}, sent_seen = decode(${to.digest}, 'hex'), send_problems = ${JSON.stringify(to.problems)}::text::jsonb,
       known = (known - array(select jsonb_array_elements_text(${JSON.stringify(to.forget ?? [])}::text::jsonb))) || ${JSON.stringify(to.known)}::text::jsonb,

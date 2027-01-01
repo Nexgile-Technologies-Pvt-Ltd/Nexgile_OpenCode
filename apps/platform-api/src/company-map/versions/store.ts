@@ -7,7 +7,7 @@ import type { CompanyMapBecame, CompanyMapKey, CompanyMapUsePart, CompanyMapVers
 import { textList } from '../../studio/lists.ts'
 import { closedNeeds, type OpenSources } from '../access.ts'
 import { keyOfName } from '../needs.ts'
-import { markOf } from '../store.ts'
+import { headThatCounts, markOf } from '../store.ts'
 
 // ── which version ────────────────────────────────────────────────────────────
 
@@ -26,6 +26,14 @@ export async function versionAt(tx: OrgTx, moment: string): Promise<VersionAt | 
 export async function versionRow(tx: OrgTx, version: number): Promise<VersionAt | null> {
   const [row] = await tx.named('company_map.version_by_number')<VersionAt>`select version, made_at as at from company_map_versions where org_id = ${tx.orgId} and version = ${version}`
   return row ? { ...row } : null
+}
+
+/** When each of these versions was made. */
+export async function momentsOf(tx: OrgTx, versions: readonly number[]): Promise<Map<number, string>> {
+  const all = [...new Set(versions)]
+  const rows = all.length === 0 ? [] : await tx.named('company_map.moments')<VersionAt>`
+    select version, made_at as at from company_map_versions where org_id = ${tx.orgId} and version = any(array(select value::int from jsonb_array_elements_text((${{ all }}::jsonb)->'all')))`
+  return new Map(rows.map(({ version, at }) => [version, at.toISOString()]))
 }
 
 /** The conditions that this person does not fulfil, for a statement that asks it of many texts: `closed` stands before its other parts. */
@@ -170,6 +178,31 @@ export async function writeUse(tx: OrgTx, { part, id, entries, version, at, adds
       where u.version_at is distinct from excluded.version_at or u.used_at < excluded.used_at - ${SAID_AGAIN}::interval`
 }
 
+/** The copies that a place holds, each from the moment at which its text began to count (CMP-5). A copy of another map is none of this one. What it held before and holds no more is over. */
+export async function writeCopies(tx: OrgTx, part: CompanyMapUsePart, id: string, copies: ReadonlyArray<CompanyMapKey & { at: string }>, at: Date): Promise<void> {
+  const held = copies.length === 0 ? [] : await tx.named('company_map.copies_held')<{ name: string; at: Date }>`
+    select t.kind || '/' || t.entry_id as name, v.made_at as at from jsonb_array_elements((${{ copies }}::jsonb)->'copies') c
+      join company_map_texts t on t.org_id = ${tx.orgId} and t.kind = c->>'kind' and t.entry_id = c->>'id'
+      join company_map_versions v on v.org_id = t.org_id and v.version = t.from_version and v.made_at = (c->>'at')::timestamptz`
+  await tx.named('company_map.copies_over')`
+    delete from company_map_uses u where u.org_id = ${tx.orgId} and u.part = ${part} and u.target_id = ${id} and not (u.kind || '/' || u.entry_id = any(${textList(tx, held.map(({ name }) => name))}))`
+  if (held.length === 0) return
+  await tx.named('company_map.copies')`
+    insert into company_map_uses as u (org_id, part, target_id, kind, entry_id, version_at, used_at)
+    select ${tx.orgId}, ${part}, ${id}, split_part(h->>'name', '/', 1), substr(h->>'name', strpos(h->>'name', '/') + 1), (h->>'at')::timestamptz, ${at} from jsonb_array_elements((${{ held: held.map((one) => ({ name: one.name, at: one.at.toISOString() })) }}::jsonb)->'held') h order by h->>'name'
+    on conflict (org_id, part, target_id, kind, entry_id) do update set version_at = excluded.version_at, used_at = excluded.used_at where u.version_at is distinct from excluded.version_at`
+}
+
+/** The last moment at which these copies counted, by `name moment`. Null: this one counts still. A copy of a text that the map never had is not among them. */
+export async function lastOfCopies(tx: OrgTx, copies: ReadonlyArray<CompanyMapKey & { at: string }>): Promise<Map<string, string | null>> {
+  const rows = copies.length === 0 ? [] : await tx.named('company_map.last_of_copies')<{ name: string; last: Date | null }>`
+    select (c->>'kind') || '/' || (c->>'id') || ' ' || (c->>'at') as name, e.made_at as last from jsonb_array_elements((${{ copies }}::jsonb)->'copies') c
+      join company_map_texts t on t.org_id = ${tx.orgId} and t.kind = c->>'kind' and t.entry_id = c->>'id'
+      join company_map_versions v on v.org_id = t.org_id and v.version = t.from_version and v.made_at = (c->>'at')::timestamptz
+      left join company_map_versions e on e.org_id = t.org_id and e.version = t.to_version - 1`
+  return new Map(rows.map(({ name, last }) => [name, last?.toISOString() ?? null]))
+}
+
 export async function deleteUses(tx: OrgTx, part: CompanyMapUsePart, ids: readonly string[]): Promise<void> {
   if (ids.length > 0) await tx.named('company_map.uses_over')`delete from company_map_uses where org_id = ${tx.orgId} and part = ${part} and target_id = any(${textList(tx, ids)})`
 }
@@ -178,19 +211,28 @@ export interface UseRow {
   part: CompanyMapUsePart
   id: string
   entries: CompanyMapKey[]
+  /** The oldest of `moments`. */
   version: string | null
+  /** With which version it works, for each of `entries` that it does not use as it counts. */
+  moments: ReadonlyMap<string, string>
   usedAt: Date
 }
 
 /** The places that use one of these entries, whoever may see them, the last used first. */
 export async function usesOf(tx: OrgTx, names: readonly string[]): Promise<UseRow[]> {
   if (names.length === 0) return []
-  const rows = await tx.named('company_map.uses')<{ part: CompanyMapUsePart; id: string; names: string[]; version: Date | null; usedAt: Date }>`
-    select u.part, u.target_id as id, jsonb_agg(u.kind || '/' || u.entry_id order by u.kind, u.entry_id) as names, min(u.version_at) as version, max(u.used_at) as "usedAt" from company_map_uses u
+  const rows = await tx.named('company_map.uses')<{ part: CompanyMapUsePart; id: string; names: Array<{ name: string; at: string | null }>; version: Date | null; usedAt: Date }>`
+    select u.part, u.target_id as id, jsonb_agg(jsonb_build_object('name', u.kind || '/' || u.entry_id, 'at', u.version_at) order by u.kind, u.entry_id) as names, min(u.version_at) as version, max(u.used_at) as "usedAt" from company_map_uses u
     where u.org_id = ${tx.orgId} and u.kind || '/' || u.entry_id = any(${textList(tx, names)}) and u.kind = any(${textList(tx, [...new Set(names.map((name) => keyOfName(name).kind))])})
     group by u.part, u.target_id order by max(u.used_at) desc, u.part, u.target_id`
-  return rows.map(({ names: entries, version, ...row }) => ({ ...row, entries: entries.map(keyOfName), version: version?.toISOString() ?? null }))
+  return rows.map(({ names: entries, version, ...row }) => ({
+    ...row, entries: entries.map(({ name }) => keyOfName(name)), version: version?.toISOString() ?? null, moments: new Map(entries.flatMap(({ name, at }) => (at === null ? [] : [[name, new Date(at).toISOString()]]))),
+  }))
 }
+
+/** The entries with which one place works. */
+export const usedBy = async (tx: OrgTx, part: CompanyMapUsePart, id: string): Promise<CompanyMapKey[]> =>
+  [...(await tx.named('company_map.used_by')<CompanyMapKey>`select u.kind, u.entry_id as id from company_map_uses u where u.org_id = ${tx.orgId} and u.part = ${part} and u.target_id = ${id} order by u.kind, u.entry_id`)].map((row) => ({ ...row }))
 
 /** Which version this place works with, by its id. For a page of the place that says so. */
 export async function usedVersions(tx: OrgTx, part: CompanyMapUsePart, ids: readonly string[]): Promise<Map<string, string>> {
@@ -217,16 +259,18 @@ export async function namedFrom(tx: OrgTx, names: readonly string[]): Promise<st
   return rows.map(({ name }) => name)
 }
 
-/** When these entries last became another text than the one that counted at each of these moments: the pairs `name moment` of which the text is another one now. */
-export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>): Promise<Set<string>> {
+/** Which of these entries have another text now than the one that counted at each of these moments, as pairs `name moment`. `onlyWhatCounted`: not one that did not count at its moment. */
+export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>, { onlyWhatCounted = false }: { onlyWhatCounted?: boolean } = {}): Promise<Set<string>> {
   if (pairs.length === 0) return new Set()
+  const { version: counts } = await headThatCounts(tx)
   const rows = await tx.named('company_map.changed_after')<{ name: string; moment: string }>`
     with asked as (select r->>'name' as name, r->>'moment' as moment from jsonb_array_elements((${{ pairs }}::jsonb)->'pairs') r),
     at as materialized (select m.moment, (select v.version from company_map_versions v where v.org_id = ${tx.orgId} and v.made_at <= m.moment::timestamptz order by v.made_at desc limit 1) as version from (select distinct moment from asked) m)
     select a.name, a.moment from asked a join at on at.moment = a.moment
       left join company_map_texts o on o.org_id = ${tx.orgId} and o.kind = split_part(a.name, '/', 1) and o.entry_id = substr(a.name, strpos(a.name, '/') + 1) and o.from_version <= at.version and (o.to_version is null or o.to_version > at.version)
       left join company_map_texts n on n.org_id = ${tx.orgId} and n.kind = split_part(a.name, '/', 1) and n.entry_id = substr(a.name, strpos(a.name, '/') + 1) and n.to_version is null
-    where o.digest is distinct from n.digest or o.state is distinct from n.state`
+    where (o.digest is distinct from n.digest or o.state is distinct from n.state) and not (o.to_version > ${counts} and coalesce(n.from_version > ${counts} and n.state = 'approved', false))
+      and (not ${onlyWhatCounted} or coalesce(o.state = 'approved', false))`
   return new Set(rows.map(({ name, moment }) => `${name} ${moment}`))
 }
 
@@ -234,7 +278,7 @@ export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: strin
 
 /** Organisations with a version of which nobody was told yet, and that has rested since `restsSince`, or waits since `waitsSince`. */
 export const organisationsToTell = async (tx: Tx, { restsSince, waitsSince }: { restsSince: Date; waitsSince: Date }): Promise<string[]> => (await tx.named('company_map.to_tell')<{ id: string }>`
-  select m.org_id as id from company_maps m where m.version > m.told_version and (m.version_at <= ${restsSince}
+  select m.org_id as id from company_maps m where m.version > m.told_version and not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.counts_version <= m.told_version) and (m.version_at <= ${restsSince}
     or exists (select 1 from company_map_versions v where v.org_id = m.org_id and v.version = m.told_version + 1 and v.made_at <= ${waitsSince}))
   order by m.version_at, m.org_id`).map(({ id }) => id)
 

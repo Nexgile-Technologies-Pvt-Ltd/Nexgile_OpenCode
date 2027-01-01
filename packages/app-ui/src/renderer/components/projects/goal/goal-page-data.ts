@@ -91,10 +91,16 @@ export interface PlacedPoint extends GoalPoint {
   y: number
 }
 
+/** The words at a point, and where they stand: `top` is the line that they are written on. */
+export interface PlacedLabel extends PlacedPoint {
+  left: number
+  top: number
+}
+
 export interface GoalPlot {
   points: PlacedPoint[]
   /** Those that say their value: the first, the last, and what merged work brought, as far as there is room. */
-  labels: PlacedPoint[]
+  labels: PlacedLabel[]
   lines: Array<{ value: number; y: number }>
   targetY: number
   /** "Week 1": below the first point of a step, as far as there is room. */
@@ -110,10 +116,33 @@ export interface PlotBox {
   bottom: number
 }
 
-const LABEL_ROOM = { x: 44, y: 18 }
+/** The words at a point: how wide a letter is, how high a line of them, and what stays free between two of them. */
+const LABEL = { letter: 6.3, height: 14, gap: 4 }
 const STEP_ROOM = 72
+/** From here on a line goes down so steeply that it would run through words in the middle above or below its end. */
+const STEEP = 0.15
 
-export function plotOf(points: readonly GoalPoint[], target: number, { width, height, left, right, top, bottom }: PlotBox): GoalPlot {
+const labelWidth = ({ value, pr }: GoalPoint): number => (withUnit(value, '').length + (pr ? String(pr.number).length + 1.7 : 0)) * LABEL.letter
+
+/** The words at a point without words of others: above it, else below it. Undefined where neither has room. */
+function placeLabel(point: PlacedPoint, line: readonly PlacedPoint[], others: readonly PlacedLabel[], targetY: number, { width, height, bottom }: PlotBox): PlacedLabel | undefined {
+  const index = line.findIndex(({ id }) => id === point.id)
+  const isSteep = (a: PlacedPoint | undefined, b: PlacedPoint | undefined): boolean => a !== undefined && b !== undefined && (b.y - a.y) / (b.x - a.x) > STEEP
+  const wide = labelWidth(point)
+  const at = (left: number, top: number): PlacedLabel => ({ ...point, left: Math.max(2, Math.min(left, width - 2 - wide)), top })
+  // Above it in its middle, or right of a line that comes down to it
+  const above = at(isSteep(line[index - 1], point) ? point.x - 6 : point.x - wide / 2, point.y - 12)
+  const below = at(isSteep(point, line[index + 1]) ? point.x + 6 - wide : point.x - wide / 2, point.y + 20)
+  const isBelowFree = below.top + 6 < height - bottom
+  // The line of the goal would go through the words above
+  const isCut = targetY > point.y - 24 && targetY < point.y - 8 && isBelowFree
+  const isFree = (one: PlacedLabel): boolean => others.every(other =>
+    one.left + wide + LABEL.gap <= other.left || other.left + labelWidth(other) + LABEL.gap <= one.left || Math.abs(one.top - other.top) >= LABEL.height + LABEL.gap)
+  return [...(isCut ? [] : [above]), ...(isBelowFree && (isCut || targetY < point.y || targetY > below.top + 4) ? [below] : [])].find(isFree)
+}
+
+export function plotOf(points: readonly GoalPoint[], target: number, box: PlotBox): GoalPlot {
+  const { width, height, left, right, top, bottom } = box
   const { from, to, lines } = axisOf([...points.map(({ value }) => value), target])
   const y = (value: number): number => top + ((to - value) / (to - from)) * (height - top - bottom)
   const first = points[0]?.at ?? 0
@@ -123,17 +152,18 @@ export function plotOf(points: readonly GoalPoint[], target: number, { width, he
   const placed = points.map(point => ({ ...point, x: x(point.at), y: y(point.value) }))
   const counted = placed.filter(({ not }) => !not)
   const wanted = [counted.at(-1), placed[0], ...placed.filter(({ pr }) => pr).reverse()].filter((one): one is PlacedPoint => one !== undefined)
-  const labels: PlacedPoint[] = []
+  const targetY = y(target)
+  const labels: PlacedLabel[] = []
   for (const one of wanted) {
-    if (labels.some(label => label.id === one.id || (Math.abs(label.x - one.x) < LABEL_ROOM.x && Math.abs(label.y - one.y) < LABEL_ROOM.y))) continue
-    labels.push(one)
+    const label = labels.some(({ id }) => id === one.id) ? undefined : placeLabel(one, counted, labels, targetY, box)
+    if (label) labels.push(label)
   }
   const steps: GoalPlot['steps'] = []
   const ends = [placed.at(-1), placed[0]].filter((one): one is PlacedPoint => one !== undefined)
   for (const { step, x: at } of [...ends, ...placed]) {
     if (!steps.some(other => other.step === step || Math.abs(other.x - at) < STEP_ROOM)) steps.push({ step, x: at })
   }
-  return { points: placed, labels, lines: lines.map(value => ({ value, y: y(value) })), targetY: y(target), steps: steps.sort((a, b) => a.x - b.x) }
+  return { points: placed, labels, lines: lines.map(value => ({ value, y: y(value) })), targetY, steps: steps.sort((a, b) => a.x - b.x) }
 }
 
 /** The point that a pointer is nearest to, by the time of the line. */
@@ -146,7 +176,7 @@ export function nearestPoint(points: readonly PlacedPoint[], x: number): number 
 export type TriedEffect =
   /** "−2.0 min": how much the number changed. */
   | { kind: 'better' | 'worse'; by: string }
-  | { kind: 'nothing' | 'changed_measure' | 'none' }
+  | { kind: 'nothing' | 'changed_measure' | 'none' | /** A number of the company map means something else since then. */ 'unknown' }
   | { kind: 'guard'; guard: string }
 
 export interface TriedRow {
@@ -160,28 +190,32 @@ export interface TriedRow {
   files: string[]
 }
 
-/** "−2.0 min", "+11 %": with its sign, and with one place where the values have places. */
-export function changeWords(before: number, after: number, unit: string): string {
+type Translate = (key: 'projectGoal.points', values: { count: number; change: string }) => string
+/**
+ * "−2.0 min": with its sign, and with one place where the values have places. From 95% to 60.4% are 34.6 points less, as the company map says it too: "34.6%" less of 95% would be another number.
+ */
+export function changeWords(before: number, after: number, unit: string, t: Translate): string {
   const by = after - before
   const hasPlaces = !Number.isInteger(before) || !Number.isInteger(after)
   const size = Math.abs(by)
   const number = hasPlaces && size < 1000 ? (size >= 0.05 ? size.toFixed(1) : shownNumber(size)) : shownNumber(size)
-  return `${by < 0 ? '−' : '+'}${number}${unit ? `${unit === '%' ? '' : ' '}${unit}` : ''}`
+  const change = `${by < 0 ? '−' : '+'}${number}`
+  return unit === '%' ? t('projectGoal.points', { count: Number(number.replaceAll(',', '')), change }) : `${change}${unit && ` ${unit}`}`
 }
 
-const effectOf = (one: GoalTry, unit: string): TriedEffect => {
+const effectOf = (one: GoalTry, unit: string, t: Translate): TriedEffect => {
   if (!one.verdict || one.before === undefined || one.after === undefined) return { kind: 'none' }
   if (one.verdict === 'guard') return { kind: 'guard', guard: one.guard ?? '' }
-  if (one.verdict === 'better' || one.verdict === 'worse') return { kind: one.verdict, by: changeWords(one.before, one.after, unit) }
+  if (one.verdict === 'better' || one.verdict === 'worse') return { kind: one.verdict, by: changeWords(one.before, one.after, unit, t) }
   return { kind: one.verdict }
 }
 
 /** The work of which it is known what became of it, the newest first. */
-export function triedRows(file: GoalFile, steps: GoalSteps = stepsOf(file)): TriedRow[] {
+export function triedRows(file: GoalFile, t: Translate, steps: GoalSteps = stepsOf(file)): TriedRow[] {
   const { goal, tries } = file
   return tries.filter(one => !isOpenTry(one)).map(one => ({
     threadId: one.threadId, title: one.title, step: steps.of(one.round), ...(one.pr ? { pr: one.pr } : {}),
-    effect: effectOf(one, goal.unit), takenBack: one.takenBack === true, files: one.files ?? [],
+    effect: effectOf(one, goal.unit, t), takenBack: one.takenBack === true, files: one.files ?? [],
   })).reverse()
 }
 
@@ -214,6 +248,12 @@ export function plannedRows({ goal, tries }: Pick<GoalFile, 'goal' | 'tries'>, c
 
 // ─── Where it stands ────────────────────────────────────────────────────────
 
+/** A number of the company map means something else than when the goal was set, and the last value does not count because of it (#2470). Their names. */
+export function changedMeaning(file: GoalFile): string[] | null {
+  const last = lastValue(file)
+  return file.goal.state !== 'over' && last?.not?.why === 'changed_meaning' ? last.not.numbers ?? [] : null
+}
+
 /** The files that measure the goal were changed, and the last value does not count because of it. */
 export function changedMeasure(file: GoalFile): string[] | null {
   const last = lastValue(file)
@@ -229,9 +269,9 @@ export function lastProblem({ rounds }: Pick<GoalFile, 'rounds'>): string | null
 export const isUnderWay = ({ rounds }: Pick<GoalFile, 'rounds'>): boolean => rounds.some(({ doneAt }) => !doneAt)
 
 /** How much better the last value that counts is than the first. */
-export function sofar(goal: Pick<Goal, 'way' | 'unit'>, points: readonly GoalPoint[]): { now: string; by?: string; isBetter: boolean } | null {
+export function sofar(goal: Pick<Goal, 'way' | 'unit'>, points: readonly GoalPoint[], t: Translate): { now: string; by?: string; isBetter: boolean } | null {
   const counted = points.filter(({ not }) => !not)
   const [first, last] = [counted[0], counted.at(-1)]
   if (!first || !last) return null
-  return { now: last.shown, isBetter: betterBy(goal, first.value, last.value) > 0, ...(first.id !== last.id && first.value !== last.value ? { by: changeWords(first.value, last.value, goal.unit) } : {}) }
+  return { now: last.shown, isBetter: betterBy(goal, first.value, last.value) > 0, ...(first.id !== last.id && first.value !== last.value ? { by: changeWords(first.value, last.value, goal.unit, t) } : {}) }
 }

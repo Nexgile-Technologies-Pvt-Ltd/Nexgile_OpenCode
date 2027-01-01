@@ -99,6 +99,25 @@ describe('ListStore', () => {
     expect(store.getSnapshot().error).toBeInstanceOf(Error)
   })
 
+  test('a later page that fails leaves a part, which a whole reading ends; a list that was whole is never one', async () => {
+    let fail = true
+    const store = new ListStore(async (cursor: string | undefined) => {
+      if (fail && cursor) throw new Error('down')
+      return pages(3)(cursor)
+    }, 10)
+    await store.start()
+    expect(store.getSnapshot()).toMatchObject({ status: 'ready', items: [0, 1], complete: true, isPart: true })
+    await store.refresh()
+    expect(store.getSnapshot()).toMatchObject({ items: [0, 1], isPart: true })
+    fail = false
+    await store.refresh()
+    expect(store.getSnapshot()).toMatchObject({ items: [0, 1, 2], isPart: false, error: null })
+    fail = true
+    await store.refresh()
+    expect(store.getSnapshot()).toMatchObject({ items: [0, 1, 2], isPart: false })
+    expect(store.getSnapshot().error).toBeInstanceOf(Error)
+  })
+
   test('an answer that comes after a newer read started is dropped', async () => {
     const slow = deferred<{ items: string[]; nextCursor: string | null }>()
     let call = 0

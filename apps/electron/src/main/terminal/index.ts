@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { getDefaultTerminalProfile } from '@nexgile/shared/terminal/default-profile'
@@ -69,7 +70,7 @@ export function setTerminalSessionLookup(lookup: TerminalSessionLookup | null): 
 
 /** Ends a Windows process and every process it started. */
 function killWindowsProcessTree(pid: number): void {
-  spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 })
+  spawnSync(programOnPath('taskkill'), ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 })
 }
 
 export function getTerminalManager(): TerminalManager {

@@ -1,5 +1,6 @@
 /** A secret that is a key for steps that encrypt and sign (docs/agents/protect.md): what it is for, and what somebody writes to have a new one. */
 import type { Answer, CallInput } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { OneSecret } from './words.ts'
 
@@ -39,4 +40,4 @@ export const keyToMake = ({ kind, user, until }: KeyDraft) => ({ kind, ...(kind 
 /** `RSA, 3072 bits`: the name of a size, so it has no point in it. */
 export const kindWords = (t: Texts['t'], { kind, bits }: Pick<KeyToSee, 'kind' | 'bits'>): string => (bits === null ? t(`secrets.key.kind.${kind}`) : t('secrets.key.bits', { kind: t(`secrets.key.kind.${kind}`), bits: String(bits) }))
 const STEPS: Readonly<Record<StepWithKey['purpose'], TextKey>> = { lock: 'secrets.key.for.lock', sign: 'secrets.key.for.sign' }
-export const stepWords = (t: Texts['t'], { purpose }: Pick<StepWithKey, 'purpose'>): string => t(STEPS[purpose])
+export const stepWords = (t: Texts['t'], { purpose }: Pick<StepWithKey, 'purpose'>): string => inWords(t, STEPS, purpose)

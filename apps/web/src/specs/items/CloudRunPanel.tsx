@@ -19,6 +19,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptMost } from '../../shell/kept-place'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useLastWords } from '../hooks/last-words'
@@ -207,7 +208,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [stopping, setStopping] = useState(false)
-  const [most, setMost] = useState<number>(RUNS_READ)
+  const [most, setMost] = useKeptMost('cloud-runs', RUNS_READ)
   const live = useRef(true)
   const { failed } = useLastWords()
   const order = useAnswerOrder()
@@ -253,7 +254,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     } catch (error) {
       const found = specsProblem(error)
       // it goes on and costs money: also said to somebody who went on to another page
-      failed(found)
+      failed(found, error)
       if (live.current && !found.silent) setProblem(found)
     } finally {
       if (live.current) setStopping(false)

@@ -1,14 +1,15 @@
 /** The knowledge bases of an area, one of them in its parts, and one document in one of its versions (docs/agents/knowledge-bases.md). */
 import { withLateTexts } from '../i18n/index.ts'
 import { AS_ONE, documentOf, FACT_PARTS } from '../knowledge/address.ts'
-import { BaseList } from '../knowledge/pages/BaseList.tsx'
 import { BasePage } from '../knowledge/pages/BasePage.tsx'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
+import { useWhileOff } from '../shell/while-off.tsx'
 import { useConsole, usePlace } from '../state/console.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
-const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inbox.problem', 'inside', 'onPaper', 'sending')).BaseDocumentPage }
+const LIST = { path: 'knowledge-bases/list', load: async () => (await withLateTexts(import('../knowledge/pages/BaseList.tsx'), 'bases', 'bases.form', 'inside', 'sending')).BaseList }
+const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'bases.form', 'documents', 'inbox.problem', 'inbox.values', 'inside', 'onPaper', 'sending')).BaseDocumentPage }
 
 const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'bases.together', 'inside', 'sending')).TestAsOne }
 const AS_ONE_MEASURED = { path: 'knowledge-bases/as-one-measured', load: async () => (await withLateTexts(import('../knowledge/pages/AsOneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'bases.together', 'inside', 'sending')).AsOneMeasurement }
@@ -22,11 +23,13 @@ export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps)
   const { address } = useConsole()
   usePlace()
   const [base, tab = '', ...more] = rest
-  if (base === undefined) return <BaseList area={area} me={me} />
+  const [hasFacts, hasIndex] = [isHere({ feature: 'knowledge_facts' }, area), isHere({ feature: 'outside_index' }, area)]
+  const [whileNoFacts, whileNoIndex] = [useWhileOff(hasFacts), useWhileOff(hasIndex)]
+  if (base === undefined) return <OpenPage page={LIST} area={area} me={me} />
   if (base === AS_ONE) return rest.length === 1 ? <OpenPage page={AS_ONE_TEST} area={area} me={me} /> : rest.length === 2 && /^[0-9a-f-]{36}$/.test(tab) ? <OpenPage page={AS_ONE_MEASURED} key={tab} area={area} id={tab} /> : <NoSuchPage />
   if (more.length > 1 || (more[0] !== undefined && !PARTS[tab]?.test(more[0]))) return <NoSuchPage />
-  if (tab === 'facts' && !isHere({ feature: 'knowledge_facts' }, area)) return <NoSuchPage />
-  if (tab === 'index') return isHere({ feature: 'outside_index' }, area) ? <OpenPage page={INDEX} key={base} area={area} me={me} base={base} /> : <NoSuchPage />
+  if (tab === 'facts' && !hasFacts) return whileNoFacts
+  if (tab === 'index') return hasIndex ? <OpenPage page={INDEX} key={base} area={area} me={me} base={base} /> : whileNoIndex
   if (tab !== 'document') return <BasePage key={base} area={area} me={me} id={base} tab={tab} part={more[0] ?? ''} />
   const asked = documentOf(address.query())
   return <OpenPage page={DOCUMENT} key={`${base} ${asked.name} ${asked.version} ${asked.from} ${asked.part} ${asked.at}`} area={area} me={me} base={base} {...asked} />

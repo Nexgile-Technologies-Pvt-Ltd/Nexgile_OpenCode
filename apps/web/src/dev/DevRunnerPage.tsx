@@ -7,6 +7,7 @@
  * `/__dev/runner/creation` (WEB-09): a creation's own tab on the same server. A tab opened with no
  * opener starts with an empty session storage, so it asks for the token the same way.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Terminal } from 'lucide-react'
@@ -31,8 +32,7 @@ function TokenField({ value, onChange, hint, autoFocus }: {
       label={t('web.devRunner.tokenLabel')}
       hint={hint}
       type="password"
-      autoComplete="off"
-      spellCheck={false}
+      {...KEY_FIELD}
       autoFocus={autoFocus}
       value={value}
       onChange={event => onChange(event.target.value)}

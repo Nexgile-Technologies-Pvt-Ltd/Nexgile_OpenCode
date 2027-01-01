@@ -95,7 +95,8 @@ function wantSeparator(arg: CheckedArg | undefined, complain: Complain): void {
 /** What stands in a cell, or why it cannot be read. */
 function cellValue(cell: string, { type }: Column, language: string | null): Json | undefined {
   switch (type.kind) {
-    case 'text': return cell
+    // a table for people has an apostrophe before such a text, and it is none of it
+    case 'text': return language !== null && cell.startsWith("'") && FORMULA.test(cell.slice(1)) ? cell.slice(1) : cell
     case 'boolean': return cell === 'true' ? true : cell === 'false' ? false : undefined
     case 'date': return parseDay(cell) === null ? undefined : cell
     case 'time': return parseMoment(cell) === null ? undefined : cell

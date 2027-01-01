@@ -544,6 +544,20 @@ Settings, AI.
 - **How to see that it works**: `look back` in the runner's log for each look back with the state of its words and what it cost, and `workspace.look_back_changed`
   in the audit log for what people decided.
 
+### cloud.stacked_prs
+
+Not a kill switch: the rollout of stacks of pull requests (PRQ-10, [the guide](../cloud/stacked-pull-requests.md)), off by default. While it is on for an
+organisation, the coordinator of a workstream can plan a large change in parts that stand on each other, and a person merges them from below.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.stacked_prs --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** a pull request shows what is not its own change, a part loses a commit, a request goes into a wrong branch, or a Git host limits us
+  because of it. `bun run admin flags kill cloud.stacked_prs …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: no stack is planned or started, and no branch is moved or brought up to date, from the next heartbeat on (30 seconds). **Merge stack from
+  below** and the other buttons are gone, and their channel answers `FEATURE_DISABLED`. The threads, their branches and pull requests stay as they are and are
+  worked on and merged like any other; by itself no part is merged before the one below it. A move that was cut off goes on when the switch is on again.
+- **How to see that it works**: the chat of the workstream says each move in a line, and each part of the stack shows what it waits for.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,
@@ -568,6 +582,20 @@ organisation, a token with the scopes of the settings reads and writes what Owne
 - **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
+### cloud.customer_keys
+
+Not a kill switch: the rollout of an organisation's own key for its data (CTL-9, [customer-keys.md](../cloud/customer-keys.md)), off by default. While it is on for
+an organisation, its Owners name a key of their own account at Amazon, Google or Microsoft under Settings, Sign-in and data, and put the organisation's data under it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.customer_keys --allow-org <slug> …`. The platform's identity address
+  (`PLATFORM_IDENTITY_ISSUER`) must be reached from the internet, because the customer's cloud reads our public keys there.
+- **When to take it away**: a change-over does harm, or the watch locks organisations whose key works. `bun run admin flags kill cloud.customer_keys …`, or
+  `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **What it does not do**: it gives nobody's data back to the platform's key. Whoever has a key in use keeps it, with the lock, the watch, **Check** and **Change back to the
+  key of Nexgile**, and our public keys stay readable for their cloud. Otherwise turning the switch off would lock them out of their own data.
+- **What people see**: the card is not there for whoever has no key. Whoever has one sees it without the way to name another one.
+- **If organisations are locked that should not be**: [customer-keys.md](customer-keys.md), "Many at once".
 
 ### cloud.identity_tokens
 
@@ -3999,13 +4027,16 @@ Off by default until the owner turns it on (`set cloud.company_map --enabled tru
 `cloud.ai` is, and its questions need `cloud.data_agent` too.
 
 - **When**: the [company map](../cloud/company-map.md) or its [graph](../cloud/company-map-graph.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, its numbers
-  are wrong, a [question](../cloud/company-map-ask.md) costs more than it should, its lists make the database slow, or
-  a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
+  are wrong, a [model that came in](../cloud/company-map-models.md) changed what people approved, [the agent that drafts](../cloud/company-map-drafts.md) asks a source too often or costs too much (the jobs `company_map.draft` and `company_map.draft_due`), [notes and terms](../cloud/company-map-notes.md) become wrong drafts (the jobs `company_map.notes_due` and `company_map.read_notes`), a [question](../cloud/company-map-ask.md) or a
+  [measurement](../cloud/company-map-quality.md) costs more than it should, [the agent that looks why an answer is wrong](../cloud/company-map-wrong-answers.md) asks too often or proposes nonsense (the jobs `company_map.wrong_look` and `company_map.wrong_due`), its lists make the database slow, [another AI tool](../cloud/company-map-from-other-tools.md) gets more than its person agreed to, or a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
+  The same for what the map does by itself: a [number that somebody watches](../cloud/company-map-watched-numbers.md) or that measures a goal tells somebody a value that is not for them, or asks too often (the jobs `company_map.number_due` and
+  `company_map.number_look`), its [look after a source changed](../cloud/company-map-changes.md) counts too much (`company_map.watch_due`, `company_map.count_keys`, `company_map.count_fields`), or the
+  [repository of the map](../cloud/company-map-as-code.md) gets what it should not (`company_map.home_due` and `company_map.home`).
 - **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
   `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
-- **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`, and other AI tools have no tools for the map.
 - **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
-  moment ends by itself, within two and a half minutes. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
+  moment ends by itself, within two and a half minutes. A measurement of questions with known answers waits, and so does what somebody said of a wrong answer; both go on when the switch is on again. Nobody looks at watched numbers meanwhile, a goal that one measures gets no value, and the next look after that is the next one by the clock. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
   always.
 - **What stays closed**: a rule about [who sees which rows](../cloud/data-rows.md) of a database holds with the switch off too, in every chat, page and automation, and can still be changed.
   Turning the switch off gives nobody more rows.

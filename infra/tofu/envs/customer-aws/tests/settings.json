@@ -4,6 +4,7 @@
   "NEXGILE_CLOUD": "aws",
   "NEXGILE_ENV": "production",
   "NEXGILE_OTEL_ENABLED": "0",
+  "NODE_EXTRA_CA_CERTS": "/app/infra/db/aws-database-authorities.pem",
   "OBJECT_STORAGE_BUCKET": "nexgile-custshop1-objects",
   "OBJECT_STORAGE_EXPORTS_BUCKET": "nexgile-custshop1-exports",
   "OBJECT_STORAGE_PUBLIC_ENDPOINT": "https://s3.eu-central-1.amazonaws.com",

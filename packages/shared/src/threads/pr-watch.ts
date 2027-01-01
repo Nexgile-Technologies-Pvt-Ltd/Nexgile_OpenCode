@@ -10,7 +10,7 @@
  *   (`prChecksMessage`, `prFeedbackMessage`); each once (`failedChecks`, `prFeedback` keys). Only
  *   comments of people who can write to the repository, and review bots, are passed on.
  * - **Merging**: **Merge it** allows the thread one `gh pr merge` of that PR for an hour
- *   (`THREAD_MERGE_GRANT_MS`, `threadMergeRefusal`); a thread never merges any other way.
+ *   (`THREAD_MERGE_GRANT_MS`, `agent/core/thread-merge.ts`); a thread never merges any other way.
  *   **Merge when ready** merges once `readyToMerge`: open, not a draft, checks pass, no conflict,
  *   the reviews GitHub requires in, GitHub willing to merge it as it is, with the method its Merge
  *   button offers, at the head commit read.
@@ -232,6 +232,7 @@ export function summarizePr(view: PrView, last: ThreadPr, at: string): ThreadPr 
     // GitHub works mergeability out after a push; until then it is UNKNOWN.
     mergeable: mergeable === 'CONFLICTING' || (view.mergeStateStatus ?? '').toUpperCase() === 'DIRTY' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
     ...failingOf(view),
+    ...(view.baseRefName ? { into: view.baseRefName } : {}),
     ...(failing && view.logsLack ? { logsLack: view.logsLack } : {}),
     at,
   }
@@ -632,103 +633,9 @@ export const THREAD_MERGE_GRANT_MS = 60 * 60_000
 /** The person's **Merge it** on a PR: the thread may run `gh pr merge` for it until `until`. */
 export interface ThreadMergeGrant {
   pr: number
+  /** `owner/name` of its repository: another one's request with the same number is not meant. */
+  repo?: string
   until: number
-}
-
-/** A command line's words, quoted text kept together (no expansion). */
-function words(command: string): string[] {
-  const out: string[] = []
-  let current = ''
-  let quote: '"' | "'" | null = null
-  let has = false
-  for (const ch of command) {
-    if (quote) {
-      if (ch === quote) quote = null
-      else current += ch
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      has = true
-      continue
-    }
-    if (/\s/.test(ch)) {
-      if (has) out.push(current)
-      current = ''
-      has = false
-      continue
-    }
-    current += ch
-    has = true
-  }
-  if (has) out.push(current)
-  return out
-}
-
-/** The simple commands of a command line, each without its leading `VAR=value` assignments. */
-function simpleCommands(command: string): string[][] {
-  return command
-    .split(/&&|\|\||[;|\n&()`]|\$\(/)
-    .map(part => words(part.trim()))
-    .map(parts => {
-      let i = 0
-      while (i < parts.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(parts[i]!)) i++
-      return parts.slice(i)
-    })
-    .filter(parts => parts.length > 0)
-}
-
-/** `gh pr merge` options that take the next word as their value. */
-const MERGE_VALUE_OPTIONS = new Set(['-R', '--repo', '-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit'])
-
-/** The PR `gh pr merge` names: a number, its address, a branch, or none (the current branch's). */
-function mergeTarget(args: readonly string[]): number | 'branch' {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!
-    if (MERGE_VALUE_OPTIONS.has(arg)) {
-      i++
-      continue
-    }
-    if (arg.startsWith('-')) continue
-    const number = /^#?(\d+)$/.exec(arg)?.[1] ?? /\/pull\/(\d+)/.exec(arg)?.[1]
-    return number ? Number(number) : 'branch'
-  }
-  return 'branch'
-}
-
-/** A `gh api` call that merges a pull request, or turns on its auto-merge. */
-function mergesThroughApi(args: readonly string[]): boolean {
-  return args.some(arg =>
-    /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])/.test(arg)
-    || /(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])/.test(arg)
-    || /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(arg))
-}
-
-/**
- * Why a thread's command is refused because it merges, or undefined. A thread never merges on its
- * own: `gh pr merge` runs only within an hour of the person's **Merge it** on that pull request
- * (`grant`), never with `--admin` (which skips the repository's rules), and a merge through
- * `gh api` is always refused. It reads the command line to stop mistakes, not as a sandbox.
- */
-export function threadMergeRefusal(command: string, grant: ThreadMergeGrant | undefined, now: number): string | undefined {
-  for (const parts of simpleCommands(command)) {
-    const name = parts[0]!.split(/[\\/]/).pop()
-    if (name !== 'gh' && name !== 'gh.exe') continue
-    const args = parts.slice(1)
-    if (args[0] === 'api' && mergesThroughApi(args.slice(1))) {
-      return 'A thread never merges a pull request through gh api. When the person clicks Merge it on its card, merge it with gh pr merge <number>.'
-    }
-    if (args[0] !== 'pr' || args[1] !== 'merge') continue
-    if (!grant || grant.until <= now) {
-      return 'A thread never merges a pull request on its own: the person merges it, or clicks Merge it on its card, which allows one gh pr merge of that pull request for an hour. Say in your report that it is ready instead.'
-    }
-    if (args.includes('--admin')) return 'gh pr merge --admin skips the repository\'s rules, so a thread never runs it. Merge without it, or say why it cannot be merged.'
-    const target = mergeTarget(args.slice(2))
-    if (target !== 'branch' && target !== grant.pr) {
-      return `The person's Merge it allows merging pull request #${grant.pr} only, not #${target}.`
-    }
-  }
-  return undefined
 }
 
 // ─── The Pull requests tab and badges ───────────────────────────────────────

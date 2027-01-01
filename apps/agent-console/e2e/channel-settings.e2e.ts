@@ -87,7 +87,7 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   const comes = page.waitForEvent('download')
   await box(page).getByRole('link', { name: 'Download the app file' }).click()
   const file = await comes
-  expect(file.suggestedFilename()).toMatch(/\.zip$/)
+  expect(file.suggestedFilename()).toBe('teams-app-quay.zip')
   expect(readFileSync(await file.path()).subarray(0, 2).toString()).toBe('PK')
 
   // the bot does not know who asks for a test message, and the page says what to do first
@@ -302,7 +302,7 @@ test('what the settings file sets up is shown and not changed, and where no page
   }
 })
 
-test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the box is there within a second', async ({ context, bench }) => {
+test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the box is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'gangway', { path: 'channels?open=teams' })
   await added(page)
   await page.getByLabel('Language').selectOption('de')

@@ -3,8 +3,9 @@
  * is the request's API base (`http://127.0.0.1:4110` or `https://localhost:4112/api/v3`), `web`
  * its web base, so every URL in an answer points back at the listener that was asked.
  */
+import { mayMerge } from './git-data.ts'
 import type { FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
-import { git } from './repos.ts'
+import { branchMoves, git, isAncestor } from './repos.ts'
 import type { CheckRun, CommitStatus, FakeState, Pull } from './state.ts'
 
 export interface Bases { api: string; web: string }
@@ -76,8 +77,8 @@ export function repoJson(s: FakeState, r: FixtureRepository, b: Bases, permissio
     owner: accountJson(account, b), html_url: `${b.web}/${r.fullName}`, description: r.description ?? null, fork: false,
     url: `${b.api}/repos/${r.fullName}`, clone_url: `${b.web}/${r.fullName}.git`, default_branch: r.defaultBranch,
     is_template: r.isTemplate === true, ...(r.templateOf ? { template_repository: { full_name: r.templateOf } } : {}),
-    archived: r.archived === true, disabled: false, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true, allow_auto_merge: true,
-    delete_branch_on_merge: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', pushed_at: r.pushedAt ?? '2026-01-01T00:00:00Z',
+    archived: r.archived === true, disabled: false, allow_merge_commit: mayMerge(r, 'merge'), allow_squash_merge: mayMerge(r, 'squash'), allow_rebase_merge: mayMerge(r, 'rebase'), allow_auto_merge: true,
+    delete_branch_on_merge: r.deletesBranches === true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', pushed_at: r.pushedAt ?? '2026-01-01T00:00:00Z',
     ...(permissions ? { permissions: { ...permissions, maintain: permissions.admin, triage: permissions.push } } : {}),
   }
 }
@@ -134,7 +135,8 @@ function patchesOf(cwd: string, from: string, head: string): Map<string, string>
 export function changedFilesJson(s: FakeState, fullName: string, from: string, head: string, b: Bases, opts: { patches?: boolean } = {}) {
   const cwd = s.gitDir(fullName)
   const patches = opts.patches ? patchesOf(cwd, from, head) : null
-  const statuses = git(['diff', '--name-status', '-z', '-M', from, head], { cwd }).stdout.split('\0')
+  // --raw -z: ":<mode> <mode> <sha> <sha> <status>", then the path, or the old and the new one. It has the sha of each file too: one process, and not one for each file
+  const changes = git(['diff', '--raw', '--no-abbrev', '-z', '-M', from, head], { cwd }).stdout.split('\0')
   const counts = git(['diff', '--numstat', '-z', '-M', from, head], { cwd }).stdout.split('\0')
   // --numstat -z: "<added>\t<deleted>\t<path>" or, for a rename, "<added>\t<deleted>\t" then the old and new paths
   const lines = new Map<string, { additions: number; deletions: number }>()
@@ -145,16 +147,15 @@ export function changedFilesJson(s: FakeState, fullName: string, from: string, h
     if (name) lines.set(name, { additions: Number(added) || 0, deletions: Number(deleted) || 0 })
   }
   const files: Array<Record<string, unknown>> = []
-  for (let i = 0; i < statuses.length; i++) {
-    const code = statuses[i]!
+  for (let i = 0; i < changes.length; i++) {
+    const [, , before, after, code] = changes[i]!.split(' ')
     if (!code) continue
     const renamed = code[0] === 'R' || code[0] === 'C'
-    const previous = renamed ? statuses[++i] : undefined
-    const filename = statuses[++i]
+    const previous = renamed ? changes[++i] : undefined
+    const filename = changes[++i]
     if (!filename) continue
     const status = FILE_STATUS[code[0]!] ?? 'modified'
-    const ref = status === 'removed' ? from : head
-    const sha = git(['rev-parse', `${ref}:${filename}`], { cwd }).stdout.trim()
+    const [ref, sha] = status === 'removed' ? [from, before] : [head, after]
     const counted = lines.get(filename) ?? { additions: 0, deletions: 0 }
     const encoded = filename.split('/').map(encodeURIComponent).join('/')
     const patch = patches?.get(filename)
@@ -233,6 +234,26 @@ export function checkRunJson(s: FakeState, c: CheckRun, b: Bases) {
 
 export function statusJson(c: CommitStatus, b: Bases) {
   return { id: c.id, node_id: nodeId('SC', c.id), url: `${b.api}/repos/${c.repo}/statuses/${c.sha}`, state: c.state, context: c.context, description: c.description, target_url: c.targetUrl, created_at: c.createdAt, updated_at: c.createdAt }
+}
+
+/**
+ * `GET /repos/:owner/:repo/activity?ref=` (PRQ-9): who moved a branch, the newest first. Its pages have a cursor, not a number.
+ * https://docs.github.com/en/rest/repos/repos#list-repository-activities
+ */
+export function activityJson(s: FakeState, repo: string, url: URL, b: Bases): { page: unknown[]; link: string | null } {
+  const ref = (url.searchParams.get('ref') ?? '').replace(/^refs\/heads\//, '')
+  const dir = s.gitDir(repo)
+  const all = branchMoves(dir, ref).map((m, i, moves) => ({
+    id: moves.length - i, node_id: nodeId('PSH', moves.length - i), before: m.before ?? '0'.repeat(40), after: m.after, ref: `refs/heads/${ref}`, timestamp: m.at.toISOString(),
+    activity_type: m.before === null ? 'branch_creation' : isAncestor(dir, m.before, m.after) ? 'push' : 'force_push', actor: m.by === null ? null : authorJson(s, m.by, b),
+  }))
+  const most = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page')) || 30))
+  const cursor = /^C(\d+)$/.exec(url.searchParams.get('after') ?? '')
+  const from = cursor ? all.findIndex((m) => m.id < Number(cursor[1])) : 0
+  const page = from < 0 ? [] : all.slice(from, from + most)
+  const next = new URL(url)
+  next.searchParams.set('after', `C${page.at(-1)?.id ?? 0}`)
+  return { page, link: from >= 0 && from + most < all.length ? `<${next}>; rel="next"` : null }
 }
 
 /** GitHub's pagination: `per_page` (default 30, at most 100) and `page`, with a `Link` header. */

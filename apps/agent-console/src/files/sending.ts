@@ -3,7 +3,7 @@
  * a line that breaks costs one piece: the Runtime says how much is there, and the file goes on behind it by itself. What a field does not take is not sent at all.
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
-import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL } from '../api/client.ts'
+import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL, NO_CHANGES } from '../api/client.ts'
 import { wait } from '../api/follow-stream.ts'
 import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
@@ -333,9 +333,10 @@ export class FilesOnTheirWay {
           continue
         }
         if (problem !== null) return this.end(key, id === null && problem === 'gone' ? 'may_not' : problem, (error as ApiError).requestId)
-        // however long it takes until somebody has made room
+        // however long it takes until somebody has made room, or the database takes changes again
         const isNoRoom = error instanceof ApiError && error.reason === DISK_FULL
-        if (error instanceof ApiError && !isNoRoom && error.status >= 500 && ++mistakes >= MOST_MISTAKES) return this.end(key, 'other', error.requestId)
+        const isWaiting = isNoRoom || (error instanceof ApiError && error.reason === NO_CHANGES)
+        if (error instanceof ApiError && !isWaiting && error.status >= 500 && ++mistakes >= MOST_MISTAKES) return this.end(key, 'other', error.requestId)
         isKnown = false
         wasAway = !isNoRoom
         piece = Math.max(Math.floor(piece / 2), PIECE.least)

@@ -8,6 +8,7 @@
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { RepairGroups, StartRepairBatchBody } from '@nexgile/platform-client'
 import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
+import { isOpenOrg } from '../../authz/halted.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -178,13 +179,13 @@ export const orgsWithBatches = ({ app, now }: BatchesEnv): Promise<string[]> =>
     'security.findings',
     async (tx) =>
       (await tx.named('security.batches_due')<{ orgId: string }>`
-        select b.org_id as "orgId" from security_batches b where b.ended_at is null and (b.held_by is null or b.held_by = 'open' or b.asked_at < ${new Date(now() - BATCH_LIMITS.againMs)}) group by b.org_id order by b.org_id limit 1000`).map(({ orgId }) => orgId),
+        select b.org_id as "orgId" from security_batches b where ${isOpenOrg(tx, tx.fragment`b.org_id`)} and b.ended_at is null and (b.held_by is null or b.held_by = 'open' or b.asked_at < ${new Date(now() - BATCH_LIMITS.againMs)}) group by b.org_id order by b.org_id limit 1000`).map(({ orgId }) => orgId),
     { name: 'security.batches_due' },
   )
 
 type LeftOut = 'no_right' | 'no_repository' | 'not_open' | 'refused'
 /** Another moment may let it begin. */
-const LATER: ReadonlySet<string> = new Set(['quota_exceeded', 'rate_limited', 'limit_reached', 'org_suspended'])
+const LATER: ReadonlySet<string> = new Set(['quota_exceeded', 'rate_limited', 'limit_reached', 'org_suspended', 'own_key_refused'])
 
 /** One pull request begins. Answers why it never will, or null. */
 async function begin(env: BatchesEnv, orgId: string, { batch, piece }: { batch: BatchRow; piece: PieceRow }): Promise<LeftOut | null> {

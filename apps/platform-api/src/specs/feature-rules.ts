@@ -29,7 +29,7 @@
  *   the key of its words (`text_key`), which evidence, conclusions and confirmations are compared with.
  * - The kill switch `specs.rule_states` gates the routes; the callers of the other functions check it.
  */
-import { wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
+import { onlyReads, wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
 import { isTouchUp, kindOfRule, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRule, type FeatureRuleKind, type FeatureRuleSection, type RuleMatchInput, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
 import { writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
@@ -366,6 +366,11 @@ export async function markedRules(tx: OrgTx, projectId: string, at: Date): Promi
   return isMarked(rules.counts) ? rules : null
 }
 
+/** `syncFeatureRules` for several features: by id, as everybody who reads several takes them, so that no two readings wait for each other. */
+export async function syncRulesOf(tx: OrgTx, documentIds: readonly string[], at: Date): Promise<void> {
+  for (const id of [...new Set(documentIds)].sort()) await syncFeatureRules(tx, id, at)
+}
+
 /**
  * Bring the rows of a feature document's rules up to its text, when it has a newer revision than they were read at (or
  * with `force`, when a spec's finish may have made a change land). Null for a document that is gone or not a feature.
@@ -376,7 +381,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and kind = 'feature' and spec_id is null and deleted_at is null`
   if (!seen) return null
   const doc: FeatureDocumentRow = { id: seen.id, projectId: seen.projectId, name: seen.name, title: seen.title }
-  if (!seen.behind && !opts.force) return doc
+  // while the database takes no changes, a page shows the rules as they were read last
+  if ((!seen.behind || (await onlyReads(tx))) && !opts.force) return doc
   const [locked] = await tx.named('specs.feature_rules.lock')<{ markdown: string; revision: string; behind: boolean; createdAt: Date; isSameText: boolean }>`
     select markdown, revision::text as revision, ${BEHIND(tx)} as behind, created_at as "createdAt", rules_revision is null or rules_revision = revision as "isSameText"
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`
@@ -517,6 +523,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
  */
 export async function landUnchanged(tx: OrgTx, specId: string, documentId: string, at: Date): Promise<number> {
   if (!(await syncFeatureRules(tx, documentId, at))) return 0
+  await lockFeatures(tx, [documentId])
   const rows = await tx.named('specs.feature_rules.land_unchanged')<{ ruleId: string }>`
     update spec_rule_changes c set landed_at = ${at}, updated_at = ${at}
     from feature_rules r, specs s
@@ -540,11 +547,18 @@ export async function finishRuleChanges(tx: OrgTx, specId: string, at: Date): Pr
 export async function reopenRuleChanges(tx: OrgTx, specId: string, at: Date): Promise<void> {
   const documents = await documentsWithChanges(tx, specId)
   if (documents.length === 0) return
+  await lockFeatures(tx, documents)
   await tx.named('specs.feature_rules.reopen_links')`update spec_rule_changes set landed_at = null, updated_at = ${at} where org_id = ${tx.orgId} and spec_id = ${specId} and landed_at is not null`
   await tx.named('specs.feature_rules.reopen_live')`update feature_rules set live_since = null, live_spec_id = null, updated_at = ${at} where org_id = ${tx.orgId} and live_spec_id = ${specId}`
   await tx.named('specs.feature_rules.reopen_retired')`
     update feature_rules set retired_at = null, retired_reason = null, retired_spec_id = null, replaced_by = null, updated_at = ${at}
     where org_id = ${tx.orgId} and retired_spec_id = ${specId}`
+}
+
+/** Takes these features, in one order, before their rules and the changes of them: who reads a changed text takes it first and then both, the other way round. */
+async function lockFeatures(tx: OrgTx, documentIds: readonly string[]): Promise<void> {
+  await tx.named('specs.feature_rules.lock_features')`
+    select 1 from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray([...documentIds])}::uuid[]) order by id for no key update`
 }
 
 async function documentsWithChanges(tx: OrgTx, specId: string): Promise<string[]> {
@@ -879,9 +893,9 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
     where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
   const out: PromptRule[] = []
+  await syncRulesOf(tx, documents.map((d) => d.id), at)
   for (const d of documents) {
     if (out.length >= max) break
-    if (!(await syncFeatureRules(tx, d.id, at))) continue
     const reasons = opts.certainty ? await uncertainRules(tx, d.id) : new Map<string, Uncertain>()
     for (const r of await ruleRows(tx, d.id)) {
       if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title, ...(r.kind === 'requirement' || r.kind === 'criterion' ? { kind: r.kind } : {}), ...reasons.get(r.id) })

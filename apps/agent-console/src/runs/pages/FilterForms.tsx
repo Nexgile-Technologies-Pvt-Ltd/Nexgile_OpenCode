@@ -1,4 +1,7 @@
 /** What a person writes or ticks for one part of the filter, below its buttons: days, numbers, several values, or all but these. */
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -64,6 +67,8 @@ interface Unit {
   read: Read
   /** For the sentence that says what a number looks like. */
   example: number
+  /** `1.500` can be fifteen hundred of it, and one and a half. */
+  asksAgain?: true
 }
 const POINT = /^\d{1,9}(?:[.,]\d{1,6})?$/
 const decimal = (written: string): number | null => (POINT.test(written) ? Number(written.replace(',', '.')) : null)
@@ -73,13 +78,13 @@ const WHOLE: Unit = {
   read: (written) => (/^\d{1,12}$|^\d{1,3}(?:[.,\s'’]\d{3}){1,3}$/.test(written) ? String(Number(written.replace(/\D/g, ''))) : null),
 }
 const SECONDS: Unit = {
-  shown: (value) => String(Number(value) / 1000), example: 2.5,
+  shown: (value) => clearOf(String(Number(value) / 1000)), example: 2.5, asksAgain: true,
   read: (written) => {
     const seconds = decimal(written)
     return seconds === null ? null : String(Math.round(seconds * 1000))
   },
 }
-const DOLLARS: Unit = { shown: (value) => value, example: 2.5, read: (written) => decimal(written)?.toFixed(6).replace(/\.?0+$/, '') ?? null }
+const DOLLARS: Unit = { shown: clearOf, example: 2.5, asksAgain: true, read: (written) => decimal(written)?.toFixed(6).replace(/\.?0+$/, '') ?? null }
 const SCORE: Unit = {
   shown: (value) => value, example: 3.5,
   read: (written) => {
@@ -110,10 +115,12 @@ export function Numbers({ part, filter, onFilter }: FormProps & { part: OfNumber
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const written = fields.map(([field]) => ({ field, text: String(form.get(field)).trim() }))
-    const wrong = written.filter(({ text }) => (text === '' ? written.every((one) => one.text === '') : unit.read(text) === null)).map(({ field }) => field)
+    const isTwoWays = (text: string): boolean => unit.asksAgain === true && isUnclear(text)
+    const wrong = written.filter(({ text }) => (text === '' ? written.every((one) => one.text === '') : isTwoWays(text) || unit.read(text) === null)).map(({ field }) => field)
     const example = new Intl.NumberFormat(language).format(unit.example)
     if (wrong.length > 0) {
-      setProblem({ fields: wrong, words: t(part === 'score' ? 'runs.find.score.noScore' : 'runs.find.noNumber', { example }) })
+      const isUnsure = written.some(({ text }) => isTwoWays(text))
+      setProblem({ fields: wrong, words: isUnsure ? t('inbox.field.unclear') : t(part === 'score' ? 'runs.find.score.noScore' : 'runs.find.noNumber', { example }) })
       return event.currentTarget.querySelector<HTMLInputElement>(`[name="${wrong[0]}"]`)?.focus()
     }
     const values = written.map(({ text }) => (text === '' ? undefined : unit.read(text)!))
@@ -177,9 +184,9 @@ export function Several({ part, groups, filter, choices, onFilter, onBack }: For
   const all = groups.flatMap(({ options }) => options)
   // an address can ask for what no run of this time has
   const [unknown] = useState(() => chosen.filter((value) => !all.some((option) => option.value === value)).map((value) => ({ value, words: valueWords(texts, part, value, filter, choices) })))
-  const wanted = search.trim().toLocaleLowerCase()
+  const wanted = lookedFor(search.trim())
   const fits = [{ name: null, options: unknown }, ...groups]
-    .map(({ name, options }) => ({ name, options: options.filter(({ words }) => `${name ?? ''} ${words}`.toLocaleLowerCase().includes(wanted)) }))
+    .map(({ name, options }) => ({ name, options: options.filter(({ words }) => lookedFor(`${name ?? ''} ${words}`).includes(wanted)) }))
     .filter(({ options }) => options.length > 0)
   const send = (event: FormEvent): void => {
     event.preventDefault()
@@ -189,7 +196,7 @@ export function Several({ part, groups, filter, choices, onFilter, onBack }: For
   return (
     <Box title={partName(texts, part)} problem={problem} problemId={id} onSubmit={send} onBack={onBack}>
       <Ways part={part} isOther={isOther} onOther={setOther} />
-      {all.length + unknown.length > MANY && <input type="search" value={search} autoComplete="off" aria-label={t('runs.find.several.search')} placeholder={t('runs.find.several.search')} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
+      {all.length + unknown.length > MANY && <LookFor value={search} autoComplete="off" aria-label={t('runs.find.several.search')} placeholder={t('runs.find.several.search')} onLook={setSearch} onKeyDown={(event) => {
         // it looks for one of them, and does not send the whole form
         if (event.key === 'Enter') event.preventDefault()
       }} className={FIELD} />}

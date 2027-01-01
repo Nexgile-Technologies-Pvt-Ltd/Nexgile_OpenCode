@@ -134,12 +134,24 @@ const isPlaceIn = (keys: readonly string[], address: string): boolean => {
   return keys.some((key) => key === forbidden || key.startsWith(`${forbidden}/`));
 };
 
+/** The addresses that a place stands for: the repository, and the folder in it. */
+const keysOf = ({ url, path }: { url: string; path?: string }): string[] => [marketplaceAddressKey(url), ...(path ? [`${marketplaceAddressKey(url)}/${path}`.toLowerCase()] : [])];
+
+/** Why nothing is fetched from there, before anybody asks there; undefined when it may be. What is in it is judged when it is here. */
+export function placeRefusal(workspaceRoot: string, place: { url: string; path?: string }): string | undefined {
+  const rules = pluginRules(workspaceRoot);
+  if (!rules) return undefined;
+  const keys = keysOf(place);
+  return rules.forbiddenMarketplaces.some((one) => isPlaceIn(keys, one)) || rules.forbidden.some(({ address }) => address !== null && isPlaceIn(keys, address))
+    ? `${rules.organization} has forbidden the plugins of ${place.url}.`
+    : undefined;
+}
+
 /** Which of the forbidden plugins this folder holds, under whatever name. */
 export function forbiddenHere({ forbidden, forbiddenMarketplaces }: Pick<PluginRules, 'forbidden' | 'forbiddenMarketplaces'>, { name, path, record }: LyingPlugin): 'plugin' | 'marketplace' | null {
   if (forbidden.length === 0 && forbiddenMarketplaces.length === 0) return null;
   const from = record?.source;
-  const address = from && (from.type === 'git' || from.type === 'marketplace') ? from.url : undefined;
-  const keys = address ? [marketplaceAddressKey(address), ...('path' in from! && from.path ? [`${marketplaceAddressKey(address)}/${from.path}`.toLowerCase()] : [])] : [];
+  const keys = from && (from.type === 'git' || from.type === 'marketplace') && from.url ? keysOf({ url: from.url, ...(from.path && { path: from.path }) }) : [];
   if (forbiddenMarketplaces.some((one) => isPlaceIn(keys, one))) return 'marketplace';
   const { declaredName } = readPluginManifest(path);
   const names = [name, ...(declaredName ? [declaredName] : []), ...(from?.type === 'marketplace' && from.plugin ? [from.plugin] : [])];
@@ -173,7 +185,9 @@ export function judgePlugins(workspaceRoot: string, all: readonly LyingPlugin[],
   }
   // Installed from the list, which does not have it any more
   for (const [name, record] of Object.entries(records)) {
-    if (rules && isAsked(name) && record.source.type === 'organization' && !rules.plugins.some((one) => one.name === name)) out.set(name, held({ name, path: '', record }, rules.which === 'none' ? (rules.unknown ? 'unknown' : 'none') : 'not_listed'));
+    if (!rules || !isAsked(name) || record.source.type !== 'organization' || rules.plugins.some((one) => one.name === name)) continue;
+    const why = rules.unknown ? 'unknown' : rules.which === 'none' ? 'none' : rules.forbidden.some((one) => one.name !== null && isPlugin(one.name, name)) ? 'forbidden' : 'taken';
+    out.set(name, held({ name, path: '', record }, why));
   }
   return [...out.values()].map((one) => {
     if (one.heldBack || !only || only.some((entry) => matchesGlob(entry, one.name))) return one;
@@ -212,6 +226,7 @@ export function heldBackSentence(name: string, { why, by }: PluginHeldBack): str
   switch (why) {
     case 'none': return `${by} does not allow plugins.`;
     case 'not_listed': return `${by} allows only the plugins on its list, and "${name}" is not on it.`;
+    case 'taken': return `${by} has taken the plugin "${name}" off its list.`;
     case 'forbidden': return `${by} has forbidden the plugin "${name}".`;
     case 'forbidden_marketplace': return `${by} has forbidden the marketplace that "${name}" comes from.`;
     case 'changed': return `A file of "${name}" is not the one that ${by} looked at, so it is not used.`;

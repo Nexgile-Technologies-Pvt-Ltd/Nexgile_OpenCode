@@ -7,6 +7,26 @@ const envelope = (event: Record<string, unknown>) => ({ type: 'event_callback', 
 const heard = (event: Record<string, unknown>, hearsPrograms = true) => toldOfRooms(envelope(event), BOT, { hearsPrograms })
 const NOTHING = { kind: 'nothing' as const }
 
+// https://docs.slack.dev/reference/events/message/message_changed and message_deleted
+describe('a message that somebody changes or deletes', () => {
+  const was = (text: string) => ({ type: 'message', user: 'U123ABC456', text, ts: '1355517523.000005' })
+  const at = { type: 'message', channel: 'C123ABC456', channel_type: 'channel', ts: '1358878755.000001' }
+  const changed = (from: string, to: string) => heard({ ...at, subtype: 'message_changed', message: was(to), previous_message: was(from) })
+  const deleted = (text: string) => heard({ ...at, subtype: 'message_deleted', deleted_ts: '1355517523.000005', previous_message: was(text) })
+  const called = '<@U0BOT> repair it'
+
+  test('says whether it names the bot, which may not have heard it before, and when it was written', () => {
+    expect(changed(called, `${called} now`)).toMatchObject({ event: { kind: 'changed', about: 'C123ABC456/1355517523.000005', isCall: true, saidAt: '2012-12-14T20:38:43.000Z', writtenAt: '2013-01-22T18:19:15.000Z' } })
+    expect(deleted(called)).toMatchObject({ event: { kind: 'deleted', about: 'C123ABC456/1355517523.000005', isCall: true, text: '' } })
+  })
+  test('of other people, without the name of the bot: nobody is called', () => {
+    for (const told of [changed('One', 'Two'), changed(called, 'Never mind'), deleted('One')]) expect((told as { event: object }).event).not.toHaveProperty('isCall')
+  })
+  test('with the name of the bot for the first time: it is a message', () => {
+    expect(changed('repair it', called)).toMatchObject({ event: { kind: 'message', key: 'C123ABC456/1355517523.000005' } })
+  })
+})
+
 describe('a sign on a message', () => {
   // https://docs.slack.dev/reference/events/reaction_added
   const ADDED = { type: 'reaction_added', user: 'U123ABC456', reaction: 'thumbsup', item_user: 'U222222222', item: { type: 'message', channel: 'C123ABC456', ts: '1360782400.498405' }, event_ts: '1360782804.083113' }

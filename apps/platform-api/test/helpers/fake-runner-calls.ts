@@ -22,6 +22,7 @@ import {
   RunnerCallError,
   type CallRunner,
   type RunnerCallDeps,
+  type RunnerCallOptions,
   type RunnerCallTarget,
   type SubscribeRunner,
 } from '../../src/modules/runners/call-runner.ts'
@@ -34,7 +35,7 @@ export interface RecordedCall {
   /** The arguments of a call (none for a subscription). */
   args: unknown[]
   actingFor: PlatformCallActingFor
-  wake: boolean
+  wake: NonNullable<RunnerCallOptions['wake']>
   timeoutMs: number
   /** How long the call would wait for a runner that still clones its repositories (only when it asked to). */
   startingMs?: number

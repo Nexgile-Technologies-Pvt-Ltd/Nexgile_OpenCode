@@ -12,7 +12,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
 import { changeLines, withSide } from './entry-changes'
-import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { approveWords, checkWords, entryName, fieldLabel, ownerWords, placeInText, rowsOf, sourceWords, valueWords, withOwnerName, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import type { MapDecide, MapEntry, MapKey } from './map-entry'
 import { SourceNames, useMapText } from './map-text'
@@ -28,9 +28,9 @@ import './rule-pair.css'
 const MOST_LINES = 15
 
 /** Every field of the entry. How a program does it is a part of what somebody approves, so it is there too, folded in. */
-export function Says({ entry }: { entry: Pick<MapEntry, 'kind' | 'content'> }) {
+export function Says({ entry }: { entry: Pick<MapEntry, 'kind' | 'content'> & Partial<Pick<MapEntry, 'ownerPerson'>> }) {
   const t = useMapText()
-  const rows = useMemo(() => rowsOf(t, entry.kind, entry.content), [t, entry])
+  const rows = useMemo(() => rowsOf(t, entry.kind, withOwnerName(entry)), [t, entry])
   const technical = rows.filter((row) => row.technical)
   return (
     <>
@@ -79,7 +79,9 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
   )
 }
 
-export function Origin({ source }: { source: StudioMapSource }) {
+export interface PaperWays { hrefOf(fileId: string, passage?: string | null): string | null; page(place: string): string; /** Said of one that this person may not open. */ closed: string }
+/** `papers`: how a page opens a document of Knowledge at its words. A document without a name is one that this person may not open. */
+export function Origin({ source, papers }: { source: StudioMapSource; papers?: PaperWays }) {
   const t = useMapText()
   const nameOf = useContext(SourceNames)
   const { kind, ref, place, quote, access, readAt, foundBy } = source
@@ -89,9 +91,12 @@ export function Origin({ source }: { source: StudioMapSource }) {
     : t(`studio.map.found.${foundBy.method}`)
   // the name of a document says what it is, and the others need the word before it
   const where = kind === 'document' ? written(ref) : kind === 'database' && nameOf !== null ? nameOf(ref) : sourceWords(t, `${kind} ${ref}`)
+  if (papers && kind === 'document' && ref === '') return <li className="text-secondary" data-entry-source={access} data-source-closed="">{papers.closed}</li>
+  const at = place ? t('studio.changes.value.sourcePlace', { source: where, place: papers?.page(place) ?? written(place) }) : where
+  const href = source.file === null ? null : papers?.hrefOf(source.file, source.passage) ?? null
   return (
     <li className="flex min-w-0 flex-col gap-1.5" data-entry-source={access}>
-      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place: written(place) }) : where}</p>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{href === null ? at : <ShellLink href={href} className={LINK} data-open-paper="">{at}</ShellLink>}</p>
       {access === 'closed' ? <p className="text-secondary" data-source-closed="">{t('studio.map.sourceClosed')}</p>
         : quote && <blockquote dir="auto" className="rule-paper"><mark>{written(quote)}</mark></blockquote>}
       {(how || readAt) && <p className="text-label-sm text-secondary">{[how, readAt && t('studio.map.readAt', { time: formatDate(readAt) })].filter(Boolean).join(' ')}</p>}
@@ -115,6 +120,47 @@ export function Points({ points, entry, onAnswer }: { points: readonly StudioMap
         </li>
       ))}
     </ul>
+  )
+}
+
+/** What somebody else did with it while this person had it open, and why their own decision did not go through. */
+export function News({ entry, was, refused, onSeen }: { entry: MapEntry; was: MapEntry | null; refused: unknown; onSeen(): void }) {
+  const t = useMapText()
+  const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
+  if (!was && refused === null) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
+      <Problem error={refused} />
+      {was && (
+        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent p-3">
+          <p className="font-medium">{t(entry.state === was.state ? 'studio.map.changed.title' : 'studio.map.changed.decided', { state: t(`studio.map.state.${entry.state}`) })}</p>
+          {sinceSeen && sinceSeen.length > 0 && <Changes lines={sinceSeen} />}
+        </div>
+      )}
+      <SecondaryButton onClick={onSeen} className="self-start" data-entry-seen="">{t('studio.map.changed.seen')}</SecondaryButton>
+    </div>
+  )
+}
+
+/** Why this person cannot approve it as it is. Nothing, when they can. */
+export function WhyNot({ entry, mayDecide, children }: { entry: MapEntry; mayDecide: boolean; /** More about it, in the same box. */ children?: ReactNode }) {
+  const t = useMapText()
+  const id = useId()
+  // Who may not decide needs one sentence, and not all that would be in the way of somebody else
+  const userId = useKnownSession().session?.user.id
+  // to whoever answers for a variant, the page says that the table comes first: with it they may decide
+  const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
+  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
+  if (blocks.length === 1 && blocks[0] === 'you_did') return <div tabIndex={-1} data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div>
+  if (blocks.length === 0) return null
+  return (
+    <div role="group" tabIndex={-1} aria-labelledby={`${id}-says`} aria-describedby={`${id}-why`} className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
+      <p id={`${id}-says`} className="font-medium">{t('studio.map.blocked')}</p>
+      <ul id={`${id}-why`} className="list-disc ps-5">
+        {blocks.map((block) => <li key={block} className="wrap-anywhere">{t(`studio.map.refused.${block}`, { name: entry.ownerPerson?.name ?? ownerWords(t, entry.owner) })}</li>)}
+      </ul>
+      {children}
+    </div>
   )
 }
 
@@ -153,6 +199,8 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   card?(heading: Ref<HTMLHeadingElement>): ReactNode
   /** Where it comes from, when the map has more to say about that than its sources. */
   from?: ReactNode
+  /** From where somebody gave a proposal that no program found. */
+  givenFrom?(from: NonNullable<MapEntry['from']>): ReactNode
   /** At the end, where the entry is kept, such as its file. */
   keptIn?: ReactNode
   hrefOf(key: MapKey): string
@@ -178,18 +226,12 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, givenFrom, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
   const t = useMapText()
   const id = useId()
-  const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content, entry.rule) : null), [t, entry])
   const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: changeLines(t, entry.kind, entry.content, withSide(entry.content, one.changes, 'after'), entry.rule) })), [t, entry])
   const isOnlyUnsaid = (entry.state === 'draft' || entry.state === 'tested') && entry.approved?.changes.length === 0
-  // Who may not decide needs one sentence, and not all that would be in the way of somebody else
-  const userId = useKnownSession().session?.user.id
-  // to whoever answers for a variant, the page says that the table comes first: with it they may decide
-  const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
-  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
   const name = entryName(entry)
   const checks = (
     <Section title={t('studio.map.part.checks')} name="checks">
@@ -276,10 +318,11 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
       )}
       {proposals.length > 0 && (
         <Section title={t('studio.map.part.proposals')} name="proposals">
-          <p className="text-secondary">{t('studio.map.proposalsAbout')}</p>
-          {proposals.map(({ digest, at, lines, open }, nth) => (
+          <p className="text-secondary">{t(proposals.some(({ from: given }) => given) ? 'studio.map.proposalsGiven' : 'studio.map.proposalsAbout')}</p>
+          {proposals.map(({ digest, at, lines, open, from: given }, nth) => (
             <div key={digest} className="flex min-w-0 flex-col gap-2 rounded-md border border-[color:var(--border-control)] p-3" data-entry-proposal={digest}>
               <p id={`${id}-proposal-${nth}`} className={LABEL}>{formatDateTime(at)}</p>
+              {given && givenFrom?.(given)}
               <Changes lines={lines} />
               {open.length > 0 && <Points points={open} entry={entry} />}
               {mayDecide && (
@@ -311,18 +354,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           <p className="text-label-sm text-secondary">{t(`studio.map.about.${entry.kind}`)}</p>
         </header>}
 
-        {(was || refused !== null) && (
-          <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
-            <Problem error={refused} />
-            {was && (
-              <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent p-3">
-                <p className="font-medium">{t(entry.state === was.state ? 'studio.map.changed.title' : 'studio.map.changed.decided', { state: t(`studio.map.state.${entry.state}`) })}</p>
-                {sinceSeen && sinceSeen.length > 0 && <Changes lines={sinceSeen} />}
-              </div>
-            )}
-            <SecondaryButton onClick={onSeen} className="self-start" data-entry-seen="">{t('studio.map.changed.seen')}</SecondaryButton>
-          </div>
-        )}
+        <News entry={entry} was={was} refused={refused} onSeen={onSeen} />
 
         {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
@@ -330,18 +362,11 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (
           <Notice tone="info">{t('studio.map.approvedSoFar', { at: entry.approvals.given.length, of: entry.approvals.needed, names: entry.approvals.given.map(({ person }) => person?.name ?? t('studio.map.somebody')).join(', ') })}</Notice>
         )}
-        {blocks.length === 1 && blocks[0] === 'you_did' ? <div data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div> : blocks.length > 0 && (
-          <div className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
-            <p className="font-medium">{t('studio.map.blocked')}</p>
-            <ul className="list-disc ps-5">
-              {blocks.map((block) => <li key={block} className="wrap-anywhere">{t(`studio.map.refused.${block}`, { name: entry.ownerPerson?.name ?? ownerWords(t, entry.owner) })}</li>)}
-            </ul>
-          </div>
-        )}
+        <WhyNot entry={entry} mayDecide={mayDecide} />
         {entry.problems.length > 0 && (
           <Section title={t('studio.map.part.problems')} name="problems">
             <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">
-              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}</>}</li>)}
+              {entry.problems.map(({ path, message, at }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message, at }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}{placeInText(t, at)}</>}</li>)}
             </ul>
           </Section>
         )}

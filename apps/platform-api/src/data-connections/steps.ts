@@ -22,5 +22,6 @@ export function ofTheDay(bytes: number, { rowRules, limits, manages }: { rowRule
 }
 
 /** The numbers of a question, as they are for whoever asked it. */
+export const callsOf = ({ ownRows, calls }: Pick<QuestionRow, 'ownRows' | 'calls'>, manages: boolean): number | null => (manages || !ownRows ? calls : orNull(calls))
 export const costOf = ({ ownRows, statedBytes, readBytes, usd }: Pick<QuestionRow, 'ownRows' | 'statedBytes' | 'readBytes' | 'usd'>, manages: boolean): Pick<QuestionRow, 'statedBytes' | 'readBytes' | 'usd'> =>
   manages || !ownRows ? { statedBytes, readBytes, usd } : { statedBytes: orNull(statedBytes), readBytes: orNull(readBytes), usd: orNull(usd) }

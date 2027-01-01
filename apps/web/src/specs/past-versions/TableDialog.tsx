@@ -1,5 +1,5 @@
 /**
- * JSY-5: **Take over history from a table**, on a project's History page: one CSV file with the earlier versions and
+ * JSY-5: **Take over history from a table**, on a project's History page: one CSV or Excel file with the earlier versions and
  * approvals of many documents. The person chooses the file, sees what each row would become and what is wrong with the
  * rows that cannot be taken over, and then takes over the others at once. A file that changed in between is read again
  * first. Shown to people who may restore versions while `specs.past_versions` is on.
@@ -34,6 +34,9 @@ export const ROW_PROBLEM_KEYS: Readonly<Record<PastVersionRowProblem, string>> =
   link_invalid: 'specs.pastVersions.table.problem.linkInvalid',
   too_many: 'specs.pastVersions.table.problem.tooMany',
 }
+
+/** A table by its name, or a file whose name does not say what it is. */
+export const isTable = ({ name }: { name: string }): boolean => /\.(?:csv|tsv|txt|xls[xm])$/i.test(name) || !/\.\w{2,5}$/.test(name)
 
 /** The most rows drawn of each list; the counts are of all. */
 export const ROWS_SHOWN = 100
@@ -159,7 +162,7 @@ export function TableDialog({ client, orgId, projectId, onClose }: { client: Pas
           client={client}
           orgId={orgId}
           projectId={projectId}
-          start=".csv"
+          accept={isTable}
           chosen={file}
           empty={t('specs.sources.add.noFiles')}
           fault={null}

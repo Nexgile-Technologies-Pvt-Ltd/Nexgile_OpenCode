@@ -36,6 +36,15 @@ export const THREAD_PANE_MAX_STEPS = 300
 /** A report's text on its folded card in the project chat: longer is cut there; Show more gives it whole. */
 export const REPORT_CARD_MAX_CHARS = 2_000
 
+/** What the app itself writes as the report of a turn that ended without one. A page shows each in the language of whoever reads it (`builtIn`). */
+export const REPORTS_OF_THE_APP = {
+  stopped: 'Stopped before it reported.',
+  timedOut: 'Its turn timed out before it reported.',
+  failed: 'Its turn failed before it reported.',
+  withoutSummary: 'Finished without a summary.',
+  withoutWords: 'Ended without a report or a last message.',
+} as const
+
 /**
  * A report's summary as its card holds it: whole, or cut at `REPORT_CARD_MAX_CHARS` on a line or
  * word end with "…" while the card is folded (it shows three lines of that). `cut` says it was longer.

@@ -20,13 +20,14 @@ import { OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { bodiesOf, headsOf, partId, partOfId, partsOfRuleFile, withBody, type JsonGroup } from '@nexgile/agent-spec/tables'
 import {
   STUDIO_MAP_LIMITS as L, StudioMapDecide, type StudioFileInput, type StudioMadeBy, type StudioMapApprove, type StudioMapApproved, type StudioMapConflict, type StudioMapDecided, type StudioMapEntry, type StudioMapHistory, type StudioMapKey, type StudioMapList, type StudioMapQuery,
-  type StudioMapRefusal, type StudioMapReviewers, type StudioMapSettings, type StudioMapState,
+  type StudioMapRefusal, type StudioMapReviewers, type StudioMapSet, type StudioMapSettings, type StudioMapState,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
@@ -133,9 +134,10 @@ export async function mapReviewers(tx: OrgTx, projectId: string): Promise<Studio
   return { people: await reviewersOf(tx, projectId) }
 }
 
-export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, to: StudioMapSettings): Promise<StudioMapSettings> {
+export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { was, ...to }: StudioMapSet): Promise<StudioMapSettings> {
   const head = await holdMap(tx, await holdProject(tx, projectId))
   await refuseChange(env, tx, actor, projectId, 'project')
+  refuseOverwriting<StudioMapSettings>({ peopleForFinal: head.peopleForFinal }, to, was)
   if (head.peopleForFinal !== to.peopleForFinal) {
     await setHead(tx, projectId, to)
     await record(env, tx, actor, 'studio.map.settings_changed', projectId, { peopleForFinal: { from: head.peopleForFinal, to: to.peopleForFinal } })

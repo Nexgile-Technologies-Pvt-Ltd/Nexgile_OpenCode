@@ -29,13 +29,15 @@ export type ThreadGitHost = Pick<
   ThreadGitHub,
   'prForBranch' | 'prCreate' | 'branchOnRemote' | 'prBody' | 'prEditBody' | 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'
 > &
-  Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog' | 'checkAt'>> & {
+  Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog' | 'checkAt' | 'prSetBase' | 'prReopen'>> & {
     /** PRQ-11: the team's template for pull requests, for the repository at `cwd`; undefined without one. Throws `TemplateProblem` for one that cannot be used. */
     prTemplate?(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined>
     /** Who opens and merges the requests of the repository at `cwd`: the thread with `gh` (`agent`, the default) or this host. */
     requestsBy?(cwd: string): Promise<RequestsBy>
     /** SCN-7: whether the new lines of a change are like public code, and what the organisation wants then; undefined where nobody looks. */
     codeCheck?(cwd: string, change: CodeToCheck): Promise<CodeCheck | undefined>
+    /** PRQ-10: throws, in words, when one of these people may not write to the repository at `cwd` (CTL-5); absent where nobody is asked. */
+    mayWrite?(cwd: string, people: readonly string[]): Promise<void>
   }
 
 let installed: ThreadGitHost | null = null
@@ -84,8 +86,19 @@ export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
       if (!host.checkAt) throw new Error('The checks of this Git host cannot be read here.')
       return host.checkAt(cwd, sha, name, branch)
     },
+    prSetBase: async (cwd, pr, base) => {
+      const host = pick()
+      if (!host.prSetBase) throw new Error('This Git host cannot change into which branch a pull request goes.')
+      return host.prSetBase(cwd, pr, base)
+    },
+    prReopen: async (cwd, pr) => {
+      const host = pick()
+      if (!host.prReopen) throw new Error('This Git host cannot open a closed pull request again.')
+      return host.prReopen(cwd, pr)
+    },
+    mayWrite: async (cwd, people) => pick().mayWrite?.(cwd, people),
     prTemplate: async (cwd, change) => pick().prTemplate?.(cwd, change),
-    requestsBy: cwd => requestsByOf(pick(), cwd),
+    requestsBy: async cwd => (await pick().requestsBy?.(cwd)) ?? 'agent',
     codeCheck: async (cwd, change) => pick().codeCheck?.(cwd, change),
   }
 }

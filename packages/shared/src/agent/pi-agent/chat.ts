@@ -208,7 +208,10 @@ export async function* chatImpl(
     // re-stamp doesn't invalidate the prompt cache. buildVolatileContextParts
     // consumes the one-shot mode-change signal, so it is called exactly once.
     const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, this._sessionId);
-    const { stableParts, volatileParts } = this.promptBuilder.withGit(await git, () => ({
+    const repository = await git;
+    // Stopped while the turn was prepared, when there was no run yet that could be aborted. Nothing waits from here on
+    if (this.wasStopped()) return;
+    const { stableParts, volatileParts } = this.promptBuilder.withGit(repository, () => ({
       stableParts: this.promptBuilder.buildStableContextParts(),
       volatileParts: this.promptBuilder.buildVolatileContextParts({ plansFolderPath }, sourceContext),
     }));

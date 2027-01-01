@@ -9,8 +9,8 @@
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
  * (`skills/skill-shell-process.ts`), stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
- * server's test, the Settings and pages pools), `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18) and the
- * scripts of `transform_data` and `script_sandbox` (`script-launch.ts`). Agent Bash commands and a session's stdio MCP servers are
+ * server's test, the Settings and pages pools), `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18), the
+ * scripts of `transform_data` and `script_sandbox`, and those of automations and pages (`script-launch.ts`). Agent Bash commands and a session's stdio MCP servers are
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
@@ -95,7 +95,8 @@ export function getCommandLauncher(): CommandLauncher | null {
 }
 
 /** `/bin/sh -c <line>` as a launcher's inner program: how a shell request runs inside the sandbox. */
-export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>): { file: string; args: string[] } {
-  if (req.shell) return { file: '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
+export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { file: string; args: string[] } {
+  // MCH-11: on Windows the shell of Git, which the agent's own commands run in, too
+  if (req.shell) return { file: platform === 'win32' ? env.CLAUDE_CODE_GIT_BASH_PATH || 'bash.exe' : '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
   return { file: req.command, args: [...(req.args ?? [])] }
 }

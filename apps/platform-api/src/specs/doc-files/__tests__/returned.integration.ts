@@ -304,6 +304,71 @@ describe('a file that came back', () => {
     expect((await read(rejected.doc.id, rejected.file)).documents[0]!.items).toMatchObject([{ words: '10 seconds', place: 'gone', as: 'comment', anchor: null }])
   })
 
+  test('with new beginnings of paragraphs, rows, a picture and the words of two people at one place: nothing is lost, and the accepted text is what Word shows (#2498)', async () => {
+    const doc = await newDocument(await checkout())
+    const ANN = { author: 'Ann', at: '2026-12-22T10:01:00Z' }
+    const word = await editorOf(doc.id)
+    word
+      // Ann corrects what Bob wrote, and writes on behind it
+      .insert('PayPal and an invoice', ' or a transfer from Europe')
+      .replace('from Europe', 'from the EU', ANN)
+      .insert('on a Sunday', ' or a holiday')
+      .insert(' or a holiday', ' in Spain', ANN)
+      .insert('PayPal opens in a', ' ')
+      .insert('was charged. ', 'We are sorry.')
+      .splitBefore('The cart stays')
+      .joinAfter('A parcel to an island')
+      .removeRow('2,500 EUR')
+      .removeRow('20 EUR')
+      .picture('with the tax', 'The new bill')
+      .picture('names the limit', '')
+      // a paragraph may stand beside code, and the code may go
+      .addParagraphs('LAST_HOUR', ['On Saturdays it is 12.'])
+    const [document] = (await read(doc.id, word.save())).documents
+    expect(document!.untracked).toBe(0)
+    expect(document!.items.filter((i) => i.as === 'comment').map((i) => [i.kind, i.paragraph, i.place])).toEqual([
+      ['insert', 'picture', 'found'],
+      ['delete', null, 'found'],
+      ['insert', 'picture', 'found'],
+      ['delete', 'joined', 'found'],
+      ['insert', 'split', 'found'],
+    ])
+    expect((await added(doc.id, document!.items)).map((o) => o.outcome)).toEqual(document!.items.map(() => 'added'))
+    expect((await threads(doc.id)).map((t) => [t.anchor.type === 'range' && t.anchor.quote.exact.slice(0, 20), t.comments[0]!.body]).sort()).toEqual(
+      [
+        ['The payment page sho', 'Suggested in Word: add the picture “The new bill”, which is in the Word file'],
+        ['PayPal', 'Suggested in Word: delete “PayPal | 1 EUR | 2,500 EUR | Everyone\nInvoice | 20 EUR | 500 EUR | Customers with three paid orders”'],
+        ['An order above the l', 'Suggested in Word: add a picture, which is in the Word file'],
+        ['Orders placed before', 'Suggested in Word: “Orders placed before 14:00 leave the same day. Orders placed…” goes on in the paragraph before it'],
+        ['When the bank does n', 'Suggested in Word: begin a new paragraph before “The cart stays as it was, and the customer can try again.”'],
+      ].sort(),
+    )
+    await w.call(P.owner, 'POST', `${org()}/documents/${doc.id}/suggestions/decide`, { decision: 'accept' })
+    await until(doc.id, (m) => m.includes('from the EU'))
+    const now = await markdownOf(doc.id)
+    expect(now).toContain('We accept cards, PayPal and an invoice or a transfer from the EU for customers we know.')
+    expect(now).toContain('Orders placed on a Sunday or a holiday in Spain leave on Monday.')
+    expect(now).toContain('nothing was charged. We are sorry. The cart stays as it was')
+    expect(now).toContain('const LAST_HOUR = 14\n```\n\nOn Saturdays it is 12.\n\n## Errors')
+    // the same file again brings nothing
+    expect((await read(doc.id, word.save())).documents[0]!.items).toEqual([])
+  })
+
+  test('tells how many paragraphs were changed or taken out without tracking, and counts no comment of the Markdown (#2498)', async () => {
+    const doc = await newDocument(`<!-- Write what the team decided. -->\n\n${await checkout()}`)
+    const untracked = async (edit: (word: WordEditor) => unknown) => {
+      const word = await editorOf(doc.id)
+      edit(word)
+      return (await read(doc.id, word.save())).documents[0]!.untracked
+    }
+    expect(await untracked(() => undefined)).toBe(0)
+    expect(await untracked((word) => word.typeOver('three times', 'five times').dropParagraph('A card is charged').dropParagraph('Do we need a paper invoice?'))).toBe(3)
+    const old = await editorOf(doc.id)
+    old.dropParagraph('A card is charged')
+    await edit(doc.id, (await markdownOf(doc.id)).replace('three times', 'four times'))
+    expect((await read(doc.id, old.save())).documents[0]!.untracked).toBe(1)
+  })
+
   test('of an older version says so, and what is gone or changed is not lost', async () => {
     const markdown = await checkout()
     const doc = await newDocument(markdown)

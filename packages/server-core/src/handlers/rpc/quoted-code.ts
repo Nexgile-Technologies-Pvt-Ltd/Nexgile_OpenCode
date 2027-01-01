@@ -3,10 +3,11 @@
  * while the runner still has the checkouts as the answer read them. Reads only files inside the checkouts folder, none that
  * a link leads out of, and answers with lines of the answer itself, never with text of a file.
  */
-import { readFile, realpath, stat } from 'fs/promises'
+import { realpath, stat } from 'fs/promises'
 import { join, sep } from 'path'
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import { compareQuoted, quotedCode, type QuotedCodeDifference } from '@nexgile/shared/specs/quoted-code'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** A larger file is not compared. */
 const FILE_BYTES_MAX = 4 * 1024 * 1024
@@ -21,7 +22,7 @@ async function fileText(root: string, repository: string, path: string): Promise
     if (!inside.startsWith(root + sep) || !file.startsWith(inside + sep)) return null
     const info = await stat(file)
     if (!info.isFile() || info.size > FILE_BYTES_MAX) return null
-    return decodeSource(await readFile(file))?.text ?? null
+    return decodeSource(await readProjectFile(file))?.text ?? null
   } catch {
     return null
   }

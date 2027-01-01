@@ -335,7 +335,7 @@ function madeUp(n: number): TaskMessage {
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`a thousand messages that were checked, ${look.colorScheme}, ${look.width} pixels wide: at once there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed a thousand messages that were checked, ${look.colorScheme}, ${look.width} pixels wide: at once there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Look into {{event.title}}.')
     await addressByApi(ws, id)
     await saveByApi(ws, id, { ...SENTENCE, sentence: `Only when ${'Kundenzufriedenheitsumfrage'.repeat(8)} <b>x</b> שלום 😀`, monthUsd: 5 })

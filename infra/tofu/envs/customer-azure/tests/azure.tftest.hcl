@@ -82,14 +82,14 @@ mock_provider "azurerm" {
   }
   mock_resource "azurerm_storage_account" {
     defaults = {
-      id                    = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Storage/storageAccounts/nexgilecustshop1a1b2c"
-      primary_blob_endpoint = "https://nexgilecustshop1a1b2c.blob.core.windows.net/"
-      primary_web_host      = "nexgilecustshop1a1b2c.z13.web.core.windows.net"
+      id                    = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Storage/storageAccounts/nexgilecustshop18a731"
+      primary_blob_endpoint = "https://nexgilecustshop18a731.blob.core.windows.net/"
+      primary_web_host      = "nexgilecustshop18a731.z13.web.core.windows.net"
     }
   }
   mock_resource "azurerm_storage_container" {
     defaults = {
-      id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Storage/storageAccounts/nexgilecustshop1a1b2c/blobServices/default/containers/nexgile-custshop1-objects"
+      id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Storage/storageAccounts/nexgilecustshop18a731/blobServices/default/containers/nexgile-custshop1-objects"
     }
   }
   mock_resource "azurerm_role_definition" {
@@ -127,6 +127,11 @@ mock_provider "azurerm" {
   mock_resource "azurerm_cdn_frontdoor_profile" {
     defaults = {
       id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Cdn/profiles/nexgile-custshop1"
+    }
+  }
+  mock_resource "azurerm_cdn_frontdoor_secret" {
+    defaults = {
+      id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Cdn/profiles/nexgile-custshop1/secrets/previews"
     }
   }
   mock_resource "azurerm_cdn_frontdoor_custom_domain" {
@@ -409,6 +414,7 @@ run "the_first_apply_makes_the_base_without_an_image" {
       domain             = "nexgile.shop.example"
       frames_domain      = "nexgile-shown.example"
       administrators     = ["33333333-3333-3333-3333-333333333333"]
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
       monthly_budget_usd = 1500
       alert_recipients   = ["it@shop.example"]
     }
@@ -469,7 +475,7 @@ run "the_cloud_says_when_it_is_not_well" {
   }
 }
 
-run "a_small_one_without_mail_sign_in_or_a_second_copy" {
+run "a_small_one_with_a_mail_server_and_a_proxy_of_its_own" {
   command = plan
   variables {
     customer = {
@@ -480,6 +486,7 @@ run "a_small_one_without_mail_sign_in_or_a_second_copy" {
       domain             = "code.bakery.co.uk"
       frames_domain      = "bakery-shown.co.uk"
       administrators     = ["33333333-3333-3333-3333-333333333333"]
+      sign_in            = { issuer = "https://sign-in.bakery.co.uk", client_id = "nexgile" }
       platform_image     = "nexgilecustshop1a1b2c.azurecr.io/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       mail               = { service = "own", from = "Code <code@bakery.co.uk>" }
       monthly_budget_usd = 800
@@ -492,15 +499,107 @@ run "a_small_one_without_mail_sign_in_or_a_second_copy" {
     }
   }
   assert {
-    condition     = output.mail == null && !contains(keys(output.settings), "RUNNER_IMAGE") && output.settings["PLATFORM_EMAIL_SIGNIN"] == "1" && output.settings["PLATFORM_EMAIL_FROM"] == "Code <code@bakery.co.uk>"
-    error_message = "With a mail server of its own the cloud's is not made; without a sign-in people get a code by email; without a runner image nothing of runners is set."
+    condition     = output.mail == null && !contains(keys(output.settings), "RUNNER_IMAGE") && output.settings["PLATFORM_EMAIL_SIGNIN"] == "0" && output.settings["PLATFORM_EMAIL_FROM"] == "Code <code@bakery.co.uk>"
+    error_message = "With a mail server of its own the cloud's is not made; the sign-in of the company stays the only one; without a runner image nothing of runners is set."
   }
   assert {
-    condition     = output.settings["HTTPS_PROXY"] == "http://proxy.bakery.co.uk:3128" && endswith(output.settings["NO_PROXY"], ",10.60.0.0/16,.bakery.co.uk") && output.settings["OTEL_EXPORTER_OTLP_ENDPOINT"] == "https://watch.bakery.co.uk"
+    condition     = output.settings["HTTPS_PROXY"] == "http://proxy.bakery.co.uk:3128" && endswith(output.settings["NO_PROXY"], ",10.60.0.0/16,.bakery.co.uk") && contains(split(",", output.settings["NO_PROXY"]), ".vault.azure.net") && output.settings["OTEL_EXPORTER_OTLP_ENDPOINT"] == "https://watch.bakery.co.uk"
     error_message = "What leaves goes through the company's proxy, and telemetry to the company's own place."
   }
   assert {
     condition     = output.settings["PLATFORM_MAX_RUNNING_RUNNERS"] == "14" && contains(keys(output.secrets_to_fill), "GITHUB_APP_PRIVATE_KEY")
     error_message = "Single sizes, further settings and secrets are taken from the customer's file."
+  }
+}
+
+# Previews of apps (CTL-16) come with one line of the customer's file and a certificate. Without it
+# there are none, and nothing else is another than before (settings.json above).
+run "without_a_domain_for_them_there_are_no_previews" {
+  command = plan
+  assert {
+    condition     = output.previews_address == null && toset(keys(output.name_servers)) == toset(["nexgile.shop.example", "nexgile-shown.example"]) && !contains(keys(output.settings), "PLATFORM_PREVIEWS_ADDRESS")
+    error_message = "No third domain, and the platform says itself that there are no previews."
+  }
+}
+
+run "previews_of_apps_on_a_domain_of_their_own" {
+  command = plan
+
+  # The provider says who Front Door is only where the profile has an identity.
+  override_resource {
+    target = module.installation.module.dns.azurerm_cdn_frontdoor_profile.this
+    values = {
+      id       = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Cdn/profiles/nexgile-custshop1"
+      identity = { principal_id = "77777777-7777-7777-7777-777777777777" }
+    }
+  }
+
+  variables {
+    customer = {
+      name                 = "shop1"
+      account              = "22222222-2222-2222-2222-222222222222"
+      region               = "germanywestcentral"
+      zones                = ["1", "2"]
+      backup_region        = "germanynorth"
+      domain               = "nexgile.shop.example"
+      frames_domain        = "nexgile-shown.example"
+      administrators       = ["33333333-3333-3333-3333-333333333333"]
+      platform_image       = "nexgilecustshop1a1b2c.azurecr.io/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      runner_image         = "nexgilecustshop1a1b2c.azurecr.io/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      sign_in              = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd   = 4000
+      alert_recipients     = ["it@shop.example"]
+      previews_domain      = "shop-previews.example"
+      previews_certificate = { key_vault_id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/shop/providers/Microsoft.KeyVault/vaults/shop1-previews", name = "previews" }
+    }
+  }
+  assert {
+    condition     = output.previews_address == "https://shop-previews.example" && output.settings["PLATFORM_PREVIEWS_ADDRESS"] == output.previews_address
+    error_message = "The edge answers where the platform says that the previews are."
+  }
+  assert {
+    condition     = contains(keys(output.name_servers), "shop-previews.example") && length(output.name_servers) == 3
+    error_message = "Whoever owns the domain is told where to delegate it to."
+  }
+  assert {
+    condition     = { for k, v in output.settings : k => v if k != "PLATFORM_PREVIEWS_ADDRESS" } == { for k, v in jsondecode(file("tests/settings.json")) : k => v }
+    error_message = "One setting more, and no other one changes."
+  }
+}
+
+# The guide, "Previews of apps": the zone alone, so that its domain can be delegated
+# before anybody waits for a certificate.
+run "the_zone_of_the_previews_comes_first" {
+  command = plan
+
+  # The provider says who Front Door is only where the profile has an identity.
+  override_resource {
+    target = module.installation.module.dns.azurerm_cdn_frontdoor_profile.this
+    values = {
+      id       = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-custshop1/providers/Microsoft.Cdn/profiles/nexgile-custshop1"
+      identity = { principal_id = "77777777-7777-7777-7777-777777777777" }
+    }
+  }
+  plan_options {
+    target = [module.installation.module.dns_previews[0].azurerm_dns_zone.this]
+  }
+  variables {
+    customer = {
+      name                 = "shop1"
+      account              = "22222222-2222-2222-2222-222222222222"
+      region               = "germanywestcentral"
+      zones                = ["1", "2"]
+      backup_region        = "germanynorth"
+      domain               = "nexgile.shop.example"
+      frames_domain        = "nexgile-shown.example"
+      administrators       = ["33333333-3333-3333-3333-333333333333"]
+      platform_image       = "nexgilecustshop1a1b2c.azurecr.io/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      runner_image         = "nexgilecustshop1a1b2c.azurecr.io/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      sign_in              = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd   = 4000
+      alert_recipients     = ["it@shop.example"]
+      previews_domain      = "shop-previews.example"
+      previews_certificate = { key_vault_id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/shop/providers/Microsoft.KeyVault/vaults/shop1-previews", name = "previews" }
+    }
   }
 }

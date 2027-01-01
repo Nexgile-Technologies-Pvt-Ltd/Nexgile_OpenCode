@@ -8,6 +8,7 @@ import { BookOpen, Cloud, CloudAlert, Copy, FileArchive, FilePlus2, FileUp, Fold
 import type { KnowledgeCopies, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeSourceList } from '@nexgile/platform-client'
 import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import { SecondaryButton } from '../../pages/page-parts'
+import { NotRead } from '../components/choices'
 import { EmptyWays } from '../components/EmptyWays'
 import type { RowWords } from '../components/ListRow'
 import { PageBar, type PageBarGroup } from '../components/PageBar'
@@ -175,7 +176,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
         ) : (
           (isPart ? partFiles !== null : data.state === 'ready') && needs.length === 0 && !hasConnected && <p className="text-label text-foreground/70">{t('specs.knowledge.home.intro')}</p>
         )}
-        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:hidden">
+        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:not-data-answer-waits:hidden" data-answer-waits={!isRead ? '' : undefined}>
           {isReading && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
           {!isReading && (needs.length > 0 || (copies !== null && copies.total > 0)) && (
             <Part id="knowledge-needs" title={t('specs.knowledge.home.needs.title')}>
@@ -359,6 +360,7 @@ export function KnowledgeArrivalsPage({ where, isPart, onFilesChanged }: { where
 /** What the files say to the words of the search, and the files that are called so. */
 export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain, onClear }: { where: KnowledgeWhere; text: string; search: KnowledgeSearch; hrefOf: TextHref; onAgain(): void; onClear(): void }) {
   const { t } = useTranslation()
+  const noNames = search.state === 'done' ? search.named.problem : null
   return (
     <>
       <InFrame part="bar"><PageBar headingRef={where.headingRef} title={t('specs.knowledge.search.title')} fact={text} /></InFrame>
@@ -367,9 +369,11 @@ export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain, onCl
         {search.state === 'failed' && <SpecsProblemNotice problem={search.problem} onRetry={onAgain} />}
         {search.state === 'done' && (
           <>
-            <p role="status" className="sr-only">{t('specs.knowledge.search.results', { count: search.hits.length })}</p>
-            <NamedFiles files={search.named} hrefOf={hrefOf} />
-            {search.hits.length === 0 && search.named.length === 0 ? <NothingFound words={search.query} onClear={onClear} /> : <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
+            {/* seen only while the names are not known: "nothing matches" would say more than the passages do */}
+            <p role="status" className={noNames && search.hits.length === 0 ? 'text-label text-foreground/70' : 'sr-only'}>{t('specs.knowledge.search.results', { count: search.hits.length })}</p>
+            <NamedFiles files={search.named.files} hrefOf={hrefOf} />
+            <NotRead choices={{ problem: noNames, again: onAgain }} />
+            {search.hits.length === 0 && search.named.files.length === 0 ? noNames === null && <NothingFound words={search.query} onClear={onClear} /> : <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
             <NotChecked sources={search.notChecked} />
           </>
         )}

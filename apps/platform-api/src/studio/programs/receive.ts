@@ -2,7 +2,7 @@
  * A package that a program sends whole (OPN-1): what is in the archive, and what the check says about it. Pure: it runs in a process of its own
  * (`../reading`), because the archive comes from outside and a large package takes seconds.
  */
-import { wordsOf } from '@nexgile/agent-spec/files'
+import { bytesOfWords, wordsOf } from '@nexgile/agent-spec/files'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { takeIn, type NotTaken } from '@nexgile/agent-spec/as-file'
@@ -48,6 +48,12 @@ function archiveSays(taken: Exclude<NotTaken, { why: 'files' }>): { code: string
 const cut = (text: string): string => (text.length > STUDIO_ASSISTANT_LIMITS.findingChars ? `${text.slice(0, STUDIO_ASSISTANT_LIMITS.findingChars - 1)}…` : text)
 export const findingOf = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file: cut(file), ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: cut(fix) })
 const mistakeOf = ({ code, file, line, path, message }: FileProblem): StudioPackageMistakes['mistakes'][number] => ({ code, file: cut(file), ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: '' })
+
+/** An entry of the map that nobody approved yet is no mistake: a person approves it in Studio. */
+export function isSound(files: Texts): boolean {
+  const { findings, errors } = checkPackage(new Map(files.map(([path, content]) => [path, bytesOfWords(content)])), { cedar, apps: ALL_FACTS, most: Infinity })
+  return errors === findings.filter(({ severity, code }) => severity === 'error' && WAITS_FOR_A_PERSON.has(code)).length
+}
 
 export function receive({ archive }: ReceiveTask): Received {
   const taken = takeIn('package', archive)

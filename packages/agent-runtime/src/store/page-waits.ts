@@ -50,7 +50,3 @@ export async function endPageWaits(tx: AreaTx, ids: readonly string[]): Promise<
   await sqlOf(tx)`delete from page_waits where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))`
 }
 
-/** With the data of the case. */
-export async function forgetPageWaits(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from page_waits where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}

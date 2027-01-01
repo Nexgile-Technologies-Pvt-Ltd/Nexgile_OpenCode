@@ -3,6 +3,8 @@
  * shown: an empty field leaves it as it is. What was typed stays whatever the platform answers, and the value goes with the dialog. The rest is there again after
  * a sign-in that ended by itself (`kept-form.ts`).
  */
+import { afterComposing } from '@nexgile/ui/after-composing'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type MyPersonalSecrets, PERSONAL_SECRET_LIMITS, type PersonalSecret, worksThere } from '@nexgile/platform-client'
@@ -123,7 +125,7 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
     id: `${id}-value`, value: form.value, disabled: isBusy, autoComplete: 'off', spellCheck: false, autoCapitalize: 'off', 'data-own-secret-field': 'value', 'data-is-secret': '',
     'aria-invalid': shown.value ? true : undefined, 'aria-describedby': `${id}-value-hint${shown.value ? ` ${id}-value-fault` : ''}`, onBlur: () => leave('value'),
   } as const
-  const border = shown.value ? 'border-destructive' : 'border-border'
+  const border = shown.value ? 'border-destructive' : 'border-[color:var(--border-control)]'
   return (
     <SettingsDialog
       name="own-secret"
@@ -149,13 +151,13 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
         <TextField
           id={`${id}-name`} label={t('web.settings.secrets.name')} hint={mine.rules.names.length > 0 ? t('web.ownSecrets.nameHintOnly', { names: mine.rules.names.join(', '), ...spaceWording(space) }) : t('web.settings.secrets.nameHint')}
           value={form.name} disabled={isBusy} dir="ltr" className="w-full font-mono" autoComplete="off" spellCheck={false} autoCapitalize="characters" maxLength={128} data-own-secret-field="name" error={words(shown.name)}
-          onChange={(event) => change('name', { name: event.target.value.toUpperCase() })} onBlur={() => leave('name')}
+          {...afterComposing((name) => change('name', { name }), (typed) => typed.toUpperCase())} onBlur={() => leave('name')}
         />
       )}
       <Field id={`${id}-value`} label={t(one ? 'web.ownSecrets.newValue' : 'web.settings.secrets.value')} hint={t(one ? 'web.ownSecrets.newValueHint' : 'web.settings.secrets.valueHint')} fault={words(shown.value)}>
         {form.multiline
           ? <textarea {...valueProps} rows={6} className={`py-2 ${INPUT} ${border}`} onChange={(event) => change('value', { value: event.target.value })} />
-          : <input {...valueProps} type="password" className={`h-10 ${INPUT} ${border}`} onChange={(event) => change('value', { value: event.target.value })} />}
+          : <input {...valueProps} type="password" {...KEY_FIELD} className={`h-10 ${INPUT} ${border}`} onChange={(event) => change('value', { value: event.target.value })} />}
         <label className="flex w-fit cursor-pointer items-center gap-2 text-label-sm" onMouseDown={(event) => event.preventDefault()}>
           <SettingsSwitch checked={form.multiline} disabled={isBusy} onChange={(event) => change('value', { multiline: event.target.checked })} data-own-secret-field="multiline" />
           {t('web.settings.secrets.multiline')}
@@ -170,7 +172,7 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
       <Field id={`${id}-ends`} label={t('web.ownSecrets.lastDay')} hint={t('web.ownSecrets.lastDayHint')} fault={words(shown.ends)}>
         <input
           id={`${id}-ends`} type="date" value={form.ends} min={dayIn(new Date(serverNow()))} disabled={isBusy} aria-invalid={shown.ends ? true : undefined} aria-describedby={`${id}-ends-hint${shown.ends ? ` ${id}-ends-fault` : ''}`}
-          className={`h-10 !w-fit max-w-full font-sans ${INPUT} ${shown.ends ? 'border-destructive' : 'border-border'}`} data-own-secret-field="ends" onChange={(event) => change('ends', { ends: event.target.value })} onBlur={() => leave('ends')}
+          className={`h-10 !w-fit max-w-full font-sans ${INPUT} ${shown.ends ? 'border-destructive' : 'border-[color:var(--border-control)]'}`} data-own-secret-field="ends" onChange={(event) => change('ends', { ends: event.target.value })} onBlur={() => leave('ends')}
         />
       </Field>
       <ProblemNotice problem={problem && { ...problem, values: { ...problem.values, ...wordsFor(space) } }} inline />

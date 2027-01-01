@@ -248,7 +248,7 @@ public final class Hand {
         var all = of("kind", error instanceof NexgileException ? error.getClass().getSimpleName().replace("NexgileException", "NexgileError") : error instanceof IllegalArgumentException || error instanceof IllegalStateException ? "WrongUse" : "Unknown", "message", String.valueOf(error.getMessage()), "text", trace.toString());
         if (error instanceof NexgileException ours) all.put("code", ours.code());
         if (error instanceof NexgileException.Refused no) {
-            all.putAll(of("status", no.status(), "reason", no.reason(), "say", no.say(), "retryAfterMs", no.retryAfter() == null ? null : no.retryAfter().toMillis(),
+            all.putAll(of("status", no.status(), "reason", no.reason(), "say", no.say(), "requestId", no.requestId(), "retryAfterMs", no.retryAfter() == null ? null : no.retryAfter().toMillis(),
                 "fields", no.fields().stream().map(one -> of("field", one.field(), "message", one.message(), "code", one.code())).toList()));
         }
         if (error instanceof NexgileException.RunFailed no) all.putAll(of("state", no.state(), "runId", no.runId()));

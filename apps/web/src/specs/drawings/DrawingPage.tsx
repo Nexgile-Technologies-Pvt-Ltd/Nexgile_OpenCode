@@ -15,7 +15,7 @@ import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere, wayFromHere } from '../../shell/router'
 import { AlertCard } from '../components/AlertCard'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar, type PageBarAction, type PageBarGroup } from '../components/PageBar'
@@ -33,7 +33,7 @@ import { CommentsAreBeside, DrawingAbout, DrawingVersions } from './DrawingAbout
 import { DrawingComments } from './DrawingComments'
 import { DrawingStage, PrintDrawing, type DrawingStageHandle, type DrawingTrouble } from './DrawingStage'
 import { DeleteDrawingDialog, NewVersionDialog, RenameDrawingDialog } from './dialogs'
-import { drawingProblem, drawnOf, firstSizeOf, numberedComments, pinsOf, shownVersion, type DrawingView } from './model'
+import { drawingProblem, drawnOf, firstSizeOf, numberedComments, pageToSave, pinsOf, shownVersion, type DrawingView } from './model'
 import { DRAWING_SIZES, type DrawingSize } from './sizes'
 import { useDrawing, useDrawingHtml } from './use-drawing'
 import { useFullScreen } from './use-full-screen'
@@ -89,6 +89,7 @@ type Window = 'rename' | 'delete' | 'version'
 
 function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quiet: boolean): Promise<void> }) {
   const { t, i18n } = useTranslation()
+  const leadOn = useWayFromHere()
   const locale = i18n.language || 'en'
   const { client, orgId, orgSlug, project, drawing, view, onView, reload } = p
   const params = { orgId, drawingId: drawing.id }
@@ -201,9 +202,10 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
     })
   const drop = () =>
     send(async () => {
+      const leadOn = wayFromHere()
       const answer = await unlessGone(client.call('specs.drawings.drop', { params: { ...params, number: version.number } }))
       onChanged?.()
-      if (answer?.drawing === null) return navigateShell(p.back.href, { replace: true })
+      if (answer?.drawing === null) return leadOn(p.back.href, { replace: true })
       if (view.version !== null) onView({ ...view, version: null })
       await reload(true)
       say(t('specs.drawings.draft.dropped'))
@@ -381,7 +383,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
       {isPrinting && html !== null && <PrintDrawing title={t('specs.drawings.frame', { title: drawing.title })} kind={drawing.kind} html={html} onDone={() => setPrinting(false)} />}
       {open === 'rename' && <RenameDrawingDialog client={client} params={params} title={drawing.title} onClose={() => setOpen(null)} onDone={async () => { await reload(true); onChanged?.() }} />}
       {open === 'version' && <NewVersionDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={async () => { if (view.version !== null) onView({ ...view, version: null }); await reload(true); onChanged?.() }} />}
-      {open === 'delete' && <DeleteDrawingDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={() => { onChanged?.(); navigateShell(p.back.href, { isGone: true }) }} />}
+      {open === 'delete' && <DeleteDrawingDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={() => { onChanged?.(); leadOn(p.back.href, { isGone: true }) }} />}
     </>
   )
 }
@@ -423,10 +425,10 @@ function ItDidNotWork({ trouble, words, onRepair, onAgain }: { trouble: DrawingT
 
 /** The page as a file of its own. Opened from there it is a page like any other, with the network. */
 function savePage(html: string, title: string): void {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+  const url = URL.createObjectURL(new Blob([pageToSave(html)], { type: 'text/html;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `${title.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().slice(0, 80) || 'drawing'}.html`
+  link.download = `${title.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, ' ').trim().slice(0, 80) || 'drawing'}.html`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

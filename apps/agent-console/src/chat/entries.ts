@@ -56,6 +56,8 @@ export function entriesOf(messages: readonly Message[]): Entry[] {
       entries.push({ key: `${message.number}`, by: 'person', message })
       continue
     }
+    // a newer Runtime may have messages of others: this page cannot show them, and shows the rest
+    if (message.role !== 'agent') continue
     const pieces = piecesOf(message)
     for (const [index, { after, blocks }] of pieces.entries()) {
       const entry: Entry = { key: `${message.number}/${index}`, by: 'agent', message, blocks, isFirst: index === 0, isLast: index === pieces.length - 1 }

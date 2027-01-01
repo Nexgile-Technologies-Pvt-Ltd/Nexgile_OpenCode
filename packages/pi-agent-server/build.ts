@@ -68,8 +68,8 @@ function sourceRewritePlugin(rewrites: readonly SourceRewrite[], applied: Set<st
 const JSON_AS_TEXT_FROM = 10_000;
 
 /**
- * Bun writes a JSON file into the bundle as an object of code, which is read as code at each start of the agent: 5.6 MB of texts and
- * 1 MB of model lists cost a quarter of a second. As text for `JSON.parse` they cost a tenth of that.
+ * Bun writes a JSON file into the bundle as an object of code, which is read as code at each start of the agent: 1 MB of model lists cost
+ * a part of a second. As text for `JSON.parse` they cost a tenth of that.
  */
 const jsonAsTextPlugin: BunPlugin = {
   name: 'pi-agent-server-json-as-text',

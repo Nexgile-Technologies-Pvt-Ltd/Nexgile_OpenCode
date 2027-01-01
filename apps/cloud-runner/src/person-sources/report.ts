@@ -5,7 +5,7 @@
  * Not told: what nobody signs in to, what runs in the workspace itself, an address that is put together with a variable (which can be one
  * of the workspace's secrets), and an MCP server of the older kind (SSE), which keeps a connection open that is of nobody in particular.
  */
-import { sourceAddress, type SourceAddressKind } from '@nexgile/platform-client'
+import { sourceAddress, type SourceAddressKind } from '@nexgile/platform-client/source-address'
 import { ReportedSource, RUNNER_PERSON_SOURCES_MAX, type SourceWay } from '@nexgile/platform-client/internal'
 import { isProductMcpServer } from '@nexgile/shared/managed-settings/own-servers'
 import { getGoogleScopes, getMicrosoftScopes, getSlackScopes } from '@nexgile/shared/auth'

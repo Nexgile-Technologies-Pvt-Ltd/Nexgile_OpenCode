@@ -5,10 +5,10 @@ import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { SHARED_CHOICE } from '../../secrets/shared.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
+import { Refused } from '../../settings/pages/Refused.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
-import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import type { Failure } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
@@ -172,7 +172,7 @@ function KeyCells({ parts, given, give, wrong, isAlone }: KeyFieldsProps & { wro
             <Field field={`keys.${part}`} label={t('connect.part.label', { part: words ? t(words.label) : visible(part) })} hint={words?.hint && t(words.hint)} error={wrong.get(`keys.${part}`) ?? null}>
               {(shared) =>
                 isLong(part) ? (
-                  <LongText given={shared} value={value} set={(text) => give(part, text)} hasFile />
+                  <LongText given={shared} value={value} set={(text) => give(part, text)} hasFile isSecret />
                 ) : (
                   <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => give(part, event.target.value)} />
                 )
@@ -211,7 +211,7 @@ export function WhyNot({ draft, failure: { error, isHeard }, isKey = false }: { 
   const { t } = useTexts()
   if (error === null) return <Notice kind="bad">{t(isKey && isHeard ? 'models.provider.key.unsure' : isHeard ? 'shell.notDone' : 'changes.unsure')}</Notice>
   const words = REASONS[error.reason ?? (error.code === 'too_large' ? 'too_large' : '')]
-  if (!words) return <ErrorWords error={error} />
+  if (!words) return <Refused failure={{ error, isHeard }} />
   const labelOf = (field: string): TextKey | null => {
     const at = draft ? placeOf(draft, field) : field
     if (at === null) return null

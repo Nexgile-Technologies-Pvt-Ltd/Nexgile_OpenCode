@@ -1,7 +1,8 @@
 # Supported browsers
 
 The web app (`apps/web`) runs in current desktop and phone browsers. This page is the policy (WEB-12), what happens in a
-browser outside it, and how to report a problem. The table is Proposed until the repository owner confirms it in #482; a
+browser outside it, and how to report a problem. The Console of the Runtime has a rule of its own, because people outside
+of the company use a page of it: [Browsers](../agents/console.md#browsers). The table is Proposed until the repository owner confirms it in #482; a
 change of policy is an edit of this table and of `apps/web/src/browser-support/policy.ts` (`SUPPORTED_BROWSERS`), which the
 unsupported-browser page lists. A unit test (`apps/web/src/browser-support/__tests__/unsupported-page.test.tsx`) keeps the
 two the same.
@@ -26,7 +27,8 @@ work. Two checks tell the person before something breaks:
 
 - **The feature check.** When the app starts, `apps/web/src/browser-support/check.ts` checks the browser features the screens
   cannot work without: `WebSocket`, `ResizeObserver`, `IntersectionObserver`, `crypto.randomUUID`, `Array.prototype.at`,
-  `Array.prototype.findLast`, `Object.hasOwn`, and the CSS features `:has()`, container queries, `color-mix()` and
+  `Array.prototype.findLast`, `Object.hasOwn`, `Map.groupBy`, `Promise.withResolvers`, `AbortSignal.any`, `URL.parse`,
+  `Intl.Segmenter`, `Element.checkVisibility`, and the CSS features `:has()`, container queries, `color-mix()` and
   `oklch()`. When one is missing the tab shows "This browser is not supported" instead of the app: the table above, the
   missing features under "Details", and **Continue anyway**, which opens the app for that tab only (a new tab asks again).
   The crash reporter gets a `browser_unsupported` breadcrumb, and `browser_continue_anyway` when the person continues, each
@@ -54,7 +56,8 @@ own (Settings > Editor), and the small pictures of a document on a card keep the
 
 Nexgile is in English. Chrome's and Edge's own "Translate to …" can be used on every page of the web app: what changes on
 the page is translated again, and the page goes on working (`packages/ui/src/lib/translated-page.ts`). Documents and code in an
-editor are left as they were written, so a translation never becomes part of them.
+editor are left as they were written, so a translation never becomes part of them. So is everything that a page shows in letters of
+one width (a command, a path, a key, the name of a field) and the name that somebody types before something is deleted.
 
 ## Japanese, Chinese, Korean
 
@@ -62,19 +65,41 @@ A name, a comment or a message can be written with an input method, on the web a
 Enter, the arrow keys and Escape are its own: Enter picks the word and saves or sends nothing. The next Enter does what
 the field does (`packages/ui/src/lib/input-method.ts`).
 
+Digits in full width, and those of Arabic, Persian, Hindi, Bengali and Thai keyboards, are the usual ones in a field for a
+number or a code. An email or web address that is written in full-width letters is the plain address
+(`packages/ui/src/lib/usual-digits.ts`). A name or a text stays as it was written.
+
+## Keyboards that are not American
+
+A shortcut of a letter goes by the letter on the key: on a French keyboard Ctrl+A is where "A" is printed. On a keyboard of
+another script, such as Russian, Greek, Hebrew or Arabic, it goes by the key where that letter is on an English keyboard
+(`packages/ui/src/lib/letter-key.ts`). Ctrl with "+" and "-" stays the browser's zoom on every keyboard.
+
 ## A computer whose clock is wrong
 
 "5 minutes ago", "until 14:00" and the seconds of an answer are counted with the server's clock, which every answer of the
-platform names (`apps/web/src/server-clock.ts`). A computer that is some minutes, or a day, off shows the same as every
-other one. Dates and times are shown in the time zone that the computer is set to.
+platform names (`packages/ui/src/lib/server-clock.ts`). So is what a page works out and sends, such as the last day of a
+token. A computer that is some minutes, or a day, off shows the same as every other one. Dates and times are shown in the
+time zone that the computer is set to. The Console of the Runtime does the same with the clock of the Runtime.
+
+## A page that is left open
+
+A page reads what others have changed again by itself, as often as people at work need it: an open project of Studio
+every three seconds. Once nobody has moved the mouse, touched the screen or pressed a key for ten minutes, it does so
+every 30 seconds at most, and at once with the first sign of somebody (`packages/ui/src/lib/last-use.ts`,
+`usePeriodicRefresh`). A tab behind another one reads nothing until somebody looks at it. The Console of the Runtime does
+the same.
 
 ## Printing
 
-Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:
-the main part at its full length, black on white also from the dark theme, without the header, the menus, the tabs and
-the agent's panel. A long list has each of its loaded rows on paper, not only those in view. The steps of the transition and a plan for a switch-over have a sheet of their own
-([transition](../specs/transition.md), [switch-over](../specs/switch-over.md)). For a document of a spec, the Word or PDF
-file is the better copy: it has contents with page numbers and says which version it is ([Word and PDF](../specs/word-and-pdf.md)).
+Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Studio, of Specs or of the settings on paper
+as a whole: the main part at its full length, black on white also from the dark theme, without the header, the menus, the
+tabs and the agent's panel. A long list has each of its loaded rows on paper, not only those in view. The columns of a wide
+table come closer together, so that the letters stay as large as those of the other pages; a decision table with more than
+about twelve columns is easier to read on a sheet in landscape. The steps of the transition and a plan for a switch-over
+have a sheet of their own ([transition](../specs/transition.md), [switch-over](../specs/switch-over.md)). For a document of
+a spec, the Word or PDF file is the better copy: it has contents with page numbers and says which version it is
+([Word and PDF](../specs/word-and-pdf.md)).
 
 ## Reporting a problem
 
@@ -179,7 +204,8 @@ above the keyboard and the page does not zoom. Then rotate the phone: the compos
 - A contrast theme of Windows (Settings > Accessibility > Contrast themes): open the shell pages, Studio and the Console. The
   automated tests ask Chromium and Firefox to draw as if there was one.
 - Text spacing: apply the text spacing bookmarklet's rules (line height 1.5, paragraph spacing 2, letter spacing 0.12,
-  word spacing 0.16) on the shell pages. No text is cut off or overlaps.
+  word spacing 0.16) on the shell pages. No text is cut off or overlaps. For Studio and the Console
+  a test does it on every page (`packages/ui/src/lib/wide-text.ts`).
 
 **Contrast.** In light and in dark mode, open the custom themes (Settings > Appearance) and check text, icons and focus
 rings against their backgrounds. axe judges colours as they are drawn, but not every theme a person can pick.

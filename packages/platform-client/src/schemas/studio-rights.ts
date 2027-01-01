@@ -25,9 +25,10 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
  * - `runtimes`: connect a Runtime, give it a new code, disconnect it;
  * - `git`: connect a project with a repository, bring one of its branches into another one or bring that back, and choose a side when both were changed;
  * - `assistant`: talk with the assistant, and take or refuse what it proposes, and what a Runtime proposes after real work;
- * - `settings`: what holds for the agents of the whole organisation.
+ * - `settings`: what holds for the agents of the whole organisation;
+ * - `company_map`: take entries of the company map into a project, or give some to it: the map shows each person what they may see of it, and a right for Studio says nothing about that.
  */
-export const STUDIO_PEOPLE_ONLY = ['approve_release', 'approve_rule', 'signing_key', 'members', 'unlock', 'marks', 'store', 'skills', 'runtimes', 'git', 'assistant', 'settings'] as const
+export const STUDIO_PEOPLE_ONLY = ['approve_release', 'approve_rule', 'signing_key', 'members', 'unlock', 'marks', 'store', 'skills', 'runtimes', 'git', 'assistant', 'settings', 'company_map'] as const
 export type StudioPeopleOnly = (typeof STUDIO_PEOPLE_ONLY)[number]
 
 const token = <const S extends StudioScope>(scope: S) => ({ auth: 'session_or_token', scope: 'org', scopes: [scope] }) as const

@@ -103,7 +103,7 @@ export function EntryDialog({ list, entry, start, onSave, onSaved, onClose }: En
             aria-describedby={`${id}-range-hint${isTold && (rangeFault || faults.length > 0) ? ` ${id}-range-faults` : ''}`}
             aria-invalid={isTold && (rangeFault !== null || faults.length > 0) ? true : undefined}
             onChange={(event) => change(() => setText(event.target.value))}
-            className={`max-h-72 rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${isTold && (rangeFault || faults.length > 0) ? 'border-destructive' : 'border-border'}`}
+            className={`max-h-72 rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${isTold && (rangeFault || faults.length > 0) ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             data-address-range=""
           />
           <p id={`${id}-range-hint`} className="text-label-sm text-secondary wrap-anywhere">{t('web.settings.addresses.rangesHint')}</p>

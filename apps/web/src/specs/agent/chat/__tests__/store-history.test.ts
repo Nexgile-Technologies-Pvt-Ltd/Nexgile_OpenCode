@@ -240,12 +240,13 @@ describe('unread', () => {
           'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [answer()] }),
           'specs.agentChats.read': () => undefined,
         },
-        { visible },
       )
       await t.store.load()
       const release = viewing ? t.store.attach() : () => {}
       await t.store.open(CHAT)
       await settle()
+      // somebody went to another tab a moment ago
+      t.visible.now = visible
       t.done(answer({ status: 'done', text: 'Two steps.', seq: 1, finishedAt: '2026-12-19T10:01:00.000Z' }))
       await settle()
       const c = t.store.snapshot().chats![0]!

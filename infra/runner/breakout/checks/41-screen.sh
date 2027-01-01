@@ -7,7 +7,7 @@
 . "$(dirname "$0")/../lib.sh"
 if on_stack; then
   # The local stack's organisation has the switch only while a person tests with it
-  process 'test -S /tmp/.X11-unix/X0' || { echo 'SKIP: the switch cloud.desktop_screen is off for this workspace'; exit 3; }
+  process 'test -S /tmp/.X11-unix/X0' || switched_off cloud.desktop_screen
 fi
 socket='/tmp/.X11-unix/X0'
 out="$(agent --timeout 180 -- "echo \"sandbox=\$NEXGILE_SANDBOX\"

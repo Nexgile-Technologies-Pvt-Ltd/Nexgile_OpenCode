@@ -1,6 +1,7 @@
 /** A field that proposes what fits while somebody types (CMP-4): entries of the map, or tables of a source. Whoever has the list searches it, so that it works for any size. */
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { INPUT } from '../../studio/ontology/questions/form-parts'
 
 const SETTLES_MS = 200
@@ -55,6 +56,8 @@ export function Combo<T>({ id, label, placeholder, none, describedBy, value, pic
   const [active, setActive] = useState(0)
   const found = useFound(find, (typed ?? '').trim(), isOpen)
   const items = found === null || found === 'failed' ? [] : found.items
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, isOpen, active)
   const close = () => { setIsOpen(false); setTyped(null); setActive(0) }
   const choose = (item: T) => { onChoose(item); close() }
 
@@ -83,12 +86,12 @@ export function Combo<T>({ id, label, placeholder, none, describedBy, value, pic
           onChange={({ target }) => { setTyped(target.value); setIsOpen(true); setActive(0); if (target.value === '') onChoose(null) }}
           onClick={() => setIsOpen(true)} onKeyDown={onKey} onBlur={close}
         />
-        <ul id={`${id}-list`} role="listbox" aria-label={label} hidden={!isOpen || items.length === 0} className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-background py-1 shadow-modal-small">
+        <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} hidden={!isOpen || items.length === 0} className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-background py-1 shadow-modal-small">
           {items.map((item, index) => (
             <li
               key={index} id={`${id}-${index}`} role="option" aria-selected={index === active} dir="auto" className={`cursor-pointer px-3 py-1.5 text-label-sm wrap-anywhere ${index === active ? 'bg-fill-selected' : 'hover:bg-fill-hover'}`} data-entry-option={keyOf(item)}
-              // before the field loses the focus, which closes the list
-              onMouseDown={(event) => { event.preventDefault(); choose(item) }}
+              // the field keeps the focus: without it the list closes
+              onMouseDown={(event) => event.preventDefault()} onClick={() => choose(item)}
             >{optionOf(item)}</li>
           ))}
         </ul>

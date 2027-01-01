@@ -23,7 +23,7 @@ back from a new workspace uses it).
   may not change the item, Viewers and Commenters ("Only people who may change this item can run it in the cloud.").
   The reason is shown next to the button and read with it by screen readers.
 - An organisation can have Run in cloud turned off (the kill switch `specs.run_in_cloud`): the dialog then says "Run in
-  cloud is turned off for now."
+  cloud is turned off for now." The pictures of runs in pull requests are then not shown either.
 
 ## The dialog
 
@@ -319,6 +319,7 @@ the item reads "You cannot open this" and nothing else. The video itself is neve
   say, the words of the lines get shorter and their times are no links any more.
 - Whoever can read the pull request sees the picture without a sign-in, because the Git host has to fetch it. To leave it out, turn off **Show the first
   picture in the pull request** under **Videos of runs**. Pictures that are already in a pull request are then gone too.
+  They are also gone while the organisation is suspended or its [own key](../cloud/customer-keys.md) is taken away.
 - **In a public repository** the lines have their numbers instead of their words, what was seen is not said, and there is no picture.
 
 ### Ask for a change

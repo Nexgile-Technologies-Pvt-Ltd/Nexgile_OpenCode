@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { ImpactApi } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
+import { WarningNotRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { changePlace, changeText, COMPARISON_STATE_KEYS } from '../contracts/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -151,8 +152,10 @@ export interface ApisApproveNoticeProps {
 /** In the Approve dialog of the design: the contracts that break somebody, whom, and their plans. Null for one without. */
 export function ApisApproveNotice({ client, orgId, specId, required, hrefOf, refreshKey }: ApisApproveNoticeProps) {
   const isOn = useFlag('specs.api_callers', orgId)
-  const { state } = useSpecApis(client, orgId, specId, isOn, refreshKey)
-  return isOn && state.status === 'ready' ? <ApisApproveView items={state.items} required={required} hrefOf={hrefOf} /> : null
+  const { state, reload } = useSpecApis(client, orgId, specId, isOn, refreshKey)
+  if (isOn && state.status === 'error') return <WarningNotRead of="apis" error={state.error} again={reload} />
+  if (!isOn) return null
+  return state.status === 'ready' ? <ApisApproveView items={state.items} required={required} hrefOf={hrefOf} /> : <div data-answer-waits="" />
 }
 
 export function ApisApproveView({ items, required, hrefOf }: Pick<ApisApproveNoticeProps, 'required' | 'hrefOf'> & { items: readonly ImpactApi[] }) {

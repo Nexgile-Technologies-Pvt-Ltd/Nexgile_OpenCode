@@ -28,6 +28,7 @@ import { CONNECTION_LOST, en } from '../support/session-checks.ts'
 import { allowFakeOAuth, FAKE_OAUTH_HOST } from '../support/sources.ts'
 import { stack } from '../support/stack.ts'
 import { TerminalComputer } from '../support/terminal-program.ts'
+import { literal, systemSql } from '../specs/support/chat-turns.ts'
 import { addDesk, chooseWhose, saysWho, turnOwnSignInsOn } from '../support/ticket-desk.ts'
 import { asOwner, deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { BY_HAND } from './by-hand.ts'
@@ -36,8 +37,8 @@ import { ELSEWHERE, ELSEWHERE_HOST, insideOf, letsIn, mergeFor, officeOf, openLi
 const THREADS_AN_HOUR = 1_000
 /** So much of one person works in one workspace at once: each agent is a program of its own, a door from outside starts two, and the smallest machine has room for seven. */
 const AGENTS_AT_ONCE = 3
-/** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/rule-sets.md). */
-const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || ((door === 'schedule' || door === 'ssh') && row.startsWith('workspace.work_refused'))
+/** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/repository-rights.md, docs/cloud/rule-sets.md). */
+const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || row === 'authz.denied repository_rights' || ((door === 'schedule' || door === 'ssh') && row.startsWith('workspace.work_refused'))
 const HOUR = 3_600_000
 const mayStart = (): number => {
   try {
@@ -55,13 +56,13 @@ test.afterEach(async ({ page, org }) => {
 
 const OFFICE = '127.0.0.1'
 const HOME = '127.0.0.80'
-const SWITCHES = ['cloud.own_roles', 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.plugin_rules', 'cloud.settings_api', 'cloud.message_rules', 'cloud.previews', 'cloud.task_starts', 'cloud.person_commits', 'cloud.shared_chats', 'cloud.terminal_program', 'cloud.tunnels']
+const SWITCHES = ['cloud.own_roles', 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.plugin_rules', 'cloud.settings_api', 'cloud.message_rules', 'cloud.previews', 'cloud.task_starts', 'cloud.person_commits', 'cloud.shared_chats', 'cloud.terminal_program', 'cloud.tunnels', 'cloud.repository_rights']
 /** The doors through which a thread comes from outside, by the name that the table has for them. */
 const OUTSIDE: Partial<Record<DoorId, CoworkThreadDoor>> = { api: 'api', mcp: 'mcp', slack: 'slack', teams: 'teams', comment: 'comment', ticket: 'ticket', finding: 'security', alert: 'alert', voice: 'voice' }
 const APP = 'Basket of the shop'
 
 /** One workspace of the walk, and what is inside it. */
-interface Room { workspace: Workspace; engine: string; projectId: string; owner: Person; line: Line; chat: string; app?: string; tasks: Record<string, string>; addresses: Record<string, string> }
+interface Room { workspace: Workspace; engine: string; projectId: string; owner: Person; line: Line; watched?: Line; chat: string; app?: string; tasks: Record<string, string>; addresses: Record<string, string> }
 const words = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Looks again and again until there is something, or the time is over. */
@@ -103,8 +104,16 @@ test('what a company forbids is refused at every door for the reason of its rule
   }
   const olivia = await personOf('Olivia', org.owner.email, OFFICE)
   const domain = `sso-${tag}.test`
-  const [rita, max, hanna, ben, pia, leo, sami, nora] = [await joins('Rita'), await joins('Max'), await joins('Hanna', HOME), await joins('Ben'), await joins('Pia'), await joins('Leo'), await joins('Sami', OFFICE, domain), await joins('Nora')]
-  const WHO: Readonly<Record<RuleId, Person>> = { right: rita, merge: max, address: hanna, budget: ben, place: pia, left: leo, 'sign-in': sami, set: nora, message: nora, source: nora, plugin: nora }
+  const [rita, max, hanna, ben, pia, leo, sami, nora, quinn] = [await joins('Rita'), await joins('Max'), await joins('Hanna', HOME), await joins('Ben'), await joins('Pia'), await joins('Leo'), await joins('Sami', OFFICE, domain), await joins('Nora'), await joins('Quinn')]
+  const WHO: Readonly<Record<RuleId, Person>> = { right: rita, merge: max, address: hanna, budget: ben, place: pia, left: leo, 'sign-in': sami, set: nora, message: nora, source: nora, plugin: nora, repository: quinn }
+
+  // at the Git host everybody has an account that reads the repository, and Quinn has linked none
+  if (RULES_TRIED.includes('repository')) {
+    const known = [olivia, rita, max, hanna, ben, pia, leo, sami, nora]
+    for (const { name } of known) await fakeGithub.setCollaboratorRole(repository.fullName, `${name.toLowerCase()}-${tag}`, 'read')
+    await systemSql([`insert into user_git_identities (user_id, provider, host_user_id, login) values ${known.map(({ userId, name }, i) => `('${userId}', 'github', ${Date.now() * 100 + i}, ${literal(`${name.toLowerCase()}-${tag}`)})`).join(', ')}
+      on conflict (user_id, provider) do update set host_user_id = excluded.host_user_id, login = excluded.login`])
+  }
 
   // the company's own sign-in is connected, and nobody has to use it yet
   await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
@@ -138,12 +147,13 @@ test('what a company forbids is refused at every door for the reason of its rule
     await trust(line)
     return { workspace, engine, projectId, owner, line, chat: '', tasks: {}, addresses: {} }
   }
-  const owners = { olivia, rita, max, ben, nora, leo }
+  const owners = { olivia, rita, max, ben, nora, leo, quinn }
   const rooms = {} as Record<keyof typeof owners, Room>
   const isTried = (name: keyof typeof owners) => name === 'olivia' || RULES_TRIED.some((rule) => WHO[rule] === owners[name])
   // one after the other: what a workspace needs at its start is what this machine has least of
   for (const [name, owner] of Object.entries(owners) as Array<[keyof typeof owners, Person]>) if (isTried(name)) rooms[name] = await runs(owner, await makes(owner))
-  for (const guest of [hanna, pia, sami, leo]) expect(told(await olivia.ask('PUT', `${at}/workspaces/${rooms.olivia.workspace.id}/access/${guest.userId}`, { role: 'editor' }))).toMatch(/^20/)
+  if (rooms.quinn) expect(told(await quinn.ask('PUT', `${at}/workspaces/${rooms.quinn.workspace.id}/access/${olivia.userId}`, { role: 'editor' }))).toMatch(/^20/)
+  for (const guest of [hanna, pia, sami, leo, quinn]) expect(told(await olivia.ask('PUT', `${at}/workspaces/${rooms.olivia.workspace.id}/access/${guest.userId}`, { role: 'editor' }))).toMatch(/^20/)
   // two whose rule goes with them into the workspace of somebody else; Ben has no place where he writes in a shared chat
   const hosts = { max: rooms.olivia, ben: rooms.max ?? rooms.rita ?? rooms.nora }
   for (const [guest, host] of [[max, hosts.max], [ben, hosts.ben]] as const) if (host) expect(told(await host.owner.ask('PUT', `${at}/workspaces/${host.workspace.id}/access/${guest.userId}`, { role: 'editor' }))).toMatch(/^20/)
@@ -168,14 +178,14 @@ test('what a company forbids is refused at every door for the reason of its rule
   const task = async (room: Room, label: string, more: string, cron: string) => {
     const { id } = await room.line.call<{ id: string }>('automations:createSchedule', { workspaceId: room.engine, name: label, prompt: `Do the walk ${label}${more}.`, cron, permissionMode: 'guarded' })
     room.tasks[label] = id
-    // the usual limits let an address start six runs an hour, which would answer for the rule
+    // the usual limits would answer for the rule: an address starts six runs an hour, and a task that is refused twenty times in a row switches itself off
     const { limits } = await room.line.call<{ limits: Record<string, unknown> }>('automations:getLimits', room.engine, id)
-    await room.line.call('automations:setLimits', room.engine, id, { ...limits, perHour: 1_000, perDay: 1_000 }, limits)
+    await room.line.call('automations:setLimits', room.engine, id, { ...limits, perHour: 1_000, perDay: 1_000, offAfter: 1_000 }, limits)
   }
   const EACH_MINUTE = '* * * * *'
   const NEVER = '0 0 1 1 *'
   for (const [name, label, more, cron] of [
-    ['rita', 'rita-schedule', '', EACH_MINUTE], ['max', 'max-schedule', '', EACH_MINUTE], ['ben', 'ben-schedule', '', EACH_MINUTE], ['leo', 'leo-schedule', '', EACH_MINUTE],
+    ['rita', 'rita-schedule', '', EACH_MINUTE], ['max', 'max-schedule', '', EACH_MINUTE], ['ben', 'ben-schedule', '', EACH_MINUTE], ['leo', 'leo-schedule', '', EACH_MINUTE], ['quinn', 'quinn-schedule', '', EACH_MINUTE],
     ['nora', 'nora-schedule', '', EACH_MINUTE], ['nora', 'words-schedule', ` for ${FORBIDDEN_WORDS}`, EACH_MINUTE], ['max', 'max-address', '', NEVER], ['nora', 'nora-address', '', NEVER], ['nora', 'words-address', '', NEVER],
   ] as const) if (isTried(name)) await task(rooms[name], label, more, cron)
   for (const [name, label] of [['max', 'max-address'], ['nora', 'nora-address'], ['nora', 'words-address']] as const) {
@@ -206,8 +216,8 @@ test('what a company forbids is refused at every door for the reason of its rule
 
   // ── the doors ────────────────────────────────────────────────────────────
   const roomOf = (who: Person): Room => Object.values(rooms).find((room) => room.owner === who && who !== olivia) ?? rooms.olivia
-  /** Leo and the guests work in Olivia's workspace; what begins by itself is in their own. */
-  const worksIn = (who: Person): Room => (who === leo ? rooms.olivia : roomOf(who))
+  /** Leo, Quinn and the guests work in Olivia's workspace; what begins by itself is in their own. */
+  const worksIn = (who: Person): Room => (who === leo || who === quinn ? rooms.olivia : roomOf(who))
   /** The pages that somebody left open. */
   const open = new Map<string, Line>()
   const passes = new Map<Person, string>()
@@ -289,19 +299,20 @@ test('what a company forbids is refused at every door for the reason of its rule
 
   async function opensApp(who: Person): Promise<Knock> {
     const room = worksIn(who)
+    const said: string[] = []
     if (room.owner === who) {
       // whoever loses the right to share loses their addresses too, and makes a new one once they have it again
       const made = await who.ask('POST', `${at}/workspaces/${room.workspace.id}/previews`, { port: 5173, audience: who === nora ? 'org' : 'workspace' })
-      if (made.status >= 300) return { through: false, says: told(made) }
-      room.app = made.body.preview.name
+      if (made.status < 300) room.app = made.body.preview.name
+      else said.push(told(made))
     }
+    // the address that they had is asked as well, whatever the answer to a new one is
     const name = room.app!
     const host = `${name}.previews.localhost:${new URL(stack.api).port}`
     const visits = async (path: string, cookie?: string) => {
       const { status, headers, body } = await askFrom(who.from, path, { headers: { host, accept: 'text/html', ...(cookie ? { cookie } : {}) } })
       return { status, text: body.toString('utf8'), cookie: [headers['set-cookie'] ?? []].flat().map((one) => one.split(';')[0]).join('; ') }
     }
-    const said: string[] = []
     // the page that was open before
     const pass = passes.get(who)
     if (pass) {
@@ -407,13 +418,35 @@ test('what a company forbids is refused at every door for the reason of its rule
     return { through: came === 'round', says: came ?? `nothing for two minutes: ${told(await who.ask('GET', `${path}/entries`))}` }
   }
 
+  /** The list of a task, also of somebody whose own workspace is closed for them: Olivia has a place there. */
+  const lists = async (room: Room): Promise<Line> => {
+    const own = await pageOf(room).catch((error: unknown) => {
+      if (room.owner !== quinn) throw error
+      return null
+    })
+    if (own) return own
+    if (!room.watched || room.watched.closed !== null) {
+      room.watched = await openLine(olivia, org.id, room.workspace.id)
+      await room.watched.call('window:switchWorkspace', room.engine)
+    }
+    return room.watched
+  }
+  const mayNotLook = new Map<Room, number>()
   /** What the history of a task says about a time that began nothing, or went wrong, after `since`. */
   async function leftOut(room: Room, task: string, since: number): Promise<string | null> {
+    // Leo may not look any more: asked once in each waiting, for every question of theirs stands in the record
+    if (mayNotLook.get(room) === since) return null
     try {
-      const [entry] = await (await pageOf(room)).call<Array<{ ts: string | number; ok?: boolean; skipped?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
-      return entry && Number(new Date(entry.ts)) >= since && (entry.ok === false || entry.skipped) ? JSON.stringify(entry) : null
+      const line = await lists(room)
+      const [entry] = await line.call<Array<{ ts: string | number; ok?: boolean; skipped?: string; sessionId?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
+      if (!entry || Number(new Date(entry.ts)) < since) return null
+      if (entry.ok === false || entry.skipped) return JSON.stringify(entry)
+      // a run that a message to the address began is there as begun: what became of it stands in its chat
+      const chat = entry.sessionId ? await line.call<{ messages?: Array<{ role: string; content: string }> } | null>('sessions:getMessages', entry.sessionId) : null
+      const wrong = chat?.messages?.findLast(({ role }) => role === 'error')
+      return wrong ? JSON.stringify(wrong) : null
     } catch {
-      // its owner may not look any more
+      if (room.owner === leo) mayNotLook.set(room, since)
       return null
     }
   }
@@ -494,6 +527,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     message: { ...working('message', nora, 'words', ` for ${FORBIDDEN_WORDS}`), shared: () => writesInShared(nora, `words-shared-${phase}`, ` for ${FORBIDDEN_WORDS}`) },
     source: working('source', nora, 'nora'),
     plugin: working('plugin', nora, 'nora'),
+    repository: { ...simple('repository', 'quinn'), schedule: () => minute(quinn, 'quinn-schedule') },
   }
 
   // ── the walk ─────────────────────────────────────────────────────────────
@@ -557,7 +591,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     if (fields.length === 0) return
     phase++
     once.clear()
-    const since = Date.now()
+    const [since, before] = [Date.now(), wrong.length]
     const tight = fields.filter(({ rule }) => isTight(rule))
     const inLine = new Map<string, { free: number; waiting: Array<() => void> }>()
     /** In line behind the others of this person, where an agent works. */
@@ -600,14 +634,19 @@ test('what a company forbids is refused at every door for the reason of its rule
     }
     phases.push({ name, seconds: Math.round((Date.now() - since) / 1_000) })
     if (tight.some(({ rule }) => rule === 'message')) for (const { at: when, text } of model.heard) if (when > since && text.includes(FORBIDDEN_WORDS)) wrong.push(`${name}: a model got the forbidden words: ${text.slice(-200)}`)
-    console.log(`[walk] ${name}: ${tight.length} forbidden and ${fields.length - tight.length} allowed in ${Math.round((Date.now() - since) / 1000)} s, wrong so far ${wrong.length}`)
+    console.log(`[walk] ${name}: ${tight.length} forbidden and ${fields.length - tight.length} allowed in ${Math.round((Date.now() - since) / 1000)} s, wrong so far ${wrong.length}${wrong.slice(before).map((one) => `\n[walk]   ${one.slice(0, 400)}`).join('')}`)
   }
-  const held = async (): Promise<void> => void (await expect.poll(async () => (await olivia.ask('GET', `${at}/rules-here?workspaceId=${rooms.nora.workspace.id}`)).body?.heldSince ?? null, { timeout: 90_000, message: 'the workspace holds the rules' }).not.toBeNull())
+  /** What a workspace holds by itself comes to it within a minute, and the page says since when it is there. */
+  const comesWithTheRules = (rule: RuleId) => rule === 'set' || rule === 'message' || rule === 'plugin'
+  const held = async (): Promise<void> => {
+    for (const { workspace } of [rooms.nora, rooms.olivia])
+      await expect.poll(async () => (await olivia.ask('GET', `${at}/rules-here?workspaceId=${workspace.id}`)).body?.heldSince ?? null, { timeout: 90_000, message: 'the workspace holds the rules' }).not.toBeNull()
+  }
   const setAll = async (how: 'tighten' | 'loosen', way: Way, rules: readonly RuleId[] = RULES_TRIED) => {
     await signInAs(page, org.owner.email, '/', { fresh: true })
     Object.assign(olivia, await personOf('Olivia', org.owner.email, OFFICE))
     for (const rule of rules) await RULES_SET[rule]![how](groundOf(rule), way)
-    if (rules.some((rule) => rule === 'set' || rule === 'plugin')) await held()
+    if (rules.some(comesWithTheRules)) await held()
   }
   /** The page of the audit log at the end: an administrator sees who tried what. */
   const looksAtTheLog = async (): Promise<void> => {
@@ -616,7 +655,9 @@ test('what a company forbids is refused at every door for the reason of its rule
     await page.locator('[data-audit-apply]').click()
     const rows = page.locator('[data-settings-table="audit"] tbody tr')
     await expect(rows.first().locator('[data-audit-outcome="denied"]')).toBeVisible()
-    await page.screenshot({ path: test.info().outputPath('audit-log.png'), fullPage: true })
+    // the page scrolls inside itself: a tall window shows more than one line
+    await page.setViewportSize({ width: 1440, height: 1600 })
+    await page.screenshot({ path: test.info().outputPath('audit-log.png') })
     // the list of people has nobody who left
     for (const who of new Set(all.flatMap(({ row, who }) => (row === null || row.endsWith(' not_known') || who === leo ? [] : [who])))) {
       await page.locator('[data-audit-actor-filter]').selectOption(`user:${who.userId}`)
@@ -647,31 +688,33 @@ test('what a company forbids is refused at every door for the reason of its rule
       console.log(`[walk] by hand: ${rule}`)
     }
     await page.removeLocatorHandler(anyway)
-    if (RULES_TRIED.some((rule) => rule === 'set' || rule === 'plugin')) await held()
+    if (RULES_TRIED.some(comesWithTheRules)) await held()
   }
   const [ALL, NONE] = [() => true, () => false]
   try {
-    for (const way of part('WALK_WAYS', WAYS)) {
-      await setAll('loosen', way)
-      await tryAll(`${way}, allowed`, NONE)
-      await setAll('tighten', way)
-      await tryAll(`${way}, forbidden`, ALL)
-    }
+    if (process.env.WALK_HAND !== 'only') {
+      for (const way of part('WALK_WAYS', WAYS)) {
+        await setAll('loosen', way)
+        await tryAll(`${way}, allowed`, NONE)
+        await setAll('tighten', way)
+        await tryAll(`${way}, forbidden`, ALL)
+      }
 
-    // One rule is loosened, and all the others hold; it is set again while everybody works, and holds from then on
-    const last = part('WALK_WAYS', WAYS).at(-1)!
-    for (const rule of (['merge', 'set'] as const).filter((one) => RULES_TRIED.includes(one))) {
-      await setAll('loosen', last, [rule])
-      await tryAll(`without the rule "${rule}"`, (one) => one !== rule)
-      await tryAll(`the rule "${rule}" comes back meanwhile`, (one) => one !== rule, undefined, () => setAll('tighten', last, [rule]))
-      await tryAll(`the rule "${rule}" is back`, ALL)
+      // One rule is loosened, and all the others hold; it is set again while everybody works, and holds from then on
+      const last = part('WALK_WAYS', WAYS).at(-1)!
+      for (const rule of (['merge', 'set'] as const).filter((one) => RULES_TRIED.includes(one))) {
+        await setAll('loosen', last, [rule])
+        await tryAll(`without the rule "${rule}"`, (one) => one !== rule)
+        await tryAll(`the rule "${rule}" comes back meanwhile`, (one) => one !== rule, undefined, () => setAll('tighten', last, [rule]))
+        await tryAll(`the rule "${rule}" is back`, ALL)
+      }
+      // The platform says nothing for a minute, in the middle of it
+      await tryAll('the platform is away for a minute', ALL, undefined, () => platformAway(60 * SECOND))
+      await tryAll('the platform is back', ALL)
     }
-    // The platform says nothing for a minute, in the middle of it
-    await tryAll('the platform is away for a minute', ALL, undefined, () => platformAway(60 * SECOND))
-    await tryAll('the platform is back', ALL)
 
     await setAll('loosen', 'settings')
-    await tryAll('allowed again', NONE)
+    if (process.env.WALK_HAND !== 'only') await tryAll('allowed again', NONE)
 
     if (process.env.WALK_HAND !== '0') {
       await setByHand()

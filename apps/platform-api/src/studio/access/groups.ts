@@ -6,6 +6,7 @@
  * A group through which the last person manages a project cannot be deleted, nor that person taken out of it: 409 `last_manager`, with the
  * projects, which an Owner or Admin finds anyway. When the directory takes a group away, nobody can be asked: its right goes with it.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { forNobody, sqlState, type OrgTx, type SqlFragment } from '@nexgile/db'
 import { STUDIO_ACCESS_LIMITS as L, type OrgRole, type StudioGroup, type StudioGroupChange, type StudioGroupDetail, type StudioGroupFound, type StudioGroupList, type StudioGroupPerson } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
@@ -16,7 +17,7 @@ import { peopleOfHolder } from '../../modules/own-roles/store.ts'
 import { budgetsGoWith } from '../../modules/usage/group-budgets.ts'
 import { person } from '../projects/store.ts'
 import { lastManager, record, type AccessActor, type AccessEnv, why } from './service.ts'
-import { holdProjects, isThere, like, managersOf, nearest, peopleOfDirectoryGroup, peopleOfGroup, peopleWho, type Without } from './store.ts'
+import { holdProjects, isThere, managersOf, nearest, peopleOfDirectoryGroup, peopleOfGroup, peopleWho, type Without } from './store.ts'
 
 /** How many projects a refusal names. */
 const NAMED = 5
@@ -64,10 +65,10 @@ const allGroups = (tx: OrgTx) => tx.fragment`(
 
 export async function listGroups(tx: OrgTx, { q, offset }: { q: string; offset: number }): Promise<StudioGroupList> {
   const groups = await forNobody(tx, () => tx.named('studio.groups.list')<GroupRow>`
-    select * from ${allGroups(tx)} a where a.name ilike ${like(q)} or a.description ilike ${like(q)} order by a."fromDirectory", lower(a.name), a.id limit ${L.page} offset ${offset}`)
+    select * from ${allGroups(tx)} a where a.name ~ ${lookedForIn(q)} or a.description ~ ${lookedForIn(q)} order by a."fromDirectory", lower(a.name), a.id limit ${L.page} offset ${offset}`)
   const [counted] = await tx.named('studio.groups.count')<{ total: number }>`
-    select (select count(*) from org_groups where org_id = ${tx.orgId} and (name::text ilike ${like(q)} or description ilike ${like(q)}))::int
-      + (select count(*) from org_directory_groups where org_id = ${tx.orgId} and display_name::text ilike ${like(q)})::int as total`
+    select (select count(*) from org_groups where org_id = ${tx.orgId} and (name::text ~ ${lookedForIn(q)} or description ~ ${lookedForIn(q)}))::int
+      + (select count(*) from org_directory_groups where org_id = ${tx.orgId} and display_name::text ~ ${lookedForIn(q)})::int as total`
   return { groups: groups.map(groupJson), total: counted!.total, limit: L.groups }
 }
 
@@ -94,7 +95,7 @@ export async function getGroup(tx: OrgTx, id: string, { q, offset }: { q: string
       org_directory_members g join org_directory_people dp on dp.org_id = g.org_id and dp.id = g.person_id and dp.active
       join memberships m on m.org_id = dp.org_id and m.user_id = dp.user_id join users u on u.id = m.user_id`
     : tx.fragment`org_group_members g join memberships m on m.org_id = g.org_id and m.user_id = g.user_id join users u on u.id = m.user_id left join users b on b.id = g.added_by`
-  const matches = tx.fragment`g.org_id = ${tx.orgId} and g.group_id = ${id} and (u.display_name ilike ${like(q)} or u.primary_email::text ilike ${like(q)})`
+  const matches = tx.fragment`g.org_id = ${tx.orgId} and g.group_id = ${id} and (u.display_name ~ ${lookedForIn(q)} or u.primary_email::text ~ ${lookedForIn(q)})`
   const people = await tx.named('studio.groups.people')<PersonRow>`
     select u.id, coalesce(nullif(trim(u.display_name), ''), u.primary_email::text) as name, u.primary_email::text as email, m.role,
       ${group.fromDirectory ? tx.fragment`null::uuid as "addedBy", null::text as "addedByName", null::timestamptz as "addedAt"` : tx.fragment`g.added_by as "addedBy", b.display_name as "addedByName", g.added_at as "addedAt"`}
@@ -188,7 +189,9 @@ export async function addPerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, i
   // whoever comes in has what the own roles of the group open, so it takes somebody who has that themselves
   mustHave(actor, 'studio.people.manage', await rightsOfGroup(tx, id))
   if (!(await isThere(tx, { kind: 'person', id: userId }))) throw new ApiError('not_found', 'There is no such person in the organisation.', { details: { reason: 'who_not_found' } })
-  if ((await groupOf(tx, id)).people >= L.groupPeople) throw new ApiError('limit_reached', `A group can have at most ${L.groupPeople} people.`, { details: { limit: 'org_group_people', max: L.groupPeople } })
+  const { people } = await groupOf(tx, id)
+  const [there] = await tx.named('studio.groups.is_in')`select 1 from org_group_members where org_id = ${tx.orgId} and group_id = ${id} and user_id = ${userId}`
+  if (!there && people >= L.groupPeople) throw new ApiError('limit_reached', `A group can have at most ${L.groupPeople} people.`, { details: { limit: 'org_group_people', max: L.groupPeople } })
   const added = await tx.named('studio.groups.add')`
     insert into org_group_members (org_id, group_id, user_id, added_by, added_at) values (${tx.orgId}, ${id}, ${userId}, ${actor.userId}, ${new Date(env.now())}) on conflict do nothing returning 1`
   if (added.length > 0) {

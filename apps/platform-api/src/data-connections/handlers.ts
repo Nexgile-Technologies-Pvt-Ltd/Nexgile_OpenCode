@@ -4,7 +4,7 @@
  * them; any other one answers 404, as one that is not there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_DEFAULTS, DATA_LIMITS, type DataConnection, type DataHidden, type DataRowRules, type DataTableName, ownAccountFields, type ROUTES } from '@nexgile/platform-client'
+import { DATA_DEFAULTS, DATA_LIMITS, type DataBudget, type DataCalls, type DataConnection, type DataHidden, type DataRowRules, type DataTableName, isDataApp, ownAccountBy, type ROUTES } from '@nexgile/platform-client'
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { AuthzRefusal, isServiceToken, memberIdOf } from '../authz/authorize.ts'
@@ -23,8 +23,9 @@ import { cut } from '../modules/identity/store.ts'
 import { packEncrypted } from '../notifications/email-data.ts'
 import { ask, estimate } from './ask.ts'
 import { chooseAgain } from './catalogue.ts'
-import { beginCheck } from './check.ts'
-import { type DataEnv, dataEnv, MAP_FLAG, SECRET_LABEL } from './env.ts'
+import { costsOf } from './costs.ts'
+import { beginCheck, isUnsaid } from './check.ts'
+import { type DataEnv, dataEnv, isThere, MAP_FLAG, SECRET_LABEL } from './env.ts'
 import { dropOwnAccounts } from './own-accounts.ts'
 import { accountOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
 import { noteHandlers, type NoteKit } from './notes-handlers.ts'
@@ -33,10 +34,11 @@ import { checkedRowRules, rowRulesText } from './rows-choice.ts'
 import { rowHandlers } from './rows-handlers.ts'
 import { isAskedState } from './seen.ts'
 import * as store from './store.ts'
-import { connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
+import { beforeThese, connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
 
 type Routes = typeof ROUTES
-type DataRouteId = Extract<keyof Routes, `data.${string}`>
+/** But those of a question over several sources: they have a place of their own (company-map/across/handlers.ts). */
+type DataRouteId = Exclude<Extract<keyof Routes, `data.${string}`>, `data.across.${string}`>
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
@@ -87,10 +89,10 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
   }
   const connectionOf = async (ctx: RequestContext, tx: OrgTx, id: string): Promise<store.ConnectionRow> => {
     const row = await store.connectionFor(tx, id, viewer(ctx))
-    if (!row) throw notThere()
+    if (!row || !isThere(env, tx.orgId, row)) throw notThere()
     return row
   }
-  const answer = async (ctx: RequestContext, tx: OrgTx, id: string): Promise<{ connection: DataConnection }> => ({ connection: (await connectionViews(tx, [await connectionOf(ctx, tx, id)], viewer(ctx), now()))[0]! })
+  const answer = async (ctx: RequestContext, tx: OrgTx, id: string): Promise<{ connection: DataConnection }> => ({ connection: (await connectionViews(tx, [await connectionOf(ctx, tx, id)], viewer(ctx), now(), env.mapIsOn(tx.orgId)))[0]! })
   const noted = <A extends AuditAction>(ctx: RequestContext, tx: OrgTx, action: A, id: string, details: AuditEventInput<A>['details']): Promise<void> =>
     deps.auditSink.record({ action, orgId: tx.orgId, actor: { type: 'user', id: person(ctx) }, target: { type: 'data_connection', id }, outcome: 'success', details, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512), requestId: ctx.requestId } as AuditEventInput<A>, tx)
   const read = { authz: { action: 'data.ask', orgFrom: 'params.orgId', transaction: 'authz-only' }, rateLimit: READS, audit: null } as const
@@ -110,7 +112,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
     }
   }
 
-  const kit: NoteKit = { now, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }
+  const kit: NoteKit = { now, mapIsOn: env.mapIsOn, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }
 
   return {
     ...noteHandlers(kit),
@@ -120,7 +122,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
       ...read,
       handle: (ctx, { params }) => inOrg(ctx, params.orgId, 'list', async (tx) => {
         const who = viewer(ctx)
-        return { items: await connectionViews(tx, await store.connectionsFor(tx, who), who, now()), may: { manage: who.manages && actsAsPerson(ctx) }, mayBePlain: mayBePlain && who.manages }
+        return { items: await connectionViews(tx, (await store.connectionsFor(tx, who)).filter((row) => isThere(env, tx.orgId, row)), who, now(), env.mapIsOn(tx.orgId)), may: { manage: who.manages && actsAsPerson(ctx) }, mayBePlain: mayBePlain && who.manages }
       }),
     },
     'data.create': {
@@ -130,6 +132,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
         return namesOnce(body.name, () => inOrg(ctx, params.orgId, 'create', async (tx) => {
           await tx.named('data.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`data-connections:${tx.orgId}`}, 0))`
           if ((await store.countConnections(tx)) >= DATA_LIMITS.connections) throw new ApiError('limit_reached', `An organisation can connect at most ${DATA_LIMITS.connections} databases. Delete one that nobody needs.`, { details: { limit: 'data_connections', max: DATA_LIMITS.connections } })
+          if (!isThere(env, tx.orgId, body)) throw new ApiError('feature_disabled', undefined, { details: { flag: MAP_FLAG } })
           await nameIsFree(tx, body.name, null)
           const { place, relay, secret = null } = await placeOf(ctx, tx, body, body.secret)
           await store.insertConnection(tx, {
@@ -159,24 +162,25 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
             name: body.name ?? row.name, about: body.about ?? row.about,
             seen: body.seen ? { schemas: once(body.seen.schemas), tables: once(body.seen.tables.map(({ schema, name }): DataTableName => ({ schema, name }))) } : row.seen,
             hidden: body.hidden ? once(body.hidden.map(ruleOf)) : row.hidden, trustedViews: body.trustedViews ? once(body.trustedViews.map(({ schema, name, mark }) => ({ schema, name, mark }))) : row.trustedViews,
-            rowRules: body.rows ? await newRowRules(tx, row, body.rows, place) : row.rowRules, limits: body.limits ?? row.limits, price: body.price ?? row.price, audience: body.audience?.of ?? row.audience, isPaused: body.isPaused ?? row.isPaused,
+            rowRules: body.rows ? await newRowRules(tx, row, body.rows, place) : row.rowRules, limits: body.limits ?? row.limits, calls: body.calls ? newCalls(row, body.calls) : row.calls, budget: body.budget ? newBudget(tx, row, body.budget) : row.budget, price: body.price ?? row.price, audience: body.audience?.of ?? row.audience, isPaused: body.isPaused ?? row.isPaused,
           }
           if (next.name.toLowerCase() !== row.name.toLowerCase()) await nameIsFree(tx, next.name, id)
+          const confirms = body.confirmsReading === true && saysReading(row, place)
           const fields = [
             ...(next.name === row.name ? [] : ['name' as const]), ...(next.about === row.about ? [] : ['about' as const]), ...(place?.isMoved ? ['place' as const] : []), ...(place?.isNewSecret ? ['secret' as const] : []),
             ...(isSame(seenOf(next.seen), seenOf(row.seen)) ? [] : ['seen' as const]), ...(isSame(next.hidden.map(ruleOf), row.hidden.map(ruleOf)) ? [] : ['hidden' as const]), ...(isSame(markedOf(next.trustedViews), markedOf(row.trustedViews)) ? [] : ['views' as const]),
-            ...(isSame(limitsOf(next.limits), limitsOf(row.limits)) ? [] : ['limits' as const]), ...(next.price.perHour === row.price.perHour && next.price.perTerabyte === row.price.perTerabyte ? [] : ['price' as const]),
+            ...(isSame(limitsOf(next.limits), limitsOf(row.limits)) ? [] : ['limits' as const]), ...(next.calls?.question === row.calls?.question && next.calls?.day === row.calls?.day ? [] : ['calls' as const]), ...(isSame(budgetOf(next.budget), budgetOf(row.budget)) ? [] : ['budget' as const]), ...(confirms ? ['only_reads' as const] : []), ...(next.price.perHour === row.price.perHour && next.price.perTerabyte === row.price.perTerabyte ? [] : ['price' as const]),
             ...(next.audience === row.audience && (people === null || isSame([...people].sort(), before)) ? [] : ['people' as const]), ...(next.isPaused === row.isPaused ? [] : ['paused' as const]),
             ...(rowRulesText(next.rowRules) === rowRulesText(row.rowRules) ? [] : ['rows' as const]),
           ]
-          if (place?.isMoved && next.rowRules.by === 'own_account' && (place.signsIn || ownAccountFields(row.system, place.way) === null)) throw invalid('body.place.way', 'has no account for a person, and each person asks this database with their own. Choose first who sees which rows')
+          if (place?.isMoved && next.rowRules.by === 'own_account' && (place.signsIn || ownAccountBy(row.system, place.way) === null)) throw invalid('body.place.way', 'has no account for a person, and each person asks this database with their own. Choose first who sees which rows')
           if (fields.length === 0) return false
-          await store.updateConnection(tx, id, { ...next, place: place && (place.isMoved || place.isNewSecret) ? place : null, at: now() })
+          await store.updateConnection(tx, id, { ...next, confirmedBy: confirms ? person(ctx) : null, place: place && (place.isMoved || place.isNewSecret) ? place : null, at: now() })
           if (fields.includes('people')) await store.putPeople(tx, id, people ?? [])
           if (fields.some((field) => field === 'seen' || field === 'hidden' || field === 'views' || field === 'rows')) await chooseAgain(tx, id, next)
           // what somebody entered for one place goes to no other one
           if (place?.isMoved || (row.rowRules.by === 'own_account' && next.rowRules.by !== 'own_account')) await dropOwnAccounts(tx, id)
-          if (place?.isMoved || place?.isNewSecret || (row.isPaused && !next.isPaused)) await beginCheck(env, tx, id)
+          if (place?.isMoved || place?.isNewSecret || confirms || (row.isPaused && !next.isPaused)) await beginCheck(env, tx, id)
           await noted(ctx, tx, 'data.connection_updated', id, { connection: next.name, fields, ...(fields.includes('rows') ? { rows_by: next.rowRules.by } : {}) })
           return true
         }))
@@ -255,7 +259,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
         // whoever looks after it sees all; the others see what they asked themselves
         const askedBy = who.manages ? query.person : who.userId
         if (askedBy === null) return { items: [], nextCursor: null }
-        return page(await store.pageOfQuestions(tx, { connectionId: row.id, asker: who, limit: query.limit + 1, ...(askedBy ? { askedBy } : {}), ...(query.state ? { state: query.state } : {}), ...(query.query ? { query: query.query } : {}), ...after(query.cursor) }), query.limit, who)
+        return page(tx, await store.pageOfQuestions(tx, { connectionId: row.id, asker: who, limit: query.limit + 1, ...(askedBy ? { askedBy } : {}), ...(query.state ? { state: query.state } : {}), ...(query.query ? { query: query.query } : {}), ...after(query.cursor) }), query.limit, who)
       }),
     },
     'data.question': {
@@ -265,7 +269,16 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
         const row = await connectionOf(ctx, tx, params.connectionId)
         const question = await store.questionById(tx, params.questionId)
         if (!question || question.connectionId !== row.id || (!who.manages && question.person.id !== who.userId)) throw notThere()
-        return { question: questionView(question, who) }
+        return { question: questionView(question, who, false, await beforeThese(tx, [question])) }
+      }),
+    },
+    'data.costs': {
+      ...read,
+      handle: (ctx, { params, query }) => inOrg(ctx, params.orgId, 'costs', async (tx) => {
+        const row = await connectionOf(ctx, tx, params.connectionId)
+        const { manages, userId } = viewer(ctx)
+        if (!manages && userId === null) throw notThere()
+        return { costs: await costsOf(tx, { connectionId: row.id, askedBy: manages ? null : userId, days: query.days, at: now() }) }
       }),
     },
     'data.workspaceQuestions': {
@@ -275,7 +288,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
       async handle(ctx, { params, query }) {
         if (!memberAllows(ctx.org!.standing, 'data.ask')) throw new AuthzRefusal('data.ask', 'role', 'forbidden', { target: { workspace_id: params.workspaceId } })
         return inOrg(ctx, params.orgId, 'workspace_questions', async (tx) =>
-          page(await store.pageOfQuestions(tx, { workspaceId: params.workspaceId, asker: viewer(ctx), limit: query.limit + 1, ...(query.sessionId ? { sessionId: query.sessionId } : {}), ...after(query.cursor) }), query.limit, viewer(ctx)))
+          page(tx, await store.pageOfQuestions(tx, { workspaceId: params.workspaceId, asker: viewer(ctx), limit: query.limit + 1, ...(query.sessionId ? { sessionId: query.sessionId } : {}), ...after(query.cursor) }), query.limit, viewer(ctx)))
       },
     },
   }
@@ -284,10 +297,11 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
     const found = questionCursor(cursor)
     return found ? { after: found } : {}
   }
-  function page(found: readonly store.QuestionRow[], limit: number, who: store.Asker) {
+  async function page(tx: OrgTx, found: readonly store.QuestionRow[], limit: number, who: store.Asker) {
     const rows = found.slice(0, limit)
     const last = rows.at(-1)
-    return { items: rows.map((row) => questionView(row, who, true)), nextCursor: found.length > limit && last ? encodeCursor([last.at.toISOString(), last.id]) : null }
+    const before = await beforeThese(tx, rows)
+    return { items: rows.map((row) => questionView(row, who, true, before)), nextCursor: found.length > limit && last ? encodeCursor([last.at.toISOString(), last.id]) : null }
   }
 
   /**
@@ -326,6 +340,26 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
     return { ...next, account: accountOf(place, secret), secret: await sealed(tx, row.id, secret), isNewSecret: true }
   }
 
+  function newCalls(row: store.ConnectionRow, calls: DataCalls): DataCalls {
+    if (row.calls === null) throw invalid('body.calls', 'is for a system that is no database')
+    return calls
+  }
+  /** ACR-9: one that is there can be sent back as it is, whatever the switch says. */
+  function newBudget(tx: OrgTx, row: store.ConnectionRow, budget: DataBudget): DataBudget {
+    const { peopleOnly } = budget
+    const next = { ...budget, peopleOnly: peopleOnly && { ...peopleOnly, days: once(peopleOnly.days).sort((a, b) => a - b) } }
+    if (!env.mapIsOn(tx.orgId) && !isSame(budgetOf(next), budgetOf(row.budget))) throw new ApiError('feature_disabled', undefined, { details: { flag: MAP_FLAG } })
+    return next
+  }
+  /** ACR-8: somebody has looked at the role of the account there. It is asked for only where the system does not tell it, and holds for the place and the account of the last check. False: it was said before. */
+  function saysReading(row: store.ConnectionRow, place: { isMoved: boolean; isNewSecret: boolean } | null): boolean {
+    if (!isDataApp(row.system)) throw invalid('body.confirmsReading', 'is for a system that is no database')
+    if (place?.isMoved || place?.isNewSecret) throw invalid('body.confirmsReading', 'is for the account that was checked. Wait for the check of this one')
+    if (row.confirmed !== null) return false
+    if (!row.proof || !isUnsaid(row, row.proof)) throw conflict('nothing_to_confirm', {}, 'The last check of this connection does not ask for it.')
+    return true
+  }
+
   /** Somebody chooses it only while the company map is on. A rule that is there can be changed whatever the switch says, because it holds. */
   async function newRowRules(tx: OrgTx, row: store.ConnectionRow, given: DataRowRules, place: { way: Place['way']; signsIn: boolean } | null): Promise<DataRowRules> {
     if (row.rowRules.by === 'everyone' && given.by !== 'everyone' && !env.mapIsOn(tx.orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: MAP_FLAG } })
@@ -347,4 +381,5 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
 // the database of the platform gives the parts of a value in an order of its own
 const seenOf = ({ schemas, tables }: store.ConnectionRow['seen']) => [schemas, tables.map(({ schema, name }) => [schema, name])]
 const markedOf = (views: store.ConnectionRow['trustedViews']) => views.map(({ schema, name, mark }) => [schema, name, mark])
+const budgetOf = ({ atOnce, hourMinutes, peopleOnly }: DataBudget) => [atOnce, hourMinutes, peopleOnly && [peopleOnly.days, peopleOnly.from, peopleOnly.to, peopleOnly.timeZone]]
 const limitsOf = ({ seconds, rows, bytes, personDayBytes, asksWithoutEstimate }: store.ConnectionRow['limits']) => [seconds, rows, bytes, personDayBytes, asksWithoutEstimate]

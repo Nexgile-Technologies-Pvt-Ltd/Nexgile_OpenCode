@@ -44,7 +44,8 @@ describe('dev-notify refuses outside development and test', () => {
     expect(code).toBe(1)
     expect(stderr).toContain('NEXGILE_ENV is production')
     expect(stdout).toBe('')
-  })
+    // the program loads the whole platform-api first
+  }, 30_000)
 })
 
 describe('dev-notify types', () => {

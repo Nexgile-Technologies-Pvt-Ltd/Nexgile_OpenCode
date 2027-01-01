@@ -18,6 +18,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useKeptLength } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_LINK, SPECS_LINK_ACTION, SPECS_SECTION, SPECS_SELECT } from '../components/specs-styles'
 import { useOwnRoleChange } from '../design-docs/links-store'
@@ -62,7 +63,7 @@ export function AutomationNotesPanel(p: AutomationNotesPanelProps) {
   const [versions, setVersions] = useState<Versions | null>(null)
   /** Read again after a change as many as are shown: a run that writes a note does not take a reader back to the first page. */
   const versionsShown = useRef(0)
-  versionsShown.current = versions?.items.length ?? 0
+  versionsShown.current = useKeptLength('note-versions', versions && versions.items.length)
   const latest = useRef(0)
   const { client, orgId, automationId } = p
 
@@ -319,9 +320,9 @@ export function AutomationNotesView(p: AutomationNotesViewProps) {
                 disabled={p.busy}
                 onClick={() => p.onKeeps(!page.keeps)}
                 data-automation-notes-switch=""
-                className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${page.keeps ? 'border-[color:var(--border-control)] bg-foreground/10' : 'border-accent-solid bg-accent-solid'}`}
+                className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${page.keeps ? 'border-[color:var(--border-control)]' : 'border-accent-solid bg-accent-solid'}`}
               >
-                <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${page.keeps ? 'translate-x-0.5' : 'translate-x-4'}`} />
+                <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${page.keeps ? 'translate-x-0.5 bg-[color:var(--border-control)]' : 'translate-x-4 bg-background'}`} />
               </button>
               <span className="flex min-w-0 flex-col text-label-sm">
                 <span id={`${id}-off`} className="font-medium">{t('specs.automations.notes.off')}</span>

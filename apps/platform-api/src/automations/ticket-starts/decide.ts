@@ -123,7 +123,7 @@ const reasonOf = (err: ApiError): string | null => {
 function refusalOf(err: unknown): Refusal | 'off' | null {
   if (!(err instanceof ApiError) || err.code === 'internal' || err.code === 'unavailable') return null
   if (needsNewWorkspace(err)) return 'no_workspace'
-  if (err.code === 'feature_disabled' || err.code === 'org_suspended') return 'off'
+  if (err.code === 'feature_disabled' || err.code === 'org_suspended' || err.code === 'own_key_refused') return 'off'
   if (reasonOf(err) === 'repository_archived') return 'repository_archived'
   if (reasonOf(err) === 'too_many_waiting') return 'too_many_waiting'
   if (isOwnBudget(err)) return 'budget'
@@ -443,7 +443,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         text = text.replace(start, '')
         // read as text, a mention is the bare name: it is taken away where a comment begins with it, and may stay inside a sentence
         for (const a of accounts) if (text.startsWith(a.name) && !/^[\p{L}\p{N}]/u.test(text.slice(a.name.length))) text = text.slice(a.name.length).replace(start, '')
-        return maskSecretLines(redactSecretsInMarkdown(text.replace(/[ \t]+\n/g, '\n').trim())).text.slice(0, 20_000)
+        return maskSecretLines(redactSecretsInMarkdown(text.replace(/(?<![ \t])[ \t]+\n/g, '\n').trim())).text.slice(0, 20_000)
       }
 
       async function contextOf(t: ReadTicket): Promise<Array<{ title: string; text: string }>> {

@@ -1,6 +1,8 @@
+import { readPackage } from '@nexgile/agent-spec/files'
 import { expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
+import { exampleFiles } from '../../releases/testing/index.ts'
 import { missingFor, needsOf } from '../index.ts'
 
 const agent = (id: string, title = id) => ({ kind: 'agent', package: 'refunds', id, title }) as const
@@ -57,4 +59,16 @@ test('what is missing is what an identity does not have, by its package, kind an
   expect(missingFor([], [])).toEqual([])
   // in an area for tests: whoever has no identity may use what the area has
   expect(missingFor([pkg], [has('second-agent', {})], ['ledgerly'])).toEqual([{ ...agent('refund-agent'), connections: ['own-access'] }, { ...agent('second-agent'), connections: ['ledgerly'] }])
+})
+
+test('one question over several sources needs each of them, and not the tables that came with the package', () => {
+  const files = readPackage(exampleFiles('one-customer'))
+  if (!files.ok) throw new Error('the example is broken')
+  const pkg = structuredClone(files.package.model) as AgentPackage
+  pkg.agents.asker = { ...refundsPackage().agents.reader!, id: 'asker', title: 'asker', tools: ['read:ask-company'] }
+  const need = { kind: 'agent', package: 'one-customer', id: 'asker', title: 'asker' } as const
+  expect(needsOf(pkg)).toEqual([{ ...need, connections: ['crm', 'erp', 'support'] }])
+  expect(missingFor([pkg], [{ kind: 'agent', package: 'one-customer', id: 'asker', connections: { crm: 'crm', support: 'support' } }])).toEqual([{ ...need, connections: ['erp'] }])
+  pkg.connections!.connections.support = { kind: 'tables', access: 'itself' } as never
+  expect(needsOf(pkg)).toEqual([{ ...need, connections: ['crm', 'erp'] }])
 })

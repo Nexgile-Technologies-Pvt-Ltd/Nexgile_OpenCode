@@ -6,6 +6,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { ORG_WIKI_USD, type WikiFile, type WikiPace, type WikiPageKind, type WikiProblem } from '@nexgile/platform-client'
+import { isOpenOrg } from '../authz/halted.ts'
 import { textArray } from '../modules/directory/store.ts'
 import { shortSha } from './changes.ts'
 import type { RepoFile } from './choose.ts'
@@ -485,7 +486,7 @@ export async function putOrgSettings(tx: OrgTx, version: number, to: { isAutomat
 /** Organisations that have a repository, whether or not they have set anything. */
 export async function organisationsWithRepositories(tx: Tx): Promise<string[]> {
   const rows = await tx.named('wiki.organisations')<{ id: string }>`
-    select o.id from organizations o where o.deleted_at is null and exists (select 1 from repositories r where r.org_id = o.id and r.removed_at is null and r.provider in ('github', 'gitlab', 'azure_devops', 'bitbucket'))`
+    select o.id from organizations o where ${isOpenOrg(tx, tx.fragment`o.id`)} and exists (select 1 from repositories r where r.org_id = o.id and r.removed_at is null and r.provider in ('github', 'gitlab', 'azure_devops', 'bitbucket'))`
   return rows.map((row) => row.id)
 }
 
