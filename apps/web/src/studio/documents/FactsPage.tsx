@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check, Sparkles, Trash2, Waypoints } from 'lucide-react'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { graphOf } from '@nexgile/agent-spec/graph'
-import { filePath, PACKAGE_LIMITS, type Fact } from '@nexgile/agent-spec/schema'
+import { filePath, isObjectLink, PACKAGE_LIMITS, type Fact } from '@nexgile/agent-spec/schema'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -306,7 +306,7 @@ function ByHand({ model, editing, only, projectId }: { model: PackageModel; edit
   const org = useCurrentOrg()
   const id = useId()
   const documents = documentsOf(model)
-  const links = Object.values(model.links).sort((one, other) => one.title.localeCompare(other.title))
+  const links = Object.values(model.links).filter(isObjectLink).sort((one, other) => one.title.localeCompare(other.title))
   const [document, setDocument] = useState(only ?? documents[0]?.id ?? '')
   const [link, setLink] = useState(links[0]?.id ?? '')
   const [text, setText] = useState(EMPTY)

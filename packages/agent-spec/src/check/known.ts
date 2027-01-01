@@ -3,7 +3,7 @@ import { actionOf, appOf, NO_APPS, type AppActionFacts, type AppCatalogue } from
 import type { PackageFiles } from '../files/read.ts'
 import { filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type ScriptLanguage, type Step, type StepPath, type Workflow, agentsOfTeam } from '../schema/index.ts'
 
-type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges' | 'templates' | ScriptLanguage
+type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'things' | 'words' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges' | 'templates' | ScriptLanguage
 
 export interface PlacedStep {
   step: Step

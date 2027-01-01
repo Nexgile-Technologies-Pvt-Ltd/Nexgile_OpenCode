@@ -79,7 +79,10 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     // What is counted, and over which rows, is the decision itself
     case 'numbers':
     case 'examples':
-    case 'links': return { title, ...entry }
+    case 'links':
+    // In which sources a thing lies, and what a word means, is the decision too
+    case 'things':
+    case 'words': return { title, ...entry }
     case 'connections': return { title }
     case 'models': return title === id ? {} : { description: title }
     case 'skills': return { description: title, body: '' }

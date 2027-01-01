@@ -492,6 +492,7 @@ describe("prefix registry", () => {
       "studio.unit.rule.name.*": "apps/web/src/studio/units/RulesCard.tsx",
       "studio.unit.rule.title.*": "apps/web/src/studio/units/RuleDialogs.tsx",
       "studio.unit.rules.by.*": "apps/web/src/studio/units/RulesCard.tsx",
+      "studio.words.key.*": "apps/web/src/studio/changes/values.ts",
       "studio.words.mail.*": "apps/web/src/studio/words.ts",
       "studio.form.type.*": "apps/web/src/studio/form/ValueChoice.tsx",
       "studio.code.kinds.*": "apps/web/src/studio/code/FileList.tsx",

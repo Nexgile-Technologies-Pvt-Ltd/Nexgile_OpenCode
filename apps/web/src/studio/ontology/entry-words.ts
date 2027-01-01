@@ -7,6 +7,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { i18n } from '@nexgile/shared/i18n'
+import { formatList } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
@@ -36,9 +37,21 @@ const one = (phrase: Phrase): Lines => (value, say) => [phrase(value, say)]
 /** The fields of an input, an output or an object. */
 const dataLines: Lines = (value, say, all) => (all.fields === value ? objectLines(value, say) : shapeLines(value, say))
 const side = (which: 'from' | 'to'): Lines => (value, say) => {
-  const { object, fields } = fieldsOf(value)
-  return [say.t(which === 'from' ? 'studio.map.say.linkFrom' : 'studio.map.say.linkTo', { object: v.plain(object, say), fields: v.names(fields, say) })]
+  const { object, thing, fields, key_rule } = fieldsOf(value)
+  const rule = key_rule === undefined ? [] : v.keyRuleLines(key_rule, say)
+  if (thing !== undefined) return [fields === undefined ? say.t('studio.map.say.keyOfThing', { thing: v.plain(thing, say) }) : say.t(which === 'from' ? 'studio.map.say.linkFrom' : 'studio.map.say.linkTo', { object: v.plain(thing, say), fields: v.names(fields, say) }), ...rule]
+  return [say.t(which === 'from' ? 'studio.map.say.linkFrom' : 'studio.map.say.linkTo', { object: v.plain(object, say), fields: v.names(fields, say) }), ...rule]
 }
+/** What a thing is in each of its sources, and how the key that stands there becomes the common one. */
+const partLines: Lines = (value, say) => Object.entries(fieldsOf(value)).flatMap(([name, part]) => {
+  const { source, object, key, fields, ...rule } = fieldsOf(part)
+  const said = { source: v.plain(source ?? name, say), object: v.plain(object, say), key: v.keyOfFields(key, say) }
+  const own = Object.entries(fieldsOf(fields)).map(([common, field]) => say.t('studio.map.say.partField', { common, own: v.plain(field, say) }))
+  return [
+    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), v.keyRule(rule as Json, say), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
+  ]
+})
+const leadLines: Lines = (value, say) => Object.entries(fieldsOf(value)).map(([field, source]) => say.t('studio.map.say.leadsField', { field, source: v.plain(source, say) }))
 const tableLines: Lines = (value, say) => itemsOf(fieldsOf(value).rows).map((row) => {
   const { note } = fieldsOf(row)
   // what comes out of a row can be a whole sentence
@@ -84,6 +97,13 @@ const HOW: Readonly<Record<string, Lines>> = {
   from: side('from'),
   to: side('to'),
   many: manyLines,
+  in: partLines,
+  leading: one(v.plain),
+  leads: leadLines,
+  avoid: one(v.names),
+  language: one(v.languageOf),
+  stands_for: one(v.standsFor),
+  thing: one(v.plain),
   when: one(v.linkWhen),
   key: (value, say) => [v.keyParts(value, say)],
   fields: dataLines,
@@ -121,16 +141,16 @@ const HOW: Readonly<Record<string, Lines>> = {
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'fields', 'key', 'table'],
-  number: ['description', 'object', 'formula', 'where', 'unit', 'day', 'also', 'known'],
+  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when'],
+  thing: ['description', 'in', 'leading', 'leads'],
+  word: ['description', 'also', 'avoid', 'language', 'stands_for'],
   read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call', 'needs_all'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
   action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
   // in the words of `variantFields`
   variant: [],
-  thing: ['description', 'parts', 'also'],
-  word: ['description', 'means', 'also', 'not'],
 }
 const LAST = ['owner', 'valid']
 const TECHNICAL: Readonly<Record<MapKind, ReadonlySet<string>>> = {
@@ -138,19 +158,19 @@ const TECHNICAL: Readonly<Record<MapKind, ReadonlySet<string>>> = {
   number: new Set(),
   example: new Set(),
   link: new Set(),
+  thing: new Set(),
+  word: new Set(),
   read: new Set(['connection', 'call']),
   rule: new Set(),
   variant: new Set(),
   action: new Set(['depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call']),
-  thing: new Set(),
-  word: new Set(),
 }
 
 /** The words of a field in a label. A field that only a newer version of the app knows is called as in the file. */
 export function fieldLabel(t: TFunction, kind: MapKind, field: string): string {
   if (kind === 'rule' && field === 'table') return t('studio.map.field.rows')
   if (kind === 'variant') return variantLabel(t, field)
-  if (kind === 'number' && field === 'object') return t('studio.map.field.countedRows')
+  if (kind === 'number' && (field === 'object' || field === 'thing')) return t('studio.map.field.countedRows')
   if (kind === 'example' && field === 'also') return t('studio.map.field.wordings')
   const key = `studio.map.field.${field}`
   return i18n.exists(key) ? t(key) : field

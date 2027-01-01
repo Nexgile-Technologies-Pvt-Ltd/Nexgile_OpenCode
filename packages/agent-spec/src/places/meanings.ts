@@ -23,7 +23,7 @@ export function checkRowsOfRoles(object: BusinessObject): Omit<MeaningProblem, '
 export function checkMeanings(pkg: Pick<AgentPackage, 'objects' | 'numbers'>): MeaningProblem[] {
   const ofRows = Object.values(pkg.objects).flatMap((object) => checkRowsOfRoles(object).map((problem) => ({ ...problem, file: filePath('objects', object.id) })))
   const ofNumbers = Object.values(pkg.numbers).flatMap((number) => {
-    const object = Object.hasOwn(pkg.objects, number.object) ? pkg.objects[number.object]! : undefined
+    const object = number.object !== undefined && Object.hasOwn(pkg.objects, number.object) ? pkg.objects[number.object]! : undefined
     // the check of the package says that agents are not asked about this object, and every mistake here would only follow from it
     return object?.questions ? checkNumber(number, object).problems.map((problem) => ({ ...problem, file: filePath('numbers', number.id) })) : []
   })

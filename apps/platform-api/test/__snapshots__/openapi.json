@@ -179651,6 +179651,8 @@
                                     "link",
                                     "read",
                                     "object",
+                                    "thing",
+                                    "word",
                                     "variant"
                                   ]
                                 },
@@ -202229,6 +202231,8 @@
                 "link",
                 "read",
                 "object",
+                "thing",
+                "word",
                 "variant"
               ]
             }
@@ -202327,6 +202331,8 @@
                               "link",
                               "read",
                               "object",
+                              "thing",
+                              "word",
                               "variant"
                             ]
                           },
@@ -202480,6 +202486,8 @@
                                   "link",
                                   "read",
                                   "object",
+                                  "thing",
+                                  "word",
                                   "variant"
                                 ]
                               },
@@ -202623,6 +202631,8 @@
                                   "link",
                                   "read",
                                   "object",
+                                  "thing",
+                                  "word",
                                   "variant"
                                 ]
                               },
@@ -202838,6 +202848,8 @@
                               "link",
                               "read",
                               "object",
+                              "thing",
+                              "word",
                               "variant"
                             ]
                           },
@@ -202943,6 +202955,8 @@
                             "link",
                             "read",
                             "object",
+                            "thing",
+                            "word",
                             "variant"
                           ]
                         },
@@ -203546,6 +203560,8 @@
                                       "link",
                                       "read",
                                       "object",
+                                      "thing",
+                                      "word",
                                       "variant"
                                     ]
                                   },
@@ -203817,6 +203833,8 @@
                                 "link",
                                 "read",
                                 "object",
+                                "thing",
+                                "word",
                                 "variant"
                               ]
                             },
@@ -204065,6 +204083,8 @@
                                       "link",
                                       "read",
                                       "object",
+                                      "thing",
+                                      "word",
                                       "variant"
                                     ]
                                   },
@@ -204397,6 +204417,8 @@
                                       "link",
                                       "read",
                                       "object",
+                                      "thing",
+                                      "word",
                                       "variant"
                                     ]
                                   },
@@ -204617,6 +204639,8 @@
                               "link",
                               "read",
                               "object",
+                              "thing",
+                              "word",
                               "variant"
                             ]
                           },
@@ -204757,7 +204781,9 @@
                             "example",
                             "link",
                             "read",
-                            "object"
+                            "object",
+                            "thing",
+                            "word"
                           ]
                         },
                         "content": {
@@ -204930,6 +204956,8 @@
                               "link",
                               "read",
                               "object",
+                              "thing",
+                              "word",
                               "variant"
                             ]
                           },
@@ -205095,7 +205123,9 @@
                             "example",
                             "link",
                             "read",
-                            "object"
+                            "object",
+                            "thing",
+                            "word"
                           ]
                         },
                         "content": {
@@ -205246,6 +205276,8 @@
                 "link",
                 "read",
                 "object",
+                "thing",
+                "word",
                 "variant"
               ]
             },
@@ -205281,6 +205313,8 @@
                         "link",
                         "read",
                         "object",
+                        "thing",
+                        "word",
                         "variant"
                       ]
                     },
@@ -205483,6 +205517,8 @@
                               "link",
                               "read",
                               "object",
+                              "thing",
+                              "word",
                               "variant"
                             ]
                           },
@@ -206421,6 +206457,8 @@
                 "link",
                 "read",
                 "object",
+                "thing",
+                "word",
                 "variant"
               ]
             },
@@ -207403,6 +207441,8 @@
                               "link",
                               "read",
                               "object",
+                              "thing",
+                              "word",
                               "variant"
                             ]
                           },
@@ -247664,6 +247704,8 @@
                                       "link",
                                       "read",
                                       "object",
+                                      "thing",
+                                      "word",
                                       "variant"
                                     ]
                                   },
@@ -247729,6 +247771,8 @@
                                     "link",
                                     "read",
                                     "object",
+                                    "thing",
+                                    "word",
                                     "variant"
                                   ]
                                 },

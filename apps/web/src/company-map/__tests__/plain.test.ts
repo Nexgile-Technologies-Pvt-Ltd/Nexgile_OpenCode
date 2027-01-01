@@ -75,6 +75,13 @@ describe('a link', () => {
       'They belong together where Customer and Order number of “Order” is the same as Customer number and Country of “Customer”.', 'This holds only where State of “Order” is “sent”.',
     ]))
 
+  test('of an object and a thing that lies in several sources', () => {
+    const order = { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }
+    const sentence = 'They belong together where Customer of “Order” gives the common key of “Buyer”.'
+    expect(says('link', 'Placed by', { from: order, to: { thing: 'buyer' } })).toEqual([sentence])
+    expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: order })).toEqual([sentence])
+    expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: { thing: 'buyer' } })).toEqual([])
+  })
   test('says nothing before both ends are there', () => expect(says('link', 'Placed by', { from: { object: 'order', fields: [''] }, to: { object: '', fields: [''] }, many: 'from' })).toEqual([]))
 })
 
@@ -93,11 +100,11 @@ describe('the other kinds', () => {
   test('an action, with whether it can be taken back, who says yes and how much is allowed', () =>
     expect(says('action', 'Refund', { connection: 'ledger', effect: 'final', undo: null, approval: { by: 'role:finance-lead', when: 'decimal(${input.amount}) > 500' }, limit: { money: { field: 'amount', currency: 'EUR', max: '5000.00', per: 'day' } } })[1]).toBe('It cannot be taken back.'))
   test('an example', () => expect(says('example', 'By month', { question: 'How was turnover by month?', query: 'SELECT 1' })).toEqual(['Whoever asks “How was turnover by month?” gets the right answer this way.']))
-  test('a thing, with the places where it is known', () => expect(says('thing', 'Customer', { parts: [{ object: 'customer', key: ['no'] }, { object: 'order', key: ['customer'] }] })).toEqual(['Customer is known in 2 places, and is the same in all of them: Customer and Order.']))
+  test('a thing, with the places where it is known', () => expect(says('thing', 'Customer', { in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer' } }, leading: 'crm' })).toEqual(['Customer is known in 2 places, and is the same in all of them: Customer and Order.']))
   test('a word that stands for a thing or a number, and one that only means something', () => {
-    expect(says('word', 'Client', { means: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])
-    expect(says('word', 'Sales', { means: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means Turnover.'])
-    expect(says('word', 'Key account', { means: 'A customer with more than 100 orders a year.' })).toEqual(['“Key account” means: A customer with more than 100 orders a year.'])
+    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])
+    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means Turnover.'])
+    expect(says('word', 'Key account', { description: 'A customer with more than 100 orders a year.' })).toEqual(['“Key account” means: A customer with more than 100 orders a year.'])
   })
 })
 

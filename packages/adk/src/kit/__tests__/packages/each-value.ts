@@ -5,7 +5,7 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES, ORDER_MARKS, QUESTION_IDS, questionOf, SETS_WITH_QUESTIONS } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, thing, time, wish, word, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
@@ -41,6 +41,14 @@ export const shelf = object('shelf', { key: ['shelfId'], fields: { shelfId: 'tex
 export const partShelf = link('part-shelf', { from: { object: part, fields: ['partId'] }, to: { object: shelf, fields: ['partId'] }, many: 'to', when: { field: 'spare', equals: true }, state: 'approved', ...OWNED, source: [{ ...FOUND, foundBy: { method: 'person' } }, { kind: 'person', ref: 'The lead of the store' }] })
 export const shelfPart = link('shelf-part', { from: { object: shelf, fields: ['partId'] }, to: { object: part, fields: ['partId'] }, many: 'both', when: { field: 'shelfId', equals: 'a-1' }, state: 'approved', ...OWNED, source: FOUND })
 export const partPart = link('part-part', { from: { object: part, fields: ['partId'] }, to: { object: part, fields: ['partId'] }, many: 'none', state: 'approved', ...OWNED, source: FOUND })
+
+/** Each way to read a key that the package of one customer does not write, and a source that is a list. */
+const PAPERS = [FOUND, { kind: 'person', ref: 'The lead of the store' }] as const
+const keptThing = thing('kept-thing', {
+  in: { stock: { object: shelf, key: ['shelfId', 'partId'], strip: 'S', stripEnd: '.0', after: '-', before: '/', join: '-', byField: { partId: { zeros: 8 } } } }, state: 'approved', ...OWNED, source: PAPERS,
+})
+const keptPart = link('kept-part', { from: { thing: keptThing, fields: ['partId'] }, to: { object: part, fields: ['partId'], keyRule: { strip: 'P-', stripEnd: '.0', after: '-', before: '/', zeros: 'none' } }, many: 'from', state: 'approved', ...OWNED, source: FOUND })
+const keptWord = word('kept', { title: 'Kept', description: 'What lies on a shelf.', standsFor: { thing: keptThing }, state: 'approved', ...OWNED, source: PAPERS })
 
 export const hasPart = read('has-part', { connection: 'stock', call: { method: 'HEAD', path: '/parts/{partId}' }, input: PART_ID, output: {}, state: 'approved', ...OWNED, source: [FOUND, { kind: 'code', ref: 'stock' }] })
 
@@ -335,5 +343,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [byProgram, store, ...papersOf, ...casesOf, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
+  contents: [byProgram, store, ...papersOf, ...casesOf, boxes, howManyBoxes, partShelf, shelfPart, partPart, keptPart, keptWord, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })

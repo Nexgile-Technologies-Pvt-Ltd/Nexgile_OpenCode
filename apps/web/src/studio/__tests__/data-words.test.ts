@@ -33,14 +33,14 @@ function once<Value extends object, Words>(words: (value: Value) => Words): (val
   }
 }
 
-const KINDS = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
+const KINDS = { objects: 'object', links: 'link', things: 'thing', words: 'word', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
 type MapPart = keyof typeof KINDS
 
 /** "true" is another way to write "always". */
 const meant = (content: object): string => JSON.stringify(content).replaceAll('"when":"true"', '"when":"always"')
 
 /** How many small changes there are at least, for each part of the map: fewer would say that the examples have lost some. */
-const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
+const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, things: 10, words: 5, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
 test.each(Object.keys(KINDS) as MapPart[])('each small change to an entry of the map changes what its page says: %s', (part) => {
   const unseen: string[] = []
   let tried = 0

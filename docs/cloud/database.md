@@ -2720,6 +2720,8 @@ The base tables:
   a reference, because one that was deleted is said; `company_sources_apart`, what is not the same; and `company_source_secrets`, the secret of the digests, encrypted with the organisation's key.
   `studio_runtime_source_areas`, `studio_runtime_sources` and `studio_runtime_source_tables` are what a Runtime tells of its connections, and go with it. `data_tables` gets `primary_key` and `refs`,
   null until the next check has read them. Expand only: new tables, and columns that may be null.
+- `0778_studio_map_things.sql` (CMP-2, [things and words](../agents/package-format.md#things)) lets `studio_map_entries` and `studio_map_decisions` have the kinds
+  `thing` and `word`. Both are descriptions, and no row of a source stands in them. Expand only: wider checks.
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
 

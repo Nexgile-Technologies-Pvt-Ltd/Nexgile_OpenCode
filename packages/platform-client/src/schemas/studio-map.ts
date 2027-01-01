@@ -67,7 +67,7 @@ export const STUDIO_MAP_LIMITS = {
 const L = STUDIO_MAP_LIMITS
 
 /** Each of these has a file of its own in the package. */
-export const STUDIO_MAP_FILE_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object'] as const
+export const STUDIO_MAP_FILE_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object', 'thing', 'word'] as const
 /** `variant`: what is different in a decision table for some regions, customers or plans. It stands in the file of its rule. */
 export const STUDIO_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'variant'] as const
 export type StudioMapKind = (typeof STUDIO_MAP_KINDS)[number]

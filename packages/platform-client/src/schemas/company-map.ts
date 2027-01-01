@@ -70,7 +70,7 @@ export const COMPANY_MAP_LIMITS = {
 const L = COMPANY_MAP_LIMITS
 
 /** The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), and what people say (`word`). */
-export const COMPANY_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'thing', 'word'] as const
+export const COMPANY_MAP_KINDS = STUDIO_MAP_FILE_KINDS
 export type CompanyMapKind = (typeof COMPANY_MAP_KINDS)[number]
 export const COMPANY_MAP_STATES = STUDIO_MAP_STATES
 export type CompanyMapState = (typeof COMPANY_MAP_STATES)[number]

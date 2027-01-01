@@ -9,7 +9,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { filePath, type PartName } from '@nexgile/agent-spec/schema'
 import { variantInFile, wholeRuleOf, withOnly, type VariantPart } from '@nexgile/agent-spec/tables'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
+import type { StudioChange, StudioMapChange } from '@nexgile/platform-client'
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
 import { fieldLabel, valueWords } from './entry-words'
@@ -17,8 +17,8 @@ import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>
 
-/** In which folder of a package an entry of this kind stands, where it has one. */
-export const PART: Readonly<Record<StudioMapKind, PartName> & Partial<Record<MapKind, PartName>>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+/** In which folder of a package an entry of this kind stands. */
+export const PART: Readonly<Record<MapKind, PartName>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 
 export type ChangeLine =
   /** `inside`: which field of the entry the sentence is about, as the comparison of two versions says it. */

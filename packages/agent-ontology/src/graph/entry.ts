@@ -67,7 +67,9 @@ const named = (value: unknown): string | undefined => {
 /** Out of an entry of the map. Null: it does not stand in the graph, such as the variant of a rule. A draft may still miss anything. */
 export function graphEntryOf({ kind, content, state }: Given): GraphEntry | null {
   if (!isKind(kind)) return null
-  const sources = [...new Set(list(content.source).flatMap((source) => (record(source).kind === 'person' ? [] : (text(record(source).ref) ?? []))))]
+  // a thing stands in the sources of its parts, whoever said so
+  const parts = kind === 'thing' ? Object.entries(record(content.in)).map(([name, part]) => ({ source: text(record(part).source) ?? name, object: text(record(part).object) })) : []
+  const sources = [...new Set([...parts.map(({ source }) => source), ...list(content.source).flatMap((source) => (record(source).kind === 'person' ? [] : (text(record(source).ref) ?? [])))])]
   const entry: GraphEntry = { kind, id: content.id, title: content.title || content.id, state, sources }
   const put = <K extends keyof GraphEntry>(key: K, value: GraphEntry[K] | undefined): void => {
     if (value !== undefined && !(Array.isArray(value) && value.length === 0)) entry[key] = value
@@ -83,7 +85,7 @@ export function graphEntryOf({ kind, content, state }: Given): GraphEntry | null
     put('to', named(content.to))
     put('many', text(content.many))
   } else if (kind === 'thing') {
-    put('parts', [...new Set(list(content.parts).flatMap((part) => named(part) ?? []))])
+    put('parts', [...new Set(parts.flatMap(({ object }) => (object ? [`object/${object}`] : [])))])
   } else {
     put('about', aboutOf(content))
     if (kind === 'number') put('unit', text(content.unit))
@@ -103,6 +105,6 @@ function fieldsOf({ fields, key }: EntryContent): GraphField[] {
 
 /** What a number counts, a word means, a lookup reads, an action changes and a rule is about. */
 function aboutOf(content: EntryContent): string[] {
-  const places = [content.thing && { thing: content.thing }, content.object, ...list(content.objects), ...list(record(content.call).question), ...list(content.things).map((thing) => ({ thing })), content.number && { number: content.number }, ...list(content.numbers).map((number) => ({ number })), content.means, content.stands_for]
+  const places = [content.thing && { thing: content.thing }, content.object, ...list(content.objects), ...list(record(content.call).question), ...list(content.things).map((thing) => ({ thing })), content.number && { number: content.number }, ...list(content.numbers).map((number) => ({ number })), content.stands_for]
   return [...new Set(places.flatMap((place) => named(place) ?? []))]
 }

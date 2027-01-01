@@ -93,6 +93,8 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `workflows/<id>.yaml` | [One workflow](#workflows): what starts it, its steps, its end |
 | `ontology/objects/<id>.yaml` | [One business object](#business-objects), such as an invoice |
 | `ontology/links/<id>.yaml` | [One link](#links): how two objects belong together |
+| `ontology/things/<id>.yaml` | [One thing](#things) that lies in several sources, such as the customer of the CRM and of the ERP |
+| `ontology/words/<id>.yaml` | [One word](#words) of the company: what it means, and which thing or number it stands for |
 | `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
@@ -115,7 +117,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `wishes/<id>.yaml` | [One wish](#wishes): what simulated users want of an agent |
 | `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
-The six folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
+The nine folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
 The files are YAML in UTF-8, with one thing in each. Comments are welcome: a program that changes a file changes only the
 lines that differ, and a comment goes with the field or the step below it. Some parts of YAML are refused, because they are
@@ -1338,7 +1340,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, things, words, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -1509,15 +1511,162 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `from` | yes | fields | The object that holds the reference, such as the invoice with the number of its customer. |
-| `from.object` | yes | text | The object on the side "from": a file in ontology/objects/. |
-| `from.fields` | yes | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `from.object` | yes, without `from.thing` | text | The object on the side "from": a file in ontology/objects/. |
+| `from.thing` |  | text | In place of an object: the thing on the side "from", a file in ontology/things/. Then the link goes across the sources in which it lies. Without "fields" it is meant with its common key. |
+| `from.fields` | yes, without `from.thing` | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `from.key_rule` |  | [key rule](#key-rules) | When the other side is a thing: how the fields here become its common key, such as { zeros: none }. Without it they are compared as they are. |
 | `to` | yes | fields | The object that is meant, such as the customer. |
-| `to.object` | yes | text | The object on the side "to": a file in ontology/objects/. |
-| `to.fields` | yes | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `to.object` | yes, without `to.thing` | text | The object on the side "to": a file in ontology/objects/. |
+| `to.thing` |  | text | In place of an object: the thing on the side "to", a file in ontology/things/. Then the link goes across the sources in which it lies. Without "fields" it is meant with its common key. |
+| `to.fields` | yes, without `to.thing` | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `to.key_rule` |  | [key rule](#key-rules) | When the other side is a thing: how the fields here become its common key, such as { zeros: none }. Without it they are compared as they are. |
 | `many` | yes | `from`, `to`, `both`, `none` | Which side can have several for one of the other: many invoices ("from") for one customer. |
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+
+<!-- end -->
+
+A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
+`key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.
+
+<!-- example: one-customer/ontology/links/customer-plant.yaml -->
+
+```yaml
+id: customer-plant
+title: gets its goods from
+from: { thing: customer, fields: [delivering_plant], key_rule: { zeros: 4 } }
+to: { thing: plant }
+many: from
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
+### Things
+
+The customer `C-004711` of the CRM, `0000004711` of the ERP and `c4711` of the support are one customer. A thing says so once for all of them. It names its parts, each of them an
+object in a source, and for each part the rule that makes one common key of the key that stands there. It holds no customer: the rows stay where they are.
+
+<!-- example: one-customer/ontology/things/customer.yaml -->
+
+```yaml
+id: customer
+title: Customer
+description: A company that buys from us. Each system has its own number for it, and all of them mean the same one.
+in:
+  # C-004711 becomes 4711
+  crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
+  # 0000004711 becomes 4711
+  erp: { object: kna1, key: kunnr, zeros: none }
+  # c4711 becomes 4711
+  support: { object: client, key: ref, only: digits, zeros: none }
+leading: crm
+leads: { name: crm, country: erp, account_manager: crm }
+state: approved
+source: { kind: person, ref: The head of sales, quote: The CRM says who our customers are. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: things -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `in` | yes | by name: fields | Where it lies, by the name of the connection: { crm: { object: account, key: account_no }, erp: { object: kna1, key: kunnr, zeros: none } }. |
+| `in.<name>.source` |  | text | The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source. |
+| `in.<name>.object` | yes | text | What it is there: a file in ontology/objects/. |
+| `in.<name>.key` | yes | text or list: text | Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields. |
+| `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
+| `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
+| `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
+
+<!-- end -->
+
+- **The parts.** `in` has a part for each source, by the name of its connection. When two parts lie in one source, or the name should be another one, `source` names the connection.
+- **The common key** is the one that comes out after the rules: `4711`. All parts have to come to the same form. A part that fills its keys up with zeros and another one that takes them off never agree, and the check says so.
+- **The fields** of a thing are those of its objects. Two parts that call a field by the same name mean the same field. Where the names differ, `fields` says how the thing calls it: `{ name: account_name }`.
+- **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
+
+A Runtime from before January 2027 does not know things and words. It refuses a package that has one, and names the file.
+
+### Key rules
+
+A rule is a short list of things that can be done with a key. There is no free expression, because each database and our own process have to work the rule out in exactly the same way.
+
+<!-- fields: key-rule -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `capitals` |  | `true` | Small letters count as capital ones: "c-4711" is "C-4711". Only a to z and the letters à to þ of Western Europe. "ß" stays as it is. |
+| `strip` |  | text | What is taken off the beginning, where it stands there: "C-" makes "004711" of "C-004711". |
+| `strip_end` |  | text | What is taken off the end, where it stands there: ".0" makes "4711" of "4711.0". |
+| `after` |  | text | Only what stands behind the first of these signs: "-" makes "4711" of "DE-4711". A key without the sign stays as it is. |
+| `before` |  | text | Only what stands before the first of these signs: "/" makes "4711" of "4711/01". A key without the sign stays as it is. |
+| `only` |  | `digits`, `letters_and_digits` | "digits": everything but 0 to 9 goes, so "c 4711" is "4711". "letters_and_digits": blanks and signs go, so "AB 47.11" is "AB4711". |
+| `zeros` |  | `none` or whole number | "none": the zeros in front go, so "0000004711" is "4711", and a key of zeros alone is "0". A number: zeros are put in front until the key is so long, so with 10 "4711" is "0000004711". |
+| `values` |  | list: fields | A fixed table, for sources that name the same thing differently: [{ from: "D", to: "DE" }]. A key that is not in it stays as it is. |
+| `values[].from` | yes | text | The key as it is after all that stands above. |
+| `values[].to` | yes | text | What it counts as. |
+| `join` |  | text | For a key of several fields: what stands between them in the common key: "-" makes "4711-10" of the order "4711" and the position "10". The rule here holds for each of the fields, before they are put together. |
+| `by_field` |  | by name: [key rule](#key-rules) | For a key of several fields: a rule for one of them alone, in place of the one here. |
+
+<!-- end -->
+
+They are done in the order of this table, whatever the order in the file. Before all of them each key is read in this way, also without a rule:
+
+- A number is its digits: `4711.00` of a column with decimals is `4711`. In a column of texts, `4711.0` stays as it is, and `strip_end: ".0"` takes the ending off.
+- Signs that nobody sees go, such as one without a width that came along with a copied text. Each kind of blank is a blank, and those at both ends go.
+- The digits of Arabic, Persian and full-width writing are 0 to 9.
+
+A key of which nothing is left is no key, and its row belongs to no thing. The same holds for a row in which one of several key fields is empty.
+
+`capitals` changes the letters a to z and à to þ, in every language in the same way: `i` becomes `I`, in a Turkish database too. `ß`, `ı`, `İ` and `ÿ` stay as they are, and so do the letters of other
+languages. `letters_and_digits` keeps every letter and takes out the blank and the signs of a keyboard and of printed texts.
+
+Two keys of one source can become the same: with `zeros: none`, `007` and `7` are one. When they are two customers there, the rule is wrong for this source.
+
+### Words
+
+What people say, what they mean by it, and which thing or number of the map it stands for. A word belongs to one of them: when two stand for something else and share a word, the check says so.
+
+<!-- example: one-customer/ontology/words/customer.yaml -->
+
+```yaml
+id: customer
+title: Customer
+description: A company that has ordered from us at least once. Somebody who only asked for an offer is none.
+also: [client, buyer]
+avoid: [account, debtor]
+language: en
+stands_for: { thing: customer }
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: words -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `title` | yes | text | The word, as people say it: "Turnover". |
+| `description` | yes | text | What it means, in a few sentences. |
+| `also` |  | list: text | Other words that mean the same, such as "sales" and "revenue" for turnover. |
+| `avoid` |  | list: text | Words that people should not use for it, because they mean something else or are out of date. |
+| `language` |  | text | The language of the word, such as "en" or "de". Without it, it holds in every language. |
+| `stands_for` |  | fields | What of the map it stands for. Without it the word only has a meaning. |
+| `stands_for.thing` |  | text | A thing: a file in ontology/things/. |
+| `stands_for.number` |  | text | A number: a file in ontology/numbers/. |
 
 <!-- end -->
 
@@ -2154,7 +2303,8 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `object` | yes | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
+| `object` | yes, without `thing` | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
+| `thing` |  | text | In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them. |
 | `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
@@ -2171,6 +2321,8 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
 worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
 [Questions about data](questions.md#a-number-with-one-meaning).
+
+A number can name a [thing](#things) in place of an object. Its formula then has fields of the thing, whichever source they lie in.
 
 ### Examples
 
@@ -3202,7 +3354,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, reads, rules, actions, numbers and examples, each | 1,000 |
+| Objects, links, things, words, reads, rules, actions, numbers and examples, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |
@@ -3222,6 +3374,9 @@ note whose step or workflow is gone stays, and says so.
 | Example values of a column | 20 |
 | Words for the values of a column | 100 |
 | Roles with rows of a table | 50 |
+| Parts of a thing | 20 |
+| Fields of a key | 10 |
+| Lines of the table of a key rule | 200 |
 
 <!-- end -->
 

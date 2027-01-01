@@ -3,9 +3,10 @@ import { join, resolve } from 'node:path'
 import type { EntryContent } from '../../entry/entry.ts'
 import { type GraphEntry, graphEntryOf, type GraphKind } from '../entry.ts'
 
-const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/figures/ontology')
-/** The entries of the example package `figures`, as the map of a Studio project has them. */
-export function figures(): GraphEntry[] {
+const FIXTURES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
+/** The entries of an example package, as the map of a Studio project has them. */
+export function figures(name = 'figures'): GraphEntry[] {
+  const FOLDER = join(FIXTURES, name, 'ontology')
   return readdirSync(FOLDER).flatMap((folder) =>
     readdirSync(join(FOLDER, folder)).flatMap((file) => {
       const { state, ...content } = Bun.YAML.parse(readFileSync(join(FOLDER, folder, file), 'utf8')) as EntryContent & { state: 'approved' }

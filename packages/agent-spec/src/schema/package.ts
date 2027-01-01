@@ -25,6 +25,8 @@ import { SkillFileSchema, skillFileProblem, skillOfFile } from './skill-files.ts
 import { TestSchema, type PackageTest } from './tests.ts'
 import { TableFileSchema, tableFileProblem } from './table-files.ts'
 import { idProblem } from './text.ts'
+import { MapThingSchema, type MapThing } from './things.ts'
+import { MapWordSchema, type MapWord } from './words.ts'
 import { WorkflowSchema, type Workflow } from './workflows.ts'
 import { TemplateFileSchema, templateIdProblem } from './written-files.ts'
 
@@ -35,6 +37,9 @@ export interface AgentPackage {
   workflows: Record<string, Workflow>
   objects: Record<string, BusinessObject>
   links: Record<string, Link>
+  /** What lies in several sources, and the words of the company (#2434). */
+  things: Record<string, MapThing>
+  words: Record<string, MapWord>
   reads: Record<string, Read>
   rules: Record<string, Rule>
   actions: Record<string, Action>
@@ -86,6 +91,8 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   workflows: { title: 'Workflow', format: 'yaml', schema: WorkflowSchema, before: 'workflows/', after: '.yaml', max: PACKAGE_LIMITS.workflows },
   objects: { title: 'Business object', format: 'yaml', schema: ObjectSchema, before: 'ontology/objects/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   links: { title: 'Link', format: 'yaml', schema: LinkSchema, before: 'ontology/links/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  things: { title: 'Thing', format: 'yaml', schema: MapThingSchema, before: 'ontology/things/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  words: { title: 'Word', format: 'yaml', schema: MapWordSchema, before: 'ontology/words/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   reads: { title: 'Read', format: 'yaml', schema: ReadSchema, before: 'ontology/reads/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   rules: { title: 'Rule', format: 'yaml', schema: RuleSchema, before: 'ontology/rules/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   actions: { title: 'Action', format: 'yaml', schema: ActionSchema, before: 'ontology/actions/', after: '.yaml', max: PACKAGE_LIMITS.entries },
@@ -183,7 +190,7 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
   problems.push(...problemsOfSkillFiles(value))
   const facts = Object.values(value.facts).reduce((sum, one) => sum + (Array.isArray(one?.facts) ? one.facts.length : 0), 0)
   if (facts > PACKAGE_LIMITS.facts) problems.push({ file: PACKAGE_PARTS.facts.before, path: [], code: 'too_large', message: `At most ${PACKAGE_LIMITS.facts} facts of all documents together are possible. There are ${facts}.` })
-  if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'numbers', 'examples'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
+  if (['agents', 'workflows', 'objects', 'links', 'things', 'words', 'reads', 'rules', 'actions', 'numbers', 'examples'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
     problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.' })
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
@@ -211,5 +218,5 @@ function problemsOfSkillFiles({ skills, skillFiles }: AgentPackage): PackageProb
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
 }

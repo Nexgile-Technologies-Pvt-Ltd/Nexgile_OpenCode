@@ -1,0 +1,7 @@
+# One customer that lies in three sources: the CRM, the ERP and the support. Each of them has a number of its own for the same customer.
+format: nexgile.agents/v1
+name: one-customer
+version: "1.0.0"
+title: One customer in three systems
+description: How the numbers of three systems become one customer, which system counts for which field, and the words that the company uses.
+owner: role:sales-head

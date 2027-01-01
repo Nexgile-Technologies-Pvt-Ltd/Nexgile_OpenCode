@@ -793,6 +793,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.canvas.computer.signIn.*': 'apps/web/src/studio/canvas/facts.ts',
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
+  'studio.words.key.*': 'apps/web/src/studio/changes/values.ts',
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.use.file.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
   'studio.builders.file.*': 'apps/platform-api/src/studio/builders/file.ts',

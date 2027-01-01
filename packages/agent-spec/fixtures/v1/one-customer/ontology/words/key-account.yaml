@@ -1,0 +1,7 @@
+id: key-account
+title: Key account
+description: A customer with one person in charge at our side who knows them by name.
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

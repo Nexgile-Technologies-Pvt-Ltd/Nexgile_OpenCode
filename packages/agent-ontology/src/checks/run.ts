@@ -11,7 +11,7 @@ import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry }
 import { ConnectionLost } from '../from-sql/describe.ts'
 import { askableMap, checkExampleEntry } from './examples.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
-import { failed, fieldsAt, notRun, objectOfSide, passed, type Checked } from './look.ts'
+import { failed, fieldsAt, namesThing, notRun, objectOfSide, passed, type Checked } from './look.ts'
 import { checkObject, NO_NUMBERS, type ObjectLook, type ObjectNumbers } from './objects.ts'
 import { pastCases } from './past.ts'
 import { databasesOf, tablesOf, type DatabaseToCheck, type TableAt } from './places.ts'
@@ -67,6 +67,7 @@ const LOST = 'The database does not answer any more.'
 /** DynamoDB has no sums, no groups and no joins, and every item that a question looks at is paid for. */
 export const ONLY_FIXED_READS = 'Agents cannot answer questions out of DynamoDB: it finds an item by its key, and has no sums, groups or joins, so each question would read a whole table and be paid for. Read it with fixed reads, or let agents ask a copy of the table in a warehouse. Then take "questions" out of this object, or name the connection of the copy.'
 const NO_DATABASE = 'Nobody said where its database is.'
+const ACROSS = 'It names a thing, whose parts lie in several sources. This check looks at one of them.'
 
 /** The answer of `work`, or `otherwise` after the time. The database ends its query by itself. */
 export async function within<T>(ms: number, work: () => Promise<T>, otherwise: T): Promise<T> {
@@ -119,6 +120,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   }
   const lookAtLink = async ({ content }: MapEntry): Promise<LinkLook> => {
     const none = (result: Checked): LinkLook => ({ results: [result], numbers: { rows: null, found: 0, several: 0 } })
+    if (namesThing(content)) return none(notRun('partner', ACROSS))
     const [from, to] = [objects.get(objectOfSide(content, 'from') ?? ''), objects.get(objectOfSide(content, 'to') ?? '')]
     if (!from || !to) return none(failed('partner', [], 'One of its two objects is not in the map.'))
     const here = databasesOf(from).filter((one) => databasesOf(to).includes(one))
@@ -132,6 +134,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
 
   const lookAtNumber = async ({ content }: MapEntry): Promise<NumberLook> => {
     const none = (result: Checked): NumberLook => ({ results: [result], numbers: { value: null } })
+    if (namesThing(content)) return none(notRun('formula', ACROSS))
     const object = typeof content.object === 'string' ? written.get(content.object) : undefined
     if (!object) return none(failed('formula', [], 'The object over whose rows it goes is not in the map.'))
     const name = databasesOf(object).find((one) => databases.has(one))

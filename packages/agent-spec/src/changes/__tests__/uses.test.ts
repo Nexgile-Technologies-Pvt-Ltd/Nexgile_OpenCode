@@ -95,6 +95,8 @@ test('no field of the format that names a file is forgotten', () => {
   known.add('workflows steps.connections')
   // the design of an email is one of the organization, not of the package
   for (const part of ['actions', 'workflows']) known.add(`${part} mail.design`)
+  // which part of the thing counts for a field: it stands in the same file
+  known.add('things .leads')
   // and these another package, or something of it, which is none of the files of this one
   for (const place of ['workflows steps.package', 'workflows .open_to', 'agents helpers.package', 'agents .open_to', 'tests others.package', 'tests others.workflow', 'tests others.agent']) known.add(place)
   for (const read of [...models.map(({ model }) => model), readPackage(example('v1/notes')).package.model, readPackage(example('v1/lending')).package.model, readPackage(example('v1/countries')).package.model]) for (const part of Object.keys(PACKAGE_PARTS) as PartName[]) {

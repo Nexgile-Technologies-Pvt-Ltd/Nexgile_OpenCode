@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { AREA_PART_NAMES, AREA_PARTS, type AreaPart, type AreaPartName, type Before, GROUP_FROM_START, type NeedKind, ON_FROM_THE_START, PART_FROM_START, type PartNeed, type StartStep, STUDIO_GROUPS, type StudioGroup, type Tried } from '../src/parts/index.ts'
-import type { NewPartsGroup } from '../src/new-parts/index.ts'
+import type { StudioPartsGroup } from '../src/new-parts/index.ts'
 
 const root = resolve(import.meta.dir, '../../..')
 export const PARTS_PAGES = ['docs/agents/runtime.md', 'docs/agents/new-parts.md'] as const
@@ -39,8 +39,8 @@ const partRow = (name: AreaPartName, { title, does, under = [], needs = [], leav
   `| \`${name}\` | **[${inTable(title.en)}](${guide}.md)**. ${inTable(does.en)} | ${[...under.map((one) => `\`${one}\``), ...needs.map(needOf)].map(inTable).join('. ') || 'Nothing'} | ${inTable(leaves?.what.en ?? 'Nothing')} | ${tried(proof)}. ${inTable(proof.how.en)} | ${inTable(fromStart(ofPart(name)))} |`
 const ofParts = (): string => ['| Name | What it is | What it needs | What can leave your network | How it was tried | On from the start |', '| --- | --- | --- | --- | --- | --- |', ...AREA_PART_NAMES.map((name) => partRow(name, AREA_PARTS[name]))].join('\n')
 
-const groupRow = ([name, { title, does, needs, leaves, tried: proof, guide }]: [NewPartsGroup, StudioGroup]): string => `| \`${name}\` | **[${inTable(title)}](${guide}.md)**. ${inTable(does)} | ${inTable(needs ?? 'Nothing')} | ${inTable(leaves ?? 'Nothing more')} | ${tried(proof)}. ${inTable(proof.how)} | ${inTable(fromStart(GROUP_FROM_START[name]))} |`
-const ofGroups = (): string => ['| Group | What people get | What it needs | What can leave your network | How it was tried | On from the start |', '| --- | --- | --- | --- | --- | --- |', ...(Object.entries(STUDIO_GROUPS) as Array<[NewPartsGroup, StudioGroup]>).map(groupRow)].join('\n')
+const groupRow = ([name, { title, does, needs, leaves, tried: proof, guide }]: [StudioPartsGroup, StudioGroup]): string => `| \`${name}\` | **[${inTable(title)}](${guide}.md)**. ${inTable(does)} | ${inTable(needs ?? 'Nothing')} | ${inTable(leaves ?? 'Nothing more')} | ${tried(proof)}. ${inTable(proof.how)} | ${inTable(fromStart(GROUP_FROM_START[name]))} |`
+const ofGroups = (): string => ['| Group | What people get | What it needs | What can leave your network | How it was tried | On from the start |', '| --- | --- | --- | --- | --- | --- |', ...(Object.entries(STUDIO_GROUPS) as Array<[StudioPartsGroup, StudioGroup]>).map(groupRow)].join('\n')
 
 export const readPage = (page: string): string => readFileSync(join(root, page), 'utf8')
 export function writtenPage(text: string): string {

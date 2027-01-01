@@ -1,0 +1,17 @@
+id: customer
+title: Customer
+description: A company that buys from us. Each system has its own number for it, and all of them mean the same one.
+in:
+  # C-004711 becomes 4711
+  crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
+  # 0000004711 becomes 4711
+  erp: { object: kna1, key: kunnr, zeros: none }
+  # c4711 becomes 4711
+  support: { object: client, key: ref, only: digits, zeros: none }
+leading: crm
+leads: { name: crm, country: erp, account_manager: crm }
+state: approved
+source: { kind: person, ref: The head of sales, quote: The CRM says who our customers are. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

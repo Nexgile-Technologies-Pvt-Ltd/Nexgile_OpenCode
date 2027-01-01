@@ -18,6 +18,9 @@ import { FIELD, Marks, Problem } from './parts'
 import './rule-pair.css'
 import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
+/** Kinds that only a map over several sources has. The filter names them where the map has one. */
+const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word'])
+
 /** An entry that may be approved together with others: nothing that acts, no rule about money and no guess. */
 export const mayGoTogether = (item: MapItem): boolean => item.alone === null && waits(item) && item.digest !== null
 
@@ -85,7 +88,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
       <details open={chosen > 0 || undefined} className="min-w-0">
         <summary className={SUMMARY}>{chosen > 0 ? t('studio.map.filter.moreCount', { count: chosen }) : t('studio.map.filter.more')}</summary>
         <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 min-[22rem]:grid-cols-2">
-          <Filter label={t('studio.map.filter.kind')} none={t('studio.map.filter.any')} value={filters.kind} onChange={(kind) => onFilters({ ...filters, kind })} options={STUDIO_MAP_KINDS.map((kind) => ({ value: kind, label: count(kindWord(t, kind), facets && (facets.kinds.find(({ value }) => value === kind)?.count ?? 0)) }))} />
+          <Filter label={t('studio.map.filter.kind')} none={t('studio.map.filter.any')} value={filters.kind} onChange={(kind) => onFilters({ ...filters, kind })} options={STUDIO_MAP_KINDS.filter((kind) => !IF_THERE.has(kind) || filters.kind === kind || facets?.kinds.some(({ value }) => value === kind)).map((kind) => ({ value: kind, label: count(kindWord(t, kind), facets && (facets.kinds.find(({ value }) => value === kind)?.count ?? 0)) }))} />
           <Filter label={t('studio.map.filter.risk')} none={t('studio.map.filter.any')} value={filters.risk} onChange={(risk) => onFilters({ ...filters, risk })} options={STUDIO_MAP_RISKS.map((risk) => ({ value: risk, label: count(t(`studio.map.risk.${risk}`), facets && (facets.risks.find(({ value }) => value === risk)?.count ?? 0)) }))} />
           <Filter label={t('studio.map.filter.owner')} none={t('studio.map.filter.any')} value={filters.owner} onChange={(owner) => onFilters({ ...filters, owner })} options={(facets?.owners ?? []).map(({ value, count: many }) => ({ value: value ?? 'none', label: count(ownerWords(t, value), many) }))} />
           <Filter label={t('studio.map.filter.source')} none={t('studio.map.filter.any')} value={filters.source} onChange={(source) => onFilters({ ...filters, source })} options={(facets?.sources ?? []).map(({ value, count: many }) => ({ value, label: count(sourceWords(t, value), many) }))} />

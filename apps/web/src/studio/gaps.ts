@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { STUDIO_GAPS_GROUPS, type StudioGapsGroup } from '@nexgile/platform-client'
-import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
+import type { GroupsOn, NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { type FlagsStore, flagsStore, useSetFlag } from '../shell/flags'
 
 /** Whether the new part shows for the person in this organisation. */
@@ -14,6 +14,7 @@ export const useGap = (group: StudioGapsGroup, orgId: string, store: FlagsStore 
 export function useGroupsOn(orgId: string, store: FlagsStore = flagsStore): GroupsOn {
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(orgId), [store, orgId])
-  const on = STUDIO_GAPS_GROUPS.filter((group) => store.isSetOn(orgId, `studio.gaps.${group}`)).join(' ')
-  return useMemo(() => new Set(on.split(' ').filter(Boolean) as StudioGapsGroup[]), [on])
+  // what goes across several sources came with the company map, and is behind its switch (#2424)
+  const on = [...STUDIO_GAPS_GROUPS.filter((group) => store.isSetOn(orgId, `studio.gaps.${group}`)), ...(store.isSetOn(orgId, 'cloud.company_map') ? ['map'] : [])].join(' ')
+  return useMemo(() => new Set(on.split(' ').filter(Boolean) as NewPartsGroup[]), [on])
 }

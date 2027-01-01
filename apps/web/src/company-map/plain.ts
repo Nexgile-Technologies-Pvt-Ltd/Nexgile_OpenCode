@@ -66,12 +66,13 @@ const inObject = ({ t, named }: About, object: string) => ({ ...speakerOf(t, 'ac
 
 const number: Sentences = (about) => {
   const { t, content, named, name } = about
-  const object = textOf(content.object)
-  if (object === null || textOf(content.formula) === null) return []
+  // over the rows of an object, or over a thing that lies in several sources
+  const [object, ofThing] = [textOf(content.object) ?? '', textOf(content.thing)]
+  if ((object === '' && ofThing === null) || textOf(content.formula) === null) return []
   const say = inObject(about, object)
   const day = textOf(content.day)
   return [
-    t('companyMap.plain.number', { name, value: v.formula(content.formula as Json, say), object: named.titleOf({ kind: 'object', id: object }) }),
+    t('companyMap.plain.number', { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }),
     textOf(content.where) !== null && t('companyMap.plain.numberWhere', { condition: v.rowsCondition(content.where as Json, say) }),
     day !== null && t('companyMap.plain.numberDay', { day: named.columnsOf(object).get(day) ?? day }),
   ]
@@ -84,10 +85,14 @@ const link: Sentences = ({ t, content, named }) => {
   if (one === null || other === null) return []
   const columns = (side: Fields): string => { const titles = named.columnsOf(textOf(side.object) ?? ''); return formatList(textsOf(side.fields).map((name) => titles.get(name) ?? name)) }
   const { field, equals } = fieldsOf(content.when)
+  // a thing without fields is meant with its common key
+  const [hasFrom, hasTo] = [from, to].map((side) => textsOf(side.fields).length > 0)
+  const byKey = hasFrom !== hasTo && textOf((hasFrom ? to : from).thing) !== null
   const many = (['from', 'to', 'both', 'none'] as const).find((which) => which === content.many)
   return [
     many !== undefined && t(`companyMap.plain.link.${many}`, { from: one, to: other }),
     textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t('companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
+    byKey && t('companyMap.plain.linkByKey', hasFrom ? { fields: columns(from), one, thing: other } : { fields: columns(to), one: other, thing: one }),
     textOf(field) !== null && equals !== undefined && t('companyMap.plain.linkWhen', { object: one, field: named.columnsOf(textOf(from.object) ?? '').get(String(field)) ?? String(field), value: String(equals) }),
   ]
 }
@@ -139,16 +144,17 @@ const action: Sentences = ({ t, content }) => {
 const example: Sentences = ({ t, content }) => [textOf(content.question) !== null && t('companyMap.plain.example', { question: textOf(content.question) })]
 
 const thing: Sentences = ({ t, content, named, name }) => {
-  const parts = itemsOf(content.parts).map(fieldsOf)
+  const parts = Object.values(fieldsOf(content.in)).map(fieldsOf)
   const places = parts.flatMap((part) => (textOf(part.object) === null ? [] : [named.titleOf({ kind: 'object', id: textOf(part.object)! })]))
   return [places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) })]
 }
 
 const word: Sentences = ({ t, content, named, name }) => {
-  const means = fieldsOf(content.means)
-  const [asThing, asNumber] = [textOf(means.thing), textOf(means.number)]
+  const stands_for = fieldsOf(content.stands_for)
+  const [asThing, asNumber] = [textOf(stands_for.thing), textOf(stands_for.number)]
   const stands = asThing !== null ? named.titleOf({ kind: 'thing', id: asThing }) : asNumber !== null ? named.titleOf({ kind: 'number', id: asNumber }) : null
-  return [stands !== null ? t('companyMap.plain.word', { name, other: stands }) : textOf(content.means) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.means) })]
+  // what a word means, a person has said in its description: there is no field that could say it better
+  return [stands !== null ? t('companyMap.plain.word', { name, other: stands }) : textOf(content.description) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.description) })]
 }
 
 const SENTENCES: Readonly<Partial<Record<MapKind, Sentences>>> = { number, link, object, rule, read, action, example, thing, word }

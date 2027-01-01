@@ -36,7 +36,7 @@ const OF_TABLE: ReadonlySet<string> = new Set(['questions', 'fields'])
 const NONE: ReadonlySet<string> = new Set()
 /** What nobody has to press "+" for. */
 const OPENED: Readonly<Partial<Record<CompanyMapKind, readonly string[]>>> = {
-  object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'], thing: ['parts'], word: ['means', 'also', 'not'],
+  object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'], thing: ['in', 'leading', 'leads'], word: ['also', 'avoid', 'stands_for'],
 }
 
 export interface Writing { content: Record<string, unknown>; text: string | null }

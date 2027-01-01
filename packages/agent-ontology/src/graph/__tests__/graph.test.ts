@@ -25,10 +25,17 @@ describe('an entry of the map, as the graph needs it', () => {
     const of = (from: unknown, to: unknown) => graphEntryOf({ kind: 'link', state: 'draft', content: { id: 'a', title: 'belongs to', from, to } })
     expect(of({ thing: 'customer' }, { object: 'order', fields: ['no'] })).toMatchObject({ from: 'thing/customer', to: 'object/order' })
   })
+  test('a thing stands in the sources of its parts, and a word is about what it stands for', () => {
+    const all = new Map(figures('one-customer').map((one) => [graphKey(one), one]))
+    expect(all.get('thing/customer')).toMatchObject({ parts: ['object/account', 'object/kna1', 'object/client'], sources: ['crm', 'erp', 'support'] })
+    expect(all.get('thing/order-line')).toMatchObject({ parts: ['object/order-line', 'object/parcel'], sources: ['erp', 'freight'] })
+    expect(all.get('word/customer')).toMatchObject({ about: ['thing/customer'], also: ['client', 'buyer'] })
+    expect(all.get('word/turnover')).toMatchObject({ about: ['number/turnover'] })
+  })
   test('a draft may miss anything, and may have anything', () => {
     for (const kind of GRAPH_KINDS) {
       for (const odd of [undefined, null, 7, 'x', [], [null, 7, {}], {}, { a: null }]) {
-        const made = graphEntryOf({ kind, state: 'draft', content: { id: 'a', title: '', from: odd, to: odd, parts: odd, fields: odd, key: odd, source: odd, also: odd, object: odd, call: odd, questions: odd, owner: odd, table: odd } as never })!
+        const made = graphEntryOf({ kind, state: 'draft', content: { id: 'a', title: '', from: odd, to: odd, in: odd, stands_for: odd, fields: odd, key: odd, source: odd, also: odd, object: odd, call: odd, questions: odd, owner: odd, table: odd } as never })!
         expect(made).toMatchObject({ kind, id: 'a', title: 'a', state: 'draft' })
         expect(() => graphOf([made])).not.toThrow()
       }

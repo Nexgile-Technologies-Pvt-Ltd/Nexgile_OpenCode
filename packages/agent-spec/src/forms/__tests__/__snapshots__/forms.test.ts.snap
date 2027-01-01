@@ -20,6 +20,10 @@ exports[`every field of the format says what it means, and none is a mystery: an
 [
   "actions approval.outside.enough",
   "actions call.body",
+  "links from.key_rule.by_field.line_ref.zeros",
+  "links from.key_rule.by_field.order_ref.zeros",
+  "links from.key_rule.zeros",
+  "links to.key_rule.zeros",
   "links when.equals",
   "reads call.body",
   "reads call.where.*.value",
@@ -47,6 +51,12 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "tests expect.kept.*.is",
   "tests kept.*.is",
   "tests recorded.*.gave",
+  "things in.crm.zeros",
+  "things in.erp.by_field.order_no.zeros",
+  "things in.erp.zeros",
+  "things in.freight.zeros",
+  "things in.parcels.zeros",
+  "things in.support.zeros",
   "workflows case.class",
   "workflows kept.customers.begin",
   "workflows kept.last-letter.begin",
@@ -1084,9 +1094,45 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "all",
     "list",
   ],
+  "things in.crm.key": [
+    "one",
+    "list",
+  ],
+  "things in.erp.key": [
+    "one",
+    "list",
+  ],
+  "things in.freight.key": [
+    "one",
+    "list",
+  ],
+  "things in.parcels.key": [
+    "one",
+    "list",
+  ],
+  "things in.support.key": [
+    "one",
+    "list",
+  ],
+  "things source": [
+    "kind",
+    "list",
+  ],
+  "things valid.until": [
+    "one",
+    "null",
+  ],
   "wishes with": [
     "agent",
     "workflow",
+  ],
+  "words source": [
+    "kind",
+    "list",
+  ],
+  "words valid.until": [
+    "one",
+    "null",
   ],
   "workflows input.field": [
     "string",

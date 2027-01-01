@@ -6,8 +6,8 @@ import type { Expr } from '../expr/tree.ts'
 import { checkNumber, checkRows, isNever, type Columns } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
-import type { Link } from '../schema/links.ts'
-import type { PackageNumber } from '../schema/numbers.ts'
+import { isObjectLink, type Link } from '../schema/links.ts'
+import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 
 export interface AskableTable {
@@ -99,11 +99,12 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   })
   const has = new Set(tables.map(({ id }) => id))
   const links = Object.entries(entries.links).flatMap(([id, link]): AskableLink[] =>
-    has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
+    isObjectLink(link) && has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
       ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null }]
       : [])
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
-    if (!has.has(number.object) || !isInUse('numbers', id)) return []
+    // one over a thing takes more than one source, and is no number of a single database (#2462)
+    if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
     const { formula, where, currency } = checkNumber(number, entries.objects[number.object]!)
     if (!formula || (number.where !== undefined && !where)) return []
     return [{

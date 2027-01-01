@@ -22,15 +22,15 @@ const OF_THE_RULE = new Set(['rule', 'by', 'owner_of_rule'])
 /** What decides comes first; how a program calls the system comes last. */
 const FIRST: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['questions', 'fields'],
-  number: ['object', 'formula', 'where', 'unit', 'day', 'known', 'also'],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'day', 'known', 'also'],
   example: ['question', 'query', 'also'],
   link: ['from', 'to', 'many', 'when'],
+  thing: ['in', 'leading', 'leads'],
+  word: ['also', 'avoid', 'language', 'stands_for'],
   read: ['object', 'use', 'needs_all'],
   rule: ['expressions', 'table', 'decided_by'],
   variant: ['values', 'cells', 'rows', 'without', 'otherwise', 'note'],
   action: ['object', 'effect', 'limit', 'approval', 'check'],
-  thing: ['parts'],
-  word: ['means', 'also', 'not'],
 }
 
 export function valueGroups(kind: MapKind, content: Content): ValueGroup[] {

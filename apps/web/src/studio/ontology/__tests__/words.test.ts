@@ -26,7 +26,7 @@ const textOf = (lines: ReturnType<typeof changeLines>) => lines.map((line) => (l
 describe('what an entry says', () => {
   test('every field of every example has its label and its words', () => {
     expect(EXAMPLES.length).toBeGreaterThan(28)
-    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(8)
+    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(10)
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)

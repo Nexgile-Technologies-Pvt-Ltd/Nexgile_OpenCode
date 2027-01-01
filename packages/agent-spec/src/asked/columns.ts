@@ -1,4 +1,5 @@
 /** The columns of a table on which the answer to a question rests: those that a test needs when it makes up rows for that table (docs/agents/tests.md, "The rows that have to come back"). */
+import { isObjectLink } from '../schema/index.ts'
 import { type MapEntries, queryName } from './askable.ts'
 
 export interface AskedOnce {
@@ -19,7 +20,7 @@ export function columnsFor({ objects, numbers, links }: Pick<MapEntries, 'object
   for (const number of asked.numbers.flatMap((one) => own(numbers, one) ?? [])) {
     if (number.object === id) for (const word of [...wordsOf(number.formula), ...wordsOf(number.where ?? ''), ...(number.day ? [number.day] : [])]) named.add(word)
   }
-  for (const { from, to, when } of Object.values(links)) {
+  for (const { from, to, when } of Object.values(links).filter(isObjectLink)) {
     if (!asked.tables.includes(from.object) || !asked.tables.includes(to.object)) continue
     if (from.object === id) for (const field of [...from.fields, ...(when ? [when.field] : [])]) named.add(field)
     if (to.object === id) for (const field of to.fields) named.add(field)

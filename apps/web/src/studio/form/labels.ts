@@ -16,7 +16,7 @@ import { questionName } from '../content-rules/severity-words'
 const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
 
 /** Names that a person chose stand between two fields: `connections › ledger › kind`. */
-const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept', 'columns', 'but', 'cells'])
+const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept', 'columns', 'but', 'cells', 'in', 'by_field', 'leads'])
 
 /** The names around a field, from the inside to the outside, without places in lists and names that a person chose. */
 function around(part: PartName, path: StepPath): string[] {
@@ -28,7 +28,9 @@ function around(part: PartName, path: StepPath): string[] {
 export function fieldWord(t: TFunction, part: PartName, path: StepPath, kind?: string): string {
   const name = String(path.at(-1))
   const [parent = part, outer = part] = around(part, path)
-  for (const key of [...(kind === undefined ? [] : [`${kind}_${name}`]), `${outer}_${parent}_${name}`, `${parent}_${name}`, name]) {
+  // the part of a thing holds the rule for its key itself, and so does one field of a key
+  const rule = parent === 'in' || parent === 'by_field' ? [`key_rule_${name}`] : []
+  for (const key of [...(kind === undefined ? [] : [`${kind}_${name}`]), `${outer}_${parent}_${name}`, `${parent}_${name}`, ...rule, name]) {
     const word = said(t, `studio.form.label.${key}`)
     if (word) return word
   }

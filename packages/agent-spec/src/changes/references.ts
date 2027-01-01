@@ -84,8 +84,25 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('connections', object.questions?.connection, ['questions', 'connection'])
   },
   links(link: Model['links'][string], add) {
-    add('objects', link.from.object, ['from', 'object'])
-    add('objects', link.to.object, ['to', 'object'])
+    for (const side of ['from', 'to'] as const) {
+      add('objects', link[side].object, [side, 'object'])
+      add('things', link[side].thing, [side, 'thing'])
+    }
+  },
+  things(thing: Model['things'][string], add) {
+    for (const [name, { source, object }] of Object.entries(thing.in)) {
+      add('objects', object, ['in', name, 'object'])
+      add('connections', source, ['in', name, 'source'])
+      if (source !== undefined) continue
+      // the part has the name of its connection, so what names the part names the connection too. Its own name comes last: every other place is found by it
+      if (thing.leading === name) add('connections', name, ['leading'])
+      for (const [field, part] of Object.entries(thing.leads ?? {})) if (part === name) add('connections', name, ['leads', field])
+      add('connections', name, ['in', name])
+    }
+  },
+  words(word: Model['words'][string], add) {
+    add('things', word.stands_for?.thing, ['stands_for', 'thing'])
+    add('numbers', word.stands_for?.number, ['stands_for', 'number'])
   },
   facts({ things, facts }: Model['facts'][string], add) {
     for (const [name, { kind }] of Object.entries(things)) add('objects', kind, ['things', name, 'kind'])
@@ -105,6 +122,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
   numbers(number: Model['numbers'][string], add) {
     add('objects', number.object, ['object'])
+    add('things', number.thing, ['thing'])
   },
   connections({ connections }: NonNullable<Model['connections']>, add) {
     for (const [name, { test_documents }] of Object.entries(connections)) test_documents?.forEach((id, index) => add('documents', id, ['connections', name, 'test_documents', index]))
@@ -185,8 +203,8 @@ export function referencesOf(part: PartName, value: Json): FileReference[] {
   return found
 }
 
-/** What a system holds at the start of a test, and the account that another workflow works with, stand under the name of the connection. */
-const isKey = (part: PartName, path: ValuePath): boolean => ((part === 'tests' || part === 'wishes') && path[0] === 'start') || (part === 'workflows' && path.at(-2) === 'connections')
+/** What a system holds at the start of a test, the account that another workflow works with, and a part of a thing stand under the name of the connection. */
+const isKey = (part: PartName, path: ValuePath): boolean => (part === 'things' && path[0] === 'in' && path.length === 2) || ((part === 'tests' || part === 'wishes') && path[0] === 'start') || (part === 'workflows' && path.at(-2) === 'connections')
 
 /**
  * The same file with new ids in the places that `newId` knows. `later`: the file as it is after the change. When it still has the old id,

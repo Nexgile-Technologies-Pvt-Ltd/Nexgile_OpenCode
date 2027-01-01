@@ -6,7 +6,7 @@ import type {
   CompanyMapDecide, CompanyMapDecision, CompanyMapEntry, CompanyMapItem, CompanyMapKind, CompanyMapList, StudioMapDecide, StudioMapDecision, StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList,
 } from '@nexgile/platform-client'
 
-/** `variant` is in a project only, `thing` and `word` are in the company map only. */
+/** `variant` is in a project only. */
 export type MapKind = StudioMapKind | CompanyMapKind
 export interface MapKey { kind: MapKind; id: string }
 
