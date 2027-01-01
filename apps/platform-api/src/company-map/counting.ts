@@ -81,7 +81,13 @@ async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; vers
   // where the table of a query does not count, nobody knows its columns: a word of the query is a number when the map has one with this name
   const words = notHere(named.flatMap((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind }) => kind === 'number') : [])))
   const numbers = new Set((await readEntries(tx, words)).map(({ entry }) => entry.content.id))
-  return named.map((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : keys))
+  // a table in a formula is the thing of this name, when the map has one that does not count
+  const tables = named.flatMap((keys, index) => (entries[index]!.kind === 'number' ? keys.filter(({ kind }) => kind === 'object') : []))
+  const things = new Set((await readEntries(tx, tables.map(({ id }) => ({ kind: 'thing', id })))).map(({ entry }) => entry.content.id))
+  return named.map((keys, index) => {
+    if (entries[index]!.kind === 'number') return keys.map((key) => (key.kind === 'object' && things.has(key.id) ? { kind: 'thing', id: key.id } : key))
+    return entries[index]!.kind === 'example' ? keys.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : keys
+  })
 }
 
 /** An entry as somebody sees it on a page of the map. `content` is without what they may not see. */

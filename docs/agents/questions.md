@@ -114,6 +114,66 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 reads, and compare, up to as many digits as the answer has. When somebody changes the formula, or the system changes what it books, this shows
 on the page of the next [release](studio-releases.md#what-a-release-needs) and not in an answer. A number without a known answer is a [warning](checks.md#number_without_answer).
 
+## A number over several sources
+
+Turnover by the region of the CRM, claims for each 1,000 orders, freight cost out of the turnover: such a number names a
+[thing](package-format.md#things) in place of an object, and its parts may lie in several sources. The switch of the
+[company map](../cloud/company-map.md) says whether it is offered.
+
+```yaml
+id: claims-per-thousand
+title: Claims for each 1,000 orders
+thing: customer
+formula: 1000 * claims / orders   # two other numbers of the map
+```
+
+```yaml
+id: turnover
+title: Turnover
+thing: order
+formula: sum(net_amount)
+where: state != "cancelled" and customer.is_test != true   # the order stands in the ERP, and only the CRM knows the tests
+unit: EUR
+day: ordered_on
+rates: { object: rate }                                     # an amount in dollars becomes euros with the rate of its day
+```
+
+- **Other numbers stand in the formula by their names**, with `_` in place of `-`, outside of the functions. A number of a number of a number is
+  possible, up to 8 deep. A circle is refused.
+- **A name inside a function is a field of the thing**, whichever source has it. Where the sources of a thing disagree, the one that the thing names under
+  `leads` counts. A field of another thing or table has the name of this table in front, with `_` in place of `-`: `customer.country`, `order_line.pieces`.
+- **Each sum is worked out at its own table, and only the results are put together.** `sum(net_amount) - sum(order_line.pieces * order_line.cost)` goes through the
+  orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
+  lines never counts three times.
+- **`count()` counts things.** A claim with three letters is one claim.
+- **`where` holds for every number in the formula.** What it names has to be something that each of them leads to.
+- **Each number has its own day.** "Claims for each 1,000 orders by month" takes the claims that were written and the orders that were placed in the same month.
+
+### What it can be split by
+
+The map says it, so no agent guesses: every field to which each row leads, over links that have one partner on the other side. An order leads to its customer
+and to the region of this customer. It does not lead to a product, because it can have several lines, and would count once for each of them. Turnover by
+product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
+A number that is made of several can be split by what all of them lead to.
+
+### Amounts in several currencies
+
+They are never added up as they are. A table of rates of one of the sources changes them first. Its object says what it holds:
+
+```yaml
+id: rate
+table: dbo.TCURR
+fields:
+  month: { type: string, format: date, agents_may: [show] }
+  currency: { type: string, agents_may: [show] }
+  euros: { type: string, format: decimal, agents_may: [show] }
+rates: { currency: currency, since: month, rate: euros, into: EUR }
+```
+
+A rate holds from its day until the next one of the same currency. `rates: { object: rate, day: sent_on }` in the number takes another day than the one by which
+it counts. An amount for whose day there is no rate gives no number, and the answer says which rate is missing. The check also finds an amount without a currency in the map,
+when a field beside it holds EUR in one row and USD in the next.
+
 ## A condition over rows
 
 The conditions of `rows`, `where` and `known` are written in the [language of the expressions](expressions.md), with two differences: the name of a

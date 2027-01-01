@@ -487,6 +487,8 @@ const OBJECT: Shape = {
     table: value(neutral, optional),
     key: value(unclear),
     fields: { as: 'things', by: 'name', shape: OBJECT_FIELD, one: neutral },
+    // with another rate, or another day on which it holds, every amount that is changed comes out differently
+    rates: value(unclear, { ...optional, covers: ['currency', 'since', 'rate', 'into', 'where'] }),
     questions: { as: 'group', optional: true, risk: gives(), shape: QUESTIONS },
   },
 }
@@ -537,6 +539,7 @@ const NUMBER: Shape = {
     formula: { as: 'expression', risk: unclear, inRows: true },
     where: { as: 'expression', risk: unclear, inRows: true, optional: true },
     unit: value(unclear, optional),
+    rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
     also: { as: 'set', one: neutral, optional: true },
     // without it nobody notices that the number is worked out in a wrong way

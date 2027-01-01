@@ -42,7 +42,7 @@ function sources(rows: Rows = {}): Record<string, MadeTable[]> {
     ],
     support: [made('support.clients', { ref: 'text', name: 'text', country: 'text', happy: 'integer' }, of('support.clients', () => CUSTOMERS.slice(0, 60).map((n, at) => ({ ref: at % 2 === 0 ? `c${n}` : `C ${n}`, name: `Name ${n}`, country: 'DE', happy: '4' }))))],
     freight: [
-      made('public.parcels', { ref: 'text', country: 'text', depot: 'text', sent_on: 'date' }, of('freight.parcels', () => ORDERS.map((n) => ({ ref: `de/${n}-10 (urgent)`, country: 'DE', depot: 'Depot DE/Hamburg (hall 3)*', sent_on: '2026-12-02' })))),
+      made('public.parcels', { ref: 'text', country: 'text', depot: 'text', cost: 'decimal', currency: 'text', sent_on: 'date' }, of('freight.parcels', () => ORDERS.map((n) => ({ ref: `de/${n}-10 (urgent)`, country: 'DE', depot: 'Depot DE/Hamburg (hall 3)*', cost: '12.50', currency: 'EUR', sent_on: '2026-12-02' })))),
       made('public.depots', { town: 'text', country: 'text', open_until: 'text' }, of('freight.depots', () => [{ town: 'Hamburg', country: 'DE', open_until: '18:00' }, { town: 'LINZ', country: 'AT', open_until: '18:00' }])),
     ],
   }

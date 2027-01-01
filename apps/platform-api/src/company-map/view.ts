@@ -17,7 +17,7 @@ import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources,
 import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
-import { approvalsOf, asEntry, countsNow, decisionsOf, linksAmong, readEntries, readEntry, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
+import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
 import type { VersionAt } from './versions/store.ts'
 
 /** Somebody who looks at the map, and what has to be known about the map for it. */
@@ -39,6 +39,7 @@ const lookIn = (tx: OrgTx, open: OpenSources): Look => ({
   // a variant of a rule is a thing of Studio: the map of a company has none
   entries: async (keys) => (await readEntries(tx, keys.flatMap(({ kind, id }) => (kind === 'variant' ? [] : [{ kind, id }])), open)).filter(({ removed }) => !removed).map(({ entry }) => asEntry(entry)),
   linksAmong: async (objects) => (await linksAmong(tx, objects, open)).map(({ entry }) => asEntry(entry)),
+  beside: async (names) => (await entriesBeside(tx, names, open)).map(({ entry }) => asEntry(entry)),
 })
 /** A number and an example say by themselves what is not there, in the field that names it. */
 const SAY_IT_THEMSELVES: ReadonlySet<string> = new Set(['number', 'example'])

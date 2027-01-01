@@ -5,7 +5,7 @@
  * systems, and whoever may ask one of them sees the thing with the parts that are theirs.
  */
 import type { CompanyMapKey, CompanyMapKind } from '@nexgile/platform-client'
-import { fieldOf, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
+import { fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { parseQuery } from '@nexgile/agent-spec/asked'
 import { DATABASE } from './access.ts'
 
@@ -15,6 +15,8 @@ export interface Node {
   names: readonly string[]
   /** The columns of an object, as a query writes them. */
   fields?: readonly string[]
+  /** What a thing says: in which objects it lies, and which of them counts for a field. */
+  thing?: EntryContent
 }
 
 export const nameOf = ({ kind, id }: CompanyMapKey): string => `${kind}/${id}`
@@ -41,9 +43,11 @@ export interface Part {
   name: string
   source: string
   object: string
+  /** By its name for the thing, what the object calls a field that is called otherwise there. */
+  fields: Readonly<Record<string, string>>
 }
 export const partsIn = ({ in: parts }: Record<string, unknown>): Part[] =>
-  (isGroup(parts) ? Object.entries(parts) : []).flatMap(([name, part]) => (isGroup(part) ? [{ name, source: keyIn(part.source) ?? keyIn(name) ?? '', object: text(part.object) ?? '' }] : []))
+  (isGroup(parts) ? Object.entries(parts) : []).flatMap(([name, part]) => (isGroup(part) ? [{ name, source: keyIn(part.source) ?? keyIn(name) ?? '', object: text(part.object) ?? '', fields: isGroup(part.fields) ? Object.fromEntries(Object.entries(part.fields).flatMap(([name, own]) => { const field = text(own); return field === undefined ? [] : [[name, field]] })) : {} }] : []))
 
 /** The columns of an object, as a query writes them. */
 export const columnsIn = (content: EntryContent): string[] => (isGroup(content.fields) ? Object.keys(content.fields).map((name) => name.toLowerCase()) : [])
@@ -71,13 +75,13 @@ function wordsOfQuery(query: string): { tables: string[]; words: string[] } {
 
 /** Every entry that is there, by its name, for what `namesIn` has to know of an object. */
 export const asNodes = (entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Map<string, Node> =>
-  new Map(entries.map(({ kind, content }) => [nameOf({ kind, id: content.id }), { own: ownNeeds(kind, content), names: [], ...(kind === 'object' && { fields: columnsIn(content) }) }]))
+  new Map(entries.map(({ kind, content }) => [nameOf({ kind, id: content.id }), { own: ownNeeds(kind, content), names: [], ...(kind === 'object' && { fields: columnsIn(content) }), ...(kind === 'thing' && { thing: content }) }]))
 
 /**
  * The entries that this one names, such as the two objects of a link. Each once, and only those that an entry could have as its id. A word in the query of an example is a column or a number:
- * of the tables in `known` the columns are no numbers.
+ * of the tables in `known` the columns are no numbers. A table in the formula of a number is a thing, or an object when `known` has no such thing; without `known` it is named as both.
  */
-export function namesIn(kind: CompanyMapKind, content: EntryContent, known: ReadonlyMap<string, Node> = new Map()): CompanyMapKey[] {
+export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: ReadonlyMap<string, Node>): CompanyMapKey[] {
   const found = new Map<string, CompanyMapKey>()
   const add = (to: CompanyMapKind, id: unknown) => {
     if (typeof id === 'string' && id !== '' && id.length <= 64) found.set(`${to}/${id}`, { kind: to, id })
@@ -87,13 +91,53 @@ export function namesIn(kind: CompanyMapKind, content: EntryContent, known: Read
     const { tables, words } = wordsOfQuery(typeof content.query === 'string' ? content.query : '')
     const objects = tables.map((name) => name.replaceAll('_', '-'))
     for (const id of objects) add('object', id)
-    const columns = new Set(objects.flatMap((id) => known.get(`object/${id}`)?.fields ?? []))
+    const columns = new Set(objects.flatMap((id) => known?.get(`object/${id}`)?.fields ?? []))
     for (const name of words) if (!columns.has(name)) add('number', name.replaceAll('_', '-'))
     return [...found.values()]
   }
   for (const [field, to] of referencesIn(kind, content)) add(to as CompanyMapKind, fieldOf(content, field))
+  const inNumber = kind === 'number' ? namedInNumber(content) : null
+  for (const { id } of inNumber?.tables ?? []) {
+    if (!known || known.has(`thing/${id}`)) add('thing', id)
+    if (!known?.has(`thing/${id}`)) add('object', id)
+  }
+  for (const id of inNumber?.numbers ?? []) add('number', id)
   return [...found.values()]
 }
+
+/** What a number over a thing asks of things: a field of one of them, or how many there are (`field` null), which the part says that leads. */
+export function asksOfNumber(content: EntryContent): Array<{ id: string; field: string | null }> {
+  const named = namedInNumber(content)
+  const id = text(content.thing)
+  return named === null || id === undefined ? [] : [...(named.isCounting ? [{ id, field: null }] : []), ...named.fields.map((field) => ({ id, field })), ...named.tables]
+}
+/** The objects in which this is, by what the map says. Where it does not say which part counts for a field, it is each of those that can have it, and so is one that `known` does not have. */
+export function objectsFor({ id, field }: { id: string; field: string | null }, known: ReadonlyMap<string, Node>): string[] {
+  const thing = known.get(`thing/${id}`)?.thing
+  if (!thing) return []
+  const parts = partsIn(thing)
+  const leading = text(thing.leading) ?? (parts.length === 1 ? parts[0]!.name : undefined)
+  const said = (field !== null && isGroup(thing.leads) ? text(thing.leads[field]) : undefined) ?? leading
+  const has = field === null ? parts : parts.filter(({ object, fields }) => {
+    const own = Object.hasOwn(fields, field) ? fields[field]! : field
+    // under its own name a field is not there any more that the thing calls by another one
+    if (!Object.hasOwn(fields, field) && Object.values(fields).includes(own)) return false
+    const columns = known.get(`object/${object}`)?.fields
+    return columns === undefined || columns.includes(own.toLowerCase())
+  })
+  const counts = has.filter(({ name }) => name === said)
+  return [...new Set((counts.length > 0 ? counts : has).map(({ object }) => object).filter((object) => object !== ''))]
+}
+
+/**
+ * The objects in which a number over a thing adds up and looks. A thing is no condition of what names it, because whoever sees one of its parts sees it; the turnover of a customer is in the
+ * ERP all the same, and is nothing for somebody who may only ask the CRM.
+ */
+export const tablesOfNumber = (content: EntryContent, known: ReadonlyMap<string, Node>): CompanyMapKey[] =>
+  [...new Set(asksOfNumber(content).flatMap((ask) => objectsFor(ask, known)))].map((id) => ({ kind: 'object', id }))
+/** The objects that `tablesOfNumber` has to know: those of the things in `known` that the number names. */
+export const partsOfNumber = (content: EntryContent, known: ReadonlyMap<string, Node>): string[] =>
+  [...new Set(asksOfNumber(content).flatMap(({ id }) => { const thing = known.get(`thing/${id}`)?.thing; return thing ? partsIn(thing).map(({ object }) => `object/${object}`) : [] }))]
 
 /** With more parts that need several sources each than this gives, whoever sees the thing has to be allowed to ask all of them. */
 const MOST_CONDITIONS = 64

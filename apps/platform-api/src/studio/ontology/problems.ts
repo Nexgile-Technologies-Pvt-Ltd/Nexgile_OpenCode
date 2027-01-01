@@ -4,11 +4,11 @@
  */
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { exampleProblems } from '@nexgile/agent-ontology/checks'
-import type { EntryContent, MapEntry } from '@nexgile/agent-ontology/entry'
+import { fieldOf, namedInNumber, referencesIn, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { namedIn } from '@nexgile/agent-spec/asked'
-import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
-import { isObjectNumber, PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type PackageNumber } from '@nexgile/agent-spec/schema'
+import { checkAcross, checkNumber } from '@nexgile/agent-spec/meanings'
+import { checkRatesOf, checkRowsOfRoles } from '@nexgile/agent-spec/places'
+import { isObjectNumber, PACKAGE_PARTS, readPart, type AgentPackage, type BusinessObject, type PackageExample, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { wholeRuleOf } from '@nexgile/agent-spec/tables'
 import { STUDIO_MAP_LIMITS as L, type StudioMapProblem } from '@nexgile/platform-client'
 import { partOfKind } from './catch-up.ts'
@@ -18,6 +18,8 @@ export interface Look {
   entries(keys: ReadonlyArray<{ kind: EntryKind; id: string }>): Promise<MapEntry[]>
   /** The links that have one of these objects on each side. */
   linksAmong(objects: readonly string[]): Promise<MapEntry[]>
+  /** The links and the things that name one of these (`object/order`). */
+  beside(names: readonly string[]): Promise<MapEntry[]>
 }
 
 export const asProblems = (problems: readonly { path: readonly (string | number)[]; message: string }[]): StudioMapProblem[] => problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
@@ -28,12 +30,12 @@ export async function problemsIn(look: Look, { kind, content }: { kind: EntryKin
   const whole = kind === 'rule' ? wholeRuleOf(content, () => null) : content
   const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...whole, state: 'draft' })
   if (!read.ok) return asProblems(read.problems)
-  if (kind === 'object') return asProblems(checkRowsOfRoles(read.value as BusinessObject).filter(({ severity }) => severity === 'error'))
+  if (kind === 'object') return asProblems([...checkRowsOfRoles(read.value as BusinessObject), ...checkRatesOf(read.value as BusinessObject)].filter(({ severity }) => severity === 'error'))
   if (kind === 'example') return asProblems(exampleProblems(read.value as PackageExample, await namedByQuery(look, (read.value as PackageExample).query), new Date().toISOString().slice(0, 10)))
   if (kind !== 'number') return []
   const number = read.value as PackageNumber
   const wrong = (message: string) => [{ path: ['object'], message }]
-  if (!isObjectNumber(number)) return (await look.entries([{ kind: 'thing', id: number.thing! }])).length > 0 ? [] : asProblems([{ path: ['thing'], message: `The map has no thing "${number.thing}".` }])
+  if (!isObjectNumber(number)) return asProblems(await problemsAcross(look, number))
   const [entry] = await look.entries([{ kind: 'object', id: number.object }])
   if (!entry) return wrong(`The map has no business object "${number.object}".`)
   const object = readPart(PACKAGE_PARTS.objects.schema, { ...entry.content, state: 'draft' })
@@ -41,6 +43,59 @@ export async function problemsIn(look: Look, { kind, content }: { kind: EntryKin
   const table = object.value as BusinessObject
   if (!table.questions) return wrong(`Agents are not asked about the business object "${number.object}" yet. Say there in which database it lies, and which rows each role sees.`)
   return asProblems(checkNumber(number, table).problems.filter(({ severity }) => severity === 'error'))
+}
+
+/** How far from the things of a number the map is read: no way of a question is longer. */
+const FAR = 6
+/** More than the map around one number has, unless everything in it hangs together. */
+const MOST_AROUND = 2_000
+
+/**
+ * What is wrong with a number over a thing. Whether each row of a sum counts once is said by the links around it, so the map is read from the number outwards: what it names, what these
+ * name, and so on, until the number comes out or nothing new is there.
+ */
+async function problemsAcross(look: Look, number: PackageNumber): Promise<{ path: readonly (string | number)[]; message: string }[]> {
+  const map = { objects: {}, things: {}, links: {}, numbers: {} } as { [Part in 'objects' | 'things' | 'links' | 'numbers']: Record<string, AgentPackage[Part][string]> }
+  const unfinished: string[] = []
+  const seen = new Set<string>()
+  /** Gives the names that these entries have in them. */
+  const take = (entries: readonly MapEntry[]): string[] => entries.flatMap((entry) => {
+    const { kind, content } = entry
+    if (kind !== 'object' && kind !== 'thing' && kind !== 'link' && kind !== 'number') return []
+    seen.add(`${kind}/${content.id}`)
+    const value = readPart(PACKAGE_PARTS[`${kind}s`].schema, { ...content, state: 'draft' })
+    if (!value.ok) { unfinished.push(`${kind}/${content.id}`); return [] }
+    map[`${kind}s`][content.id] = value.value as never
+    return namesOf(kind, content)
+  })
+  let next = take([{ kind: 'number', content: number as unknown as EntryContent } as MapEntry])
+  let result = checkAcross(number.id, map)
+  for (let far = 0; far < FAR && seen.size < MOST_AROUND; far++) {
+    const unread = [...new Set(next)].filter((name) => !seen.has(name))
+    for (const name of unread) seen.add(name)
+    const named = await look.entries(unread.map(keyOfName))
+    const inside = take(named)
+    const around = await look.beside(named.filter(({ kind }) => kind === 'object' || kind === 'thing').map(({ kind, content }) => `${kind}/${content.id}`))
+    next = [...inside, ...take(around.filter(({ kind, content }) => !seen.has(`${kind}/${content.id}`)))]
+    result = checkAcross(number.id, map)
+    // a shorter way, or a second one that is as long, would have been read by now
+    const longest = Math.max(0, ...(result.number?.parts ?? []).flatMap(({ ways }) => [...ways.values()].map((way) => way.length)))
+    if ((result.number !== null && longest <= far) || next.every((name) => seen.has(name))) break
+  }
+  if (!Object.hasOwn(map.things, number.thing!)) return [{ path: ['thing'], message: unfinished.includes(`thing/${number.thing}`) ? `Something is missing in the thing "${number.thing}", so nobody can work out a number over it.` : `The map has no thing "${number.thing}".` }]
+  const problems = result.problems.filter(({ severity }) => severity === 'error')
+  // what is missing in a table is the reason for everything that is not found in it
+  const [broken] = problems.length === 0 ? [] : unfinished.filter((name) => namesOf('number', number as unknown as EntryContent).includes(name) || Object.values(map.things[number.thing!]!.in).some(({ object }) => name === `object/${object}`))
+  return broken === undefined ? problems : [{ path: ['formula'], message: `Something is missing in ${broken.slice(0, broken.indexOf('/'))} "${broken.slice(broken.indexOf('/') + 1)}", so nobody can work this number out yet.` }]
+}
+const keyOfName = (name: string): { kind: EntryKind; id: string } => ({ kind: name.slice(0, name.indexOf('/')) as EntryKind, id: name.slice(name.indexOf('/') + 1) })
+/** What an entry names, each as `object/order`. A table in a formula can be a thing or an object, and both are looked for. */
+function namesOf(kind: 'object' | 'thing' | 'link' | 'number', content: EntryContent): string[] {
+  const named = kind === 'number' ? namedInNumber(content) : null
+  return [
+    ...referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [`${to}/${id}`] : [] }),
+    ...(named?.tables ?? []).flatMap(({ id }) => [`thing/${id}`, `object/${id}`]), ...(named?.numbers ?? []).map((id) => `number/${id}`),
+  ]
 }
 
 /** The tables and numbers that a query names, and the links between these tables. */

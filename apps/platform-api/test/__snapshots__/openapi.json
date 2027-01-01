@@ -23085,281 +23085,267 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/$defs/CompanyMapGraph",
-                  "$defs": {
-                    "CompanyMapGraph": {
-                      "type": "object",
-                      "properties": {
-                        "entries": {
-                          "maxItems": 20000,
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/$defs/CompanyMapGraphEntry"
-                          }
-                        },
-                        "places": {
-                          "type": "object",
-                          "propertyNames": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "maxItems": 20000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
                             "type": "string",
                             "enum": [
-                              "none",
-                              "source",
-                              "area",
-                              "owner"
+                              "thing",
+                              "object",
+                              "link",
+                              "number",
+                              "word",
+                              "rule",
+                              "read",
+                              "action",
+                              "example"
                             ]
                           },
-                          "additionalProperties": {
-                            "maxItems": 40000,
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "tested",
+                              "approved",
+                              "outdated"
+                            ]
+                          },
+                          "owner": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "area": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "sources": {
+                            "maxItems": 200,
                             "type": "array",
                             "items": {
-                              "$ref": "#/$defs/CompanyMapGraphPlace"
+                              "type": "string",
+                              "maxLength": 300
                             }
                           },
-                          "required": [
-                            "none",
-                            "source",
-                            "area",
-                            "owner"
-                          ]
-                        },
-                        "people": {
-                          "type": "object",
-                          "propertyNames": {
+                          "papers": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 300
+                            }
+                          },
+                          "also": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 300
+                            }
+                          },
+                          "place": {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          "fields": {
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                },
+                                "isKey": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "isPersonal": {
+                                  "type": "boolean",
+                                  "const": true
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "from": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 300,
+                            "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 300,
+                            "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                          },
+                          "many": {
                             "type": "string",
                             "maxLength": 300
                           },
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 300
-                          }
-                        },
-                        "sources": {
-                          "type": "object",
-                          "propertyNames": {
+                          "parts": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 300,
+                              "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                            }
+                          },
+                          "about": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 300,
+                              "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                            }
+                          },
+                          "unit": {
                             "type": "string",
                             "maxLength": 300
                           },
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 300
+                          "share": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
                           }
                         },
-                        "may": {
+                        "required": [
+                          "kind",
+                          "id",
+                          "title",
+                          "state",
+                          "sources"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "places": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "source",
+                          "area",
+                          "owner"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "maxItems": 40000,
+                        "type": "array",
+                        "items": {
                           "type": "object",
                           "properties": {
-                            "write": {
-                              "type": "boolean"
+                            "key": {
+                              "type": "string",
+                              "maxLength": 300,
+                              "pattern": "^(?:group\\/|[a-z]+\\/.)"
                             },
-                            "approve": {
-                              "type": "boolean"
+                            "x": {
+                              "type": "integer",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            "y": {
+                              "type": "integer",
+                              "minimum": -1000000,
+                              "maximum": 1000000
                             }
                           },
                           "required": [
-                            "write",
-                            "approve"
+                            "key",
+                            "x",
+                            "y"
                           ],
                           "additionalProperties": false
                         }
                       },
                       "required": [
-                        "entries",
-                        "places",
-                        "people",
-                        "sources",
-                        "may"
-                      ],
-                      "additionalProperties": false
+                        "none",
+                        "source",
+                        "area",
+                        "owner"
+                      ]
                     },
-                    "CompanyMapGraphEntry": {
+                    "people": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "sources": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "may": {
                       "type": "object",
                       "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "thing",
-                            "object",
-                            "link",
-                            "number",
-                            "word",
-                            "rule",
-                            "read",
-                            "action",
-                            "example"
-                          ]
+                        "write": {
+                          "type": "boolean"
                         },
-                        "id": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 64
-                        },
-                        "title": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "state": {
-                          "type": "string",
-                          "enum": [
-                            "draft",
-                            "tested",
-                            "approved",
-                            "outdated"
-                          ]
-                        },
-                        "owner": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "area": {
-                          "type": "string",
-                          "maxLength": 60
-                        },
-                        "sources": {
-                          "maxItems": 200,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 300
-                          }
-                        },
-                        "papers": {
-                          "maxItems": 200,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 300
-                          }
-                        },
-                        "also": {
-                          "maxItems": 200,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 300
-                          }
-                        },
-                        "place": {
-                          "type": "string",
-                          "maxLength": 500
-                        },
-                        "fields": {
-                          "maxItems": 40,
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/$defs/CompanyMapGraphField"
-                          }
-                        },
-                        "from": {
-                          "type": "string",
-                          "minLength": 3,
-                          "maxLength": 300,
-                          "pattern": "^[a-z]+\\/[^\\n\\r]+$"
-                        },
-                        "to": {
-                          "type": "string",
-                          "minLength": 3,
-                          "maxLength": 300,
-                          "pattern": "^[a-z]+\\/[^\\n\\r]+$"
-                        },
-                        "many": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "parts": {
-                          "maxItems": 200,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 3,
-                            "maxLength": 300,
-                            "pattern": "^[a-z]+\\/[^\\n\\r]+$"
-                          }
-                        },
-                        "about": {
-                          "maxItems": 200,
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 3,
-                            "maxLength": 300,
-                            "pattern": "^[a-z]+\\/[^\\n\\r]+$"
-                          }
-                        },
-                        "unit": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "share": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
+                        "approve": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "kind",
-                        "id",
-                        "title",
-                        "state",
-                        "sources"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "CompanyMapGraphField": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "title": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "type": {
-                          "type": "string",
-                          "maxLength": 300
-                        },
-                        "isKey": {
-                          "type": "boolean",
-                          "const": true
-                        },
-                        "isPersonal": {
-                          "type": "boolean",
-                          "const": true
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "title"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "CompanyMapGraphPlace": {
-                      "type": "object",
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "maxLength": 300,
-                          "pattern": "^(?:group\\/|[a-z]+\\/.)"
-                        },
-                        "x": {
-                          "type": "integer",
-                          "minimum": -1000000,
-                          "maximum": 1000000
-                        },
-                        "y": {
-                          "type": "integer",
-                          "minimum": -1000000,
-                          "maximum": 1000000
-                        }
-                      },
-                      "required": [
-                        "key",
-                        "x",
-                        "y"
+                        "write",
+                        "approve"
                       ],
                       "additionalProperties": false
                     }
-                  }
+                  },
+                  "required": [
+                    "entries",
+                    "places",
+                    "people",
+                    "sources",
+                    "may"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

@@ -2,7 +2,7 @@
 import { type Content, groupOf, idIn, keyOf, type MapText, type MapTexts, partsOf, textOf, withField } from './types.ts'
 import { Draft, type Plan, type Why } from './plan.ts'
 import { compareNumber, hasFields, withoutParts } from './parts.ts'
-import { examplesWith, fieldsOfNumber, fieldsOfSides, namesInCall, sidesOf, type Use, usesOf } from './uses.ts'
+import { examplesWith, fieldsOfNumber, fieldsOfSides, followNumbers, followReads, namesInCall, sidesOf, type Use, usesOf } from './uses.ts'
 
 /** The entry without the name of one that goes, or null when it cannot be without it. */
 function withoutName({ text: { kind, content }, field, to }: Use, goes: ReadonlySet<string>): Content | null {
@@ -35,7 +35,7 @@ export function takeOut(map: MapTexts, keys: readonly string[]): Plan {
     const goes = new Set(news)
     const next: string[] = []
     const now: MapTexts = new Map([...map.keys()].flatMap((key) => { const text = draft.now(key); return text ? [[key, text] as const] : [] }))
-    for (const use of usesOf(now, goes)) {
+    for (const use of usesOf(now, goes, map)) {
       const key = keyOf(use.text)
       const text = draft.now(key)
       if (!text) continue
@@ -43,8 +43,8 @@ export function takeOut(map: MapTexts, keys: readonly string[]): Plan {
       if (content === null) { draft.out(key); next.push(key); said.delete(key); why.set(key, 'needs_it') } else { draft.put({ ...text, content }); said.set(key, text) }
       if (content === null || text.kind !== 'thing') continue
       // what was there for a field that no part has any more
-      for (const { text: user } of usesOf(now, new Set([key]))) {
-        const fields = user.kind === 'link' ? fieldsOfSides(user, sidesOf(user, key)) : user.kind === 'number' ? (fieldsOfNumber(user) ?? []) : []
+      for (const { text: user } of usesOf(now, new Set([key]), map)) {
+        const fields = user.kind === 'link' ? fieldsOfSides(user, sidesOf(user, key)) : user.kind === 'number' ? (fieldsOfNumber(user, key) ?? []) : []
         if (draft.isOut(keyOf(user)) || hasFields(map, content, fields)) continue
         draft.out(keyOf(user))
         next.push(keyOf(user))
@@ -60,11 +60,13 @@ export function takeOut(map: MapTexts, keys: readonly string[]): Plan {
     draft.say(text, { becomes: 'changes', choice: 'stays', why: 'without_it' })
     if (text.kind !== 'thing') continue
     for (const { text: number } of usesOf(map, new Set([key])).filter((use) => use.text.kind === 'number' && !draft.isOut(keyOf(use.text)))) {
-      const is = compareNumber({ map, thing: text.content }, { map, thing: after.content }, fieldsOfNumber(number))
+      const is = compareNumber({ map, thing: text.content }, { map, thing: after.content }, fieldsOfNumber(number, key))
       draft.say(number, { becomes: is === 'same' ? 'same' : 'changes', choice: 'stays', ...(is !== 'same' && { why: is }) })
     }
   }
   const gone = new Set(draft.plan().out.map(idIn))
   for (const text of examplesWith(map, gone)) if (!draft.isOut(keyOf(text))) draft.say(text, { becomes: 'unused', choice: 'stays', why: 'in_its_query' })
+  followNumbers(map, draft)
+  followReads(map, draft)
   return draft.plan()
 }

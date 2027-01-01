@@ -179,10 +179,15 @@ function inRows(here: Here, place: Place, text: string, offset: number): Hints |
     return { from: offset - open[1]!.length, to: offset + rest.length, hints: person.map(([name, about]) => ({ label: name, kind: 'reference', insert: name + close, type: 'text', about })) }
   }
   const word = /\w*$/.exec(text.slice(place.from, offset))![0]
+  // behind the name of another table stand its columns
+  const table = /([A-Za-z_]\w*)\.$/.exec(text.slice(place.from, offset - word.length))?.[1]
+  const columnsOf = table === undefined ? [] : found.columnsOf(table)
+  if (columnsOf.length > 0) return { from: offset - word.length, to: offset, hints: columnsOf.map(({ name, title, about }): Hint => ({ label: name, kind: 'name', insert: name, title, about })) }
   const columns = found.columns.map(({ name, title, about }): Hint => ({ label: name, kind: 'name', insert: isKeptWord(name) ? `\${row.${name}}` : name, title, about }))
+  const others = [...found.numbers, ...found.tables.map((one) => ({ ...one, name: `${one.name}.` }))].map(({ name, title, about }): Hint => ({ label: name, kind: 'name', insert: name, title, about }))
   const functions = Object.entries(found.isFormula ? { ...NUMBER_HELP, ...ROW_HELP } : ROW_HELP).map(([name, { usage, help }]): Hint => ({ label: name, kind: 'function', insert: `${name}(`, title: usage, about: help }))
   const words = ['and', 'or', 'not', 'true', 'false'].map((label): Hint => ({ label, kind: 'value' }))
-  return { from: offset - word.length, to: offset, hints: [...columns, ...functions, ...words] }
+  return { from: offset - word.length, to: offset, hints: [...columns, ...others, ...functions, ...words] }
 }
 
 /** Inside a text: behind `${`, and the functions of an expression. Null when it is an ordinary value. */

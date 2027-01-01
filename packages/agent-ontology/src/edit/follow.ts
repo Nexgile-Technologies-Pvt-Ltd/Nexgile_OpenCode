@@ -1,4 +1,6 @@
 /** New entries get the ids that a map has free, and everything that came with them follows (GRF-2). */
+import { withNewNames } from '@nexgile/agent-spec/changes'
+import type { Json } from '@nexgile/agent-spec/schema'
 import { type IdOf, followIds } from '../entry/references.ts'
 import type { EntryContent } from '../entry/entry.ts'
 import type { EntryKind } from '../kinds.ts'
@@ -16,9 +18,14 @@ export function withIds({ kind, content }: { kind: MapKind; content: Content }, 
     const query = textOf(content.query).replace(WORD_OF_QUERY, (word) => names.get(word) ?? word)
     return query === textOf(content.query) ? content : { ...content, query }
   }
+  // its formula can name other numbers and tables too
+  if (kind === 'number') return withNewNames('numbers', content as Json, (part, id) => ids.get(`${part.slice(0, -1)}/${id}`)) as Content
   const followed = followIds(kind as EntryKind, content as Omit<EntryContent, 'id'>, idOf)
   if (kind !== 'read') return followed
   const call = groupOf(followed.call)
-  if (!Array.isArray(call.question) || !call.question.some((id) => ids.has(`object/${textOf(id)}`))) return followed
-  return { ...followed, call: { ...call, question: call.question.map((id) => ids.get(`object/${textOf(id)}`) ?? id) } }
+  const lists = (['question', 'things'] as const).flatMap((field) => {
+    const [names, kindOf] = [call[field], field === 'question' ? 'object' : 'thing']
+    return Array.isArray(names) && names.some((id) => ids.has(`${kindOf}/${textOf(id)}`)) ? [[field, names.map((id) => ids.get(`${kindOf}/${textOf(id)}`) ?? id)] as const] : []
+  })
+  return lists.length === 0 ? followed : { ...followed, call: { ...call, ...Object.fromEntries(lists) } }
 }

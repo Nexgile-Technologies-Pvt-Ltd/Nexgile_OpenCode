@@ -7,7 +7,7 @@ import type { Content, MapText, MapTexts } from './types.ts'
 import { groupOf, hasField, keyOf, kindOf, leaderOf, nameInThing, partsOf, textOf, withField } from './types.ts'
 import { type Choice, type Choices, Draft, type Plan } from './plan.ts'
 import { compareNumber, hasFields, keyNamesOf, nameForPart, type NumberIs, ruleOf, withoutEmptyLeads, withPart } from './parts.ts'
-import { endOf, fieldsOfNumber, fieldsOfSides, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
+import { endOf, fieldsOfNumber, fieldsOfSides, followNumbers, followReads, isOfOneTable, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
 
 export type NoJoin = 'same_box' | 'not_these' | 'is_part'
 export interface Joined {
@@ -149,7 +149,10 @@ export function join(map: MapTexts, { into, from, thing: wanted, choices = {} }:
   }
 
   for (const { text, to } of usesOf(map, new Set([key, ...gone])).filter(({ text }) => text.kind === 'number')) {
-    const fields = fieldsOfNumber(text)
+    if (draft.isOut(keyOf(text))) continue
+    const fields = fieldsOfNumber(text, to)
+    // a number can be made of two of the things that become one
+    const now = draft.now(keyOf(text)) ?? text
     if (to === key) {
       if (!hasFields(map, thing.content, fields ?? [])) { draft.out(keyOf(text)); draft.say(text, { becomes: 'out', choice: 'out', why: 'no_field' }); continue }
       draft.say(text, { ...isNow(before ? compareNumber({ map, thing: before.content }, after, fields) : 'not_known'), choice: 'stays' })
@@ -158,17 +161,17 @@ export function join(map: MapTexts, { into, from, thing: wanted, choices = {} }:
     const old = map.get(to)!.content
     const parts = partsOf(old)
     const rename = nameOf.get(to)!
-    const follows = (): MapText => ({ ...text, content: numberOver(text.content, { thing: thing.id }, (field) => rename(field) ?? field) })
+    const follows = (): MapText => ({ ...text, content: numberOver(now.content, to, { thing: thing.id }, (field) => rename(field) ?? field) })
     const [only] = parts
     const isSame = compareNumber({ map, thing: old }, after, fields, (field) => rename(field) ?? field)
     // with the same rows it can follow and give what it gave; else it keeps what it counted, where that is one object
     const canFollow = (fields ?? []).every((field) => rename(field) !== null) && hasFields(map, thing.content, (fields ?? []).map((field) => rename(field) ?? field))
-    const ways = [...(isSame !== 'same' && parts.length === 1 && only ? ['keeps'] : []), ...(canFollow ? ['follows'] : []), 'out'] as unknown as readonly [Choice, ...Choice[]]
+    const ways = [...(isSame !== 'same' && parts.length === 1 && only && isOfOneTable(text, map) ? ['keeps'] : []), ...(canFollow ? ['follows'] : []), 'out'] as unknown as readonly [Choice, ...Choice[]]
     const choice = draft.choose(text, ways)
     if (choice === 'out') { draft.out(keyOf(text)); draft.say(text, { becomes: 'out', choice, choices: ways, ...(!canFollow && { why: 'no_field' as const }) }); continue }
     if (choice === 'keeps') {
       const names = groupOf(only![1].fields)
-      draft.put({ ...text, content: numberOver(text.content, { object: textOf(only![1].object) }, (field) => (Object.hasOwn(names, field) ? textOf(names[field]) : field)) })
+      draft.put({ ...text, content: numberOver(now.content, to, { object: textOf(only![1].object) }, (field) => (Object.hasOwn(names, field) ? textOf(names[field]) : field)) })
       draft.say(text, { becomes: 'same', choice, choices: ways })
       continue
     }
@@ -186,6 +189,8 @@ export function join(map: MapTexts, { into, from, thing: wanted, choices = {} }:
     draft.put({ ...text, content: { ...text.content, call: { ...groupOf(text.content.call), things: [...new Set(things)] } } })
     draft.say(text, { becomes: 'follows', choice: 'follows' })
   }
+  followNumbers(map, draft)
+  followReads(map, draft)
   return draft.plan()
 }
 

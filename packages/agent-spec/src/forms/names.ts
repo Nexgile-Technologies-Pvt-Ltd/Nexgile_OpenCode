@@ -41,7 +41,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['facts', /^things\.[^.]+\.kind$/, ['objects']],
   ['facts', /^facts\.\*\.link$/, ['links']],
   ['objects', /^questions\.connection$/, ['connections']],
-  ['numbers', /^object$/, ['objects']],
+  ['numbers', /^(?:rates\.)?object$/, ['objects']],
   ['numbers', /^thing$/, ['things']],
   ['reads', /^(?:object|call\.question\.\*)$/, ['objects']],
   ['reads', /^call\.things\.\*$/, ['things']],

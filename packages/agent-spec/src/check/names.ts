@@ -223,9 +223,10 @@ export function checkNames(known: Known, add: Add): void {
     if (link.when && link.from.object !== undefined) field(from, ['when', 'field'], link.from.object, link.when.field)
   }
 
-  for (const [id, { object, thing }] of Object.entries(pkg.numbers)) {
+  for (const [id, { object, thing, rates }] of Object.entries(pkg.numbers)) {
     if (object !== undefined) file(filePath('numbers', id), ['object'], 'objects', object)
     if (thing !== undefined) file(filePath('numbers', id), ['thing'], 'things', thing)
+    if (rates !== undefined) file(filePath('numbers', id), ['rates', 'object'], 'objects', rates.object)
   }
   for (const [id, thing] of Object.entries(pkg.things)) {
     const from = filePath('things', id)

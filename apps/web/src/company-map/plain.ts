@@ -78,9 +78,11 @@ const number: Sentences = (about) => {
   const columns = ofThing === null ? named.columnsOf(object) : named.columnsOf(ofThing, 'thing')
   const say = inRows(about, columns)
   const day = textOf(content.day)
+  const rates = textOf(fieldsOf(content.rates).object)
   return [
     t('companyMap.plain.number', { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }),
     textOf(content.where) !== null && t('companyMap.plain.numberWhere', { condition: v.rowsCondition(content.where as Json, say) }),
+    rates !== null && t('companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
     day !== null && t('companyMap.plain.numberDay', { day: columns.get(day) ?? day }),
   ]
 }
@@ -111,6 +113,7 @@ const object: Sentences = ({ t, content, name }) => {
   const key = textsOf(Array.isArray(content.key) ? content.key : [content.key]).map((one) => titles.get(one) ?? one)
   return [
     textOf(content.table) !== null && t('companyMap.plain.object', { name, table: textOf(content.table) }),
+    textOf(fieldsOf(content.rates).into) !== null && t('companyMap.plain.objectRates', { into: textOf(fieldsOf(content.rates).into) }),
     count > 0 && t('companyMap.plain.objectFields', { count, number: formatNumber(count) }),
     key.length > 0 && t('companyMap.plain.objectKey', { fields: formatList(key) }),
   ]

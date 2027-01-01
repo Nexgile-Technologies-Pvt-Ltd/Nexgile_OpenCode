@@ -14,7 +14,7 @@ export const REFERENCES: Readonly<Record<AnyKind, readonly (readonly [field: str
   link: [['from.object', 'object'], ['from.thing', 'thing'], ['to.object', 'object'], ['to.thing', 'thing']],
   thing: [['in.*.object', 'object']],
   word: [['stands_for.thing', 'thing'], ['stands_for.number', 'number']],
-  number: [['object', 'object'], ['thing', 'thing']],
+  number: [['object', 'object'], ['thing', 'thing'], ['rates.object', 'object']],
   // its query names several of them, by their names in a query
   example: [],
   read: [['object', 'object']],

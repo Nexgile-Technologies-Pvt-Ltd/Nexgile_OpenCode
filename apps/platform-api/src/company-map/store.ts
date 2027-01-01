@@ -15,7 +15,7 @@ import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
 import { closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, sourceNames, type Node } from './needs.ts'
+import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsOfNumber, sourceNames, tablesOfNumber, type Node } from './needs.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
 export type CompanyEntry = Omit<MapEntry, 'kind'> & { kind: CompanyMapKind }
@@ -231,6 +231,14 @@ export async function namersOf(tx: OrgTx, open: OpenSources, table: MapTable, na
   return rows.map(({ kind, id, names: all }) => ({ key: { kind, id }, names: all }))
 }
 
+/** The links and the things that name one of these (`object/order`), and are not out. */
+export async function entriesBeside(tx: OrgTx, names: readonly string[], open: OpenSources): Promise<MapRow[]> {
+  if (names.length === 0) return []
+  const rows = await tx.named('company_map.beside')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind in ('link', 'thing') and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)} and e.names && ${textList(tx, names)}`
+  return rows.map(fromRow)
+}
+
 /** Every id of a kind that is there or was once. An id that somebody took out is never given to another entry. A read and an action are both tools of an agent, so the two share theirs. */
 export async function idsOf(tx: OrgTx, kind: CompanyMapKind, like: string): Promise<Set<string>> {
   const rows = await tx.named('company_map.ids')<{ id: string }>`select entry_id as id from company_map_entries where org_id = ${tx.orgId} and kind = any(${textList(tx, kind === 'read' || kind === 'action' ? ['read', 'action'] : [kind])}) and starts_with(entry_id, ${like})`
@@ -274,13 +282,18 @@ function columnsOf(entry: CompanyEntry, objects: ReadonlyMap<string, Node>) {
   const both = [content, ...(entry.inUse ? [entry.inUse.content] : [])]
   return {
     title: titleOf(content), owner: typeof content.owner === 'string' ? clip(content.owner, 400) : null, risk: riskOf(asEntry(entry)), rank: reviewRank(asEntry(entry)), alone: aloneBecause(asEntry(entry)),
-    sources: sourceNames(kind, content, objects), words: wordsOf(content), names: [...new Set(both.flatMap((one) => namesIn(kind, one, objects).map(nameOf)))], own: [...new Set(both.flatMap((one) => ownNeeds(kind, one, objects)))].sort(),
+    sources: sourceNames(kind, content, objects), words: wordsOf(content), names: namesOf(kind, both, objects), own: [...new Set(both.flatMap((one) => ownNeeds(kind, one, objects)))].sort(),
   }
 }
 
+const namesOf = (kind: CompanyMapKind, contents: readonly EntryContent[], known: ReadonlyMap<string, Node>): string[] =>
+  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...(kind === 'number' ? tablesOfNumber(one, known) : [])].map(nameOf)))]
+
 /** The columns of an object, for the queries that name it. */
 const fieldsOf = (tx: OrgTx, kind: SqlFragment, content: SqlFragment) => tx.fragment`case when ${kind} = 'object' and json_typeof(${content}->'fields') = 'object' then (select jsonb_agg(lower(f)) from json_object_keys(${content}->'fields') f) end as fields`
-type NodeRow = Omit<Node, 'fields'> & { name: string; fields: string[] | null }
+/** What a thing says, for the numbers over it. */
+const thingOf = (tx: OrgTx, kind: SqlFragment, content: SqlFragment) => tx.fragment`case when ${kind} = 'thing' then ${content} end as thing`
+type NodeRow = Omit<Node, 'fields' | 'thing'> & { name: string; fields: string[] | null; thing: EntryContent | null }
 
 /** The graph of one of the two tables: what each entry needs by itself, and which ones it names. An entry of which nothing counts stands there as it is written now. */
 async function readNodes(tx: OrgTx, table: MapTable, names: readonly string[]): Promise<Map<string, Node>> {
@@ -289,17 +302,27 @@ async function readNodes(tx: OrgTx, table: MapTable, names: readonly string[]): 
   const [written, counting] = [tx.fragment`e`, tx.fragment`t`]
   const rows = table === 'entries'
     ? await tx.named('company_map.nodes')<NodeRow>`
-        select e.kind || '/' || e.entry_id as name, to_jsonb(e.own) as own, to_jsonb(e.names) as names, ${fieldsOf(tx, tx.fragment`e.kind`, tx.fragment`e.content`)} from company_map_entries e where e.org_id = ${tx.orgId} and ${amongKeys(tx, keys, written)}`
+        select e.kind || '/' || e.entry_id as name, to_jsonb(e.own) as own, to_jsonb(e.names) as names, ${fieldsOf(tx, tx.fragment`e.kind`, tx.fragment`e.content`)}, ${thingOf(tx, tx.fragment`e.kind`, tx.fragment`e.content`)} from company_map_entries e where e.org_id = ${tx.orgId} and ${amongKeys(tx, keys, written)}`
     : await tx.named('company_map.nodes_counting')<NodeRow>`
-        select e.kind || '/' || e.entry_id as name, to_jsonb(coalesce(t.own, e.own)) as own, to_jsonb(coalesce(t.names, e.names)) as names, ${fieldsOf(tx, tx.fragment`e.kind`, tx.fragment`coalesce(t.content, e.content)`)}
+        select e.kind || '/' || e.entry_id as name, to_jsonb(coalesce(t.own, e.own)) as own, to_jsonb(coalesce(t.names, e.names)) as names, ${fieldsOf(tx, tx.fragment`e.kind`, tx.fragment`coalesce(t.content, e.content)`)}, ${thingOf(tx, tx.fragment`e.kind`, tx.fragment`coalesce(t.content, e.content)`)}
         from company_map_entries e left join company_map_texts t on t.org_id = e.org_id and t.kind = e.kind and t.entry_id = e.entry_id and t.to_version is null and ${amongKeys(tx, keys, counting)}
         where e.org_id = ${tx.orgId} and ${amongKeys(tx, keys, written)}`
-  return new Map(rows.map(({ name, fields, ...node }) => [name, { ...node, ...(fields && { fields }) }]))
+  return new Map(rows.map(({ name, fields, thing, ...node }) => [name, { ...node, ...(fields && { fields }), ...(thing && { thing }) }]))
 }
 
-/** The objects that parts of things and queries of examples name: a part is in the source of its object, and a word in a query can be a column. */
-const objectsOf = (tx: OrgTx, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Map<string, Node>> =>
-  readNodes(tx, table, [...new Set(entries.filter(({ kind }) => kind === 'thing' || kind === 'example' || kind === 'match').flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
+/**
+ * What parts of things, queries of examples and formulas of numbers name: a part is in the source of its object, a word in a query can be a column, and a field of a thing is in one of its
+ * objects. Entries that come in together know each other.
+ */
+async function objectsOf(tx: OrgTx, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Map<string, Node>> {
+  const numbers = entries.filter(({ kind, content }) => kind === 'number' && typeof content.thing === 'string')
+  const here = asNodes(entries.filter(({ kind }) => kind === 'object' || kind === 'thing'))
+  const known = await readNodes(tx, table, [...new Set([...entries.filter(({ kind }) => kind === 'thing' || kind === 'example' || kind === 'match'), ...numbers].flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
+  for (const [name, node] of here) known.set(name, node)
+  const more = [...new Set(numbers.flatMap(({ content }) => partsOfNumber(content, known)))].filter((name) => !known.has(name))
+  for (const [name, node] of await readNodes(tx, table, more)) known.set(name, node)
+  return known
+}
 
 /** What the objects need that the parts of things are of, to say which parts somebody sees. */
 export const nodesOfObjects = (tx: OrgTx, table: MapTable, names: readonly string[]): Promise<Map<string, Node>> => readNodes(tx, table, [...new Set(names)])
@@ -345,12 +368,34 @@ async function spreadNeeds(tx: OrgTx, write: Write, tables: readonly MapTable[],
   }
 }
 
+/**
+ * A field of a thing counts in another object when the thing says so, or when the object has other fields. The numbers that name it are in other sources then, and are for other people.
+ * Gives those that name other entries than before.
+ */
+async function renameNumbers(tx: OrgTx, table: MapTable, changed: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<string[]> {
+  const names = changed.filter(({ kind }) => kind === 'thing' || kind === 'object').map(({ kind, content }) => nameOf({ kind, id: content.id }))
+  if (names.length === 0) return []
+  const isNow = table === 'entries' ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null`
+  const rows = await tx.named('company_map.numbers_of_things')<{ id: string; names: string[]; content: string; inUse: string | null }>`
+    with things as materialized (
+      select unnest(${textList(tx, names)}) as name union select x.kind || '/' || x.entry_id from ${tableOf(tx, table)} x where x.org_id = ${tx.orgId} and ${isNow} and x.kind = 'thing' and x.names && ${textList(tx, names)})
+    select x.entry_id as id, to_jsonb(x.names) as names, x.content::text as content, ${table === 'entries' ? tx.fragment`(x.about->'inUse'->'content')::text` : tx.fragment`null`} as "inUse" from ${tableOf(tx, table)} x
+    where x.org_id = ${tx.orgId} and ${isNow} and x.kind = 'number' and x.content->>'thing' is not null and x.names && array(select name from things)`
+  const numbers = rows.map(({ id, names: before, content, inUse }) => ({ id, before, contents: [content, ...(inUse === null ? [] : [inUse])].map((text) => JSON.parse(text) as EntryContent) }))
+  const known = await objectsOf(tx, table, numbers.flatMap(({ contents }) => contents.map((content) => ({ kind: 'number' as const, content }))))
+  const next = numbers.flatMap(({ id, before, contents }) => { const now = namesOf('number', contents, known); return now.toSorted().join('\n') === before.toSorted().join('\n') ? [] : [{ id, names: now }] })
+  for (const part of inParts(next)) {
+    await tx.named('company_map.rename_numbers')`
+      update ${tableOf(tx, table)} x set names = r.names from (select r->>'id' as id, array(select jsonb_array_elements_text(r->'names')) as names from jsonb_array_elements((${{ part }}::jsonb)->'part') r) r
+      where x.org_id = ${tx.orgId} and ${isNow} and x.kind = 'number' and x.entry_id = r.id`
+  }
+  return next.map(({ id }) => `number/${id}`)
+}
+
 /** Writes entries, new ones and those that are there. */
 export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRow[]): Promise<void> {
   if (rows.length === 0) return
-  const objects = await objectsOf(tx, 'entries', rows.map(({ entry }) => entry))
-  // things, examples and matches that come in together with their objects
-  for (const [name, node] of asNodes(rows.flatMap(({ entry }) => (entry.kind === 'object' ? [entry] : [])))) objects.set(name, node)
+  const objects = await objectsOf(tx, 'entries', rows.flatMap(({ entry }) => [entry, ...(entry.inUse && entry.kind === 'number' ? [{ kind: entry.kind, content: entry.inUse.content }] : [])]))
   const spread: string[] = []
   for (const part of inParts(rows)) {
     const values = await Promise.all(part.map(async (row) => {
@@ -381,8 +426,9 @@ export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRo
       where b.kind is null or b.own <> r.own_list or b.names <> r.name_list`
     spread.push(...changed.map(({ name }) => name))
   }
+  const written = rows.map(({ entry }) => entry)
   // a text that counts can name an entry of which nothing counts yet
-  await spreadNeeds(tx, write, ['entries', 'texts'], spread)
+  await spreadNeeds(tx, write, ['entries', 'texts'], [...spread, ...(await renameNumbers(tx, 'entries', written)), ...(await renameNumbers(tx, 'texts', written))])
 }
 
 /** Writes what is known about entries that say the same as before, such as who has checked them. Their revision stays, so somebody who has one open can still decide. */
@@ -456,7 +502,6 @@ export async function countFrom(tx: OrgTx, write: Write, texts: ReadonlyArray<{ 
   const before = new Map(ended.map(({ name, needs }) => [name, needs]))
   const now = texts.flatMap(({ key, area, text }) => (text ? [{ key, area, text }] : []))
   const objects = await objectsOf(tx, 'texts', now.map(({ text }) => text.entry))
-  for (const [name, node] of asNodes(now.flatMap(({ text: { entry } }) => (entry.kind === 'object' ? [entry] : [])))) objects.set(name, node)
   for (const part of inParts(now)) {
     const values = await Promise.all(part.map(async ({ key, area, text: { entry, state, revision, ...about } }) => ({
       kind: key.kind, entry_id: key.id, state, revision, content: JSON.stringify(entry.content), digest: await digestOf(asEntry(entry)), meaning: await textDigest(meaningText(entry.kind, entry.content)), about: JSON.stringify(about), area,
@@ -471,7 +516,7 @@ export async function countFrom(tx: OrgTx, write: Write, texts: ReadonlyArray<{ 
         rank smallint, alone text, sources jsonb, words text, names jsonb, own jsonb, needs jsonb, needs_before jsonb)`
   }
   // also those of which nothing counts any more: for the entries that name them they are what is written now
-  await spreadNeeds(tx, write, ['texts'], keys.map(nameOf))
+  await spreadNeeds(tx, write, ['texts'], [...keys.map(nameOf), ...(await renameNumbers(tx, 'texts', keys.map(({ kind, id }) => ({ kind, content: { id, title: '' } }))))])
 }
 
 /** The area of an entry is no part of its text, so it changes without an approval, for everybody at once. Whoever has the entry open can still decide about what they read. */

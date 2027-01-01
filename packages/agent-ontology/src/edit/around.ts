@@ -6,7 +6,7 @@ import { examplesWith, usesIn } from './uses.ts'
 export function around(map: MapTexts, keys: Iterable<string>): Set<string> {
   const named = new Map<string, string[]>()
   const users = new Map<string, string[]>()
-  for (const [key, text] of map) for (const { to } of usesIn(text)) { named.set(key, [...(named.get(key) ?? []), to]); users.set(to, [...(users.get(to) ?? []), key]) }
+  for (const [key, text] of map) for (const { to } of usesIn(text, map)) { named.set(key, [...(named.get(key) ?? []), to]); users.set(to, [...(users.get(to) ?? []), key]) }
   const walk = (start: Iterable<string>, next: ReadonlyMap<string, readonly string[]>): Set<string> => {
     const seen = new Set([...start].filter((key) => map.has(key)))
     for (const key of seen) for (const one of next.get(key) ?? []) if (map.has(one)) seen.add(one)

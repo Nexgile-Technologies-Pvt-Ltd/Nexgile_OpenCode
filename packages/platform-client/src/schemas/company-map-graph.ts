@@ -52,7 +52,7 @@ export const CompanyMapGraphField = z.strictObject({
   type: Name.optional(),
   isKey: z.literal(true).optional(),
   isPersonal: z.literal(true).optional(),
-}).meta({ id: 'CompanyMapGraphField' })
+})
 
 export const CompanyMapGraphEntry = z.strictObject({
   kind: z.enum(COMPANY_MAP_GRAPH_KINDS),
@@ -81,11 +81,11 @@ export const CompanyMapGraphEntry = z.strictObject({
   unit: Name.optional(),
   /** How sure a proposal is, from 0 to 1. */
   share: z.number().min(0).max(1).optional(),
-}).meta({ id: 'CompanyMapGraphEntry' })
+})
 export type CompanyMapGraphEntry = z.infer<typeof CompanyMapGraphEntry>
 
 const Coordinate = z.number().int().min(-L.far).max(L.far)
-export const CompanyMapGraphPlace = z.strictObject({ key: Box, x: Coordinate, y: Coordinate }).meta({ id: 'CompanyMapGraphPlace' })
+export const CompanyMapGraphPlace = z.strictObject({ key: Box, x: Coordinate, y: Coordinate })
 export type CompanyMapGraphPlace = z.infer<typeof CompanyMapGraphPlace>
 
 export const CompanyMapGraph = z.strictObject({
@@ -96,13 +96,13 @@ export const CompanyMapGraph = z.strictObject({
   /** What the sources are called that these entries stand in, by their keys. */
   sources: z.record(z.string().max(300), Name),
   may: z.strictObject({ write: z.boolean(), approve: z.boolean() }),
-}).meta({ id: 'CompanyMapGraph' })
+})
 export type CompanyMapGraph = z.infer<typeof CompanyMapGraph>
 
 export const CompanyMapGraphPlaces = z.strictObject({
   view: z.enum(COMPANY_MAP_GRAPH_VIEWS),
   places: z.array(CompanyMapGraphPlace).min(1).max(L.places).refine((all) => new Set(all.map(({ key }) => key)).size === all.length, { error: 'has the same box twice' }),
-}).meta({ id: 'CompanyMapGraphPlaces' })
+})
 export type CompanyMapGraphPlaces = z.infer<typeof CompanyMapGraphPlaces>
 
 // ── changing it ──────────────────────────────────────────────────────────────

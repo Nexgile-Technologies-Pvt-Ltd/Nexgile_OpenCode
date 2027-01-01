@@ -270,6 +270,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['number', { facts: { formula: inside('formula', v.formula), object: inside('object', v.plain) } }],
   ['number.formula', { as: v.formula }],
   ['number.known', { as: v.known }],
+  ['number.rates', { as: v.ratesOfNumber }],
+  ['object.rates', { as: v.ratesOfObject }],
   ['number.where', { as: v.rowsCondition }],
   ['object', { as: v.objectFields }],
   ['object.questions', { as: v.asked }],
