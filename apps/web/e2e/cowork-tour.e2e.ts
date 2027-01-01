@@ -15,7 +15,9 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { type AddMember, expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 const WIDE = { width: 1440, height: 900 }
@@ -187,4 +189,48 @@ test('a Viewer, who starts no chat, is shown where to read', async ({ page, org,
   await openHelp(page)
   await tourInHelp(page).click()
   await walk(page, ['work', 'overviews', 'toolkit', 'help'])
+})
+
+test('a chat that needs no workspace has the line and the tour too', async ({ page, org, addMember }) => {
+  await turnOn(org)
+  await turn(org, true, ['cloud.cowork.direct'])
+  try {
+    await page.setViewportSize(WIDE)
+    await newPerson(page, org, addMember)
+    await expect(page.locator('[data-direct-chat] [data-new-in-cowork]')).toBeVisible({ timeout: 60_000 })
+    await line(page).getByRole('button', { name: en('cloud.tour.show'), exact: true }).click()
+    await walk(page, ['box', 'talk', 'work', 'overviews', 'toolkit', 'help'])
+    await page.reload()
+    await expect(row(page, 'overviews')).toBeVisible({ timeout: 60_000 })
+    await expect(line(page)).toHaveCount(0)
+  } finally {
+    await turn(org, false, ['cloud.cowork.direct'])
+  }
+})
+
+test('an open workspace has the same row and the same tour, and no line that takes its place @slow', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.setTimeout(300_000)
+  consoleGuard.allow(/Failed to load resource/)
+  await turnOn(org)
+  await page.setViewportSize(WIDE)
+  try {
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: await scriptedModel(() => undefined) })
+    await expect(line(page)).toHaveCount(0)
+    await openHelp(page)
+    await tourInHelp(page).click()
+    await walk(page, ['work', 'overviews', 'toolkit', 'help'])
+    await row(page, 'overviews').click()
+    const items = page.getByRole('menu').getByRole('menuitem')
+    await expect(items).toHaveText(PAGES.map(([, label]) => en(label)))
+    await items.first().click()
+    await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/${PAGES[0][2]}$`))
+    // and back where the work is
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`/agents/w/${workspace.id}`))
+    await expect(page.getByTestId('project-name-menu')).toBeVisible()
+    await expect(row(page, 'overviews')).toBeVisible()
+  } finally {
+    await deleteWorkspaces(org)
+  }
 })
