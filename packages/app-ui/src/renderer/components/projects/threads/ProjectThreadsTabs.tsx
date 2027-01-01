@@ -73,6 +73,7 @@ import { ChannelReportLine } from '@/components/projects/goal/GoalChannels'
 import { GoalNewsLine } from '@/components/projects/goal/GoalLines'
 import { useInOrder } from '@/hooks/useInOrder'
 import { builtInLine } from '@nexgile/shared/i18n/built-in'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -225,7 +226,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const workingMs = useRef(state.coordinatorWorkingMs)
   workingMs.current = state.coordinatorWorkingMs
   useEffect(() => {
-    setWorkingSince(state.coordinatorWorking ? Date.now() - (workingMs.current ?? 0) : undefined)
+    setWorkingSince(state.coordinatorWorking ? hostNow() - (workingMs.current ?? 0) : undefined)
   }, [state.coordinatorWorking])
 
   const mayWrite = useRoleAllows('threads:sendMessage')

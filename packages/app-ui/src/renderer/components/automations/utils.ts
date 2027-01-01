@@ -118,7 +118,7 @@ export function describeCron(cron: string): string {
 export function computeNextRuns(cron: string, count: number = 3, timezone?: string): Date[] {
   try {
     const runs: Date[] = []
-    for (let next = nextCronTime(cron, timezone, new Date()); next && runs.length < count; next = nextCronTime(cron, timezone, next)) runs.push(next)
+    for (let next = nextCronTime(cron, timezone, new Date(hostNow())); next && runs.length < count; next = nextCronTime(cron, timezone, next)) runs.push(next)
     return runs
   } catch {
     return []
@@ -156,7 +156,7 @@ export function cronProblem(cron: string): CronProblem | null {
 export function upcomingRuns(
   automation: { enabled: boolean; cron?: string; runAt?: string; timezone?: string },
   count: number = 3,
-  now: number = Date.now(),
+  now: number = hostNow(),
 ): Date[] {
   if (!automation.enabled) return []
   const once = automation.runAt ? Date.parse(automation.runAt) : NaN

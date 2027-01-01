@@ -5,8 +5,9 @@
 
 /** The time today, the date and time on another day ('' for a date that does not parse). */
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
+import { hostNow } from '../../lib/host-clock'
 
-export function formatMessageTime(at: number | string | Date, now: Date = new Date()): string {
+export function formatMessageTime(at: number | string | Date, now: Date = new Date(hostNow())): string {
   const date = at instanceof Date ? at : new Date(at)
   if (Number.isNaN(date.getTime())) return ''
   const time = date.toLocaleTimeString(shownLocale(), { hour: 'numeric', minute: '2-digit' })

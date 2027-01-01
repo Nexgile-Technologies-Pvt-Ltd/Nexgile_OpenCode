@@ -122,6 +122,7 @@ import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { localPort } from '@/lib/local-port'
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { isListedChat } from '@/utils/session'
@@ -368,7 +369,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
   }, [openSettings, showPanel, requestPicker, slug, name, requestFeedback, showContext, state?.pausedAt, workspaceId, t, clearGoals, goalThreads, goal])
 
-  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th)).length : 0
+  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th, hostNow())).length : 0
 
   const newChat = useCallback(async () => {
     const goFromHere = navigateFromHere()
@@ -382,7 +383,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
 
   const setPinned = async (next: boolean) => {
     try {
-      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? Date.now() : null })
+      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? hostNow() : null })
     } catch (err) {
       console.error('[ProjectWorkspace] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })

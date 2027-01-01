@@ -59,6 +59,7 @@ import type {
 import type { Message } from '../../../shared/types'
 import { generateMessageId, appendMessage, clearRetryStatus, timestampAtEnd } from '../helpers'
 import i18n from 'i18next'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 /**
  * Handle complete - agent loop finished
@@ -273,7 +274,7 @@ export function handleStatus(
   // while it lasts, never a row of the chat
   if (event.statusType === 'waiting_for_memory' || event.statusType === 'waiting_for_tools' || event.statusType === 'model_at_work') {
     if (!event.message && session.currentStatus?.statusType !== event.statusType) return { state, effects: [] }
-    const said = event.statusType === 'model_at_work' ? { at: Date.now() } : {}
+    const said = event.statusType === 'model_at_work' ? { at: hostNow() } : {}
     const currentStatus = event.message ? { message: event.message, statusType: event.statusType, ...said } : undefined
     return { state: { session: { ...session, currentStatus }, streaming }, effects: [] }
   }
@@ -676,7 +677,7 @@ export function handleUserMessage(
       ...existingMessage,
       ...(status === 'processing' || existingMessage.isPending ? { timestamp: message.timestamp } : {}),
       // Its turn starts now, not when it was sent
-      ...(status === 'processing' ? { seenAt: Date.now() } : {}),
+      ...(status === 'processing' ? { seenAt: hostNow() } : {}),
       // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
       ...(existingMessage.id !== message.id ? { serverId: message.id } : {}),
       // CTL-13: a rule of the organisation hid something in it. The chat has only what is left
@@ -692,7 +693,7 @@ export function handleUserMessage(
     // Message not found (e.g., queued message from backend) - add it
     const newMessage: Message = {
       ...message,
-      seenAt: Date.now(),
+      seenAt: hostNow(),
       isPending: false,
       isQueued: status === 'queued',
     }
@@ -704,7 +705,7 @@ export function handleUserMessage(
       session: {
         ...session,
         messages: updatedMessages,
-        lastMessageAt: Date.now(),
+        lastMessageAt: hostNow(),
         lastMessageRole: 'user',  // Clear plan badge when user responds
         // Every status means the chat is working (enables multi-window sync): 'accepted' and
         // 'processing' run the message, and 'queued' waits behind the turn that is still running
@@ -1030,7 +1031,7 @@ export function handleSessionArchived(
   const { session, streaming } = state
   return {
     state: {
-      session: { ...session, isArchived: true, archivedAt: Date.now() },
+      session: { ...session, isArchived: true, archivedAt: hostNow() },
       streaming,
     },
     effects: [],

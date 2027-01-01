@@ -114,6 +114,7 @@ import {
   type ImageContextSource,
   type FileLinkClick,
 } from '@nexgile/ui'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { DeliverablePreviewOverlay } from '@/components/deliverables/DeliverablePreviewOverlay'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
@@ -1475,7 +1476,7 @@ export default function App() {
   }, [changeSession])
 
   const handleArchiveSession = useCallback((sessionId: string) => {
-    changeSession(sessionId, { isArchived: true, archivedAt: Date.now() }, { type: 'archive' })
+    changeSession(sessionId, { isArchived: true, archivedAt: hostNow() }, { type: 'archive' })
   }, [changeSession])
 
   const handleUnarchiveSession = useCallback((sessionId: string) => {
@@ -1708,8 +1709,8 @@ export default function App() {
         id: generateMessageId(),
         role: 'user',
         content: message,
-        timestamp: Date.now(),
-        seenAt: Date.now(),
+        timestamp: hostNow(),
+        seenAt: hostNow(),
         attachments: storedAttachments,
         badges: badges.length > 0 ? badges : undefined,
         isPending: true,  // Optimistic - will be confirmed by backend
@@ -1722,7 +1723,7 @@ export default function App() {
       updateSessionById(sessionId, (s) => ({
         messages: [...s.messages, { ...userMessage, timestamp: timestampAtEnd(s.messages) }],
         isProcessing: true,
-        lastMessageAt: Date.now()
+        lastMessageAt: hostNow()
       }))
 
       // Step 6: Send to Claude with processed attachments + stored attachments for persistence

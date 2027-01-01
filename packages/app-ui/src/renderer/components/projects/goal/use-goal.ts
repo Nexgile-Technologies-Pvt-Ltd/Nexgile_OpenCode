@@ -3,6 +3,7 @@
  * such goals: on the desktop, while `cloud.workstream_goal` is off, and in a workspace of an earlier version.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { GoalView } from '@nexgile/shared/threads/goals'
 import { useFeatureOn } from '@/host'
 import { useKeptRead } from '@/hooks/useKeptRead'
@@ -74,7 +75,7 @@ export function useWorkstreamGoal(workspaceId: string, projectId: string, slug: 
   useEffect(() => {
     const at = view && isWatched ? goalChangesAt(view) : Infinity
     if (at === Infinity) return
-    const timer = setTimeout(() => void refresh(), Math.min(LONGEST_MS, Math.max(AFTER_MS, at - Date.now() + AFTER_MS)))
+    const timer = setTimeout(() => void refresh(), Math.min(LONGEST_MS, Math.max(AFTER_MS, at - hostNow() + AFTER_MS)))
     return () => clearTimeout(timer)
   }, [view, isWatched, refresh])
 

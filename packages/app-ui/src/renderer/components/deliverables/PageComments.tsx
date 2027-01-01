@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { MessageCircle, Send, Trash2 } from 'lucide-react'
 import { PAGE_PICK_MESSAGE, PAGE_PICK_SCRIPT, parsePagePick, parsePageRect, type PagePick, type PageRect } from '@nexgile/shared/artifacts/page-pick'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
@@ -38,7 +39,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 export type PagePicked = { kind: 'element'; pick: PagePick; rect: PageRect } | { kind: 'region'; rect: PageRect }
 
 /** A picked element or area as a review comment. */
-export function pageComment(picked: PagePicked, note: string, now = Date.now()): ReviewComment {
+export function pageComment(picked: PagePicked, note: string, now = hostNow()): ReviewComment {
   const base = { id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, note: note.trim(), createdAt: now }
   if (picked.kind === 'region') {
     return { ...base, quote: '', occurrence: 0, area: { width: Math.round(picked.rect.width), height: Math.round(picked.rect.height) } }

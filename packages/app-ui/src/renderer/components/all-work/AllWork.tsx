@@ -10,6 +10,7 @@ import type { FoundWork } from '@nexgile/shared/all-work/cloud'
 import { EVERYTHING, groupWork, hasWords, nextWaiting, startOfDay, waitsForMe, WORK_GROUPS, type WorkFilter, type WorkGroup, type WorkSide } from '@nexgile/shared/all-work/list'
 import type { WorkAnswer, WorkAnswerResult, WorkItem, WorkSource } from '@nexgile/shared/all-work/types'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -79,9 +80,9 @@ let left: Left | null = null
 export const forgetAllWork = (): void => { left = null }
 
 function useNow(): number {
-  const [now, setNow] = useState(Date.now)
+  const [now, setNow] = useState(hostNow)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), NOW_EVERY_MS)
+    const timer = setInterval(() => setNow(hostNow()), NOW_EVERY_MS)
     return () => clearInterval(timer)
   }, [])
   return now

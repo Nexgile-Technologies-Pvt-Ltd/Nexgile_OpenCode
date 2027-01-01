@@ -170,6 +170,7 @@ import { buildLabelTree, getDescendantIds, getLabelDisplayName, flattenLabels, e
 import type { LabelConfig, LabelTreeNode } from "@nexgile/shared/labels"
 import { resolveEntityColor } from "@nexgile/shared/colors"
 import { NEXGILE_SPECS_SOURCE_SLUG } from "@nexgile/shared/cloud/config"
+import { hostNow } from "@nexgile/ui/host-clock"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
 import { navigate, navigateFromHere, routes, type Route } from "@/lib/navigate"
@@ -2799,7 +2800,7 @@ function AppShellContent({
   const handleSetProjectPinned = useCallback(async (projectSlug: string, pinned: boolean) => {
     if (!activeWorkspaceId) return
     try {
-      await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? Date.now() : null })
+      await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? hostNow() : null })
     } catch (err) {
       console.error('[AppShell] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })

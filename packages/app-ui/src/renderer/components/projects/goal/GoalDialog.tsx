@@ -11,6 +11,7 @@ import { GOAL_LIMITS, WEEKDAYS, type Goal, type GoalTried } from '@nexgile/share
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { LoadedSource } from '@nexgile/shared/sources/types'
 import { localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Problem } from '@/components/automations/TaskLimitsPart'
 import { Info_Alert } from '@/components/info'
 import { Choice } from '@/components/projects/ScheduleTimesChoice'
@@ -74,7 +75,7 @@ type Say = (field: string) => { id: string; words: string } | null
 function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, goal, isNew }: GoalDialogProps & { isNew: boolean }) {
   const { t } = useTranslation()
   const id = useId()
-  const begin = useMemo(() => (goal ? isNew ? nextGoalDraft(goal, Date.now()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC')), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it was when the form opened
+  const begin = useMemo(() => (goal ? isNew ? nextGoalDraft(goal, hostNow()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC')), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it was when the form opened
   const version = isNew ? null : goal!.version
   const [kept] = useState(() => keptGoalDraft(workspaceId, projectId))
   const [draft, setDraft] = useState<GoalDraft>(kept?.draft ?? begin)
@@ -117,7 +118,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   /** The goal that is typed; undefined: something is missing, and the first such field has the focus. */
   const readForm = (isTry: boolean) => {
     // To measure needs no target and no money: what stands there is no matter then
-    const read = readGoalDraft(isTry ? { ...draft, title: draft.title.trim().slice(0, GOAL_LIMITS.title) || '-', target: '0', until: '', at: '08:00', weeklyUsd: '20' } : draft, Date.now())
+    const read = readGoalDraft(isTry ? { ...draft, title: draft.title.trim().slice(0, GOAL_LIMITS.title) || '-', target: '0', until: '', at: '08:00', weeklyUsd: '20' } : draft, hostNow())
     setProblems(read.problems ?? {})
     if (read.goal) return read.goal
     if (Object.keys(read.problems).some(isUnderMore)) setIsMoreOpen(true)
@@ -161,7 +162,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const throwAway = () => {
     keepGoalDraft(workspaceId, projectId, null)
     isTouched.current = false
-    setDraft(goal ? isNew ? nextGoalDraft(goal, Date.now()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC'))
+    setDraft(goal ? isNew ? nextGoalDraft(goal, hostNow()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC'))
     setSeen(version)
     setProblems({})
     setFailed(null)

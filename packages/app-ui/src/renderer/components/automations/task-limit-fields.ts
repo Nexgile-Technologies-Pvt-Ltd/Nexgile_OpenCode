@@ -1,6 +1,7 @@
 /** The fields of "At most" (AUT-5): what is typed, what it means, and what is said of it. No React, no window. */
 import { TASK_LIMIT_MAX, type RaisedLimits, type TaskLimitName, type TaskLimits, type TaskLimitsView } from '@nexgile/shared/automations/task-limits'
 import { parseTypedDollars } from '@nexgile/shared/projects/usage'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 export type LimitNumber = Exclude<keyof TaskLimits, 'whenFull'>
 export type RaisedNumber = keyof RaisedLimits
@@ -107,7 +108,7 @@ export function amountOf(value: number, language: string | undefined): string {
 }
 
 /** The time alone for a moment of today, with the day for a later one, on the clock of the person who reads it. */
-export function momentOf(at: string, language: string | undefined, now = Date.now()): string {
+export function momentOf(at: string, language: string | undefined, now = hostNow()): string {
   const day = new Date(at)
   const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
   return new Intl.DateTimeFormat(language, day.toDateString() === new Date(now).toDateString() ? time : { month: 'short', day: 'numeric', ...time }).format(day)

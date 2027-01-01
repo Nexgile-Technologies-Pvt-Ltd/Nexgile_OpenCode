@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Mic, X } from 'lucide-react'
 import { budgetEndLine } from '@nexgile/shared/budgets'
 import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import * as storage from '@/lib/local-storage'
@@ -66,7 +67,7 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
     localModel: localSpeechModel,
     sessionId,
     describeError: (key, values) => t(key, values),
-    describeBudgetEnd: end => budgetEndLine(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId }),
+    describeBudgetEnd: end => budgetEndLine(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId, now: new Date(hostNow()) }),
   })
   const { state } = dictation
   const busy = state !== 'idle'

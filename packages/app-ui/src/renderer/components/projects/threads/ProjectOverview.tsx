@@ -770,10 +770,10 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
                 <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: {} })} data-testid="overview-snooze-needed">
                   {t('threads.overview.snooze.needed')}
                 </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: { until: tomorrowAtNine().toISOString() } })} data-testid="overview-snooze-tomorrow">
+                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: { until: tomorrowAtNine(new Date(hostNow())).toISOString() } })} data-testid="overview-snooze-tomorrow">
                   {t('threads.overview.snooze.tomorrow')}
                 </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => setSnoozeUntil(toLocalInputValue(tomorrowAtNine().getTime()))} data-testid="overview-snooze-until">
+                <StyledDropdownMenuItem onClick={() => setSnoozeUntil(toLocalInputValue(tomorrowAtNine(new Date(hostNow())).getTime()))} data-testid="overview-snooze-until">
                   {t('threads.overview.snooze.until')}
                 </StyledDropdownMenuItem>
               </StyledDropdownMenuSubContent>
