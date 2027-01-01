@@ -702,6 +702,36 @@ describe('a server that stops, and many rows', () => {
     }
   })
 
+  test('#2506: a server that stood still for a minute, anywhere, writes nothing more once somebody else has the file, and has taken it back', async () => {
+    const say = ({ words }: { words: string }) => mixed(Number(/number (\d+)/.exec(words)![1])).said
+    let stood = 0
+    for (const nth of [1, 2, 3, 5, 8, 13]) {
+      const s = await aSystem(12, 12)
+      const { id } = await drawn(s)
+      const { file } = await brought(s, id, saveExcel(fillIn(await sent(s, id), say)))
+      // the verdicts count, and the server stops before the first rule
+      await expect(takeFile(stopsAfter(5), asPerson(P.editor), actor(P.editor), { orgId: A, projectId: s.id, sampleId: id }, file.id, file.seen)).rejects.toThrow('the server stopped')
+      w.clock.now += 61_000
+      const env = ruleSamplesEnv(w.deps)
+      let left = nth
+      let after: unknown = null
+      const withOrg = (async (...args: Parameters<typeof env.db.withOrg>) => {
+        if (args[2]?.name?.startsWith('specs.verdict_files.') && args[2].name !== 'specs.verdict_files.job' && --left === 0) {
+          w.clock.now += 61_000
+          await takenBack(s, id, file.id)
+          after = await all(s, id)
+          stood++
+        }
+        return env.db.withOrg(...args)
+      }) as typeof env.db.withOrg
+      await finishFile({ ...env, db: { ...env.db, withOrg } }, A, id, file.id)
+      if (after === null) continue
+      expect([nth, await all(s, id)]).toEqual([nth, after as Awaited<ReturnType<typeof all>>])
+      expect((await look(s, id, file.id)).file).toMatchObject({ state: 'taken_back', isBusy: false, waiting: 0 })
+    }
+    expect(stood).toBeGreaterThan(3)
+  })
+
   test('a request answers after a few seconds; what is left is a job, which goes on in the name of whoever pressed the button', async () => {
     const s = await aSystem(6, 6)
     const { id } = await drawn(s)

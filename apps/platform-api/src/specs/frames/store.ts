@@ -11,7 +11,7 @@
  *
  * Locks, always in this order: the frame's row, the source's row.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, Tx } from '@nexgile/db'
 import { figmaPlaceOf, figmaUrlOf, FIGMA_LIMITS, REQUIREMENT_SOURCE_LIMITS, type FigmaFile, type FigmaFileState, type FrameDifference, type FrameSourceState, type FrameVersion, type RequirementSourceFrame } from '@nexgile/platform-client'
 import { frameDifferences, sizeOf, type FrameContent } from './content.ts'
 
@@ -51,7 +51,7 @@ export interface FileRow {
 }
 
 /** A source of a frame that still counts, for a statement with `figma_frames` as `f`. */
-const isNamed = (tx: OrgTx) => tx.fragment`exists (
+const isNamed = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`exists (
   select 1 from requirement_source_frames n join requirement_sources r on r.id = n.source_id and r.org_id = n.org_id join spec_documents d on d.id = r.document_id and d.org_id = r.org_id
   where n.org_id = f.org_id and n.frame_id = f.id and r.removed_at is null and d.deleted_at is null)`
 
@@ -124,6 +124,24 @@ export async function askSoon(tx: OrgTx, fileIds: readonly string[], now: Date):
   await tx.named('specs.figma.ask_soon')`
     update figma_files m set due_at = ${now}, updated_at = ${now} where m.org_id = ${tx.orgId} and m.id = any(${uuidArray(fileIds)}::uuid[]) and m.removed_at is null and m.connection_id is not null
       and exists (select 1 from figma_frames f where f.org_id = m.org_id and f.file_id = m.id and ${isNamed(tx)})`
+}
+
+/** The same for the files of the frames that these sources name: they count again, and nobody followed them while they did not. */
+export async function askForSources(tx: OrgTx, sourceIds: readonly string[], now: Date): Promise<void> {
+  const files = await tx.named('specs.figma.files_of_sources')<{ id: string }>`
+    select distinct f.file_id as id from requirement_source_frames s join figma_frames f on f.id = s.frame_id and f.org_id = s.org_id where s.org_id = ${tx.orgId} and s.source_id = any(${uuidArray(sourceIds)}::uuid[])`
+  await askSoon(tx, files.map((f) => f.id), now)
+}
+
+/**
+ * Files that nobody asks for, since no source named a frame of them for a while, and one does again: its document was brought back, whichever way.
+ * Of every organisation; answers how many.
+ */
+export async function askAgain(tx: Tx, now: Date): Promise<number> {
+  const rows = await tx.named('specs.figma.ask_again')`
+    update figma_files m set due_at = ${now}, updated_at = ${now} where m.due_at is null and m.removed_at is null and m.connection_id is not null
+      and exists (select 1 from figma_frames f where f.org_id = m.org_id and f.file_id = m.id and ${isNamed(tx)}) returning 1`
+  return rows.length
 }
 
 // ── frames ───────────────────────────────────────────────────────────────────
@@ -234,8 +252,8 @@ export async function storeFrame(tx: OrgTx, frameId: string, read: { content: Fr
     await tx.named('specs.figma.version_new')`
       insert into figma_frame_versions (frame_id, version, org_id, content, width, height, read_at) values (${frameId}, ${version}, ${tx.orgId}, ${JSON.stringify(read.content)}::text::jsonb, ${width}, ${height}, ${now})`
     await noPictureComes(tx, frameId, version)
-  } else if (frame.state === 'gone') {
-    // it is there again as it was: a picture that did not come before it was deleted can be made now
+  } else if (frame.state !== 'here') {
+    // it is there again, or still, as it was: a picture that did not come before can be made now
     await tx.named('specs.figma.picture_again')`
       update figma_frame_versions set picture = 'waiting' where org_id = ${tx.orgId} and frame_id = ${frameId} and version = ${version} and picture = 'none'`
   }
@@ -285,6 +303,15 @@ async function noPictureComes(tx: OrgTx, frameId: string, newest: number | null)
     update figma_frame_versions set picture = 'none' where org_id = ${tx.orgId} and frame_id = ${frameId} and version is distinct from ${newest}::integer and picture = 'waiting'`
 }
 
+/**
+ * The file moved on, and only the frames `read` were looked at, since sources name no other, or did not when the reading began. What the others show is not known
+ * any more: they wait, so that one that is named again is read, although the file is the same by then.
+ */
+export async function readLater(tx: OrgTx, fileId: string, read: readonly string[], askedAt: Date): Promise<void> {
+  await tx.named('specs.figma.frames_unread')`
+    update figma_frames set state = 'waiting' where org_id = ${tx.orgId} and file_id = ${fileId} and id <> all(${uuidArray(read)}::uuid[]) and state <> 'waiting' and read_at < ${askedAt}`
+}
+
 /** The newest versions of these frames whose pictures were not made yet. */
 export async function picturesToMake(tx: OrgTx, frameIds: readonly string[]): Promise<Array<{ frameId: string; node: string; version: number; width: number; height: number }>> {
   if (frameIds.length === 0) return []
@@ -320,8 +347,8 @@ export async function insertSourceFrame(tx: OrgTx, sourceId: string, projectId: 
   const isGone = frame.state === 'gone'
   await tx.named('specs.figma.source_new')`
     insert into requirement_source_frames (source_id, org_id, project_id, frame_id, seen_version, state, changed_at)
-    values (${sourceId}, ${tx.orgId}, ${projectId}, ${frameId}, ${frame.version > 0 ? frame.version : null}, ${isGone ? 'gone' : 'same'}, ${isGone ? now : null})`
-  // it was not read yet, or its picture is missing: now; otherwise with the next question
+    values (${sourceId}, ${tx.orgId}, ${projectId}, ${frameId}, ${frame.version > 0 && frame.state !== 'waiting' ? frame.version : null}, ${isGone ? 'gone' : 'same'}, ${isGone ? now : null})`
+  // it was not read yet, or not since the file moved on, or its picture is missing: now; otherwise with the next question
   const due = frame.state === 'here' && frame.drawn ? new Date(now.getTime() + ASK_EVERY_MS) : now
   await tx.named('specs.figma.file_due')`
     update figma_files set due_at = least(due_at, ${due}), updated_at = ${now} where org_id = ${tx.orgId} and id = ${frame.fileId} and connection_id is not null and removed_at is null`

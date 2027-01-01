@@ -2233,7 +2233,7 @@ function textsAround(was: ReturnType<CollabDocAdapter['read']>, now: ReturnType<
 async function sourcesWaitAgain(env: SuggestionsEnv, tx: OrgTx, kept: KeptDecision, of: UndoneSources): Promise<void> {
   await tx.named('specs.suggestions.sources_begin')`savepoint undone_sources`
   try {
-    await restoreSourcesInTx(tx, kept.sources!, kept.decidedAt, of)
+    await restoreSourcesInTx(tx, kept.sources!, kept.decidedAt, of, new Date(env.now()))
     await tx.named('specs.suggestions.sources_end')`release savepoint undone_sources`
   } catch (err) {
     await tx.named('specs.suggestions.sources_undo')`rollback to savepoint undone_sources`

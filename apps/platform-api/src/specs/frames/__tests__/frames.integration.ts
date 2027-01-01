@@ -483,6 +483,104 @@ describe('few calls', () => {
     expect(again.frame).toMatchObject({ state: 'same', seen: { version: 2 } })
   })
 
+  test('named again just when nobody asks for its file any more: it is asked for tomorrow, and followed', async () => {
+    const { file, pay, doc } = await shown()
+    for (const s of await sources(doc)) expect((await call(P.owner, 'DELETE', `${world.sourcesPath(doc)}/${s.id}`)).status).toBe(204)
+    // the run has found that no source names a frame of the file, and somebody names one before it has written what follows
+    const { db } = world.w.t
+    const withOrg = db.withOrg.bind(db) as (...args: unknown[]) => Promise<unknown>
+    const again = await newDoc()
+    let named = false
+    const spy = spyOn(db, 'withOrg').mockImplementation((async (...args: unknown[]) => {
+      const answer = await withOrg(...args)
+      if (!named && (args[2] as { name?: string } | undefined)?.name === 'specs.figma.hold') {
+        named = true
+        expect((await rest(again, file.link(pay.id))).frame!.state).toBe('same')
+      }
+      return answer
+    }) as typeof db.withOrg)
+    try {
+      expect(await nextDay()).toEqual({ skipped: 1 })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(named).toBe(true)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    expect(await nextDay()).toEqual({ read: 1 })
+    expect(await states(again)).toEqual({ '1.1': 'changed' })
+  })
+
+  test('a frame that changed while nobody named it: who names it again rests on what it shows now, and has its picture', async () => {
+    const { file, pay, done, doc, second } = await shown()
+    expect((await call(P.owner, 'DELETE', `${world.sourcesPath(doc)}/${second.id}`)).status).toBe(204)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    file.change(wordsIn(done, 'Pay now'), { characters: 'Thank you' })
+    // the other frame is named: the file is read, and this one with it is not
+    expect(await nextDay()).toEqual({ read: 1 })
+    world.server.forget()
+    const nodes = () => calls().filter((x) => x.endsWith('/nodes')).length
+    const late = await newDoc()
+    // the version of the file is the one that was read, and all the same it is asked what the frame shows
+    expect((await rest(late, file.link(done.id))).frame).toMatchObject({ state: 'same', seen: { version: 2, picture: 'waiting' } })
+    expect(nodes()).toBe(1)
+    expect(await run()).toEqual({ unchanged: 1 })
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { version: 2, picture: 'here' }, differences: [] })
+    // from here on nothing more is asked about the frames, as long as the file stands
+    expect(await nextDay()).toEqual({ unchanged: 1 })
+    await rest(late, file.link(done.id), '1.2')
+    expect(nodes()).toBe(1)
+  })
+
+  test('... also when Figma does not answer as it is named: it waits, and what it showed before is not what the source rests on', async () => {
+    const { file, pay, done, doc, second } = await shown()
+    expect((await call(P.owner, 'DELETE', `${world.sourcesPath(doc)}/${second.id}`)).status).toBe(204)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    file.change(wordsIn(done, 'Pay now'), { characters: 'Thank you' })
+    expect(await nextDay()).toEqual({ read: 1 })
+    world.server.fail({ path: `/v1/files/${file.key}` }, { kind: 'status', status: 429, retryAfter: 60 })
+    const late = await newDoc()
+    expect((await rest(late, file.link(done.id))).frame).toMatchObject({ state: 'waiting', seen: null })
+    world.server.clearFaults()
+    world.w.clock.now += 60_000
+    expect(await run()).toEqual({ read: 1 })
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { version: 2, picture: 'here' }, now: null, differences: [] })
+  })
+
+  test('... one that was deleted there, and came back, while nobody named it has the picture that did not come before', async () => {
+    const { file, pay } = await shown()
+    const late = await newDoc()
+    const cart = payFrame('Cart')
+    file.add(cart)
+    const first = await rest(late, file.link(cart.id))
+    file.remove(cart.id)
+    await nextDay()
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'gone', seen: { picture: 'none' } })
+    expect((await call(P.owner, 'DELETE', `${world.sourcesPath(late)}/${first.id}`)).status).toBe(204)
+    file.add(cart)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await nextDay()
+    await rest(late, file.link(cart.id))
+    await run()
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { picture: 'here' } })
+  })
+
+  test('a document that was in the trash for days and is brought back: its frames are followed again, and what changed meanwhile is told', async () => {
+    const { file, pay, doc } = await shown()
+    const trash = (at: Date | null) => world.w.t.admin`update spec_documents set deleted_at = ${at} where id = ${doc.id}`
+    await trash(new Date(world.w.clock.now))
+    expect(await nextDay()).toEqual({ skipped: 1 })
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await sweep()
+    expect(await nextDay()).toEqual({})
+    await trash(null)
+    await sweep()
+    expect(await run()).toEqual({ read: 1 })
+    expect(await states(doc)).toEqual({ '1.1': 'changed', '1.2': 'same', '1.3': 'changed' })
+    // a file that is asked for already is left to its day
+    await sweep()
+    expect(await run()).toEqual({})
+  })
+
   test('a frame that is named while its file is read has its picture with the next run, not a day later', async () => {
     const { file, pay, doc } = await shown()
     const cart = payFrame('Cart')

@@ -29,7 +29,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { cpus } from 'node:os'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
 import { DocumentLinkList, LinkCheckStarted, RepositoryPathList, SpecCommentThreadList, SuggestionList } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -381,6 +381,31 @@ test('#2506: a link that is written while the check of the minute is at work is 
   expect(statusesOf(await links(m.designId))['../../src/never.ts']).toBe('unchecked')
   expect(await run(LINK_CHECK_JOB)).toEqual([null])
   expect(statusesOf(await links(m.designId))).toEqual({ '../../src/todo.ts': 'ok', '../../src/never.ts': 'missing' })
+})
+
+test('#2506: a check that waited for the host while a later one read a newer commit leaves what that one wrote', async () => {
+  const m = await aProject()
+  const path = `src/late-${++n}.ts`
+  await pushFiles(REPO, { [path]: 'one\n' })
+  await write(m.designId, `The code in [late](../../${path}).`)
+  await w.t.admin`delete from jobs where kind = ${LINK_CHECK_JOB}`
+  const env = checkEnv()
+  let newer = ''
+  const withOrg = (async (...args: Parameters<Db['withOrg']>) => {
+    if (args[2]?.name === 'specs.design_docs.check.write' && newer === '') {
+      // this one has read the repository and writes only now; the file went meanwhile, and the check of that push is through
+      newer = await pushFiles(REPO, { [path]: null })
+      w.clock.now += 60_000
+      sharedTrees.clear()
+      expect(await checkDocumentLinks(env, A, m.designId)).toMatchObject({ result: 'checked', commitSha: newer })
+    }
+    return w.t.db.withOrg(...args)
+  }) as Db['withOrg']
+  const { commitSha: older } = (await checkDocumentLinks({ ...env, db: { ...w.t.db, withOrg } }, A, m.designId)) as { commitSha: string }
+  expect(older).not.toBe(newer)
+  const after = await links(m.designId)
+  expect(statusesOf(after)).toEqual({ [`../../${path}`]: 'missing' })
+  expect(after.check.commitSha).toBe(newer)
 })
 
 describe('when GitHub fails', () => {

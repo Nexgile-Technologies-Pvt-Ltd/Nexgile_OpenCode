@@ -6,7 +6,8 @@
  * - **A rule that people confirmed** and that does not say what the code does becomes an open point (RUL-4), with what the
  *   reader found on its other side.
  *
- * What cannot be written waits for a person, with the reason. One worker takes a rule on at a time (`takeToPlace`).
+ * What cannot be written waits for a person, with the reason. One worker takes a rule on at a time (`takeToPlace`). One that ends, or stands still, half way
+ * leaves the rest to the next (`stillToPlace`), which finds the words that were written already by their id (`idOfWords`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, REQUIREMENT_SOURCE_LIMITS } from '@nexgile/platform-client'
@@ -26,11 +27,12 @@ import { ruleWithCode } from '../open-points/behaviour.ts'
 import { createPoint, OpenPointExists } from '../open-points/service.ts'
 import { readPoint } from '../open-points/store.ts'
 import { HOLDS, wordingKey } from '../rule-certainty.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { raisesPoints } from '../rule-checks/code-wrong.ts'
 import { saidOfCode } from '../said-of-code.ts'
 import type { RuleVerdictsEnv } from './env.ts'
 import { hasOtherCode, rulesWithCode } from './evidence.ts'
-import { agentJobOf, takeToPlace, writeVerdicts, type VerdictRow } from './store.ts'
+import { agentJobOf, stillToPlace, takeToPlace, writeVerdicts, type VerdictRow } from './store.ts'
 import { takeBackEarlier } from './take-back.ts'
 
 /** Rules placed in one go. */
@@ -59,19 +61,24 @@ export async function placeVerdicts(env: RuleVerdictsEnv, p: PlaceFor): Promise<
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => env.db.withOrg(p.orgId, work, { userId: p.userId, name: `specs.rule_verdicts.${name}` })
   let count = 0
   for (;;) {
-    const rows = await inOrg('take', (tx) => takeToPlace(tx, p.runId, new Date(env.now()), AT_ONCE))
+    const at = new Date(env.now())
+    const rows = await inOrg('take', (tx) => takeToPlace(tx, p.runId, at, AT_ONCE))
     if (rows.length === 0) return count
     count += rows.length
     const later: VerdictRow[] = []
     for (const row of rows) {
-      if (row.toPlace === 'point') await inOrg('point', async (tx) => writeVerdicts(tx, [await asPoint(env, tx, p, row)], new Date(env.now())))
+      // after a stand of ten minutes another server has them, and may be through with them
+      if (row.toPlace === 'point') await inOrg('point', async (tx) => (await stillToPlace(tx, [row], at)).length > 0 && writeVerdicts(tx, [await asPoint(env, tx, p, row)], new Date(env.now())))
       else if (row.recoveryDocumentId === null) later.push(row)
       else {
-        const next = await inOrg('proposal', (tx) => intoProposal(env, tx, row))
+        const next = await inOrg('proposal', async (tx) => ((await stillToPlace(tx, [row], at)).length > 0 ? intoProposal(env, tx, row) : null))
         if (next) later.push(next)
       }
     }
-    for (const [documentId, of] of Map.groupBy(later, (r) => r.documentId!)) await asSuggestions(env, p, documentId, of, inOrg)
+    for (const [documentId, of] of Map.groupBy(later, (r) => r.documentId!)) {
+      const mine = await inOrg('mine', (tx) => stillToPlace(tx, of, at))
+      if (mine.length > 0) await asSuggestions(env, p, documentId, mine, at, inOrg)
+    }
   }
 }
 
@@ -134,7 +141,7 @@ async function ruleWithWords(tx: OrgTx, documentId: string, key: string): Promis
 type InOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => Promise<T>
 
 /** The words as suggestions in a document of the project, each on its rule's own line. */
-async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: string, rows: readonly VerdictRow[], inOrg: InOrg): Promise<void> {
+async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: string, rows: readonly VerdictRow[], takenAt: Date, inOrg: InOrg): Promise<void> {
   const seen = await inOrg('document', async (tx) => {
     const at = new Date(env.now())
     const project = await findLiveProject(tx, p.projectId)
@@ -173,6 +180,16 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       ;(row.state === 'decided' ? chosen : asked).push({ row, finding })
     }
   }
+  // written by a try before this one, which ended before it said so
+  const ids = new Map([...asked, ...chosen].map(({ row }) => [row.ruleId!, idOfWords(row)]))
+  const there = await inOrg('written_already', (tx) => tx.named('specs.rule_verdicts.written_already')<{ id: string; isOver: boolean }>`
+    select id, status in ('withdrawn', 'outdated') as "isOver" from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and id = any(${uuidArray([...ids.values()])}::uuid[])`)
+  const waiting = new Map<string, { suggestionId: string; asked: string[] }>()
+  for (const [ruleId, id] of ids) {
+    const words = there.find((t) => t.id === id)
+    if (words) ids.delete(ruleId)
+    if (words && !words.isOver) waiting.set(ruleId, { suggestionId: id, asked: [] })
+  }
   // the words for the code that was there before would be in the way
   await takeBackEarlier(env, p.orgId, p.projectId, [...asked, ...chosen].map((a) => a.row.ruleId!), rows.map((r) => r.id))
   for (const [some, isChosen] of [[asked, false], [chosen, true]] as const) {
@@ -186,6 +203,8 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       findings: some.map((a) => a.finding),
       commits,
       isChosen,
+      waiting,
+      ids,
     })
     some.forEach(({ row }, i) => {
       const id = written.findings[i]?.suggestionId ?? null
@@ -193,8 +212,11 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       else out.push(id === null ? waits(row, 'not_placed', written.error ?? 'in_the_way') : placed(row, { suggestionId: id }))
     })
   }
-  await inOrg('placed', (tx) => writeVerdicts(tx, out, new Date(env.now())))
+  await inOrg('placed', async (tx) => writeVerdicts(tx, await stillToPlace(tx, out, takenAt), new Date(env.now())))
 }
+
+/** The suggestion that these words of a rule become, the same one each time they are tried. */
+const idOfWords = (row: VerdictRow): string => Bun.randomUUIDv5(row.text, row.id)
 
 /** Why the rule got other words: what the last reader that did not agree said of the ones before. */
 function whyOf(row: VerdictRow): string {
