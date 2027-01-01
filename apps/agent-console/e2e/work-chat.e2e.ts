@@ -295,6 +295,20 @@ test('who writes only a sign, such as “?”, finds the conversation in the lis
   await expect(messages(page).getByText(ENDS)).toBeVisible()
 })
 
+test('a conversation says from which day its messages are, as soon as that is not today', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-four', name: 'Dora' })
+  await say(page, 'Where does the green parcel stand?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  const day = messages(page).locator('[data-day-above]')
+  await expect(day).toHaveCount(0)
+  const today = await page.evaluate(() => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(Date.now()))
+  // the same window on the next morning
+  await page.clock.setSystemTime(Date.now() + 86_400_000)
+  await page.reload()
+  await expect(day).toHaveText([today])
+  await expect(messages(page).getByRole('listitem').first()).toContainText(new RegExp(`^${today}Where does the green parcel stand`))
+})
+
 test('a conversation in two windows: what one says the other shows, and what is deleted in one leaves the words that wait in the other', async ({ bench, context }) => {
   const { page } = await atWork(bench, context, { area: 'desk-four' })
   await say(page, 'Where does the red parcel stand?')
