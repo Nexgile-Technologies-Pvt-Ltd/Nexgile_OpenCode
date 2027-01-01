@@ -27,7 +27,7 @@ describe('scope registry', () => {
       expect(isScope(name)).toBe(true)
       expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
       // TST-1: the specs scopes also reach the Tests module's own actions (tests.read, tests.write, tests.comment); SCP-4: releases.read
-      const areas = name.startsWith('skills:') ? ['skills.'] : name.startsWith('company_map:') ? ['company_map.'] : name.startsWith('data:') ? ['data.'] : ['specs.', 'tests.', 'releases.']
+      const areas = name.startsWith('skills:') ? ['skills.'] : name.startsWith('company_map:') ? ['company_map.', 'org.read'] : name.startsWith('data:') ? ['data.'] : ['specs.', 'tests.', 'releases.']
       for (const a of actions) expect([name, a, isAction(a), areas.some((area) => a.startsWith(area))]).toEqual([name, a, true, true])
     }
     // SAG-03: review and the library's settings are part of neither skills scope (sessions only). CLI-10: only the scopes of the settings reach how the library
