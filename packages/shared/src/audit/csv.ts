@@ -25,8 +25,13 @@ export function csvCell(value: unknown): string {
   return written(value, /[",\n\r]/)
 }
 
-function written(value: unknown, quoted: RegExp, isDay?: RegExp, keepsNumbers = false): string {
+function written(value: unknown, quoted: RegExp, isDay?: RegExp, keepsNumbers = false, separator?: CsvSeparator): string {
   if (value === undefined || value === null) return ''
+  // a number is never a formula, nor a day: only a text that looks like one is
+  if (separator && typeof value === 'number' && Number.isFinite(value)) {
+    const number = csvNumber(value, separator)
+    return quoted.test(number) ? `"${number}"` : number
+  }
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   // Neutralize spreadsheet formulas (CSV injection) and quote when needed
   const safe = (FORMULA.test(text) && !(keepsNumbers && PLAIN_NUMBER.test(text))) || isDay?.test(text) ? `'${text}` : text
@@ -51,10 +56,10 @@ export interface CsvOptions {
   keepsNumbers?: boolean
 }
 
-/** Lines of a table for a spreadsheet, each with CRLF at its end. A text stays a text. */
+/** Lines of a table for a spreadsheet, each with CRLF at its end. A text stays a text, and a number (not one that came as a text: `csvNumber`) is one that this region reads. */
 export function csvLines(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma', { keepsNumbers }: CsvOptions = {}): string {
   const [between, quoted] = separator === 'comma' ? [',', /[",\n\r]/] as const : [';', /[";,\n\r]/] as const
-  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator], keepsNumbers)).join(between)}\r\n`).join('')
+  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator], keepsNumbers, separator)).join(between)}\r\n`).join('')
 }
 
 /** The byte order mark at the beginning of such a file: without it, Excel reads "Zoë" as "ZoÃ«". */

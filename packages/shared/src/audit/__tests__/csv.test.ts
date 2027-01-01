@@ -58,6 +58,13 @@ describe('a table for a spreadsheet', () => {
     expect(text([['x', csvNumber(4.5, 'semicolon')]], 'semicolon')).toBe('\uFEFFx;"4,5"\r\n')
   })
 
+  test('a cell that is a number is one in every region, and never a formula or a day: an amount of 12.5 is not the 12th of May', () => {
+    const cells = [12.5, 570.75, -12.5, -3, 0, 1e-7, 30.25]
+    expect(text([cells])).toBe('\uFEFF12.5,570.75,-12.5,-3,0,1e-7,30.25\r\n')
+    expect(text([cells], 'semicolon')).toBe('\uFEFF"12,5";"570,75";"-12,5";-3;0;1e-7;"30,25"\r\n')
+    expect(text([cells], 'semicolon_point')).toBe('\uFEFF12.5;570.75;-12.5;-3;0;1e-7;30.25\r\n')
+  })
+
   test('a time is one that a spreadsheet can sort, by the clock of whoever saves the file; for a program it stays as it is', () => {
     const at = ['2027-01-01T10:17:12.721Z', '2027-07-01T22:30:00.000Z', null, undefined]
     expect(at.map(csvTimes('Europe/Berlin'))).toEqual(['2027-01-01 11:17:12', '2027-07-02 00:30:00', '', ''])
