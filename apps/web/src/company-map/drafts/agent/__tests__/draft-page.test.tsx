@@ -39,7 +39,10 @@ describe('one draft of the agent', () => {
     expect(linesOf(draft())).toEqual([
       'done: Read 2 sources: 74 tables, 1,120 columns, no row kept', 'done: Found 21 things, 4 of them in both sources', 'done: Tried 61 links against the data: 52 hold, 9 dropped', 'now: Gives names and meanings: 10 of 40 tables', 'later: Writes down what it could not find out',
     ])
-    expect(progressOf(draft())).toBe(65)
+    expect(progressOf(draft({ openQuestions: 0 }))).toBe(65)
+    // somebody has to answer: as long as it waits for that, it is not at its end
+    const all = [...draft().steps.map((step) => ({ ...step, isDone: true })), { do: 'rest' as const, isDone: true, points: 0 }]
+    expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([54, 80, 100])
     // tables of which each person sees their own rows
     expect(linesOf(draft({ steps: [{ do: 'read', isDone: true, sources: 2, tables: 74, columns: 1120, partly: 1 }] }))[0]).toBe('done: Read 2 sources: 74 tables, 1,120 columns, no row kept. Of 1 table it saw only the rows that Olivia Owner may see')
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()

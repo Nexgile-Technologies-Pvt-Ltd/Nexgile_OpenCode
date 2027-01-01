@@ -3,7 +3,7 @@
  * can be the one that begins.
  */
 import { Plus, X } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { COMPANY_MAP_LIMITS, type CompanyMapDraftRuns, MAP_DRAFT_LIMITS as L } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { Refused } from '../../../cloud/data/parts'
@@ -17,6 +17,7 @@ import { useStanding } from '../../../studio/ontology/DraftsStanding'
 import { useMapText } from '../../../studio/ontology/map-text'
 import { OwnerChoice } from '../../../studio/ontology/OwnerChoice'
 import { FIELD, LABEL, LINK } from '../../../studio/ontology/parts'
+import { isGroup, isText, isTyped, useUnsentForm } from '../../../studio/unsent'
 import { startOf } from '../../write/new'
 import { useRoles } from '../use-roles'
 import { draftProblem } from './problem'
@@ -25,6 +26,19 @@ import { type DraftsClient, useStart } from './use-runs'
 type Choices = NonNullable<CompanyMapDraftRuns['start']>
 type Choice = Choices['sources'][number]
 const NO_MODEL = ''
+/** What somebody chose and did not send: it is there again after a new sign-in, another page and a reload. */
+interface Order {
+  sources: readonly string[]
+  areas: readonly string[]
+  /** An area that is typed and not added yet. */
+  typed: string
+  model: string
+  most: string
+  standing: { to: Parameters<ReturnType<typeof useStanding>['setTo']>[0]; days: ReturnType<typeof useStanding>['days'] }
+}
+const areTexts = (kept: unknown): kept is string[] => Array.isArray(kept) && kept.every(isText)
+const isOrder = (kept: unknown): kept is Order => isGroup(kept) && areTexts(kept.sources) && areTexts(kept.areas) && [kept.typed, kept.model, kept.most].every(isText)
+  && isGroup(kept.standing) && isTyped(kept.standing.to) && ['to', 'role', 'person'].every((one) => one in (kept.standing as { to: object }).to) && isTyped(kept.standing.days) && ['from', 'until'].every((one) => one in (kept.standing as { days: object }).days)
 /** So many are looked through with the eye. */
 const MANY = 8
 
@@ -58,18 +72,23 @@ export interface StartFormProps {
 export function StartForm({ client, orgId, choices: { sources, areas: known, models }, runs, sourcesHref, modelHref, onStarted, onRefused }: StartFormProps) {
   const t = useMapText()
   const id = useId()
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(firstSources(sources)))
-  const [areas, setAreas] = useState<readonly string[]>([])
-  const [model, setModel] = useState(models[0]?.id ?? NO_MODEL)
-  const [most, setMost] = useState(() => formatNumber(L.usualUsd))
-  const [isTried, setTried] = useState(false)
   const me = sessionStore.snapshot().session?.user
-  const standing = useStanding(() => {}, { to: { to: 'person', role: '', person: me?.id ?? '' }, days: { from: (startOf('object').valid as { from: string }).from, until: '' } })
-  const { busy, error, start } = useStart(client, orgId, runs, onStarted, onRefused)
+  const { form, change, forget } = useUnsentForm<Order>(`map.company.${orgId}.draft`, 'start', {
+    sources: firstSources(sources), areas: [], typed: '', model: models[0]?.id ?? NO_MODEL, most: formatNumber(L.usualUsd),
+    standing: { to: { to: 'person', role: '', person: me?.id ?? '' }, days: { from: (startOf('object').valid as { from: string }).from, until: '' } },
+  }, isOrder)
+  const { areas, most } = form
+  // one that is not connected any more is no choice
+  const model = form.model === NO_MODEL || models.some(({ id: one }) => one === form.model) ? form.model : models[0]?.id ?? NO_MODEL
+  const [isTried, setTried] = useState(false)
+  const standing = useStanding(() => {}, form.standing)
+  const { to, days } = standing
+  useEffect(() => { if (to !== form.standing.to || days !== form.standing.days) change({ standing: { to, days } }) }, [to, days]) // eslint-disable-line react-hooks/exhaustive-deps -- what was said, and not what was kept
+  const { busy, error, start } = useStart(client, orgId, runs, (run, leadOn) => { forget(); onStarted(run, leadOn) }, onRefused)
   const first = useRef<HTMLFieldSetElement>(null)
   const cost = useRef<HTMLInputElement>(null)
   // one that somebody else took meanwhile is not sent
-  const chosen = sources.filter((one) => picked.has(one.key) && isFree(one)).map(({ key }) => key)
+  const chosen = sources.filter((one) => form.sources.includes(one.key) && isFree(one)).map(({ key }) => key)
   const isPriced = models.find((one) => one.id === model)?.isPriced ?? false
   const amount = model !== NO_MODEL && isPriced ? readDollars(most) : L.usualUsd
   const hasFree = sources.some(isFree)
@@ -95,7 +114,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
       <fieldset ref={first} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-sources-hint${isTried && chosen.length === 0 ? ` ${id}-sources-wrong` : ''}`}>
         <legend className="p-0 text-label font-semibold">{t('companyMap.agent.form.sources')}</legend>
         <p id={`${id}-sources-hint`} className="text-label-sm text-secondary">{t('companyMap.agent.form.sourcesHint')}</p>
-        <SourceList sources={sources} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => setPicked((all) => { const next = new Set(all); if (isOn) next.add(key); else next.delete(key); return next })} />
+        <SourceList sources={sources} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />
         {sources.length > L.sources && <p className="text-label-sm text-secondary">{t('companyMap.agent.form.most', { number: formatNumber(L.sources) })}</p>}
         {isTried && chosen.length === 0 && <p id={`${id}-sources-wrong`} role="alert" className="text-label-sm text-destructive">{t('companyMap.agent.form.noSource')}</p>}
       </fieldset>
@@ -103,7 +122,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
       <div className="grid min-w-0 gap-x-8 gap-y-5 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-model`} className={LABEL}>{t('companyMap.agent.form.model')}</label>
-          <select id={`${id}-model`} value={model} disabled={busy} onChange={({ target }) => setModel(target.value)} aria-describedby={`${id}-model-hint`} className={`${FIELD} h-9 w-full`} data-draft-model="">
+          <select id={`${id}-model`} value={model} disabled={busy} onChange={({ target }) => change({ model: target.value })} aria-describedby={`${id}-model-hint`} className={`${FIELD} h-9 w-full`} data-draft-model="">
             {models.map(({ id: one }) => <option key={one} value={one}>{written(one)}</option>)}
             <option value={NO_MODEL}>{t('companyMap.agent.form.noModel')}</option>
           </select>
@@ -116,7 +135,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-most`} className={LABEL}>{t('companyMap.agent.form.cost')}</label>
             <input
-              id={`${id}-most`} ref={cost} inputMode="decimal" autoComplete="off" maxLength={10} value={most} disabled={busy} onChange={({ target }) => setMost(target.value)} className={`${FIELD} h-9 w-32`} data-draft-most=""
+              id={`${id}-most`} ref={cost} inputMode="decimal" autoComplete="off" maxLength={10} value={most} disabled={busy} onChange={({ target }) => change({ most: target.value })} className={`${FIELD} h-9 w-32`} data-draft-most=""
               aria-invalid={(isTried && amount === null) || undefined} aria-describedby={`${id}-most-hint${isTried && amount === null ? ` ${id}-most-wrong` : ''}`}
             />
             <p id={`${id}-most-hint`} className="text-label-sm text-secondary">{t('companyMap.agent.form.costHint')}</p>
@@ -125,7 +144,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
         ) : <div className="self-start"><Notice tone="info"><p data-no-price="">{t('companyMap.agent.form.noPrice', { number: formatNumber(L.rounds) })}</p></Notice></div>)}
       </div>
 
-      {model !== NO_MODEL && <Areas known={known} chosen={areas} busy={busy} onChange={setAreas} />}
+      {model !== NO_MODEL && <Areas known={known} chosen={areas} typed={form.typed} busy={busy} onChange={(next) => change({ areas: next })} onType={(typed) => change({ typed })} />}
 
       <Responsible standing={standing} isMe={standing.to.to === 'person' && standing.to.person === me?.id && standing.days.until === ''} orgId={orgId} busy={busy} />
 
@@ -168,10 +187,9 @@ function SourceList({ sources, chosen, busy, onPick }: { sources: readonly Choic
 }
 
 /** Parts of the company that it keeps to. Those of the map are one press, and another one is typed. */
-function Areas({ known, chosen, busy, onChange }: { known: readonly string[]; chosen: readonly string[]; busy: boolean; onChange(areas: readonly string[]): void }) {
+function Areas({ known, chosen, typed, busy, onChange, onType }: { known: readonly string[]; chosen: readonly string[]; typed: string; busy: boolean; onChange(areas: readonly string[]): void; onType(text: string): void }) {
   const t = useMapText()
   const id = useId()
-  const [typed, setTyped] = useState('')
   const all = [...known, ...chosen.filter((area) => !known.includes(area))]
   const isFull = chosen.length >= L.areas
   const add = () => {
@@ -179,7 +197,7 @@ function Areas({ known, chosen, busy, onChange }: { known: readonly string[]; ch
     if (area === '' || isFull) return
     const there = all.find((one) => one.toLowerCase() === area.toLowerCase()) ?? area
     if (!chosen.includes(there)) onChange([...chosen, there])
-    setTyped('')
+    onType('')
   }
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-hint`} data-draft-areas={chosen.length}>
@@ -201,7 +219,7 @@ function Areas({ known, chosen, busy, onChange }: { known: readonly string[]; ch
       <div className="flex min-w-0 max-w-sm items-center gap-2">
         <input
           dir="auto" value={typed} maxLength={COMPANY_MAP_LIMITS.areaChars} disabled={busy || isFull} autoComplete="off" enterKeyHint="done" aria-label={t('companyMap.agent.form.otherArea')} placeholder={t('companyMap.agent.form.otherArea')} className={`${FIELD} h-9 flex-1`} data-type-area=""
-          onChange={({ target }) => setTyped(target.value)} onKeyDown={(event) => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); add() }}
+          onChange={({ target }) => onType(target.value)} onKeyDown={(event) => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); add() }}
         />
         <SecondaryButton onClick={add} disabled={busy || isFull || typed.trim() === ''} className="min-h-9 gap-1 pointer-coarse:min-h-11" data-add-area=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.agent.form.addArea')}</SecondaryButton>
       </div>

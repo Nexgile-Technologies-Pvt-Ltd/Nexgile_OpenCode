@@ -133,6 +133,33 @@ test('with a model: its words, what it costs, what it could not find out, and no
   await shot(page, 'with-a-model')
 })
 
+test('the sign-in ends while somebody chooses: after the next one everything is as they left it, and after the start it is gone', async ({ page, org, scriptedModel, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
+  await useModel(org, await scriptedModel(inTurn([])))
+  await page.goto(pathOf(org, '/new'))
+  const [first, second] = [page.locator('[data-draft-source]').first(), page.locator('[data-draft-source]').last()]
+  const area = page.getByLabel(words('form.otherArea'))
+  await second.uncheck()
+  await area.fill('Sales')
+  await area.press('Enter')
+  await area.fill('Serv')
+  await page.context().clearCookies()
+  await page.locator('[data-begin-draft]').click()
+  await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 20_000 })
+  await signInAs(page, org.owner.email, pathOf(org, '/new'))
+  await expect(second).not.toBeChecked({ timeout: 30_000 })
+  await expect(first).toBeChecked()
+  await expect(page.locator('[data-draft-area="Sales"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(area).toHaveValue('Serv')
+  await page.locator('[data-begin-draft]').click()
+  await isIn(page, 'done')
+  const { runs } = await platformClient(page.request).call('companyMap.draftRuns.list', { params: { orgId: org.id }, query: {} })
+  expect(runs.map(({ sources, areas }) => [sources.length, areas])).toEqual([[1, ['Sales']]])
+  await page.goto(pathOf(org, '/new'))
+  await expect(second).toBeChecked()
+  await expect(area).toHaveValue('')
+})
+
 test('stopped in the middle it keeps what it wrote, and two tabs show the same', async ({ page, org, scriptedModel, context }) => {
   await useModel(org, await scriptedModel(inTurn(WORDS, { delayMs: 3_000 })))
   const runId = await begin(page, org, { model: true })

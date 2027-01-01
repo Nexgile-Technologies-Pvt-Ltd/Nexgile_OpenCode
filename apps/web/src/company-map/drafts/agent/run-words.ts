@@ -70,15 +70,15 @@ function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is:
     case 'rest': return step.points === 0 ? t('companyMap.agent.step.rest.none') : t('companyMap.agent.step.rest.done', { points: of('points', step.points) })
   }
 }
-/** From 0 to 100. Each step is as long as the others: nobody knows how long the next one takes. */
-export function progressOf(run: Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model'>): number {
+/** From 0 to 100. Each step is as long as the others: nobody knows how long the next one takes. What waits for an answer is one more. */
+export function progressOf(run: Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'openQuestions'>): number {
   if (run.state === 'done') return 100
   const steps = ORDER.filter((what) => what !== 'named' || run.model !== null)
   const share = (what: Do): number => {
     const step = run.steps.find((one) => one.do === what)
     return !step ? 0 : step.isDone ? 1 : step.do === 'named' ? step.tables / Math.max(1, step.of) : 0.3
   }
-  return Math.round((steps.reduce((sum, what) => sum + share(what), 0) / steps.length) * 100)
+  return Math.round((steps.reduce((sum, what) => sum + share(what), 0) / (steps.length + Number(run.openQuestions > 0))) * 100)
 }
 
 /** Questions that nobody has answered, the oldest first, and what somebody said already, the last one first. */

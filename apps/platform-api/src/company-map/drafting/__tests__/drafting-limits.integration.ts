@@ -176,9 +176,11 @@ test('a table of which each person sees their own rows is tried with those of wh
     expect(did.find((step) => step.do === 'read')).toMatchObject({ sources: 2, tables: 10, partly: 1 })
     expect(groups.flatMap(({ entries }) => entries.map(({ kind, id }) => `${kind}/${id}`))).toEqual(expect.arrayContaining(['object/account', 'link/contact-account']))
     // 400 accounts, and 133 of them in Bremen
-    const heard = JSON.stringify(w.model.asked)
-    expect(heard).toContain('sales.accounts')
-    expect(/"table":"sales\.accounts"[^{}]*"rows":/.test(heard.replaceAll('\\"', '"'))).toBe(false)
+    const told = w.model.asked.flatMap(({ talk }) => talk).join('\n').replaceAll(/\\+"/g, '"').split(/"table": ?/)
+    const saidOf = (table: string) => told.filter((part) => part.startsWith(`"${table}"`))
+    expect(saidOf('sales.accounts').length).toBeGreaterThan(0)
+    expect(saidOf('sales.contacts').some((part) => /"rows": ?400/.test(part))).toBe(true)
+    expect(saidOf('sales.accounts').filter((part) => part.includes('"rows":'))).toEqual([])
     expect(JSON.stringify(await w.entries())).not.toMatch(/\b(?:400|133)\b/)
   } finally { await w.change(w.crm.id, { rows: { by: 'everyone', tables: [] } }) }
 }, 60_000)
