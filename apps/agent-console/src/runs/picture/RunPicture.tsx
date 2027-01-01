@@ -197,7 +197,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
             <OpenPage<StepSideProps>
               page={SIDE}
               area={area.id} run={run.id} step={open} on={on} soFar={soFar} events={shown} chosen={rounds} onRounds={(next) => setChosen({ step: open.key, rounds: next })} inner={inner} words={words} times={times}
-              below={isRepeater ? (action, wasDone) => <OpenPage key={action} page={LOOK} area={area.id} action={action} wasDone={wasDone} times={times} /> : undefined}
+              below={isRepeater ? (action, wasDone, of) => <OpenPage key={action} page={LOOK} area={area.id} action={action} wasDone={wasDone} times={times} of={of} /> : undefined}
             />
             {/* while it is played, nobody decides anything */}
             {isRepeater && play.at === null && (
