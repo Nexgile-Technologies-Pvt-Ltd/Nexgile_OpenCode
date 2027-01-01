@@ -37,6 +37,8 @@ x-platform: &platform
     PLATFORM_UNSUBSCRIBE_KEY_FILE: /run/secrets/unsubscribe-key
     DATABASE_URL_FILE: /run/secrets/database-app
     DATABASE_SYSTEM_URL_FILE: /run/secrets/database-system
+    # a connection of the app takes up to 350 MB (docs/cloud/database.md, "The memory of a connection"): the usual 20 for each copy could fill the machine, and 4 cores do no more at once
+    DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
     OBJECT_STORAGE_ENDPOINT: https://${FILES_HOST:?the name of the files is missing in .env}
     OBJECT_STORAGE_REGION: us-east-1
     OBJECT_STORAGE_FORCE_PATH_STYLE: "1"

@@ -331,6 +331,9 @@ cloud account [above](#building-one).
 It needs 4 cores, 16 GB of memory and 100 GB of disk, Docker 28 with Compose 2.33 or later, three names that lead to it (the app, the frames, the files; the frames on a domain of their own), one
 certificate for the three, a key in your key service, your sign-in, and a GitHub App or another Git host.
 
+The database takes the most memory: up to 350 MB for each connection of the app ([why](database.md#the-memory-of-a-connection)). So each copy opens 10 at most here, and not 20. On a larger machine
+`DATABASE_POOL_MAX` in `.env` says another number.
+
 **1. Unpack a version.** We give you its folder, or you make it from a checkout of its commit:
 
 ```sh

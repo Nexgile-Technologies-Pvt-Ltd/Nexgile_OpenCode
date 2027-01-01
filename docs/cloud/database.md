@@ -3296,6 +3296,7 @@ A connection of the app pool keeps every statement that it has run ready, with i
 as long as it lives (15 to 30 minutes, each one for a time of its own, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
 the time gets to about 200 MB after 8 minutes and 280 MB after 20; one of the system pool stays near 20 MB. New connections start at a
 few MB.
+On 1 January 2027, with many more statements and three browsers at once, it was 330 MB on average after 19 minutes and 446 MB at most.
 
 How many work at the same time decides the rest. Measured in walks through Specs, after 20 to 25 minutes:
 
@@ -3305,7 +3306,7 @@ How many work at the same time decides the rest. Measured in walks through Specs
 | One or two browsers | 0.4 to 1.2 GB |
 | Three browsers, when all connections took turns ([before #1979](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1979)) | 4.4 to 4.6 GB |
 
-The more kinds of pages people use at the same time, the nearer a server comes to the most: count **200 MB for each connection of the
+The more kinds of pages people use at the same time, the nearer a server comes to the most: count **350 MB for each connection of the
 app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the server's memory is short.
 
 ## Tests
