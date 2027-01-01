@@ -21,12 +21,12 @@ export interface OrgPeople<P extends Pickable = Member> {
   truncated: boolean
 }
 
-/** As the server names them. */
-export async function readOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
+/** As the server names them. `q`: only those who have this in their name. */
+export async function readOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES, q?: string): Promise<OrgPeople> {
   const people: Member[] = []
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page += 1) {
-    const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
     people.push(...answer.items)
     if (!answer.nextCursor || answer.nextCursor === cursor) return { people, truncated: false }
     cursor = answer.nextCursor
