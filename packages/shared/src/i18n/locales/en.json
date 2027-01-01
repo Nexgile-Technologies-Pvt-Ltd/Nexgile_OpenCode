@@ -16476,6 +16476,7 @@
   "specs.automations.runErrors.orgPaused": "Canceled: all of your organisation's automations were paused.",
   "specs.automations.runErrors.orgPaused_personalSpace": "Canceled: all of your personal space's automations were paused.",
   "specs.automations.runErrors.other": "It ended with an error. Its code, for support: {{code}}.",
+  "specs.automations.runErrors.projectArchived": "Canceled: the project was archived.",
   "specs.automations.runErrors.quotaExceeded": "The agent could not go on: your organisation reached a limit of its plan.",
   "specs.automations.runErrors.quotaExceeded_personalSpace": "The agent could not go on: your personal space reached a limit of its plan.",
   "specs.automations.runErrors.refused": "The agent refused the job.",

@@ -9,11 +9,12 @@ import type { AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsEventSource } from '../../specs/activity.ts'
 import { AUTOMATION_COLUMNS, AUTOMATION_TRIGGERS_SQL, type AutomationRow } from '../store.ts'
 
-/** The project's automations that are on, not paused, with a trigger of one of these types (AUTO-3: any of its triggers); oldest first. */
+/** The project's automations that are on, not paused, with a trigger of one of these types (AUTO-3: any of its triggers); oldest first. None of an archived project. */
 export async function automationsForEvent(tx: OrgTx, projectId: string, types: readonly AutomationTriggerType[]): Promise<AutomationRow[]> {
   return tx.named('automations.for_event')<AutomationRow>`
     select ${AUTOMATION_COLUMNS(tx)} from automations
     where org_id = ${tx.orgId} and project_id = ${projectId} and enabled and paused_reason is null
+      and exists (select 1 from spec_projects p where p.org_id = automations.org_id and p.id = automations.project_id and p.archived_at is null)
       and exists (select 1 from jsonb_array_elements(${AUTOMATION_TRIGGERS_SQL(tx)}) t where t->>'type' = any(${`{${types.join(',')}}`}::text[]))
     order by created_at, id`
 }
@@ -60,7 +61,7 @@ export async function creationRunSince(tx: OrgTx, automation: Pick<AutomationRow
 
 /**
  * The organisation's automations with a code-push trigger of a repository (AUTO-3: any of its triggers) that are on and
- * not paused, whose project still has the repository connected; oldest first.
+ * not paused, whose project is not archived and still has the repository connected; oldest first.
  */
 export async function automationsForPush(tx: OrgTx, repositoryId: string): Promise<AutomationRow[]> {
   return tx.named('automations.for_push')<AutomationRow>`
@@ -74,6 +75,7 @@ export async function automationsForPush(tx: OrgTx, repositoryId: string): Promi
         select 1 from spec_project_repositories r
         where r.org_id = a.org_id and r.project_id = a.project_id and r.git_repository_id = ${repositoryId}
       )
+      and exists (select 1 from spec_projects p where p.org_id = a.org_id and p.id = a.project_id and p.archived_at is null)
     order by a.created_at, a.id`
 }
 

@@ -39,7 +39,7 @@ import { agentDayCost } from '../../specs/agent-jobs/limits.ts'
 import { readJob } from '../../specs/agent-jobs/store.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
-import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, restoreProject, type SpecsContext } from '../../specs/store.ts'
 import { automationActionsOf, type AutomationActionsEnv } from '../actions/env.ts'
 import { AUTOMATION_RUNS_SUBSCRIBER, registerAutomationActionJobs, startAutomationRunWatch } from '../actions/index.ts'
 import { agentJobInput } from '../actions/run.ts'
@@ -870,6 +870,30 @@ describe('Pause all, the kill switch, Resume', () => {
 
     expect((await call(P.owner, 'POST', `${org()}/automations/resume`, {})).status).toBe(200)
     const next = await runNow(job.id)
+    await act(next.id)
+    expect((await runRow(next.id)).status).toBe('running')
+  })
+
+  test('its project is archived: what runs and what waits for its turn is canceled and says why, its work is stopped, the automation is not paused; after a restore the next run goes', async () => {
+    const p = await project()
+    const job = await automation(p.id, { action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: p.specId } })
+    const running = await runNow(job.id, P.owner)
+    await act(running.id)
+    const queued = await runNow(job.id, P.owner)
+    const agentJobId = (await runRow(running.id)).agentJobId as string
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(A, (tx) => archiveProject(tx, sctx, actor, p.id), { userId: P.owner.userId })
+
+    await runAt(WATCHDOG_JOB, running.id, w.clock.now + 30_000)
+    expect((await runJobs(STOP_JOB)).filter(Boolean)).toEqual([])
+    await act(queued.id)
+    for (const id of [running.id, queued.id]) expect(await runRow(id)).toMatchObject({ status: 'canceled', skippedReason: null, errorCode: 'project_archived' })
+    expect(await agentJob(agentJobId)).toMatchObject({ status: 'canceled', errorCode: 'canceled' })
+    expect(await automationRow(job.id)).toEqual({ pausedReason: null, failureStreak: 0 })
+    expect(await w.t.admin`select 1 from notifications where payload->>'automationId' = ${job.id}`).toHaveLength(0)
+
+    await w.t.db.withOrg(A, (tx) => restoreProject(tx, sctx, actor, p.id), { userId: P.owner.userId })
+    const next = await runNow(job.id, P.owner)
     await act(next.id)
     expect((await runRow(next.id)).status).toBe('running')
   })

@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_WORKS_LABEL, buildsLabeledItems, labelWords, type LabelStart, type LabelStartRefusal, type TrackerConnectionKind } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { isArchived } from '../../specs/authz.ts'
 import { readItem, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemActor } from '../../specs/work-items/service.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
@@ -150,6 +151,11 @@ export async function labelsTakenOff(tx: OrgTx, itemId: string, removed: readonl
 
 /** Starts what waits for the automation (locked by the caller), in the order it was asked for, until something is in the way. */
 export async function runLine(tx: OrgTx, env: AutomationsEnv, row: AutomationRow): Promise<number> {
+  // an archived project starts nothing: its items keep their places, and go on when it is restored
+  if (await isArchived(tx, row.projectId)) {
+    if ((await waitingStarts(tx, row.id, 1)).length > 0) await enqueueLineAt(tx, row.id, new Date(env.now() + LINE_STILL_MS))
+    return 0
+  }
   let automation = row
   let started = 0
   for (let turn = 0; ; turn++) {
