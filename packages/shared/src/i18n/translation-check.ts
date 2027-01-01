@@ -102,7 +102,7 @@ function isIn(text: string, term: string): boolean {
   if (/^[A-Z]/.test(term)) return new RegExp(`\\b${term}`).test(text)
   return new RegExp(`(?<![a-z])${term.replace(' ', '[ -]')}`, 'i').test(text.replace(VARIABLES, ' '))
 }
-const words = (text: string): number => (text.replace(VARIABLES, ' ').replace(CODE, ' ').replace(ADDRESSES, ' ').match(/[A-Za-z]{2,}/g) ?? []).length
+const words = (text: string): number => (text.replace(VARIABLES, ' ').replace(CODE, ' ').replace(TAGS, ' ').replace(ADDRESSES, ' ').match(/[A-Za-z]{2,}/g) ?? []).length
 
 /**
  * The texts of a language that a page may show: those of `messages` whose English text is still there and that `problemsOf` finds nothing in. The builds take these,
