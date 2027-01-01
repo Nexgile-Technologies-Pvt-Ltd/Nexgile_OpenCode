@@ -29,6 +29,8 @@ export interface MapListProps {
   /** An entry is opened with a key: then whoever pressed it goes on to it. */
   onByKeys(): void
   nothing: ReactNode
+  /** The field and the buttons stand above it, and do not lie over it. */
+  isBare?: boolean
 }
 /** So many rows at once: a browser shows them in a moment, and nobody reads more without looking for something. */
 const PAGE = 200
@@ -59,7 +61,7 @@ interface Row {
   about: readonly GraphLine[]
 }
 
-export function MapList({ graph, folded, by, words, more, all, chosen, near, names, signsOf, hrefOf, onGroup, onByKeys, nothing }: MapListProps) {
+export function MapList({ graph, folded, by, words, more, all, chosen, near, names, signsOf, hrefOf, onGroup, onByKeys, nothing, isBare = false }: MapListProps) {
   const { t } = useTranslation()
   const [most, setMost] = useState(PAGE)
   const boxes = useMemo(() => new Map(graph.boxes.map((box) => [box.key, box])), [graph])
@@ -91,7 +93,7 @@ export function MapList({ graph, folded, by, words, more, all, chosen, near, nam
   let rest = 0
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-raised" data-map-list={shown}>
-      <p role="status" className="border-b border-border px-4 pt-14 pb-2 text-label-sm text-secondary">{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
+      <p role="status" className={`border-b border-border px-4 pb-2 text-label-sm text-secondary ${isBare ? 'pt-2' : 'pt-14'}`}>{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
       <div className="min-h-0 flex-1 overflow-y-auto" data-keeps-place="map-list" onKeyDown={onKey} onClickCapture={({ detail, target }) => { if (detail === 0 && (target as Element).closest('a')) onByKeys() }}>
         {shown === 0 && nothing}
         {rows.map(({ key, title, isFolded, rows: own }) => {

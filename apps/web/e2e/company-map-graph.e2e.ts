@@ -384,27 +384,72 @@ for (const width of [390, 360]) {
   test(`on a phone that is ${width} pixels wide`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 780 }, hasTouch: true, ...(test.info().project.name === 'firefox' ? {} : { isMobile: true }) })
     const page = await context.newPage()
-    await open(page)
-    await rests(page)
-    const { x, y } = await middle(box(page, 'thing/customer'))
-    await page.touchscreen.tap(x, y)
-    await expect(entry(page)).toHaveAttribute('data-map-entry', 'thing/customer')
-    // the entry lies over the lower part, and what is open is seen above it
-    await rests(page)
-    const [sheet, chosen] = [(await page.locator('[data-map-sheet]').boundingBox())!, (await box(page, 'thing/customer').boundingBox())!]
-    expect(chosen.y + chosen.height).toBeLessThanOrEqual(sheet.y)
+    await page.goto('/dev/map')
+    // the one on which most hangs stands in the middle, with everything that goes with it around it
+    const around = page.locator('[data-map-around]')
+    await expect(around).toHaveAttribute('data-map-around', 'thing/customer')
+    await expect(page.locator('[data-map-picture]')).toHaveCount(0)
+    expect(await page.locator('[data-around-box]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.aroundBox).sort())).toEqual(['object/complaint', 'object/contract', 'object/invoice', 'object/order'])
+    // every one of them can be hit with a thumb, and nothing of it is cut
+    const isWhole = async (): Promise<void> => {
+      for (const one of await page.locator('button:visible').all()) {
+        const size = (await one.boundingBox())!
+        expect(Math.min(size.width, size.height), (await one.textContent()) || (await one.getAttribute('aria-label')) || '').toBeGreaterThanOrEqual(43.5)
+      }
+      expect(await page.locator('[data-map-around] [data-stop]').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth || one.scrollHeight > one.clientHeight).map(({ textContent }) => textContent))).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    }
+    await isWhole()
     await expectNoSeriousViolations(page)
-    await page.getByRole('button', { name: 'Close Customer' }).tap()
+
+    // a press on another one brings it to the middle, and says more about it below; nothing lies over the others
+    await box(page, 'object/order').tap()
+    await expect(around).toHaveAttribute('data-map-around', 'object/order')
+    await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
+    await expect(box(page, 'thing/customer')).toBeVisible()
+    const [sheet, place] = [(await page.locator('[data-map-sheet]').boundingBox())!, (await around.boundingBox())!]
+    expect(place.y + place.height).toBeLessThanOrEqual(sheet.y)
+    const chosen = (await box(page, 'object/order').boundingBox())!
+    expect(chosen.y >= place.y && chosen.y + chosen.height <= place.y + place.height).toBe(true)
+    await page.locator('[data-sheet-size]').tap()
+    expect((await page.locator('[data-map-sheet]').boundingBox())!.height).toBeGreaterThan(sheet.height)
+    await page.locator('[data-sheet-size]').tap()
+    await expectNoSeriousViolations(page)
+    // a link is opened by its word, and the middle stays
+    await page.locator('[data-around-link]').first().tap()
+    await expect(entry(page)).toHaveAttribute('data-map-entry', /^link\//)
+    await expect(around).toHaveAttribute('data-map-around', 'object/order')
+    await page.goBack()
+    await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
+    await page.getByRole('button', { name: 'Close Order' }).tap()
     await expect(page.locator('[data-map-sheet]')).toHaveCount(0)
+    await expect(around).toHaveAttribute('data-map-around', 'object/order')
+    await isWhole()
+
+    // what is found, and what is left out
+    await find(page).fill('compl')
+    await page.getByRole('option', { name: /Complaint/ }).first().tap()
+    await expect(around).toHaveAttribute('data-map-around', 'object/complaint')
+    await page.getByRole('button', { name: 'Close Complaint' }).tap()
     await page.getByRole('button', { name: 'Show', exact: true }).tap()
     await page.getByRole('button', { name: /^Sales/ }).tap()
     await expect.poll(() => address(page).get('area')).toBe('Sales')
     await page.getByRole('button', { name: 'Close', exact: true }).tap()
-    for (const button of await page.locator('button:visible:not([data-stop])').all()) {
-      const size = (await button.boundingBox())!
-      expect(Math.min(size.width, size.height), (await button.textContent()) ?? '').toBeGreaterThanOrEqual(36)
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+
+    // the whole map is there too, and the list. Somebody who turns the phone has more room, and comes back to where they were
+    await page.getByRole('button', { name: 'Whole map' }).tap()
+    await expect(page.locator('[data-map-picture]')).toBeVisible()
+    await rests(page)
+    await page.getByRole('button', { name: 'Close-up' }).tap()
+    await expect(around).toBeVisible()
+    await box(page, 'object/order').or(page.locator('[data-around-middle] [data-stop]')).first().tap()
+    const open = (await entry(page).getAttribute('data-map-entry'))!
+    await page.setViewportSize({ width: 780, height: width })
+    await expect(page.locator('[data-map-picture]')).toBeVisible()
+    await expect(entry(page)).toHaveAttribute('data-map-entry', open)
+    await page.setViewportSize({ width, height: 780 })
+    await expect(around).toHaveAttribute('data-map-around', open)
+    await expect(entry(page)).toHaveAttribute('data-map-entry', open)
     await context.close()
   })
 }

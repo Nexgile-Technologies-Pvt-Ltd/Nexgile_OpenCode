@@ -96,6 +96,17 @@ The list has the same as the picture: what it is, where it stands, how much hang
 
 Whoever uses a mouse or a finger and cannot pull presses twice: **Change**, **Put it somewhere else**, and then the place. A link goes the same way, with **Draw a link from here**.
 
+### On a phone
+
+On a narrow screen the whole map is too small to be pressed. So one thing stands in the middle with what goes with it: above it what leads to it, below it what it leads to, and then the numbers and
+words that speak about it. Press one of them, and it goes to the middle. Each link has its word between the two, and the word can be pressed too. Everything is at least as large as a fingertip.
+
+What is open lies in a sheet at the bottom of the screen, below the picture and never over it. The button at its top, **Show more of it**, pulls it up, and **Show less of it** lets it down again. **Whole map** shows the picture of
+everything, and **Close-up** brings the one thing back.
+
+Everything that can be changed on a large screen can be changed here, and nothing has to be pulled: for a link or for joining two boxes, the page shows as a list what can be the other end, and one
+press takes it. A way through the map is looked for in the same way.
+
 ## Where the boxes stand
 
 Each box gets a place from what it goes with, and keeps it. What somebody moves stays there for everybody, and a new entry goes to a free place beside what it goes with. Each way to

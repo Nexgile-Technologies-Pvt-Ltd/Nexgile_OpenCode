@@ -5,7 +5,7 @@
 import { useMemo, useRef } from 'react'
 import type { TFunction } from 'i18next'
 import { FIRST_KINDS, type Folded, foldedOf, type Graph, type GraphBox, type GraphEntry, type GraphGroup, type GraphLine, graphKey, graphOf, groupsOf } from '@nexgile/agent-ontology/graph'
-import { closedUp, type MapBox, type MapInput, type MapLine, type Place, type Scene, sceneOf } from '@nexgile/agent-picture/map'
+import { closedUp, type MapBox, type MapInput, type MapLine, NOTHING, type Place, type Scene, sceneOf } from '@nexgile/agent-picture/map'
 import { filterOf, isFiltered, type Wanted } from './address'
 import { huesOf } from './areas'
 import type { MapAnswer, MapView, Places } from './source'
@@ -28,7 +28,8 @@ type Known = Record<MapView, Map<string, { place: Place; within: string | undefi
 export interface Own { keys: ReadonlySet<string>; places: Readonly<Partial<Record<MapView, Places>>> }
 const NOTHING_OWN: Own = { keys: new Set(), places: {} }
 
-export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: number, own: Own = NOTHING_OWN): Shown {
+/** `isDrawn`: false where nobody looks at the picture, and then nobody waits until it is worked out where everything stands. */
+export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: number, own: Own = NOTHING_OWN, isDrawn = true): Shown {
   const { entries, places, names } = answer
   const { by, isApart } = wanted
   const view: MapView = by ?? 'none'
@@ -40,23 +41,24 @@ export function useShown(t: TFunction, answer: MapAnswer, wanted: Wanted, wide: 
     return { graph, groups: by ? groupsOf(graph, by) : [] }
   }, [entries, kinds, isApart, by])
   const base = useMemo(() => {
+    if (!isDrawn) return { scene: NOTHING, fresh: new Map<string, Place>() }
     const within = new Map(all.groups.flatMap(({ name, boxes }) => boxes.map(({ key }) => [key, name] as const)))
     const before = new Map([...[...known.current[view]].flatMap(([key, one]) => (one.within === within.get(key) ? [[key, one.place] as const] : [])), ...(own.places[view] ?? []), ...places[view]])
     const scene = sceneOf({ ...inputOf(t, foldedOf(all.graph, all.groups, []), { by, names, mine: own.keys, hues }), places: before, wide })
     known.current[view] = new Map([...before, ...scene.places].map(([key, place]) => [key, { place, within: within.get(key) }]))
     return { scene, fresh: new Map([...scene.places].filter(([key]) => !places[view].has(key))) }
-  }, [all, places, view, by, wide, t, names, own, hues])
+  }, [all, places, view, by, wide, t, names, own, hues, isDrawn])
   return useMemo(() => {
     const isPart = isFiltered(wanted)
     const graph = isPart ? graphOf(entries, filterOf(wanted)) : all.graph
     const there = new Map(graph.boxes.map((box) => [box.key, box]))
     const groups = isPart ? all.groups.flatMap((group): GraphGroup[] => { const boxes = group.boxes.flatMap(({ key }) => there.get(key) ?? []); return boxes.length > 0 ? [{ ...group, boxes }] : [] }) : all.groups
     const folded = foldedOf(graph, groups, by ? wanted.folded : [])
-    if (!isPart && !folded.groups.some(({ isFolded }) => isFolded)) return { graph, folded, ...base }
+    if (!isDrawn || (!isPart && !folded.groups.some(({ isFolded }) => isFolded))) return { graph, folded, ...base }
     const stands = base.scene.places
     const kept = isPart ? closedPlaces(stands, by ? folded.groups.map(({ boxes }) => boxes) : [graph.boxes]) : stands
     return { graph, folded, scene: sceneOf({ ...inputOf(t, folded, { by, names, mine: own.keys, hues }), places: new Map([...stands, ...kept]), wide }), fresh: base.fresh }
-  }, [base, all, wanted, by, entries, names, wide, t, own, hues])
+  }, [base, all, wanted, by, entries, names, wide, t, own, hues, isDrawn])
 }
 function closedPlaces(places: Places, groups: ReadonlyArray<readonly GraphBox[]>): Places {
   return new Map(groups.flatMap((boxes) => [...closedUp(new Map(boxes.flatMap(({ key }) => (places.has(key) ? [[key, places.get(key)!] as const] : []))))]))

@@ -162,6 +162,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 1440], ['light', 390]] a
     const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: theme, baseURL: stack.web, ...(width < 500 && { hasTouch: true, isMobile: true }) })
     await open(page)
     await expectNoSeriousViolations(page)
+    if (width < 500) await page.locator('[data-map-near="false"]').click()
     await page.locator('[data-map-closer]').click()
     await page.locator('[data-map-closer]').click()
     await page.locator('[data-map-closer]').click()
