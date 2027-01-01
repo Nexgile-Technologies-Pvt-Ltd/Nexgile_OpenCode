@@ -20,7 +20,7 @@ import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuest
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
-import { type Plan, PLAN_LIMITS, planQuestion, tellPlan, tellPlans } from '@nexgile/data-across/plan'
+import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type PartnersFound, runPlan } from '@nexgile/data-across/run'
 import { type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
