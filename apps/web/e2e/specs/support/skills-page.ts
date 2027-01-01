@@ -23,6 +23,8 @@ export async function skillDeeds(row: Locator): Promise<SkillDeed[]> {
   const page = row.page()
   await row.locator('[data-row-menu]').click()
   const entries = await page.locator('[data-row-actions] [data-row-action]').evaluateAll((list) => list.map((entry) => entry.getAttribute('data-row-action')))
+  // the menu takes the keys once it has the focus, in Safari a moment after its entries are there
+  await expect(page.locator('[data-row-actions]:focus-within')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-row-actions]')).toHaveCount(0)
   return DEEDS.filter((deed) => entries.includes(deed))
