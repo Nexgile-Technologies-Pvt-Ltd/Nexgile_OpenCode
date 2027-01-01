@@ -80,6 +80,10 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_WRITES_ON', () => {
     // the letter goes into the first one
     const first = "document.body.prepend(Object.assign(document.createElement('textarea'), { ariaLabel: 'Note' }))"
     expect(await lostWith("title.value = 'Mine'", { atOnce: "title.value = 'Old'", first, window: true })).toEqual([{ ...LINE, when: 'after', how: 'before', shows: 'Old' }])
+    // and a list, in which nobody writes
+    const list = "document.body.append(Object.assign(document.createElement('select'), { ariaLabel: 'How often', innerHTML: '<option>day<option selected>week' }))"
+    const choose = (what: string) => `document.querySelector('select').value = '${what}'`
+    expect(await lostWith(choose('week'), { atOnce: choose('day'), first: list })).toEqual([{ ...LINE, field: 'How often', when: 'after', how: 'before', shows: 'day' }])
   }, 30_000)
 
   test('a form that keeps the words says nothing, and behind a window nobody writes', async () => {

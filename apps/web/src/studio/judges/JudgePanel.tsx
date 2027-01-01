@@ -25,6 +25,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useHolds } from '../seen'
 import { untilGone } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { isGroup, keepUnsent, unsentOf } from '../unsent'
@@ -314,6 +315,7 @@ function Edit({ client, orgId, shown: { judge, file }, roles, onSaved, onStale }
   const [isSent, setIsSent] = useState(false)
   const [refused, setRefused] = useState(NOTHING_REFUSED)
   const once = useOnce()
+  const untilHolds = useHolds(file)
   const { busy, error, run } = useStep(undefined, judgesProblem)
   const saved = draftOf(file)
   const draft = kept?.draft ?? saved
@@ -330,10 +332,10 @@ function Edit({ client, orgId, shown: { judge, file }, roles, onSaved, onStale }
       const body = { base: kept.base, file: cleaned(draft) as unknown as Record<string, unknown>, note: note.replaceAll(/\s+/g, ' ').trim() }
       try {
         const now = await once(body, (idempotencyKey) => client.call('studio.judges.write', { params: { orgId, judgeId: judge.id }, body }, { idempotencyKey }))
+        await untilHolds(() => onSaved(now.judge.version))
         keep(null)
         setNote('')
         setIsSent(false)
-        onSaved(now.judge.version)
       } catch (caught) {
         setRefused(wrongFields(caught))
         if (reasonOf(caught) === 'newer_version') onStale()

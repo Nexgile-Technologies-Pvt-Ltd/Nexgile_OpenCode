@@ -216,7 +216,8 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const saveNow = useCallback(async (after?: () => void) => {
     const isSaved = await store.save(message.trim(), { named: true })
     if (isSaved) {
-      setMessage('')
+      // what somebody writes about the next one meanwhile stays
+      setMessage((now) => (now === message ? '' : now))
       // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second
       // press of a button that waits
       const { activeElement } = document

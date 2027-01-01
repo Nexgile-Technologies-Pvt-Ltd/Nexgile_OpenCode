@@ -487,7 +487,8 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     // a cell that is not right yet keeps the table from being saved, and the list beside it says which
     setRefused(!isSaved && refused === null && both.length === 0)
     if (isSaved) {
-      setMessage('')
+      // what somebody writes about the next one meanwhile stays
+      setMessage((now) => (now === message ? '' : now))
       // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second
       // press of a button that waits
       const { activeElement } = document

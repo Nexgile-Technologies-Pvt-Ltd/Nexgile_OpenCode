@@ -18,7 +18,7 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { useSeen } from '../seen'
+import { useHolds, useSeen } from '../seen'
 import { isUnanswered } from '../studio-errors'
 import { agentName, amounts, nextLookWords, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
 
@@ -52,6 +52,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   const [said, setSaid] = useState<Said | null>(null)
   const [asked, setAsked] = useState<{ isOn: boolean; set: Set; says: Said } | null>(null)
   const once = useOnce()
+  const untilHolds = useHolds(watch)
   const { busy, error, run, isDone } = useStep(onChanged, findingsProblem)
   const now = { ...setOf(watch), ...typed }
   const isChanged = !isSame(now, setOf(watch))
@@ -77,9 +78,9 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
     const timeZone = version === 0 ? (browserTimeZone() ?? watch.timeZone) : watch.timeZone
     const body = { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) }
     await orTold(once({ isOn, now }, (idempotencyKey, sent) => client.call('studio.watches.set', { params, body: sent }, { idempotencyKey }), body))
+    await untilHolds(onChanged)
     setTyped(null)
     setSaid(says)
-    onChanged()
   })
   const usd = (amount: string) => formatDollars(Number(amount), { short: true })
   const { shared } = watch
