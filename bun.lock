@@ -679,6 +679,7 @@
       "dependencies": {
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/db": {
