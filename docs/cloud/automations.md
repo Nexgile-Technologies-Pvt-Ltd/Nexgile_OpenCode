@@ -29,6 +29,8 @@ Use what came in by its name in the instructions, such as `{{event.title}}`. A t
 
 Comments and pull requests start a task only when they come from people who may write to the repository. You can change that for each start.
 
+What changes in a pull request in the first minute or so belongs to its opening. So a task that waits for "a pull request was updated" begins with the change after that.
+
 ## Let a tool of your own start it
 
 **Make an address** gives the task a web address of its own. Whatever can send a message there, a build, a form, a monitor or a script, starts the task, and the run gets what the message said. The address is shown once. Whoever has it can start this task and nothing else, so keep it where your tool keeps its passwords. **Make a new address** ends the old one at once. Ask for a signature when your tool can send one.
