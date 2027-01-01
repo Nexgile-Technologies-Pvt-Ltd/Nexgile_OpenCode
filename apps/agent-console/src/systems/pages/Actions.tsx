@@ -4,6 +4,7 @@ import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '
 import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { LookFor } from '@nexgile/ui/look-for'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
@@ -82,7 +83,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
           <div className="flex flex-wrap items-end gap-3">
             <label className="block w-full text-label sm:w-72">
               <span className="mb-1 block text-secondary">{t('connections.actions.find')}</span>
-              <input type="search" value={text} maxLength={200} onChange={(event) => setText(event.target.value)} className={FIELD} />
+              <LookFor value={text} maxLength={200} onLook={setText} className={FIELD} />
             </label>
             {app.parts && (
               <label className="block w-full text-label sm:w-60">

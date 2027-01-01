@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { type AllHostedForOperators, type HostedForOperators, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedWindow } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDate, formatDateTime, formatDateTimeRange, formatList, formatNumber, zoneName } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -133,7 +134,7 @@ function AllRuntimes({ client, find, list: { items, status, error, hasMore, load
       )}
       <div role="search" className="relative w-full max-w-sm">
         <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-        <input type="search" dir="auto" maxLength={100} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t('studio.hosted.operators.find')} placeholder={t('studio.hosted.operators.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-runtime="" />
+        <LookFor dir="auto" maxLength={100} value={words} onLook={setWords} aria-label={t('studio.hosted.operators.find')} placeholder={t('studio.hosted.operators.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-runtime="" />
       </div>
       {status === 'loading' && <LoadingRows label={t('studio.hosted.operators.loading')} />}
       <SaidHere>{status === 'ready' && items.length === 0 && <p>{t(find ? 'studio.hosted.operators.foundNone' : 'studio.hosted.operators.none')}</p>}</SaidHere>

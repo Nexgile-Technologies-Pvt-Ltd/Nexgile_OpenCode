@@ -9,6 +9,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import {
   memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -100,7 +101,7 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
   return (
     <div role="search" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <label id={`${id}-what`} htmlFor={id} className="text-label-sm font-medium">{label}</label>
-      <input id={id} type="search" dir="auto" maxLength={L.query} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
+      <LookFor id={id} dir="auto" maxLength={L.query} value={words} onLook={setWords} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
     </div>
   )
 }

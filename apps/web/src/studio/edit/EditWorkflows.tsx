@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { formAt } from '@nexgile/agent-spec/forms'
 import { groupsOfStep, isOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_FILE_KINDS } from '@nexgile/platform-client'
@@ -24,6 +25,7 @@ import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { focusFirst } from '../../settings/components/show-dialog'
+import { whenIdle } from '../../specs/editor/when-idle'
 import { contextOf } from '../canvas/facts'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
@@ -146,6 +148,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const closeNotes = notesOf?.closePage
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const marks = useJoinedMarks(useJoinedMarks(usePinMarks(usePins(client, params, true), model, shownId), useScoreMarks({ client, projectId: project.id, model, workflow: shownId, picture })), useComputerMarks({ client, projectId: project.id, workflow: shownId, picture, mayStop: true }))
+  // The format of a workflow is made ready in a quiet moment. Made when the first step is opened, it keeps a slow computer from answering that press
+  useEffect(() => whenIdle([() => void formAt(saved, path, ['title'])]), [saved, path])
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */

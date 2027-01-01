@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChartColumn, Download, Search, Server } from 'lucide-react'
 import { memberAllows, type PlatformClient, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type StudioAllRuntimes } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDay, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -140,7 +141,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
               {page.lines.length >= SEARCH_FROM || asked.search ? (
                 <div className="flex w-full min-w-0 flex-col gap-1 sm:w-80">
                   <label htmlFor={`${id}-search`} className={LABEL}>{t('studio.allRuntimes.search')}</label>
-                  <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><input id={`${id}-search`} type="search" value={words} maxLength={200} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-lines-search="" /></span>
+                  <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><LookFor id={`${id}-search`} value={words} maxLength={200} onLook={setWords} className={`${FIELD} h-9 w-full ps-8`} data-lines-search="" /></span>
                 </div>
               ) : <span />}
               <p role="status" className="text-label-sm text-secondary" data-lines-found={found.length}>

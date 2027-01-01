@@ -1,5 +1,6 @@
 /** `areas/<area>/connections`: all connections of the area. Beside the list stands the one that is open, where the window has room for both. */
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { LookFor } from '@nexgile/ui/look-for'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { Waiting } from '../../mcp/pages/ServerList.tsx'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
@@ -59,10 +60,9 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
     const timer = setTimeout(() => `/${path}` !== address.here() && address.go(path, { replace: true }), WRITTEN_MS)
     return () => clearTimeout(timer)
   }, [address, path])
-  const wanted = useDeferredValue(find)
-  const lines = useLines(all, wanted)
+  const lines = useLines(all, find)
   const isLong = useIsLong(find !== '' || all.length > FEW)
-  useHeard(() => (known.data && wanted.trim() !== '' ? (lines.length === 0 ? t('connect.list.nothing') : t('connect.list.count', { count: lines.length })) : ''), { when: wanted.trim() })
+  useHeard(() => (known.data && find.trim() !== '' ? (lines.length === 0 ? t('connect.list.nothing') : t('connect.list.count', { count: lines.length })) : ''), { when: find.trim() })
 
   const back = <BackToAll area={area.id} find={find.trim()} />
   const typed = useMemo((): TypedNow => new Map(), [area.id, open])
@@ -107,7 +107,7 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
               {isLong && (
                 <label className="block text-label sm:max-w-80">
                   <span className="mb-1 block text-secondary">{t('connect.list.find')}</span>
-                  <input type="search" value={find} maxLength={200} onChange={(event) => setFind(event.target.value)} className={FIELD} />
+                  <LookFor value={find} maxLength={200} onLook={setFind} className={FIELD} />
                 </label>
               )}
               {list}

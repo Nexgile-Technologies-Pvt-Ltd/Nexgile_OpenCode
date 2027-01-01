@@ -3,7 +3,7 @@
  * for it, the question that only a person can answer, how it stands, how to repair it, and what in the records of the connected Runtimes proves it. Beside
  * them who has looked through the set, and the report for an auditor.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { startTransition, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import {
@@ -218,7 +218,7 @@ function Proof({ rule, of, areas }: { rule: LawRule; of: string; areas: readonly
         ))}
         {shown?.some((area) => rule.proof.some((kind) => casesOf(kind, area) !== null)) && <p className="text-secondary" data-set-to-console="">{t('studio.allRuntimes.toConsole')}</p>}
         {areas !== null && rule.proof.length > 0 && areas.length > AREAS_SHOWN && (
-          <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">
+          <button type="button" aria-expanded={showsAll} onClick={() => startTransition(() => setShowsAll(!showsAll))} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">
             {t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}
           </button>
         )}

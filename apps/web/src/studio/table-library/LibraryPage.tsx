@@ -7,6 +7,7 @@ import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search, Table2 } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioDecisionTableInfo, type StudioDecisionTableList } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -50,7 +51,7 @@ function Tools({ tables, search, waits, onChange }: { tables: readonly StudioDec
       {canSearch && (
         <div className="relative flex min-w-0 flex-1 basis-48 items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-          <input type="search" dir="auto" aria-label={t('studio.tableLibrary.find')} placeholder={t('studio.tableLibrary.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-table="" />
+          <LookFor dir="auto" aria-label={t('studio.tableLibrary.find')} placeholder={t('studio.tableLibrary.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onLook={setWords} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-table="" />
         </div>
       )}
       {(waiting > 0 || waits) && (

@@ -199,6 +199,19 @@ Each file that somebody saves in a test stays in that folder, under the name tha
 On a machine without a language (`LANG` is empty, as in a container) put `LANG=C.UTF-8` before it, or Chromium calls each file whose name has an umlaut
 `download`.
 
+### What makes a person wait on a slow computer
+
+```bash
+NEXGILE_E2E_SLOW_KEYS=/tmp/keys.jsonl bun run test:e2e:web -- studio/units.e2e.ts -g @speed --project=chromium --workers=1 --timeout=300000
+```
+
+The tests with `@speed` measure how long a page takes until it is there. With this switch each page that a test leaves is used afterwards too:
+Chromium is made four times slower, and each field, each list to choose from, each tick and each thing that opens gets a press or some letters
+(`packages/ui/src/lib/slow-keys.ts`). A line says how many milliseconds went by until something was painted. Up to 200 nobody notices it, and
+from 500 on people type without seeing what. Other programs beside it are measured too, so look again at what is slow, with one test alone.
+What usually helps is `LookFor` (`@nexgile/ui/look-for`) for a field that finds something in a long list, and a component of its own for each
+line of that list. It works for the tests of the Console too.
+
 ## Fixtures
 
 Import `test` and `expect` from `support/fixtures.ts`, never from `@playwright/test`:

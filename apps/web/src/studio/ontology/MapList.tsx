@@ -3,6 +3,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useId, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { useKeptBar } from '../kept-bar'
 import { SUMMARY } from '../layout'
@@ -84,7 +85,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('studio.map.filter.search')}</label>
-          <input id={`${id}-search`} type="search" dir="auto" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} className={`${FIELD} h-8 w-full text-label-sm`} />
+          <LookFor id={`${id}-search`} dir="auto" maxLength={200} value={search} onLook={setSearch} className={`${FIELD} h-8 w-full text-label-sm`} />
         </div>
       </div>
       <details open={chosen > 0 || undefined} className="min-w-0">

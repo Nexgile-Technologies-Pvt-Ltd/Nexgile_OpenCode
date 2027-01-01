@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingList, type StudioFindingState } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDateTime, formatDay, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -119,7 +120,7 @@ export function FindingsView({ orgSlug, agentName: nameOfOne, beside, asked, onA
           <search className="flex min-w-0 flex-wrap items-end gap-3">
             <div className="flex w-full min-w-0 flex-col gap-1 sm:w-72">
               <label htmlFor={`${id}-search`} className={LABEL}>{t('studio.findings.search')}</label>
-              <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><input id={`${id}-search`} type="search" value={words} maxLength={200} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-findings-search="" /></span>
+              <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><LookFor id={`${id}-search`} value={words} maxLength={200} onLook={setWords} className={`${FIELD} h-9 w-full ps-8`} data-findings-search="" /></span>
             </div>
             {choice('state', t('studio.findings.filter.state'), asked.state, [['', `${t('studio.findings.filter.open')}${count(['new', 'back', 'seen', 'working'])}`], ...STUDIO_FINDING_STATES.map((state) => [state, `${t(STATES[state])}${count([state])}`] as const), ['all', `${t('studio.findings.filter.all')}${count(STUDIO_FINDING_STATES)}`]], (state) => onAsked({ ...asked, state: state as Asked['state'] }))}
             {choice('severity', t('studio.findings.filter.severity'), asked.severity, [['', t('studio.findings.filter.any')], ...STUDIO_SEVERITIES.map((one) => [one, severityWord(t, one)] as const)], (severity) => onAsked({ ...asked, severity: severity as Asked['severity'] }))}

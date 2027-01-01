@@ -4,7 +4,7 @@
  */
 import { moveFrom, nameOfStep, type Picture, type PictureStep, runCardSize, RunOnPicture, startZoom, pixel } from '@nexgile/agent-picture'
 import { PictureRoom, START_ICON, StartBox } from '@nexgile/agent-picture/page'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
@@ -123,7 +123,8 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
   const current = active ?? open?.key ?? null
   const choose = (key: string): void => {
     setActive(key)
-    setChosen({ step: key, rounds })
+    // the step is marked at once, and what it did follows: with 500 rounds that took a quarter of a second on a slow computer
+    startTransition(() => setChosen({ step: key, rounds }))
   }
 
   // the address of what is shown, without a new page to go back to

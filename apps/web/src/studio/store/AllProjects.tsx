@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { INDUSTRIES } from '@nexgile/agent-spec/app-store'
 import { STUDIO_STORE_AREAS, type StudioStoreArea } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -53,7 +54,7 @@ function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onW
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
+          <LookFor id={id} dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onLook={setWords} className={`${FILTER_FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
         </div>
         <div role="group" aria-label={t('studio.store.find.industry')} className="flex min-w-0 flex-wrap items-center gap-2">
           {[null, ...INDUSTRIES].map((industry) => {

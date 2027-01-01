@@ -6,6 +6,7 @@ import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { STUDIO_HOSTED_COPIES as C, STUDIO_HOSTED_HISTORY, type StudioHostedCopy, type StudioHostedHistory, type StudioHostedHistoryOf, type StudioHostedRestore, type StudioHostedTakeaway, type StudioHostedUpdate } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatBytes, formatDateTime, formatNumber } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice } from '../../../pages/page-parts'
@@ -131,7 +132,7 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
       {(isSearched || total > 0 || words !== '') && (
         <div role="search" className="relative w-full max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={100} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t('studio.hosted.history.find')} placeholder={t('studio.hosted.history.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find="" />
+          <LookFor id={id} dir="auto" maxLength={100} value={words} onLook={setWords} aria-label={t('studio.hosted.history.find')} placeholder={t('studio.hosted.history.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find="" />
         </div>
       )}
       <SaidHere>{status === 'ready' && total > 0 && <p className="text-label-sm text-secondary" data-hosted-found={total}>{t(isSearched ? 'studio.hosted.history.found' : 'studio.hosted.history.count', { count: total, formatted: formatNumber(total) })}</p>}</SaidHere>
