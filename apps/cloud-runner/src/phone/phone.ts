@@ -49,6 +49,8 @@ export class Phone {
   private apps: Map<string, string> | null = null
   private installs = 0
   private looking = false
+  private isAsking = false
+  private asksAgainAt = 0
   private walk: PhoneState['walk']
   private memory = 0
   private usedAt: number
@@ -177,6 +179,17 @@ export class Phone {
     this.o.changed()
   }
 
+  /** How it is set, and which app is on it, as it is now. A phone that is slow with the answer is left alone for longer: it would do nothing else. */
+  private async lookAround(): Promise<void> {
+    if (this.isAsking || this.o.now() < this.asksAgainAt) return
+    this.isAsking = true
+    const from = this.o.now()
+    await this.read().catch(() => undefined)
+    await this.look()
+    this.isAsking = false
+    this.asksAgainAt = this.o.now() + 4 * (this.o.now() - from)
+  }
+
   /** Something was done on it: how it is set, and which app is in front, may be another now. */
   acted(): void {
     this.surface.eager()
@@ -217,10 +230,7 @@ export class Phone {
     if (isUsed) this.usedAt = this.o.now()
     if (!this.device) return
     // Who watches sees what is true, also when it was done from a terminal
-    if (isUsed) {
-      void this.read().catch(() => undefined)
-      void this.look()
-    }
+    if (isUsed) void this.lookAround()
     if (Math.abs(memoryBytes - this.memory) > 20 << 20) {
       this.memory = memoryBytes
       this.o.changed()

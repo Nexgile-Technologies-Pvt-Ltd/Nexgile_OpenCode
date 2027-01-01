@@ -182,6 +182,26 @@ describe('what is on it', () => {
     w.running.get(0)!.shell('pm uninstall com.example.notes')
     await until(() => line() === undefined)
   })
+
+  test('who watches sees which apps are there: an app is described once for each installation, and a slow phone is asked seldom', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    await w.phones.watch('phone-1', {}, mia)
+    const phone = w.running.get(0)!
+    const asked = (start: string) => phone.heard.filter(line => line.startsWith(start)).length
+    phone.shell('cmd package install -r -t -S 1', Buffer.from(readFileSync(w.apk('a.apk'))))
+    await until(() => w.phones.state().phones[0]?.installed !== undefined)
+    const looks = asked('cmd package list')
+    await until(() => asked('cmd package list') >= looks + 2)
+    expect(asked('dumpsys package')).toBe(1)
+
+    phone.slowMs = 100
+    await Bun.sleep(400)
+    const before = asked('cmd package list')
+    await Bun.sleep(1_500)
+    expect(asked('cmd package list') - before).toBeLessThanOrEqual(2)
+  })
 })
 
 describe('its end', () => {

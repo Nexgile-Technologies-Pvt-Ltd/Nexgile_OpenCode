@@ -39,12 +39,15 @@ const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 const HELD = { upright: [0, 0, 0], turned: [0, 0, 90] } as const
 const PHYSICAL_ROTATION = 1
 
+/** An app is not translated for the processor when it is installed: without the processor's help that takes longer than it saves. Older systems know another word. */
+const INSTALL_AS_IT_IS = 'setprop pm.dexopt.install $([ "$(getprop ro.build.version.sdk)" -ge 34 ] && echo skip || echo extract)'
+
 /**
  * Android ends its own services when one of them does not answer for a minute. Without the help of the processor they cannot, so Android would begin again and
  * again. It has a setting for slow computers, which counts for what starts after it. Answers whether the phone took it: one of a shop's images does not.
  */
 export async function makePatient(adb: Pick<Adb, 'shell'>): Promise<boolean> {
-  const words = `setprop ro.hw_timeout_multiplier ${PATIENCE} && pidof zygote64 > /dev/null && setprop ctl.restart zygote; getprop ro.hw_timeout_multiplier`
+  const words = `${INSTALL_AS_IT_IS}; setprop ro.hw_timeout_multiplier ${PATIENCE} && pidof zygote64 > /dev/null && setprop ctl.restart zygote; getprop ro.hw_timeout_multiplier`
   return (await adb.shell(`su 0 sh -c ${quoted(words)}`, { limitMs: 30_000 })).out.trim() === String(PATIENCE)
 }
 
@@ -55,6 +58,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private pressed: { x: number; y: number } | null = null
   /** Its natural size, and how it is held: quarter turns from upright. */
   private quarters = 0
+  private installed = new Map<string, { at: string; folder: string }>()
 
   constructor(
     private readonly adb: Adb,
@@ -307,19 +311,22 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     return app ? { app } : {}
   }
 
-  /** The apps that somebody installed, with when. */
+  /**
+   * The apps that somebody installed, with when. Each installation has a folder of its own, which the list of the apps says at once. When it was is known by
+   * the description of the app alone, which is long work for a phone, so that is asked for once for each installation.
+   */
   async packages(): Promise<Map<string, string>> {
-    const said = await this.adb.run('dumpsys package packages | grep -E "^  Package \\[|lastUpdateTime=| flags=\\["')
-    const found = new Map<string, string>()
-    let name = ''
-    let at = ''
+    const said = await this.adb.run('cmd package list packages -3 -f')
+    const found = new Map<string, { at: string; folder: string }>()
     for (const line of said.split('\n')) {
-      const next = /^ {2}Package \[([^\]]+)\]/.exec(line)?.[1]
-      if (next) [name, at] = [next, '']
-      at = /lastUpdateTime=(.*)/.exec(line)?.[1]?.trim() ?? at
-      if (/ flags=\[/.test(line) && !/ (?:SYSTEM|UPDATED_SYSTEM_APP) /.test(line) && name) found.set(name, at)
+      const [, folder, name] = /^package:(.+)=([\w.]+)\s*$/.exec(line) ?? []
+      if (!folder || !name) continue
+      const known = this.installed.get(name)
+      const at = known?.folder === folder ? known.at : /lastUpdateTime=(.*)/.exec(await this.adb.run(`dumpsys package ${quoted(name)} | grep -m1 lastUpdateTime`))?.[1]?.trim() ?? ''
+      found.set(name, { at, folder })
     }
-    return found
+    this.installed = found
+    return new Map([...found].map(([name, { at }]) => [name, at]))
   }
 
   async open(app: string): Promise<void> {

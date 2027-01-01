@@ -96,7 +96,8 @@ export async function serveEmulator(phone: MadeUpPhone, ports: { service: number
       if (command === 'made-up die') return onDie()
       if (command === 'made-up place') return socket.end(`${JSON.stringify({ out: JSON.stringify(phone.placeNow), code: 0 })}\n`)
       if (phone.isHanging) return
-      socket.end(`${JSON.stringify(isBooted() || !command?.startsWith('getprop') ? phone.shell(command ?? '', Buffer.from(input ?? '', 'base64')) : { out: '\n', code: 0 })}\n`)
+      const answer = isBooted() || !command?.startsWith('getprop') ? phone.shell(command ?? '', Buffer.from(input ?? '', 'base64')) : { out: '\n', code: 0 }
+      setTimeout(() => socket.end(`${JSON.stringify(answer)}\n`), phone.slowMs)
     })
   })
   const listening = (server: net.Server, port: number): Promise<number> => new Promise((resolve, reject) => {
