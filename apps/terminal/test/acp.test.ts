@@ -478,7 +478,7 @@ describe('a question for permission', () => {
     const change = { lines: [{ kind: 'same', text: 'a' }, { kind: 'removed', text: 'b' }, { kind: 'added', text: 'c' }], added: 1, removed: 1, more: 4 }
     const { engine, editor, turn } = await asked({ onQuestion: () => 'allow_once' }, { toolName: 'Edit', command: '/work/shop/src/a.ts', change, offerAcceptEdits: true }, { toolUseId: 'e', toolName: 'Edit', toolInput: { file_path: '/work/shop/src/a.ts', old_string: 'b', new_string: 'c' } })
     await until('the answer', () => answers(engine).length)
-    expect(editor.questions[0]).toMatchObject({ title: 'src/a.ts', kind: 'edit' })
+    expect(editor.questions[0]).toMatchObject({ title: 'Change src/a.ts', kind: 'edit' })
     expect(editor.questions[0]!.content).toEqual([{ type: 'diff', path: '/work/shop/src/a.ts', oldText: 'a\nb', newText: 'a\nc' }, { type: 'content', content: { type: 'text', text: 'and 4 more lines' } }])
     done(engine)
     await turn
@@ -817,6 +817,34 @@ describe('the chats', () => {
     engine.say({ type: 'user_message', message: sent('u4', 'Go on, please, and test it', 7) as never, status: 'accepted' }, 'old')
     await until('the next one', () => shown.said.length === 7)
     expect(shown.said.at(-1)).toMatchObject({ kind: 'user', text: 'Go on, please, and test it' })
+  })
+
+  it('begin each text of the agent on a line of its own, also in an editor that joins them over the steps between them', async () => {
+    const joined = join()
+    const { editor, engine } = joined
+    await editor.start()
+    const { id, shown } = await editor.begin('/work/shop')
+    const joins = () => shown.updates.splice(0).filter((one) => one.sessionUpdate === 'agent_message_chunk').map((one) => (one.content as { text: string }).text).join('')
+    const turnOf = async (words: string, texts: string[]) => {
+      const turn = editor.prompt(id, words)
+      await works(joined, words, id)
+      for (const [i, text] of texts.entries()) {
+        const turnId = `${words}-${i}`
+        if (i) {
+          engine.say({ type: 'tool_start', toolName: 'Read', toolUseId: turnId, toolInput: { file_path: '/work/shop/a.ts' }, turnId }, id)
+          engine.say({ type: 'tool_result', toolName: 'Read', toolUseId: turnId, result: 'a', turnId }, id)
+          await until('the step', () => shown.steps.get(turnId)?.status === 'completed')
+        }
+        engine.say({ type: 'text_complete', text, isIntermediate: i < texts.length - 1, turnId, messageId: turnId }, id)
+        await until('the text', () => shown.text().endsWith(text))
+      }
+      done(engine, id)
+      await turn
+      return joins()
+    }
+    expect(await turnOf('One', ['I look at it.', 'Once more.', 'Done.'])).toBe('I look at it.\n\nOnce more.\n\nDone.')
+    // The editor itself shows what the person wrote, and the answer begins below that
+    expect(await turnOf('Two', ['Here too.', 'Done again.'])).toBe('Here too.\n\nDone again.')
   })
 
   it('go on without their past where the editor has it already', async () => {

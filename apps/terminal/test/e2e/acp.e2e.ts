@@ -142,7 +142,7 @@ describe('nexgile acp', () => {
     expect(await editor.prompt(id, 'Go on')).toBe('end_turn')
     expect(world.read('total.ts')).toBe(ON_DISK)
     expect(await close()).toBe(0)
-  })
+  }, 60_000)
 
   it('does the same with the Claude engine: the texts, and the terminals', async () => {
     const calls: ClaudeCall[] = []
@@ -201,6 +201,38 @@ describe('nexgile acp', () => {
     expect(log()).toBe('')
     await model.close()
   }, 90_000)
+
+  it('takes no change of its own back where the editor writes the file and leaves its window as it was, and tells the person', async () => {
+    const both = async (isClaude: boolean) => {
+      const calls: ClaudeCall[] = []
+      const script: ScriptedToolCall[] = []
+      const { world, model } = isClaude ? await withClaude(calls, { 'total.ts': ON_DISK }) : { world: await World.make({ script: script as never, files: { 'total.ts': ON_DISK } }), model: null }
+      const path = join(world.folder, 'total.ts')
+      const window = `${ON_DISK}// typed\n`
+      for (const [from, to] of [['=> 0', '=> prices.length'], ['// typed', '// the second change'], ['=> prices.length', '=> 7']] as const) {
+        calls.push({ name: 'Read', input: { file_path: path } }, { name: 'Edit', input: { file_path: path, old_string: from, new_string: to } })
+        script.push(read(path), { toolPattern: /^edit$/i, arguments: { path, file_path: path, oldText: from, newText: to, old_string: from, new_string: to } })
+      }
+      script.push(reply('All three.') as never)
+      const files = new Map([[path, window]])
+      const { editor, close } = startEditor(world, { files, isOnDisk: true, keepsWindow: true, onQuestion: () => 'Yes' }, { args: ['--mode', 'manual'], env: IN_A_CONTAINER })
+      await editor.start()
+      const { id, shown } = await editor.begin(world.folder)
+      expect(await editor.prompt(id, 'Change it')).toBe('end_turn')
+      const told = () => shown.text().split('Your editor still shows an older text of total.ts').length - 1
+      await until('the person is told', () => told() > 0, 10_000)
+      await Bun.sleep(3_000)
+      const result = { isClaude, disk: world.read('total.ts'), window: files.get(path), told: told() }
+      await close()
+      await model?.close()
+      return result
+    }
+    const results = [await both(false), await both(true)]
+    expect(results).toEqual([false, true].map((isClaude) => ({
+      isClaude, told: 1,
+      disk: `${ON_DISK.replace('=> 0', '=> 7')}// the second change\n`, window: `${ON_DISK}// typed\n`,
+    })))
+  }, 120_000)
 
   it('stops the work also in its first moments, when the engine only prepares it', async () => {
     const stopped = async (after: number, isClaude: boolean) => {

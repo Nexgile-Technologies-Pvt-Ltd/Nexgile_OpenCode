@@ -203,6 +203,27 @@ describe('the full screen', () => {
     expect(shown.quits).toBe(1)
   })
 
+  it('hears a Stop also while the message is on its way, and does not let it overtake the message', async () => {
+    const shown = await chat()
+    const arrives = Promise.withResolvers<void>()
+    shown.engine.answers.sendMessage = () => arrives.promise
+    shown.engine.say({ type: 'complete' })
+    shown.type('Delete the old reports')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.engine.called('sendMessage')).toHaveLength(2)
+    shown.key('escape')
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toEqual([])
+    arrives.resolve()
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toEqual([['chat-1']])
+    // A second Escape finds nothing on its way any more
+    shown.key('escape')
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toHaveLength(1)
+  })
+
   it('never leaves an agent at work with a Ctrl+C that was meant to stop it', async () => {
     const shown = await chat()
     const press = () => shown.key('text', { text: 'c', ctrl: true })

@@ -57,6 +57,8 @@ const sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms)
 export class EditorFiles {
   /** What the disk and the editor held when they were the same the last time, by path */
   private readonly known = new Map<string, string>()
+  /** What the editor was told to write last, as long as it still holds an older text: some write the file and leave their window as it was */
+  private readonly given = new Map<string, string>()
   /** When commands and tools of the agent ran: what they wrote, the editor may not have seen yet */
   private readonly calls = new Map<string, { from: number; to: number; isBackground: boolean }>()
   /** Calls that change a file now, by path */
@@ -81,6 +83,7 @@ export class EditorFiles {
   }
 
   private know(path: string, text: string): void {
+    this.given.delete(path)
     this.known.delete(path)
     this.known.set(path, hashOf(text))
     if (this.known.size > MAX_KNOWN) this.known.delete(this.known.keys().next().value!)
@@ -116,9 +119,9 @@ export class EditorFiles {
       // The disk is as it was when both were the same, so it was the person who typed
       if (known === hashOf(disk.text)) return { kind: 'unsaved', text }
       const isOurs = this.wasWrittenHere(disk.mtimeMs)
-      // The editor holds what was there before the agent wrote: it did not look at the disk since
-      if (isOurs && known === hashOf(text)) {
-        await this.show(path, disk)
+      // The editor holds what was there before somebody wrote the file, and nobody typed since: what is on the disk is newer, whoever wrote it
+      if (known === hashOf(text)) {
+        if (isOurs) await this.show(path, disk)
         return { kind: 'same' }
       }
       if (this.now() - disk.mtimeMs < SEES_WITHIN_MS) { await sleep(ASKS_EACH_MS); continue }
@@ -143,11 +146,17 @@ export class EditorFiles {
 
   /** The editor takes the text over. Where it does not, it reads the file again by itself, at the latest when the person looks at it. */
   private async show(path: string, { text, isPlain }: OnDisk): Promise<void> {
-    if (!isPlain) return
+    if (!isPlain || !this.editor.write || this.given.get(path) === hashOf(text)) return
+    // It may write the file for that, and then the agent's text is there and not one of the person
+    const call = `given ${path}`
+    this.callBegins(call)
     try {
-      await this.editor.write?.(path, text)
+      await this.editor.write(path, text)
+      this.given.set(path, hashOf(text))
     } catch {
       return
+    } finally {
+      this.callEnds(call)
     }
     await this.compare(path)
   }
@@ -205,6 +214,7 @@ export class EditorFiles {
       // What counts is the disk: one that said no may have written, and one that said yes may keep the text to itself. A formatter may have changed it
       const now = await onDisk(path)
       if (!now || (now.text === before.text && plain(now.text) !== plain(text))) return false
+      this.given.set(path, hashOf(now.text))
       await this.compare(path)
       return true
     })
