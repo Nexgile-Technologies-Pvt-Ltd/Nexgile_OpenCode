@@ -20,7 +20,9 @@ import { webCrashReporter } from '../../host/shell-host'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { serializedDoc } from '../checks/serialized'
+import { placesNow } from '../design-docs/places-now'
 import { ReadOnlyLinks } from '../design-docs/ReadOnlyLinks'
+import { copiesOut } from '../editor/copy-out'
 import { withNodeViews } from '../editor/extensions'
 import { reportEditorProblem } from '../editor/report'
 import { DownloadLink } from '../restricted/DownloadLink'
@@ -96,7 +98,7 @@ function ReadOnlyText({ markdown, kind, label, source }: { markdown: string; kin
   const { t } = useTranslation()
   const { orgId, projectId, documentId, client } = source
   const extensions = useMemo(
-    () => withNodeViews(kind, t, { orgId, projectId, documentId, deps: { client }, frames: () => ensureWebFrames({ crash: webCrashReporter }) }, true),
+    () => [...withNodeViews(kind, t, { orgId, projectId, documentId, deps: { client }, frames: () => ensureWebFrames({ crash: webCrashReporter }) }, true), copiesOut(t, () => placesNow(documentId))],
     [kind, t, orgId, projectId, documentId, client],
   )
   const content = useMemo(() => {

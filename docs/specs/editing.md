@@ -330,7 +330,8 @@ In Editing (EDT-5):
 box, a table its lines and its alignment, marked words their colour. A link to a document or to code leads there, and one that leads nowhere is
 its words. A picture of the document is a link to it, because other programs cannot fetch it without your sign-in. Where only plain text
 fits, numbers, bullets and boxes stand before the lines (`- [x] 2. Merge`), a tab between the cells of a row, and `~~` around struck words. Text with
-suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)).
+suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)). The pages that you can only read, such as an older version, a
+variant or a document of a frozen release, are copied in the same way.
 
 **In a spreadsheet** each cell of a copied table says whether it is a text or a number, so `00123` keeps its zeros, `1-2` does not become a day,
 a long number keeps its last digits, and what begins with `=` is shown and never worked out. `4.50` and `1,234.50` are numbers and look

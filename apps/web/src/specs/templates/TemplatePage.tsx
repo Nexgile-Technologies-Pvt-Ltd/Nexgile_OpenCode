@@ -10,6 +10,7 @@
 import type { AnyExtension } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { useEffect, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { serializeSpecDoc, specEditorExtensions } from '@nexgile/spec-editor'
 import { ALONE_PAGE, aloneExtensions, pageOf, stayHere } from '../editor/page-alone'
 import { langOf } from '../text-lang'
@@ -29,13 +30,17 @@ export interface TemplatePageProps {
 }
 
 export function TemplatePage({ markdown, onChange, label, describedBy, invalid }: TemplatePageProps) {
+  const { t } = useTranslation()
+  /** The words of now: another language is no other page, which would take what was typed. */
+  const words = useRef(t)
+  words.current = t
   /** The Markdown of what stands on the page. */
   const shown = useRef(markdown)
   /** What `onChange` was told and does not come back as `markdown` yet, the newest last. */
   const told = useRef<string[]>([])
   const change = useRef(onChange)
   change.current = onChange
-  const extensions = useMemo<AnyExtension[]>(() => [...specEditorExtensions(KIND), ...aloneExtensions(KIND)], [])
+  const extensions = useMemo<AnyExtension[]>(() => [...specEditorExtensions(KIND), ...aloneExtensions(KIND, (key, values) => words.current(key, values))], [])
   const editable = onChange !== undefined
   const attributes = {
     class: 'spec-editor-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, 'data-template-page': '',
