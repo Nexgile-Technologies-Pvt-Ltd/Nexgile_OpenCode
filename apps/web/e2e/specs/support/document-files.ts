@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import type { Download, Locator, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../../support/downloads'
 import { savedAt } from '../../support/downloads.ts'
 import { pdfFile } from '../../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expect } from './specs-fixtures.ts'
@@ -41,7 +42,7 @@ export async function savedText(page: Page, act: () => Promise<void>): Promise<{
   const file = await Promise.race([opened, download])
   if ('suggestedFilename' in file) {
     expect(await file.failure()).toBeNull()
-    return { name: file.suggestedFilename(), bytes: new Uint8Array(readFileSync((await file.path())!)) }
+    return { name: file.suggestedFilename(), bytes: new Uint8Array(readFileSync(await savedAt(file))) }
   }
   const said = file.headers()['content-disposition'] ?? ''
   expect(said).toMatch(/^attachment;/)

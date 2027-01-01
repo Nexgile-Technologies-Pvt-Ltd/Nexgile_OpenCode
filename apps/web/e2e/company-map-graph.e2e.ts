@@ -6,6 +6,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { savedAt } from './support/downloads'
 import { expect, test } from './support/fixtures.ts'
 import { englishLeft, said } from './support/languages.ts'
 import { layoutProblems, withLongerTexts } from './support/layout.ts'
@@ -42,7 +43,7 @@ const rests = async (page: Page): Promise<void> => {
 const taken = async (page: Page, name: string): Promise<{ name: string; content: Buffer }> => {
   await page.getByRole('button', { name: 'Take along' }).click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name }).click()])
-  return { name: download.suggestedFilename(), content: await readFile(await download.path()) }
+  return { name: download.suggestedFilename(), content: await readFile(await savedAt(download)) }
 }
 
 test('somebody finds the customer, follows a line to the order, goes back, groups by source and takes the picture along', async ({ page }) => {
@@ -475,7 +476,7 @@ test('in German nothing is left in English, and the picture speaks German too', 
   expect(await englishLeft(page, 'de', THEIRS)).toEqual([])
   await page.getByRole('button', { name: said('de', 'companyMap.graph.take.label') }).click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: said('de', 'companyMap.graph.take.svg') }).click()])
-  const svg = await readFile(await download.path(), 'utf8')
+  const svg = await readFile(await savedAt(download), 'utf8')
   expect(download.suggestedFilename()).toContain(said('de', 'companyMap.graph.take.fileName'))
   expect(svg).toContain(said('de', 'companyMap.kind.number'))
   expect(svg).not.toContain('Number')

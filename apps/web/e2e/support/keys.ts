@@ -20,14 +20,19 @@ export async function pressUntilFocused(target: Locator, key: string, most: numb
       .waitForFunction((had) => document.activeElement !== had, before, { timeout: MOVED_WITHIN_MS, polling: 20 })
       .then(() => true, () => false)
     await before.dispose()
-    if (!moved && !(key === 'Tab' && (await toTheFirst(page)))) return
+    if (!moved && !(key === 'Tab' && ((await hasPlaces(page)) || (await toTheFirst(page))))) return
   }
 }
+
+/** A field for a day or a time has several places of its own in Firefox: the next Tab is for the next one of them. */
+const hasPlaces = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.activeElement instanceof HTMLInputElement && /date|time|month|week/.test(document.activeElement.type))
 
 /** Where Tab goes from the last place of a page. False: that is where the focus is already, or nothing has it. */
 const toTheFirst = (page: Page): Promise<boolean> =>
   page.evaluate(() => {
-    const first = (document.querySelector('dialog[open]') ?? document).querySelector<HTMLElement>('a[href], button:enabled')
+    const places = (document.querySelector('dialog[open]') ?? document).querySelectorAll<HTMLElement>('a[href], button:enabled, input:enabled, select:enabled, textarea:enabled')
+    const first = [...places].find((one) => one.tabIndex >= 0 && one.checkVisibility({ visibilityProperty: true }))
     if (!first || document.activeElement === document.body || document.activeElement === first) return false
     first.focus()
     return document.activeElement === first
@@ -40,6 +45,6 @@ const toTheFirst = (page: Page): Promise<boolean> =>
 export async function tabRound(page: Page): Promise<void> {
   const before = await page.evaluateHandle(() => document.activeElement)
   await page.keyboard.press('Tab')
-  if (await page.evaluate((last) => last === document.activeElement, before)) await toTheFirst(page)
+  if ((await page.evaluate((last) => last === document.activeElement, before)) && !(await hasPlaces(page))) await toTheFirst(page)
   await before.dispose()
 }

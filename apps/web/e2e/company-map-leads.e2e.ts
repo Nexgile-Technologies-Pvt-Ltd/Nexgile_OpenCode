@@ -8,6 +8,7 @@ import { setCompanyMap } from './support/company-map-ask.ts'
 import { answerOf } from './support/company-map-match.ts'
 import { change, checked, closeShop, inShop, setDatabases } from './support/databases.ts'
 import { dialog, inBothThemes, shot, WIDE } from './support/databases-page.ts'
+import { savedAt } from './support/downloads'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -70,7 +71,7 @@ test('the fields with their numbers, the records and their file, a decision that
   await inBothThemes(page)
   const [file] = await Promise.all([page.waitForEvent('download'), list.locator('[data-differences-save]').click()])
   expect(file.suggestedFilename()).toBe('Country that differs.csv')
-  const lines = (await readFile(await file.path(), 'utf8')).replace('\uFEFF', '').trimEnd().split('\r\n')
+  const lines = (await readFile(await savedAt(file), 'utf8')).replace('\uFEFF', '').trimEnd().split('\r\n')
   expect(lines).toHaveLength(P.country + 2)
   expect(lines[0]).toBe(`Key,Name,CRM,ERP (${words('list.counts')}),${words('list.newest')}`)
   expect(lines[1]).toBe(`K-00001,'=1+1,DE,AT,CRM`)
