@@ -69,6 +69,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(tick('#bbb', '#eee'))).toContain('a box to tick or a switch is too pale (1.7 on #ffffff): button "Done" (.)')
   })
 
+  test('a button that lies over a drawing may bring its sign with the mouse; alone it would not be seen at all', async () => {
+    const over = (drawing: string) => `<div style="position: relative; width: 200px; height: 90px">${drawing}<button aria-label="Show it large" style="position: absolute; inset: 0"><span style="opacity: 0">${sign('#555')}</span></button></div>`
+    expect(await found(over(`<span>${sign('#555')}</span>`))).toEqual([])
+    expect(await found(over('<span></span>'))).toEqual(['the sign of a button is too pale (1.0 on #ffffff): button "Show it large" (.)'])
+  })
+
   test('a line that the box around cuts off on all sides is not there', async () => {
     const inBox = (style: string, link = '') => `<div style="overflow: hidden; width: 300px; ${style}"><a href="#" style="display: block; height: 40px; outline-offset: 2px; ${link}">Plan</a></div>`
     expect(await found(inBox(''), 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): a "Plan" (.)'])

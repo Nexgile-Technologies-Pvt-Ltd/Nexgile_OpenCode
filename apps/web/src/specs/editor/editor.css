@@ -581,12 +581,15 @@
 }
 .spec-editor .spec-comment-marker[aria-pressed="true"]::before,
 .spec-editor .spec-comment-marker:hover::before { background: var(--accent-mark); }
+/* `data-over-picture`: the open one is not filled by a contrast theme, which would hide its mark, and in a cell the first letter. So its line is drawn here */
+.spec-editor .spec-comment-marker[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--accent-text); }
 .spec-editor .spec-comment-marker:focus-visible { outline: none; }
 .spec-editor .spec-comment-marker:focus-visible::before {
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus-ring);
 }
 @media (forced-colors: active) {
   .spec-editor .spec-comment-marker:focus-visible::before { outline: 2px solid Highlight; outline-offset: 2px; }
+  .spec-editor .spec-comment-marker[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 /* SPC-17: images of the document, and the placeholder of an image being uploaded (seen by its uploader only) */
