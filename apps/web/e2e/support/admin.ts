@@ -78,8 +78,8 @@ export async function internalMetric(name: string): Promise<number> {
   throw new Error(`no ${name} on the internal /metrics`)
 }
 
-/** The platform ends in the middle of its work and begins anew, as with a new version of it: the stack starts its service again when one of its files was written. */
-export async function renewPlatform(): Promise<void> {
+/** The platform ends in the middle of its work and begins anew, as with a new version of it: the stack starts its service again when one of its files was written. `meanwhile`: done while nothing answers. */
+export async function renewPlatform(meanwhile?: () => Promise<void>): Promise<void> {
   const answers = () => internalMetric('process_cpu_seconds_total').then(() => true, () => false)
   const file = join(PLATFORM_DIR, 'src', 'index.ts')
   writeFileSync(file, readFileSync(file))
@@ -88,5 +88,6 @@ export async function renewPlatform(): Promise<void> {
       if (Date.now() > end) throw new Error(isBack ? 'the platform did not come back' : 'the platform did not end')
       await wait(100)
     }
+    if (!isBack) await meanwhile?.()
   }
 }

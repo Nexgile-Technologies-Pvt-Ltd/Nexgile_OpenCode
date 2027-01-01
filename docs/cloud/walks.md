@@ -128,7 +128,7 @@ Six walks ask whether a company can use the [company map](company-map.md) from t
 
 ```sh
 bun run cloud:dev --detach
-for walk in first-answer places change breaks rights; do
+for walk in first-answer places change breaks rights corners; do
   (cd apps/web && NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bunx playwright test --config e2e/playwright.config.ts --project=chromium --trace off company-map-walk-$walk)
 done
 bun test ./scripts/company-map/__tests__/places.integration.ts   # 20 questions in every place; needs TEST_DATABASE_URL
@@ -136,6 +136,9 @@ bun scripts/company-map/own-house.ts                              # a customer's
 ```
 
 The last one runs its tests in a container without any network, with PostgreSQL in the same container. So whatever asks for something outside fails there.
+
+`corners` has what comes in between: an update of the platform while somebody types, while the agent drafts and while a question is asked, and only one of the two switches on. The first walk is made in
+German on a phone with the keyboard alone as well, and by one person in a space of their own. [How to go through all of it by hand](../test-scenarios/company-map.md) has its own page.
 
 Each walk leaves a page with its steps, their times and a picture of each in `NEXGILE_E2E_PICTURES`. Whoever uses an entry hears of a change when the map has rested for two minutes. The third walk
 moves the clock of its made-up organisation for that, so it takes about three minutes.
