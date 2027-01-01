@@ -5,7 +5,7 @@
  * address, the 1,000 per day of everyone, CORS `*`, no cookie read, the `oauth.client_registered` audit row), the
  * discovery documents, client ID metadata documents served from memory (`setClientDocumentFetcherForTests`), and the
  * daily `oauth.cleanup`, and the person's grants in their personal export (OPS-07). M2: authorize (the error page
- * against a redirect to the client), the consent API (claim, 404s, Allow read only, 422, a covered first-party
+ * against a redirect to the client), the consent API (claim, 404s, Allow read only, 422, a first-party
  * request), the token endpoint (code exchange, a code used twice, refresh rotation and reuse, scope narrowing,
  * resources), revocation, `verifyAccessToken` (expiry with the fake clock, a disabled person, a revoked grant), the
  * `oauth` principal on routes, and the SDK's and the desktop's clients signing in end to end. M3: the Security BCP
@@ -607,7 +607,6 @@ describe('the consent API (M2)', () => {
       loopbackOnly: true,
       scopes: [{ scope: 'specs:read', granted: false }],
       resources: ['/mcp'],
-      covered: false,
     })
     expect((await w.call(b, 'GET', `/api/v1/oauth/requests/${id}`)).status).toBe(404)
     expect((await w.call(b, 'POST', `/api/v1/oauth/requests/${id}/decision`, { allow: true })).status).toBe(404)
@@ -655,8 +654,8 @@ describe('the consent API (M2)', () => {
     ])
   })
 
-  test("a first-party request its grant already covers is marked covered; a registered client's never is", async () => {
-    const person = await w.signIn(uniqueEmail('consent-covered'))
+  test('our own program is asked about like any other, also for what the person allowed it before, and the page says that the answer stays on this computer', async () => {
+    const person = await w.signIn(uniqueEmail('consent-again'))
     await issueTestGrant({ db: w.t.db, userId: person.userId, scopes: ['specs:read'], resources: ['/mcp', '/api'] })
     const { challenge } = pkcePair()
     const open = async (clientId: string, redirectUri: string, scope: string, resource?: string) => {
@@ -664,11 +663,15 @@ describe('the consent API (M2)', () => {
       const id = new URL(res.headers.get('location')!, BASE).searchParams.get('request')!
       return (await w.call(person, 'GET', `/api/v1/oauth/requests/${id}`)).body
     }
-    expect(await open(FIRST_PARTY_CLIENT_ID, 'http://localhost:6477/callback', 'specs:read', `${BASE}/api`)).toMatchObject({ covered: true, loopbackOnly: false, client: { verified: true, kind: 'first_party' } })
-    expect((await open(FIRST_PARTY_CLIENT_ID, 'http://127.0.0.1:8914/oauth/callback', 'specs:read specs:write')).covered).toBe(false)
-    const registered = await aClient('Covered probe')
+    // Its id is no secret, and any program on the computer can listen at a port: nothing in the answer may let the page go on by itself
+    const granted = [{ scope: 'specs:read', granted: true }]
+    const again = await open(FIRST_PARTY_CLIENT_ID, 'http://localhost:6477/callback', 'specs:read', `${BASE}/api`)
+    expect(again).toMatchObject({ loopbackOnly: true, redirectHost: 'localhost', scopes: granted, client: { verified: true, kind: 'first_party' } })
+    const registered = await aClient('Asked again')
     await issueTestGrant({ db: w.t.db, userId: person.userId, clientId: registered, scopes: ['specs:read'], resources: ['/mcp'] })
-    expect((await open(registered, CB, 'specs:read')).covered).toBe(false)
+    const other = await open(registered, CB, 'specs:read')
+    expect(other).toMatchObject({ scopes: granted, client: { verified: false } })
+    expect(Object.keys(again).sort()).toEqual(Object.keys(other).sort())
   })
 })
 
