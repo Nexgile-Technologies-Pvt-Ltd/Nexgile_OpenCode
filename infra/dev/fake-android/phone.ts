@@ -54,6 +54,12 @@ export class MadeUpPhone {
   isHanging = false
   /** Android's services are gone for a moment, while `sys.boot_completed` still says 1, as on the real one when its system process starts again. */
   isRestarting = false
+  /** What it was told as root, on a slow computer. */
+  readonly asRoot: string[] = []
+  /** Every command line that somebody gave it. */
+  readonly heard: string[] = []
+  /** How long it takes for each answer, as a phone on a slow machine. */
+  slowMs = 0
   seq = 1
   private readonly listeners = new Set<() => void>()
 
@@ -291,6 +297,7 @@ export class MadeUpPhone {
 
   /** One command line of the shell; what it cannot do ends with 127. */
   shell(line: string, input: Buffer = Buffer.alloc(0)): MadeUpAnswer {
+    this.heard.push(line)
     let answer: MadeUpAnswer = { out: '' }
     let out = ''
     let error = ''
@@ -312,6 +319,7 @@ export class MadeUpPhone {
       // It ends with 0 in either case, as the real one does: only who looks at its words knows
       case 'service check': return this.isRestarting && command.includes('| grep') ? not('') : ok(`Service ${args[1]}: ${this.isRestarting ? 'not found' : 'found'}\n`)
       case 'true': case 'wm dismiss-keyguard': case 'locksettings set-disabled': return ok()
+      case 'su 0': this.asRoot.push(args[3]!); return ok('50\n')
       case 'echo here': return ok('here\n')
       case 'getprop sys.boot_completed': return ok('1\n')
       case 'getprop persist.sys.locale': return ok(`${this.language}\n`)
@@ -334,6 +342,7 @@ export class MadeUpPhone {
         return ok()
       case 'cmd package':
         if (args[1] === 'install') return ok(this.install(input))
+        if (args[1] === 'list') return ok([...this.apps].map(([name, { at }]) => `package:/data/app/~~${at.toString(36)}==/${name}-${at.toString(36)}==/base.apk=${name}\n`).join(''))
         if (args[1] === 'resolve-activity') return named(args.at(-1)) ? ok(`priority=0 preferredOrder=0 match=0x108000\n${args.at(-1)}/.MainActivity\n`) : ok('No activity found\n')
         break
       case 'input keyevent':
@@ -348,7 +357,7 @@ export class MadeUpPhone {
         return ok()
       case 'uiautomator dump': return ok(this.dump())
       case 'dumpsys activity': return ok(`    topResumedActivity=ActivityRecord{1a2b u0 ${this.front}/.MainActivity t7}\n`)
-      case 'dumpsys package': return ok([...this.apps].map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
+      case 'dumpsys package': return ok([...this.apps].filter(([name]) => args[1] === 'packages' || args[1] === name).map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
       case 'am start': {
         const name = args[args.indexOf('-n') + 1] ?? ''
         const one = args.includes('-n') ? named(name.split('/')[0]) : undefined

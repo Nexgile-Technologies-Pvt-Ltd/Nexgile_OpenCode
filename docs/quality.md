@@ -348,6 +348,9 @@ Conventions for web pages, on top of the desktop's above:
 - **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). `aria-live` is only for what comes
   sentence by sentence.
 - **A button of `page-parts.tsx` keeps the focus when its press locks it.** A page that has something better gives the focus to that.
+- **The second click of a double click presses only what the first one pressed.** Many people double click everything. `src/shell/second-click.ts`
+  drops a second click where another button has come or moved to that place since the first (Undo goes, **New item** moves up), in the whole
+  application. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the
@@ -450,8 +453,9 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
-The rules for paper are a stylesheet for `print` alone, which the browser loads
-behind the first page (`apps/web/src/paper-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, and those for a contrast
+theme of the system one for `(forced-colors: active)`: the browser loads both
+behind the first page (`apps/web/src/seldom-styles.ts`).
 
 Tailwind writes every colour with `color-mix()` behind an `@supports` of its
 own. The page asks for a browser that has it, so the build takes these
@@ -459,7 +463,8 @@ conditions away (`apps/web/build/color-mix.ts`): 17 KB less. The step of the
 sizes (`p-3`, `gap-2`) is written out in each rule instead of
 `calc(var(--spacing) * 3)`, because `tokens.css` names it in `@theme inline`:
 another 17 KB less. `--spacing` itself is in no built stylesheet; write
-`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`.
+`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`. The variant
+`rtl:` asks for the attribute `dir="rtl"` alone (`tokens.css`): 2 KB less.
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end

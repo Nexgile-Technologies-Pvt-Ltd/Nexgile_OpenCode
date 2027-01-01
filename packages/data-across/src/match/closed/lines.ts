@@ -22,6 +22,7 @@ export class RowsForMatch {
   /** Written over with zeros, so that no later part of this program finds them in its memory. */
   forget(): void {
     for (const piece of this.pieces.splice(0)) piece.fill(0)
+    this.count = this.bytes = 0
   }
 }
 

@@ -17,6 +17,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../../modules/identity/store.ts'
+import { viewerOf } from '../viewer.ts'
 import * as changes from './changes.ts'
 import { pageOfSourceTables, tableOf, toldWays } from './contents.ts'
 import { type SourcesEnv, sourcesEnv } from './env.ts'
@@ -79,7 +80,7 @@ export function sourceHandlers(deps: AppDeps, env: SourcesEnv = sourcesEnv(deps)
     const ids = rows.map(({ id }) => id)
     const ways = await waysFor(env, tx, who, ids)
     const people = who.manages ? await store.peopleOfSources(tx, ids) : new Map<string, Array<{ id: string; name: string | null }>>()
-    const entries = env.countEntries ? await env.countEntries(tx, rows.flatMap(({ key, otherKeys }) => [key, ...otherKeys])) : null
+    const entries = env.countEntries ? await env.countEntries(tx, rows.flatMap(({ key, otherKeys }) => [key, ...otherKeys]), viewerOf(ctx)) : null
     return rows.map((row) => {
       const all = ways.get(row.id)!
       const told = new Set(toldWays(all, who))

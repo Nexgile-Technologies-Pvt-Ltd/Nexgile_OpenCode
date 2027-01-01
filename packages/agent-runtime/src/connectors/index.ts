@@ -141,6 +141,9 @@ export interface Connectors {
   lookAtDatabase: SqlConnector['look']
   /** For the drafts and checks of the business map: what a database says about its tables. */
   catalogueOf: SqlConnector['catalogue']
+  /** For the list of sources of the company (CMP-3): whether a database answers, and the names of its tables. */
+  databaseAnswers: SqlConnector['answers']
+  contentsOfDatabase: SqlConnector['contents']
   /** For the watch: what a service says about itself. */
   descriptionOf: HttpConnector['description']
   /**
@@ -334,6 +337,8 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,
     catalogueOf: sql.catalogue,
+    databaseAnswers: sql.answers,
+    contentsOfDatabase: sql.contents,
     descriptionOf: http.description,
     async fetchFile({ areaId, from, address, signal }, take) {
       const rows = await Promise.all(from.map(async (name) => ({ name, row: await rowOf(areaId, name) })))

@@ -42,10 +42,11 @@ import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA } from '../components/specs-styles'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
 import { showPlace } from '../editor/reveal'
-import type { SpecDocumentContext } from '../editor/registries'
+import { nameOfDocument, type SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -86,9 +87,10 @@ import { filtersKeyOf } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { basisOf, SuggestionBasis } from './SuggestionBasis'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
-import { useShellPath } from '../../shell/router'
+import { currentPath, useShellPath } from '../../shell/router'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { isHandledBySession } from '../../shell/errors'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
 import { serverNow } from '../../server-clock'
@@ -107,7 +109,10 @@ export type Decision = 'accept' | 'reject'
 
 export interface SuggestionsPanelViewProps {
   compactEmpty?: boolean
-  status: 'loading' | 'ready'
+  /** `failed`: they could not be read, so nobody knows whether some wait. */
+  status: 'loading' | 'ready' | 'failed'
+  onReadAgain?: () => void
+  isReadingAgain?: boolean
   now: number
   /** Pending suggestions, in document order. */
   pending: readonly Suggestion[]
@@ -481,9 +486,9 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
     linkName !== null ? t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: linkName, count: shown.length }) : bulkLabel(props.filter, decision, shown.length, props.options, t)
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-suggestions-heading" aria-busy={props.busy || props.status === 'loading'} data-suggestions-panel="">
-      <h2 id="spec-suggestions-heading" className={compact ? 'flex flex-col items-center gap-3 py-5 text-center text-label font-medium' : 'text-label-lg font-semibold'}>
+      <h2 id="spec-suggestions-heading" tabIndex={-1} className={compact ? 'flex flex-col items-center gap-3 py-5 text-center text-label font-medium' : 'text-label-lg font-semibold'}>
         {compact && <MessageSquarePlus aria-hidden className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />}
-        {compact ? t('specs.suggestions.panel.empty') : t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
+        {compact ? t('specs.suggestions.panel.empty') : props.status !== 'ready' && props.pending.length === 0 ? t('specs.suggestions.panel.title') : t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
       </h2>
       <div className="sr-only" role="status" data-suggestions-outcome="">
         {props.outcome.map((o) => t(o.key, o.values)).join(' ')}
@@ -503,6 +508,18 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
                   {t('specs.suggestions.panel.retry')}
                 </SecondaryButton>
               ))}
+            </span>
+          </Notice>
+        </div>
+      )}
+      {props.status === 'failed' && (
+        <div data-suggestions-not-read="">
+          <Notice>
+            <span className="flex flex-col items-start gap-1.5">
+              <span>{t('specs.suggestions.panel.notRead')}</span>
+              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => !props.isReadingAgain && props.onReadAgain?.()} aria-disabled={props.isReadingAgain || undefined} aria-busy={props.isReadingAgain || undefined} data-suggestions-read-again="">
+                {t('specs.suggestions.panel.retry')}
+              </SecondaryButton>
             </span>
           </Notice>
         </div>
@@ -695,6 +712,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   useSyncExternalStore(records.subscribe, records.version, records.version)
   const marks = useMarksInDocument(ctx.editor)
   const positions = useMemo(() => new Map([...marks].map(([id, m]) => [id, m.from])), [marks])
+  const isRead = useSyncExternalStore(records.subscribe, records.isRead, records.isRead)
+  const isUnreadable = useSyncExternalStore(records.subscribe, records.isUnreadable, records.isUnreadable)
   const [loaded, setLoaded] = useState(false)
   const [decided, setDecided] = useState<Suggestion[]>([])
   const [decidedMost, setDecidedMost] = useState(DECIDED_SHOWN)
@@ -717,6 +736,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const hidesModels = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
+  const documentWords = nameOfDocument(ctx)
   const right = useDecideRight(client, ctx)
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
@@ -776,6 +796,18 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     void reload()
   }, [reload])
 
+  // the button goes away with the sentence when the list has come: who pressed it goes on at the heading
+  const [isReadingAgain, setReadingAgain] = useState(false)
+  const readAgain = () => {
+    setReadingAgain(true)
+    void reload().then(() => {
+      if (!alive.current) return
+      setReadingAgain(false)
+      const at = document.activeElement
+      if (records.isRead() && (at === null || at === document.body || at.matches('[data-suggestions-read-again]'))) focusSoon(() => document.getElementById('spec-suggestions-heading'))
+    })
+  }
+
   // RVW-4: a link names one that is decided, which can be older than those of the list
   const linked = useAskedSuggestion()
   const [found, setFound] = useState<Suggestion | null>(null)
@@ -832,16 +864,19 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       setBusy(true)
       setError(null)
       setOutcome([])
+      const path = currentPath()
       try {
         await action()
       } catch (err) {
         if (alive.current) setError({ key: keyOf(err), ids, retry: () => void run(action, ids, keyOf) })
+        // they went on before the answer was there
+        else tellRefused({ orgId: ctx.orgId, name: documentWords, path }, err, (e) => ({ key: keyOf(e), retryable: RETRYABLE_ERRORS.has(keyOf(e)), silent: isHandledBySession(e) }), action)
       } finally {
         if (alive.current) setBusy(false)
         void reload()
       }
     },
-    [reload],
+    [ctx.orgId, documentWords, reload],
   )
 
   const decideOne = useCallback(
@@ -891,7 +926,9 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   return (
     <SuggestionsPanelView
       compactEmpty={ctx.kind === 'knowledge'}
-      status={loaded ? 'ready' : 'loading'}
+      status={!isRead && isUnreadable ? 'failed' : loaded && isRead ? 'ready' : 'loading'}
+      onReadAgain={readAgain}
+      isReadingAgain={isReadingAgain}
       now={now}
       pending={pending}
       decided={found && !decided.some((r) => r.id === found.id) ? [found, ...decided] : decided}

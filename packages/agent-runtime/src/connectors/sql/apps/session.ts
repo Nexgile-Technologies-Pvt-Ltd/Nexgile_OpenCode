@@ -7,8 +7,9 @@ import { type AskDocuments, type DocumentService, SqlFailed, type TableDescripti
 import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath } from '../driver.ts'
 import { noQueries, SqlFailure } from '../failure.ts'
 import { Rows, tooLarge } from '../guard.ts'
-import { ALWAYS, type App, type AppField, type AppTable, both, type Cell, NEVER, type Sums, type Test, type Wanted } from './app.ts'
+import { ALWAYS, ANY_VALUE, type App, type AppField, type AppTable, both, type Cell, hasCellForm, NEVER, strangeCell, type Sums, type Test, type Wanted } from './app.ts'
 import { MOST_CALLS, tooManyCalls } from './client.ts'
+import { fitting, isTooFine } from './conditions.ts'
 import { type EngineTable, engineType, sumType, type WorkOut } from './engine.ts'
 import { type Link, type Reading, readingOf, type Scan } from './reading.ts'
 import { checkNames, kindOf, textOf } from './text.ts'
@@ -98,7 +99,7 @@ export class AppSession implements Session {
       return {
         columns: question.kind === 'table' ? this.named(question, columns) : columns,
         rows: given.answer.rows, more: more || given.answer.more, behindSeconds: null,
-        notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`],
+        notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`, ...(app.client.notes ?? [])],
         used: { statedBytes: null, readBytes: bytes, ms: Math.round(performance.now() - begun), calls },
       }
     })
@@ -110,7 +111,8 @@ export class AppSession implements Session {
     return this.within(signal, readMs, async (inTime) => {
       app.client.begin(mostCalls)
       // the number of rows that will be asked for is known only then, and it can only be smaller
-      const { steps } = await this.planned(await this.textOf(question, MOST_RECORDS, inTime), MOST_RECORDS, inTime, true)
+      const most = this.mostRecords - 1
+      const { steps } = await this.planned(await this.textOf(question, most, inTime), most, inTime, true)
       const sizes = steps.map(({ scan, parts }) => (parts.some(({ records }) => records === null) ? null : parts.reduce((sum, { records }) => sum + records! * bytesOf(scan), 0)))
       return sizes.some((size) => size === null) ? null : sizes.reduce<number>((sum, size) => sum + size!, 0)
     })
@@ -188,7 +190,7 @@ export class AppSession implements Session {
     // a large table beside a small one: the keys of the small one say which of its records are of use
     for (const step of [...steps].sort((a, b) => recordsIn([b]) - recordsIn([a]))) {
       const link = reading.links.find(({ from, to }) => to.scan === step.scan && !to.scan.top && !to.scan.sums && !links.has(from.scan) && recordsIn(steps.filter(({ scan }) => scan === from.scan)) * 10 < recordsIn([step]))
-      if (link && step.scan.top === null && app.worded(step.scan.table, { field: link.to.field, is: 'in', values: [''] }) !== null) links.set(step.scan, link)
+      if (link && step.scan.top === null && app.worded(step.scan.table, { field: link.to.field, is: 'in', values: [ANY_VALUE[link.to.field.type]] }) !== null) links.set(step.scan, link)
     }
     const others = steps.filter(({ scan }) => !links.has(scan))
     const calls = app.client.calls + others.reduce((sum, step) => sum + this.callsOf(step), 0)
@@ -206,10 +208,11 @@ export class AppSession implements Session {
 
   private tooMuch(calls: number, steps: readonly Step[]): SqlFailure {
     const { title } = this.app
+    const orSum = this.app.sums ? ', or ask for a sum in place of each record' : ''
     const largest = [...steps].sort((a, b) => recordsIn([b]) - recordsIn([a]))[0]
     const of = largest ? ` of "${largest.scan.table.name}"` : ''
     if (calls > this.mostCalls) return tooManyCalls(title, this.mostCalls, `This question needs ${number(calls)} calls to ${title}, for ${number(recordsIn(steps))} records, most of them${of}. It was not asked.`)
-    return refused('needs_calls', `This question needs ${number(recordsIn(steps))} records of ${title}, most of them${of}, and the connection allows ${number(this.mostRecords)} for one question. It was not asked. Say more in WHERE, such as a shorter time, or ask for a sum in place of each record.`)
+    return refused('needs_calls', `This question needs ${number(recordsIn(steps))} records of ${title}, most of them${of}, and the connection allows ${number(this.mostRecords)} for one question. It was not asked. Say more in WHERE, such as a shorter time${orSum}.`)
   }
 
   private whereOf({ table }: Scan, test: Test | null): string | null {
@@ -218,13 +221,13 @@ export class AppSession implements Session {
   }
 
   private callsOf({ scan, parts }: Step): number {
-    return parts.reduce((sum, { records }) => sum + (scan.sums ? Number(records !== 0) : records === null ? 1 : records === 0 ? 0 : this.app.callsFor(scan.table, records)), 0)
+    return parts.reduce((sum, { records }) => sum + (scan.sums ? (records === 0 ? 0 : (this.app.callsToSum?.(scan.sums) ?? 1)) : records === null ? 1 : records === 0 ? 0 : this.app.callsFor(scan.table, records)), 0)
   }
 
   private async count(table: AppTable, where: string | null, signal: AbortSignal): Promise<number | null> {
     if (where === NEVER) return 0
     const now = this.options.around.now().getTime()
-    const key = JSON.stringify([table.schema, table.name, where])
+    const key = countedAs(table, where)
     const known = this.counted.get(key)
     if (known && now - known.at < COUNTED_MS) return known.records
     for (const [other, { at }] of this.counted) if (now - at >= COUNTED_MS) this.counted.delete(other)
@@ -245,13 +248,20 @@ export class AppSession implements Session {
       if (!scan.sums) return void rows.set(scan, await this.fetched([step], signal))
       const sums = part!.where === NEVER ? ofNothing(scan.sums) : await app.sums!({ table: scan.table, where: part!.where }, scan.sums, signal)
       if (sums === null) isTooMany = true
-      else rows.set(scan, sums)
+      else {
+        this.look([...scan.sums.by, ...scan.sums.of.map(summed)], sums)
+        rows.set(scan, sums)
+      }
     })
     if (isTooMany) return null
     let read = [...rows.values()].reduce((sum, { length }) => sum + length, 0)
     for (const [scan, { from, to }] of links) {
       const at = from.scan.fields.indexOf(from.field)
-      const keys = [...new Set((rows.get(from.scan) ?? []).map((row) => row[at] ?? null).filter((key) => key !== null))]
+      const told = [...new Set((rows.get(from.scan) ?? []).map((row) => row[at] ?? null).filter((key) => key !== null))]
+      const fitted = told.map((key) => fitting(to.field, { is: 'text', value: key }, this.options))
+      if (fitted.some((key) => key === null)) throw this.tooMuch(app.client.calls, [{ scan, parts: steps.find((step) => step.scan === scan)!.parts }])
+      // 1.5 is the number of no customer
+      const keys = [...new Set((fitted as string[]).filter((key) => !isTooFine(to.field, key)))]
       const groups = Array.from({ length: Math.ceil(keys.length / app.keysAtOnce) }, (_, index) => keys.slice(index * app.keysAtOnce, (index + 1) * app.keysAtOnce))
       const parts = await eachOf(groups, async (values) => {
         const where = this.whereOf(scan, both(scan.test, { field: to.field, is: 'in', values }))
@@ -272,15 +282,31 @@ export class AppSession implements Session {
       for (const { where, records } of parts) {
         if (records === 0) continue
         const wanted: Wanted = { table: scan.table, where, top: scan.top, fields: fieldsOf(scan) }
+        const before = all.length
         for await (const page of this.app.pages(wanted, signal)) {
+          this.look(wanted.fields, page)
           for (const row of page) all.push(row)
           // there are more now than there were a moment ago
           if (all.length > this.mostRecords) throw this.tooMuch(this.app.client.calls, [{ scan, parts: [{ where, records: all.length }] }])
           if (this.app.client.bytes > MOST_BYTES) throw tooLarge()
         }
+        if (scan.top === null && records !== null && this.app.countsHidden !== true) await this.isAll(scan.table, where, all.length - before, records, signal)
       }
     }
     return all
+  }
+
+  /** A service that stops in the middle and says nothing of it would make each sum too small. */
+  private async isAll(table: AppTable, where: string | null, given: number, counted: number, signal: AbortSignal): Promise<void> {
+    if (given >= counted) return
+    this.counted.delete(countedAs(table, where))
+    const now = await this.count(table, where, signal)
+    if (now !== null && given < now) throw refused('bad_answer', `${this.app.title} says that ${number(now)} records of "${table.name}" fit, and gave ${number(given)}. What is worked out of a part of them would be wrong, so there is no answer. Say more in WHERE, so that fewer fit.`)
+  }
+
+  /** What is no value of its field would be in the words of a mistake of the engine, and a number of it in none. */
+  private look(fields: ReadonlyArray<Pick<AppField, 'name' | 'type' | 'digits'>>, rows: readonly Cell[][]): void {
+    for (const row of rows) for (const [at, field] of fields.entries()) if (!hasCellForm(field, row[at] ?? null)) throw strangeCell(this.app.title, field)
   }
 
   private tableOf(scan: Scan, rows: readonly Cell[][]): EngineTable {
@@ -391,7 +417,8 @@ export class AppSession implements Session {
     const all: Cell[][] = []
     if (wanted.where === NEVER) return all
     for await (const page of this.app.pages(wanted, signal)) {
-      all.push(...page)
+      this.look(wanted.fields, page)
+      for (const row of page) all.push(row)
       if (all.length >= most) break
     }
     return all.slice(0, most)
@@ -426,6 +453,9 @@ export class AppSession implements Session {
 
 /** What a sum over no record is. */
 const ofNothing = ({ by, of }: Sums): Cell[][] => (by.length > 0 ? [] : [of.map(({ how }) => (how === 'records' || how === 'filled' ? '0' : null))])
+const countedAs = (table: AppTable, where: string | null): string => JSON.stringify([table.schema, table.name, where])
+/** What a sum is, as a field. */
+const summed = (one: Sums['of'][number]): Pick<AppField, 'name' | 'type' | 'digits'> => (!('field' in one) ? { name: 'count(*)', type: 'whole' } : one.how === 'filled' ? { name: one.field.name, type: 'whole' } : one.how === 'sum' ? { name: one.field.name, type: 'double' } : one.field)
 const recordsIn = (steps: readonly Step[]): number => steps.reduce((sum, { parts, scan }) => sum + (scan.sums ? 0 : parts.reduce((all, { records }) => all + (records ?? 0), 0)), 0)
 const bytesOf = ({ sums, fields }: Scan): number => (sums ? 1 : Math.max(1, fields.length) * BYTES_OF_A_FIELD)
 /** "How many are there" names no field, and the records have to be counted by something. */

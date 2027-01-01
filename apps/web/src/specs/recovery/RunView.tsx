@@ -38,7 +38,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, endedWithoutReason, FEWER_KEYS, fewerAtOnce, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, moneyOfPause, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, readProgress, recoveryProblem, REPOSITORY_ERROR_KEYS, stopWords, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, endedWithoutReason, FEWER_KEYS, fewerAtOnce, isCheckingRules, isAsPressed, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, moneyOfPause, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, readProgress, recoveryProblem, REPOSITORY_ERROR_KEYS, stopWords, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -463,7 +463,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       } catch (error) {
         // somebody else pressed the same a moment before: it is as this person wants it, so there is nothing to say
         const now = recoveryProblem(error).stale ? await client.call('specs.recovery.get', { params }).catch(() => null) : null
-        if (now === null || (route === 'specs.recovery.pause' ? now.state !== 'paused' : now.state === 'paused' || isOver(now))) throw error
+        if (now === null || !isAsPressed(now, route === 'specs.recovery.pause' ? 'pause' : 'goOn')) throw error
         show(now)
       }
     })

@@ -203,7 +203,7 @@ function QuestionCard({ area, base, question, at, isThere, refresh, isBusy, onDe
               <Button look="main" disabled={isBusy} aria-describedby={nameId} onClick={() => onDecided(question, true)}>
                 {t('bases.known.approve')}
               </Button>
-              <QuestionDialog area={area} base={base} question={question} at={at} refresh={refresh} />
+              <QuestionDialog area={area} base={base} question={question} of={nameId} at={at} refresh={refresh} />
               <Button disabled={isBusy} aria-describedby={nameId} onClick={() => onDecided(question, false)}>
                 {t('bases.known.reject')}
               </Button>
@@ -211,9 +211,10 @@ function QuestionCard({ area, base, question, at, isThere, refresh, isBusy, onDe
           )}
           {!isDraft && (
             <>
-              <QuestionDialog area={area} base={base} question={question} at={at} refresh={refresh} />
+              <QuestionDialog area={area} base={base} question={question} of={nameId} at={at} refresh={refresh} />
               <ReasonDialog
                 label={t('bases.known.remove')}
+                of={nameId}
                 title={t('bases.known.remove.title')}
                 confirm={t('bases.known.remove.go')}
                 confirmLook="danger"

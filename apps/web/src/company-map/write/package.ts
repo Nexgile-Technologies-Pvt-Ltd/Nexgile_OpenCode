@@ -8,10 +8,13 @@ import { filePath, PACKAGE_PARTS, type Json, type PartName, type StepPath } from
 import type { CompanyMapKind } from '@nexgile/platform-client'
 
 type Content = Readonly<Record<string, unknown>>
-const PARTS: Readonly<Record<CompanyMapKind, string>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words' }
+const PARTS: Readonly<Record<CompanyMapKind, string>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
 
 /** Null while this version of the format has no such files: then the entry is written as text. */
 export const partOfKind = (kind: CompanyMapKind): PartName | null => (Object.hasOwn(PACKAGE_PARTS, PARTS[kind]) ? (PARTS[kind] as PartName) : null)
+
+/** The kind of the entries in such files. Null: they are no entries of a map, such as the connections of a package. */
+export const kindOfPart = (part: PartName): CompanyMapKind | null => (Object.keys(PARTS) as CompanyMapKind[]).find((kind) => PARTS[kind] === part) ?? null
 
 /** An entry that has no name yet stands in a file of this one. */
 const NEW = 'new-entry'

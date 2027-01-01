@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import { WIN32_HELPER_SOURCE } from '@nexgile/shared/computer-use/win32-helper'
 import type { OwnSystem } from '@nexgile/shared/sandbox/own-system'
+import type { SaidPart } from './parts.ts'
 
 const ANSWERS_WITHIN_MS = 20_000
 
@@ -22,6 +23,9 @@ export interface Said {
   windows?: Array<Record<string, unknown>>
   pointer?: { x: number; y: number }
   text?: string
+  /** Of a phone in Xcode's simulator: where its screen is on that of the Mac, and what is on it. */
+  frame?: SaidPart['box']
+  parts?: SaidPart[]
   /** The pixels that came behind the line; null when it had none. */
   bytes: Buffer | null
 }

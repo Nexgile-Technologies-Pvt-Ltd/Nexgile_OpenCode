@@ -34,6 +34,7 @@ import { WhoIsBusyDialog } from '../line/WhoIsBusy'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { ProblemNotice } from './ProblemNotice'
 import { ClosedWorkspaces } from '../repository-rights/ClosedWorkspaces'
+import { useMyRights } from '../repository-rights/my-rights'
 import { relativeTime } from './relative-time'
 import { RunsOn } from './RunsOn'
 import { isInLine, isPassing, shownState, stateKeyOf, workspaceErrorKey, workspaceReasonKey } from './state-labels'
@@ -267,6 +268,8 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
     }
   }
 
+  // CTL-5: there are some, and each one is closed for this person
+  const hasClosed = (useMyRights(org.orgId).rights?.workspaces.length ?? 0) > 0
   const tableProps = { orgSlug: org.slug, who: org, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
 
   return (
@@ -322,8 +325,8 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <FolderGit2 aria-hidden="true" className="size-6" strokeWidth={1.75} />
             </div>
             <div className="flex max-w-md flex-col gap-2">
-              <h2 id="agents-empty-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">{mayCreate ? t('cloud.agents.empty.title') : t('cloud.agents.empty.titleNoCreate')}</h2>
-              <p className="text-label text-muted-foreground sm:text-copy">{mayCreate ? t('cloud.agents.empty.description') : t('cloud.agents.empty.descriptionNoCreate')}</p>
+              <h2 id="agents-empty-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">{hasClosed ? t('cloud.rights.noneOpen') : mayCreate ? t('cloud.agents.empty.title') : t('cloud.agents.empty.titleNoCreate')}</h2>
+              <p className="text-label text-muted-foreground sm:text-copy">{hasClosed ? t('cloud.rights.noneOpenAbout') : mayCreate ? t('cloud.agents.empty.description') : t('cloud.agents.empty.descriptionNoCreate')}</p>
             </div>
             {mayCreate && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
           </section>

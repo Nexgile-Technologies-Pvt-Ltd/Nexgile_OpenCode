@@ -2,9 +2,9 @@
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { EntriesTab } from './EntriesTab'
-import { useAbout } from './MapAbout'
 import type { EventsClient } from './live'
 import type { MapClient } from './map'
+import type { MatchClient } from './matches/use-match'
 import { mapPath } from './paths'
 
 /** The query as an address has it: what is null has no place there. */
@@ -12,6 +12,6 @@ const searchOf = (query: Record<string, string | null>): string => new URLSearch
 
 export default function EntriesPage() {
   const org = useCurrentOrg()
-  const { read } = useAbout()
-  return <EntriesTab onChanged={read} org={org} client={platform as typeof platform & MapClient & EventsClient} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
+  const client = platform as typeof platform & MapClient & EventsClient & MatchClient
+  return <EntriesTab org={org} client={client} matches={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
 }

@@ -13,6 +13,9 @@ function nearestFolder(path: string): string | undefined {
   return Object.values(PACKAGE_PARTS).map(({ before, after }) => (after === undefined ? undefined : before)).find((before) => before !== undefined && path.toLowerCase().startsWith(before))
 }
 
+/** The folders of the business map. */
+const KINDS_OF_MAP = PART_NAMES.map((part) => PACKAGE_PARTS[part].before).filter((before) => before.startsWith('ontology/')).map((before) => `"${before}"`)
+
 /** What is wrong with a path, or null. It is a relative path with `/`, as it stands in a release on every system. */
 export function pathProblem(path: string): string | null {
   if (path === '') return 'A file without a name cannot be read.'
@@ -25,6 +28,9 @@ export function pathProblem(path: string): string | null {
   const folder = nearestFolder(path)
   const known = PART_NAMES.find((part) => PACKAGE_PARTS[part].before === folder)
   if (known) return `Files in ${folder} are called ${calledIn(known).map((name) => `"${name}"`).join(' or ')}.`
+  // the business map gets new kinds now and then, and somebody installs such a package where the program is older
+  const newKind = /^ontology\/[a-z][a-z-]*\/(?=[^/]+\.yaml$)/.exec(path)?.[0]
+  if (newKind) return `This version of the program does not know the folder "${newKind}". It knows ${KINDS_OF_MAP.join(', ')}. If a newer version made this package, install that version here too.`
   return `A package has no file here. Possible are: ${PART_NAMES.flatMap(calledIn).join(', ')}.`
 }
 

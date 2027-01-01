@@ -145,7 +145,8 @@ const MOST_WORDS = 5
 const MOST_VALUE_WORDS = 20
 const MOST_NUMBERS = 10
 
-const short = (comment: string | undefined): string | undefined => {
+/** A comment of a database for a model: short, without signs that nobody sees, and none that speaks to a program. */
+export const commentForModel = (comment: string | undefined): string | undefined => {
   if (comment === undefined || isOrder(comment)) return undefined
   // nobody who reads the database sees such signs, so they are not for the model either
   const text = withoutStrange(comment.slice(0, COMMENT_CHARACTERS * 4).toWellFormed())
@@ -153,7 +154,7 @@ const short = (comment: string | undefined): string | undefined => {
   return letters.length <= COMMENT_CHARACTERS ? text : `${letters.slice(0, COMMENT_CHARACTERS).join('')}…`
 }
 
-const withComment = (comment: string | undefined): { comment?: string } => { const said = short(comment); return said ? { comment: said } : {} }
+const withComment = (comment: string | undefined): { comment?: string } => { const said = commentForModel(comment); return said ? { comment: said } : {} }
 
 /** What the model sees of a table. Examples are there only when the reader was allowed to read them. */
 function shown(table: TableDescription, links: readonly TableLink[]): object {
@@ -180,8 +181,8 @@ const LANGUAGES = { de: 'German', en: 'English' } as const
  * Two real models wrote German titles for a database with English comments, because two of its twenty tables had German names. So the
  * comments decide, all of them together: the parts of one database get the same words. Without comments the model goes by the names.
  */
-function languageRule(tables: readonly TableDescription[]): string {
-  const comments = tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(short)
+export function languageRule(tables: readonly TableDescription[]): string {
+  const comments = tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(commentForModel)
   const language = languageOf(comments.filter((comment) => comment !== undefined).join('\n'))
   return language === null ? '' : `\n\nThe comments are in ${LANGUAGES[language]}. Write every "title" and every "meaning" in ${LANGUAGES[language]}, also of a table whose names are in another language.`
 }
@@ -271,7 +272,13 @@ export function jsonIn(answer: string): Record<string, unknown> | null {
   }
 }
 
-const listOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null && !Array.isArray(one)) : [])
+/** What a model wrote, when a page and a file may hold it. */
+export function usableText(value: unknown, max: number, lines: 'one' | 'many'): string | null {
+  const text = typeof value === 'string' && value.length <= max * 4 ? withoutStrange(value).trim() : ''
+  return text !== '' && [...text].length <= max && textProblem(text, lines) === null ? text : null
+}
+
+export const listOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null && !Array.isArray(one)) : [])
 
 /** Looks up everything that a model said. `all` are the tables of the whole database, because a link may go out of the part. */
 export function checkAnswer(answer: Record<string, unknown>, part: readonly TableDescription[], all: readonly TableDescription[], known: readonly TableLink[], model: string, prompt: string = PROMPT_VERSION): CheckedAnswer {
@@ -284,10 +291,9 @@ export function checkAnswer(answer: Record<string, unknown>, part: readonly Tabl
   const here = new Set(part.map(tableKey))
   const words = (value: unknown, max: number, lines: 'one' | 'many'): string | undefined => {
     if (value === undefined || value === null) return undefined
-    const text = typeof value === 'string' && value.length <= max * 4 ? withoutStrange(value).trim() : ''
-    if (text !== '' && [...text].length <= max && textProblem(text, lines) === null) return text
-    throwAway('unusable', typeof value === 'string' ? value : typeof value)
-    return undefined
+    const text = usableText(value, max, lines)
+    if (text === null) throwAway('unusable', typeof value === 'string' ? value : typeof value)
+    return text ?? undefined
   }
   /** Other words for something that is called `name`. A word that says the same as another one goes without a mark: it is not wrong. */
   const others = (value: unknown, name: string | undefined): string[] => {

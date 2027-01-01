@@ -463,6 +463,36 @@ describe('who may', () => {
     expect((await startOf(key))?.state).toBe('running')
   })
 
+  test('an account that is switched off or suspended, and a member after the last day: the label that they put on starts nothing', async () => {
+    const p = await project()
+    const auto = await builder(p.id)
+    const { admin } = h.w.t
+    const who = h.P.dana
+    const put = async () => {
+      const key = await item(p.id)
+      await setLabels(who, key, ['build it'])
+      return key
+    }
+    const off: Array<[() => Promise<unknown>, () => Promise<unknown>]> = [
+      [() => admin`update users set disabled_at = now() where id = ${who.userId}`, () => admin`update users set disabled_at = null where id = ${who.userId}`],
+      [() => admin`update users set suspended_at = now(), suspended_reason = 'made up', suspended_by = 'ops@nexgile.test' where id = ${who.userId}`,
+        () => admin`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${who.userId}`],
+      [() => admin`update memberships set ends_at = now() - interval '1 minute' where org_id = ${h.A} and user_id = ${who.userId}`, () => admin`update memberships set ends_at = null where org_id = ${h.A} and user_id = ${who.userId}`],
+    ]
+    for (const [on, back] of off) {
+      // the label came in the last moment before that, and is looked at after it
+      const key = await put()
+      await on()
+      await settle()
+      expect((await startOf(key))?.refusal).toBe('not_allowed')
+      await back()
+    }
+    expect(await runsOf(auto)).toBe(0)
+    const key = await put()
+    await settle()
+    expect((await startOf(key))?.state).toBe('running')
+  })
+
   test('a program puts it on: nothing starts, whoever it works for', async () => {
     const p = await project()
     const auto = await builder(p.id)

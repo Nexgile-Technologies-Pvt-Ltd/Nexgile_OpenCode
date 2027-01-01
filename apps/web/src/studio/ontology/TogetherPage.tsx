@@ -2,7 +2,7 @@
  * Several entries that one click approves (ONT-6). The person sees each of them as it is now, and may take some out again. It is all of
  * them or none: when one cannot be approved, the page says which one and why.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -26,11 +26,15 @@ export interface TogetherPageProps {
   items: readonly MapItem[]
   calls: Pick<MapCalls, 'get' | 'approve'>
   hrefOf(key: MapKey): string
+  /** What an entry says in plain words, above its fields. */
+  said?(entry: MapEntry): ReactNode
+  /** What is missing or wrong in an entry, in a sentence for each. */
+  sayProblem?(entry: MapEntry, problem: MapEntry['problems'][number]): ReactNode
   onTakeOut(items: readonly MapItem[]): void
   onApproved(answer: MapApproved): void
 }
 
-export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: TogetherPageProps) {
+export function TogetherPage({ items, calls, hrefOf, said, sayProblem, onTakeOut, onApproved }: TogetherPageProps) {
   const t = useMapText()
   const barRef = useKeptBar()
   const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
@@ -78,7 +82,11 @@ export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: To
   const isRead = entries.every((entry) => entry !== undefined)
   const refused = useMemo(() => new Map((conflictOf(error)?.entries ?? []).map((one) => [keyText(one), one.reason])), [error])
   /** Why it was not or cannot be approved: the service said so for all of them, or for this entry when it was read. */
-  const whyNot = (item: MapItem) => refused.get(keyText(item)) ?? read.get(keyText(item))?.blocks[0]
+  const whyNot = (item: MapItem) => {
+    const [said, now] = [refused.get(keyText(item)), read.get(keyText(item))?.blocks[0]]
+    // it was read again: what keeps it back now says more than that it is not the same any more
+    return now !== undefined && (said === 'changed' || said === 'decided') ? now : said ?? now
+  }
   // One that changed was read again, so the person can approve what it says now
   const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(refused.get(keyText(item))))
   const takeOut = (some: readonly MapItem[]) => {
@@ -132,9 +140,11 @@ export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: To
                 <SecondaryButton onClick={() => takeOut([item])} disabled={busy} aria-label={t('studio.map.together.takeOutNamed', { name })} className="shrink-0" data-together-out="">{t('studio.map.together.takeOut')}</SecondaryButton>
               </div>
               {why && <p className="text-destructive wrap-anywhere" data-together-why={why}>{t(`studio.map.refused.${why}`, { name: entry?.ownerPerson?.name ?? ownerWords(t, entry?.owner ?? null) })}</p>}
+              {why === 'not_complete' && sayProblem && entry && <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5" data-together-problems={entry.problems.length}>{entry.problems.map((problem, at) => <li key={at} className="wrap-anywhere">{sayProblem(entry, problem)}</li>)}</ul>}
               {entry ? (
                 <>
                   <CheckLines results={failedChecks(entry)} />
+                  {said?.(entry)}
                   <Says entry={entry} />
                   <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
                 </>

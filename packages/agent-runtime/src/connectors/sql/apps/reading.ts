@@ -116,6 +116,8 @@ const SUMS: Readonly<Record<string, 'records' | 'filled' | 'sum' | 'least' | 'mo
 const SCALARS = new Set('abs ceil ceiling coalesce concat concat_ws contains date_diff date_part date_trunc datediff datepart datetrunc day dayname dayofmonth dayofweek dayofyear ends_with epoch floor format greatest hour if ifnull instr last_day least left length lower lpad ltrim make_date minute month monthname nullif power quarter replace right round rpad rtrim second sign starts_with strftime strpos strptime substr substring to_char trim trunc upper week weekofyear year yearweek isoyear mod printf'.split(' '))
 const COUNTED: ReadonlySet<AppField['type']> = new Set(['whole', 'decimal', 'double'])
 const IN_ORDER: ReadonlySet<AppField['type']> = new Set(['whole', 'decimal', 'double', 'day', 'moment', 'local'])
+/** The values of the one can be looked for in the other. A text beside a number is compared by the engine alone, which knows that "007" is 7. */
+const areAlike = (one: AppField, other: AppField): boolean => one.type === other.type ? one.type !== 'double' && one.type !== 'clock' : [one, other].every(({ type }) => type === 'whole' || type === 'decimal')
 /** Keys of a part that hold a name of something else than a column. */
 const NO_COLUMN = new Set(['alias', 'aliases', 'data_type', 'span', 'name', 'collation'])
 
@@ -170,7 +172,7 @@ class Reader {
       unknown: [...this.unknown],
       links: this.links.flatMap(({ from, to, through }) => {
         const [one, other] = [scans.get(from.draft), scans.get(to.draft)]
-        return one && other && one !== other && isOne([...to.through, ...through]) ? [{ from: { scan: one, field: from.field }, to: { scan: other, field: to.field } }] : []
+        return one && other && one !== other && areAlike(from.field, to.field) && isOne([...to.through, ...through]) ? [{ from: { scan: one, field: from.field }, to: { scan: other, field: to.field } }] : []
       }),
     }
   }

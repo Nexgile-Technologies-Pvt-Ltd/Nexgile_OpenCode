@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gotoReady } from './load.ts'
+import { gotoReady, rescueOwnWindow } from './load.ts'
 import { newRequestContext } from './platform.ts'
 import { stack } from './stack.ts'
 import { readStagingCookies, type StoredCookie } from './staging-state.ts'
@@ -162,6 +162,8 @@ async function leavePage(page: Page): Promise<void> {
  * the switches of all their organisations: a test that only needs the person signed in asks for `/unsubscribe`.
  */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
+  // A second person's window is the test's own, and a runner's network cuts its loads short as well (load.ts)
+  rescueOwnWindow(page)
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
   // and the browser would log the 401 or 404 they get as errors (consoleGuard)
   await leavePage(page)
@@ -302,6 +304,21 @@ export const runOrgsFile = (runId = RUN_ID()): string => join(AUTH_DIR, `orgs-${
 export function recordOrg(org: { id: string; slug: string; owner: { email: string } }): void {
   mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
   appendFileSync(runOrgsFile(), `${JSON.stringify({ id: org.id, slug: org.slug, owner: org.owner.email })}\n`, { mode: 0o600 })
+}
+
+const goneOrgsFile = (): string => join(AUTH_DIR, `orgs-gone-${RUN_ID()}.jsonl`)
+
+/** Written just before a test deletes an organisation, for the pages that other tests have open at that moment. */
+export function recordGoneOrg(orgId: string): void {
+  mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
+  appendFileSync(goneOrgsFile(), `${JSON.stringify({ id: orgId, by: process.pid })}\n`, { mode: 0o600 })
+}
+
+/** The organisations that tests in other processes deleted. What this process deleted is not among them: its own pages must have left it. */
+export function orgsGoneElsewhere(): ReadonlySet<string> {
+  if (!existsSync(goneOrgsFile())) return new Set()
+  const gone = readFileSync(goneOrgsFile(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as { id: string; by: number })
+  return new Set(gone.filter(({ by }) => by !== process.pid).map(({ id }) => id))
 }
 
 /** The organisations this run created (an empty list when it made none). */

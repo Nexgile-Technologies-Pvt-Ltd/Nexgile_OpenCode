@@ -1,0 +1,34 @@
+# The two lists without a common number for everybody, and by what a person finds the partner (PRV-1, #2476). `rightPairs` in `right-map.ts` says which pairs are right.
+- id: client-account
+  title: Clients of Support and customers
+  from: { object: client }
+  to: { object: account }
+  compare:
+    - { as: number, from: [ref], to: [account_no] }
+    - { as: name, from: [name], to: [name] }
+    - { as: street, from: [street], to: [street] }
+    - { as: postalCode, from: [zip], to: [postal_code] }
+    - { as: town, from: [town], to: [city] }
+    - { as: country, from: [country], to: [country] }
+    - { as: phone, from: [phone], to: [phone] }
+    - { as: mail, from: [email], to: [email] }
+  state: approved
+  source: { kind: document, ref: sales-handbook.md, quote: Clients without a customer number are looked up by their name and their address. }
+  owner: role:support-head
+  valid: { from: 2027-01-01, until: null }
+- id: sellers-account-account
+  title: Accounts of Salesforce and customers
+  from: { object: sellers-account }
+  to: { object: account }
+  compare:
+    - { as: number, from: [account_number], to: [account_no] }
+    - { as: name, from: [name], to: [name] }
+    - { as: street, from: [street], to: [street] }
+    - { as: postalCode, from: [postal_code], to: [postal_code] }
+    - { as: town, from: [city], to: [city] }
+    - { as: country, from: [country], to: [country] }
+    - { as: phone, from: [phone], to: [phone] }
+  state: approved
+  source: { kind: person, ref: The lead of sales }
+  owner: role:sales-head
+  valid: { from: 2027-01-01, until: null }

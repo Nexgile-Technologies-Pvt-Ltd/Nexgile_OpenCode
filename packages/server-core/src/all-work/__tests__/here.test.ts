@@ -251,7 +251,7 @@ describe('an answer', () => {
 })
 
 describe('a message to one of them (EVR-4)', () => {
-  const KEY = '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10'
+  const KEY = '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10' // gitleaks:allow: a test value, not a secret (OPS-05)
   const author = { id: 'u1', name: 'Olivia Owner' }
 
   test('goes to the chat, or to the chat of the thread, under a name of its own and in the name of the person', async () => {

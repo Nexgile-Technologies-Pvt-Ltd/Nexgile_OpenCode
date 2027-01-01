@@ -63,6 +63,7 @@ All of them live under `/api/v1/orgs/:orgId/config`. `:kind` is a name of [the l
   or has no version of its own (`git`), the last of two changes within that instant stands, as it does for two people on the page.
 - **The same request again** is no change: where the setting stands as asked for already, the answer is the setting, nothing is written
   and the audit log gets no row, also with the tag of before. So a program that lost an answer sends its request again.
+  A `value` without any field, which only says that the setting is kept in code from now on, needs the tag of today.
 - **A field that is only written**, such as the value of a secret, is in no answer. Sent again it is written again, because nobody can
   tell whether it is the same.
 - **A field that is set once** (`fixed` in the list of kinds) cannot change: 400 names it. Delete the setting and make another one.
@@ -216,6 +217,7 @@ Scopes: `settings_network:read` and `settings_network:write`.
 | `published-pages` | How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model | read, change | nothing | nothing |
 | `shared-chats` | How far people may share a single chat with others of the organisation: to read, to write in, or not at all | read, change | nothing | nothing |
 | `own-computers` | How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all | read, change | nothing | nothing |
+| `ssh-access` | Whether people may reach their workspaces from their own computer with SSH, and with which keys | read, change | nothing | nothing |
 | `addresses` | The network addresses from which the organisation can be reached | read, change, with `settings_protected:write` | nothing | nothing |
 
 ### AI, sources and connected systems
@@ -319,7 +321,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | The webhook of a Git server | Its key is shown once, to the person who enters it at the Git server. |
 | A new secret for a service of your own that checks messages | It is shown once, to the person who enters it at the service. |
 | An outside service that is asked whether new code is like public code | Fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it. |
-| What an attack test may reach: its addresses, their proof and the agreement | An agent attacks what stands there: an Owner who has just signed in agrees to it, for addresses that are proven to be theirs. |
+| What an attack test may reach: its addresses, their proof, the repository behind them and the agreement | An agent attacks what stands there: an Owner who has just signed in agrees to it, for addresses that are proven to be theirs. |
 | Taking a library away, and the rule that deletes files which are gone at their source | Files go for good with it: an Owner or Admin decides it on the page. |
 | Installing the app on GitHub | GitHub asks the person who installs it, in the browser. |
 | A sign-in of the browser at a test environment for every workspace | Somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all. |
@@ -335,6 +337,10 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | What the page Benefit takes for the hours of one pull request, and whether it lists single people | Every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for. |
 | Handing a step of the setup to a colleague | It is a message from one person to another. |
 | The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it | That two databases are the same is a judgement: a person looks at both and answers for it. |
+| How many people have to approve an action of the company map that cannot be taken back | Whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them. |
+| Whether the pairs of a match of the company map are kept | Whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them. |
+| Who sees which rows of a database that can be asked | One wrong word opens the rows of others, so a person looks first at what somebody else would get. |
+| The account that a person has in such a database | Its password is theirs, and only they enter it. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |
 
 <!-- end person -->

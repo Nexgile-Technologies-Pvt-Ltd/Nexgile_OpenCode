@@ -53,6 +53,8 @@ A caller that may use only some workspaces (`workspaces`) gets none made.
 ## The rules
 
 - **Rights:** a call counts as the person. The person has to be an owner or an editor of the workspace at that moment, each time.
+  An account that is switched off or suspended, and a member after the last day, count as nobody: nothing begins, no message is taken, and what worked
+  for them stops. All doors stand in one test, `apps/platform-api/test/every-door.integration.ts`: nine people without the right, and every event twice.
   Whoever has no place in the workspace hears 404, as for a thread that never was. When the person loses the workspace, the thread
   stops and the door hears nothing more.
 - **Limits:** the threads from outside and the cloud runs of an organisation count together: how many work at a time, how many a
@@ -169,6 +171,6 @@ it ended, and with its workspace. Logs, metrics and the audit log carry ids, doo
   `cowork_thread_calls_total{result}`.
   Log lines: `cowork_threads.*`, with the thread's id.
 - Jobs: `cowork_threads.work` (start and messages), `.stop`, `.watchdog` (a start that takes too long), `.trusted` (the owner
-  trusted a repository), `.resync` (reads a thread that said nothing for 10 minutes while it works, or 6 hours while it waits),
+  trusted a repository), `.person_off` (stops what works for an account that was switched off or suspended), `.resync` (reads a thread that said nothing for 10 minutes while it works, or 6 hours while it waits),
   `.room` (looks for a place), `.tell` (sends the changes of a thread to its address), `.tell_lost` (every five minutes: calls that no job
   sends any more).

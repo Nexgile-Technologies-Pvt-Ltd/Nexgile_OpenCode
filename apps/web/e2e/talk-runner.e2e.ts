@@ -7,6 +7,7 @@
  * - From the page of a chat: the talk knows which chat is meant, and what is told it stands in the chat once, and its agent answers.
  * - The runner is killed in the moment of the yes, a little later and right after it: where the page says that it did not work the same yes again does, and the words are
  *   there once.
+ * - Nothing reaches the workspace for a minute as the yes comes: the same.
  */
 import { spawnSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
@@ -15,6 +16,7 @@ import { setFlag } from './support/admin.ts'
 import { onlyOf } from './support/all-work.ts'
 import { containerOf, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { withoutNetwork } from './support/killed-runner.ts'
 import { madeUpMicrophone } from './support/microphone.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
@@ -173,5 +175,31 @@ test.describe('a talk with real workspaces', () => {
       // The model never had it twice either
       expect(Math.max(...heard.map(text => text.split(`Write the tests for part ${part}`).length - 1))).toBe(1)
     }
+
+    // And once more, while nothing reaches the workspace for a minute: the page does not say "Done" before it is, and the words are there once afterwards
+    part = 4
+    await talksAboutIt()
+    await speaks(page, 'Tell it:', 'write the tests.')
+    await deedIs(page, 'open')
+    await talkIsAt(page, 'listening')
+    const states: string[] = []
+    await withoutNetwork(shop.id, async () => {
+      await speaks(page, 'Yes.')
+      for (let second = 0; second < 60; second += 1) {
+        states.push(await page.locator('[data-talk-deed]').last().getAttribute('data-talk-deed') ?? 'none')
+        await new Promise(resolve => setTimeout(resolve, 1_000))
+      }
+      await shot(page, 'real-away')
+    })
+    expect(states).not.toContain('done')
+    const again = page.locator('[data-talk-deed]').last().locator('[data-talk-yes]')
+    await expect(async () => {
+      if (await again.count() && await again.isEnabled()) await again.click()
+      await deedIs(page, 'done', 20_000)
+    }).toPass({ timeout: 240_000 })
+    await page.goto(chatPage)
+    await expect(page.getByText(`Part ${part} has its tests.`).filter({ visible: true }).first()).toBeVisible({ timeout: LONG })
+    await expect.poll(() => timesSaid(`Write the tests for part ${part}`)).toBe(1)
+    console.log(`a minute without network: ${[...new Set(states)].join(', ')}`)
   })
 })

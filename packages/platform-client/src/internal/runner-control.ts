@@ -231,6 +231,10 @@ export const RunnerHeartbeatResponse = z.object({
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
+/** `GET /internal/v1/runner/people`: the same list at this moment, which the runner asks for before a merge that an agent does for somebody. */
+export const RunnerPeopleResponse = RunnerHeartbeatResponse.pick({ people: true })
+export type RunnerPeopleResponse = z.infer<typeof RunnerPeopleResponse>
+
 /**
  * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
  * the workspace's repositories (by `RunnerRepository.id`); absent means all of `repositories`, never one that is opened

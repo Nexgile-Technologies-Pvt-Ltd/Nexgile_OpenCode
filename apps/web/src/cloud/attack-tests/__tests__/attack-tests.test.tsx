@@ -1,12 +1,13 @@
 /** What the Attack tests page shows of a target and of a run (SCN-6): ownership, the proof to place, the agreement, the numbers, the money and the report. The whole page runs in the browser. */
 import { describe, expect, test } from 'bun:test'
-import { ATTACK_TEST_CHECKS, ATTACK_TEST_OWNERSHIP, ATTACK_TEST_PROOFS, ATTACK_TEST_REASONS, ATTACK_TEST_REFUSALS, ATTACK_TEST_STATUSES, type AttackTest, type AttackTestAgreement, type AttackTestTarget } from '@nexgile/platform-client'
+import { ATTACK_TEST_CHECKS, ATTACK_TEST_OWNERSHIP, ATTACK_TEST_PROOFS, ATTACK_TEST_REASONS, ATTACK_TEST_REFUSALS, ATTACK_TEST_STATUSES, type AttackTest, type AttackTestAgreement, type AttackTestHole, type AttackTestTarget } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { attackTestsPath, placeOf } from '../address'
 import { limitIn } from '../dialogs'
+import { attackRefusal } from '../parts'
 import { RunCard } from '../RunCard'
 import { TargetCard } from '../TargetCard'
 import { firstOf } from '../use-attack-tests'
@@ -20,7 +21,7 @@ const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i1
 const wordsOf = (page: string) => page.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x2F;/g, '/').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 
 const target = (over: Partial<AttackTestTarget> = {}): AttackTestTarget => ({
-  id: id(1), address: 'shop-demo.test', proof: 'file', proofAt: '/.well-known/nexgile-attack.txt', ownership: 'unproven', refusal: null, checkedAt: null, createdAt: AT, createdBy: id(5), hasAgreement: false, ...over,
+  id: id(1), address: 'shop-demo.test', proof: 'file', proofAt: '/.well-known/nexgile-attack.txt', ownership: 'unproven', refusal: null, checkedAt: null, createdAt: AT, createdBy: id(5), hasAgreement: false, repository: null, isRepositoryHidden: false, ...over,
 })
 const agreement = (over: Partial<AttackTestAgreement> = {}): AttackTestAgreement => ({
   targetId: id(1), addresses: ['shop-demo.test', 'api.shop-demo.test'], window: { days: [1, 2, 3, 4, 5], fromHour: 9, toHour: 18, timeZone: 'UTC' }, ratePerSecond: 5, accounts: ['tester@shop-demo.test'], contact: 'secteam@shop-demo.test', version: 0, acceptedBy: id(5), acceptedAt: AT, ...over,
@@ -33,8 +34,8 @@ const run = (over: Partial<AttackTest> = {}): AttackTest => ({
 const noop = () => {}
 const targetCard = (t: Partial<AttackTestTarget> = {}, a: AttackTestAgreement | null = null, proofToken: string | null = null, mayManage = true, mayAgree = mayManage) =>
   html(<TargetCard target={target(t)} proofToken={proofToken} agreement={a} busy={false} mayManage={mayManage} mayAgree={mayAgree} onVerify={noop} onAgreement={noop} onStart={noop} />)
-const runCard = (o: Partial<AttackTest> = {}, mayStop = true) =>
-  html(<RunCard run={run(o)} busy={false} mayStop={mayStop} requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} />)
+const runCard = (o: Partial<AttackTest> = {}, mayStop = true, holes: readonly AttackTestHole[] = []) =>
+  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} />)
 
 describe('one target', () => {
   test('says what to prove and where, and shows the token once', () => {
@@ -141,4 +142,36 @@ describe('addresses and the money field', () => {
     expect(firstOf([run({ id: id(10) }), working])?.id).toBe(id(11))
     expect(firstOf([])).toBeNull()
   })
+})
+
+describe('the holes of a run', () => {
+  const hole = (over: Partial<AttackTestHole> = {}): AttackTestHole => ({
+    id: id(20), check: 'files', severity: 'medium', title: 'A backup is served', detail: 'Every order can be read in it.', foundAt: AT, findingId: id(30),
+    request: { at: AT, method: 'GET', host: 'shop-demo.test', path: '/backup.sql', purpose: 'a served backup', allowed: true, refused: null, status: 200 }, ...over,
+  })
+  test('each one has the request that shows it and its place in the list, the worst first', () => {
+    const card = runCard({}, true, [hole(), hole({ id: id(21), severity: 'critical', title: 'Sign-in without a password', findingId: null, request: null })])
+    expect(wordsOf(card)).toContain('GET https://shop-demo.test/backup.sql answered 200')
+    expect(card).toContain(`href="/o/acme/agents/security/${id(30)}"`)
+    expect(card.match(/data-finding=/g)).toHaveLength(1)
+    expect(card.indexOf('Sign-in without a password')).toBeLessThan(card.indexOf('A backup is served'))
+  })
+  test('a title as it was written is text and nothing else', () => {
+    expect(runCard({}, true, [hole({ title: '<b>x</b>' })])).toContain('&lt;b&gt;x&lt;/b&gt;')
+    expect(runCard()).not.toContain('data-holes')
+  })
+})
+
+describe('the repository of a target', () => {
+  test('its name for those who may open it, and that there is one for the others', () => {
+    expect(wordsOf(targetCard({ repository: { id: id(40), fullName: 'acme/shop' } }))).toContain('Built from acme/shop')
+    expect(wordsOf(targetCard({ isRepositoryHidden: true }))).toContain('you may not open it')
+    expect(wordsOf(targetCard())).toContain('No repository')
+  })
+})
+
+test('why a press was refused has its own words', () => {
+  const refused = (status: number, code: string, details: object = {}) => attackRefusal({ status, code, details }).key
+  for (const key of [refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(412, 'precondition_failed'), refused(409, 'version_conflict')]) expect(i18n.exists(key)).toBe(true)
+  expect(new Set([refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(409, 'version_conflict')]).size).toBe(3)
 })

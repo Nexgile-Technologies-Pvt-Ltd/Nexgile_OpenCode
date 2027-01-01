@@ -87,7 +87,9 @@ test('two lines for a field of one line stay two words, and what does not fit is
     await field.evaluate((element, text) => {
       const data = new DataTransfer()
       data.setData('text/plain', text)
-      if (element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))) document.execCommand('insertText', false, text)
+      // Firefox's event drops what it is given, so it is put there afterwards
+      const event = Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: data })
+      if (element.dispatchEvent(event)) document.execCommand('insertText', false, text)
     }, text)
   }
   const amount = box.getByLabel('At most')

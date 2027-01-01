@@ -176,6 +176,8 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`
     select id::text as id, title || case when branch_of is null then '' else ' (' || branch_name || ')' end as title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
     union all select h.id::text, null, null, false from studio_projects_shut() as h(id) where h.id = any(${uuids(ids)}::uuid[])`,
+  // the map is one place: the name of an entry can be one that this person may not see
+  company_map: (tx, ids) => tx.named('knowledge.removals.company_map')<Named>`select org_id::text as id, null as title, '/map' as path from company_maps where org_id = ${tx.orgId} and org_id = any(${uuids(ids)}::uuid[])`,
   // a title that nobody approved is for who put it in
   studio_store: (tx, ids) => tx.named('knowledge.removals.studio_store')<Named>`
     select e.id::text as id, (select v.title from studio_store_versions v where v.org_id = e.org_id and v.entry_id = e.id and v.state = 'approved' order by v.number desc limit 1) as title,

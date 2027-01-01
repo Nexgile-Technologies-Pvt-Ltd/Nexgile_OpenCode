@@ -4,7 +4,7 @@
  * `apps/web/e2e/walks/strict-company.e2e.ts`.
  */
 import { useOwnRolesSwitch } from '@nexgile/db'
-import { API_TOKEN_SCOPES, type ApiTokenScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, type ApiTokenScope, GATEWAY_OAUTH_SCOPE } from '@nexgile/platform-client'
 import { OWN_ROLES_FLAG } from '../../src/authz/own-roles.ts'
 import { useBudgets } from '../../src/modules/usage/budget-gate.ts'
 import { recordSpend } from '../../src/modules/usage/spend.ts'
@@ -149,6 +149,24 @@ async function program(): Promise<OpenDoor> {
     w: T.w, app: T.app, orgId: T.A, owner: T.P.owner, who, workspaceId: await workspaceFor(T, who, T.P.owner),
     async knock() {
       const { status, body } = await T.api(computer, 'POST', T.path(), { task: TASK, workspaceId: door.workspaceId }, { 'idempotency-key': `walk-${++keys}`, 'x-test-ip': HOME })
+      return { through: status < 300, says: told(status, body) }
+    },
+    close: () => T.close(),
+  }
+  return door
+}
+
+/** The same computer, whose `ssh` asks for the ticket of one connection. Whether a line that is open ends with the right is tried in `tunnels.integration.ts`. */
+async function ssh(): Promise<OpenDoor> {
+  const T = await apiWorld('lst3ssh')
+  const who = T.P.dana
+  for (const key of ['cloud.terminal_program', 'cloud.tunnels']) await T.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  const computer = await T.terminal(who, [GATEWAY_OAUTH_SCOPE])
+  const key = `ssh-ed25519 ${Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from('ssh-ed25519'), Buffer.from([0, 0, 0, 32]), Buffer.alloc(32, 7)]).toString('base64')}`
+  const door: OpenDoor = {
+    w: T.w, app: T.app, orgId: T.A, owner: T.P.owner, who, workspaceId: await workspaceFor(T, who, T.P.owner),
+    async knock() {
+      const { status, body } = await T.api(computer, 'POST', `/api/v1/orgs/${T.A}/workspaces/${door.workspaceId}/tunnels`, { to: { kind: 'ssh', key } }, { 'x-test-ip': HOME })
       return { through: status < 300, says: told(status, body) }
     },
     close: () => T.close(),
@@ -391,5 +409,5 @@ async function shared(): Promise<OpenDoor> {
 
 /** The doors that the platform holds alone. */
 export const PLATFORM_DOORS: Partial<Record<DoorId, () => Promise<OpenDoor>>> = {
-  api, program, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address, shared,
+  api, program, ssh, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address, shared,
 }

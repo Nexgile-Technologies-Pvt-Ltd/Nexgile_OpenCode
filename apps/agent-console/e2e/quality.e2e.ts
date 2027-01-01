@@ -159,7 +159,7 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
   await hears(olga, 'The line is saved.')
   await expectAccessible(olga)
   await olga.goBack()
-  await expect(main(olga)).toContainText(/0 times good, 1 times not good/)
+  await expect(main(olga)).toContainText(/Good: 0, not good: 1/)
   await expect(main(olga)).toContainText(/A judge has looked at 1 of these runs too\. In 1 of them both say the same \(100%\)\./)
   await olga.goForward()
   await expect(ofRun(olga).getByLabel('Why, in one line')).toHaveValue('Nobody knows <b>when</b> it comes')
@@ -223,7 +223,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await expect(runs(page)).toContainText('ticket-8788')
   await expect(runs(page)).toContainText('It says what to do next')
   await hears(page, '4 runs that were judged are shown.')
-  await expect(main(page)).toContainText(/14 times good, 6 times not good/)
+  await expect(main(page)).toContainText(/Good: 14, not good: 6/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' })).toContainText(/Answers the question\s*70 runs judged, 12 with a low score\s*4\.\d of 5/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' }).getByRole('listitem').filter({ hasText: 'Tone' })).toHaveText(/^Tone\s*No result in 2 runs: The model that judges gave no clear answer\.\s*No score yet$/)
 

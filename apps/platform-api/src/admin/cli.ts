@@ -620,14 +620,16 @@ export function resolveEnvReferences(values: Record<string, string>, extra: Reco
 /**
  * The environment the command runs with: the process environment, plus OPS-01's `infra/.env.local` when DATABASE_URL
  * is unset outside staging and production (values already set win). The file's references are resolved, and its
- * `PLATFORM_*` lines platform-api does not read yet are left out, as `cloud:dev` withholds them from platform-api.
+ * `PLATFORM_*` lines platform-api does not read yet are left out, as `cloud:dev` withholds them from platform-api. So is the
+ * made-up GitHub App while its key is not there: only `cloud:dev` makes that, and `local:dev` runs without GitHub.
  */
 export function adminEnv(env: Record<string, string | undefined>, envFile: string = LOCAL_ENV_FILE): Record<string, string | undefined> {
   if (env.DATABASE_URL || env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production' || !existsSync(envFile)) return env
   const set = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && e[1] !== ''))
   // A value already set wins in the references too (NEXGILE_DEV_PG_PORT=5432 bun run admin …).
   const file = resolveEnvReferences({ ...parseEnvFile(readFileSync(envFile, 'utf8')), ...set }, { NEXGILE_REPO_ROOT: REPO_ROOT })
-  const kept = Object.entries(file).filter(([key]) => key in set || !key.startsWith('PLATFORM_') || KNOWN_PLATFORM_VARIABLES.includes(key))
+  const withoutApp = file.GITHUB_APP_PRIVATE_KEY_FILE !== undefined && !existsSync(resolve(REPO_ROOT, file.GITHUB_APP_PRIVATE_KEY_FILE))
+  const kept = Object.entries(file).filter(([key]) => key in set || (key.startsWith('GITHUB_APP_') ? !withoutApp : !key.startsWith('PLATFORM_') || KNOWN_PLATFORM_VARIABLES.includes(key)))
   return { ...Object.fromEntries(kept), ...set }
 }
 

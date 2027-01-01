@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, type SpecProjectDetail, type UnusedCode, type UnusedCodeItem, type UnusedCodeView, type UsageList } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -159,7 +160,7 @@ function OfCode({ org, project, client, repository, view, words, onShow }: ViewP
           describe={unusedProblem}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
-            await client.call('specs.unusedCode.removeList', { params: { ...params, listId: open.remove.id } })
+            await unlessGone(client.call('specs.unusedCode.removeList', { params: { ...params, listId: open.remove.id } }))
             setImported(null)
             setOpen(null)
             await reload(true)

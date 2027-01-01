@@ -156,9 +156,11 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
 
   function showForm(focus = 'textarea'): void {
     const wrong = (field: string) => (problem?.field === field ? { 'aria-invalid': 'true', 'aria-describedby': 'problem' } : {})
-    const words = h('textarea', { rows: 3, maxlength: MOST_TEXT, 'aria-labelledby': 'title', 'aria-required': 'true', dir: 'auto', oninput: () => (text = words.value), ...wrong('text') })
+    // what is added while the message is on its way would not be in it, and would go with the fields once it has arrived
+    const isKept = { readonly: busy === 'sending' }
+    const words = h('textarea', { rows: 3, maxlength: MOST_TEXT, 'aria-labelledby': 'title', 'aria-required': 'true', dir: 'auto', oninput: () => (text = words.value), ...isKept, ...wrong('text') })
     words.value = text
-    const address = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, enterkeyhint: 'send', placeholder: t.email, 'aria-label': t.email, oninput: () => (email = address.value), ...wrong('email') })
+    const address = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, enterkeyhint: 'send', placeholder: t.email, 'aria-label': t.email, oninput: () => (email = address.value), ...isKept, ...wrong('email') })
     address.value = email
     const wait = busy ? { 'aria-disabled': 'true' } : {}
     show(
@@ -350,7 +352,9 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
       left.clear()
       tried = { content: '', id: '' }
       showThanks()
-    } else showForm(problem?.field ? 'input' : '#send')
+    } else if (dialog) showForm(problem?.field ? 'input' : '#send')
+    // closed while it was on its way: they believe that it has arrived
+    else env.unsent()
   }
 
   function problemOf(outcome: Outcome): typeof problem {

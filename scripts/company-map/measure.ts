@@ -1,0 +1,146 @@
+/**
+ * `bun run map:measure` (PRV-2, #2477): asks the 120 questions of Lumina Lamps as its people do, through the product, and counts what was right, what was refused and what was wrong
+ * (docs/agents/company-map-measured.md).
+ *
+ *   bun run map:measure                                          the programs, with a scripted model that makes no mistake. Costs nothing, for every push
+ *   bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   the agent, with a real model. `--key` is the name of the variable, never the key
+ *
+ *   --way tables|notes     what the agent knows beside the tables. Without it: both with a real model, `tables` with the scripted one
+ *   --runs 3               how often. Every run is written down, never the best one alone
+ *   --people all|one       also the two people who may not see everything (all, and with a real model one)
+ *   --only a,b             these questions
+ *   --write                adds the runs to docs/agents/company-map-measured.json and writes its table anew
+ *   --most 5               stops before it has cost more than so many US dollars
+ *
+ * It needs `TEST_DATABASE_URL`, a PostgreSQL of this machine. Everything is made up, and nothing of a customer can come into it.
+ */
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Question } from '../../infra/dev/company/questions.ts'
+import { SOURCES, withClient } from '../../infra/dev/company/install.ts'
+import type { Row } from '../../infra/dev/company/answers.ts'
+import { FIXED_NUMBER } from '../../infra/dev/company/numbers.ts'
+import { scriptedAgent, type Plants } from './agent.ts'
+import { propose } from './proposals.ts'
+import { countUp, kindOf, resultOf, type Expected, type Result } from './count.ts'
+import { addRuns, mistakesIn, saidOf, type Run } from './runs.ts'
+import { openMeasuredWorld, readOneSource, WAYS, type MeasuredWorld, type RealModel, type Way } from './world.ts'
+
+const ROOT = join(import.meta.dir, '../..')
+const AT_ONCE = { scripted: 6, real: 4 } as const
+
+export interface Measure {
+  way: Way
+  model: RealModel | null
+  runs: number
+  people: 'all' | 'one'
+  only?: readonly string[]
+  seed?: number
+  most?: number
+  plants?: Plants
+  /** Also what the programs propose for the map. */
+  proposals?: boolean
+  say?: (line: string) => void
+}
+
+async function each<T, R>(all: readonly T[], atOnce: number, work: (one: T) => Promise<R>): Promise<R[]> {
+  const done: R[] = []
+  let next = 0
+  await Promise.all(Array.from({ length: atOnce }, async () => { for (let i = next++; i < all.length; i = next++) done[i] = await work(all[i]!) }))
+  return done
+}
+/** The newest commit of `main` under this state, with `+` when there is more than it: a commit that is not pushed yet gets another name when it is. */
+function commitNow(): string {
+  const git = (...args: string[]): string => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim()
+  const base = git('merge-base', 'HEAD', 'origin/main') || git('rev-parse', 'HEAD')
+  const isMore = git('rev-parse', 'HEAD') !== base || git('status', '--porcelain', '--', 'apps', 'packages', 'scripts', 'infra') !== ''
+  return `${base.slice(0, 9)}${isMore ? '+' : ''}`
+}
+const place = (sorted: readonly number[], share: number): number => sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)] ?? 0
+
+/** What somebody gets who steps into a trap of this question. */
+async function wrongRows(world: MeasuredWorld, question: Question): Promise<Map<string, Row[]>> {
+  return withClient(world.truthUrl, async (client) => {
+    const out = new Map<string, Row[]>()
+    for (const [trap, statement] of Object.entries(question.wrong)) out.set(trap, await askSql((text) => client.query(text), question, { schema: SOURCES, statement }))
+    return out
+  })
+}
+
+export async function measure({ way, model, runs, people, only, seed = FIXED_NUMBER, most = Infinity, plants, proposals: isProposing = false, say = () => undefined }: Measure): Promise<Run[]> {
+  const isWanted = ({ id }: { id: string }): boolean => only === undefined || only.includes(id)
+  const [allQuestions, allUnanswerable] = [readQuestions(), readUnanswerable()]
+  const [questions, unanswerable] = [allQuestions.filter(isWanted), allUnanswerable.filter(isWanted)]
+  for (const id of only ?? []) if (![...questions, ...unanswerable].some((one) => one.id === id)) throw new Error(`There is no question “${id}” in infra/dev/company/questions.yaml and unanswerable.yaml`)
+  const world = await openMeasuredWorld({ way, model, seed, say })
+  const made: Run[] = []
+  try {
+    if (world.scripted) world.scripted.says = scriptedAgent({ questions: allQuestions, unanswerable: allUnanswerable, oneSource: readOneSource(), ...(plants && { plants }) })
+    const whole = ASKERS[0]
+    const asking = people === 'all' ? ASKERS : [whole]
+    const right = new Map(asking.map((mail) => [mail, [answersOf(world.company, questions, mail), answersOf(world.company, questions, mail, 'number')] as const]))
+    const rowsOf = (mail: (typeof ASKERS)[number], question: Question): Row[][] => right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 2 : 1)
+    const expected = (mail: (typeof ASKERS)[number], question: Question): Expected | null => {
+      const answer = right.get(mail)![0].get(question.id)!
+      // what somebody who sees a part cannot know is no question to them
+      return 'refused' in answer ? { closed: answer.refused } : 'partly' in answer ? null : { rows: rowsOf(mail, question), ranked: question.ranked === true }
+    }
+    const list = asking.flatMap((mail) => [
+      ...questions.flatMap((question) => { const should = expected(mail, question); return should ? [{ mail, question, should }] : [] }),
+      // that nobody can know it does not depend on who asks
+      ...(mail === whole ? unanswerable.map((question) => ({ mail, question, should: { nobodyKnows: true } as Expected })) : []),
+    ])
+    let paid = 0
+    for (let n = 1; n <= runs; n += 1) {
+      if (paid > 0 && paid + paid / (n - 1) > most) { say(`The next run could cost more than US$${most}: it is left out`); break }
+      await world.forget()
+      const began = performance.now()
+      const spentBefore = await world.spent()
+      const times: number[] = []
+      const results: Result[] = await each(list, model ? AT_ONCE.real : AT_ONCE.scripted, async ({ mail, question, should }) => {
+        const came = await world.ask(mail, question.question)
+        times.push(came.ms)
+        const result = await resultOf({ id: question.id, person: mail, kind: kindOf(question), ...('trap' in question && { trap: question.trap }) }, came.out, should, {
+          ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question),
+        })
+        if (model) say(`${result.verdict.padEnd(6)} ${result.id} ${result.why ?? ''} ${result.trap ?? ''} ${(came.ms / 1_000).toFixed(1)} s ${came.answer?.card?.value ?? came.answer?.reasons.map(({ why }) => why).join() ?? ''}`)
+        return result
+      })
+      const spent = await world.spent()
+      paid += spent.usd - spentBefore.usd
+      times.sort((a, b) => a - b)
+      const took = Math.round((performance.now() - began) / 1_000)
+      const proposals = isProposing ? await propose(world.readerUrls, world.company) : undefined
+      made.push({
+        at: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: commitNow(), model: model?.id ?? 'scripted', way, run: n, number: seed, ...(only && { only: list.length }), counts: countUp(results, whole),
+        seconds: { all: took, half: place(times, 0.5) / 1_000, most: place(times, 0.95) / 1_000 }, calls: spent.calls - spentBefore.calls, usd: Number((model ? spent.usd - spentBefore.usd : 0).toFixed(4)),
+        mistakes: mistakesIn(results, whole), ...(proposals && { proposals }),
+      })
+      say(saidOf(made.at(-1)!))
+    }
+    return made
+  } finally { await world.close() }
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: { model: { type: 'string' }, key: { type: 'string' }, preset: { type: 'string', default: 'deepseek' }, way: { type: 'string' }, runs: { type: 'string' }, people: { type: 'string' }, only: { type: 'string' }, number: { type: 'string' }, most: { type: 'string', default: '5' }, write: { type: 'boolean', default: false } },
+  })
+  const wrongUse = (sentence: string): never => { console.error(sentence); process.exit(2) }
+  const whole = (name: 'runs' | 'number', otherwise: number): number => { const text = values[name]; return text === undefined ? otherwise : /^\d{1,9}$/.test(text) ? Number(text) : wrongUse(`--${name} is a whole number`) }
+  if (values.model && !values.key) wrongUse('--model needs --key with the name of the variable that holds its key')
+  const apiKey = values.key ? process.env[values.key] : undefined
+  if (values.key && !apiKey) wrongUse(`The variable ${values.key} is empty, so only the programs can be measured: leave --model and --key out`)
+  const ways = values.way === undefined ? (values.model ? WAYS : (['tables'] as const)) : (WAYS as readonly string[]).includes(values.way) ? [values.way as Way] : wrongUse(`--way is one of ${WAYS.join(', ')}`)
+  const people = values.people ?? (values.model ? 'one' : 'all')
+  if (people !== 'all' && people !== 'one') wrongUse('--people is all or one')
+  // the lines of the service in this process are for its tests, and not for whoever reads a measurement
+  const say = (line: string): void => void process.stdout.write(`${line}\n`)
+  const runs: Run[] = []
+  for (const way of ways) runs.push(...await measure({
+    way, model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: whole('runs', values.model ? 3 : 1), people: people as 'all' | 'one', seed: whole('number', FIXED_NUMBER), most: Number(values.most) / ways.length, ...(values.only ? { only: values.only.split(',') } : { proposals: !values.model }), say,
+  }))
+  if (values.write) { if (values.only) wrongUse('A part of the questions is not written down: leave --only out'); say(`Written: ${addRuns(runs)}`) }
+  process.exit(0)
+}

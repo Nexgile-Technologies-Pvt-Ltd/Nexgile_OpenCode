@@ -4,7 +4,15 @@ import { Untold } from './why.ts'
 
 export const UNITS = ['day', 'week', 'month', 'quarter', 'year'] as const
 export type Unit = (typeof UNITS)[number]
-export const unitOf = (text: string): Unit | null => (UNITS as readonly string[]).includes(text.toLowerCase()) ? (text.toLowerCase() as Unit) : null
+/** The short forms that databases take beside the word: `date_trunc('mm', …)`. */
+const SHORT: Readonly<Record<string, Unit>> = {
+  d: 'day', dd: 'day', days: 'day', w: 'week', wk: 'week', ww: 'week', weeks: 'week', mm: 'month', mon: 'month', mons: 'month', months: 'month',
+  q: 'quarter', qtr: 'quarter', qtrs: 'quarter', quarters: 'quarter', y: 'year', yy: 'year', yyy: 'year', yyyy: 'year', yr: 'year', yrs: 'year', years: 'year',
+}
+export function unitOf(text: string): Unit | null {
+  const word = text.toLowerCase()
+  return (UNITS as readonly string[]).includes(word) ? (word as Unit) : Object.hasOwn(SHORT, word) ? SHORT[word]! : null
+}
 
 const numberOf = (day: string): number => {
   const number = parseDay(day)

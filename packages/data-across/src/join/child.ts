@@ -38,7 +38,9 @@ function kindOf(error: unknown): SaidNo {
   // these look at the statement and at the names and types of the columns, before a row is read
   if (/^(?:Parser|Syntax|Binder|Catalog) Error/i.test(words)) return { no: 'bad_statement', said: words.split('\n')[0]!.slice(0, 500) }
   if (/^(?:Permission|Not implemented|Invalid Input|TransactionContext) Error/i.test(words)) return { no: 'bad_statement', said: `${words.split(':')[0]}.` }
-  return { no: 'broken' }
+  // more values than the statement has places for: a mistake of the one who wrote it, and no value is in these words
+  const places = /Can not bind to parameter number \d+, statement only has \d+ parameter/.exec(words)
+  return places ? { no: 'bad_statement', said: places[0] } : { no: 'broken' }
 }
 
 /** One table, which takes its rows, several pieces of them at the same time. */

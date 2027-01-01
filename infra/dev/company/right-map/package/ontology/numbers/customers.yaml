@@ -1,0 +1,12 @@
+id: customers
+title: Customers
+description: Companies that have bought from us at least once and have not left us. Our test accounts do not count.
+thing: customer
+formula: count()
+where: is_missing(left_at) and not is_test
+unit: customers
+known: { is: "11352" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: A customer is a company that has bought from us at least once and has not left us. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

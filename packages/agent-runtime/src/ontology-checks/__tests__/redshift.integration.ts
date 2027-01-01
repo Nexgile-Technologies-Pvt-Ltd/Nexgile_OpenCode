@@ -2,6 +2,7 @@
 import { openedOver, openRedshiftShop, startWarehouse } from '../../connectors/sql/__tests__/warehouses-world.ts'
 import { askedTests } from './asked-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
+import { keySqlTests } from './key-sql-tests.ts'
 import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
@@ -14,3 +15,4 @@ const place = async (): Promise<MeaningsServer> => {
 meaningTests('redshift', place)
 askedTests('redshift', place)
 keyRuleTests('redshift', place, null)
+keySqlTests('redshift', place, 500)

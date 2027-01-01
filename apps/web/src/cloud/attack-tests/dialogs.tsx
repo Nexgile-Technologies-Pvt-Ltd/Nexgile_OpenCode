@@ -12,6 +12,7 @@ import { FIELD } from '../looks'
 import { MoneyField } from '../MoneyField'
 import { useStep } from '../use-step'
 import { Refused } from './parts'
+import { RepositoryField, useChoices } from './RepositoryField'
 import { checkWords, proofWords } from './words'
 
 const LIMIT = { min: L.minUsd, max: L.maxUsd }
@@ -32,11 +33,13 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
   const id = useId()
   const [address, setAddress] = useState('')
   const [proof, setProof] = useState<AttackTestProof>('file')
+  const [repositoryId, setRepositoryId] = useState<string | null>(null)
+  const choices = useChoices(client, orgId, true)
   const { busy, error, run } = useStep()
   const trimmed = address.trim()
   const wrong = trimmed !== '' && !trimmed.toLowerCase().endsWith('.test') ? t('web.attackTests.addr.wrong') : null
   const submit = () => run(async () => {
-    const detail = await client.call('attackTests.targets.add', { params: { orgId }, body: { address: trimmed, proof } })
+    const detail = await client.call('attackTests.targets.add', { params: { orgId }, body: { address: trimmed, proof, repositoryId } })
     onAdded(trimmed, detail)
   })
   return (
@@ -57,6 +60,7 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
           </label>
         ))}
       </fieldset>
+      <RepositoryField id={`${id}-repository`} choices={choices} chosen={choices?.find((one) => one.id === repositoryId) ?? null} disabled={busy} onChoose={setRepositoryId} />
       <Refused error={error} />
     </SettingsDialog>
   )
@@ -87,7 +91,7 @@ export function AgreementDialog({ client, orgId, target, agreement, onClose, onS
   const ratePerSecond = Math.max(1, Math.min(L.maxRatePerSecond, Math.trunc(Number(typedNumber(rate)) || L.ratePerSecond)))
   const addressList = lines(addresses)
   const accountList = lines(accounts)
-  const problem = problemOf(t, { addressList, accountList, days })
+  const problem = problemOf(t, { addressList, accountList, days, contact: contact.trim(), isNever: hour(fromHour) === hour(toHour) })
   const submit = () => run(async () => {
     const saved = await client.call('attackTests.agreement.accept', {
       params: { orgId, targetId: target.id },
@@ -145,12 +149,14 @@ export function AgreementDialog({ client, orgId, target, agreement, onClose, onS
   )
 }
 
-function problemOf(t: TFunction, { addressList, accountList, days }: { addressList: string[]; accountList: string[]; days: readonly number[] }): string | null {
+function problemOf(t: TFunction, { addressList, accountList, days, contact, isNever }: { addressList: string[]; accountList: string[]; days: readonly number[]; contact: string; isNever: boolean }): string | null {
   if (addressList.length === 0) return t('web.attackTests.agreement.needAddress')
   if (addressList.some((one) => !one.toLowerCase().endsWith('.test'))) return t('web.attackTests.addr.wrong')
   if (accountList.length === 0) return t('web.attackTests.agreement.needAccount')
   if (accountList.some((one) => !one.toLowerCase().endsWith('.test'))) return t('web.attackTests.agreement.accountWrong')
   if (days.length === 0) return t('web.attackTests.agreement.needDay')
+  if (isNever) return t('web.attackTests.agreement.needHours')
+  if (contact === '') return t('web.attackTests.agreement.needContact')
   return null
 }
 

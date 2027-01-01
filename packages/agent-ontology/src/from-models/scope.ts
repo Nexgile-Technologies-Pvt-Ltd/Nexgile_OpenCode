@@ -3,7 +3,7 @@ import type { ColumnKind } from '../from-sql/describe.ts'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { ColumnName } from './tree.ts'
 import type { Unit } from './days.ts'
-import type { Note } from './why.ts'
+import { Untold, type Note } from './why.ts'
 
 /** What is known about the columns of the tables. Where no source is connected, the formulas themselves say what a column holds. */
 export interface Columns {
@@ -12,6 +12,8 @@ export interface Columns {
   isKnown(column: ColumnName): boolean
   /** False only when the source itself says that the column is always filled. */
   canBeMissing(column: ColumnName): boolean
+  /** Only the use in a formula says what it holds. */
+  isLearned(column: ColumnName): boolean
   /** A formula uses it so. Of a column that nobody knows better, this is what its draft says. */
   learn(column: ColumnName, kind: ColumnKind): void
 }
@@ -43,3 +45,9 @@ export interface Names<Tree> {
 const NUMBERS: ReadonlySet<ColumnKind> = new Set(['integer', 'decimal'])
 export const isNumberKind = (kind: ColumnKind | undefined): boolean => kind !== undefined && NUMBERS.has(kind)
 export const isDayKind = (kind: ColumnKind | undefined): boolean => kind === 'date' || kind === 'moment'
+
+/** What is left to do for one number. A field that names another one twice doubles the work with each step. */
+export class Work {
+  private left = 20_000
+  step(): void { if (--this.left < 0) throw new Untold('too_large') }
+}

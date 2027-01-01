@@ -17,22 +17,19 @@ import { INPUT, Labelled, type Fields } from '../../studio/ontology/questions/fo
 import { isGroup, isText, keepUnsent, unsentOf } from '../../studio/unsent'
 import type { CompanyMapCalls } from '../map'
 import { EntryForm, type Writing } from './EntryForm'
+import { bodyOf, startOf } from './new'
 
 /** What most people come to write first. */
-const ORDER = ['number', 'word', 'thing', 'link', 'object', 'rule', 'example', 'read', 'action'] as const satisfies readonly CompanyMapKind[]
+const ORDER = ['number', 'word', 'thing', 'link', 'match', 'object', 'rule', 'example', 'read', 'action'] as const satisfies readonly CompanyMapKind[]
 if (ORDER.length !== COMPANY_MAP_KINDS.length) throw new Error('Each kind of the company map has its place in this list.')
 
-/** What a form of this kind begins with: nothing that counts is chosen for the person. */
-const START: Readonly<Record<CompanyMapKind, Fields>> = {
-  number: { title: '', formula: '' }, link: { title: '', from: { object: '', fields: [''] }, to: { object: '', fields: [''] } }, object: { title: '' }, rule: { title: '' }, example: { title: '' }, read: { title: '' }, action: { title: '' }, thing: { title: '' }, word: { title: '' },
-}
-
-interface Kept { writing: Writing | null; owner: ChosenOwner; area: string }
+/** `source`: of an object, the source whose table it is. */
+interface Kept { writing: Writing | null; owner: ChosenOwner; area: string; source: string }
 const isWriting = (kept: unknown): kept is Writing => isGroup(kept) && isGroup(kept.content) && (kept.text === null || isText(kept.text))
-const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.writing === null || isWriting(kept.writing)) && isChosenOwner(kept.owner) && isText(kept.area)
+const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.writing === null || isWriting(kept.writing)) && isChosenOwner(kept.owner) && isText(kept.area) && isText(kept.source)
 
-/** Which of the nine it is, each with a sentence. */
-export function ChooseKind({ hrefOf, kinds = ORDER }: { hrefOf(kind: CompanyMapKind): string; kinds?: readonly CompanyMapKind[] }) {
+/** Which of them it is, each with a sentence. */
+export function ChooseKind({ hrefOf, without }: { hrefOf(kind: CompanyMapKind): string; without?: CompanyMapKind | null }) {
   const t = useMapText()
   const id = useId()
   return (
@@ -40,7 +37,7 @@ export function ChooseKind({ hrefOf, kinds = ORDER }: { hrefOf(kind: CompanyMapK
       <div className={CARD}>
         <h2 id={id} className={SECTION_TITLE}>{t('companyMap.write.choose')}</h2>
         <ul role="list" className="grid min-w-0 gap-2 sm:grid-cols-2">
-          {kinds.map((kind) => {
+          {ORDER.filter((kind) => kind !== without).map((kind) => {
             const Icon = KIND_ICON[kind]
             return (
               <li key={kind} className="min-w-0">
@@ -68,6 +65,8 @@ export interface NewEntryProps {
   /** Roles and parts of the company that other entries have. */
   roles: readonly string[]
   areas: readonly string[]
+  /** The keys of the sources that the map knows. */
+  sources: readonly string[]
   /** The person is alone, and so may approve what they wrote. */
   mayApprove: boolean
   hrefOf(key: MapKey): string
@@ -75,12 +74,13 @@ export interface NewEntryProps {
   onCancel(): void
 }
 
-export function NewEntry({ kind, calls, client, orgId, roles, areas, mayApprove, hrefOf, onMade, onCancel }: NewEntryProps) {
+export function NewEntry({ kind, calls, client, orgId, roles, areas, sources, mayApprove, hrefOf, onMade, onCancel }: NewEntryProps) {
   const t = useMapText()
   const id = useId()
   const place = `map.${calls.name}.new.${kind}`
-  const me = sessionStore.snapshot().session?.user.id ?? ''
-  const none: Kept = { writing: null, owner: { to: 'person', role: '', person: me }, area: '' }
+  const me = sessionStore.snapshot().session?.user
+  const none: Kept = { writing: null, owner: { to: 'person', role: '', person: me?.id ?? '' }, area: '', source: '' }
+  const [start] = useState<Fields>(() => startOf(kind))
   const [kept, setKept] = useState<Kept>(() => unsentOf(place, isKept) ?? none)
   const [ownerProblem, setOwnerProblem] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -103,8 +103,7 @@ export function NewEntry({ kind, calls, client, orgId, roles, areas, mayApprove,
     setSending(true)
     setError(null)
     const now = press()
-    const area = kept.area.trim()
-    const body = { kind, content: { ...content, ...(owner !== 'missing' && { owner: owner.owner }) }, ...(area !== '' && { area }) }
+    const body = bodyOf(kind, content, { owner: owner === 'missing' ? null : owner.owner, area: kept.area, source: kept.source }, me)
     try {
       const { entry } = await once(body, (key) => calls.create(body, key))
       keepUnsent(place, null)
@@ -125,8 +124,9 @@ export function NewEntry({ kind, calls, client, orgId, roles, areas, mayApprove,
         <h2 id={id} className={SECTION_TITLE}>{t('companyMap.write.newOf', { kind: kindWord(t, kind) })}</h2>
         <p className="text-label text-secondary">{t(`companyMap.write.about.${kind}`)}</p>
         <EntryForm
-          kind={kind} id={null} was={START[kind]} first={kept.writing} names={[]} busy={sending} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove}
+          kind={kind} id={null} was={start} first={kept.writing} names={[]} sources={sources} busy={sending} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove}
           onWrite={(writing) => keep({ ...kept, writing })} onSave={(content, approve) => void save(content, approve)} onCancel={() => { keepUnsent(place, null); onCancel() }}
+          source={kept.source} onSource={(source) => keep({ ...kept, source })}
           problem={
             <div ref={problem} tabIndex={-1} role="alert" className="flex flex-col gap-2 outline-none empty:hidden">
               {error !== null && <Problem error={error} />}

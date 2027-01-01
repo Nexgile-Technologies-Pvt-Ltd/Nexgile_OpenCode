@@ -1,12 +1,12 @@
 /** The shapes of the map on a canvas, and the colours that the page has now (GRF-1). */
 import { ICONS, type IconName } from './icons.ts'
-import type { MapLook, Measure, Shape } from './shapes.ts'
+import { isFromRight, type MapLook, type Measure, type Shape } from './shapes.ts'
 
 const paths = new Map<string, Path2D>()
 function signOf(name: IconName): Path2D {
   const there = paths.get(name)
   if (there) return there
-  const path = new Path2D(ICONS[name].map((part) => part.replace(/^m/, 'M')).join(' '))
+  const path = new Path2D(ICONS[name].join(' '))
   paths.set(name, path)
   return path
 }
@@ -86,6 +86,7 @@ export function draw(ctx: CanvasRenderingContext2D, shapes: readonly Shape[], { 
       case 'text':
         ctx.font = fontOf(shape.size, shape.weight, font)
         ctx.textAlign = shape.align
+        ctx.direction = isFromRight(shape.text) ? 'rtl' : 'ltr'
         ctx.fillStyle = shape.fill
         ctx.fillText(shape.text, shape.x, shape.y)
         break
@@ -102,6 +103,7 @@ export function draw(ctx: CanvasRenderingContext2D, shapes: readonly Shape[], { 
     }
   }
   dashed(undefined)
+  ctx.direction = 'ltr'
 }
 
 /** What each colour of the map is on the page. The same names as in `packages/ui`. */

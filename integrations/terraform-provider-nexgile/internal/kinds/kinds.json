@@ -454,6 +454,8 @@
        "knowledge.erase",
        "data.ask",
        "data.manage",
+       "company_map.write",
+       "company_map.approve",
        "skills.publish",
        "skills.review",
        "studio.build",
@@ -482,9 +484,9 @@
        "budgets.manage"
       ]
      },
-     "maxItems": 51,
+     "maxItems": 53,
      "required": true,
-     "more": "Possible: `cowork.threads.start`, `cowork.comment`, `cowork.approve`, `cowork.merge`, `cowork.files.change`, `cowork.terminal`, `cowork.browser.use`, `cowork.browser.sign_ins`, `cowork.sources.use`, `cowork.settings`, `workspaces.create`, `workspaces.manage`, `environments.manage`, `machines.manage`, `git.manage`, `wiki.edit`, `wiki.manage`, `specs.work`, `specs.projects.create`, `specs.manage`, `automations.pause`, `knowledge.connect`, `knowledge.erase`, `data.ask`, `data.manage`, `skills.publish`, `skills.review`, `studio.build`, `studio.entries.approve`, `studio.releases.approve`, `studio.store.approve`, `studio.skills.approve`, `studio.runtimes.manage`, `studio.people.manage`, `people.invite`, `people.manage`, `guests.manage`, `roles.manage`, `organisation.change`, `organisation.export`, `secrets.names`, `secrets.manage`, `tokens.manage`, `audit.read`, `findings.work`, `findings.manage`, `incidents.work`, `incidents.manage`, `rules.manage`, `usage.read` and `budgets.manage`. At most 51."
+     "more": "Possible: `cowork.threads.start`, `cowork.comment`, `cowork.approve`, `cowork.merge`, `cowork.files.change`, `cowork.terminal`, `cowork.browser.use`, `cowork.browser.sign_ins`, `cowork.sources.use`, `cowork.settings`, `workspaces.create`, `workspaces.manage`, `environments.manage`, `machines.manage`, `git.manage`, `wiki.edit`, `wiki.manage`, `specs.work`, `specs.projects.create`, `specs.manage`, `automations.pause`, `knowledge.connect`, `knowledge.erase`, `data.ask`, `data.manage`, `company_map.write`, `company_map.approve`, `skills.publish`, `skills.review`, `studio.build`, `studio.entries.approve`, `studio.releases.approve`, `studio.store.approve`, `studio.skills.approve`, `studio.runtimes.manage`, `studio.people.manage`, `people.invite`, `people.manage`, `guests.manage`, `roles.manage`, `organisation.change`, `organisation.export`, `secrets.names`, `secrets.manage`, `tokens.manage`, `audit.read`, `findings.work`, `findings.manage`, `incidents.work`, `incidents.manage`, `rules.manage`, `usage.read` and `budgets.manage`. At most 53."
     }
    ]
   },
@@ -2152,6 +2154,36 @@
       "write",
       "commands"
      ],
+     "required": true
+    }
+   ]
+  },
+  {
+   "kind": "ssh-access",
+   "name": "ssh_access",
+   "title": "Whether people may reach their workspaces from their own computer with SSH, and with which keys",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "isOn",
+     "as": "is_on",
+     "words": "Whether people may reach their workspaces with SSH, and bring ports of them to their computer.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "ownKeys",
+     "as": "own_keys",
+     "words": "Whether they may do that with SSH keys of their own, and not only with those that the `nexgile` program makes.",
+     "type": "bool",
      "required": true
     }
    ]

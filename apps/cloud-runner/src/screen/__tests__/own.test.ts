@@ -183,6 +183,7 @@ describe.skipIf(process.platform === 'linux')('the real program of this system',
     const picture = await hands.ask('picture', 'all')
     expect(picture.bytes?.length).toBe(picture.width! * picture.height! * 4)
     expect(new Set(picture.bytes!).size).toBeGreaterThan(3)
+    if (process.env.NEXGILE_TEST_PICTURES) await sharp(picture.bytes!, { raw: { width: picture.width!, height: picture.height!, channels: 4 } }).removeAlpha().recomb([[0, 0, 1], [0, 1, 0], [1, 0, 0]]).jpeg().toFile(join(process.env.NEXGILE_TEST_PICTURES, 'screen.jpg'))
     console.log(`[own screen] ${JSON.stringify((await hands.ask('windows')).windows?.slice(0, 5))}`)
     await hands.ask('move', 40, 50)
     expect((await hands.ask('pointer')).pointer).toEqual({ x: 40, y: 50 })

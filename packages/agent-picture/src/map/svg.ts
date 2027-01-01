@@ -1,6 +1,6 @@
 /** The shapes of the map as a file that other programs read and that stays sharp at every size (GRF-1). Pure. */
 import { ICONS } from './icons.ts'
-import type { Shape } from './shapes.ts'
+import { isFromRight, type Shape } from './shapes.ts'
 
 const number = (value: number): string => String(Math.round(value * 100) / 100)
 /** What somebody wrote, as text: never as a part of the file. */
@@ -27,8 +27,8 @@ export function svgOf(shapes: readonly Shape[], { width, height }: { width: numb
         return `<path d="M${number(shape.at.x)} ${number(shape.at.y)}L${corners.join('L')}Z" fill="${shape.fill}"/>`
       }
       // not by "middle" of the line: some programs do not know it
-      case 'text': return `<text x="${number(shape.x)}" y="${number(shape.y + shape.size * 0.35)}" font-size="${number(shape.size)}" font-weight="${shape.weight}" fill="${shape.fill}"${shape.align === 'center' ? ' text-anchor="middle"' : ''}>${written(shape.text)}</text>`
-      case 'icon': return `<path transform="translate(${number(shape.x)} ${number(shape.y)}) scale(${number(shape.size / 24)})" d="${ICONS[shape.name].map((part) => part.replace(/^m/, 'M')).join(' ')}" fill="none" stroke="${shape.stroke}" stroke-width="2"/>`
+      case 'text': return `<text x="${number(shape.x)}" y="${number(shape.y + shape.size * 0.35)}" font-size="${number(shape.size)}" font-weight="${shape.weight}" fill="${shape.fill}"${isFromRight(shape.text) ? ' direction="rtl"' : ''}${shape.align === 'center' ? ' text-anchor="middle"' : isFromRight(shape.text) ? ' text-anchor="end"' : ''}>${written(shape.text)}</text>`
+      case 'icon': return `<path transform="translate(${number(shape.x)} ${number(shape.y)}) scale(${number(shape.size / 24)})" d="${ICONS[shape.name].join(' ')}" fill="none" stroke="${shape.stroke}" stroke-width="2"/>`
     }
   })
   const words = lines.map((line, i) => `<text x="14" y="${number(height + 20 + i * 18)}" font-size="12" font-weight="${i === 0 ? 650 : 400}" fill="${i === 0 ? text : second}">${written(line)}</text>`)

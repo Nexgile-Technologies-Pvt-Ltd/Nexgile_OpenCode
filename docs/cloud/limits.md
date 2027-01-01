@@ -42,6 +42,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `attackTests.agreement.accept` (PUT /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.agreement.get` (GET /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.get` (GET /api/v1/orgs/:orgId/attack-tests/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
+| `attackTests.holes` (GET /api/v1/orgs/:orgId/attack-tests/:runId/holes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.list` (GET /api/v1/orgs/:orgId/attack-tests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.requests` (GET /api/v1/orgs/:orgId/attack-tests/:runId/requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.start` (POST /api/v1/orgs/:orgId/attack-tests) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
@@ -49,6 +50,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `attackTests.targets.add` (POST /api/v1/orgs/:orgId/attack-tests/targets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.get` (GET /api/v1/orgs/:orgId/attack-tests/targets/:targetId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.list` (GET /api/v1/orgs/:orgId/attack-tests/targets) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
+| `attackTests.targets.place` (PUT /api/v1/orgs/:orgId/attack-tests/targets/:targetId/repository) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.remove` (DELETE /api/v1/orgs/:orgId/attack-tests/targets/:targetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.verify` (POST /api/v1/orgs/:orgId/attack-tests/targets/:targetId/verify) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
@@ -177,6 +179,31 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.ask.forgetAll` (DELETE /api/v1/orgs/:orgId/company-map/ask/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.questions` (GET /api/v1/orgs/:orgId/company-map/ask/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.start` (GET /api/v1/orgs/:orgId/company-map/ask) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
+| `companyMap.change` (PUT /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.compare` (POST /api/v1/orgs/:orgId/company-map/drafts/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.create` (POST /api/v1/orgs/:orgId/company-map/entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.decide` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.decideMany` (POST /api/v1/orgs/:orgId/company-map/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.drafts` (POST /api/v1/orgs/:orgId/company-map/drafts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.events` (GET /api/v1/orgs/:orgId/company-map/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.get` (GET /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.history` (GET /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.list` (GET /api/v1/orgs/:orgId/company-map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.match.get` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.keep` (PUT /api/v1/orgs/:orgId/company-map/matches/:entryId/kept) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.pairs` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId/pairs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.run` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/runs) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.stop` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.settings` (PATCH /api/v1/orgs/:orgId/company-map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.try` (POST /api/v1/orgs/:orgId/company-map/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.tryEntry` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMapGraph.get` (GET /api/v1/orgs/:orgId/company-map/graph) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
+| `companyMapGraph.place` (PUT /api/v1/orgs/:orgId/company-map/graph/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
+| `companyMapVersions.back` (POST /api/v1/orgs/:orgId/company-map/versions/back) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.changes` (GET /api/v1/orgs/:orgId/company-map/versions/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.entry` (GET /api/v1/orgs/:orgId/company-map/versions/entry) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.list` (GET /api/v1/orgs/:orgId/company-map/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.uses` (GET /api/v1/orgs/:orgId/company-map/uses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companySources.apart` (POST /api/v1/orgs/:orgId/company-map/sources/apart) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `companySources.create` (POST /api/v1/orgs/:orgId/company-map/sources) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `companySources.delete` (DELETE /api/v1/orgs/:orgId/company-map/sources/:source) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
@@ -201,6 +228,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.check` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.create` (POST /api/v1/orgs/:orgId/data-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.delete` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.deleteMyAccount` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId/my-account) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.deleteNote` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.deletePage` (DELETE /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.deleteSchedule` (DELETE /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
@@ -212,12 +240,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.openPage` (POST /api/v1/orgs/:orgId/data-pages/:pageId/answers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.page` (GET /api/v1/orgs/:orgId/data-pages/:pageId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.pages` (GET /api/v1/orgs/:orgId/data-pages) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.people` (GET /api/v1/orgs/:orgId/data-people) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.places` (GET /api/v1/orgs/:orgId/data-places) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.putMyAccount` (PUT /api/v1/orgs/:orgId/data-connections/:connectionId/my-account) | person | 10 | 5 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.putPerson` (PUT /api/v1/orgs/:orgId/data-people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.question` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.questions` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.sendNow` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.table` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/table) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.tables` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/tables) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.tryRows` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/row-tries) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.update` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.updateNote` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.updatePage` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
@@ -695,6 +727,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.librarySkills.list` (GET /internal/v1/runner/library-skills) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.messageService` (POST /internal/v1/runner/message-rules/service) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.messageSubjects` (POST /internal/v1/runner/message-rules/subjects) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.people` (GET /internal/v1/runner/people) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.personGit` (POST /internal/v1/runner/person-git) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitBot` (POST /internal/v1/runner/person-git/bot) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-5 |
 | `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
@@ -2871,6 +2904,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.progress` (POST /api/v1/studio-link/orders/:orderId/progress) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.proofs` (POST /api/v1/studio-link/proofs) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.release` (GET /api/v1/studio-link/releases/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.sourceTables` (POST /api/v1/studio-link/source-tables) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.sources` (POST /api/v1/studio-link/sources) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.tests` (POST /api/v1/studio-link/tests) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.use` (POST /api/v1/studio-link/use) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `talk.beat` (POST /api/v1/orgs/:orgId/talk/calls/:talkId/beat) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-4 |
@@ -2926,6 +2961,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ticketStarts.read` (GET /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.update` (PATCH /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.updateWriting` (PATCH /api/v1/orgs/:orgId/ticket-starts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
+| `tunnels.open` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tunnels) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-4 |
+| `tunnels.rules` (GET /api/v1/orgs/:orgId/tunnel-rules) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-4 |
+| `tunnels.saveRules` (PUT /api/v1/orgs/:orgId/tunnel-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-4 |
 | `usage.containers` (GET /api/v1/orgs/:orgId/usage/containers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -3096,6 +3134,12 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `chatPrograms.hear` | request | 1,000,000 bytes | — | 413 `payload_too_large` | DOR-4 |
 | A request body of `companyMap.ask` | request | 64 KiB | — | 413 `payload_too_large` | USE-10 |
+| A request body of `companyMap.change` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
+| A request body of `companyMap.compare` | request | 32 MiB | — | 413 `payload_too_large` | CMP-1 |
+| A request body of `companyMap.create` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
+| A request body of `companyMap.decide` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
+| A request body of `companyMap.drafts` | request | 32 MiB | — | 413 `payload_too_large` | CMP-1 |
+| A request body of `companyMap.try` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
 | A request body of `environments.create` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `environments.update` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
@@ -3342,6 +3386,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.pair` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.progress` | request | 9 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.proofs` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.sourceTables` | request | 8 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.sources` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.tests` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.use` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `talk.beat` | request | 1 KiB | — | 413 `payload_too_large` | EVR-4 |
@@ -3553,6 +3599,20 @@ A talk of a person with the agent ([talk-with-the-agent.md](talk-with-the-agent.
 | One sentence for the voice | sentence | 1,000 characters | — | 400 `validation_failed` | EVR-4 |
 | Things that one answer proposes | turn | 3 | — | the others are left out | EVR-4 |
 | How long the use of a day is kept | person and organisation | 40 days | — | it is deleted | EVR-4 |
+
+## SSH and ports from an own computer
+
+Connections of the `nexgile` program to a workspace ([ssh.md](ssh.md)). Connections are counted by each copy of platform-api, and by the workspace.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Connections at the same time | person and workspace | 48 | — | the line is refused (`too_many`) | CLI-4 |
+| How long a key may be used | SSH connection | 2 min | — | the program asks again | CLI-4 |
+| How long a port may be used without asking again | forwarded port | 12 hours | — | the program asks again by itself | CLI-4 |
+| Ports that can be reached | port | 1,024 to 65,535 | — | 400 `validation_failed` | CLI-4 |
+| A public key | key | 1,500 characters | — | 400 `validation_failed` | CLI-4 |
+| How long a silent line stays | line | no limit, as long as both ends answer | — | a computer that is gone is noticed within a minute | CLI-4 |
+| How long what runs in `tmux` stays without a connection | person and workspace | 12 hours | — | it ends; without a job after 30 minutes | CLI-4 |
 
 ## Chats that move
 
@@ -4557,6 +4617,9 @@ WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the l
 | Tables and views that are read of a database | connection | 10,000 | — | the others cannot be asked, and the page says so | WIS-4 |
 | Rules for hidden columns | connection | 500 | — | 400 `validation_failed` | WIS-4 |
 | Schemas and single tables that may be seen | connection | 500 and 2,000 | — | 400 `validation_failed` | WIS-4 |
+| Fields that are kept of a person so that a column says whose a row is, and the values of one | person | 20 and 50 | — | 400 `validation_failed` | ACR-5 |
+| The length of the name of such a field, and of a value | person | 40 and 200 characters | — | 400 `validation_failed` | ACR-5 |
+| Tables that are counted when somebody looks what another person would get | connection | 20 | — | it says how many more there are | ACR-5 |
 | Notes that people keep on tables and words | connection | 2,000 | — | 422 `limit_reached` (`details.limit`: `data_notes`) | WIS-5 |
 | Notes that agents have proposed and nobody has taken over | connection | 200 | — | the agent is told that it cannot propose one | WIS-5 |
 | The length of a note, and of the word that it is about | note | 600 and 80 characters | — | 400 `validation_failed` | WIS-5 |
@@ -4583,6 +4646,34 @@ CMP-3 ([company-map-sources.md](company-map-sources.md)): the systems of a compa
 | Name and sentence of a source | source | 200 and 500 characters | — | 400 `validation_failed` | CMP-3 |
 | People who see a source that only Runtimes reach | source | 500 | — | 400 `validation_failed` | CMP-3 |
 | What waits for a word, in one answer | organisation | 200 | — | the first ones are given, and how many there are | CMP-3 |
+
+## The company map
+
+CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes, and what one request may ask for.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Entries, without those that somebody took out | organisation | 20,000 | — | 422 `limit_reached` (`details.limit`: `company_map_entries`) | CMP-1 |
+| The size of an entry, and of everything that a program sends at once | request | 4 MiB and 32 MiB | — | 413 `payload_too_large`; an entry of a program that is larger is left out and counted | CMP-1 |
+| Entries on one page of the list | request | 100 | — | 400 `validation_failed` | CMP-1 |
+| Entries that are decided together | request | 50 | — | 400 `validation_failed` | CMP-1 |
+| Decisions of the past in one answer | request | 50 | — | the answer says that there are more | CMP-1 |
+| Open pages that hear what changes | person and instance | 10 | — | 429 `limit_reached` (`details.limit`: `company_map_streams`) | CMP-1 |
+| Changes that an open page is told one by one | moment | 100 | — | it is told to read the map again | CMP-1 |
+| The length of a reason, of the name of an area and of a search | request | 1,000, 60 and 200 characters | — | 400 `validation_failed` | CMP-1 |
+| Boxes of the graph that are moved at once | request | 2,000 | — | 400 `validation_failed` | GRF-1 |
+
+## Matches of the company map
+
+ONE-3 ([matching.md](../agents/matching.md)): how large two lists may be that are compared by name, address and phone. Their sources have their own limits, which are kept too.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Records of each list, when its pairs are found anew for each question | match | 50,000 | — | the match ends and says so, with what to do | ONE-3 |
+| Records of each list, when its pairs are kept | match | 200,000 | — | the match ends and says so, with what to do | ONE-3 |
+| Questions to one source for one list | match | 500 | — | the match ends and says so, with what to do | ONE-3 |
+| Pairs on one page | request | 50 | — | the next page has the others | ONE-3 |
+| How long the numbers of a match are kept | match | 90 days | — | they are deleted | ONE-3 |
 
 ## Threads from outside
 

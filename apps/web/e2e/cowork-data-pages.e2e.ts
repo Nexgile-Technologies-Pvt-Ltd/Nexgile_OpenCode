@@ -29,7 +29,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setDatabases(page.request, org, false)
   await closeShop(shop)
 })
@@ -147,7 +147,7 @@ test('whoever may not ask the database sees no page of it, and no number that is
   await expect(page.locator('[data-schedule]')).toHaveCount(1)
 
   // the owner hides the column of the one page. Its old number is gone at once, and the reason stands there
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await change(page.request, org, connectionId, { hidden: [{ schema: null, table: null, column: 'email', shown: 'nothing' }] })
   await page.goto(kept(org, mail.id))
   await expect(page.locator('[data-no-number="closed"]')).toBeVisible()

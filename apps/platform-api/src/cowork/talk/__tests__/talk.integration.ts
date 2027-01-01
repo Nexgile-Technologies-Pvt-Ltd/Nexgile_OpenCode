@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type AllWorkEntry, OrgTalk, TalkCall, TalkDone, type TalkLine, type TalkProposal, TALK_ROUTES } from '@nexgile/platform-client'
+import { MeaningsAway } from '@nexgile/agent-runtime/content-checks/alone'
 import { hearTones } from '../../../../../../infra/dev/made-up-speech.ts'
 import { madeUpVoice } from '../../../../../../infra/dev/made-up-voices.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -280,6 +281,16 @@ describe('the minutes of a day', () => {
     expect(await sweepTalkDays(T.w.t.db, new Date(T.w.clock.now + (TALK_DAYS_KEPT + 1) * DAY), 1)).toBeGreaterThanOrEqual(2)
     await limit(60)
   })
+
+  test('one that stayed open yesterday is over when a new one begins today', async () => {
+    const { dana } = T.P
+    const midnight = Math.ceil(T.w.clock.now / DAY) * DAY
+    T.w.clock.now = midnight - 20_000
+    const old = await begin(dana)
+    T.w.clock.now = midnight + 5_000
+    const fresh = await begin(dana)
+    expect([(await beat(dana, old)).state, (await beat(dana, fresh)).state]).toEqual(['elsewhere', 'on'])
+  })
 })
 
 describe('an answer', () => {
@@ -434,6 +445,32 @@ describe('an answer', () => {
     expect(system(asked.at(-1)!)).toContain('Export a1')
   })
 
+  test('a set of rules keeps a repository from the model: nothing of its chats is told or started, and the answer may say that there is more', async () => {
+    const { dana, admin } = T.P
+    await work(T.WS.dana, wants('a1'))
+    await work(T.WS.shared, entry('b1', { repository: T.repos.app.name }), entry('b2', { repository: T.repos.api.name }), entry('b3', { repository: null }))
+    const sets = `/api/v1/orgs/${T.A}/rule-sets`
+    const made = await on.call(admin, 'POST', sets, { name: 'Own models only', rules: { models: { words: [], names: ['own-*'] } } })
+    expect(made.status).toBe(201)
+    const given = await on.call(admin, 'POST', `${sets}/${made.body.id}/places`, { to: [{ kind: 'repository', id: T.repos.app.id }] })
+    expect([given.status, given.text.slice(0, 200)]).toEqual([200, expect.any(String)])
+    try {
+      says = (_a, round) => (round === 1
+        ? { calls: [['find_work', { words: 'export' }], ['read_work', { ref: ref('a1') }], ['propose_answer', { ref: ref('a1'), text: 'CSV' }], ['propose_task', { repository: T.repos.app.name, task: 'Write the tests' }]] }
+        : { text: 'I see one.' })
+      const got = await say(dana, 'What do you see of the export?')
+      expect([got.text, got.proposals]).toEqual(['I see one.', []])
+      const told = JSON.stringify(asked)
+      for (const id of ['a1', 'b1', 'b3']) expect(told).not.toContain(`Export ${id}`)
+      expect(system(asked[0]!)).toContain('Export b2')
+      expect(system(asked[0]!)).toContain('3 more cannot be shown to you, because a set of rules keeps their repository from this model.')
+    } finally {
+      await T.w.t.admin`delete from org_rule_sets where org_id = ${T.A}`
+    }
+    await say(dana, 'And now?')
+    expect(system(asked.at(-1)!)).toContain('Export a1')
+  })
+
   test('a person who loses their place in the middle hears nothing more', async () => {
     const { w, A } = T
     const leaver = await w.signIn(`talk-leaver-${Date.now()}@a.test`)
@@ -541,6 +578,20 @@ describe('what holds a talk too', () => {
     await T.w.t.admin`delete from spend_budgets where org_id = ${T.A}`
   })
 
+  test('while another answer may use up the rest of a budget, the voice waits a little and then leaves it to the browser', async () => {
+    const { ravi, owner } = T.P
+    expect((await on.call(owner, 'POST', `/api/v1/orgs/${T.A}/budgets`, { scope: 'each_person', period: 'day', amountUsd: 0.01 })).status).toBe(200)
+    try {
+      const talkId = await begin(ravi)
+      const held = await T.w.t.db.withOrg(T.A, (tx) => on.deps.usage.budgets.open(tx, { userId: ravi.userId, work: 'chat' }, { most: 50_000, certain: 0 }))
+      expect(held.state).toBe('granted')
+      const spoken = await on.call(ravi, 'POST', path(`/calls/${talkId}/speech`), { text: 'Good morning.', language: 'en' })
+      expect([spoken.body.code, voiced.length]).toEqual(['busy', 0])
+    } finally {
+      await T.w.t.admin`delete from spend_budgets where org_id = ${T.A}`
+    }
+  })
+
   test('a rule for messages looks at what is said, at what the chats say and at what is read aloud', async () => {
     const { dana, admin } = T.P
     const made = await on.call(admin, 'POST', `/api/v1/orgs/${T.A}/message-rules`, { name: 'Heron', what: { kind: 'words', words: ['Project Heron'] }, then: 'hide' })
@@ -554,6 +605,34 @@ describe('what holds a talk too', () => {
     expect(voiced).toHaveLength(1)
     expect(JSON.stringify([asked, voiced])).not.toContain('Heron')
     await T.w.t.admin`delete from org_message_rules where org_id = ${T.A}`
+  })
+
+  test('what a rule refuses is not asked; and while nobody can look for names, no chat is told and nothing is read aloud by a service', async () => {
+    const { dana, admin } = T.P
+    const rules = `/api/v1/orgs/${T.A}/message-rules`
+    const heron = await on.call(admin, 'POST', rules, { name: 'Heron', what: { kind: 'words', words: ['Project Heron'] }, then: 'refuse' })
+    expect(heron.status).toBe(201)
+    const no = await say(dana, 'How far is Project Heron?')
+    expect([no.lines.length, no.lines[0], no.error, asked.length]).toEqual([1, expect.objectContaining({ ruled: 'refused', rules: ['Heron'] }), undefined, 0])
+    await T.w.t.admin`delete from org_message_rules where org_id = ${T.A}`
+
+    expect((await on.call(admin, 'POST', rules, { name: 'Names', what: { kind: 'personal', kinds: ['name'] }, then: 'hide' })).status).toBe(201)
+    await work(T.WS.dana, wants('a1', { title: 'Mail it to Petra Schneider' }))
+    // As on a machine with too little memory, for the texts of the chats and of the answer, not for what the person says
+    const away = () => Promise.reject(new MeaningsAway('too_little_memory'))
+    on.deps.meaningFinder = {
+      find: async (texts) => (texts.some((text) => text.includes('Petra')) ? away() : texts.map(() => [])), places: away, harms: away, whyNot: async () => 'too_little_memory', close: async () => {},
+    }
+    try {
+      const got = await say(dana, 'What waits for me?')
+      expect([got.error, got.text, asked.length]).toEqual(['rules', '', 0])
+      const spoken = await on.call(dana, 'POST', path(`/calls/${await begin(dana)}/speech`), { text: 'Petra Schneider waits.', language: 'en' })
+      expect(voiced).toEqual([])
+      expect(spoken.text).toContain('failed')
+    } finally {
+      delete on.deps.meaningFinder
+      await T.w.t.admin`delete from org_message_rules where org_id = ${T.A}`
+    }
   })
 })
 

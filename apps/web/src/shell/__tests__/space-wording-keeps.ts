@@ -211,6 +211,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  // what somebody reads who cannot connect a source or a model themselves, or may not ask: the person of a personal space can do all of it
+  'companyMap.ask.waits.model.others': 'team',
+  'companyMap.ask.waits.right.others': 'team',
+  'companyMap.ask.waits.source.others': 'team',
   'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
@@ -376,6 +380,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
   'specs.members.peopleFailed': 'team',
+  'specs.members.peopleNotRead': 'team',
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
@@ -783,6 +788,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.people.column.signed_in.more': 'team',
   'web.settings.people.person.gone': 'team',
   'web.settings.people.shown.isOn': 'team',
+  // CTL-8 (#2388): what an organisation says to secrets of one person; the card is not in a personal space
+  'web.settings.ownSecrets.state.organizationWins': 'team',
+  'web.settings.ownSecrets.wins': 'team',
+  'web.settings.ownSecrets.winsOrganisation': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space

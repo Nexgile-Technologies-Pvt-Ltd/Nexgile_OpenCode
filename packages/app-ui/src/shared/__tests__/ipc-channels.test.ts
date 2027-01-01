@@ -246,6 +246,7 @@ const EXPECTED_CHANNELS: string[] = [
   'cloudAccount:addWorkspace',
   'cloudAccount:getGatewayToken',
   'cloudAccount:listWorkspaces',
+  'cloudAccount:openTunnel',
   'cloudAccount:signIn',
   'cloudAccount:signInWithCode',
   'cloudAccount:waitForCode',

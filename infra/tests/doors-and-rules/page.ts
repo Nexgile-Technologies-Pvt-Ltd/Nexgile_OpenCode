@@ -1,4 +1,7 @@
-/** The page that the walk with a strict company writes (LST-3): each rule at each door, what came through and what was refused by mistake, and who tried what. One file. */
+/**
+ * The page that the walk with a strict company writes (LST-3): each rule at each door, what came through and what was refused by mistake, and who tried what. One file.
+ * Several runs, each with some of the rules, in one page: `bun infra/tests/doors-and-rules/page.ts <walk.json>… > walk.html`.
+ */
 import { part, safe, STYLE, table } from '../../load/cowork/page-parts.ts'
 import { DOOR_IDS, DOORS, FIELDS, RULE_IDS, RULES, type DoorId, type RuleId } from './table.ts'
 
@@ -18,6 +21,8 @@ export interface Tried {
 /** One line of the audit log about somebody who was refused. */
 export interface Read { who: string; row: string }
 export interface Phase { name: string; seconds: number }
+/** What one run leaves in `walk.json`. */
+export interface Run { tried: Tried[]; phases: Phase[]; read: Read[] }
 
 /** What came through although it was forbidden, and what was refused although nothing forbade it. */
 export function faultsOf(tried: readonly Tried[]): { through: Tried[]; refused: Tried[] } {
@@ -64,4 +69,16 @@ export function pageOf({ tried, phases, read, at }: { tried: readonly Tried[]; p
   ]
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>The long walks: forbidden things, through each door</title><style>${STYLE}${more}</style></head><body>
 <header><h1>The long walks</h1><p>page that the test program writes, run of ${safe(at.toISOString().slice(0, 16).replace('T', ', '))} UTC</p></header><main>${parts.join('\n')}</main></body></html>\n`
+}
+
+/** Runs with different rules as one: the steps of the same name are one step. */
+export function together(runs: readonly Run[]): Run {
+  const seconds = new Map<string, number>()
+  for (const { phases } of runs) for (const phase of phases) seconds.set(phase.name, (seconds.get(phase.name) ?? 0) + phase.seconds)
+  return { tried: runs.flatMap(({ tried }) => tried), phases: [...seconds].map(([name, seconds]) => ({ name, seconds })), read: runs.flatMap(({ read }) => read) }
+}
+
+if (import.meta.main) {
+  const runs = await Promise.all(process.argv.slice(2).map((path) => Bun.file(path).json() as Promise<Run>))
+  process.stdout.write(pageOf({ ...together(runs), at: new Date() }))
 }

@@ -93,7 +93,7 @@ test('a mistake of the Runtime, a broken line and slow answers: one sentence and
   await page.route(FIRST, (route) => route.fulfill(NO))
   await page.route(LOOKS, (route) => route.fulfill(NO))
   await main(page).getByRole('radio', { name: 'Whole graph' }).check()
-  // the picture and the list beside it each say it, and each asks again alone
+  // the picture and the list beside it each say it, and one press brings both back
   await expect(main(page).getByRole('alert')).toHaveCount(2)
   await expect(main(page).getByRole('alert').first()).toContainText('r-9')
   await expectAccessible(page)
@@ -101,7 +101,6 @@ test('a mistake of the Runtime, a broken line and slow answers: one sentence and
   await button(page, 'Try again').first().click()
   await rests(page)
   await expect(picture(page)).toHaveAttribute('data-circles', '4')
-  await button(page, 'Try again').click()
   await expect(looks(page, 'pairs')).toBeVisible()
   await expect(main(page).getByRole('alert')).toHaveCount(0)
 

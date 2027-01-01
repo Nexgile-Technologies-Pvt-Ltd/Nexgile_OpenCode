@@ -1,0 +1,64 @@
+/** USE-10 (#2474): the addresses of Ask, and an answer as the text that a chat of Cowork begins with. */
+import { describe, expect, test } from 'bun:test'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import type { MapAnswer } from '@nexgile/platform-client'
+import { answerText, askedIn, askPath, exampleLabel, exampleQuestion, numberWords, reasonWords, stepWords } from '../ask-words'
+
+setupI18n()
+const { t } = i18n
+const ID = '01a2cee3-7af4-7119-8072-f3c5b44c81db'
+type Card = NonNullable<MapAnswer['card']>
+const card = (over: Partial<Card> = {}): Card => ({
+  kind: 'number', question: 'How many?', value: '1110', unit: 'customers', period: null, dataUntil: null, points: null, why: null, statement: 'select 1', tables: ['shop.customers'], askedAt: '2027-01-01T10:00:00.000Z', bytes: 1, usd: null, notes: [],
+  check: { state: 'same', value: '1110', statement: 'select 2', how: null, because: null }, look: null, ...over,
+}) as unknown as Card
+const connection = { id: ID, name: 'company' } as MapAnswer['connection']
+
+describe('the address', () => {
+  test('has the id of a question and never its words', () => {
+    expect(askPath('acme', ID)).toBe(`/o/acme/map/ask?question=${ID}`)
+    expect(askPath('acme')).toBe('/o/acme/map/ask')
+    expect(askedIn(`?question=${ID.toUpperCase()}`)).toEqual({ id: ID, isWrong: false })
+    expect(askedIn('')).toEqual({ id: null, isWrong: false })
+    expect(askedIn('?question=How+many')).toEqual({ id: null, isWrong: true })
+  })
+})
+
+describe('the words', () => {
+  test('a kept page is asked as it is called, a word and a table as a question', () => {
+    expect(exampleQuestion({ kind: 'page', text: 'Turnover by country', connection: 'a' }, t)).toBe('Turnover by country')
+    expect(exampleQuestion({ kind: 'term', text: 'net revenue', connection: 'a' }, t)).toContain('net revenue')
+    expect(exampleLabel({ kind: 'term', text: 'net revenue', connection: 'a' }, t)).toBe('net revenue')
+    expect(exampleLabel({ kind: 'table', text: 'shop.orders', connection: 'a' }, t)).toBe('Rows in shop.orders')
+  })
+  test('every step and every reason has words, with the source or the part of the question where there is one', () => {
+    for (const step of ['read', 'look', 'count', 'wait'] as const) for (const source of ['CRM', null]) expect(stepWords({ do: step, source }, t)).not.toContain('companyMap.')
+    expect(stepWords({ do: 'count', source: 'CRM' }, t)).toContain('CRM')
+    for (const why of ['meaning', 'missing', 'future', 'hidden', 'list', 'reason', 'change', 'other', 'unsure'] as const) for (const of of ['active', null]) expect(reasonWords({ why, of }, t)).not.toContain('companyMap.')
+    expect(reasonWords({ why: 'meaning', of: 'active' }, t)).toContain('“active”')
+  })
+  test('a number with its unit; a card without one has none', () => {
+    expect(numberWords(card())).toBe('1,110 customers')
+    expect(numberWords(card({ kind: 'nothing', value: null }))).toBeNull()
+  })
+})
+
+describe('an answer as the text of a chat', () => {
+  test('the number first, then where it is from, whether two ways agreed, and the statement', () => {
+    const text = answerText({ card: card({ period: 'in France' }), connection }, t)
+    expect(text.split('\n\n')).toEqual(['**1,110 customers** (in France)', expect.stringMatching(/^company, shop\.customers · asked .* · Counted in two ways$/), '```sql\nselect 1\n```'])
+  })
+  test('what a source or a person wrote is text there, and no sign of Markdown; a statement cannot end its block', () => {
+    const text = answerText({ card: card({ period: '[here](https://evil.test) <b>', tables: ['a*b*'], statement: 'select 1 -- ```\n# now' }), connection: { ...connection!, name: '**x**' } }, t)
+    expect(text).toContain('\\[here\\](https://evil.test) \\<b\\>')
+    expect(text).toContain('\\*\\*x\\*\\*, a\\*b\\*')
+    expect(text).toContain('````sql\nselect 1 -- ```\n# now\n````')
+  })
+  test('the rows of a chart, and no more than twenty', () => {
+    const labels = Array.from({ length: 30 }, (_, at) => `C${at}`)
+    const text = answerText({ card: card({ kind: 'rows' as Card['kind'], value: null, points: { labels, series: [{ name: '', values: labels.map((_, at) => String(at)) }] } as Card['points'] }), connection }, t)
+    expect(text.match(/^- /gm)).toHaveLength(20)
+    expect(text).toContain('- C1: 1')
+  })
+  test('without a card there is nothing to take along', () => expect(answerText({ card: null, connection: null }, t)).toBe(''))
+})

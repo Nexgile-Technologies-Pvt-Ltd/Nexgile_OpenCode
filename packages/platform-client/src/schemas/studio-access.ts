@@ -167,7 +167,11 @@ export type StudioGroupFound = z.infer<typeof StudioGroupFound>
 export const StudioGroupNew = z.strictObject({ name: line(L.groupName).min(1), description: line(L.groupDescription).default('') })
 export type StudioGroupNew = z.input<typeof StudioGroupNew>
 export const StudioGroupChange = z
-  .strictObject({ name: line(L.groupName).min(1).optional(), description: line(L.groupDescription).optional() })
+  .strictObject({
+    name: line(L.groupName).min(1).optional(), description: line(L.groupDescription).optional(),
+    /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(L.groupName).optional(), description: z.string().max(L.groupDescription).optional() }).optional(),
+  })
   .refine((body) => body.name !== undefined || body.description !== undefined, 'needs a name or a description')
 export type StudioGroupChange = z.input<typeof StudioGroupChange>
 

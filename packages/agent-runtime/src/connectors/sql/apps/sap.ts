@@ -12,9 +12,9 @@ import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, NEVER, type Sums, type Test, type Wanted, wordedBy } from './app.ts'
+import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, hasForm, NEVER, strangeCell, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
-import { type ODataField, type ODataService, type ODataSet, readMetadata } from './odata-metadata.ts'
+import { MOST_FIELDS, type ODataField, type ODataService, type ODataSet, readMetadata, TooManyFields } from './odata-metadata.ts'
 
 export const TITLE = 'SAP'
 const PAGE = 2_000
@@ -80,7 +80,8 @@ export class Sap implements App {
     const service = this.client.get(`${path}/$metadata`, signal, { accept: 'application/xml' }).then(({ body }): Service => {
       try {
         return { ...readMetadata(String(body)), name, path }
-      } catch {
+      } catch (error) {
+        if (error instanceof TooManyFields) throw refused('bad_answer', `The service "${name}" of SAP has more than ${MOST_FIELDS.toLocaleString('en-US')} fields. Name a smaller one.`)
         throw isPage(body) ? signInPage() : refused('bad_answer', `SAP does not say in a form that it describes what the service "${name}" is like.`)
       }
     })
@@ -194,7 +195,7 @@ export class Sap implements App {
       const filter = behind === null ? where : where === null ? behind : `${where} and ${behind}`
       const { body } = await this.client.get(this.address(`${path}/${set.name}`, { $filter: filter ?? undefined, $select: wanted.map(({ name }) => name).join(','), $orderby: order || undefined, ...(set.canPage && { $top: asked, $skip: !isSeeking && given > 0 ? given : undefined }) }), signal, { accept: accepted(isNew), ...(isNew && { prefer: `odata.maxpagesize=${PAGE}` }) })
       const { rows, hasMore } = answerOf(body, isNew, set.name)
-      const cells = rows.map((row) => wanted.map((field) => cellOf(field, row[field.name], isNew)))
+      const cells = rows.map((row) => wanted.map((field) => cellOf(field, toldOf(row, field.name), isNew)))
       if (isSorted && cells.length > 0) {
         const key = JSON.stringify(keys.map((field) => cells[0]![wanted.indexOf(field)] ?? null))
         // the same page again and again would never end
@@ -224,7 +225,8 @@ export class Sap implements App {
     const { body } = await this.client.get(this.address(`${path}/${set.name}`, { $apply: apply }), signal, { accept: accepted(true), prefer: `odata.maxpagesize=${PAGE}` })
     const { rows, hasMore } = answerOf(body, true, set.name)
     if (hasMore) return null
-    return rows.map((row) => [...by.map((field) => cellOf(field as SapField, row[field.name], true)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(one.field as SapField, row[`nx${at}`], true) : String(row[`nx${at}`])))])
+    if (rows.some((row) => !of.every((_, at) => Object.hasOwn(row, `nx${at}`)))) throw refused('bad_answer', `SAP gave groups of "${set.name}" without the sums that it was asked for.`)
+    return rows.map((row) => [...by.map((field) => cellOf(field as SapField, toldOf(row, field.name), true)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(one.field as SapField, toldOf(row, `nx${at}`), true) : String(toldOf(row, `nx${at}`))))])
   }
 
   private address(path: string, query: Record<string, string | number | undefined>): string {
@@ -235,7 +237,8 @@ export class Sap implements App {
 
   /** Some sets answer nothing but a mistake as long as nobody says for which company or year. */
   private hasConditions({ set: { name, needs, needsFilter } }: SapTable, where: string | null): void {
-    const missing = needs.filter((field) => !new RegExp(`\\b${field}\\b`).test(where ?? ''))
+    const named = new Set((where ?? '').replaceAll(/'(?:[^']|'')*'/g, '').match(/[\p{L}_][\p{L}\p{N}_]*/gu))
+    const missing = needs.filter((field) => !named.has(field))
     if (missing.length > 0 || (needsFilter && where === null)) throw refused('needs_condition', `SAP answers for "${name}" only when the question says which ones are meant. ${missing.length > 0 ? `Add a condition with ${missing.map((field) => `"${field}"`).join(' and ')} to WHERE.` : 'Add a condition to WHERE.'}`)
   }
 }
@@ -253,6 +256,7 @@ const NUMBERS: ReadonlySet<AppField['type']> = new Set(['whole', 'decimal', 'dou
 
 function tableOf(service: Service, set: ODataSet): SapTable {
   const named = new Set(set.fields.map(({ name }) => name))
+  const links = Map.groupBy(set.links, ({ field }) => field)
   const fields = set.fields.flatMap((odata): SapField[] => {
     const { name, type: edm, canBeNull, length, precision, scale, label, hint, format, unit, words, not } = odata
     const type = edm === 'Edm.DateTime' && format === 'Date' ? 'day' : TYPES[edm]
@@ -261,7 +265,7 @@ function tableOf(service: Service, set: ODataSet): SapTable {
     const [all, behind] = [precision ?? 38, scale ?? (precision === null ? 9 : 0)]
     const said = `${edm.slice(4)}${type === 'decimal' ? `(${all}, ${behind})` : length !== null ? `(${length})` : ''}`
     const about = [label !== null && label !== name ? `${label}.` : '', hint !== null && hint !== label ? `${hint}.` : '', unit !== null && named.has(unit) ? `Its unit or currency is in ${unit}.` : '', words !== null && named.has(words) ? `In words it is in ${words}.` : '', type === 'local' ? 'SAP says no zone with this time.' : ''].filter((part) => part !== '').join(' ')
-    const to = set.links.filter((link) => link.field === name).map((link) => ({ table: link.set, field: link.to }))
+    const to = (links.get(name) ?? []).map((link) => ({ table: link.set, field: link.to }))
     return [{
       name, type, said, about: about === '' ? null : about.slice(0, 1_000), odata,
       ...(type === 'decimal' && { digits: [all, behind] as const }),
@@ -290,6 +294,7 @@ function answerOf(body: unknown, isNew: boolean, set: string): { rows: Array<Rec
 const isNoDay = (text: string): boolean => text === '' || /^0000/.test(text)
 function cellOf({ name, type }: SapField, value: unknown, isNew: boolean): Cell {
   if (value === null || value === undefined) return null
+  if (typeof value === 'object') throw refused('bad_answer', `SAP gave something in "${name}" that is no single value.`)
   const text = String(value)
   const strange = (): SqlFailure => refused('bad_answer', `SAP gave something in "${name}" that is no ${type === 'clock' ? 'time' : 'day'}.`)
   switch (type) {
@@ -420,6 +425,7 @@ function inWords(test: Leaf, field: SapField, isNew: boolean, isSome: readonly s
 /** Every record whose key comes after this one. */
 function behindKey(keys: readonly SapField[], values: readonly Cell[], isNew: boolean): string {
   const [first, ...rest] = keys as [SapField, ...SapField[]]
+  if (first.type !== 'text' && !hasForm(first, values[0] ?? '')) throw strangeCell(TITLE, first)
   const value = first.type === 'text' ? inText(values[0] ?? '') : literal(first, values[0] ?? '', isNew)!
   const later = `${first.name} gt ${value}`
   return rest.length === 0 ? later : `(${later} or (${first.name} eq ${value} and ${behindKey(rest, values.slice(1), isNew)}))`

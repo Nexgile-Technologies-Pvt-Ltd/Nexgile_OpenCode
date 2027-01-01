@@ -193,7 +193,7 @@ function OneTable({ table, choice, onChoice, onOpen }: { table: DataTableEntry }
             </label>
           )
         : <span className="flex min-w-0 flex-1 basis-52 flex-col">{words}</span>}
-      {(state === 'look_at_view' || state === 'lost_rule') && <Pill said={{ key: `web.data.tables.state.${state}`, tone: 'warn' }} />}
+      {(state === 'look_at_view' || state === 'lost_rule' || state === 'rows_not_set') && <Pill said={{ key: `web.data.tables.state.${state}`, tone: 'warn' }} />}
       <SecondaryButton className={SMALL} aria-haspopup="dialog" aria-label={t('web.data.tables.openOne', { table: title })} onClick={() => onOpen(table)} data-open-table="">{t('web.data.tables.open')}</SecondaryButton>
     </li>
   )

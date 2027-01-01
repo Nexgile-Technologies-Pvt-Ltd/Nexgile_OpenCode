@@ -1,5 +1,5 @@
 /**
- * Timings taken with this machine to themselves. In CI two workers share a runner's four cores with the whole stack,
+ * Timings taken with this machine to themselves. In CI three workers share a runner's four cores with the whole stack,
  * so a frame budget measured while the other worker drives a browser measures that test as much as the page (SPC-11's
  * roadmap kept 100 % of its frames alone and 65 to 85 % next to another test, on the same runner and the same code).
  *
@@ -23,7 +23,7 @@ const aloneFile = () => join(dir(), 'alone')
 const myFile = () => join(dir(), `test-${process.pid}`)
 const POLL_MS = 250
 
-/** How long a timing waits at most for the other worker's test to end (the longest tests take 10 minutes). */
+/** How long a timing waits at most for the tests of the other workers to end (the longest tests take 10 minutes). */
 export const ALONE_WAIT_MS = 10 * 60_000
 /** How long it then waits at most for the CPUs to be idle, and how busy (all cores, over a second) counts as idle. */
 export const QUIET_WAIT_MS = 60_000

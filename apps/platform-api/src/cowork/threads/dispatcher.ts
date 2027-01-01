@@ -61,6 +61,7 @@ import {
   mayWork,
   RESYNC_JOB,
   RESYNC_WORKING_MS,
+  rightsEnded,
   START_OUTSIDE_FLAG,
   startDeadlineMs,
   STOP_JOB,
@@ -73,6 +74,7 @@ import {
   type EndInput,
 } from './service.ts'
 import { forgetTask, hasEnded, heldThreads, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
+import { PERSON_OFF_JOB } from './person-off.ts'
 import { applyChange, type OutsideChange } from './sync.ts'
 
 export const RUNNER_CALL_TIMEOUT_MS = 30_000
@@ -329,6 +331,13 @@ async function waitForTrust(env: CoworkThreadsEnv, ctx: JobContext, { id, orgId,
   })
 }
 
+/** Somebody's account was switched off: what works for them here ends, unless they are back by now. */
+async function personOff(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const { userId } = payload as { userId?: string }
+  if (!ctx.orgId || typeof userId !== 'string' || !isUuid(userId)) return
+  await inOrg(threadsEnv(), ctx.orgId, 'cowork.threads.person_off', (tx) => rightsEnded(tx, [userId]))
+}
+
 async function trusted(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const env = threadsEnv()
   const { orgId } = ctx
@@ -581,6 +590,7 @@ export function registerCoworkThreadJobs(registry: JobRegistry): void {
   add(STOP_JOB, { threadId: sample }, 5, stop)
   add(WATCHDOG_JOB, { threadId: sample, deadline: 1_764_000_000_000 }, 3, watchdog)
   add(TRUSTED_JOB, { workspaceId: sample, repository: 'acme/shop' }, 5, trusted)
+  add(PERSON_OFF_JOB, { userId: sample }, 5, personOff)
   add(RESYNC_JOB, { threadId: sample, every: 600_000, n: 2_940_000 }, 3, resync)
   add(ROOM_JOB, { orgId: sample, threadId: sample, n: 1 }, 3, room)
 }

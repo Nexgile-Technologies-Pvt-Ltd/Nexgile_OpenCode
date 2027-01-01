@@ -120,7 +120,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       now: () => clock,
       lookMs: 20,
       pushLookMs,
-      mergeRefusal: (id, who) => mayMerge?.(id, who),
+      mergeRefusal: async (id, who) => mayMerge?.(id, who),
       writersFor: (id, who) => writers(id, who),
     })
     asks = []
@@ -591,7 +591,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     await session('s1', person(OLIVIA))
     const socket = join(dir, 'git', sessionGitName('s1'), 'github.sock')
     const askedFor: unknown[] = []
-    mayMerge = (id, who) => { askedFor.push([id, who]); return 'You may not merge here.' }
+    mayMerge = async (id, who) => { askedFor.push([id, who]); return 'You may not merge here.' }
     // goes to the socket of the session on this machine, never over a network
     // nosemgrep: react-insecure-request
     const merge = () => fetch('http://api.github.com/repos/acme/shop/pulls/7/merge', { unix: socket, method: 'PUT', body: '{}' })

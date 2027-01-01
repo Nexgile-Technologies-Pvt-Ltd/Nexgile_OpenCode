@@ -37,7 +37,7 @@ import {
   type FetchedFeature,
   type ReadEnvironment,
 } from '@nexgile/shared/environments'
-import { createSecretMask, secretForms, type SecretForm, type SecretMask } from '@nexgile/shared/agent/secret-output'
+import { createSecretMask, secretForms, type SecretForm } from '@nexgile/shared/agent/secret-output'
 import {
   ENVIRONMENT_BUILD_ENDED,
   ENVIRONMENT_BUILD_LIMITS as LIMITS,
@@ -52,7 +52,7 @@ import {
   SIDE_SERVICE_VERSIONS,
 } from '@nexgile/shared/protocol'
 import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
-import { BuildLog } from './build-log.ts'
+import { BuildLog, type Mask } from './build-log.ts'
 import { FEATURE_MINUTES, FeatureError, fetchFeatures, installCommand, installWords, type WantedFeature } from './features.ts'
 import { packagesOf } from './installed.ts'
 import { writeMarker } from './marker.ts'
@@ -165,7 +165,7 @@ export class EnvironmentBuild {
   /** The values of the secrets that this build was given. */
   private given: Record<string, string> = {}
   private readonly tokens = new Set<string>()
-  private kept: { count: number; forms: readonly SecretForm[]; mask: SecretMask } | null = null
+  private kept: { count: number; forms: readonly SecretForm[]; mask: Mask } | null = null
   private readonly running = new Set<RunningCommand>()
   private stopAsked = false
   private diskFull = false
@@ -457,7 +457,7 @@ export class EnvironmentBuild {
   }
 
   /** What is kept out of everything that is said, made anew when there is one more token: it is asked for with each line of a log. */
-  private hidden(): { forms: readonly SecretForm[]; mask: SecretMask } {
+  private hidden(): { forms: readonly SecretForm[]; mask: Mask } {
     // Both only grow
     const count = Object.keys(this.given).length + this.tokens.size
     if (this.kept?.count !== count) {
@@ -467,7 +467,7 @@ export class EnvironmentBuild {
     return this.kept
   }
 
-  private mask(): SecretMask {
+  private mask(): Mask {
     return this.hidden().mask
   }
 

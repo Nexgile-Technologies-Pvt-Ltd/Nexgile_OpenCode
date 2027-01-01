@@ -1,6 +1,6 @@
 {
   "name": "@nexgile/feedback-button",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "The feedback button for a customer's own application: two lines in a page, one script, no dependency. Imports nothing.",
   "license": "Apache-2.0",

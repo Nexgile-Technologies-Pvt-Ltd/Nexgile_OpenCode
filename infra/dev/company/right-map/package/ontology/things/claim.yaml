@@ -1,0 +1,9 @@
+id: claim
+title: Claim
+description: "What a client is not happy with. One claim can have several letters, and each of them is a row."
+in:
+  support: { object: claim-letter, key: claim_no }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: We count the claim and not the letters. }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

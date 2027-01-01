@@ -17,6 +17,7 @@ export { processOf, READY, reportOn, sayReport, type ObjectReport, type PartRepo
 export { RESULTS_FORMAT, resultsFile, type ResultsFile } from './results-file.ts'
 export * from './rows.ts'
 export * from './run.ts'
+export { sourcesOfThing, type PartNumbers } from './things.ts'
 export type { RuleNumbers } from './rules.ts'
 export { snowflakeRows } from './snowflake.ts'
 export { sqlServerRows } from './sqlserver.ts'

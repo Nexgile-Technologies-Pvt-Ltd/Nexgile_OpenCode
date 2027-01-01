@@ -395,6 +395,10 @@ describe('who reads', () => {
     // Out of the group, one is out; who works in the workspace has the chat there
     await w.t.admin`delete from org_group_members where org_id = ${A} and group_id = ${groupId} and user_id in (${P.vera.userId}, ${P.editor.userId})`
     expect([await status(P.vera, share.id), await status(P.editor, share.id)]).toEqual([404, 404])
+    // and hears which one it is, as whoever shared it does who tries the link. Nobody else hears that
+    const told = async (who: Person) => (await app.call(who, 'GET', path(`/${share.id}/entries`))).body.error.details
+    for (const who of [P.editor, P.owner]) expect(await told(who)).toEqual({ chat: { workspaceId: ws, chatId: 'chat-1' } })
+    for (const who of [P.vera, P.viewer, P.admin, P.outsider]) expect(await told(who)).toBeUndefined()
     expect((await app.call(P.editor, 'GET', chatPath(ws))).status).toBe(200)
     await w.t.admin`delete from org_groups where id = ${groupId}`
     await w.t.admin`delete from users where primary_email like ${`reads-%-${run}@many.test`}`

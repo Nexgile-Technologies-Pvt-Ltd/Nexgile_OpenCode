@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -167,10 +168,7 @@ export function DeleteImportDialog({ orgId, item, client, onClose, onDeleted }: 
       describe={importProblem}
       onClose={onClose}
       onConfirm={async () => {
-        await client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }).catch((error: unknown) => {
-          // someone else deleted it already
-          if (!importProblem(error).gone) throw error
-        })
+        await unlessGone(client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }))
         onDeleted()
       }}
     />

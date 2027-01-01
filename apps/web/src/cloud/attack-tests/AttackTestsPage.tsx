@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { memberAllows, type AttackTestProofDetail, type AttackTestTarget } from '@nexgile/platform-client'
+import { formatDateTime } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -20,12 +21,15 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
+import { securityPath } from '../security/asked'
+import { useStep } from '../use-step'
 import { attackTestsPath, placeOf } from './address'
 import { AddTargetDialog, AgreementDialog, StartRunDialog } from './dialogs'
-import { NotRead, StatusMark } from './parts'
+import { NotRead, Refused, StatusMark } from './parts'
+import { RepositoryField, useChoices } from './RepositoryField'
 import { NoRunYet, RunCard } from './RunCard'
 import { TargetCard } from './TargetCard'
-import { firstOf, isAtWork, useAgreement, useRun, useRunRows, useTargets, type AttackTestsClient } from './use-attack-tests'
+import { firstOf, isAtWork, useAgreement, useHoles, useRun, useRunRows, useTargets, type AttackTestsClient } from './use-attack-tests'
 import { statusWords } from './words'
 
 const REFRESH_MS = 60_000
@@ -55,11 +59,17 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
   const newestRun = useRun(client, orgId, newestId)
   const shownRun = place.runId ? linkRun.value : newestRun.value
 
+  const holes = useHoles(client, orgId, shownRun)
+  const choices = useChoices(client, orgId, mayManage)
+  // what a press on the card of the target, or of the run, was refused for stands on that card
+  const onTarget = useStep()
+  const onRun = useStep()
+
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [tokenByAddress, setTokenByAddress] = useState<Readonly<Record<string, string>>>({})
 
   const works = shownRun !== null && isAtWork(shownRun)
-  const refresh = useCallback(() => { targets.again(); agreement.again(); runs.again(); linkRun.again(); newestRun.again() }, [targets, agreement, runs, linkRun, newestRun])
+  const refresh = useCallback(() => { targets.again(); agreement.again(); runs.again(); linkRun.again(); newestRun.again(); holes.again() }, [targets, agreement, runs, linkRun, newestRun, holes])
   usePeriodicRefresh(refresh, works ? REFRESH_WORKS_MS : REFRESH_MS)
 
   const added = (address: string, detail: AttackTestProofDetail) => {
@@ -108,16 +118,24 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
             ) : (
               <>
                 <TargetCard
-                  target={target} proofToken={tokenByAddress[target.address.toLowerCase()] ?? null} agreement={agreement.isOther ? null : agreement.value ?? null} busy={false} mayManage={mayManage} mayAgree={memberAllows(org, 'security.attack.agree')}
-                  onVerify={() => client.call('attackTests.targets.verify', { params: { orgId, targetId: target.id } }).then(refresh, refresh)}
+                  target={target} proofToken={tokenByAddress[target.address.toLowerCase()] ?? null} agreement={agreement.isOther ? null : agreement.value ?? null} busy={onTarget.busy} mayManage={mayManage} mayAgree={memberAllows(org, 'security.attack.agree')}
+                  repository={mayManage ? (
+                    <RepositoryField
+                      id={`repository-${target.id}`} choices={choices} chosen={target.repository && { id: target.repository.id, name: target.repository.fullName }} disabled={onTarget.busy}
+                      onChoose={(repositoryId) => onTarget.run(() => client.call('attackTests.targets.place', { params: { orgId, targetId: target.id }, body: { repositoryId } }).finally(refresh))}
+                    />
+                  ) : undefined}
+                  onVerify={() => onTarget.run(() => client.call('attackTests.targets.verify', { params: { orgId, targetId: target.id } }).finally(refresh))}
+                  refused={<Refused error={onTarget.error} />}
                   onAgreement={() => setDialog({ kind: 'agreement', target })}
                   onStart={() => setDialog({ kind: 'start', target })}
                 />
                 {shownRun ? (
                   <RunCard
-                    run={shownRun} busy={false} mayStop={memberAllows(org, 'security.write')}
+                    run={shownRun} holes={holes.isOther ? [] : holes.value ?? []} findingHref={(findingId) => securityPath(slug, {}, findingId)} busy={onRun.busy} mayStop={memberAllows(org, 'security.write')}
                     requestsHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/attack-tests/${encodeURIComponent(shownRun.id)}/requests`}
-                    onStop={() => client.call('attackTests.stop', { params: { orgId, runId: shownRun.id } }).then(refresh, refresh)}
+                    onStop={() => onRun.run(() => client.call('attackTests.stop', { params: { orgId, runId: shownRun.id } }).finally(refresh))}
+                    refused={<Refused error={onRun.error} />}
                   />
                 ) : <NoRunYet mayStart={mayManage && target.ownership === 'proven' && !agreement.isOther && agreement.value !== null} onStart={() => setDialog({ kind: 'start', target })} />}
 
@@ -126,7 +144,7 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
                     {rows.filter((row) => row.id !== shownRun?.id).map((row) => (
                       <li key={row.id}>
                         <ShellLink href={attackTestsPath(slug, { runId: row.id })} className={`${LINK} flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2`} data-history-row={row.id}>
-                          <span className="min-w-0 truncate text-foreground">{row.checks.length} · {row.counts.findings}</span>
+                          <span className="min-w-0 truncate text-foreground">{formatDateTime(row.createdAt)} · {t('web.attackTests.counts.findings', { count: row.counts.findings })}</span>
                           <StatusMark status={row.status}>{statusWords(t, row.status)}</StatusMark>
                         </ShellLink>
                       </li>

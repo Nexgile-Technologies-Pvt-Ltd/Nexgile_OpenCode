@@ -14,7 +14,7 @@ export const PROOF_KEYS = keys(ATTACK_TEST_PROOFS, (value) => `web.attackTests.p
 export const REFUSAL_KEYS = keys(ATTACK_TEST_REFUSALS, (value) => `web.attackTests.refusal.${value}`)
 
 /** A reason the page does not say in words, because the card already shows the state another way. */
-const SILENT_REASONS: ReadonlySet<AttackTestReason> = new Set(['person_stopped', 'interrupted'])
+const SILENT_REASONS: ReadonlySet<AttackTestReason> = new Set(['person_stopped'])
 
 export const statusWords = (t: TFunction, status: AttackTestStatus): string => t(STATUS_KEYS[status])
 export const reasonWords = (t: TFunction, reason: AttackTestReason | null): string | null =>

@@ -138,9 +138,9 @@ function Given({ given: { name, state, read, problem, canRetry, title, replaces 
     <li className={`flex min-w-0 items-start gap-2 rounded-lg border bg-background px-3 py-2 ${state === 'failed' ? 'border-destructive/40' : 'border-border'}`} data-given-document={state}>
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${state === 'failed' ? 'text-destructive' : 'text-secondary'}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="text-label-sm font-medium wrap-anywhere"><bdi>{name}</bdi></p>
+        <p id={`${id}-file`} className="text-label-sm font-medium wrap-anywhere"><bdi>{name}</bdi></p>
         {problem && <p role="alert" className="text-label-sm text-destructive">{t(problem.key, problem.values)}</p>}
-        {canRetry && <button type="button" onClick={onAgain} className={`${LINK} w-fit`} data-read-again="">{t('common.retry')}</button>}
+        {canRetry && <button type="button" aria-describedby={`${id}-file`} onClick={onAgain} className={`${LINK} w-fit`} data-read-again="">{t('common.retry')}</button>}
         {state === 'reading' && <Reading text={t('studio.documents.add.reading')} />}
         {state === 'ready' && read && (
           <>

@@ -85,7 +85,7 @@ function Row({ area, hook }: { area: string; hook: Hook }) {
       <dl className="mt-1 space-y-1 sm:contents">
         <div className="min-w-0">
           <dt className="text-secondary sm:sr-only">{t('programs.events')}</dt>
-          <dd className="break-words">{hook.kind === 'host' ? t('programs.events.start') : hook.events.join(', ')}</dd>
+          <dd className="min-w-0 wrap-anywhere">{hook.kind === 'host' ? t('programs.events.start') : hook.events.join(', ')}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-secondary sm:sr-only">{t('programs.last')}</dt>

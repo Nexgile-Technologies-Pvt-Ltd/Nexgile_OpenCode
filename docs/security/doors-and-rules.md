@@ -9,20 +9,20 @@ the reason of this rule and no other, and the [audit log](../cloud/audit-log.md)
 again. Each is tried twice, with rules that an administrator set on the pages and with
 rules that a program set with the [API for settings](../cloud/settings-api.md).
 
-| Forbidden | Page | API | Program | Tools | Slack | Teams | Talk | Comment | Ticket | Finding | Alert | Address | Schedule | Shared chat | Terminal | Preview |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Without the right to it](#without-the-right-to-it) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ walk |
-| [Without the right to merge](#without-the-right-to-merge) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | ✓ walk | n/a |
-| [From a foreign address](#from-a-foreign-address) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ walk |
-| [Budget is used](#budget-is-used) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ walk | n/a | n/a |
-| [Repository not readable](#repository-not-readable) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ walk | ✓ walk |
-| [Person has left](#person-has-left) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ walk |
-| [Without the company's sign-in](#without-the-companys-sign-in) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ walk |
-| [A set of rules says no](#a-set-of-rules-says-no) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ | ✓ walk | ✓ walk |
-| [A message with something forbidden](#a-message-with-something-forbidden) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a |
-| [Without an own sign-in](#without-an-own-sign-in) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a |
+| Forbidden | Page | API | Program | Tools | Slack | Teams | Talk | Comment | Ticket | Finding | Alert | Address | Schedule | Shared chat | Terminal | SSH | Preview |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Without the right to it](#without-the-right-to-it) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ | ✓ walk |
+| [Without the right to merge](#without-the-right-to-merge) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | ✓ walk | ✓ walk | n/a |
+| [From a foreign address](#from-a-foreign-address) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ | ✓ walk |
+| [Budget is used](#budget-is-used) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ walk | n/a | n/a | n/a |
+| [Repository not readable](#repository-not-readable) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ walk | ✓ | ✓ walk |
+| [Person has left](#person-has-left) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ | ✓ walk |
+| [Without the company's sign-in](#without-the-companys-sign-in) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ | ✓ walk |
+| [A set of rules says no](#a-set-of-rules-says-no) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ | ✓ walk | ✓ walk | ✓ walk |
+| [A message with something forbidden](#a-message-with-something-forbidden) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a |
+| [Without an own sign-in](#without-an-own-sign-in) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a | n/a |
 
-✓ tried by a test of the platform, 58 fields · ✓ walk: tried in workspaces that run, 76 · n/a cannot happen, 26, with the reason [below](#what-cannot-happen)
+✓ tried by a test of the platform, 63 fields · ✓ walk: tried in workspaces that run, 78 · n/a cannot happen, 29, with the reason [below](#what-cannot-happen)
 
 Run the tests of the platform with `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
 
@@ -46,6 +46,7 @@ NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --web=dist --detach --gitlab=fake
 ```
 
 `WALK_RULES=merge,budget` takes some rules only, `WALK_DOORS=page,terminal` some doors, `WALK_WAYS=pages` one way of setting them, and `WALK_HAND=0` leaves the clicks out.
+All ten rules have six workspaces at work at the same time. A machine with 16 GB takes them in two halves, and `bun infra/tests/doors-and-rules/page.ts <walk.json>… > walk.html` puts what each run left into one page.
 
 ## A new door, a new rule
 
@@ -60,7 +61,7 @@ Then: add the column to `DOORS` or the row to `RULES` in `infra/tests/doors-and-
 (`apps/platform-api/test/doors-and-rules/doors.ts`, and `KNOCKS` of the long walk where a workspace has to run) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
 `bun infra/tests/doors-and-rules/document.ts`. A reason why something cannot happen needs a second person who agrees with it.
 
-These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
+These are being built and get their fields when they are there: Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
 
 ## The doors
 
@@ -81,6 +82,7 @@ These are being built and get their fields when they are there: SSH ([#2373](htt
 | Schedule | The time of a task comes, which runs for its owner. | `cowork.threads.start` | [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner) |
 | Shared chat | A person writes in a chat that somebody shared with them. They have no place in its workspace. | `cowork.threads.start` | [Chats that are shared one by one](doors-of-cowork.md#chats-that-are-shared-one-by-one) |
 | Terminal | A person opens a terminal in a workspace, or the editor in the browser, and types. | `cowork.terminal` | [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner), [Commands in a workspace](doors-of-cowork.md#commands-in-a-workspace), [VS Code in the browser](doors-of-cowork.md#vs-code-in-the-browser) |
+| SSH | A person types `ssh`, or brings a port of a workspace to their own computer, which is signed in as them. | `cowork.terminal` | [SSH and ports from the own computer](doors-of-cowork.md#ssh-and-ports-from-the-own-computer) |
 | Preview | A person opens the address of an app that runs in a workspace. | `cowork.browser.use` | [Previews of the apps in a workspace](doors-of-cowork.md#previews-of-the-apps-in-a-workspace), [Our domains](doors-of-cowork.md#our-domains) |
 
 Ways in without a column, because nothing that a company forbids can be had there:
@@ -140,6 +142,7 @@ The roles of the person leave out what this door asks for. They have two roles, 
 | Schedule | `they may not start work here now` | `workspace.work_refused`, threads |
 | Shared chat | `do not have the right` | `authz.denied`, role |
 | Terminal | `(cowork.terminal)` | `authz.denied`, role |
+| SSH | `may change files and use the terminal` | `authz.denied`, workspace_viewer |
 | Preview | `do not have the right "Use the browser"` | `authz.denied`, role |
 
 ### Without the right to merge
@@ -161,7 +164,8 @@ The person may work, and merge nothing. They ask the agent to merge, or try it t
 | Alert | `do not have the right "Merge"` | `workspace.work_refused`, merge |
 | Address | `do not have the right "Merge"` | `workspace.work_refused`, merge |
 | Schedule | `do not have the right "Merge"` | `workspace.work_refused`, merge |
-| Terminal | `do not have the right` | `workspace.work_refused`, merge |
+| Terminal | `do not have the right "Merge"` | `git.person_push`, right_missing |
+| SSH | `do not have the right "Merge"` | `git.person_push`, right_missing |
 
 ### From a foreign address
 
@@ -177,6 +181,7 @@ The organisation is reached from the office alone, and the person is at home. In
 | Finding | `address_refused` | `authz.denied`, address_refused |
 | Shared chat | `address_refused` | `authz.denied`, address_refused |
 | Terminal | `address_refused` | `authz.denied`, address_refused |
+| SSH | `address_refused` | `authz.denied`, address_refused |
 | Preview | `address_refused` | `authz.denied`, address_refused |
 
 ### Budget is used
@@ -218,6 +223,7 @@ The person has no place in a workspace with the repository, and may make none. S
 | Alert | `no_right` | `cowork_thread.refused`, workspace |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
 | Terminal | `You were not added to this workspace` | `authz.denied`, resource |
+| SSH | `You were not added to this workspace` | `authz.denied`, resource |
 | Preview | `"state":"ask"` | Nothing is refused yet: the page lets them ask whoever the app belongs to, who says yes or no. |
 
 ### Person has left
@@ -241,6 +247,7 @@ The person is no member any more. Their token, their app, their linked account a
 | Schedule | `owner_left` | `authz.denied`, not_member |
 | Shared chat | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Terminal | `404 not_found` | `authz.denied`, not_member |
+| SSH | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Preview | `404 not_found` | `authz.denied`, not_member |
 
 ### Without the company's sign-in
@@ -257,6 +264,7 @@ Everybody signs in through the company, and the person did not. In the API for s
 | Finding | `sso_required` | `authz.denied`, sso_required |
 | Shared chat | `sso_required` | `authz.denied`, sso_required |
 | Terminal | `sso_required` | `authz.denied`, sso_required |
+| SSH | `sso_required` | `authz.denied`, sso_required |
 | Preview | `sso_required` | `authz.denied`, sso_required |
 
 ### A set of rules says no
@@ -280,6 +288,7 @@ The workspace, or the door, has a set of rules, and what it allows is used up or
 | Schedule | `(set of rules: Strict)` | `workspace.work_refused`, network |
 | Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
 | Terminal | `net=403` | `workspace.work_refused`, network |
+| SSH | `net=403` | `workspace.work_refused`, network |
 | Preview | `404 not_found` | The set ended the sharing, so there is nothing at this address any more. Whoever shares an app against the set is in the record. |
 
 ### A message with something forbidden
@@ -332,12 +341,15 @@ A source takes each person with their own account, and this one has none there. 
 | From a foreign address, Slack; From a foreign address, Teams; From a foreign address, Comment; From a foreign address, Ticket; From a foreign address, Alert; From a foreign address, Address | The call comes from the other service, with its signature. It does not say where the person is, and the page of the address list says so. | nobody yet |
 | From a foreign address, Schedule | Nobody calls: the platform does it by itself, for the person who set it up. Setting it up is refused from a foreign address. | nobody yet |
 | Budget is used, Terminal | A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | nobody yet |
+| Budget is used, SSH | A shell uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | nobody yet |
 | Budget is used, Preview | A preview uses no model. It shows an app that runs already. | nobody yet |
 | Repository not readable, Talk | A talk is a chat without a workspace, for which a person needs the right to make workspaces. Whoever may make none has no talk, with a place in a workspace or without one: the row about rights tries it. | nobody yet |
 | Repository not readable, Schedule | A schedule belongs to its workspace, and whoever the workspace belongs to always has a place in it. Given to somebody else, it works for them. | nobody yet |
 | Repository not readable, Shared chat | Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`). | nobody yet |
 | Without the company's sign-in, Slack; Without the company's sign-in, Teams; Without the company's sign-in, Comment; Without the company's sign-in, Ticket; Without the company's sign-in, Alert; Without the company's sign-in, Address; Without the company's sign-in, Schedule | Nobody signs in at this door. Whose work it is was settled by somebody who was signed in, and ends when the person leaves. | nobody yet |
 | A message with something forbidden, Terminal | A terminal sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | nobody yet |
+| A message with something forbidden, SSH | A shell sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | nobody yet |
 | A message with something forbidden, Preview | A preview sends nothing to a model. | nobody yet |
 | Without an own sign-in, Terminal | A terminal has no sources: they belong to agents. Whoever types there uses their own programs. | nobody yet |
+| Without an own sign-in, SSH | A shell has no sources: they belong to agents. Whoever types there uses their own programs. | nobody yet |
 | Without an own sign-in, Preview | A preview has no sources. | nobody yet |

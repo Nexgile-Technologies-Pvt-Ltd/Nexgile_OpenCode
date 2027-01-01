@@ -1223,6 +1223,7 @@ export interface ApiRoutes {
     body: {
       endsAt: string | null
       part?: string
+      was?: string | null
     }
     answer: null
   }
@@ -12086,6 +12087,7 @@ export interface ApiRoutes {
     }
     body: {
       readers: Array<string> | null
+      was?: Array<string> | null
     }
     answer: null
   }

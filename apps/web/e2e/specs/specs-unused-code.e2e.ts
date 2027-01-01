@@ -21,6 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { shareConnection } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -247,11 +248,13 @@ test('DBR-8: 120 pieces of code come in pages, by view and by words, in the addr
 test.describe('with the agent\'s machine', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test('DBR-8: the old system\'s unused code is found and confirmed, a recovery run leaves its files out by name, and a person puts one back', async ({ browser, specsTeam, fakeGithub }) => {
+  test('DBR-8: the old system\'s unused code is found and confirmed, a recovery run leaves its files out by name, and a person puts one back', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
     const { client, params, repository } = await payroll(team, fakeGithub)
     await fakeGithub.pushCommit(repository.fullName, UNUSED_SYSTEM, 'The old system')
+    // without an AI connection that the agent can use, the start of a run says what is missing and has no form
+    await shareConnection(team, await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' }))
     const { page } = team.people[EDITOR]!
     const reader = team.people[VIEWER]!.page
     try {

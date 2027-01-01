@@ -1,5 +1,5 @@
 /** The form of a table that agents may ask (DAT-4): what its columns are called and mean, what may be done with them, and which rows each role sees. */
-import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
@@ -21,7 +21,20 @@ export interface AskedFieldsProps {
 /** So many columns are drawn at first: each has a dozen fields. */
 const ROWS = 30
 
-export function TableFields({ content, disabled, aboutColumn = null, onChange }: AskedFieldsProps) {
+export interface ColumnsFormProps extends AskedFieldsProps {
+  /** Takes a column out of the entry. Without it each column of the entry stays. `nameOf`: what the button is called for somebody who does not see where it stands. */
+  takeOut?: { nameOf(column: string): string; press(name: string): void }
+  /** Below the columns, such as the way to add one. */
+  children?: ReactNode
+}
+
+/** With which rows each role sees. */
+export function TableFields(props: ColumnsFormProps) {
+  return <><RolesForm {...props} /><ColumnsForm {...props} /></>
+}
+
+/** What the columns are called and mean, and what may be done with them. */
+export function ColumnsForm({ content, disabled, aboutColumn = null, onChange, takeOut, children }: ColumnsFormProps) {
   const t = useMapText()
   const id = useId()
   const [words, setWords] = useState('')
@@ -32,19 +45,17 @@ export function TableFields({ content, disabled, aboutColumn = null, onChange }:
   const drawn = Math.max(rows, wanted === '' && aboutColumn !== null ? found.findIndex(([name]) => name === aboutColumn) + 1 : 0)
   const setColumn = (name: string, next: Fields) => onChange({ ...content, fields: { ...fieldsOf(content.fields), [name]: next } })
   return (
-    <>
-      <RolesForm content={content} disabled={disabled} onChange={onChange} />
-      <section aria-labelledby={`${id}-columns`} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-change-group="fields">
-        <h3 id={`${id}-columns`} className="text-label font-medium">{t('studio.map.questions.form.columns')}</h3>
-        {columns.length > ROWS && (
-          <Labelled label={t('studio.map.questions.form.findColumn')}>{(ids) => <input {...ids} type="search" dir="auto" value={words} onChange={({ target }) => { setWords(target.value); setRows(ROWS) }} className={INPUT} data-find-column="" />}</Labelled>
-        )}
-        <ul role="list" className="flex min-w-0 flex-col gap-3">
-          {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} />)}
-        </ul>
-        {found.length > drawn && <MoreButton reading={false} onMore={() => setRows(drawn + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - drawn) })}</MoreButton>}
-      </section>
-    </>
+    <section aria-labelledby={`${id}-columns`} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-change-group="fields">
+      <h3 id={`${id}-columns`} className="text-label font-medium">{t('studio.map.questions.form.columns')}</h3>
+      {columns.length > ROWS && (
+        <Labelled label={t('studio.map.questions.form.findColumn')}>{(ids) => <input {...ids} type="search" dir="auto" value={words} onChange={({ target }) => { setWords(target.value); setRows(ROWS) }} className={INPUT} data-find-column="" />}</Labelled>
+      )}
+      <ul role="list" className="flex min-w-0 flex-col gap-3">
+        {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} takeOut={takeOut} />)}
+      </ul>
+      {found.length > drawn && <MoreButton reading={false} onMore={() => setRows(drawn + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - drawn) })}</MoreButton>}
+      {children}
+    </section>
   )
 }
 
@@ -55,7 +66,7 @@ function possible({ type, format }: Fields): ReadonlySet<ColumnRight> {
   return new Set(COLUMN_RIGHTS.filter((right) => (right === 'add_up' ? isAmount : right === 'show' || isSingle)))
 }
 
-function ColumnForm({ name, field, disabled, onChange }: { name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+function ColumnForm({ name, field, disabled, onChange, takeOut }: { name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void; takeOut: ColumnsFormProps['takeOut'] }) {
   const t = useMapText()
   const { title, description, column, agents_may: may, also, examples, value_words: valueWords, personal, type, format } = field
   const chosen = new Set(itemsOf(may))
@@ -96,6 +107,7 @@ function ColumnForm({ name, field, disabled, onChange }: { name: string; field: 
           <input type="checkbox" checked={isNever} disabled={disabled} onChange={() => { if (isNever) { const { agents_may: _gone, ...others } = field; onChange(others) } else say('never') }} className="size-4 shrink-0 accent-[color:var(--destructive)]" data-column-may="never" />{t('studio.map.questions.may.never')}
         </label>
         {personal === true && <span className="text-label-sm text-secondary">{t('studio.map.questions.column.personal')}</span>}
+        {takeOut && <button type="button" disabled={disabled} onClick={() => takeOut.press(name)} aria-label={takeOut.nameOf(written(textOf(title) || textOf(column) || name))} className={`${TEXT_BUTTON} ms-auto`} data-column-out="">{t('studio.map.decide.takeOut')}</button>}
       </fieldset>
       {!isNever && (
         <details className="min-w-0" data-column-words="">

@@ -1,0 +1,13 @@
+id: orders-on-time
+title: Orders on time
+description: "How many of a hundred orders left our house on the promised day or before, by the day on which they left."
+thing: order
+formula: 100 * count(sent_on <= promised_on) / count()
+where: state != "X"
+unit: "%"
+day: sent_on
+known: { from: 2026-12-01, to: 2026-12-31, is: "79.21" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: An order is on time when it left our house on the promised day or before. }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

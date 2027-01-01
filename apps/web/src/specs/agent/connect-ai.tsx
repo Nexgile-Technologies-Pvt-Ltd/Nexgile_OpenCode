@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AiConnection, AiKeyCheck, PlatformClient } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { toast } from '@/lib/host-toast'
 import { checkWords } from '../../settings/ai-key-check'
 import { codeOf, isHandledBySession } from '../../shell/errors'
@@ -50,19 +51,21 @@ export async function makeDefaultConnection(client: SetupClient, orgId: string, 
   }
 }
 
+const couldBeDefault = (all: readonly AiConnection[]): readonly UsableConnection[] => all.filter((one) => one.workspaceScope === 'all')
+
 /** The connections that are there already and could be the default, while the agent has none (`asked`); empty until they are read, or without the list. */
-export function useUsableConnections(client: SetupClient, orgId: string, asked: boolean): readonly UsableConnection[] {
+function useUsableConnections(client: SetupClient, orgId: string, asked: boolean) {
   const [usable, setUsable] = useState<readonly UsableConnection[]>([])
   useEffect(() => {
     if (!asked) return
     let current = true
     client
       .call('ai.connections.list', { params: { orgId } })
-      .then(list => { if (current) setUsable(list.items.filter(c => c.workspaceScope === 'all')) })
+      .then(list => { if (current) setUsable(couldBeDefault(list.items)) })
       .catch(() => undefined)
     return () => { current = false }
   }, [client, orgId, asked])
-  return usable
+  return [usable, setUsable] as const
 }
 
 export interface ConnectAi {
@@ -71,7 +74,7 @@ export interface ConnectAi {
   problem: string | null
   /** Those that are there already, when only the default is missing. */
   usable: readonly UsableConnection[]
-  /** Opens the short form; `from` gets the focus back. */
+  /** Opens the short form; `from` gets the focus back. Pressed before the page knew of a connection that is there already, it offers that one. */
   onSetUp(from: HTMLButtonElement): void
   /** Makes a connection that is there the default. */
   onUse(slug: string): void
@@ -79,8 +82,8 @@ export interface ConnectAi {
   dialog: ReactNode
 }
 
-/** `isMissing`: there is no default connection. `onChanged`: something was saved, so the page asks again; `isDefault` once the agent has it. */
-export function useConnectAi(client: SetupClient, orgId: string, { isMissing, onChanged }: { isMissing: boolean; onChanged(isDefault: boolean): Promise<unknown> }): ConnectAi {
+/** `isMissing`: there is no default connection. `onChanged`: something was saved, so the page asks again; `isDefault` once the agent has it. `onOffered`: a press offered what is there instead of the form. */
+export function useConnectAi(client: SetupClient, orgId: string, { isMissing, onChanged, onOffered }: { isMissing: boolean; onChanged(isDefault: boolean): Promise<unknown>; onOffered?(): void }): ConnectAi {
   const [dialog, setDialog] = useState<{ takenSlugs: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -100,14 +103,25 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
     setupButton.current = null
   }, [dialog, busy])
 
+  const [usable, setUsable] = useUsableConnections(client, orgId, isMissing)
+  const offered = useRef(onOffered)
+  offered.current = onOffered
+
   const onSetUp = useCallback((from: HTMLButtonElement) => {
     if (busy) return
+    const buttons = from.parentElement
     setupButton.current = from
     setBusy(true)
     setProblem(null)
     void Promise.all([client.call('ai.connections.list', { params: { orgId } }), formCode.load()])
       .then(([list]) => {
-        if (alive.current) setDialog({ takenSlugs: list.items.map((c) => c.slug) })
+        if (!alive.current) return
+        const there = isMissing && usable.length === 0 ? couldBeDefault(list.items) : []
+        if (there.length === 0) return setDialog({ takenSlugs: list.items.map((c) => c.slug) })
+        setupButton.current = null
+        setUsable(there)
+        offered.current?.()
+        focusSoon(() => buttons?.querySelector<HTMLElement>('button:not(:disabled, [aria-disabled="true"])'))
       })
       .catch((error: unknown) => {
         if (alive.current && !isHandledBySession(error)) setProblem('specs.agent.setup.loadFailed')
@@ -115,9 +129,7 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
       .finally(() => {
         if (alive.current) setBusy(false)
       })
-  }, [busy, client, orgId])
-
-  const usable = useUsableConnections(client, orgId, isMissing)
+  }, [busy, client, orgId, isMissing, usable, setUsable])
 
   const onUse = useCallback(
     (slug: string) => {

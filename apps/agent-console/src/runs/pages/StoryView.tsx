@@ -1,5 +1,5 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
@@ -78,11 +78,12 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, sco
   const { t } = useTexts()
   const score = scores?.of.get(line)
   const box = useWanted<HTMLDivElement>(isWanted)
+  const id = useId()
   return (
     <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 outline-none focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
       <p className="flex gap-2">
         <Dot tone={line.tone} className="mt-2" />
-        <span className="min-w-0 break-words">{line.text}</span>
+        <span id={id} className="min-w-0 break-words">{line.text}</span>
       </p>
       <Values facts={line.facts} state={line.values} bytes={line.bytes} />
       {line.values === 'too_large' && eventsPath !== undefined && (
@@ -94,14 +95,14 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, sco
       )}
       {line.receipt !== undefined && actionPath && (
         <p className="mt-1 ml-4 text-label">
-          <Link to={actionPath(line.receipt)} className="underline underline-offset-2">
+          <Link to={actionPath(line.receipt)} aria-describedby={id} className="underline underline-offset-2">
             {t('runs.undo')}
           </Link>
         </p>
       )}
       {line.file !== undefined && filePath && (
         <p className="mt-1 ml-4 text-label">
-          <Link to={filePath(line.file)} className="underline underline-offset-2">
+          <Link to={filePath(line.file)} aria-describedby={id} className="underline underline-offset-2">
             {t('runs.file.look')}
           </Link>
         </p>

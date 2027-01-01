@@ -12,6 +12,7 @@ import type { FieldProblems } from '../../../settings/components/use-checked-for
 import { ShellLink } from '../../../shell/ShellLink'
 import { LINK } from '../../changes/parts'
 import type { StudioClient } from '../../home-store'
+import { useOnce } from '../../once'
 import { FIELD } from '../../release/parts'
 import { Refused, useHostedForm } from '../real/form'
 import { isChanged } from '../real/words'
@@ -46,10 +47,12 @@ export function AskDialog({ client, orgId, orgSlug, copies, onCopies, onClose }:
   const { t } = useTranslation()
   const { moments, days, others, hostedId } = copies
   const [zone] = useState(browserTimeZone)
+  const once = useOnce()
   const { fields, id, parts, problems, busy, error, under, submit, forget } = useHostedForm<AskField>({
     place: `hosted.restore.${hostedId}`, was: FIELDS, check: (typed) => checkAsk(typed, copies), of: PATHS, words: copiesProblem,
     async send({ how, at, copyId, reason }) {
-      onCopies(await client.call('studio.hosted.askRestore', { params: { orgId }, body: { hostedId, to: how === 'day' ? { copyId } : { at: new Date(timeOf(at)).toISOString() }, reason: reason.trim() } }))
+      const body = { hostedId, to: how === 'day' ? { copyId } : { at: new Date(timeOf(at)).toISOString() }, reason: reason.trim() }
+      onCopies(await once(body, (idempotencyKey) => client.call('studio.hosted.askRestore', { params: { orgId }, body }, { idempotencyKey })))
       onClose()
     },
   })

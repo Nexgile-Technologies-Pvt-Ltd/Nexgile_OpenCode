@@ -79,7 +79,6 @@ export function ToldTable({ area, entries, timeZone, label }: { area: string; en
           )
         })}
       </Table>
-      <AreaClock timeZone={timeZone} />
     </>
   )
 }
@@ -141,6 +140,7 @@ export function EverythingTold({ area: { id: area } }: { area: AreaOfMe }) {
           back={asked.after ? { text: t('agents.releases.newest'), go: () => go({ ...asked, after: '' }) } : null}
           on={data?.next ? { text: t('agents.releases.older'), go: () => go({ ...asked, after: data.next! }) } : null}
         />
+        {data && data.entries.length > 0 && <AreaClock timeZone={data.timeZone} />}
       </section>
     </Page>
   )

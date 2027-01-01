@@ -131,6 +131,7 @@ test('an administrator looks what is there, repairs the words of a draft, and ta
 test('a collection of documents: its lists as tables of their own, and what a draft has noticed in 1,000 of them', async ({ bench, context }) => {
   const page = await open(bench, context, { says: DOCUMENTS, query: '?table=shop.orders' })
   await expect(main(page).getByRole('list', { name: 'Collections' }).getByRole('link')).toHaveText(['shop.customers', 'shop.orders'])
+  await expect(described(page).getByRole('table')).toBeVisible()
   expect(await rowsOf(described(page).getByRole('table'))).toEqual([
     'Field In words Note', 'no text Order number', 'customer.name text Customer personal never asked', 'shippedAt day and time Shipped on Empty while the goods are still here.', 'total amount Net amount, EUR',
     'lines[] list Order lines The products of an order, one row for each of them.', 'lines[].sku text Article', 'lines[].qty whole number Pieces',
@@ -208,7 +209,7 @@ const RETURNS = JSON.stringify([
 ])
 const choose = (page: Page, name: string, text: string | Buffer): Promise<void> => page.locator('[data-json-chooser]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) })
 
-test('a file of JSON becomes tables before anybody gets it: a list that nobody needs stays out, and a question goes over the others', async ({ bench, context }) => {
+test('a file of JSON becomes tables before anybody gets it: a list that nobody needs stays out, and a question goes over the others', async ({ bench, context, browserName }) => {
   const page = await open(bench, context)
   let gone = ''
   page.on('request', (request) => (gone += request.postDataBuffer()?.toString('utf8') ?? ''))
@@ -226,9 +227,13 @@ test('a file of JSON becomes tables before anybody gets it: a list that nobody n
   await writing(page).fill('Ask my file: select r.no, sum(l.pieces) as pieces from returns r join returns_lines l on l.no = r.no group by r.no order by r.no')
   await button(asking(page), 'Send').click()
   await expect(card(page)).toHaveCount(1)
-  // what was left out has never left this computer
-  expect(gone).toContain('Muster GmbH')
-  expect(gone).not.toContain('secret')
+  // what was left out has never left this computer. WebKit does not say what a request with a file holds, so the Runtime is asked what came
+  const [file] = /file-[0-9a-f-]{36}/.exec(gone)!
+  const came = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/files/${file}/content`)
+  for (const text of [(await came.body()).toString('utf8'), ...(browserName === 'webkit' ? [] : [gone])]) {
+    expect(text).toContain('Muster GmbH')
+    expect(text).not.toContain('secret')
+  }
   await expect(card(page)).toContainText(/R-1[\s\S]*3[\s\S]*R-2[\s\S]*5/)
 })
 

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
-import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
+import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads, rescueOwnWindow } from '../load.ts'
 
 const failed = (url: string, errorText: string, type = 'script') => ({ url: () => url, failure: () => ({ errorText }), resourceType: () => type })
 
@@ -372,6 +372,30 @@ describe('rescueCutLoads', () => {
     const allowed: RegExp[] = []
     return { allowed, allow: (pattern: RegExp) => { allowed.push(pattern) } }
   }
+
+  it('watches each page once: a window of the test is left to whoever watches it already, and the last one with a guard counts', async () => {
+    const { page: p, emitter, seen } = page()
+    const cut = async () => {
+      emitter.emit('requestfailed', request('http://localhost:5180/shell/org-switch.ts'))
+      await settle()
+    }
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(1)
+    const own = guard()
+    const stop = rescueCutLoads(p, { ...fast, guard: own })
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(2)
+    expect(own.allowed).toEqual([CUT_IMPORT])
+    expect(emitter.listenerCount('requestfailed')).toBe(1)
+    stop()
+    await cut()
+    expect(seen.reloads).toBe(2)
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(3)
+  })
 
   it('does a press and its check again when the page was loaded anew meanwhile, and only then', async () => {
     const { page: p, emitter } = page()

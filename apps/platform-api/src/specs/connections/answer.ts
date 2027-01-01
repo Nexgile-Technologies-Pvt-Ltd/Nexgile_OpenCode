@@ -304,6 +304,8 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
   if (!start && walk.missing.size === 0) throw new ApiError('not_found')
   if (!start) throw new Error('connections: the thing asked about could not be read')
 
+  /** The passages of one file that is gone name one thing, as they did while it was there. */
+  const goneFiles = new Map<string, string>()
   for (const [i, r] of walk.rows.entries()) {
     const step = walk.found.get(r.t)!
     const isPlace = (ref: string) => kindOf(ref) === 'requirement' || kindOf(ref) === 'criterion'
@@ -326,6 +328,11 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
       if (walk.missing.has('sources') || walk.gone.has(idOf(t))) continue
       hidden = 'knowledge'
     } else if (walk.isGuest && r.x?.evidence === true) hidden = 'code'
+    if (!hidden && kindOf(t) === 'source' && field(r.x, 'kind') === 'knowledge') {
+      const file = JSON.stringify([field(r.x, 'label'), field(r.x, 'fileId'), field(r.x, 'missingFileId'), r.x?.passageRemoved === true, r.x?.fit ?? null])
+      t = goneFiles.get(file) ?? t
+      goneFiles.set(file, t)
+    }
     const thing = put(hidden ? `closed:${field(r.x, 'id') ?? `${t}|${f}|${i}`}` : t, step, hidden)
     if (!thing) continue
     const edge: ConnectionEdge = edgeOf({ f, t: thing.id, m: r.m, d: r.d })

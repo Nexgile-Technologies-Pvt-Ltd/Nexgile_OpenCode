@@ -3,22 +3,26 @@ import { type Camera, type Edges, inPicture, onScreen, type Point, seesAll, type
 import { type Held, PictureStage, type StageEvents } from '../stage/stage.ts'
 import { BOX, type Place } from './arrange.ts'
 import { draw, mapLookOf, measureWith } from './canvas.ts'
-import { NOTHING, type Scene } from './scene.ts'
-import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, type Shape, shapesOf, UNMARKED } from './shapes.ts'
+import { NOTHING, type Scene, type SceneBox } from './scene.ts'
+import { isSameMark, type MapLook, type MapMark, type MapMarked, markAt, type Measure, rectOf, type Shape, shapesOf, UNMARKED } from './shapes.ts'
 import { svgOf, type SvgText } from './svg.ts'
 
 export interface MapEvents extends StageEvents<MapMark> {
   /** Every time it is drawn: what lies over the picture goes with it. */
   onPaint(camera: Camera, size: Size): void
-  /** Somebody let go of a box here. */
+  /** Somebody let go of a box here: its place as `Scene.places` has it. */
   onMoved(key: string, to: Place): void
 }
 /** Nobody can read anything when it is nearer. */
 const MOST = 3
 /** Not nearer than this, when somebody is led to a box. */
 const READABLE = 1
+/** From here on it can be read as it is. */
+const SEEN = 0.8
 /** Boxes stand on a fine grid, so that two beside each other are easily at the same height. */
 const GRID = 8
+/** With less room than this, in pixels, nobody sees anything between what lies over the picture. */
+const LEAST = 100
 /** A canvas larger than this is refused by some browsers. */
 const LARGEST = 8000
 
@@ -27,15 +31,24 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
   private marked: MapMarked = UNMARKED
   private widths: Measure = (text, size) => text.length * size * 0.6
   private measures = ''
-  /** Who may move boxes, and whether the page around it scrolls. */
+  /** Somebody may move boxes here. */
   canMove = false
-  isInScrollingPage = false
+  private isInScrollingPage = false
+  /** What lies over the picture at its edges, in pixels: nothing that somebody is led to stands below it. */
+  inset = { top: 0, right: 0, bottom: 0, left: 0 }
+  /** The part of its height, from below, over which a sheet lies on a small screen. */
+  lid = 0
 
   constructor(canvas: HTMLCanvasElement, hears: HTMLElement, private readonly told: MapEvents) {
     super(canvas, told, hears)
     this.open()
   }
 
+  /** Whether the page around the picture scrolls: then the wheel and one finger are for the page until somebody has come closer. */
+  inPage(scrolls: boolean): void {
+    this.isInScrollingPage = scrolls
+    this.hears.style.touchAction = scrolls && this.sees().isAll ? 'pan-y' : 'none'
+  }
   show(scene: Scene): void {
     this.scene = scene
     this.changed()
@@ -45,22 +58,62 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     this.draw()
   }
 
-  /** What is seen when somebody is led to this box: near enough to be read, and no farther away than they are now. */
-  goToBox(key: string, { inset = 0 }: { inset?: number } = {}): void {
+  /** What is seen when somebody is led to this box: near enough to be read, and no farther away than they are now. Nothing moves when it is seen well already. */
+  goToBox(key: string): void {
     const box = this.scene.box.get(key)
     if (!box) return
-    const { camera } = this.sees()
-    const zoom = Math.max(camera.zoom, READABLE)
-    this.goTo({ x: box.x + inset / 2 / zoom, y: box.y, zoom })
+    const { zoom } = this.sees().camera
+    if (zoom < SEEN || !this.isFree(box)) this.lookAt(box, Math.max(zoom, READABLE))
   }
-  /** Whether a box is on the screen with all of it. */
-  isInView(key: string): boolean {
+  /** Both ends of this line are seen. */
+  goToLine(key: string): void {
+    const line = this.scene.lines.find((one) => one.key === key)
+    if (!line) return
+    const ends = [line.a, line.b]
+    const edges = { left: Math.min(...ends.map(({ x }) => x)) - BOX.width, right: Math.max(...ends.map(({ x }) => x)) + BOX.width, top: Math.min(...ends.map(({ y }) => y)) - BOX.height, bottom: Math.max(...ends.map(({ y }) => y)) + BOX.height }
+    const { x, y, zoom } = seesAll(edges, this.free(), READABLE)
+    this.lookAt({ x, y }, zoom)
+  }
+  /** What lies over each edge now. Would it leave nothing, as for a moment when the page gets another size, it does not count. */
+  private over(): MapStage['inset'] {
+    const { top, right, left } = this.inset
+    const bottom = Math.max(this.inset.bottom, this.size.height * this.lid)
+    const [isWide, isHigh] = [this.size.width - left - right >= LEAST, this.size.height - top - bottom >= LEAST]
+    return { left: isWide ? left : 0, right: isWide ? right : 0, top: isHigh ? top : 0, bottom: isHigh ? bottom : 0 }
+  }
+  private free(): Size {
+    const { top, right, bottom, left } = this.over()
+    return { width: this.size.width - left - right, height: this.size.height - top - bottom }
+  }
+  /** This place is in the middle of what is free. */
+  private lookAt({ x, y }: Point, zoom: number): void {
+    const { top, right, bottom, left } = this.over()
+    this.goTo({ x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom })
+  }
+  /** Goes there when it is not on the screen with all of it. */
+  bringBox(key: string): void {
     const box = this.scene.box.get(key)
-    if (!box) return false
+    if (box && !this.isFree(box)) this.lookAt(box, this.sees().camera.zoom)
+  }
+  /** Goes there when none of its ends is seen. */
+  bringLine(key: string): void {
+    const line = this.scene.lines.find((one) => one.key === key)
+    if (line && !this.isFree(line.a) && !this.isFree(line.b)) this.goToLine(key)
+  }
+  /** All of it is on the screen, and nothing lies over it. */
+  private isFree(box: SceneBox): boolean {
     const { camera, size } = this.sees()
-    const { x, y } = onScreen(camera, size, box)
-    const [w, h] = [(box.width / 2) * camera.zoom, (box.height / 2) * camera.zoom]
-    return x - w >= 0 && y - h >= 0 && x + w <= size.width && y + h <= size.height
+    const { top, right, bottom, left } = this.over()
+    const { x, y, width, height } = rectOf(box, camera, size)
+    return x >= left && y >= top && x + width <= size.width - right && y + height <= size.height - bottom
+  }
+  /** The boxes that are on the screen now, those with the most lines first. */
+  boxesInView(): SceneBox[] {
+    const { camera, size } = this.sees()
+    return this.scene.boxes.filter((box) => {
+      const { x, y, width, height } = rectOf(box, camera, size)
+      return x + width > 0 && y + height > 0 && x < size.width && y < size.height
+    }).sort((a, b) => b.lines - a.lines || (a.key < b.key ? -1 : 1))
   }
   /** Moves the picture by so many pixels, as the arrow keys do. */
   pan(x: number, y: number): void {
@@ -93,9 +146,21 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     return this.filed(lines, this.look!, (ctx) => draw(ctx, whole.shapes, whole.size, this.look!.font), whole.size, fine)
   }
 
+  /** A box goes there, or to the nearest place where it lies on no other one. */
+  moveBox(key: string, to: Place): void {
+    const box = this.scene.box.get(key)
+    if (!box || !this.canMove) return
+    const { x, y } = freeNear(this.scene, key, to)
+    this.told.onMoved(key, { x: x - box.from.x, y: y - box.from.y })
+  }
+
   // --- What the stage asks ---------------------------------------------------------------------------------------------------------------------
 
-  protected all = (): Camera => seesAll(this.scene.edges, this.size)
+  protected all = (): Camera => {
+    const { top, right, bottom, left } = this.over()
+    const { x, y, zoom } = seesAll(this.scene.edges, this.free())
+    return { x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom }
+  }
   protected limits = (all: Camera): { least: number; most: number } => ({ least: Math.min(all.zoom * 0.7, 0.7), most: MOST })
   protected dressed(room: HTMLElement): MapLook {
     const look = mapLookOf(room)
@@ -116,6 +181,9 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
   }
   protected override painted = (camera: Camera, size: Size): void => this.told.onPaint(camera, size)
   protected under = (at: Point, slack: number): MapMark | null => markAt(this.scene, this.camera, this.size, at, slack)
+  protected override letsFingerPass(): boolean {
+    return this.isInScrollingPage
+  }
   /** Where nothing scrolls the wheel has nothing else to do. */
   protected override hasWheel = (): boolean => !this.isInScrollingPage || this.hears.contains(document.activeElement)
   /** A finger moves the picture; only the box that is open goes with it. */
@@ -137,7 +205,7 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
       end: (isDone) => {
         this.marked = { ...this.marked, held: null }
         this.draw()
-        if (isDone && (last.x !== box.x || last.y !== box.y)) this.told.onMoved(box.key, freeNear(this.scene, box.key, last))
+        if (isDone && (last.x !== box.x || last.y !== box.y)) this.moveBox(box.key, last)
       },
     }
   }

@@ -580,6 +580,9 @@ test('two people at once, on a page that follows the project: a text that was op
   const problem = editor.locator('[data-case-problem="conflict"]')
   await expect(problem).toContainText(en('specs.tests.errors.versionConflict'))
   await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as a member')
+  // the form is closed and the page shows the words of the other person: one's own stand with the reason
+  const mine = editor.locator('[data-tests-unstored]')
+  await expect(mine).toContainText('Open the page as an admin')
   expect((await caseOf(team, made.id)).steps[0]!.action).toBe('Open the page as a member')
   await problem.locator('[data-case-reload-apply]').click()
   await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as an admin')
@@ -592,10 +595,12 @@ test('two people at once, on a page that follows the project: a text that was op
   await expect(title).toHaveValue('Sign in with a passkey, as a guest')
   await title.press('Enter')
   await expect(problem).toContainText(en('specs.tests.errors.versionConflict'))
+  await expect(mine).toContainText('Sign in with a passkey, as a guest')
   expect((await caseOf(team, made.id)).title).toBe('Sign in with a passkey, as a member')
   await problem.locator('[data-case-reload-apply]').click()
   await expect(shown).toHaveAttribute('data-case-version', '7')
   await expect(title).toHaveValue('Sign in with a passkey, as a guest')
+  await expect(mine).toHaveCount(0)
 
   // another field is saved after the refusal: it still says so, until the person decides. Discard shows what is stored
   await title.fill('Sign in as nobody')

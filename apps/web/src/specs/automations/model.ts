@@ -377,6 +377,7 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
   lost: 'specs.automations.runErrors.lost',
   run_error: 'specs.automations.runErrors.runError',
   org_paused: 'specs.automations.runErrors.orgPaused',
+  project_archived: 'specs.automations.runErrors.projectArchived',
   feature_disabled: 'specs.automations.runErrors.featureDisabled',
   approval_expired: 'specs.automations.runErrors.approvalExpired',
   chat_deleted: 'specs.automations.runErrors.chatDeleted',

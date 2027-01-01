@@ -11,7 +11,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
 import { pressUntilFocused } from './support/keys.ts'
-import { recordOrg, signedInRequestContext } from './support/people.ts'
+import { orgsGoneElsewhere, recordOrg, signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en, expectCsrfOnEveryCall, recordUnsafeApiCalls } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -233,7 +233,7 @@ test('an organisation the person is not in shows the not-found page, the same as
   // A browser of the viewer's own (the test's page is the owner's, who made the organisation)
   const context = await browser.newContext()
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   await signInAs(page, 'viewer@acme.test', `/o/${org.slug}/agents`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
   const notMember = await page.locator('main').innerText()

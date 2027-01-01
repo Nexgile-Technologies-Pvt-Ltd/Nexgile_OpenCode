@@ -68,10 +68,11 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
 function One({ area, rules, known, mayChange, domain: one }: RulesPart & { domain: Domain }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
+  const id = useId()
   const { domain, packages, reason, addedBy, addedAt } = one
   return (
     <li className={`px-4 py-3 ${COLUMNS}`}>
-      <h3 className="font-semibold break-words">{domain}</h3>
+      <h3 id={id} className="font-semibold break-words">{domain}</h3>
       <dl className="mt-1 space-y-1 md:contents">
         <Cell name={t('outside.domain.sees')}>{packages === null ? t('outside.domain.all') : t('outside.domain.some', { packages: new Intl.ListFormat(language).format(packages) })}</Cell>
         <Cell name={t('outside.domain.by')}>
@@ -81,9 +82,10 @@ function One({ area, rules, known, mayChange, domain: one }: RulesPart & { domai
       </dl>
       {mayChange && (
         <div className="mt-3 flex flex-wrap gap-3 md:mt-0 md:justify-self-end">
-          <Allow area={area} rules={rules} known={known} domain={one} />
+          <Allow area={area} rules={rules} known={known} domain={one} of={id} />
           <ReasonDialog
             label={t('outside.forbid')}
+            of={id}
             confirmLook="danger"
             title={t('outside.forbid.title', { domain })}
             confirm={t('outside.forbid.now')}
@@ -116,7 +118,7 @@ function Cell({ name, children }: { name: string; children: ReactNode }) {
 }
 
 /** A new domain, or which packages ask at one that is there. */
-function Allow({ area, rules, known, domain: before }: Omit<RulesPart, 'mayChange'> & { domain: Domain | null }) {
+function Allow({ area, rules, known, domain: before, of }: Omit<RulesPart, 'mayChange'> & { domain: Domain | null; of?: string }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -130,6 +132,7 @@ function Allow({ area, rules, known, domain: before }: Omit<RulesPart, 'mayChang
   return (
     <ReasonDialog
       label={t(before ? 'outside.change' : 'outside.allow')}
+      of={of}
       look={before ? 'usual' : 'main'}
       confirmLook="main"
       title={before ? t('outside.change.title', { domain: before.domain }) : t('outside.allow.title')}

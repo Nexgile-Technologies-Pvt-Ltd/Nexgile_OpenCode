@@ -104,7 +104,6 @@ export function repositoryRightsHandlers(deps: AppDeps): {
         return deps.db.withOrg(
           params.orgId,
           async (tx: OrgTx) => {
-            if (!(await isByPerson(tx))) throw new ApiError('conflict', 'Everybody sees the repositories of the list here, so nothing has to be allowed.', { details: { reason: 'by_list' } })
             // the member before the workspace, in the order of a removal (runners/access.ts)
             if (!(await lockMembership(tx, userId))) throw new ApiError('not_found', 'This person is not a member of the organisation.')
             await lockWorkspace(tx, workspaceId)
@@ -112,6 +111,7 @@ export function repositoryRightsHandlers(deps: AppDeps): {
             if (!ws || ws.kind !== 'interactive') throw new ApiError('not_found')
             if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw workspaceDeletedConflict()
             if (!(await storedRole(tx, workspaceId, userId)) && !(await closedPlace(tx, workspaceId, userId))) throw new ApiError('not_found', 'This person is not on the access list.')
+            if (!(await isByPerson(tx))) throw new ApiError('conflict', 'Everybody sees the repositories of the list here, so nothing has to be allowed.', { details: { reason: 'by_list' } })
             const changed = await allowRepositories(tx, { workspaceId, userId, by }, body.repositoryIds, new Date(deps.now()))
             if (!changed) throw new ApiError('not_found', 'A repository of this workspace was not found.')
             if (changed.added.length + changed.removed.length > 0) {

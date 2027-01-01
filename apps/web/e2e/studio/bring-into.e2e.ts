@@ -13,6 +13,7 @@ import { FILES, inRounds } from '../../src/studio/promotions/__tests__/conflicts
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
@@ -468,17 +469,13 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
   const opened: number[] = []
   for (let look = 0; look < 10; look += 1) {
     await page.goto(projectPath(org, main))
-    const link = page.getByRole('link', { name: en('studio.project.views.git'), exact: true })
-    await expect(link).toBeVisible()
+    await expect(page.getByRole('link', { name: en('studio.project.views.git'), exact: true })).toBeVisible()
     // the page before it is there: what is measured is the way to the history alone
     await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
-    const from = Date.now()
-    await link.click()
-    // looked at with every frame: `expect` waits up to half a second between two looks, and that is no time of the page
-    await page.waitForFunction(() => document.querySelectorAll('[data-history="1000"] [data-promotion]').length === 50)
-    opened.push(Date.now() - from)
+    opened.push(await pressToShown(page, `a[href="${projectPath(org, main)}/git"]`, '[data-history="1000"] [data-promotion]', 50))
   }
   test.info().annotations.push({ type: 'the page with 1,000 entries, ms', description: opened.join(', ') })
+  console.log(`bring-into: 200 files ${took.join(', ')} ms, 1,000 entries ${opened.join(', ')} ms`)
   expect(opened.toSorted((a, b) => a - b)[8]!).toBeLessThan(1_000)
   await page.locator('[data-more-promotions]').click()
   await expect(page.locator('[data-promotion]')).toHaveCount(100)

@@ -4,7 +4,7 @@
  * The readers of `@nexgile/agent-ontology/from-sql` say much more about each table and ask much more for it, which is right for the few tables of an area
  * and not for the thousands of a warehouse. Here a few questions tell of all of them.
  */
-import { asList, asText, columnListsIn, type SqlConnection, SqlFailed, type TableListing, type TableName, tableKey } from '@nexgile/agent-ontology/from-sql'
+import { asList, asText, columnListsIn, type DatabaseReader, DOCUMENT_ENGINES, type SqlConnection, SqlFailed, type TableListing, type TableName, tableKey } from '@nexgile/agent-ontology/from-sql'
 import { ASKED_SYSTEMS, type AskedSystemName } from './asked-systems.ts'
 
 export interface ContentColumn {
@@ -326,6 +326,33 @@ export async function contentsOf(system: AskedSystemName, connection: SqlConnect
     }
   }
   return { ...(await place(connection)), schemas: [...new Set(listed.map(({ schema }) => schema))], tables, isCut: all.length > chosen.length, hasKeys }
+}
+
+export const isAskedSystem = (system: string): system is AskedSystemName => Object.hasOwn(ASKED_SYSTEMS, system)
+
+/** Each of these asks more of a database than `contentsOf` does, and one that keeps documents looks at some of them, so fewer tables are described. */
+const MOST_DESCRIBED = { tables: 2_000, collections: 200, atOnce: 50 }
+/** The same of a system for which there are no questions here (Oracle, MySQL, MongoDB, DynamoDB), in the words of its reader for the drafts of the map. */
+export async function describedContents(reader: Pick<DatabaseReader, 'engine' | 'list' | 'describe'>, signal: AbortSignal): Promise<Pick<Contents, 'tables' | 'isCut' | 'hasKeys'>> {
+  const ofDocuments = (DOCUMENT_ENGINES as readonly string[]).includes(reader.engine)
+  const all = (await reader.list()).filter(({ readable }) => readable)
+  const chosen = all.slice(0, ofDocuments ? MOST_DESCRIBED.collections : MOST_DESCRIBED.tables)
+  const tables: ContentTable[] = []
+  for (let from = 0; from < chosen.length; from += MOST_DESCRIBED.atOnce) {
+    signal.throwIfAborted()
+    const described = await reader.describe(chosen.slice(from, from + MOST_DESCRIBED.atOnce))
+    // a list inside of documents is no table of its own here
+    for (const { schema, name, kind, comment, rows, columns, primaryKey, foreignKeys, list } of described.tables) {
+      if (list) continue
+      tables.push({
+        schema, name, kind, about: comment ?? null, rows: rows.count,
+        columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.comment ?? null, madeOf: null })),
+        others: [], definition: null, uses: null, isPartOf: [],
+        primaryKey: primaryKey ?? [], references: foreignKeys.map(({ columns: own, to, toColumns }) => ({ columns: own, to, toColumns })),
+      })
+    }
+  }
+  return { tables, isCut: all.length > chosen.length, hasKeys: !ofDocuments }
 }
 
 /** Null: the database does not say its keys to this account, and is read without them. */

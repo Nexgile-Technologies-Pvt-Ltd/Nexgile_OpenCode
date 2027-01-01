@@ -10,7 +10,7 @@ import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { ownerName, visible } from '../ui/outside.ts'
-import { Page } from '../ui/Page.tsx'
+import { Failed, Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
 import { WRONG } from '../ui/WrongChoice.tsx'
@@ -67,9 +67,9 @@ function SourceList({ area }: { area: string }) {
             <ul className="mt-1 list-disc ps-5">
               {notSetUp.map(({ kind, name }) => (
                 <li key={`${kind} ${name}`} className="break-words">
-                  {t(`sources.source.${kind}`, { name: visible(name) })}: {t(kind === 'service' ? 'sources.notSetUp.service' : 'sources.notSetUp.document')}{' '}
+                  <span id={`not-set-up-${name}`}>{t(`sources.source.${kind}`, { name: visible(name) })}</span>: {t(kind === 'service' ? 'sources.notSetUp.service' : 'sources.notSetUp.document')}{' '}
                   {kind === 'service' && (
-                    <Link to={areaPath(area, 'connections', 'all', name)} className="font-medium underline underline-offset-2">
+                    <Link to={areaPath(area, 'connections', 'all', name)} aria-describedby={`not-set-up-${name}`} className="font-medium underline underline-offset-2">
                       {t('sources.notSetUp.go')}
                     </Link>
                   )}
@@ -122,7 +122,7 @@ function NotRight({ area }: { area: string }) {
     for (const key of unsure) if (!still.has(key)) voice.say(t('sources.notRight.seen.said'))
     unsure.clear()
   }, [known.data, unsure, voice, t])
-  if (known.error) return <div role="alert" className="mt-6 max-w-3xl"><ErrorWords error={known.error} /></div>
+  if (known.error) return <div className="mt-6 max-w-3xl"><Failed error={known.error} /></div>
   if (entries.length === 0) return null
   return (
     <section aria-labelledby={id} data-not-right className="mt-8 max-w-3xl">
@@ -141,6 +141,7 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
   const { client, voice } = useConsole()
   const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
   const { package: name, entry: { kind, id }, title, owner, times, lastAt, runs, mayEnd } = one
+  const own = useId()
   const seen = async (): Promise<void> => {
     if (state === 'sends') return
     setState('sends')
@@ -159,8 +160,8 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
   }
   return (
     <li className="px-4 py-3" data-entry={`${kind}/${id}`}>
-      <p className="font-medium break-words">{title}</p>
-      <p className="text-label break-words text-secondary">{t(`sources.entry.${kind}`, { id, package: name })}</p>
+      <p id={`${own}-title`} className="font-medium break-words">{title}</p>
+      <p id={`${own}-entry`} className="text-label break-words text-secondary">{t(`sources.entry.${kind}`, { id, package: name })}</p>
       <p className="my-1">{WRONG.filter((what) => times[what] > 0).map((what) => t('sources.notRight.times', { what: t(`wrong.${what}`), count: times[what] })).join(' · ')}</p>
       <p className="text-label break-words text-secondary">
         {t('sources.owner', { owner: ownerName(owner) })} · {t('sources.notRight.last', { at: momentIn(language, Date.parse(lastAt)) })}
@@ -169,14 +170,14 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
         <p className="text-label">
           {t('sources.notRight.runs')}{' '}
           {runs.map((run, index) => (
-            <Link key={run} to={areaPath(area, 'runs', run)} className="me-3 underline underline-offset-2">
+            <Link key={run} to={areaPath(area, 'runs', run)} aria-describedby={`${own}-title ${own}-entry`} className="me-3 underline underline-offset-2">
               {t('sources.notRight.run', { number: index + 1 })}
             </Link>
           ))}
         </p>
       )}
       {mayEnd && (
-        <Button className="mt-2" disabled={state === 'sends'} onClick={() => void seen()}>
+        <Button className="mt-2" disabled={state === 'sends'} aria-describedby={`${own}-title ${own}-entry`} onClick={() => void seen()}>
           {t('sources.notRight.seen')}
         </Button>
       )}

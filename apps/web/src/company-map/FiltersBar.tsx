@@ -4,13 +4,15 @@ import { ListFilter, Search } from 'lucide-react'
 import { COMPANY_MAP_KINDS, STUDIO_MAP_RISKS, type CompanyMapKind } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { useTypedSearch } from '../shell/use-typed-search'
-import { kindWord, ownerWords, sourceWords } from '../studio/ontology/entry-words'
+import { kindWord, sourceWords } from '../studio/ontology/entry-words'
 import { Filter } from '../studio/ontology/MapList'
 import type { MapSnapshot } from '../studio/ontology/map-store'
 import { useMapText } from '../studio/ontology/map-text'
 import { FIELD } from '../studio/ontology/parts'
 import { MAP_STATES, type MapState } from '../studio/ontology/place'
+import { ownerWord } from './graph/words'
 import { ALL, filtersChosen, type CompanyFilters } from './place'
+import { useSourceName } from './sources'
 
 /** What people look for most. Each of them is one press. */
 const QUICK = ['thing', 'link', 'number', 'word'] as const satisfies readonly CompanyMapKind[]
@@ -25,6 +27,7 @@ export interface FiltersBarProps {
 export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersBarProps) {
   const t = useMapText()
   const id = useId()
+  const nameOf = useSourceName()
   const [search, setSearch] = useTypedSearch(filters.search, (next) => onFilters({ ...filters, search: next }))
   const { states, facets } = about ?? {}
   const isQuick = (QUICK as readonly (string | null)[]).includes(filters.kind)
@@ -51,14 +54,14 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
       </div>
       <div role="group" aria-label={t('companyMap.find.quick')} className="flex min-w-0 flex-wrap gap-1.5">
         {chip(t('companyMap.state.toDecide'), open, filters.state === 'open', () => onFilters({ ...filters, state: filters.state === 'open' ? 'all' : 'open' }), 'open')}
-        {QUICK.map((kind) => chip(t(`companyMap.kinds.${kind}`), ofKind(kind), filters.kind === kind, () => onFilters({ ...filters, kind: filters.kind === kind ? null : kind }), kind))}
+        {QUICK.filter((kind) => filters.kind === kind || ofKind(kind) !== 0).map((kind) => chip(t(`companyMap.kinds.${kind}`), ofKind(kind), filters.kind === kind, () => onFilters({ ...filters, kind: filters.kind === kind ? null : kind }), kind))}
       </div>
       <div id={`${id}-more`} hidden={!isOpen} className="min-w-0">
         <div className="grid min-w-0 grid-cols-1 gap-2 min-[22rem]:grid-cols-2">
           <Filter label={t('studio.map.filter.state')} none={count(t('studio.map.filter.states.all'), countOf('all'))} value={filters.state === 'all' ? null : filters.state} onChange={(state) => onFilters({ ...filters, state: state ?? 'all' })} options={MAP_STATES.filter((state) => state !== 'all').map((state) => ({ value: state, label: count(t(`studio.map.filter.states.${state}`), countOf(state)) }))} />
           <Filter label={t('studio.map.filter.kind')} none={t('studio.map.filter.any')} value={filters.kind} onChange={(kind) => onFilters({ ...filters, kind })} options={COMPANY_MAP_KINDS.map((kind) => ({ value: kind, label: count(kindWord(t, kind), ofKind(kind)) }))} />
-          <Filter label={t('studio.map.filter.source')} none={t('studio.map.filter.any')} value={filters.source} onChange={(source) => onFilters({ ...filters, source })} options={(facets?.sources ?? []).map(({ value, count: many }) => ({ value, label: count(sourceWords(t, value), many) }))} />
-          <Filter label={t('studio.map.filter.owner')} none={t('studio.map.filter.any')} value={filters.owner} onChange={(owner) => onFilters({ ...filters, owner })} options={(facets?.owners ?? []).map(({ value, count: many }) => ({ value: value ?? 'none', label: count(ownerWords(t, value), many) }))} />
+          <Filter label={t('studio.map.filter.source')} none={t('studio.map.filter.any')} value={filters.source} onChange={(source) => onFilters({ ...filters, source })} options={(facets?.sources ?? []).map(({ value, count: many }) => ({ value, label: count(value.startsWith('database ') ? nameOf(value) : sourceWords(t, value), many) }))} />
+          <Filter label={t('studio.map.filter.owner')} none={t('studio.map.filter.any')} value={filters.owner} onChange={(owner) => onFilters({ ...filters, owner })} options={(facets?.owners ?? []).map(({ value, count: many }) => ({ value: value ?? 'none', label: count(ownerWord(t, value ?? undefined), many) }))} />
           <Filter label={t('companyMap.area')} none={t('studio.map.filter.any')} value={filters.area} onChange={(area) => onFilters({ ...filters, area })} options={(facets?.areas ?? []).map(({ value, count: many }) => ({ value: value ?? 'none', label: count(value ?? t('companyMap.noArea'), many) }))} />
           <Filter label={t('studio.map.filter.risk')} none={t('studio.map.filter.any')} value={filters.risk} onChange={(risk) => onFilters({ ...filters, risk })} options={STUDIO_MAP_RISKS.map((risk) => ({ value: risk, label: count(t(`studio.map.risk.${risk}`), facets && (facets.risks.find(({ value }) => value === risk)?.count ?? 0)) }))} />
         </div>

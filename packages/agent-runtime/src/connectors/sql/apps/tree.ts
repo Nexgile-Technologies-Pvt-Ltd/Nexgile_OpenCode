@@ -1,5 +1,6 @@
 /** The tree of a statement, as the parser gives it, and where its parts stand in the text. */
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
+import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
 import { SqlFailure } from '../failure.ts'
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -28,12 +29,15 @@ export function argumentsOf(called: Part): Json[] | null {
 }
 export const withoutBrackets = (expr: Json): Json => (isPart(expr) && 'Nested' in expr ? withoutBrackets(expr.Nested!) : expr)
 
+/** With the values in it: a list of 10,000 numbers of customers is a part of some questions. */
+const MOST_LETTERS = 400_000
 let ready: Promise<unknown> | null = null
 
 /** The tree of one statement that reads. `Parser.format` stays out of it: it writes `'\'''` in such a way that the text ends in another place. */
 export async function treeOf(text: string): Promise<Part> {
   await (ready ??= init())
   const not = (why: string) => new SqlFailure('refused', 'bad_query', why)
+  if (text.length > MOST_LETTERS || isTangled(text)) throw new SqlFailure('refused', 'too_long', text.length > MOST_LETTERS ? `The statement has more than ${MOST_LETTERS.toLocaleString('en-US')} letters, with its values.` : TANGLED)
   try {
     const all = JSON.parse(Parser.parseToJson(text, 'duckdb')) as Part[]
     const [kind, query] = only(all[0])

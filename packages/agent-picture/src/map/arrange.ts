@@ -60,6 +60,18 @@ export function arrange(keys: readonly string[], joins: readonly Join[], { kept 
   return places
 }
 
+/** The same places without the room of boxes that are left out now: rows and columns where nothing stands are gone, and everything stays left and right, above and below what it was. */
+export function closedUp(places: ReadonlyMap<string, Place>): Map<string, Place> {
+  const near = (values: number[], most: number): Map<number, number> => {
+    const sorted = [...new Set(values)].sort((a, b) => a - b)
+    const to = new Map<number, number>()
+    sorted.forEach((value, i) => to.set(value, i === 0 ? 0 : to.get(sorted[i - 1]!)! + Math.min(value - sorted[i - 1]!, most)))
+    return to
+  }
+  const [xs, ys] = [near([...places.values()].map(({ x }) => x), CELL.width), near([...places.values()].map(({ y }) => y), CELL.height)]
+  return new Map([...places].map(([key, { x, y }]) => [key, { x: xs.get(x)!, y: ys.get(y)! }]))
+}
+
 /** The parts of the map that nothing joins with each other, the largest first. Those that stand alone come together at the end. */
 function partsOf(near: readonly Map<number, number>[]): number[][] {
   const seen = new Uint8Array(near.length)

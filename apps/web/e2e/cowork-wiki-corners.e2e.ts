@@ -23,7 +23,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setWikis(page.request, org, false)
 })
 
@@ -190,7 +190,7 @@ test('answers that take long, a save that is lost, and a sign-in that ends while
   await page.context().clearCookies()
   await save(page).click()
   await expect(page).not.toHaveURL(new RegExp(`/agents/wiki/${shop.id}(?:/|$)`), { timeout: 30_000 })
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await open(page, org, `${shop.id}/${first!.slug}`)
   await expect(page.getByRole('heading', { level: 2, name: 'Not lost' })).toHaveCount(0)
   await page.locator('[data-change]').click()

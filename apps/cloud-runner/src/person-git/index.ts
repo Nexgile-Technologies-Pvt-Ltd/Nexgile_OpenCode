@@ -85,7 +85,7 @@ export interface PersonGitOptions {
   /** The bot's tokens: all that it may, for `gh` without writing to a repository, and for reading only. */
   brokers: Record<'full' | 'talk' | 'read', GitHubTokenBroker>
   /** CTL-3: why whoever works in this session does not merge, or undefined. */
-  mergeRefusal?: (sessionId: string, who: GitTurnPerson | 'idle') => string | undefined
+  mergeRefusal?: (sessionId: string, who: GitTurnPerson | 'idle') => Promise<string | undefined>
   /** CTL-5: whose right to push counts for what our bot pushes there; none: nobody known asked. Null: nobody can say whose work it is. */
   writersFor: (sessionId: string, who: GitTurnPerson | 'idle') => readonly string[] | null
   /** PRQ-9: why no session approves a pull request, or undefined. */
@@ -433,7 +433,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       },
       async token(use, { repository, pull }) {
         // our bot's turn by now, although `gh` began in another one: it has no token to do it with
-        const refusal = use === 'merge' ? options.mergeRefusal?.(id, who()) : undefined
+        const refusal = use === 'merge' ? await options.mergeRefusal?.(id, who()) : undefined
         if (refusal) throw new Error(refusal)
         const at = await actingAt(who(), gitHub)
         if (use === 'merge' && at?.server.checksPushes) {

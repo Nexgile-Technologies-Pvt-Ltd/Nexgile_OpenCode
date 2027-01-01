@@ -30,7 +30,7 @@ import { savedAt } from './support/downloads.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs as signIn, test, type TestOrg } from './support/fixtures.ts'
 import { signedInRequestContext } from './support/people.ts'
-import { onDevelopmentServer } from './support/perf.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -262,14 +262,14 @@ test('export failures keep the filters and save nothing: a 500 names its request
     const { port } = server.address() as AddressInfo
     const address = `http://127.0.0.1:${port}/export`
     requestGuard.allow(address)
-    // WebKit asks the page's own policy about the address that a request is sent on to: the built app may go there now. A page of the
-    // development server has no policy
-    if (browserName === 'webkit' && !(await onDevelopmentServer(page))) {
+    // WebKit asks the page's own policy about the address that a request is sent on to: a built app may go there now. A page of
+    // Vite's development server has no policy
+    if (browserName === 'webkit') {
       await page.route(`${stack.web}${auditPage(org)}`, async (route) => {
         const response = await route.fetch()
         const headers = response.headers()
-        const policy = headers['content-security-policy']!.replace("connect-src 'self'", `connect-src 'self' http://127.0.0.1:${port}`)
-        await route.fulfill({ response, headers: { ...headers, 'content-security-policy': policy } })
+        const policy = headers['content-security-policy']?.replace("connect-src 'self'", `connect-src 'self' http://127.0.0.1:${port}`)
+        await route.fulfill({ response, headers: { ...headers, ...(policy && { 'content-security-policy': policy }) } })
       })
       await page.goto(auditPage(org))
       await page.locator('[data-audit-family]').selectOption('org')
@@ -299,7 +299,7 @@ test('export failures keep the filters and save nothing: a 500 names its request
   // The two unexpected failures were reported to the CrashReporter, by request id only
   const reports = await page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: Array<{ message: string; extra: Record<string, string> }> }).__nexgileSettingsReports ?? [])
   // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
-  if (await onDevelopmentServer(page)) expect(reports.map(r => r.message)).toEqual(['Settings page audit: internal (500)', 'Settings page audit: ExportStreamFailed'])
+  if (await isDevelopmentVersion(page)) expect(reports.map(r => r.message)).toEqual(['Settings page audit: internal (500)', 'Settings page audit: ExportStreamFailed'])
 })
 
 test('details are text: an img tag in details and in a real user agent shows literally, no dialog opens', async ({ page, org }) => {
@@ -392,12 +392,12 @@ test('a new organisation lists only its own creation; 10,000 events page by curs
 })
 
 // The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in
-// Chromium, not on the stack jobs' Vite development server, whose unbundled modules are not what the budget measures;
-// on a development server (Vite's client script in the page) it skips
+// Chromium, not on the stack jobs' development version of the app, which is not what the budget measures;
+// on a development version (support/perf.ts) it skips
 test('@perf 10,000 events: each page of 25 shows within 300 ms of its answer', async ({ page, org, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
   await page.goto(auditPage(org))
-  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   await expect(created(page)).toHaveCount(1)
   const { pages, msAfterAnswer } = await pageThroughGeneratedEvents(page, org)
   await writeFile(testInfo.outputPath('audit-paging-ms.json'), JSON.stringify({ pages, rows: pages * 25, msAfterAnswer }))

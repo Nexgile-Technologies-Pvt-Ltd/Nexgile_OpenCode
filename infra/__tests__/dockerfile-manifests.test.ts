@@ -15,9 +15,9 @@
  * are tested here as well as checked once by hand.
  */
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { manifestProblems, parseDockerfile, safetyProblems, workspaceManifests, type Instruction } from '../dockerfile-rules.ts'
+import { manifestProblems, packedFileProblems, parseDockerfile, safetyProblems, workspaceManifests, type Instruction } from '../dockerfile-rules.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const DOCKERFILE = join(ROOT, 'infra', 'Dockerfile.runner')
@@ -94,6 +94,12 @@ describe('infra/Dockerfile.runner', () => {
   })
 })
 
+describe('every image', () => {
+  it.each(readdirSync(join(ROOT, 'infra')).filter(name => name.startsWith('Dockerfile.')))('infra/%s copies each packed file that its installs unpack', name => {
+    expect(packedFileProblems(parseDockerfile(readFileSync(join(ROOT, 'infra', name), 'utf8')), ROOT)).toEqual([])
+  })
+})
+
 describe('the rules themselves (the negative cases of the acceptance criteria)', () => {
   const manifests = workspaceManifests(ROOT)
 
@@ -107,6 +113,17 @@ describe('the rules themselves (the negative cases of the acceptance criteria)',
     expect(problems.some(p => p.includes('packages/gone/package.json is copied but does not exist'))).toBe(true)
     expect(problems.some(p => p.includes('packages/core/package.json is copied twice'))).toBe(true)
     expect(problems.some(p => p.includes('is copied to packages/cor/'))).toBe(true)
+  })
+
+  it('fails when an install unpacks a file that the image has not copied', () => {
+    const without = text.replace(/^COPY packages\/server-core\/vendor\/.*\n/m, '')
+    expect(without).not.toBe(text)
+    const problems = packedFileProblems(parseDockerfile(without), ROOT)
+    expect(problems.length).toBeGreaterThan(0)
+    for (const problem of problems) expect(problem).toMatch(/: bun install needs packages\/server-core\/vendor\/xlsx-[\d.]+\.tgz, which no COPY brings$/)
+    const install = (words: string) => packedFileProblems(parseDockerfile(`FROM x AS deps\nRUN set -eu; bun install --frozen-lockfile ${words}; true\n`), ROOT)
+    expect(install("--production --filter '@nexgile/platform-api'")).toHaveLength(1)
+    expect(install("--production --filter '@nexgile/relay'")).toEqual([])
   })
 
   it('fails when a FROM line has no digest, directly or through its ARG', () => {

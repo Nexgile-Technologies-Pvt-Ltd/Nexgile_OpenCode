@@ -22,6 +22,7 @@ import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
 import { BegunWork } from './BegunWork'
 import { NothingLeft } from './NothingLeft'
 import { approvalProblem, type ApprovalProblem, type StepView } from './model'
+import { useStillOpen } from './still-open'
 
 const LINK = 'w-fit rounded-sm text-label-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -58,20 +59,15 @@ export function ReopenDialog({ target, projectId, step, isOver = false, also, co
   const [rests, setRests] = useState<Rests>(isAsked ? null : 'unknown')
   const [chosen, setChosen] = useState('')
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const title = t('specs.approvals.reopen.title', { file: step.file })
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title)
   const { client, orgId, specId } = target
   const readRests = useCallback(() => {
     client.call('specs.changeRequests.ofPhase', { params: { orgId, specId, phase: step.phase } }).then(
       (found) => open.current && setRests(found),
       () => open.current && setRests('unknown'),
     )
-  }, [client, orgId, specId, step.phase])
+  }, [client, orgId, open, specId, step.phase])
   useEffect(() => {
     if (isAsked) readRests()
   }, [isAsked, readRests])
@@ -100,7 +96,7 @@ export function ReopenDialog({ target, projectId, step, isOver = false, also, co
       await client.call('specs.phases.reopen', { params: { orgId, specId, phase: step.phase }, body: reopenBody(reason, chosen) })
       if (open.current) onDone()
     } catch (error) {
-      if (!open.current) return
+      if (!open.current) return tellLeft(error)
       setProblem(approvalProblem(error))
       if (STEP_CHANGED.has(codeOf(error))) onStale?.()
       // the setting was turned on, or the request was used up, since the dialog was opened
@@ -120,7 +116,7 @@ export function ReopenDialog({ target, projectId, step, isOver = false, also, co
   return (
     <SettingsDialog
       name="reopen-phase"
-      title={t('specs.approvals.reopen.title', { file: step.file })}
+      title={title}
       description={
         <>
           <p>{also.length > 0 ? t('specs.approvals.reopen.cascade', { file: step.file, files: also.join(', ') }) : t('specs.approvals.reopen.single', { file: step.file })}</p>

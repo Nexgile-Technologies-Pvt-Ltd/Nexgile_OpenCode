@@ -26,7 +26,7 @@
  *   unless the test allows it. `consoleGuard`'s page also loads again by itself when a runner's network
  *   change cut its app short (`rescueCutLoads`, `load.ts`), as each `specsTeam` member's page does.
  *
- * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
+ * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
@@ -44,7 +44,8 @@ import { enterTest, leaveTest } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
-import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { pressAgain, withPressAgain } from './press-again.ts'
+import { orgsGoneElsewhere, recordGoneOrg, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
 import { withSizeShown } from './window-size.ts'
@@ -230,6 +231,7 @@ async function json<T>(response: Response, what: string): Promise<T> {
 export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
+  recordGoneOrg(org.id)
   try {
     await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
   } catch (error) {
@@ -505,8 +507,8 @@ export async function pageEnds(page: Page): Promise<void> {
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
-  browser: [async ({ browser }, use) => use(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing()))))))), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts)
+  browser: [async ({ browser }, use) => use(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing())))))), pressAgain())), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({}, use) => {
@@ -516,12 +518,14 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   }, { auto: true, timeout: 0 }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard().attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens
     const onTab = (tab: Page) => { stops.push(rescueCutLoads(tab)) }
     page.context().on('page', onTab)
+    // the second press of something that is done already may be refused; the log of press-again.ts has it
+    if (pressAgain() !== null) guard.allow(/status of 4(04|09|12|22)\b/)
     await use(guard)
     page.context().off('page', onTab)
     for (const stop of stops) stop()

@@ -5,7 +5,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
-import { createIdempotencyKey, PARITY_RUN_LIMITS, TEST_BUG_LIMITS, type DecidedRunGroups, type DecideRunGroupsBody, type ImportedRun, type ParityItem, type ParityRun, type ParityRunRow, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
+import { PARITY_RUN_LIMITS, TEST_BUG_LIMITS, type DecidedRunGroups, type DecideRunGroupsBody, type ImportedRun, type ParityItem, type ParityRun, type ParityRunRow, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { formatBytes, formatNumber, typedNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -13,6 +14,7 @@ import { reasonOf } from '../../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion, withTheirs } from '../../edit-version'
+import { useRequestKey } from '../../hooks/useRequestKey'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useVersionTimes } from '../../versions/parts'
 import type { ParityProblem } from '../model'
@@ -59,16 +61,6 @@ export function useSave(onStale: () => void) {
     }
   }
   return { busy, problem, run, setProblem }
-}
-
-/** The same request keeps its key, so that one that got through although its answer was lost is not done twice; another gets a new one. */
-function useKey(): (body: unknown) => string {
-  const last = useRef<{ said: string; key: string } | null>(null)
-  return (body) => {
-    const said = JSON.stringify(body)
-    if (last.current?.said !== said) last.current = { said, key: createIdempotencyKey() }
-    return last.current.key
-  }
 }
 
 function Buttons({ busy, disabled = false, onClose, save }: { busy: boolean; disabled?: boolean; onClose(): void; save: string }) {
@@ -363,7 +355,7 @@ export function RuleDialog({ client, params, rule, onClose, onStale, onSaved }: 
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const [opened] = useState(rule)
   const versionOf = useEditVersion(rule, ruleFields)
   const [form, setForm] = useState(() => ruleForm(rule ? { ...rule, item: rule.item && { id: rule.item.id, name: rule.item.name ?? t('specs.parityRuns.rule.itemHidden') } } : {}))
@@ -403,7 +395,7 @@ export function DecideDialog({ client, params, groups: opened, now, mayFile, may
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run, setProblem } = useSave(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   // what the page read again while the form is open changes the versions that are sent, not what the person sees and wrote
   const pairs = opened.map((g) => ({ g, is: now.find((x) => x.id === g.id) }))
   // a kind that is in no list any more is an expected one, and keeps that
@@ -646,9 +638,12 @@ export function DeleteDialog({ client, params, what, onClose, onStale, onSaved }
             disabled={busy}
             aria-disabled={busy}
             onClick={() =>
-              void run(async () =>
-                onSaved(what.kind === 'run' ? await client.call('specs.parityRuns.delete', { params: { ...params, runId: what.run.id } }) : await client.call('specs.parityRuns.deleteRule', { params: { ...params, ruleId: what.rule.id } })),
-              )
+              void run(async () => {
+                const now = await unlessGone(what.kind === 'run' ? client.call('specs.parityRuns.delete', { params: { ...params, runId: what.run.id } }) : client.call('specs.parityRuns.deleteRule', { params: { ...params, ruleId: what.rule.id } }))
+                if (now) return onSaved(now)
+                onStale()
+                onClose()
+              })
             }
             data-runs-delete={what.kind}
           >

@@ -6,7 +6,7 @@ import { channelName } from '../channels/kinds.ts'
 import { choiceKey } from '../choices/chosen.ts'
 import { nameOfRule, ruleOfKey } from '../rules/names.ts'
 import { visible } from '../ui/outside.ts'
-import { dayIn } from '../ui/time.ts'
+import { clearly, dayIn } from '../ui/time.ts'
 import { ANY_MODEL, type Field, FIELDS, type Filter, isNot, isSame, NO_CENTRE, NONE, valuesOf } from './filter.ts'
 import { amountIn, lengthIn, tagOf } from './lengths.ts'
 import { isDay, spanIn } from './times.ts'
@@ -16,11 +16,11 @@ export type Choices = Answer<'runs.choices'>
 
 /** What stands under one end of a chart: `25 Dec 2026`, or `24 Dec, 09:00`. */
 export const edgeIn = (language: Texts['language'], timeZone: string, at: string): string =>
-  isDay(at) ? dayIn(language, at) : new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+  isDay(at) ? dayIn(language, at) : clearly(new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 
 export function timeWords({ t, language }: Texts, { last, from, to }: Filter, timeZone: string): string {
   if (last !== undefined) return t(`runs.find.last.${last}` as TextKey)
-  const one = (at: string): string => (isDay(at) ? dayIn(language, at) : new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(Date.parse(at)))
+  const one = (at: string): string => (isDay(at) ? dayIn(language, at) : clearly(new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeStyle: 'short', timeZone }), Date.parse(at)))
   if (from !== undefined && to !== undefined) return isDay(from) === isDay(to) ? spanIn(language, timeZone, from, to) : `${one(from)} – ${one(to)}`
   return from !== undefined ? t('runs.find.since', { at: one(from) }) : to !== undefined ? t('runs.find.until', { at: one(to) }) : t('runs.find.always')
 }

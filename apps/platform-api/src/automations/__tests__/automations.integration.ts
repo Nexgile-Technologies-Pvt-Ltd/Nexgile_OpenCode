@@ -349,6 +349,11 @@ describe('run-as and Take over', () => {
     tick()
     const took = await post(P.editor2, auto.id, 'run-as/accept')
     expect([took.status, took.body.automation.runAs.userId, took.body.automation.pendingRunAs]).toEqual([200, P.editor2.userId, null])
+    // once more, when the answer was lost: it is theirs, and nothing changes or is noted a second time
+    tick()
+    const again = await post(P.editor2, auto.id, 'run-as/accept')
+    expect([again.status, again.body.automation.updatedAt]).toEqual([200, took.body.automation.updatedAt])
+    expect(errorOf(await post(P.editor, auto.id, 'run-as/accept'))).toEqual([403, 'forbidden'])
     const after = await runNow(P.editor, auto.id)
     expect(after.body.run.effectivePermissions.runAsUserId).toBe(P.editor2.userId)
     expect((await auditRows(w.t.admin, A, 'automations.run_as_accepted')).filter((r) => r.target_id === auto.id).map((r) => [r.actor_id, r.details])).toEqual([

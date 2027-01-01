@@ -5,11 +5,13 @@
  *
  * - The `deps` stage copies every workspace manifest (packages/*, apps/*) and no manifest that does not exist:
  *   `bun install --frozen-lockfile` checks the whole workspace against bun.lock.
+ * - An image that installs a package with a packed file (`file:./vendor/….tgz`) copies that file first. On a developer's
+ *   machine Bun has it in its cache, so only a build without one shows that it is missing.
  * - No `chmod 777` (or `o+w`/`a+w`), no ENV or ARG whose name says TOKEN, KEY, SECRET or PASSWORD, a final USER
  *   with a non-zero numeric uid, and every FROM names its image by digest (a stage name, or `${ARG}` whose
  *   default is pinned).
  */
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface Instruction {
@@ -98,6 +100,43 @@ export function manifestProblems(instructions: Instruction[], manifests: string[
     if (!manifests.includes(source)) problems.push(`line ${line}: ${source} is copied but does not exist`)
   }
   return problems
+}
+
+interface Manifest {
+  name?: string
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+}
+
+/** The packed files that an image's installs unpack and that it has not copied: of each package it names with `--filter`, and of the workspace packages that one needs. */
+export function packedFileProblems(instructions: Instruction[], root: string): string[] {
+  const folders = new Map<string, { folder: string; manifest: Manifest }>()
+  for (const path of ['package.json', ...workspaceManifests(root)]) {
+    const manifest = JSON.parse(readFileSync(join(root, path), 'utf8')) as Manifest
+    if (manifest.name) folders.set(manifest.name, { folder: path.replace(/\/?package\.json$/, ''), manifest })
+  }
+  const copied = instructions.filter(i => i.keyword === 'COPY').flatMap(i => i.args.split(' ').filter(p => !p.startsWith('--')).slice(0, -1))
+  const problems = new Set<string>()
+  for (const run of instructions.filter(i => i.keyword === 'RUN')) {
+    for (const [, words = ''] of run.args.matchAll(/\bbun install\b([^;&|]*)/g)) {
+      const named = [...words.matchAll(/--filter[ =]['"]?([^\s'"]+)/g)].map(m => m[1]!)
+      const seen = new Set<string>()
+      const visit = (name: string, isNamed: boolean): void => {
+        const one = folders.get(name)
+        if (!one || seen.has(name)) return
+        seen.add(name)
+        const needs = { ...one.manifest.dependencies, ...(isNamed && !words.includes('--production') ? one.manifest.devDependencies : {}) }
+        for (const [needed, spec] of Object.entries(needs)) {
+          if (spec.startsWith('workspace:')) visit(needed, false)
+          if (!spec.startsWith('file:')) continue
+          const file = join(one.folder, spec.slice('file:'.length)).replaceAll('\\', '/')
+          if (!copied.some(source => file === source || file.startsWith(`${source.replace(/\/$/, '')}/`))) problems.add(`line ${run.line}: bun install needs ${file}, which no COPY brings`)
+        }
+      }
+      for (const name of named.length > 0 ? named : folders.keys()) visit(name, true)
+    }
+  }
+  return [...problems]
 }
 
 const SECRET_NAME = /TOKEN|KEY|SECRET|PASSWORD/i

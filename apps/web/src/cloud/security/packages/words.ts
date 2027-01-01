@@ -79,6 +79,12 @@ const PREFIX: Readonly<Record<PackageHit['system'], string | null>> = { npm: 'np
 export const ofSystem = (question: string, system: PackageHit['system']): string | null => PREFIX[system] && `${PREFIX[system]}:${question}`
 
 /** A marked version stands with its name. */
-export const hitName = (t: TFunction, { repository, place }: Pick<PackageHit, 'repository' | 'place'>): string => (place.kind === 'main' ? shortName(repository.fullName) : t('web.security.packages.place.of', { repository: shortName(repository.fullName), place: placeWords(t, place) }))
+/** How each of these repositories is called where all of them stand: its short name, and the full one where two have the same. */
+export function namesOf(repositories: ReadonlyArray<{ id: string; fullName: string }>): (fullName: string) => string {
+  const of = new Map<string, Set<string>>()
+  for (const { id, fullName } of repositories) of.set(shortName(fullName), (of.get(shortName(fullName)) ?? new Set()).add(id))
+  return (fullName) => ((of.get(shortName(fullName))?.size ?? 0) > 1 ? written(fullName) : shortName(fullName))
+}
+export const hitName = (t: TFunction, { repository, place }: Pick<PackageHit, 'repository' | 'place'>, nameOf: (fullName: string) => string = shortName): string => (place.kind === 'main' ? nameOf(repository.fullName) : t('web.security.packages.place.of', { repository: nameOf(repository.fullName), place: placeWords(t, place) }))
 
 export const hitKey = ({ place, system, name }: Pick<PackageHit, 'place' | 'system' | 'name'>): string => `${place.id} ${system} ${name}`

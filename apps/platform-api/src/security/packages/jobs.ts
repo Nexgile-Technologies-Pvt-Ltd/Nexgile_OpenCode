@@ -135,20 +135,20 @@ export async function askForDueAdvisories(env: PackagesEnv): Promise<PackageEcos
   return due.ecosystem
 }
 
-/** Organisations with a repository that was not compared with the newest weaknesses, or with news that nobody was told. */
+/** Organisations with a repository that was not compared with the newest weaknesses, or with news that nobody was told, and that nobody looks at now: two looks would only wait for each other. */
 async function askForLooks(env: PackagesEnv): Promise<number> {
   const orgs = await env.db.system(
     'security.findings',
     (tx) => tx.named('security.packages_behind')<{ orgId: string }>`
-      select p.org_id as "orgId" from security_package_places p where p.kind = 'main' and p.first_read_at is not null and (p.advisories_at is null or p.advisories_at < (select max(changed_at) from advisory_reads)) and exists (select 1 from advisory_reads where changed_at is not null)
-      union select org_id from security_package_notices where told_at is null limit 1000`,
+      select b."orgId" from (select p.org_id as "orgId" from security_package_places p where p.kind = 'main' and p.first_read_at is not null and (p.advisories_at is null or p.advisories_at < (select max(changed_at) from advisory_reads)) and exists (select 1 from advisory_reads where changed_at is not null)
+      union select org_id from security_package_notices where told_at is null) b
+      where not exists (select 1 from jobs j where j.org_id = b."orgId" and j.kind = ${PACKAGES_LOOK_JOB} and j.status in ('queued', 'running')) limit 1000`,
     { name: 'security.packages_behind' },
   )
   let asked = 0
   for (const { orgId } of orgs) {
     if (!env.findings.isOn(orgId)) continue
-    // One for the minute: two would only wait for each other
-    await env.queue.enqueue({ kind: PACKAGES_LOOK_JOB, orgId, payload: {}, maxAttempts: 1, dedupeKey: `${PACKAGES_LOOK_JOB}:${orgId}:${Math.floor(env.now() / (LOOK_MS + 60_000))}` })
+    await env.queue.enqueue({ kind: PACKAGES_LOOK_JOB, orgId, payload: {}, maxAttempts: 1 })
     asked++
   }
   return asked

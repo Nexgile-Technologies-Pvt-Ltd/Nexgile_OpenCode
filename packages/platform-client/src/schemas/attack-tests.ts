@@ -8,23 +8,27 @@
  * until the hole is repaired.
  *
  * GET    /api/v1/orgs/:orgId/attack-tests/targets                         attackTests.targets.list     security.read
- * POST   /api/v1/orgs/:orgId/attack-tests/targets                         attackTests.targets.add      security.write
+ * POST   /api/v1/orgs/:orgId/attack-tests/targets                         attackTests.targets.add      security.manage
  * GET    /api/v1/orgs/:orgId/attack-tests/targets/:targetId               attackTests.targets.get      security.read
- * DELETE /api/v1/orgs/:orgId/attack-tests/targets/:targetId               attackTests.targets.remove   security.write
- * POST   /api/v1/orgs/:orgId/attack-tests/targets/:targetId/verify        attackTests.targets.verify   security.write
+ * DELETE /api/v1/orgs/:orgId/attack-tests/targets/:targetId               attackTests.targets.remove   security.manage
+ * POST   /api/v1/orgs/:orgId/attack-tests/targets/:targetId/verify        attackTests.targets.verify   security.manage
+ * PUT    /api/v1/orgs/:orgId/attack-tests/targets/:targetId/repository    attackTests.targets.place    security.manage
  * GET    /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement     attackTests.agreement.get    security.read
- * PUT    /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement     attackTests.agreement.accept security.write + fresh sign-in
+ * PUT    /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement     attackTests.agreement.accept security.attack.agree + fresh sign-in
  * GET    /api/v1/orgs/:orgId/attack-tests                                 attackTests.list             security.read
- * POST   /api/v1/orgs/:orgId/attack-tests                                 attackTests.start            security.write
+ * POST   /api/v1/orgs/:orgId/attack-tests                                 attackTests.start            security.manage
  * GET    /api/v1/orgs/:orgId/attack-tests/:runId                          attackTests.get              security.read
  * POST   /api/v1/orgs/:orgId/attack-tests/:runId/stop                     attackTests.stop             security.write
  * GET    /api/v1/orgs/:orgId/attack-tests/:runId/requests                 attackTests.requests         security.read
+ * GET    /api/v1/orgs/:orgId/attack-tests/:runId/holes                    attackTests.holes            security.read
  *
  * A target or a run that the person may not see is answered as one that is not there.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { CODE_FINDING_SEVERITIES } from './code-findings.ts'
 import { Id, Timestamp } from './common.ts'
+import { TimeZone } from './workspaces.ts'
 
 /** How the organisation proves it owns the target: a file at a fixed place, or a DNS entry. Looked at again before each run. */
 export const ATTACK_TEST_PROOFS = ['file', 'dns'] as const
@@ -50,7 +54,7 @@ export const ATTACK_TEST_OPEN: ReadonlySet<AttackTestStatus> = new Set(['queued'
 /** Why a run waits, stands still, or ended early. */
 export const ATTACK_TEST_REASONS = [
   'runner_busy', 'runner_unavailable', 'model_unavailable', 'no_ai_connection', 'budget_ended', 'person_stopped', 'person_left',
-  'switched_off', 'runner_too_old', 'proof_lost', 'window_closed', 'another_owner', 'target_down', 'limit_reached', 'interrupted', 'internal',
+  'switched_off', 'runner_too_old', 'proof_lost', 'window_closed', 'another_owner', 'target_down', 'limit_reached', 'too_many_requests', 'interrupted', 'internal',
 ] as const
 export type AttackTestReason = (typeof ATTACK_TEST_REASONS)[number]
 
@@ -101,6 +105,10 @@ export const AttackTestTarget = z.strictObject({
   createdAt: Timestamp,
   createdBy: Id.nullable(),
   hasAgreement: z.boolean(),
+  /** What the app at this address is built from: what a run shows becomes a finding of it. Null: none, or `isRepositoryHidden`. */
+  repository: z.strictObject({ id: Id, fullName: z.string().max(500) }).nullable(),
+  /** There is one, but this person may not open it, or it is not connected any more. */
+  isRepositoryHidden: z.boolean(),
 })
 export type AttackTestTarget = z.infer<typeof AttackTestTarget>
 
@@ -128,16 +136,23 @@ export const AttackTestAgreement = z.strictObject({
 })
 export type AttackTestAgreement = z.infer<typeof AttackTestAgreement>
 
-const agreementInput = {
-  addresses: z.array(TargetAddress).min(1).max(ATTACK_TEST_LIMITS.addresses),
-  window: AttackTestWindow,
+/** The name of a host and nothing else: no `https://`, no port and no path. That it ends in `.test` is looked at with its proof. */
+const HostName = TargetAddress.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i, 'must be the name of a host, like shop.example.test')
+const AgreedWindow = z
+  .strictObject({ ...AttackTestWindow.shape, timeZone: TimeZone })
+  .refine(({ fromHour, toHour }) => fromHour !== toHour, { path: ['toHour'], message: 'must be another hour than the first' })
+export const AcceptAgreementBody = z.strictObject({
+  addresses: z.array(HostName).min(1).max(ATTACK_TEST_LIMITS.addresses),
+  window: AgreedWindow,
   ratePerSecond: z.number().int().min(1).max(ATTACK_TEST_LIMITS.maxRatePerSecond),
-  accounts: z.array(z.string().max(320)).min(1).max(10),
-  contact: z.string().max(500),
-}
-export const AcceptAgreementBody = z.strictObject({ ...agreementInput, version: Count })
+  /** An account of a real person is never one of them. */
+  accounts: z.array(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+test$/i, 'must be an address that ends in .test')).min(1).max(10),
+  contact: z.string().trim().min(1).max(500),
+  version: Count,
+})
 
-export const AddTargetBody = z.strictObject({ address: TargetAddress, proof: z.enum(ATTACK_TEST_PROOFS) })
+export const AddTargetBody = z.strictObject({ address: HostName, proof: z.enum(ATTACK_TEST_PROOFS), repositoryId: Id.nullable().optional() })
+export const PlaceTargetBody = z.strictObject({ repositoryId: Id.nullable() })
 
 /** What the run spent. `usd` is null when nobody entered what the model costs. */
 export const AttackTestSpent = z.strictObject({ calls: Count, tokensIn: Count, tokensOut: Count, usd: z.number().min(0).nullable() })
@@ -190,6 +205,20 @@ export const AttackTestRequest = z.strictObject({
 })
 export type AttackTestRequest = z.infer<typeof AttackTestRequest>
 
+/** A weakness that the run got in by, with the request that shows it. */
+export const AttackTestHole = z.strictObject({
+  id: Id,
+  check: z.enum(ATTACK_TEST_CHECKS),
+  severity: z.enum(CODE_FINDING_SEVERITIES),
+  title: z.string().max(300),
+  detail: z.string().max(5_000),
+  foundAt: Timestamp,
+  request: AttackTestRequest.nullable(),
+  /** The finding in the list, when the target has a repository that this person may open. */
+  findingId: Id.nullable(),
+})
+export type AttackTestHole = z.infer<typeof AttackTestHole>
+
 export const AttackTestsQuery = z.strictObject({
   /** Part of an address. */
   q: z.string().max(253).optional(),
@@ -201,7 +230,7 @@ export const AttackTestsPage = z.strictObject({ items: z.array(AttackTestRow).ma
 
 export const StartAttackTestBody = z.strictObject({
   targetId: Id,
-  checks: z.array(z.enum(ATTACK_TEST_CHECKS)).min(1),
+  checks: z.array(z.enum(ATTACK_TEST_CHECKS)).min(1).max(ATTACK_TEST_CHECKS.length),
   limitUsd: z.number().min(ATTACK_TEST_LIMITS.minUsd).max(ATTACK_TEST_LIMITS.maxUsd),
 })
 
@@ -223,6 +252,7 @@ export const ATTACK_TEST_ROUTES = {
   'attackTests.targets.get': defineRoute({ id: 'attackTests.targets.get', method: 'GET', path: `${PATH}/targets/:targetId`, params: TargetParams, response: AttackTestTarget, ...read }),
   'attackTests.targets.remove': defineRoute({ id: 'attackTests.targets.remove', method: 'DELETE', path: `${PATH}/targets/:targetId`, params: TargetParams, response: z.strictObject({ ok: z.literal(true) }), ...manage }),
   'attackTests.targets.verify': defineRoute({ id: 'attackTests.targets.verify', method: 'POST', path: `${PATH}/targets/:targetId/verify`, params: TargetParams, response: AttackTestTarget, ...manage }),
+  'attackTests.targets.place': defineRoute({ id: 'attackTests.targets.place', method: 'PUT', path: `${PATH}/targets/:targetId/repository`, params: TargetParams, body: PlaceTargetBody, response: AttackTestTarget, ...manage }),
   'attackTests.agreement.get': defineRoute({ id: 'attackTests.agreement.get', method: 'GET', path: `${PATH}/targets/:targetId/agreement`, params: TargetParams, response: AttackTestAgreement.nullable(), ...read }),
   'attackTests.agreement.accept': defineRoute({ id: 'attackTests.agreement.accept', method: 'PUT', path: `${PATH}/targets/:targetId/agreement`, params: TargetParams, body: AcceptAgreementBody, response: AttackTestAgreement, auth: 'session', scope: 'org' }),
   'attackTests.list': defineRoute({ id: 'attackTests.list', method: 'GET', path: PATH, params: OrgParams, query: AttackTestsQuery, response: AttackTestsPage, ...read }),
@@ -230,4 +260,5 @@ export const ATTACK_TEST_ROUTES = {
   'attackTests.get': defineRoute({ id: 'attackTests.get', method: 'GET', path: `${PATH}/:runId`, params: RunParams, response: AttackTest, ...read }),
   'attackTests.stop': defineRoute({ id: 'attackTests.stop', method: 'POST', path: `${PATH}/:runId/stop`, params: RunParams, response: AttackTest, ...write }),
   'attackTests.requests': defineRoute({ id: 'attackTests.requests', method: 'GET', path: `${PATH}/:runId/requests`, params: RunParams, query: AttackTestRequestsQuery, response: AttackTestRequestsPage, ...read }),
+  'attackTests.holes': defineRoute({ id: 'attackTests.holes', method: 'GET', path: `${PATH}/:runId/holes`, params: RunParams, response: z.strictObject({ items: z.array(AttackTestHole).max(1_000) }), ...read }),
 } as const

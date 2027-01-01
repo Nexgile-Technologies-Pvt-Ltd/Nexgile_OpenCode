@@ -12,9 +12,11 @@ export interface MapTab {
   id: string
   /** The key of its name. */
   label: string
-  page: LazyExoticComponent<ComponentType<MapTabProps>>
+  page: LazyExoticComponent<ComponentType<MapTabProps>> | ComponentType<MapTabProps>
 }
 
 export const MAP_TABS: readonly MapTab[] = [
   { id: 'graph', label: 'companyMap.tabs.graph', page: lazy(() => import('./graph/GraphPage')) },
+  { id: 'entries', label: 'companyMap.tabs.entries', page: lazy(() => import('./EntriesPage')) },
+  { id: 'ask', label: 'companyMap.tabs.ask', page: lazy(() => import('./ask/AskPage')) },
 ]

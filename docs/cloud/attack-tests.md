@@ -19,8 +19,8 @@ the [feature-flags guide](feature-flags.md).
    test accounts to sign in with, and whom to call. An owner accepts it with a **fresh sign-in**.
 4. **Run** — pick which kinds of check to try and the money limit, and start. The run goes through a gateway of its own
    that lets only the agreed addresses through and holds the pace. **Stop now** closes it within a second.
-5. **Read the result** — how many holes were shown, a report for the people who decide that names each one, and every
-   request the run made.
+5. **Read the result** — each hole with the request that shows it, as a finding in the list when the target has a
+   repository, a report for the people who decide, and every request the run made.
 
 ## Who may do what
 
@@ -28,7 +28,7 @@ the [feature-flags guide](feature-flags.md).
 |---|---|---|---|---|
 | See targets, runs and reports | ✓ | ✓ | ✓ | ✓ |
 | Stop a run | ✓ | ✓ | ✓ | |
-| Add, verify and remove a target, start a run | ✓ | ✓ | | |
+| Add, verify and remove a target, choose its repository, start a run | ✓ | ✓ | | |
 | Accept or change the agreement, with a fresh sign-in | ✓ | | | |
 
 An API token can read and can stop a run. What lets an attack begin is done by a person who is signed in.
@@ -42,6 +42,12 @@ A target is an **address in a test environment**. It must be a name under the re
 - a cloud's own metadata service (`cloud_metadata`), or any inner address — loopback, a private range, link-local
   (`internal_address`) — so a test can never reach into the platform or the cloud it runs on;
 - an address whose proof is gone (`not_owned`) or now carries a different owner's token (`another_owner`).
+
+Write the name of the host alone, without `https://`, a port or a path. An organisation has one target for each address.
+
+**The repository** that the app at this address is built from can be chosen when the target is added, or later on its
+card. What a run gets in by then becomes a finding of that repository. Without one, the holes stand on the page of the run
+alone. Somebody who may not open the repository is told that there is one, without its name.
 
 You prove ownership one of two ways, chosen when you add the target:
 
@@ -62,6 +68,9 @@ that a stolen session cannot start an attack. The agreement says:
 - **which accounts** to sign in with (test addresses that end in `.test`);
 - **whom to call** if something goes wrong.
 
+One address has one run at a time, so the agreed pace is never doubled: while a run is waiting or at work, another one that
+may reach the same address is refused.
+
 A run takes a **copy** of the agreement when it begins, so changing the agreement later never widens a run that is
 already going. When the window closes, when the switch goes off, or when the person who started it may not start one any
 more, the run ends.
@@ -70,23 +79,39 @@ more, the run ends.
 
 A run tries small, harmless steps against the agreed addresses only: rights between two accounts and two customers,
 sign-in, injection, addresses, files, and limits. It proves a hole with the **smallest harmless step** — its own row,
-its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages.
+its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages — and beyond the telling, the
+run itself refuses any request whose address names a destructive, bulk or sending action (delete, wipe, reset, shut down, charge, broadcast, pull everything down, a
+load test). Such a request is written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched.
 
 Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
 download the whole list. A request to an address that is not in the agreement — including one reached through a redirect
-or a changed DNS entry — is refused by the gateway and shown in the list. A redirect is never followed. After five requests in a row
-without an answer the run ends.
+or a changed DNS entry — is refused by the gateway and shown in the list. A redirect is never followed.
 
-**Stop now** closes the gateway so the next request is refused at once (within a second). What was found so far stays.
+When the app becomes slow (an answer takes two seconds), says that it is asked too often (`429`, `503`) or does not answer, the
+run asks half as often from then on, and waits as long as the app says itself (`Retry-After`), up to 30 seconds. When it answers in good time again,
+the agreed pace comes back step by step. After five requests in a row without an answer, or ten in a row that end in an
+error of the app, the run ends and says so.
+
+**When it is interrupted**, by a restart of the platform for example, the run goes on by itself, within a few minutes. Every
+request is written down before it leaves, so nothing is lost and no hole is found twice. The text of earlier answers is not
+kept, and the agent is told so. After five attempts that each broke off, the run ends with what it has. **When the AI model does
+not answer** for a while, the run waits and goes on; when there is none, or its money is used up, the run ends and says why.
+
+**Stop now** closes the gateway so the next request is refused at once (within a second). What was found so far stays, and
+goes into the list of findings too.
 
 ## The result
 
+- **How it got in**: each hole with how bad it is, what it proves, and the request that shows it.
+- **A finding** in the [list of findings](security-findings.md) for each hole, when the target has a repository. It is taken in
+  when the run ends, however it ends. The same weakness at the same place of the app is one finding, in one run and from one
+  run to the next: `/orders/2` and `/orders/3` are one place. A run never closes a finding. That an agent found no way in
+  does not show that there is none, so somebody says it, or the repair of the code does.
 - **A report** for the people who decide: what was tried, what held, and what could not be looked at.
 - **Every request**, with its time, its purpose and the status of the answer, to download.
 
-Not there yet ([#2361](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2361)): the holes in the
-[list of findings](security-findings.md), a test in the repository that fails until the hole is repaired, and a run that
-goes on by itself after the platform was restarted in the middle of it.
+Not there yet ([#2361](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2361)): a test in the
+repository that fails until the hole is repaired.
 
 ## What never happens
 

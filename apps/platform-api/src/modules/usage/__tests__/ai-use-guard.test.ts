@@ -60,8 +60,6 @@ describe('every use of a model is counted, and asks the budgets', () => {
       'all-work allWork:tell': 'thread',
       'cowork-chat threads:answerOutsideAsk': 'thread',
       'cowork-workstreams threads:outsideWorkstream': 'thread',
-      'shared-chats sharedChats:answer': 'thread',
-      'shared-chats sharedChats:say': 'thread',
       'cowork-doors threads:startOutsideThread': 'thread',
       'cowork-doors threads:sendToOutsideThread': 'thread',
       'previews previews:comment': 'thread',

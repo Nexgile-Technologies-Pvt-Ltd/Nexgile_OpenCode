@@ -3,13 +3,14 @@
  * runner code in a production chunk, and the bundle report. The last group runs real Vite builds
  * of the fixtures in ./fixtures, as `bun run web:build` would.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
+import { testFileNames, testModules } from '../test-modules'
+import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -176,15 +177,83 @@ describe('devEndpointHostsProblem (WEB-06)', () => {
   })
 })
 
+describe('developmentBuildProblem: the development version is built for the browser tests only', () => {
+  const TESTS = { isProduction: false, mode: 'tests', outDir: '/repo/apps/web/dist-tests', environment: undefined }
+
+  test('the build for the tests in its own folder passes, and so does every production build in `dist`', () => {
+    expect(developmentBuildProblem(TESTS)).toBeNull()
+    expect(developmentBuildProblem({ ...TESTS, environment: 'development' })).toBeNull()
+    for (const environment of [undefined, 'development', 'staging', 'production']) expect(developmentBuildProblem({ isProduction: true, mode: 'production', outDir: '/repo/apps/web/dist', environment }), environment).toBeNull()
+  })
+
+  test('a development version in the folder that a deployment takes is refused, whatever its mode', () => {
+    for (const mode of ['tests', 'production', 'development']) expect(developmentBuildProblem({ ...TESTS, mode, outDir: '/repo/apps/web/dist' }), mode).toContain('only the build for the tests may be the development version')
+    expect(developmentBuildProblem({ ...TESTS, mode: 'production' })).toContain('only the build for the tests may be the development version')
+  })
+
+  test('nor is it made for staging or production', () => {
+    for (const environment of ['staging', 'production']) expect(developmentBuildProblem({ ...TESTS, environment })).toContain(`may not go to ${environment}`)
+  })
+
+  test('a build for the tests without NODE_ENV=development would lack what the tests look at, and says so', () => {
+    expect(developmentBuildProblem({ ...TESTS, isProduction: true })).toContain('bun run web:build:tests')
+    expect(developmentBuildProblem({ ...TESTS, isProduction: true, mode: 'production' })).toContain('bun run web:build:tests')
+  })
+})
+
+describe('the modules that a browser test puts into the page', () => {
+  test('the entry imports each one lazily, no other file does, and each keeps an address of its own', () => {
+    const { transform } = testModules() as unknown as { transform(code: string, id: string): { code: string } | null }
+    const app = resolve(import.meta.dir, '../..')
+    const { code } = transform('start()', join(app, 'src/main.tsx'))!
+    expect(code).toStartWith('start()\n')
+    const files = [...code.matchAll(/\(\) => import\("([^"]+)"\)/g)].map(([, file]) => file!)
+    expect(files).toEqual([join(app, 'e2e/specs/support/sheet-with-text.tsx')])
+    expect(transform('x', join(app, 'src/App.tsx'))).toBeNull()
+    expect(testFileNames({ name: 'sheet-with-text' })).toBe('tests/[name].js')
+    expect(testFileNames({ name: 'index' })).toBe('assets/[name]-[hash].js')
+  })
+
+  test('only in the build for the tests: not in the one that people get, and not on the development server', () => {
+    const apply = testModules().apply as (config: object, env: { command: string; mode: string }) => boolean
+    expect(apply({}, { command: 'build', mode: 'tests' })).toBe(true)
+    for (const [command, mode] of [['build', 'production'], ['serve', 'development'], ['serve', 'tests']] as const) expect(apply({}, { command, mode }), `${command} ${mode}`).toBe(false)
+  })
+})
+
 describe('webBuildGuards in a real build', () => {
-  const run = (fixture: string) =>
+  // `vite build` takes an unset NODE_ENV for "production"; bun test sets it to "test"
+  const nodeEnv = process.env.NODE_ENV
+  beforeEach(() => { process.env.NODE_ENV = 'production' })
+  afterEach(() => { process.env.NODE_ENV = nodeEnv })
+
+  const run = (fixture: string, { mode, outDir = 'dist', input = 'index.js' }: { mode?: string; outDir?: string; input?: string } = {}) =>
     build({
       configFile: false,
       logLevel: 'silent',
+      mode,
       root: resolve(FIXTURES, fixture),
       plugins: [webBuildGuards()],
-      build: { write: false, rollupOptions: { input: resolve(FIXTURES, fixture, 'index.js') } },
+      build: { write: false, outDir, rollupOptions: { input: resolve(FIXTURES, fixture, input) } },
     }) as Promise<Rollup.RollupOutput>
+
+  test('the build for the browser tests may hold what only a development version has, and its page says what it is', async () => {
+    process.env.NODE_ENV = 'development'
+    for (const fixture of ['marker', 'frame-reports']) {
+      const output = await run(fixture, { mode: 'tests', outDir: 'dist-tests' })
+      expect(output.output.some(item => item.type === 'chunk'), fixture).toBe(true)
+      const failure = await run(fixture, { mode: 'tests' }).then(() => null, (error: Error) => error)
+      expect(failure?.message, fixture).toContain('only the build for the tests may be the development version')
+    }
+    const pageOf = async (options: Parameters<typeof run>[1]) => String(((await run('page', { input: 'index.html', ...options })).output.find(item => item.fileName === 'index.html') as Rollup.OutputAsset).source)
+    expect(await pageOf({ mode: 'tests', outDir: 'dist-tests' })).toContain('<meta name="nexgile-build" content="tests">')
+    process.env.NODE_ENV = 'production'
+    expect(await pageOf({})).not.toContain('nexgile-build')
+    // the modules of the desktop app stay out of it, too
+    process.env.NODE_ENV = 'development'
+    const desktop = await run('electron-import', { mode: 'tests', outDir: 'dist-tests' }).then(() => null, (error: Error) => error)
+    expect(desktop?.message).toContain('may not include')
+  }, 60_000)
 
   test('fails with a message naming the module when a file from apps/electron/src is imported', async () => {
     const failure = await run('electron-import').then(() => null, (error: Error) => error)

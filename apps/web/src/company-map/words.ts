@@ -3,11 +3,16 @@
  * speaks about the project, its files or its agents, and what only the company map knows.
  */
 import type { OtherWords } from '../studio/ontology/map-text'
+import { roleWord } from './graph/words'
 
 export const COMPANY_WORDS: OtherWords = {
+  'studio.changes.value.role': ({ name }) => roleWord(String(name)),
+  'studio.changes.word.source.person': ({ name }) => String(name),
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',
+  'studio.map.state.draft': 'companyMap.state.toDecide',
+  'studio.map.state.tested': 'companyMap.state.toDecide',
   'studio.map.alone.access': 'companyMap.alone.access',
   'studio.map.decide.inUse': 'companyMap.decide.inUse',
   'studio.map.decide.inUseBack': 'companyMap.decide.inUseBack',
@@ -19,9 +24,13 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.done.take_out': 'companyMap.done.take_out',
   'studio.map.history.write': 'companyMap.history.write',
   'studio.map.history.area': 'companyMap.history.area',
+  'studio.map.history.back': 'companyMap.history.back',
   'studio.map.history.take_out': 'companyMap.history.take_out',
+  'studio.map.history.outdated': 'companyMap.history.outdated',
   'studio.map.part.uses': 'companyMap.part.uses',
   'studio.map.refused.no_right': 'companyMap.refused.no_right',
+  'studio.map.refused.more': 'companyMap.refused.more',
+  'studio.map.refused.more_people': 'companyMap.refused.more_people',
   'studio.map.refused.full': 'companyMap.refused.full',
   'studio.map.refused.you_wrote': 'companyMap.refused.you_wrote',
   'studio.map.refused.taken': 'companyMap.refused.taken',

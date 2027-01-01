@@ -1,0 +1,17 @@
+/**
+ * The routes of the company map, whose ids begin with `companyMap`: a table of its own, because the web app loads it alone for the pages of the map and for a
+ * question without a workspace (`createClient`'s `routesOf`). The schemas of every route take a browser nearly half a second. `routes.ts` holds these too.
+ */
+import { COMPANY_MAP_ROUTES } from './schemas/company-map.ts'
+import { MAP_ASK_ROUTES } from './schemas/company-map-ask.ts'
+import { COMPANY_MAP_GRAPH_ROUTES } from './schemas/company-map-graph.ts'
+import { MAP_MATCH_ROUTES } from './schemas/company-map-matches.ts'
+import { COMPANY_MAP_VERSION_ROUTES } from './schemas/company-map-versions.ts'
+
+export const COMPANY_MAP_AREA_ROUTES = {
+  ...COMPANY_MAP_ROUTES,
+  ...COMPANY_MAP_GRAPH_ROUTES,
+  ...MAP_ASK_ROUTES,
+  ...MAP_MATCH_ROUTES,
+  ...COMPANY_MAP_VERSION_ROUTES,
+} as const

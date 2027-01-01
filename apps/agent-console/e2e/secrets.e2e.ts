@@ -99,6 +99,8 @@ test('an administrator makes a secret with the keyboard alone, changes what stan
   await box.getByLabel(REASON).fill('The supplier has given it')
   await box.getByRole('button', { name: 'Make the secret' }).press('Enter')
   await expect(box).toContainText('The name has no letter from a to z and no digit, so write a short name.')
+  // the keyboard is brought to it a moment after the words stand there: what is typed in between would go into it
+  await expect(box.getByLabel('Short name')).toBeFocused()
   await box.getByLabel('Name', { exact: true }).fill('Schlüssel des Lieferanten <b>🔑</b>')
   await expect(box.getByLabel('Short name')).toHaveValue('schlussel-des-lieferanten-b-b')
   await box.getByLabel('Short name').fill('supplier-key')

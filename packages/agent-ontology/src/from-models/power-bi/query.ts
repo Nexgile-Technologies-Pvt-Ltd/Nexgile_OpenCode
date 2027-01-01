@@ -7,6 +7,7 @@
  */
 import { laterBy } from '../days.ts'
 import type { Lies } from '../model.ts'
+import { wholeTable } from '../sql/column.ts'
 import { Untold } from '../why.ts'
 import type { Compare, Dax } from './parse.ts'
 
@@ -437,14 +438,4 @@ function productIn(m: M, from: (column: string) => From): Dax | null {
   if (m.is !== 'two' || m.op !== '*') return null
   const [left, right] = [productIn(m.left, from), productIn(m.right, from)]
   return left && right ? { is: 'math', op: '*', left, right } : null
-}
-
-/** The table of `select * from a.b.c`, with the quotes of any database. */
-export function wholeTable(query: string): Lies | null {
-  const part = String.raw`(?:"[^"]+"|\[[^\]]+\]|\x60[^\x60]+\x60|[\p{L}_][\p{L}\p{N}_$]*)`
-  const whole = query.replace(/#\(lf\)|#\(cr\)|#\(tab\)/g, ' ').trim()
-  const found = new RegExp(String.raw`^select\s+\*\s+from\s+(${part}(?:\.${part}){0,2})$`, 'iu').exec(whole.endsWith(';') ? whole.slice(0, -1).trimEnd() : whole)
-  if (!found) return null
-  const [name, schema, database] = [...found[1]!.matchAll(new RegExp(part, 'giu'))].map(([one]) => one.replace(/^["[\x60]|["\]\x60]$/g, '')).reverse()
-  return { ...(database === undefined ? {} : { database }), ...(schema === undefined ? {} : { schema }), name: name! }
 }

@@ -11,6 +11,7 @@ import { COMPANY_MAP_FLAG, type SourcesEnv, sourcesEnv } from '../env.ts'
 import { sourceHandlers } from '../handlers.ts'
 import { takeInWhatIsNew } from '../jobs.ts'
 import { secretFor } from '../marks.ts'
+import type { ToldRow } from '../told.ts'
 
 export interface ToldTable {
   name: string
@@ -84,7 +85,7 @@ export async function sourcesWorld() {
     return id
   }
   /** What a Runtime tells of a connection of an area. */
-  async function tells(runtimeId: string, connection: string, { system, settings }: Place, { area = 'finance', state = 'ready', tables = [], orgId = A }: { area?: string; state?: 'ready' | 'failing' | 'checking'; tables?: ToldTable[]; orgId?: string } = {}) {
+  async function tells(runtimeId: string, connection: string, { system, settings }: Place, { area = 'finance', state = 'ready', tables = [], orgId = A }: { area?: string; state?: ToldRow['state']; tables?: ToldTable[]; orgId?: string } = {}) {
     const secret = await x.w.t.db.withOrg(orgId, (tx) => secretFor(env, tx))
     const marks = marksOf({ system, ...settings } as unknown as SqlSettings, secret)
     await admin`

@@ -16,7 +16,7 @@ models:
         description: The order that is in it.
         entity: { type: foreign, name: order }
       - name: CUSTOMER_KEY
-        description: DE and the number of the customer, with zeros in front.
+        description: The country and the number of the customer, such as DE0004711.
         entity: { type: foreign, name: customer }
       - name: CARRIER
         dimension: { type: categorical, name: carrier }

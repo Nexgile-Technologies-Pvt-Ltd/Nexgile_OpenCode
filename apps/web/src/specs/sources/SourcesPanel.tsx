@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { useFlag } from '../../shell/flags'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
@@ -468,7 +469,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
           describe={sourceProblem}
           onClose={() => setRemoving(null)}
           onConfirm={async () => {
-            await client.call('specs.sources.remove', { params: { orgId, documentId, sourceId: removing.id } })
+            await unlessGone(client.call('specs.sources.remove', { params: { orgId, documentId, sourceId: removing.id } }))
             store.drop(removing.id)
             setRemoving(null)
             setNotice(t('specs.sources.removed'))

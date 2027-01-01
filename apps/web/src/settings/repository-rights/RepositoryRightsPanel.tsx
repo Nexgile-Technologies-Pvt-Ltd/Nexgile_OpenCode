@@ -9,17 +9,19 @@
 import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, FolderLock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { OrgGitSettings, RepositoriesBy } from '@nexgile/platform-client'
+import type { CommitIdentity, OrgGitSettings, RepositoriesBy } from '@nexgile/platform-client'
 import { RIGHTS_GUIDE_PATH } from '../../cloud/repository-rights/my-rights'
 import { formatList, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { takesAway } from '../CommitNamesPanel'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { useLoaded } from '../components/use-loaded'
+import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { reportSettingsProblem } from '../settings-crash'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { ClosedPlacesDialog } from './ClosedPlacesDialog'
@@ -34,10 +36,15 @@ const problemOf = (error: unknown): SettingsProblem => {
   return problem
 }
 
-export function RepositoryRightsPanel({ canEdit, connections, onRule }: {
+/** After a choice the Git hosts are asked behind it, and close or open workspaces as they answer: the numbers are read again meanwhile. */
+const LOOKS_AGAIN_MS = [3_000, 10_000, 30_000]
+
+export function RepositoryRightsPanel({ canEdit, connections, identity, onRule }: {
   canEdit: boolean
   /** How many Git connections the page shows: with another one the servers are read again. */
   connections: number
+  /** Whose name stands on commits: with a person's, their accounts stay linked also without this rule. */
+  identity: CommitIdentity
   onRule(by: RepositoriesBy): void
 }) {
   const { t } = useTranslation()
@@ -52,6 +59,14 @@ export function RepositoryRightsPanel({ canEdit, connections, onRule }: {
   const rule = state.status === 'ready' ? state.data : null
   const by = rule?.by
   useEffect(() => { if (by) onRule(by) }, [by, onRule])
+  const isChosen = said?.kind === 'chosen'
+  useEffect(() => {
+    if (!isChosen) return
+    const timers = LOOKS_AGAIN_MS.map(ms => setTimeout(refresh, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [isChosen, refresh])
+  // what somebody else chose, or the same person in another tab
+  usePeriodicRefresh(refresh, LOOKS_AGAIN_MS.at(-1)!)
 
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') {
@@ -86,7 +101,7 @@ export function RepositoryRightsPanel({ canEdit, connections, onRule }: {
         <ConfirmDialog
           name="repository-rule"
           title={t(RULES[asks].name)}
-          description={asks === 'person' ? <BeforePerson rule={rule} /> : <BeforeList rule={rule} />}
+          description={asks === 'person' ? <BeforePerson rule={rule} /> : <BeforeList rule={rule} identity={identity} />}
           confirmLabel={t('web.settings.git.commitNames.takeAway')}
           busyLabel={t('web.settings.git.commitNames.saving')}
           onClose={() => setAsks(null)}
@@ -121,13 +136,16 @@ function BeforePerson({ rule }: { rule: RepositoryRule }) {
   )
 }
 
-function BeforeList({ rule }: { rule: RepositoryRule }) {
+function BeforeList({ rule, identity }: { rule: RepositoryRule; identity: CommitIdentity }) {
   const { t } = useTranslation()
   const closed = rule.closedWorkspaces ?? 0
+  const linked = rule.people?.linked ?? 0
+  const takes = takesAway({ identity: 'person', people: rule.people }, identity)
   return (
     <>
       <p>{t('web.settings.git.rights.beforeList')}</p>
       {closed > 0 && <p>{t('web.settings.git.rights.beforeListOpens', { count: closed, number: formatNumber(closed) })}</p>}
+      {takes && <p data-takes={takes}>{t(takes === 'accounts' ? 'web.settings.git.commitNames.takesAccounts' : 'web.settings.git.commitNames.takesAccess', { count: linked, number: formatNumber(linked) })}</p>}
     </>
   )
 }

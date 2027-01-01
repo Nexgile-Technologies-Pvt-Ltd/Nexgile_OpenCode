@@ -29,7 +29,7 @@ const partsOf = (about: DataNoteAbout) => ('term' in about ? { schema: null, tab
 
 /** Its table is among those that a chat may ask. */
 const isThere = (tx: OrgTx): SqlFragment => tx.fragment`
-  (n.term is not null or exists (select 1 from data_tables t where t.org_id = n.org_id and t.connection_id = n.connection_id and t.schema_name = n.schema_name and t.name = n.table_name and t.state = 'seen'))`
+  (n.term is not null or exists (select 1 from data_tables t where t.org_id = n.org_id and t.connection_id = n.connection_id and t.schema_name = n.schema_name and t.name = n.table_name and t.state in ('seen', 'own_rows')))`
 const subject = (tx: OrgTx): SqlFragment => tx.fragment`lower(coalesce(n.term, n.schema_name || '.' || n.table_name))`
 const COLUMNS = (tx: OrgTx): SqlFragment => tx.fragment`
   n.id, n.connection_id as "connectionId", n.schema_name as schema, n.table_name as "table", n.term, n.note, n.state,

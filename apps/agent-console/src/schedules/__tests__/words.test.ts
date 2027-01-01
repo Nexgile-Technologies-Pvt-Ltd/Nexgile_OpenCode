@@ -91,6 +91,8 @@ test('the page asks more often while a run is at work or a time is about to come
   const at = (ms: number) => new Date(NOW + ms).toISOString()
   const one = (part: object) => soon([{ state: 'on', nextAt: at(3_600_000), last: null, ...part }], NOW)
   expect([one({}), one({ nextAt: at(20_000) }), one({ nextAt: at(-10_000) }), one({ nextAt: at(20_000), state: 'stopped' }), one({ nextAt: null }), one({ last: start({ run: run('running') }) }), one({ last: start({ run: run('waiting') }) }), soon([], NOW)]).toEqual([30_000, 5000, 5000, 30_000, 30_000, 5000, 30_000, 30_000])
+  // one that began a moment ago may only wait for its next attempt
+  expect(one({ last: start({ at: at(-20_000), run: run('waiting') }) })).toBe(5000)
 })
 
 test('whoever has to agree to a change reads the setting in words', () => {

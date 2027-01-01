@@ -318,6 +318,12 @@ export function tookWords(startedAt: string, endedAt: string): { key: string; co
 // ---- the run ----
 
 export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_ENDED.includes(run.state)
+/** What somebody presses at a run: it is so already when a colleague pressed the same a moment before, and then there is nothing to say. */
+export function isAsPressed(run: Pick<RecoveryRun, 'state' | 'startedAt'>, press: 'pause' | 'goOn' | 'start' | 'stop'): boolean {
+  if (press === 'pause') return run.state === 'paused'
+  if (press === 'stop') return run.state === 'stopped'
+  return run.state !== 'paused' && !isOver(run) && (press === 'goOn' || run.startedAt !== null)
+}
 /** Every area has ended, and the rules of the documents are read beside their code (OLD-3). */
 export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */

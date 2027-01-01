@@ -109,6 +109,8 @@ export async function handleScriptSandbox(
       let stderr = '';
       let timedOut = false;
 
+      // A script need not read what it gets: its end is no error of this process
+      child.stdin.on('error', () => {});
       if (typeof args.stdin === 'string') {
         child.stdin.write(args.stdin);
       }

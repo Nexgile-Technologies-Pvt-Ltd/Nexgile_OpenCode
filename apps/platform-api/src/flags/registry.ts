@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, MAP_ASK_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
+import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, COMPANY_MAP_GRAPH_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, MAP_ASK_ROUTES, MAP_MATCH_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
   RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
@@ -889,6 +889,18 @@ export const FLAGS = [
     enforcedIn: 'modules/computers/service.ts (each call of a workspace, and every line of a computer every ten seconds), and the runner, through the heartbeat (apps/cloud-runner/src/computers.ts); computers.stop works whatever this says',
   },
   {
+    key: 'cloud.tunnels',
+    description:
+      "SSH into a workspace, and its ports, from a person's own computer (CLI-4): nexgile cloud ssh, forward and ssh-config, through a line of the platform, for whoever may change files and use the terminal there. Off by default; it is turned on for some organisations first.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['tunnels.open', 'tunnels.rules', 'tunnels.saveRules'] },
+    enforcedIn: 'modules/tunnels/service.ts (every line when it is opened and every three seconds), and the runner, through the heartbeat (apps/cloud-runner/src/tunnels)',
+  },
+  {
     key: 'cloud.published_creations',
     description:
       'Creations with an address (SHW-3): whoever may change files in a workspace publishes a creation, for the people of the organisation, for named people, or for everybody with the link when an administrator allows it. It is shown from a copy that the platform keeps, so no workspace has to run; the next version goes to the same address, and visitors can keep notes with it. Off by default until the owner turns it on; off, no address opens and nothing is deleted.',
@@ -934,7 +946,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow'] },
+    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow', 'data.people', 'data.putPerson', 'data.tryRows', 'data.putMyAccount', 'data.deleteMyAccount'] },
     enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked, read or asked by the clock)',
   },
   {
@@ -947,8 +959,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2027-01-01',
     expires: '2027-06-29',
-    gates: { routes: [...Object.keys(MAP_ASK_ROUTES), 'companySources.list', 'companySources.found', 'companySources.create', 'companySources.takeIn', 'companySources.apart', 'companySources.get', 'companySources.update', 'companySources.delete', 'companySources.join', 'companySources.separate', 'companySources.tables', 'companySources.table'] },
-    enforcedIn: 'the route gates above, the page of the company map in the web app and company-map/sources/jobs.ts (no database becomes a source)',
+    gates: { routes: [...Object.keys(COMPANY_MAP_ROUTES), ...Object.keys(COMPANY_MAP_VERSION_ROUTES), ...Object.keys(COMPANY_MAP_GRAPH_ROUTES), ...Object.keys(MAP_ASK_ROUTES), ...Object.keys(MAP_MATCH_ROUTES), 'companySources.list', 'companySources.found', 'companySources.create', 'companySources.takeIn', 'companySources.apart', 'companySources.get', 'companySources.update', 'companySources.delete', 'companySources.join', 'companySources.separate', 'companySources.tables', 'companySources.table'] },
+    enforcedIn: 'the route gates above, the page of the company map in the web app, company-map/events.ts (an open page hears nothing more), company-map/sources/jobs.ts (no database becomes a source) and company-map/matches/jobs.ts (no two lists are matched, and no kept pair is made again); data-connections/rows-handlers.ts and handlers.ts (ACR-5: who sees which rows of a database can be chosen only while it is on. A rule that was chosen holds on, and whoever looks after it can change it)',
   },
   {
     key: 'cloud.repository_wiki',

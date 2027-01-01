@@ -811,6 +811,8 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
  */
 export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string, seen?: string): Promise<AutomationRow> {
   const row = await lockedAutomation(tx, id)
+  // pressed once more after an answer that never came: it is theirs already
+  if (row.pendingRunAsUserId === null && row.runAsUserId === callerId) return row
   if (row.pendingRunAsUserId !== callerId) {
     throw new ApiError('forbidden', 'Only the member this automation asks to run as may take it over.', { details: { reason: 'not_requested' } })
   }

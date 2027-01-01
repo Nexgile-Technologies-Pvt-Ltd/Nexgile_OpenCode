@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONTROL_LIMITS, type Control, type ControlProof } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { demandsProblem } from '../demands/model'
@@ -110,7 +111,7 @@ export function ControlSection({ client, params, at, mayEdit, changeKey, onChang
   )
 }
 
-function ProofRow({ client, params, proof: p, at, mayEdit, onDone }: { client: DemandsClient; params: ControlParams; proof: ControlProof; at: ProjectPlace; mayEdit: boolean; onDone(control: Control, words: string): void }) {
+function ProofRow({ client, params, proof: p, at, mayEdit, onDone }: { client: DemandsClient; params: ControlParams; proof: ControlProof; at: ProjectPlace; mayEdit: boolean; onDone(control: Control | null, words: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [doing, setDoing] = useState<'renew' | 'delete' | null>(null)
@@ -165,7 +166,7 @@ function ProofRow({ client, params, proof: p, at, mayEdit, onDone }: { client: D
       {doing === 'delete' && (
         <div role="group" aria-label={t('specs.controls.proof.deleteOf', { name: p.title })} className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1 basis-48">{t(p.kind === 'file' ? 'specs.controls.proof.deleteFile' : 'specs.controls.proof.deleteSure')}</span>
-          <DangerButton type="button" autoFocus disabled={busy} onClick={() => void run(async () => onDone(await client.call('specs.controlProofs.delete', { params: { ...params, proofId: p.id } }), 'specs.controls.proof.deleted'))} data-proof-delete-confirm="">{t('specs.controls.proof.delete')}</DangerButton>
+          <DangerButton type="button" autoFocus disabled={busy} onClick={() => void run(async () => onDone(await unlessGone(client.call('specs.controlProofs.delete', { params: { ...params, proofId: p.id } })), 'specs.controls.proof.deleted'))} data-proof-delete-confirm="">{t('specs.controls.proof.delete')}</DangerButton>
           <SecondaryButton disabled={busy} onClick={() => begin(null)}>{t('specs.project.cancel')}</SecondaryButton>
         </div>
       )}

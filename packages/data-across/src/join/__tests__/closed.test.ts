@@ -181,6 +181,13 @@ describe('its limits', () => {
   }, 30_000)
 })
 
+test('a mistake in a statement of ours is said in words, and a value is never in them', async () => {
+  expect(await ask([column('varchar', 'a')], 'select x from t', shared, ['planted'])).toEqual({ ok: false, why: 'bad_statement', said: 'Can not bind to parameter number 1, statement only has 0 parameter' })
+  const less = await ask([column('varchar', 'planted')], 'select x from t where x = $1')
+  expect(less).toMatchObject({ ok: false, why: 'bad_statement' })
+  expect(JSON.stringify(less)).not.toContain('planted')
+})
+
 describe('nothing stays', () => {
   test('a table of one question is not there for the next, and a name can come again', async () => {
     await ask([{ ...column('varchar', 'kept?'), name: 'left_behind' }], 'select x from left_behind')

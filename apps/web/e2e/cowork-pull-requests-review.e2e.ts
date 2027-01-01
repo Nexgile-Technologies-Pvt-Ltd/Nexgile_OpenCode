@@ -45,7 +45,7 @@ test.beforeEach(async ({ page, org, consoleGuard, requestGuard }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await unlinkGithub(page)
   await setFlag('cloud.person_commits', '--remove-allow-org', org.slug)
   await setPullRequests(page.request, org, false)

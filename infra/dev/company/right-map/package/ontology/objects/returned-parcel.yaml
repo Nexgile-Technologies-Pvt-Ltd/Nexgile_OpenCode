@@ -1,0 +1,19 @@
+id: returned-parcel
+title: Returns that arrived
+description: "What came back to one of our sites, since January 2026. The money stands in the ERP."
+table: LOGISTICS.RETURNS
+key: [return_no]
+fields:
+  return_no: { type: string, title: Number of the return, column: RETURN_NO, agents_may: [show, join] }
+  order_no: { type: integer, title: Order number, column: ORDER_NO, agents_may: [show, join] }
+  customer_key: { type: string, title: Customer, column: CUSTOMER_KEY, agents_may: [show, join] }
+  arrived_at: { type: string, format: date-time, title: Arrived at, column: ARRIVED_AT, agents_may: [show, group] }
+  note: { type: string, nullable: true, title: Note, column: NOTE, agents_may: [show] }
+questions:
+  connection: warehouse
+  rows: [{ who: role:staff, all: true }]
+  time_zone: Europe/Berlin
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.RETURNS }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

@@ -8,7 +8,7 @@ import { createCollabProvider, SPEC_COLLAB_FIELD, yjsAdapter, type CollabProvide
 import * as Y from 'yjs'
 import { BASE, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { startServers, type WebSocketRouteRegistry } from '../../../server.ts'
-import { applyServerChange } from '../../collab/index.ts'
+import { applyServerChange, readLiveDocument } from '../../collab/index.ts'
 import { pageTakesEnv } from '../../page-takes/env.ts'
 import { goOnTaking } from '../../page-takes/take.ts'
 import { goOnTakingBack } from '../../page-takes/undo.ts'
@@ -34,7 +34,8 @@ export class Seen {
   }
   end(rounds: number): void {
     console.log(`${rounds} rounds ${JSON.stringify(this.counts, null, 1)}`)
-    expect([...new Set(this.problems)]).toEqual([])
+    for (const one of new Set(this.problems)) console.log(`PROBLEM ${one}`)
+    expect([...new Set(this.problems)].map((one) => one.slice(0, 300))).toEqual([])
   }
 }
 
@@ -85,6 +86,10 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
   const deleted = new Set<string>()
   const boxes = new Map<string, string>()
   const comments = new Map<string, string[]>()
+  /** Pages of which somebody took an old version: what was written since is not there any more, and that is what they wanted. */
+  const older = new Set<string>()
+  /** Only in some rounds: the others can say of every sentence whether it is there. */
+  const takesOldVersions = process.env.ACTIONS !== undefined || Math.random() < 0.3
   const confirmed = new Map<string, { page: string; rule: string; text: string }>()
   let marks = 0
   const story: string[] = []
@@ -163,18 +168,21 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
       try {
         if (!(await until(() => provider.status() === 'synced', 3000))) return count('type', `not open: ${provider.status()}`)
         yjsAdapter.applyMarkdown(provider.doc(), `${yjsAdapter.toMarkdown(provider.doc(), d.kind).trimEnd()}\n\n${first}\n`, d.kind, 'editor')
-        const line = paragraph(provider.doc().getXmlFragment(SPEC_COLLAB_FIELD), first)
+        const typedIn = provider.doc()
+        const line = paragraph(typedIn.getXmlFragment(SPEC_COLLAB_FIELD), first)
         if (!line) return problems.push(`${first} is not where it was typed`)
         for (const letter of ' typed by hand.') {
           line.insert(line.length, letter)
-          if (Math.random() < 0.02) sockets.at(-1)?.close()
+          if (Math.random() < 0.03) sockets.at(-1)?.close()
           await pause(25)
         }
         const mark = `${first} typed by hand.`
         // the page says "Saved" only then
         if (!(await until(() => provider.status() === 'synced' && provider.pendingUpdates() === 0, 5000))) return count('type', `not saved: ${provider.status()}`)
+        // it lost the right to write for a moment and began again from the page as it is: it shows what was typed, to copy
+        if (provider.doc() !== typedIn) return count('type', `began again, shows it: ${provider.unsentText()?.includes(line.toString())}`)
         count('type', 'saved')
-        tell(`${mark} ${d.id}`)
+        tell(`${mark} ${d.id}, with ${sockets.length} connections`)
         written.set(d.id, [...(written.get(d.id) ?? []), mark])
       } finally {
         provider.destroy()
@@ -199,6 +207,16 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
       if (all.length === 0) return
       const d = pick(all)
       if ((await call(who, 'delete', 'DELETE', `/documents/${d.id}`)).status < 300) deleted.add(d.id)
+    },
+    async oldVersion(who) {
+      const all = await docs()
+      if (all.length === 0 || !takesOldVersions) return
+      const d = pick(all)
+      const versions = ((await call(who, 'versions', 'GET', `/documents/${d.id}/versions`)).body.items ?? []) as Array<{ id: string }>
+      if (versions.length === 0) return
+      older.add(d.id)
+      const [now] = (await w.t.admin`select revision::float8 as revision from spec_documents where id = ${d.id}`) as Array<{ revision: number }>
+      await call(who, 'old version', 'POST', `/document-versions/${pick(versions).id}/restore`, { revision: now?.revision ?? 0 })
     },
     async bringBack(who) {
       const gone = (await docs(true)).filter((d) => deleted.has(d.id))
@@ -290,6 +308,9 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
   async function taken(): Promise<void> {
     await taking
     await Bun.sleep(400)
+    // the copy of a page that is read here follows what is typed; on a busy machine that takes a while
+    const isBehind = async () => (await docs()).some((d) => !older.has(d.id) && (written.get(d.id) ?? []).some((s) => !d.markdown.includes(s)))
+    for (let i = 0; i < 50 && (await isBehind()); i++) await Bun.sleep(100)
   }
   const goOn = () => call(people[0]!, 'continue', 'POST', `${run}/continue`)
   async function check(): Promise<void> {
@@ -308,7 +329,11 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
         if (!deleted.has(doc)) problems.push(`a page with a sentence of a person is gone, and nobody deleted it: ${gone.get(doc)?.title ?? 'for good'} ${JSON.stringify(story.filter((l) => l.includes(doc)))}`)
         continue
       }
-      for (const s of sentences) if (!d.markdown.includes(s)) problems.push(`"${s}" is not in ${d.title} any more`)
+      for (const s of older.has(doc) ? [] : sentences) {
+        if (d.markdown.includes(s)) continue
+        const live = await readLiveDocument(orgId, doc, ({ doc: page, adapter, kind }) => adapter.toMarkdown(page, kind))
+        problems.push(`"${s}" is ${live?.includes(s) ? 'in the live page and not in its copy' : 'not in the page any more'}: ${d.title} ${JSON.stringify(d.markdown)} ${JSON.stringify(story.filter((l) => l.includes(doc)))}`)
+      }
     }
     for (const [doc, said] of titles) {
       const d = now.get(doc)
@@ -323,7 +348,7 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
       const waits = ((await w.t.admin`select 1 from spec_suggestions where project_id = ${projectId} and (after_text like ${`%${line}%`} or before_text like ${`%${line}%`})`) as unknown[]).length > 0
       const where = shown?.line === line ? 'on its box' : map.boxes.some((b) => b.line === line) ? 'on another box' : inText ? 'in a text' : waits ? 'in a suggestion' : [...gone.values()].some((d) => d.markdown.includes(line)) ? 'in a deleted page' : 'nowhere'
       count('line of a person', where)
-      if (where === 'nowhere') problems.push(`"${line}" of the box ${box} is nowhere ${JSON.stringify(story.filter((l) => l.includes(box)))}`)
+      if (where === 'nowhere' && older.size === 0) problems.push(`"${line}" of the box ${box} is nowhere ${JSON.stringify(story.filter((l) => l.includes(box)))}`)
     }
     const pages = (await call(people[0]!, 'pages', 'GET', `${run}/pages`)).body as { items: Array<{ state: string; title: string; created: { id: string } | null }> }
     for (const i of pages.items) count('page', i.state)

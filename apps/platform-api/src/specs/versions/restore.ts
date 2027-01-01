@@ -35,6 +35,7 @@ import { applyServerChange, ServerChangeStoredError, type ServerChangeMutate, ty
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { textWrittenAt } from '../version-text-at.ts'
 import { compareMarkdown } from './compare.ts'
 import { checkVersionRate, readVersion, type VersionsEnv } from './store.ts'
 
@@ -349,7 +350,7 @@ interface PlanItem {
 async function plan(tx: OrgTx, specId: string, at: Date, viewer: string | null = null): Promise<PlanItem[]> {
   const rows = await tx.named('specs.versions.restore_to.plan')<{ documentId: string; versionId: string | null }>`
     select d.id as "documentId", (
-      select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and least(v.text_at, v.created_at) <= ${at}
+      select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and ${textWrittenAt(tx, tx.fragment`v`)} <= ${at}
       order by v.created_at desc, v.id desc limit 1
     ) as "versionId"
     from spec_documents d join specs s on s.id = d.spec_id and s.org_id = d.org_id

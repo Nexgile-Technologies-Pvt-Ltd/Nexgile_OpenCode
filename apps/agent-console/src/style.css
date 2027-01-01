@@ -45,6 +45,26 @@
     font-size: var(--fs-copy);
     line-height: var(--lh-copy);
     color: var(--text);
+    /* A name, an address or a file without a space goes on in the next line. Otherwise one of them makes the page wider than a phone */
+    overflow-wrap: break-word;
+  }
+
+  /* For the same reason: cards under each other are as wide as their place, not as wide as the longest word in one of them */
+  :where(.grid) {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  /* A window stands in the page where its button does, such as in the last cell of a row: its lines are its own, and not at the right side and without an end as those of that cell */
+  dialog {
+    font-weight: 400;
+    overflow-wrap: break-word;
+    text-align: start;
+    white-space: normal;
+  }
+
+  /* What is only read out has a place on the page too: in the last column of a wide table it made the page as wide as the table */
+  :where([class*="overflow-x-auto"]) {
+    position: relative;
   }
 
   :focus-visible {

@@ -13,7 +13,6 @@ import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { settingsPath } from '../../settings/registry'
 import { nameProps, shortName } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore } from '../../shell/flags'
@@ -33,14 +32,13 @@ import { Facts, NotRead, Pill, Refused } from './parts'
 import { PeopleCard } from './PeopleCard'
 import { RecordCard } from './RecordCard'
 import { SeenCard } from './SeenCard'
+import { dataSettingsPath } from './paths'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
 const REREAD_MS = 30_000
 const SEARCH_FROM = 8
-
-export const dataSettingsPath = (orgSlug: string, connectionId: string | null = null): string => `${settingsPath(orgSlug, 'databases')}${connectionId === null ? '' : `?${DATABASE_PART}=${encodeURIComponent(connectionId)}`}`
 
 export default function DataPage() {
   const { orgId, slug } = useCurrentOrg()

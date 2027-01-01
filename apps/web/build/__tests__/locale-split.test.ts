@@ -3,11 +3,12 @@
  * Specs area's with its page, the shared app's with the workspace page.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
-import { build, type Rollup } from 'vite'
+import { build, type Plugin, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
 import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
@@ -229,13 +230,18 @@ describe('shellModules', () => {
     const chatShares = readFileSync(resolve(src, 'cloud/shared/host-chat-shares.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/shared/")
     // … and the person's own computers in the list of a chat's sources (CLI-7)
     const computers = readFileSync(resolve(src, 'cloud/computers/host-computers.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/computers/")
+    // … and how the editor of the person's own computer gets there (CLI-4)
+    const ownEditor = readFileSync(resolve(src, 'cloud/tunnels/OnYourComputerQuestion.tsx'), 'utf8').replace("import('./", "import('../cloud/tunnels/")
     // The databases that a chat can ask are a page among the settings (WIS-4)
     const settings = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8').replaceAll("import('../../", "import('../")
     // … and their panel, the buttons of an answer and a kept page in a text are loaded by the workspace that opens them (WIS-5)
     const databases = readFileSync(resolve(src, 'cloud/data/host-databases.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/data/")
-    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
-    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data)\//.test(name) && !name.includes('__tests__'))
+    // The company map shows answers too (USE-10): its set holds every text that its own modules reach, so these as well, down to a page of Cowork from the list
+    const ofMap = [...new Glob('company-map/**/*.{ts,tsx}').scanSync({ cwd: src })].filter((name) => !name.includes('__tests__')).flatMap((name) => [...readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'(\.[^']*)'/gm)].map(([, path]) => `/apps/web/src${resolve('/', dirname(name), path!)}.tsx`))
+    expect(ofMap.filter((path) => COWORK_BOUNDARIES.includes(path))).toEqual([])
+    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data))\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
       return /['"`]web\.(?:security|searches|publicCode|wiki|pullRequests|chatPrograms|data)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data)\//m.test(code)
@@ -246,7 +252,9 @@ describe('shellModules', () => {
   test('the company map is loaded with its texts, and no other page of the web app names one of them or loads a module of it', () => {
     const src = resolve(import.meta.dir, '../../src')
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
-    expect([...routes.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    // the quick chat shows an answer of it (USE-10)
+    const chat = readFileSync(resolve(src, 'cloud/agents/DirectChat.tsx'), 'utf8').replaceAll("import('../../", "import('../")
+    expect([...`${routes}${chat}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
       return /['"`]companyMap\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*company-map\//m.test(code)
@@ -260,12 +268,12 @@ describe('shellModules', () => {
 })
 
 describe('webLocaleSplit in a real build', () => {
-  const run = () =>
+  const run = (localeFile = resolve(FIXTURE, 'locales/en.json'), change = (plugin: Plugin) => plugin) =>
     build({
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
+      plugins: [change(webLocaleSplit({ localeFile, boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] }))],
       build: {
         write: false,
         minify: false,
@@ -306,5 +314,27 @@ describe('webLocaleSplit in a real build', () => {
       expect(entry.dynamicImports).toContain(later.fileName)
     }
     expect(chunks.some(chunk => chunk.code.includes('__NEXGILE_LOCALE'))).toBe(false)
+  }, 60_000)
+
+  test('a text that no module names ends the build, and the whole application is read for it once, not at each chunk of texts', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'locale-split-'))
+    const localeFile = join(folder, 'en.json')
+    writeFileSync(localeFile, JSON.stringify({ ...JSON.parse(readFileSync(resolve(FIXTURE, 'locales/en.json'), 'utf8')), 'studio.nobody': 'Nobody' }))
+    let read = 0
+    const counted = (plugin: Plugin): Plugin => {
+      const renderChunk = plugin.renderChunk as (this: object, ...args: unknown[]) => unknown
+      return Object.assign(plugin, {
+        renderChunk(this: Rollup.PluginContext, ...args: unknown[]) {
+          const context = Object.assign(Object.create(this) as Rollup.PluginContext, { getModuleIds: () => (read++, this.getModuleIds()), getModuleInfo: this.getModuleInfo.bind(this), error: this.error.bind(this) })
+          return renderChunk.apply(context, args)
+        },
+      })
+    }
+    try {
+      await expect(run(localeFile, counted)).rejects.toThrow('No module names these texts')
+      expect(read).toBe(1)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   }, 60_000)
 })

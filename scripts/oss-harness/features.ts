@@ -38,10 +38,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
       'cloud/connect-a-repository', 'cloud/github-app', 'cloud/signed-commits', 'cloud/repository-rights', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-sources', 'specs/repository', 'specs/repository-templates',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-versions', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
-      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapGraph', 'companyMapVersions', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],
@@ -50,10 +50,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'workspace',
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
-      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/browser-sign-ins', 'cloud/databases-in-a-workspace', 'cloud/screen', 'cloud/phone-apps', 'cloud/previews', 'cloud/published-creations', 'cloud/web-editor', 'cloud/page-edits', 'cloud/code-completion', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/share-a-chat', 'cloud/files-in-the-browser',
+      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/browser-sign-ins', 'cloud/databases-in-a-workspace', 'cloud/ssh', 'cloud/screen', 'cloud/phone-apps', 'cloud/previews', 'cloud/published-creations', 'cloud/web-editor', 'cloud/page-edits', 'cloud/code-completion', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/share-a-chat', 'cloud/files-in-the-browser',
       'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/workstream-goals', 'cloud/workstreams-in-chat', 'cloud/tidy-memory', 'cloud/look-back', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/teams', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/talk-with-the-agent', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments', 'cloud/docker-in-a-workspace',
     ],
-    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'publications', 'computers', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'talk', 'sharedChats', 'ai', 'sourceSignIns', 'personSources', 'browserSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
+    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'publications', 'computers', 'tunnels', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'talk', 'sharedChats', 'ai', 'sourceSignIns', 'personSources', 'browserSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',

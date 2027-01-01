@@ -1,0 +1,39 @@
+/** The switch that presses each button once more (press-again.ts). What it does in a page: the log of a run with it. */
+import { describe, expect, test } from 'bun:test'
+import type { Browser } from '@playwright/test'
+import { pressAgain, withPressAgain } from '../press-again.ts'
+
+/** A browser whose contexts only note the scripts they got, and can write to the console. */
+const made = () => {
+  const scripts: unknown[] = []
+  const says: ((message: { text(): string }) => void)[] = []
+  const context = { addInitScript: async (_: unknown, given: unknown) => { scripts.push(given) }, on: (_: string, hear: (message: { text(): string }) => void) => { says.push(hear) } }
+  return { scripts, says, browser: { newContext: async () => context } as unknown as Browser }
+}
+
+describe('every press once more', () => {
+  test('is off as long as nobody asks for it', async () => {
+    for (const nothing of [undefined, '']) expect(pressAgain(nothing)).toBeNull()
+    const { browser, scripts } = made()
+    const { newContext } = browser
+    expect(withPressAgain(browser, null)).toBe(browser)
+    expect(browser.newContext).toBe(newContext)
+    await browser.newContext()
+    expect(scripts).toEqual([])
+  })
+
+  test('a word that it does not know is refused, so that nobody takes a run without it for one with it', () => {
+    expect([pressAgain('twice'), pressAgain('lost')]).toEqual(['twice', 'lost'])
+    for (const wrong of ['1', 'Twice', 'on']) expect(() => pressAgain(wrong)).toThrow(`NEXGILE_E2E_PRESS_AGAIN is "${wrong}": "twice" or "lost"`)
+  })
+
+  test('each page gets it, and only what it tells goes into the log', async () => {
+    const log = `${process.env.TMPDIR ?? '/tmp'}/press-again-${process.pid}-${Date.now()}.jsonl`
+    const { browser, scripts, says } = made()
+    await withPressAgain(browser, 'lost', log).newContext()
+    expect(scripts).toEqual([{ how: 'lost', mark: '[press-again] ' }])
+    for (const text of ['something of the page', '[press-again] {"second":"same key"}']) for (const hear of says) hear({ text: () => text })
+    expect(await Bun.file(log).text()).toBe('{"second":"same key"}\n')
+    await Bun.file(log).delete()
+  })
+})

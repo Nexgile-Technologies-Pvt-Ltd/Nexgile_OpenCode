@@ -12,6 +12,7 @@ import {
   CLOUD_PATH_REFUSAL,
   classifyCloudPath,
   classifyCloudSearchRoot,
+  isClosedInCloud,
   cloudDenyList,
   cloudFileToolRefusal,
   getCloudDenyList,
@@ -157,10 +158,18 @@ linuxOnly('the deny list', () => {
     expect(classifyCloudSearchRoot('/usr')).toBeNull()
   })
 
+  it('closes the same paths, and a folder that holds one, for what a person asks the app for; on the desktop none', () => {
+    const closed = [join(config, 'credentials.enc'), join(data, '.lease'), join(checkout, 'config-link'), config, data, join(home, '.claude', 'projects', 'a.jsonl'), join(tmpdir(), '.nexgile-claude', SESSION, 'x')]
+    const open = [join(checkout, 'app.ts'), checkout, join(session, 'notes.md'), join(config, 'worktrees')]
+    for (const path of closed) expect([path, isClosedInCloud(path, { NEXGILE_SANDBOX_REQUIRED: '1', HOME: home })]).toEqual([path, true])
+    for (const path of open) expect([path, isClosedInCloud(path, { NEXGILE_SANDBOX_REQUIRED: '1' })]).toEqual([path, false])
+    for (const path of closed) expect([path, isClosedInCloud(path, {})]).toEqual([path, false])
+  })
+
   it('defaults to the folders the process was started with', () => {
     setCloudDenyList(null)
     const list = getCloudDenyList({ NEXGILE_RUNNER_DATA_DIR: '/data', NEXGILE_CONFIG_DIR: '/data/config', HOME: '/data/home' })
-    expect(list.map(e => e.path)).toEqual(['/proc', '/sys', '/run/nexgile', '/run/nexgile-bootstrap', '/data/.nexgile-volume.json', '/data/.lease', '/data/config', '/data/config/browser', '/data/home/.claude/.credentials.json'])
+    expect(list.map(e => e.path)).toEqual(['/proc', '/sys', '/run/nexgile', '/run/nexgile-bootstrap', '/data/.nexgile-volume.json', '/data/.lease', '/data/config', '/data/config/browser', '/data/home/.claude/.credentials.json', join(tmpdir(), '.nexgile-claude')])
   })
 })
 
@@ -298,6 +307,28 @@ linuxOnly('runPreToolUseChecks in the cloud', () => {
         expect(JSON.stringify(result)).not.toContain(CLOUD_PATH_REFUSAL)
       }
     }
+  })
+})
+
+linuxOnly("what the Claude engine wrote of the commands of each chat (CTL-8)", () => {
+  const temp = join(tmpdir(), '.nexgile-claude')
+  const asked = (tool: string, path: string, sessionId?: string) => cloudFileToolRefusal(tool, toolInput(tool, path), { cwd: checkout, sessionId, sessionPath: session })?.pathClass ?? null
+
+  it("is open to the chat's own file tools, and to those of no other", () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    for (const tool of SEVEN) {
+      expect([tool, asked(tool, join(temp, SESSION, 'tasks', 'b1.output'), SESSION)]).toEqual([tool, null])
+      for (const path of [join(temp, `${SESSION}-b`, 'tasks', 'b1.output'), join(temp, SESSION, '..', 'other', 'x'), temp]) expect([tool, path, asked(tool, path, SESSION)]).toEqual([tool, path, 'run'])
+      expect(asked(tool, join(temp, SESSION, 'tasks', 'b1.output'))).toBe('run')
+    }
+  })
+
+  it('goes into no attachment, whose text would have the values', () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    const attached = (path: string) => cloudFileToolRefusal('mcp__session__call_llm', { attachments: [path] }, { cwd: checkout, sessionId: SESSION, sessionPath: session })?.pathClass
+    expect(attached(join(temp, SESSION, 'tasks', 'b1.output'))).toBe('run')
+    expect(attached('~/.claude/projects/x/tool-results/1.txt')).toBe('home')
+    expect(asked('Read', join(home, '.claude', 'projects', 'x', 'tool-results', '1.txt'), SESSION)).toBeNull()
   })
 })
 

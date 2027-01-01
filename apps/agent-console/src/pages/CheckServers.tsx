@@ -9,6 +9,7 @@ import { useTexts } from '../state/console.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { visible } from '../ui/outside.ts'
+import { Failed } from '../ui/Page.tsx'
 import { Switch } from '../ui/Switch.tsx'
 import type { AreaOfMe } from './index.ts'
 import { type FromOrganization, OfOrganization } from './organization.tsx'
@@ -171,7 +172,7 @@ function Form(props: CardProps) {
     if (tries > 0) box.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled')?.focus()
   }, [tries])
   const fold = { isOpen, onOpen: setOpen }
-  if (form === null) return <Facts {...props} {...fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</Facts>
+  if (form === null) return <Facts {...props} {...fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}</Facts>
 
   const { now, file, draft, change, setting } = form
   const shown = draft ?? now
@@ -268,7 +269,7 @@ export function Places({ server: { name }, check, file, change }: OfServer) {
   const isWrong = places.length === 0
   return (
     <fieldset className="min-w-0" aria-invalid={isWrong} aria-describedby={isWrong ? `${id}-problem` : undefined}>
-      <legend className="font-medium break-words">{t('content.checks.where', { name: visible(name) })}</legend>
+      <legend className="font-medium wrap-anywhere">{t('content.checks.where', { name: visible(name) })}</legend>
       <div className="flex flex-wrap gap-x-5">
         {PLACES.map((place: CheckPlace) => (
           <label key={place} className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">

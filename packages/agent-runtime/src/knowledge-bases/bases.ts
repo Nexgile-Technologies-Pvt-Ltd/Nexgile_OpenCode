@@ -582,14 +582,15 @@ export class KnowledgeBases {
     return { row, edition }
   }
 
-  /** Who may read this document from now on, in every version. Null: whoever may search in the base. */
-  async setReaders(areaId: string, asker: Asker, id: string, name: string, readers: readonly string[] | null): Promise<void> {
+  /** Who may read this document from now on, in every version. Null: whoever may search in the base. `was`: who could, when somebody last looked; another change since then is not overwritten. */
+  async setReaders(areaId: string, asker: Asker, id: string, name: string, readers: readonly string[] | null, was?: readonly string[] | null): Promise<void> {
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
       const isHidden = await this.isHidden(tx, base, asker, name)
       const now = (await readersOf(tx, base.shelf, [name])).get(name)
       if (!isHidden && now !== undefined && isFromThere(now)) throw new BaseRefused('rights_there', 'This document has the rights of the system that it comes from. Change there who may read it.')
+      if (!isHidden && now !== undefined && was !== undefined && !isSameReaders(now, was) && !isSameReaders(now, readers)) throw new BaseRefused('changed', 'Somebody else has changed meanwhile who may read this document. Look at it again.')
       if (isHidden || !(await setReaders(tx, base.shelf, name, readers))) throw new BaseRefused('not_there', 'There is no such document in this knowledge base.')
       await addAreaEvent(tx, clock, { type: 'base.readers_changed', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, documents: 1, readers: readers === null ? null : [...readers] } })
     }, 'bases.readers')
@@ -778,6 +779,7 @@ const NO_NUMBERS = { added: null, changed: null, removed: null, documents: null,
 /** As many as a list gives when nobody says how many, and at the most. */
 const mostOf = (limit = 50): number => Math.min(limit, 200)
 const namedIn = (rows: ReadonlyArray<Pick<VersionRow, 'named'>>): string[] => rows.flatMap(({ named }) => named.map(({ name }) => name))
+const isSameReaders = (one: readonly string[] | null, other: readonly string[] | null): boolean => JSON.stringify(one?.toSorted() ?? null) === JSON.stringify(other?.toSorted() ?? null)
 const notForYou = () => new BaseRefused('not_there', 'There is no such document in this version, or it is not for you.')
 
 /** Whose the files are that this one hands in for a base. */

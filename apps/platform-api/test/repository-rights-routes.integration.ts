@@ -100,8 +100,12 @@ const NAMES_NONE: Readonly<Record<string, string>> = {
   'sharedChats.entries': OF_A_SHARE,
   'sharedChats.file': OF_A_SHARE,
   'chatMoves.content': 'what somebody packed of their own chat; its workspace is asked for first, and a closed one refuses',
+  'security.packages.get': 'numbers, of the repositories that are open to the person',
   'tasks.read': 'a runner says it of its own workspace, and only to who has a place there (repository-rights-work.integration.ts)',
 }
+
+/** A packed file, in which this test cannot look for a name: where the person may read none of what is in it, there is no file. */
+const PACKED = new Set(['security.packages.files'])
 
 /** The world of this test has no runners and no Git host, so some routes fail for everybody. */
 const brokenAnyway = new Map<string, string>()
@@ -176,7 +180,7 @@ test('no route of Cowork names a repository that the person may not read, nor ta
     // the repository stands in the address: so the answer says nothing of it at all
     const isIn = (part: unknown) => repositoryIdsIn([part]).some((r) => ids.includes(r))
     const isAbout = route.method === 'GET' && isIn(input.params)
-    let isRefused = route.method === 'GET' && isIn(input.query)
+    let isRefused = route.method === 'GET' && (isIn(input.query) || PACKED.has(id))
     const isTaking = door === 'takes' && repositoryIdsIn([input.params, input.query, input.body]).some((r) => ids.includes(r))
     if (route.method === 'GET') {
       const open = await ask(ctx.members.A.owner)

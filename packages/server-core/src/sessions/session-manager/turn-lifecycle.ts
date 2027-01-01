@@ -63,6 +63,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     this.persistSession(managed)
     endTurnGit.call(this, managed)
     this.cloudSignInHost?.turnEnded(managed.id)
+    this.ownSecretsHost?.turnEnded(managed.id)
     messageRulesOf(managed.id)?.rests(managed.id)
     turnOfTaskEnded.call(this, managed)
     endTurnSignIns.call(this, managed)

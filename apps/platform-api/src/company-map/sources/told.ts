@@ -15,7 +15,7 @@ export interface ToldAt {
 }
 export interface ToldRow extends ToldAt {
   system: string
-  state: 'ready' | 'failing' | 'checking'
+  state: 'ready' | 'failing' | 'checking' | 'paused'
   exact: string[]
   short: string[]
   isOnlyHere: boolean

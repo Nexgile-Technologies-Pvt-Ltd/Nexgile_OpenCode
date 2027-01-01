@@ -33,7 +33,7 @@ import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
-import { onDevelopmentServer } from '../support/perf.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sameNames } from '../support/same-names.ts'
 import { sideways } from '../support/sideways.ts'
@@ -49,8 +49,11 @@ import { looksDifferent } from './support/style-order.ts'
 import { missedByThumb } from './support/thumb.ts'
 import { typedIsLost } from './support/typed-stays.ts'
 
-/** So many pages at a time: a person may have five live connections to a project. */
-const LANES = 4
+/**
+ * So many pages at a time: a person may have five live connections to a project. Beside other tests it is two: three of these tests with four
+ * pages each took all the memory of a machine at GitHub, and then a page opened after half a minute or not at all.
+ */
+const lanes = () => (test.info().config.workers === 1 ? 4 : 2)
 /** So many pages of one kind, such as the items of a list, are looked at. */
 const OF_A_KIND = 3
 /** Under these the next part of the address is the name of a thing. */
@@ -291,7 +294,7 @@ async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page,
   for (const one of windows) {
     const pages = new Pages(first)
     const isPhone = one.look === 'phone' || one.isPhone === true
-    await Promise.all(Array.from({ length: LANES }, async () => {
+    await Promise.all(Array.from({ length: lanes() }, async () => {
       const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: isPhone, isMobile: isPhone })
       try {
         await walk(context, base, pages, one, found, notTheirs)
@@ -331,7 +334,7 @@ test('made larger by 200 and 400 percent, and with letters twice as large, every
 test('every page looks the same whichever of its style files was loaded last @perf', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
-  test.skip((await onDevelopmentServer(shop.team.owner.page)) || browserName !== 'chromium', 'for the files of the built app; the rule is the same in every browser')
+  test.skip((await isDevelopmentVersion(shop.team.owner.page)) || browserName !== 'chromium', 'for the files of the built app; the rule is the same in every browser')
   expect((await walkAs(browser, shop, 'the Owner, by another way', shop.team.owner.page, STYLES, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 

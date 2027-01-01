@@ -8,6 +8,7 @@
  *
  * A table of another project, and one that is gone, is WEB-01's not-found page.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -149,7 +150,7 @@ function Loader({ org, project, tableId, client }: PageProps) {
           describe={tablesProblem}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
-            await client.call('specs.configTables.remove', { params })
+            await unlessGone(client.call('specs.configTables.remove', { params }))
             navigateShell(configTablesPath(org.slug, project.key), { isGone: true })
           }}
         />

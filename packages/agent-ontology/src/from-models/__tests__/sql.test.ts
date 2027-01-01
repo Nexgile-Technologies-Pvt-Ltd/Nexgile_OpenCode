@@ -14,7 +14,7 @@ function say(text: string, { filled = [], ...options }: SqlOptions & { filled?: 
   const notes = new Notes()
   const names = { find: (name: readonly string[]) => ({ is: 'column' as const, column: { table: 'orders', field: name.at(-1)! } }) }
   try {
-    const whole = new Formula('orders', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, canBeMissing: ({ field }) => !filled.includes(field), learn: () => undefined }, notes).outside(readSql(text, options), yes(true))
+    const whole = new Formula('orders', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, isLearned: () => false, canBeMissing: ({ field }) => !filled.includes(field), learn: () => undefined }, notes).outside(readSql(text, options), yes(true))
     const { formula, where } = withWhere(whole)
     for (const part of [write(formula), ...(where ? [write(where)] : [])]) expect([part, parseExpression(part, { inRows: true }).ok]).toEqual([part, true])
     return `${write(formula)}${where ? ` where ${write(where)}` : ''}${notes.all.map(({ code, name }) => ` [${code}${name ? ` ${name}` : ''}]`).join('')}`
@@ -132,6 +132,11 @@ describe('a formula in SQL', () => {
       'count(*) filter (where year(paid_on) = 2026)': 'count() where paid_on >= 2026-01-01 and paid_on < 2027-01-01',
       'count(*) filter (where extract(year from paid_on) >= 2026)': 'count() where paid_on >= 2026-01-01',
       'count(*) filter (where paid_on > current_date)': 'count() where paid_on > today()',
+      "count(*) filter (where paid_on > current_date - interval '30 days')": 'count() where days_between(today(), paid_on) > -30',
+      'count(*) filter (where paid_on == current_date + interval 2 weeks)': 'count() where days_between(today(), paid_on) == 14',
+      "count(*) filter (where paid_on > date_sub(current_date, interval '7' day))": 'count() where days_between(today(), paid_on) > -7',
+      "count(*) filter (where paid_on > current_date - interval '1 month')": 'no: function: interval',
+      'count(*) filter (where paid_on - interval 3 days > sent_on)': 'no: no_number',
       'count(*) filter (where sent_on > paid_on)': 'count() where sent_on > paid_on',
       'count(*) filter (where at > seen)': 'no: time_of_day',
       "count(*) filter (where paid_on between '2026-01-01' and '2026-01-31')": 'count() where paid_on >= 2026-01-01 and paid_on <= 2026-01-31',
@@ -167,6 +172,12 @@ describe('a formula in SQL', () => {
     expect(say(`${'('.repeat(80)}sum(total)${')'.repeat(80)}`)).toBe('no: too_large')
     expect(say(`sum(total)${' + 1'.repeat(6_000)}`)).toBe('no: too_large')
     expect(say(`${'not '.repeat(5_000)}flag`)).toBe('no: too_large')
+  })
+  test('the unit of a distance of days is no name, wherever the formula is taken apart', () => {
+    each({
+      'avg(datediff(day, ordered_on, shipped_on))': 'average(days_between(ordered_on, shipped_on))', 'sum(case when flag then datediff(DAY, ordered_on, shipped_on) else 0 end)': 'sum(days_between(ordered_on, shipped_on)) where flag',
+      'sum(date_diff(shipped_on, ordered_on, day))': 'sum(days_between(ordered_on, shipped_on))', 'sum(datediff(hour, ordered_on, shipped_on))': 'no: function: datediff',
+    })
   })
   test('in Databricks a text may stand in double quotes, and a backslash begins a sign', () => {
     each({ 'count(*) filter (where state = "paid")': 'count() where state == "paid"', "count(*) filter (where state = 'O\\'Brien')": 'count() where state == "O\'Brien"', 'sum(`total`)': 'sum(total)' }, { doubleQuotes: 'text', backslash: true })

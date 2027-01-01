@@ -142,3 +142,14 @@ describe('again with a newer file', () => {
     expect((await merged(first.map, draft(semantic(), [], 'other shop'), LATER)).report).toMatchObject({ added: ['object/order-2', 'number/turnover-2'], unchanged: [] })
   })
 })
+
+test('a number that its model hides from people says so', () => {
+  const dbt = 'semantic_models:\n  - name: o\n    model: ref(\'o\')\n    measures: [{ name: m, agg: sum, expr: a }]\nmetrics:\n  - { name: shown, type: simple, type_params: { measure: m } }\n  - { name: step, type: simple, hidden: true, type_params: { measure: m } }\n'
+  const bim = JSON.stringify({ model: { tables: [{ name: 'o', columns: [{ name: 'a', dataType: 'double' }], partitions: [{ source: { type: 'entity', entityName: 'o' } }], measures: [{ name: 'shown', expression: 'SUM(o[a])' }, { name: 'step', expression: 'SUM(o[a])', isHidden: true }] }] } })
+  for (const [path, text] of [['m.yml', dbt], ['model.bim', bim]] as const) {
+    const read = readModel([{ path, text }])
+    if (!read.ok) throw new Error(read.message)
+    const { numbers } = draftFromModel({ model: read.model, ref: 'shop', readAt: '2027-01-01' })
+    expect(numbers.map(({ name, notes }) => [name.toLowerCase(), notes.some(({ code }) => code === 'hidden')])).toEqual([['shown', false], ['step', true]])
+  }
+})

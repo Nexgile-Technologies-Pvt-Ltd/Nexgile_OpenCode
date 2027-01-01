@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Link2, Quote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
@@ -334,12 +335,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
     ...(quotes ? { quoteTotal: quotes.total } : {}),
     onRemoveQuote: (quoteId) =>
       void run(quoteId, async () => {
-        try {
-          await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
-        } catch (error) {
-          // removed by someone else meanwhile: gone either way
-          if (!feedbackProblem(error).gone) throw error
-        }
+        await unlessGone(client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } }))
         setQuotes((current) => (current ? { quotes: current.quotes.filter((q) => q.id !== quoteId), total: Math.max(0, current.total - 1) } : current))
       }),
     editing: editing ? (

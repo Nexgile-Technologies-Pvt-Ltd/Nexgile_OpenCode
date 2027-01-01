@@ -5,6 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STANDARDS_API_LIMITS, type StandardException, type StandardRuleRef } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -212,7 +213,7 @@ export function WithdrawExceptionDialog({ client, orgId, exception, onDone, onCl
       busyLabel={t('specs.standards.decide.saving')}
       describe={standardsProblem}
       onConfirm={async () => {
-        await client.call('specs.standards.withdraw', { params: { orgId, exceptionId: exception.id } })
+        await unlessGone(client.call('specs.standards.withdraw', { params: { orgId, exceptionId: exception.id } }))
         onDone()
       }}
       onClose={onClose}

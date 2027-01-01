@@ -12,6 +12,7 @@ import { hostNameKey } from '../../shell/git-host-name'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { gitSettingsPath } from './agents-model'
+import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
 import { choicesOf, RepositorySearch, type ChatRepository } from './repository-search'
 import { useWorkspaceUploads } from './UploadedCodeChoice'
@@ -66,6 +67,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
     if (onlyId && onlyName && onlyProvider) onChange({ id: onlyId, fullName: onlyName, provider: onlyProvider })
   }, [onlyId, onlyName, onlyProvider, onChange])
 
+  const forThem = useNoneWords(orgId)
   const row = (repository: ChatRepository, name: string, line: string, { isOff = false, Icon = GitBranch } = {}) => (
     <label key={repository.id} className="code-choice" data-code-choice={repository.fullName}>
       <input type="radio" name={id} checked={value?.id === repository.id} disabled={isOff} onChange={() => onChange({ id: repository.id, fullName: repository.fullName, provider: repository.provider })} />
@@ -81,8 +83,8 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
       <legend>{t('cloud.start.code.title')}</legend>
       {none ? (
         <p className="chat-note">
-          {mayConnect ? t('cloud.start.code.none') : t('cloud.start.code.noneAsk')}
-          {mayConnect && <> <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></>}
+          {forThem ? t(forThem.sentence) : mayConnect ? t('cloud.start.code.none') : t('cloud.start.code.noneAsk')}
+          {mayConnect && !forThem && <> <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></>}
         </p>
       ) : (
         <div className="code-search">

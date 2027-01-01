@@ -15,7 +15,7 @@ import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { isOwnBudget } from '../../modules/usage/budget-gate.ts'
 import type { RefusedAtDoor } from '../threads/refused.ts'
-import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, refusedAtDoor, sendMessage, startThread, stopThread } from '../threads/service.ts'
+import { checkedFiles, type DoorCaller, mayWork, needsNewWorkspace, type OutsideFileInput, refusedAtDoor, sendMessage, startThread, stopThread } from '../threads/service.ts'
 import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { nameOfOrg, offerLink, takeCode } from './accounts.ts'
 import { pressed, releasePress } from './asks.ts'
@@ -311,7 +311,7 @@ export async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.fi
 export const withoutWords = (files: readonly OutsideFileInput[]): string => (files.length === 1 ? 'See the attached file.' : 'See the attached files.')
 
 /** Says why the app did not take it, where that is a reason that a person can read. False: it is no such reason. */
-async function refused(d: Desk, error: unknown): Promise<boolean> {
+async function refused(d: Desk, error: unknown, asked: 'start' | 'message' | 'stop'): Promise<boolean> {
   if (!isApiError(error)) return false
   const reason = (error.details as { reason?: string } | undefined)?.reason
   const text =
@@ -319,7 +319,7 @@ async function refused(d: Desk, error: unknown): Promise<boolean> {
     : error.code === 'quota_exceeded' || error.code === 'rate_limited' ? WORDS.limits
     : reason === 'too_many_waiting' ? WORDS.too_many_waiting
     : error.code === 'validation_failed' ? WORDS.too_long
-    : error.code === 'forbidden' || error.code === 'not_found' ? WORDS.not_there
+    : error.code === 'forbidden' || error.code === 'not_found' || needsNewWorkspace(error) ? (asked === 'start' ? WORDS.no_workspace : WORDS.not_there)
     : WORDS.failed
   d.env.logger.info('A message from a chat was not taken', { event: 'cowork_chat.not_taken', org_id: d.orgId, program_id: d.program.id, code: error.code, reason })
   await inOrg(d, 'refused', async (tx) => {
@@ -366,7 +366,7 @@ async function passOn(d: Desk, { account, room }: Linked, c: ConversationRow, th
   } catch (error) {
     const reason = isApiError(error) ? (error.details as { reason?: string } | undefined)?.reason : undefined
     if (reason === 'never_started' || reason === 'access_lost') return false
-    if (await refused(d, error)) return true
+    if (await refused(d, error, 'message')) return true
     throw error
   }
 }
@@ -470,7 +470,7 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     })
     if (!created) await inOrg(d, 'again', (tx) => endIn(tx, d, 'started_before'))
   } catch (error) {
-    if (await refused(d, error)) return
+    if (await refused(d, error, 'start')) return
     throw error
   }
   await bringMissed(d)
@@ -635,7 +635,7 @@ export async function stop(d: Desk, { account, room, conversation: c }: Linked):
   try {
     await stopThread(callerOf(d, account.userId, room), thread.id)
   } catch (error) {
-    if (await refused(d, error)) return
+    if (await refused(d, error, 'stop')) return
     throw error
   }
   // the message of its end says who stopped it

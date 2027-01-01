@@ -116,12 +116,12 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
             {isFirst && beside}
             <section aria-label={t('models.provider.list')} hidden={providers.length === 0 && search !== ''} className="grid grid-cols-[minmax(0,1fr)] gap-4">
               {data.newOnes.map(({ name, by, reason }) => (
-                <Notice key={name} title={t('models.provider.new.waits', { name: visible(name) })}>
+                <Notice key={name} titleId={`waits-${name}`} title={t('models.provider.new.waits', { name: visible(name) })}>
                   <p className="wrap-anywhere">
                     {visible(by.name ?? t('shell.somebody'))}: {visible(reason)}
                   </p>
                   {maySee({ needs: 'settings.proposals' }, area.roles) && (
-                    <Link to={areaPath(area.id, 'changes')} className="font-medium underline underline-offset-2">
+                    <Link to={areaPath(area.id, 'changes')} aria-describedby={`waits-${name}`} className="font-medium underline underline-offset-2">
                       {t('models.closed.changes')}
                     </Link>
                   )}

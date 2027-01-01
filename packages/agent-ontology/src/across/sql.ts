@@ -7,6 +7,7 @@ import { tableIn, type ColumnSort, type PlainSql } from '../from-sql/plain.ts'
 import { redshiftSql } from '../from-sql/redshift.ts'
 import { snowflakeSql } from '../from-sql/snowflake.ts'
 import type { SqlEngine } from '../from-sql/describe.ts'
+import { isDayOfOracle } from '../questions/key-sql.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 
 export interface KeySql {
@@ -22,6 +23,8 @@ export interface KeySql {
   cut(key: string, letters: number): string
   /** The first letters of it. */
   first(key: string, letters: number): string
+  /** Whether it is made of the signs of a keyboard alone, without a blank. */
+  plain(key: string): string
   /** Something to put keys into an order that says nothing about them, and that is the same each time. */
   mixed(key: string): string
 }
@@ -44,6 +47,7 @@ const usual = (key: KeySql['key'], length: string, position: (key: string, place
   end: (one, letters) => `upper(right(${one}, ${letters}))`,
   before: (one, place) => `case when ${position(one, place)} > 0 then left(${one}, ${position(one, place)} - 1) else ${one} end`,
   first: (one, letters) => `left(${one}, ${letters})`,
+  plain: (one) => `regexp_replace(${one}, '[^!-~]', '') = ${one}`,
   cut: (one, letters) => `left(${one}, case when ${length}(${one}) > ${letters} then ${length}(${one}) - ${letters} else 0 end)`,
 })
 const warehouse = (engine: 'snowflake' | 'databricks' | 'bigquery' | 'redshift', order: string): KeySql => usual((name, sort) => `collate(trim(${text(engine)(name, sort)}), '${order}')`, engine === 'redshift' ? 'len' : 'length', QUESTION_SQL[engine].position, (key) => `md5(${key})`)
@@ -54,16 +58,18 @@ const mysql = usual(mysqlKey, 'char_length', (key, place) => `locate(${place}, $
 export const KEY_SQL: Readonly<Record<SqlEngine, KeySql>> = {
   postgresql: usual((name, sort) => `btrim((${text('postgresql')(name, sort)})::text) collate "C"`, 'length', QUESTION_SQL.postgresql.position, // a server with rules for its cryptography has no md5, and a text with a \ in it is no list of bytes
     (key) => `sha256(replace(${key}, chr(92), '/')::bytea)`),
-  sqlserver: usual((name, sort) => `ltrim(rtrim(cast(${text('sqlserver')(name, sort)} as nvarchar(4000)))) collate Latin1_General_100_BIN2`, 'len', (key, place) => `charindex(${place}, ${key})`, (key) => `hashbytes('SHA2_256', ${key})`),
+  sqlserver: { ...usual((name, sort) => `ltrim(rtrim(cast(${text('sqlserver')(name, sort)} as nvarchar(4000)))) collate Latin1_General_100_BIN2`, 'len', (key, place) => `charindex(${place}, ${key})`, (key) => `hashbytes('SHA2_256', ${key})`), plain: (key) => `patindex(N'%[^!-~]%', ${key}) = 0` },
   mysql, mariadb: mysql,
   oracle: {
-    key: (name, sort) => `trim(${text('oracle')(name, sort)}) collate binary`,
+    // its days have an hour too, and only one without an hour is the key of a row
+    key: (name, sort) => (isDayOfOracle(sort) ? `case when ${name} = trunc(${name}) then to_char(${name}, 'YYYY-MM-DD') end collate binary` : `trim(${text('oracle')(name, sort)}) collate binary`),
     // an empty text is nothing there
     filled: (key) => `${key} is not null`,
     letters: (key) => `length(${key})`,
     end: (key, letters) => `upper(substr(${key}, -${letters}))`,
     before: (key, place) => `case when instr(${key}, ${place}) > 0 then substr(${key}, 1, instr(${key}, ${place}) - 1) else ${key} end`,
     first: (key, letters) => `substr(${key}, 1, ${letters})`,
+    plain: (key) => `regexp_replace(${key}, '[^!-~]', '') = ${key}`,
     cut: (key, letters) => `substr(${key}, 1, greatest(length(${key}) - ${letters}, 0))`,
     mixed: (key) => `standard_hash(${key}, 'SHA256')`,
   },

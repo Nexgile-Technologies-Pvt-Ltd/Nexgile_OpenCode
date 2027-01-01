@@ -213,6 +213,7 @@ export class ClaudeAgent extends BaseAgent {
       sessionPath: getSessionPath(this.workspaceRootPath, sessionId),
       // a session kept apart sees its own folder of the workspace's only
       ...(isSessionKeptApart(sessionId) ? {} : { workspaceRootPath: this.workspaceRootPath }),
+      ownSecretsOf: () => sessionId,
       log: (msg) => this.onDebug?.(msg),
     });
     return this.sessionSandbox;

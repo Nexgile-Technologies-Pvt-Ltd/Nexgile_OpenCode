@@ -95,6 +95,7 @@ installation tokens).
 | `POST /internal/v1/runner/refresh` | session | 10 per hour | `runner.token_refreshed` |
 | `POST /internal/v1/runner/heartbeat` | session | 6 per minute | none (state, not a setting) |
 | `POST /internal/v1/runner/git-credentials` | session | 60 per hour | `git.token.issued` (purpose `runner`, the instance), by PLT-05's token service |
+| `GET /internal/v1/runner/people` | session | 120 per minute | none (reads only): who may do what in the workspace now, asked right before a merge ([roles.md](roles.md#what-the-agent-may-do-for-somebody)) |
 | `GET /internal/v1/runner/protector-key` | session | 30 per hour | `runner.protector_key_delivered` (key ids only) |
 | `GET /internal/v1/runner/secrets` | session | 30 per hour | `secret.delivered` (names only), once per instance and version |
 | `POST /internal/v1/runner/events` | session | 120 per minute | the security event types through PLT-10's sink (`repository.trusted`, `repository.untrusted`) |

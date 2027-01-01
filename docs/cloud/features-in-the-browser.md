@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (752 of the app's 1013 client methods go to it). Another 79 are answered by the browser tab itself:
+run on the cloud runner (752 of the app's 1014 client methods go to it). Another 79 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -64,7 +64,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (182 methods)
+## What is not in the browser (183 methods)
 
 The controls for these are not shown in the web app.
 
@@ -233,6 +233,7 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | auth | `showLogoutConfirmation` | The desktop app's "Reset" question. |  |
 | cloudAccount | `addCloudWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |  |
 | cloudAccount | `listCloudWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |  |
+| cloudAccount | `openCloudTunnel` | The nexgile program of a computer reaches a cloud workspace with SSH, or one of its ports, as the person who is signed in there (CLI-4); a page of the browser cannot do SSH. |  |
 | cloudAccount | `signInToCloudAccount` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |  |
 | cloudAccount | `signInToCloudWithCode` | The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in. |  |
 | cloudAccount | `waitForCloudCode` | How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in. |  |

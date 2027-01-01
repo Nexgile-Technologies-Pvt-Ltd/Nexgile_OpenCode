@@ -15,6 +15,7 @@ import { TypedTextTrans } from '@/components/ui/typed-text-trans'
 import { useRegisterModal } from '@/context/ModalContext'
 import { exportChatMarkdown } from '@/hooks/export-chat'
 import { cn } from '@/lib/utils'
+import { reasonOf } from '../../shell/errors'
 import { branchCommands, repositoryOf } from './commands'
 import type { ComputerPlace } from './host-computer'
 
@@ -73,7 +74,11 @@ export default function ToComputerQuestion({ place, chatId, onClose }: { place: 
 /** The chat's branch, with what is only in the workspace so far. */
 function Branch({ place: { client, orgId, workspaceId }, chatId }: { place: ComputerPlace; chatId: string }) {
   const { t } = useTranslation()
-  const [answer, lookAgain] = useAnswer<ChatMoveLookAnswer>(useCallback(() => client.call('chatMoves.look', { params: { orgId, workspaceId }, body: { chatId } }), [client, orgId, workspaceId, chatId]))
+  // An older workspace, or one that did not hear yet that this was turned on, does not know the question: that is not a folder that changed
+  const [answer, lookAgain] = useAnswer<ChatMoveLookAnswer | { state: 'outdated' }>(useCallback(() => client.call('chatMoves.look', { params: { orgId, workspaceId }, body: { chatId } }).catch((error: unknown) => {
+    if (reasonOf(error) === 'workspace_outdated') return { state: 'outdated' as const }
+    throw error
+  }), [client, orgId, workspaceId, chatId]))
   const [isCopied, setCopied] = useState(false)
   const said = answer.state === 'ready' ? answer.value : null
   useEffect(() => {
@@ -83,6 +88,7 @@ function Branch({ place: { client, orgId, workspaceId }, chatId }: { place: Comp
   }, [said, lookAgain])
 
   if (answer.state === 'failed') return <Note>{t('chat.toComputer.problem.folder')}<Again onClick={lookAgain} /></Note>
+  if (said?.state === 'outdated') return <Note>{t('chat.toComputer.problem.workspaceOutdated')}<Again onClick={lookAgain} /></Note>
   if (said?.state !== 'ready') return <Waiting>{t('chat.toComputer.looking')}</Waiting>
   const repository = repositoryOf(said.look)
   if (!repository) return <p className="text-label text-foreground">{t('cloud.toComputer.noFolder')}</p>

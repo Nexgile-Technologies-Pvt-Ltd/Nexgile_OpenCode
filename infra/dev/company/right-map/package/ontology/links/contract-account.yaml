@@ -1,0 +1,10 @@
+id: contract-account
+title: belongs to
+description: Some contracts name an account that is not there.
+from: { object: contract, fields: [account_no] }
+to: { object: account, fields: [account_no] }
+many: from
+state: approved
+source: { kind: database, ref: crm, place: crm.contracts.account_no }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

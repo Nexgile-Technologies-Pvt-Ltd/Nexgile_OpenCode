@@ -50,6 +50,13 @@ export interface ReadLabel {
   run: string | null
 }
 
+export interface Reader {
+  id: string
+  hasRowRules: boolean
+  /** Each of these tables has to have a rule of its own that holds for the account. Without them it is enough that one of those that are read has. */
+  everyTable?: readonly TablePath[]
+}
+
 export interface ReadRequest {
   question: Question
   /** The most rows of the answer. */
@@ -58,7 +65,7 @@ export interface ReadRequest {
   allowed?: Allowed
   label?: ReadLabel
   /** The person in whose name it is read, for the rules of the database about rows. */
-  person: { id: string; hasRowRules: boolean } | null
+  person: Reader | null
   /** The database ends the read after this time. */
   timeoutMs: number
   /** Whoever asks waits so long all in all, for a warehouse that has to wake up first. */
@@ -122,9 +129,9 @@ export interface Session {
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs?: number): Promise<Array<Record<string, unknown>>>
   /**
    * So many bytes a query would read, as the system says it before it runs. Nothing is read for it. Null: the system does not say it for this one.
-   * Rejects with a `SqlFailure`, also when something is wrong with the query. `tables`: those that it reads.
+   * Rejects with a `SqlFailure`, also when something is wrong with the query. `tables`: those that it reads. `person`: in whose name, because a rule about rows can ask for it already then.
    */
-  estimate?(question: Extract<Question, { kind: 'query' }>, tables: readonly TablePath[], signal: AbortSignal): Promise<number | null>
+  estimate?(question: Extract<Question, { kind: 'query' }>, tables: readonly TablePath[], signal: AbortSignal, person?: string): Promise<number | null>
   /** For the same readers, of a system that says at addresses of its own what is in it. */
   service?: { place(): { database: string; schema: string | null }; ask(asked: Asked, signal: AbortSignal): Promise<unknown> }
   /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */

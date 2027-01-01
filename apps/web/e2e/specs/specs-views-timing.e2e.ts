@@ -30,7 +30,7 @@ import { cpus } from 'node:os'
 import type { Browser, Page } from '@playwright/test'
 import type { WorkItemQueryPage } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
-import { onDevelopmentServer } from '../support/perf.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { steady } from '../support/waits.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
@@ -113,7 +113,7 @@ test('roadmap timing: 5,000 dated items at month zoom scrolled for 5 s (frames l
 
 test('@perf roadmap timing: 5,000 dated items at month zoom scrolled for 5 s, the middle of 5 passes 95 % on time (Chromium, built app)', async ({ browser, browserName, page, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-  test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(600_000)
   const { passes, median } = await roadmapPasses({ browser, browserName, page, specsTeam })
   for (const s of passes) expect(s.bars).toBeLessThan(1_000)

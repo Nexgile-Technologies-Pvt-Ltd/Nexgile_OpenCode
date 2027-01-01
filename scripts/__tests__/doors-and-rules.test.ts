@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { COWORK_RIGHTS, COWORK_THREAD_DOORS, RIGHT_IDS, RULE_DOORS, RULE_KINDS, SETTINGS_KIND_NAMES } from '@nexgile/platform-client'
 import { DOCUMENT, documentOf } from '../../infra/tests/doors-and-rules/document.ts'
-import { faultsOf, pageOf, type Tried } from '../../infra/tests/doors-and-rules/page.ts'
+import { faultsOf, pageOf, together, type Tried } from '../../infra/tests/doors-and-rules/page.ts'
 import { type Door, DOOR_IDS, DOORS, DOORS_TO_COME, FIELDS, NO_COLUMN, NO_ROW, type Rule, RULE_IDS, RULES, RULES_TO_COME } from '../../infra/tests/doors-and-rules/table.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -112,6 +112,13 @@ describe('the page of the long walk', () => {
     expect(bad).toContain('1 of 1 tries came through')
     expect(bad).toContain('1 allowed tries were refused')
     for (const words of ['What is wrong', 'Max, in the workspace of Olivia', 'came through', 'was refused by mistake']) expect(bad).toContain(words)
+  })
+
+  test('puts runs with different rules together', () => {
+    const run = (rule: Tried['rule'], name: string) => ({ tried: [tried({ rule, phase: name })], phases: [{ name, seconds: 5 }], read: [{ who: 'Max', row: rule }] })
+    expect(together([run('merge', 'one'), run('budget', 'one'), run('budget', 'two')])).toMatchObject({
+      tried: [{ rule: 'merge' }, { rule: 'budget' }, { rule: 'budget' }], phases: [{ name: 'one', seconds: 10 }, { name: 'two', seconds: 5 }], read: [{ row: 'merge' }, { row: 'budget' }, { row: 'budget' }],
+    })
   })
 
   test('has a column for each door and a row for each rule, and counts who was refused what', () => {

@@ -14,6 +14,8 @@ export type FindingCode =
   | 'no_partner'
   | 'several_partners'
   | 'several_from'
+  | 'keys_same'
+  | 'key_lost'
   | 'no_answer'
   | 'unused_rows'
   | 'one_answer'

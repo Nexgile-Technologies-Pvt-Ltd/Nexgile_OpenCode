@@ -25,7 +25,7 @@ is connected to a project that the person can open, it knows the projects that i
 
 1. The runner asks platform-api on the internal listener, with its own credential: `POST /internal/v1/runner/specs-access` with the person's id.
    The workspace and the organisation come from the credential, never from the request.
-2. platform-api checks that the person is on the workspace's access list and is there: its owner, connected to it in the last 24 hours, or with a
+2. platform-api checks that the person is on the workspace's access list and is there: its owner, connected to it in the last 24 hours (also with SSH), or with a
    cloud run in it that runs or ended in the last 24 hours. Then it looks for projects that one of the workspace's repositories is connected
    to and that this person can open. In the workspace of the person's own chats without such a repository it takes those that the person can open.
    Which projects are named decides what the agent is told, not what it may do: that is the person's role in each project, at every call.

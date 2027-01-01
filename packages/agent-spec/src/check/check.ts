@@ -53,6 +53,7 @@ import { checkSigns } from './signs.ts'
 import { checkTables } from './tables.ts'
 import { checkOthers } from './others.ts'
 import { checkTeams } from './teams.ts'
+import { checkThings } from './things.ts'
 import { checkTimes } from './times.ts'
 import { checkTitles } from './titles.ts'
 import { Unfilled } from './unfilled.ts'
@@ -136,6 +137,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   for (const problem of [...documentProblems(pkg), ...fileProblems(pkg)]) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
   checkQuestions(known, add)
+  checkThings(known, add)
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
   const consequences = new Consequences(known, brokenOrders)

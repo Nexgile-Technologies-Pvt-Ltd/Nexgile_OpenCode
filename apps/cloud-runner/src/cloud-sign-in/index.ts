@@ -35,8 +35,8 @@ export interface CloudSignInsOptions {
   peopleAt(sessionId: string): readonly string[]
   /** A shell or a dev server of it runs. */
   runsStill(sessionId: string): boolean
-  /** The workspace's secrets by name: what somebody saved counts more than what is set here. */
-  saved(): Record<string, string>
+  /** The secrets that the commands of a place have by name, the workspace's and the person's own (CTL-8): what somebody saved counts more than what is set here. */
+  saved(place: string): Record<string, string>
   timeScale?: number
   /** For tests. */
   now?: () => number
@@ -162,6 +162,12 @@ export class CloudSignIns implements CloudSignInHost {
   shellChanged(sessionId: string): void {
     const place = this.places.get(shellOf(sessionId))
     if (place) void this.ask(place)
+  }
+
+  /** The commands of the place (a session's id, or `shellOf` a terminal) have other secrets now: one of them may take the place of a sign-in, or not any more. */
+  savedChanged(key: string): void {
+    const place = this.places.get(key)
+    if (place && place.held.length > 0) this.hold(place, place.held)
   }
 
   stop(): void {
@@ -311,7 +317,7 @@ export class CloudSignIns implements CloudSignInHost {
   private hold(place: Place, held: Held[]): void {
     place.held = held
     try {
-      writeFiles(place.folder, held, { thread: place.thread, saved: this.o.saved() })
+      writeFiles(place.folder, held, { thread: place.thread, saved: this.o.saved(place.key) })
     } catch (error) {
       logEvent('cloud_sign_in.tokens', { result: 'not_written', reason: said(error) }, 'error')
       return this.later(place, AGAIN_MS[1] * this.scale)
@@ -331,7 +337,7 @@ export class CloudSignIns implements CloudSignInHost {
   // ─── What the commands and the agent hear ────────────────────────────────
 
   private says(place: Place): SignedInAt[] {
-    const alone = new Set(usedByThemselves(place.held, this.o.saved()).map((one) => one.name))
+    const alone = new Set(usedByThemselves(place.held, this.o.saved(place.key)).map((one) => one.name))
     return place.held.map((item) => {
       const first = firstCommand(item, place.folder)
       return { name: item.name, cloud: item.settings.cloud, audience: item.audience, isUsedByItself: alone.has(item.name), ...(first !== null && { first }) }

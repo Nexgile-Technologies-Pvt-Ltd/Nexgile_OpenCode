@@ -109,6 +109,10 @@ export const RunnerDataAsk = z.strictObject({
   /** Made by the runner, so that a question that is sent twice is asked once. */
   id: z.uuid(),
   sessionId: Text(200),
+  /** ACR-5: the chat for which this session works, when it is not the chat itself. */
+  chatId: Text(200).optional(),
+  /** ACR-5: where the work comes from when that is outside of the app (`door:slack`), because its answer can go back there. */
+  from: z.array(Text(60)).max(20).optional(),
   connection: Connection,
   /** What it asks, in a few words. */
   title: Text(DATA_LIMITS.titleChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),

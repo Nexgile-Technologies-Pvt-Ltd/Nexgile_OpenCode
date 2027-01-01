@@ -43,6 +43,16 @@ function speaksAgainst(pattern: number): boolean {
   return kind === 'other_form' || kind === 'other_age' || born === 'other' || number === 'other' || (name === 'other' && number !== 'same')
 }
 
+/**
+ * Nothing but the name agrees. A rare name makes a pair likely, but whoever may write a record in one of the systems, such as a customer in a portal, can give it the name of
+ * another company. So a person looks at it.
+ */
+function hasOnlyItsName(pattern: number): boolean {
+  const { address, phone, mail, born, number } = outcomesOf(pattern)
+  const isSilent = (outcome: string): boolean => outcome === 'none' || outcome === 'other'
+  return [address, phone, mail, born, number].every(isSilent)
+}
+
 /** A pair that is so unlikely at the beginning is not looked at again. */
 const HOPELESS = 2 ** -14
 
@@ -81,7 +91,7 @@ export function decide(left: readonly CleanRecord[], right: readonly CleanRecord
   // against strangers and neighbours together
   const chance = new Map([...kept.keys()].map((pattern) => { const of = final(pattern); return [pattern, of.same / (1 + of.neighbours)] as const }))
   const pairs: FoundPair[] = []
-  const neverSure = new Map([...kept.keys()].map((pattern) => [pattern, speaksAgainst(pattern)] as const))
+  const neverSure = new Map([...kept.keys()].map((pattern) => [pattern, speaksAgainst(pattern) || hasOnlyItsName(pattern)] as const))
   for (let at = 0; at < left.length; at++) {
     let [all, best, second] = [0, -1, 0]
     for (let pair = at === 0 ? 0 : ends[at - 1]!; pair < ends[at]!; pair++) {

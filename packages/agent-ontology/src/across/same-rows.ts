@@ -8,7 +8,7 @@
 import type { ColumnDescription, TableDescription } from '../from-sql/describe.ts'
 import type { KeyRow } from './keys.ts'
 import { isSame, markOf, type Mark } from './marks.ts'
-import { keyBy, type KeyRule } from './rule.ts'
+import { keyBy, type SideRule } from './rule.ts'
 import { sameField } from './words.ts'
 
 /** Columns of one table that are compared, the ones with a known name first. */
@@ -52,7 +52,7 @@ export function columnsToCompare(table: TableDescription, key: readonly string[]
 }
 
 /** Each column beside each column, for the rows with the same common key. */
-export function compareRows(lead: { columns: readonly string[]; rule: KeyRule; rows: readonly KeyRow[] }, other: { columns: readonly string[]; rule: KeyRule; rows: readonly KeyRow[] }): SameRows {
+export function compareRows(lead: { columns: readonly string[]; rule: SideRule; rows: readonly KeyRow[] }, other: { columns: readonly string[]; rule: SideRule; rows: readonly KeyRow[] }): SameRows {
   const there = new Map<string, KeyRow>()
   for (const row of other.rows) { const key = keyBy(other.rule, row.key); if (key !== null && !there.has(key)) there.set(key, row) }
   const seen = new Set<string>()

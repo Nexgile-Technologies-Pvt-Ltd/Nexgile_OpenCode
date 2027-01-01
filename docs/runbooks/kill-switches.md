@@ -3897,6 +3897,20 @@ does not need `cloud.previews`.
   extensions stay, and are there when it is back.
 - **`cloud.terminal` off** ends the editors too, because one can start programs in them.
 
+### cloud.tunnels
+
+Off by default until the owner turns it on (`set cloud.tunnels --enabled true`, or `--allow-org <slug>` for some organisations). People sign their program in with a code, which needs
+`cloud.terminal_program` too. The guide: [SSH into a workspace](../cloud/ssh.md).
+
+- **When**: a hole in OpenSSH, in the line or in the ticket becomes known; somebody has a shell who should not; or the lines take the memory or the network of platform-api (`tunnel_lines_open`,
+  `tunnel_bytes_total`).
+- **Command and back on**: `set cloud.tunnels --enabled false`, or `set cloud.tunnels --deny-org <slug>` for one organisation, then `set cloud.tunnels --enabled true`. It counts at the next
+  flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every open connection ends within 15 seconds ("An administrator switched SSH into workspaces off"), and what runs in those shells ends too. `nexgile cloud ssh` and `forward` say the
+  same. The setting **SSH access** and **VS Code on your computer** are gone.
+- **What keeps working**: the workspaces, the terminal of the app, the editor in the browser, previews. Saved files stay. A job in tmux is gone.
+- **`cloud.terminal` off** ends these shells too.
+
 ### cloud.page_edits
 
 Off by default until the owner turns it on (`set cloud.page_edits --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
@@ -3968,14 +3982,17 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well where
 `cloud.ai` is, and its questions need `cloud.data_agent` too.
 
-- **When**: the [company map](../cloud/company-map-ask.md) shows somebody what they may not see, a draft counts as an answer, its numbers are wrong, it costs more than it
-  should, or its lists make the database slow.
+- **When**: the [company map](../cloud/company-map.md) or its [graph](../cloud/company-map-graph.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, its numbers
+  are wrong, a [question](../cloud/company-map-ask.md) costs more than it should, its lists make the database slow, or
+  a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
 - **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
   `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
-  moment ends by itself, within two and a half minutes. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
+  moment ends by itself, within two and a half minutes. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
   always.
+- **What stays closed**: a rule about [who sees which rows](../cloud/data-rows.md) of a database holds with the switch off too, in every chat, page and automation, and can still be changed.
+  Turning the switch off gives nobody more rows.
 
 ### cloud.pull_request_page
 

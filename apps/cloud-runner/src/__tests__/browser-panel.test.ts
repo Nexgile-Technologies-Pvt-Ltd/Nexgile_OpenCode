@@ -187,7 +187,7 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
     const caller = { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' }
     expect(calls).toEqual([
       { method: 'checkPanelCall', args: ['browser-1', browserPane.SIGN_IN, caller] },
-      { method: 'signInAction', args: ['browser-1', 'save'] },
+      { method: 'signInAction', args: ['browser-1', 'save', caller] },
     ])
   })
 

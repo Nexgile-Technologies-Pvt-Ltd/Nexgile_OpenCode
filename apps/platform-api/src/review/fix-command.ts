@@ -101,7 +101,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
     return 'not_linked'
   }
   // the same right as the button needs (reviews.findings.fix)
-  if (!memberAllows(person.who, 'cowork.threads.start')) {
+  if (!person.who || !memberAllows(person.who, 'cowork.threads.start')) {
     await refuse(MAY_NOT_START)
     return 'refused'
   }

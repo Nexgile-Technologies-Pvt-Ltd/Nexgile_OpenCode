@@ -1,6 +1,7 @@
 /** What waits in the tab for the person whose sign-in ended (`kept-typing.ts`). The fields of a page are in e2e/specs/specs-sign-in-ends.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
+import { keepClosed } from '../closed-typing'
 import { hasKeptTyping, keepAlso, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
 
 function storage(entries: Record<string, string> = {}, refuses = false) {
@@ -50,6 +51,15 @@ describe('the words', () => {
     expect(readKeptTyping('olivia', store)).toEqual({ page: '/o/acme/agents/shared/1', fields: [sent] })
   })
 
+  test('the words of a form that closed by itself stand on the card that says so, or beside those that wait already', () => {
+    const store = storage(), reason = { dialog: '', label: 'Why is it not a difference?', text: 'The voucher says ninety days.' }
+    expect(keepClosed('olivia', '/o/acme/specs/SHOP/differences/4', [reason], store)).toEqual({ page: '/o/acme/specs/SHOP/differences/4', fields: [reason], isClosed: true })
+    expect(readKeptTyping('olivia', store)).toMatchObject({ isClosed: true, fields: [reason] })
+    expect(taken(readKeptTyping('olivia', store)!, reason)).toBeNull()
+    writeKeptTyping('olivia', KEPT, store)
+    expect(keepClosed('olivia', '/o/acme/specs/SHOP/differences/4', [reason], store)).toEqual({ ...KEPT, fields: [...KEPT.fields, reason] })
+  })
+
   test('what is not of this page is nothing, and a browser that keeps nothing stops nobody', () => {
     for (const raw of ['{', 'null', '"text"', '{"page":"https://evil.example","fields":[{"dialog":"","label":"","text":"x"}]}', '{"page":"/o/a","fields":[]}', '{"page":"/o/a","fields":[{"dialog":"","text":"x"}]}']) {
       expect(readKeptTyping('olivia', storage({ [`${KEPT_TYPING_PREFIX}olivia`]: raw }))).toBeNull()
@@ -66,7 +76,7 @@ describe('the words', () => {
 
 test('words are kept where people write to each other and on the scheduled tasks of a workspace, not where keys are entered', () => {
   const workspace = '/o/acme/agents/w/01a2c9c5-baa7-712f-8961-07a68564ae23'
-  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/agents/pull-requests/01a2c9c5-baa7-712f-8961-07a68564ae23/7', '/o/acme/settings/databases?connection=1', '/o/acme/agents/data', '/o/acme/agents/data/01a2c9c5-baa7-712f-8961-07a68564ae23', '/o/acme/settings/machines', '/o/acme/settings/environments?environment=a', '/o/acme/settings/roles?role=a', '/o/acme/settings/usage', '/o/acme/settings/rule-sets', '/account/usage?space=acme', '/o/acme/settings/automatic-review?month=2026-11', '/o/acme/settings/chat-programs', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
+  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/o/acme/map', '/o/acme/map?tab=ask', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/agents/pull-requests/01a2c9c5-baa7-712f-8961-07a68564ae23/7', '/o/acme/settings/databases?connection=1', '/o/acme/agents/data', '/o/acme/agents/data/01a2c9c5-baa7-712f-8961-07a68564ae23', '/o/acme/settings/machines', '/o/acme/settings/environments?environment=a', '/o/acme/settings/roles?role=a', '/o/acme/settings/usage', '/o/acme/settings/rule-sets', '/account/usage?space=acme', '/o/acme/settings/automatic-review?month=2026-11', '/o/acme/settings/chat-programs', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
     expect([page, PAGES.test(page)]).toEqual([page, true])
   }
   for (const page of ['/o/acme/settings/members', '/o/acme/settings/git', '/o/acme/settings/automatic-reviews', '/account', '/account/tokens', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {

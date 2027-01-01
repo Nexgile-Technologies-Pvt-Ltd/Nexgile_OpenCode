@@ -19,7 +19,7 @@ import type {
   AutomationTrigger,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
-import { runsProjectRow } from '../specs/authz.ts'
+import { isArchived, runsProjectRow } from '../specs/authz.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -115,6 +115,15 @@ export async function readAutomation(tx: OrgTx, id: string, opts: { forUpdate?: 
     : await tx.named('automations.get')<AutomationRow>`
         select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and id = ${id}`
   return rows[0] ?? null
+}
+
+/**
+ * The automation of a live project, locked; null when it is gone or its project is archived: an archived project starts nothing, and what
+ * happened in it starts nothing later either. Its automations stay as they are, and go on when the project is restored.
+ */
+export async function lockLiveAutomation(tx: OrgTx, id: string): Promise<AutomationRow | null> {
+  const row = await readAutomation(tx, id, { forUpdate: true })
+  return row && !(await isArchived(tx, row.projectId)) ? row : null
 }
 
 /** A project's automations, oldest first (at most `limit`). */

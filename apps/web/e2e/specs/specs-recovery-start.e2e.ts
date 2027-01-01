@@ -42,6 +42,8 @@ async function aProduct(browser: Browser, build: (browser: Browser, members: typ
 }
 const form = (page: Page) => page.locator('[data-start-form]')
 const heading = (page: Page) => page.locator('main h1, main h2').filter({ hasText: TITLE }).first()
+/** What a person reads whose form gave way to the run of somebody else. */
+const other = (page: Page) => page.locator('[data-recovery-other]')
 const runs = (page: Page) => page.locator('[data-recovery-runs] li')
 
 test('WHL-6: every place that speaks of the whole product leads to one page, in the same words, and the addresses of before open it', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
@@ -156,6 +158,7 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
   let runId = ''
   await test.step('one press: the others see the run at once, and somebody who was slower is told', async () => {
     await owner.getByRole('checkbox', { name: /Old plan\.md/ }).click()
+    await eddie.getByRole('checkbox', { name: /Handbook\.md/ }).click()
     // the page of the editor does not hear of it before they press
     // what their page was still loading is cut, and whoever presses before it has heard of the run gets the answer that there is one
     team.people[EDDIE]!.consoleGuard.allow(/Failed to fetch dynamically imported module|status of 409 \(Conflict\)/)
@@ -171,6 +174,10 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
     await expect(form(eddie)).toHaveCount(0, { timeout: 60_000 })
     expect((await client.call('specs.recovery.list', { params })).items).toHaveLength(1)
     await expect(victor.locator('[data-start-reader]')).toHaveCount(0, { timeout: 60_000 })
+    // what was chosen and does not count is said; whoever started it, and whoever only looked, reads nothing of that
+    await expect(other(eddie)).toContainText(en('specs.wholeProduct.other.person', { name: (await client.call('specs.recovery.list', { params })).items[0]!.createdBy!.name! }))
+    await expect(other(eddie)).toContainText(en('specs.wholeProduct.other.chosen'))
+    for (const page of [owner, victor]) await expect(other(page)).toHaveCount(0)
   })
   await test.step('a run that was stopped before anything was approved is started again with the form; its link still shows it', async () => {
     await client.call('specs.recovery.stop', { params: { ...params, runId } })
@@ -182,6 +189,25 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
     await expect(form(owner)).toBeVisible()
     await owner.goBack()
     await expect(form(owner)).toHaveCount(0)
+  })
+  await test.step('a limit that the owner typed is not lost without a word when a colleague starts at the same moment', async () => {
+    await openShown(owner, team, start, form(owner))
+    await owner.locator('[data-recovery-amount]').fill('3')
+    await openShown(eddie, team, start, form(eddie))
+    // what stood there before is kept
+    await expect(eddie.getByRole('checkbox', { name: /Handbook\.md/ })).not.toBeChecked()
+    await eddie.locator('[data-start-go]').click()
+    await expect(form(owner)).toHaveCount(0, { timeout: 60_000 })
+    const wants = en('specs.wholeProduct.other.budget', { amount: '$3.00', button: en('specs.recovery.budget.button') })
+    await expect(other(owner)).toContainText(wants)
+    await expect(other(eddie)).toHaveCount(0)
+    await expectNoSeriousViolations(owner, { include: 'main' })
+    await owner.getByRole('button', { name: en('specs.recovery.budget.button') }).click()
+    await owner.getByRole('dialog').locator('[data-recovery-amount]').fill('3')
+    await owner.getByRole('dialog').locator('[data-recovery-amount]').press('Enter')
+    await expect(owner.getByRole('dialog')).toHaveCount(0)
+    await expect(other(owner)).not.toContainText(wants)
+    expect((await client.call('specs.recovery.list', { params })).items.map((run) => run.budgetUsd)).toContain(3)
   })
 })
 

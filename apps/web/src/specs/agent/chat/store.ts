@@ -81,6 +81,7 @@ import { shrunkPicture } from '../../taken/shrink'
 import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
+import { unlessGone } from '../../specs-errors'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
@@ -1539,7 +1540,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (state.busy || stopped) return false
       set({ busy: true, problem: null })
       try {
-        await o.client.call('specs.agentChats.delete', { params: { orgId: o.orgId, chatId } })
+        await unlessGone(o.client.call('specs.agentChats.delete', { params: { orgId: o.orgId, chatId } }))
         if (stopped) return false
         // its files went with it (the platform deleted them)
         for (const f of filesOf(chatId)) aborts.get(f.key)?.abort()

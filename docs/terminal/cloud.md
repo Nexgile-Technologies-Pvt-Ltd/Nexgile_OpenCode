@@ -108,6 +108,9 @@ nexgile cloud apply 0198a1b2-c3d4
 
 A thread is named by the first characters of its id, four or more.
 
+`nexgile cloud ssh`, `forward` and `ssh-config` bring you into a workspace itself, with your own terminal and editor, and its ports to your computer:
+[SSH into a workspace](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/ssh.md).
+
 ## On a build server
 
 Nobody signs in there. Give the program two things in the environment:

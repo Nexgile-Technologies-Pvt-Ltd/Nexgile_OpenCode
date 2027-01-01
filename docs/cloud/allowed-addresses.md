@@ -49,6 +49,7 @@ network to their own.
 
 - Calls that carry a signature: webhooks of Git hosts, of Jira, Slack, Teams, Figma and email, and of the payment service. They prove who they are and bring only
   what happened.
+- A message to the [address of a task](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/start-a-task.md), and an alarm of a monitoring tool: a program of yours calls, not a person, and it proves itself with the secret of that address.
 - What people write to the bot of a chat program ([Slack](/guides/cowork-slack), [Microsoft Teams](/guides/cowork-teams)), and what they press there: the call comes from the chat program, which does not say where
   the person is. Whoever connects an account to the bot does it on a page of the organisation, so that is checked. Where **Code** is
   off, nobody can approve anything in a channel. If work must not be started from outside either, do not connect a chat program.

@@ -172,3 +172,11 @@ export function keptAnswers(of: StartOf, first: StartAnswers, store: Store | nul
     return first
   }
 }
+
+/** What somebody had chosen when a run took the place of the form, which did not start from it: whether it was anything, and what they wanted to spend at most. */
+export function chosenInForm(of: StartOf, start: Pick<RecoveryStart, 'repositories'>, projectName: string, store: Store | null = steadyStorage('session')): { isAny: boolean; budgetUsd: number | null } {
+  const first = firstAnswers(start, projectName)
+  const kept = keptAnswers(of, first, store)
+  const isAny = (Object.keys(first) as (keyof StartAnswers)[]).some((name) => JSON.stringify(kept[name]) !== JSON.stringify(first[name]))
+  return { isAny, budgetUsd: kept.purpose === 'old' ? null : amountOf(kept.budget) }
+}

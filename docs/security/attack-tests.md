@@ -42,7 +42,7 @@ something a program checks: give it a test system whose data may be lost.
 
 ## What to watch
 
-Every change writes an audit row (`attack_test.target_added`, `.verified`, `.agreed`, `.started`, `.stopped`), with no
+Every change writes an audit row (`attack_test.target_added`, `.target_placed`, `.verified`, `.agreed`, `.started`, `.stopped`), with no
 secret or personal values. Every request a run makes is in `attack_test_requests` with its time, purpose, and whether it
 was allowed. Watch for:
 

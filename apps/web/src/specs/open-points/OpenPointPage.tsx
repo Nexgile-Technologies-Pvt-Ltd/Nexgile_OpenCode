@@ -36,6 +36,7 @@ import { platform } from '../../shell/platform'
 import { isBusyElsewhere } from '../../shell/page-heading'
 import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
@@ -289,6 +290,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
             <form
               className="flex min-w-0 flex-col gap-2"
               noValidate
+              onKeyDown={sendWithKeys}
               onSubmit={(e) => {
                 e.preventDefault()
                 const body = comment.trim()

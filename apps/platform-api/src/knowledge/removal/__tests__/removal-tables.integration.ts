@@ -158,11 +158,18 @@ const HOLDS_NONE: Record<string, string> = {
       pull_request_repairs`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
+  'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs`,
+    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
     `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
+  'what the lists of known weaknesses say of packages that anybody can get, and no knowledge file': `advisories advisory_ranges advisory_reads`,
+  'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
+  'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
+  'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'which lists of two databases were compared, what came out in numbers, and the keys of the pairs, encrypted, and no knowledge file': `company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'other scanners that are read, their projects and entries, and which groups of findings are repaired: names of files and packages of the code, and no knowledge file': `security_sources security_source_projects security_source_pages security_source_entries security_batches security_batch_pieces`,
@@ -612,6 +619,10 @@ describe('what the report reads', () => {
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
+    // the title, the owner, the names of the sources and the words for the search are in the content too
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before meaning',
+    company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     // TOL-3: the id of the call is in what it said before too

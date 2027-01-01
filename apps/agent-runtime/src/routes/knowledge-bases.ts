@@ -646,9 +646,15 @@ export const knowledgeBaseRoutes = [
     summary: 'Says who may read a document from now on, in every version: a search of others does not find it, and says nothing about it. For the owner, the editors and an administrator.',
     params: BasePath,
     query: z.object({ name: DocumentName }),
-    body: z.strictObject({ /** Null: whoever may search in the base. */ readers: Readers.nullable() }),
+    body: z.strictObject({
+      /** Null: whoever may search in the base. */
+      readers: Readers.nullable(),
+      /** The readers that somebody has seen before. When somebody else has changed them since, nothing happens and the answer is 409 with the reason `changed`. */
+      was: Readers.nullable().optional(),
+    }),
+    errors: ['conflict'],
     answer: null,
-    handle: (ctx) => asked(ctx.runtime.bases.setReaders(...at(ctx), ctx.query.name, ctx.body.readers)),
+    handle: (ctx) => asked(ctx.runtime.bases.setReaders(...at(ctx), ctx.query.name, ctx.body.readers, ctx.body.was)),
   }),
   route({
     id: 'knowledge_bases.erase',

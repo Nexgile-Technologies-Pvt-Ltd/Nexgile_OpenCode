@@ -48,14 +48,14 @@ export const shownRows = (rows: readonly Cell[][], ignoresCase: boolean, inOrder
 
 export interface Difference { seed: number; sql: string; whole: string[]; ours: string[] | string }
 /** So many questions were asked, and these had another answer. */
-export async function differences({ seeds, tables, connection, app, zone, names = {}, ignoresCase }: {
-  seeds: readonly number[]; tables: readonly MadeUpTable[]; connection: DuckDBConnection; app: App; zone: string; names?: Readonly<Record<string, string>>; ignoresCase: boolean
+export async function differences({ seeds, tables, connection, app, zone, names = {}, ignoresCase, made = question }: {
+  seeds: readonly number[]; tables: readonly MadeUpTable[]; connection: DuckDBConnection; app: App; zone: string; names?: Readonly<Record<string, string>>; ignoresCase: boolean; made?: typeof question
 }): Promise<{ asked: number; different: Difference[] }> {
   const at = `TIMESTAMPTZ '${NOW.toISOString()}'`
   const different: Difference[] = []
   let count = 0
   for (const seed of seeds) {
-    const { sql, inOrder } = question(seed, tables)
+    const { sql, inOrder } = made(seed, tables)
     // a system has more fields than these
     if (Object.keys(names).length > 0 && /^select \* from \w+ t\b/.test(sql)) continue
     let rows: Cell[][]

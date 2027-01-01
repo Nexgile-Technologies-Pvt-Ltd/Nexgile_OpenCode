@@ -30,12 +30,13 @@ export class AdbError extends Error {
 export const quoted = (word: string): string => (/^[\w./:=@%+,-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`)
 
 export class Adb {
-  constructor(private readonly open: () => Promise<Duplex>, readonly serial: string) {}
+  /** `patience`: every limit is so many times longer, for a phone without the help of the processor. */
+  constructor(private readonly open: () => Promise<Duplex>, readonly serial: string, private readonly patience = 1) {}
 
   /** A connection on which the server has said yes to `services`, one after the other, and what it sent after that. */
   private async ask(services: readonly string[], limitMs: number): Promise<{ socket: Duplex; read: Reader }> {
     const socket = await this.open()
-    const read = new Reader(socket, limitMs)
+    const read = new Reader(socket, limitMs * this.patience)
     try {
       for (const service of services) {
         const bytes = Buffer.from(service, 'utf8')

@@ -71,9 +71,10 @@ function Fields({ orgId, settings, onSave, onReload }: Pick<HoursCardProps, 'org
   const id = useId()
   const { session } = useSession()
   const userId = session?.user.id ?? ''
+  const [kept] = useState(() => keptHours(userId, orgId))
   // What the person saw when they typed: a value that somebody else saved meanwhile is not overwritten in silence
-  const [base, setBase] = useState(settings)
-  const [form, setForm] = useState<HoursForm>(() => keptHours(userId, orgId) ?? hoursForm(settings))
+  const [base, setBase] = useState(kept?.seen ?? settings)
+  const [form, setForm] = useState<HoursForm>(kept?.form ?? hoursForm(settings))
   const [isShown, setShown] = useState(false)
   const [isBusy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
@@ -98,7 +99,7 @@ function Fields({ orgId, settings, onSave, onReload }: Pick<HoursCardProps, 'org
     setForm(now)
     setSaid('')
     if (!problem?.isConflict) setProblem(null)
-    keepHours(userId, orgId, isHoursChanged(now, base) || Object.keys(hoursProblems(now, locale)).length > 0 ? now : null)
+    keepHours(userId, orgId, isHoursChanged(now, base) || Object.keys(hoursProblems(now, locale)).length > 0 ? { form: now, seen: base } : null)
   }
   const take = (now: BenefitSettings) => {
     setBase(now)
@@ -138,7 +139,7 @@ function Fields({ orgId, settings, onSave, onReload }: Pick<HoursCardProps, 'org
     setBase(now)
     setForm(next)
     setProblem(null)
-    keepHours(userId, orgId, isHoursChanged(next, now) ? next : null)
+    keepHours(userId, orgId, isHoursChanged(next, now) ? { form: next, seen: now } : null)
   })
 
   const fields = [

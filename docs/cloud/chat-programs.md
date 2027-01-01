@@ -55,6 +55,7 @@ Mention the bot with the task: "@Nexgile the total is wrong for orders with a vo
 
 - **One conversation is one thread.** Everything that you write there after that goes to the same thread. A mention outside a conversation begins a new one.
 - **The repository** is the one of the channel, or the only one in which you may work. Otherwise the bot asks with a button for each, and keeps the answer for this conversation.
+- **It works in a workspace of yours** that has the repository, or makes one for you. When new workspaces are switched off here and you have none, the bot says so: ask the owner of a workspace for a place in it.
 - **One message changes** while it works: what it does, the step it is at, how long it takes. It changes at most every 10 seconds, so nobody is told about each step.
 - **A new message** comes when the thread needs somebody, when it is finished, and when it failed. The last one has the report, how many files changed, how the checks stand and the link to the pull request.
 - **Go on in the app** when you like: what somebody writes to the thread there stands in the conversation as "Olivia Owner answered in Cowork", above the answer to it. Its words are

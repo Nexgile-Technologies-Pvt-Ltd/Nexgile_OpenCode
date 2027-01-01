@@ -1,0 +1,467 @@
+/**
+ * GRF-1: the company map as a graph, on the page of a development build that shows it with made-up entries (`/dev/map`, `apps/web/src/dev/MapPage.tsx`).
+ * Where the boxes stand and that no text lies on another one: `packages/agent-picture/src/map/__tests__`. What the filters leave:
+ * `packages/agent-ontology/src/graph/__tests__`.
+ */
+import type { Locator, Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test } from './support/fixtures.ts'
+import { englishLeft, said } from './support/languages.ts'
+import { layoutProblems, withLongerTexts } from './support/layout.ts'
+import { stack } from './support/stack.ts'
+import { steady } from './support/waits.ts'
+
+test.beforeAll(async ({ request }) => {
+  const client = await request.get(`${stack.web}/@vite/client`)
+  test.skip(!/javascript/.test(client.headers()['content-type'] ?? ''), 'The page with made-up entries is only in a development build')
+})
+
+const open = async (page: Page, query = ''): Promise<void> => {
+  await page.goto(`/dev/map${query && `?${query}`}`)
+  await expect(page.locator('[data-map-view]')).toBeVisible()
+}
+/** The transparent button over a box, where the mouse and a finger press the picture. */
+const box = (page: Page, key: string): Locator => page.locator(`[data-stop="${key}"]`)
+const middle = async (one: Locator): Promise<{ x: number; y: number }> => {
+  const { x, y, width, height } = (await one.boundingBox())!
+  return { x: x + width / 2, y: y + height / 2 }
+}
+const pressBox = async (page: Page, key: string): Promise<void> => {
+  const { x, y } = await middle(box(page, key))
+  await page.mouse.click(x, y)
+}
+const entry = (page: Page): Locator => page.locator('[data-map-entry]')
+const find = (page: Page): Locator => page.getByRole('combobox', { name: 'Find an entry' })
+const address = (page: Page): URLSearchParams => new URL(page.url()).searchParams
+/** Nothing flies any more. */
+const rests = async (page: Page): Promise<void> => {
+  await steady(() => page.locator('[data-stop]').first().evaluate((one) => one.parentElement?.style.transform), 150, { what: 'the picture' })
+}
+const taken = async (page: Page, name: string): Promise<{ name: string; content: Buffer }> => {
+  await page.getByRole('button', { name: 'Take along' }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name }).click()])
+  return { name: download.suggestedFilename(), content: await readFile(await download.path()) }
+}
+
+test('somebody finds the customer, follows a line to the order, goes back, groups by source and takes the picture along', async ({ page }) => {
+  await open(page)
+  await find(page).fill('cust')
+  await expect(page.locator('[data-found]').first()).toHaveAttribute('data-found', 'thing/customer')
+  await expect(page.locator('[data-found]').first()).toHaveAttribute('aria-selected', 'true')
+  // the object of the ERP stands in the box of the customer
+  await expect(page.locator('[data-found="object/erp-customer"]')).toContainText('Object, part of Customer')
+  await find(page).press('Enter')
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'thing/customer')
+  await expect(entry(page).getByRole('heading', { name: 'Customer' })).toBeFocused()
+  await expect(entry(page)).toContainText('CRM, ERP, Support')
+  await expect(find(page)).toHaveValue('')
+
+  // how a complaint reaches an order, line by line
+  await expect(entry(page).locator('[data-entry-lines]')).toContainText('Complaint comes from Customer')
+  await entry(page).getByRole('link', { name: 'Order', exact: true }).click()
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
+  expect(address(page).get('entry')).toBe('object/order')
+  await expect(box(page, 'object/order')).toHaveAttribute('aria-current', 'true')
+  await page.goBack()
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'thing/customer')
+  await page.goForward()
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
+
+  await page.getByLabel('Groups').selectOption('By source')
+  await expect(page.getByRole('button', { name: 'Fold ERP' })).toBeVisible()
+  await page.getByRole('button', { name: 'Fold all' }).click()
+  // the customer stands in three sources, and is in the group of the one that leads
+  await expect(page.getByRole('button', { name: /^Unfold ERP, 4 entries/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Unfold CRM, 2 entries/ })).toBeVisible()
+  await expect(page.locator('[data-stop]')).toHaveCount(3)
+  // the address keeps all of it: somebody else sees the same
+  await page.reload()
+  await expect(page.locator('[data-stop]')).toHaveCount(3)
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
+  await page.getByRole('button', { name: 'Unfold all' }).click()
+
+  const svg = await taken(page, 'As a drawing (SVG)')
+  expect(svg.name).toMatch(/^company-map-\d{4}-\d\d-\d\d\.svg$/)
+  for (const word of ['Customer', 'was placed by', 'Open claims', 'ERP', 'Lumina Lamps', 'Broken lines are not approved yet']) expect(svg.content.toString()).toContain(word)
+  const png = await taken(page, 'As a picture (PNG)')
+  expect(png.content.subarray(1, 4).toString()).toBe('PNG')
+  // twice as fine as the screen
+  expect(png.content.readUInt32BE(16)).toBeGreaterThan(1500)
+  await expectNoSeriousViolations(page)
+})
+
+test('with the mouse: a box, a line, the wheel, the buttons and a press beside everything', async ({ page }) => {
+  await open(page)
+  await rests(page)
+  await pressBox(page, 'object/invoice')
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/invoice')
+  // the line between two boxes that stand beside each other, near one of its ends where no word is
+  const [from, to] = [await middle(box(page, 'object/complaint')), await middle(box(page, 'thing/customer'))]
+  const wide = (await box(page, 'object/complaint').boundingBox())!.width
+  await page.mouse.move(from.x + Math.sign(to.x - from.x) * (wide / 2 + 8), from.y)
+  await expect(page.locator('[data-map-tip]')).toContainText('Complaint comes from Customer')
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'link/from')
+  await expect(entry(page).locator('[data-link-ends]')).toContainText('Complaint comes from Customer')
+  await page.mouse.click(from.x, from.y - 200)
+  await expect(entry(page)).toHaveCount(0)
+
+  // closer, and the box shows its fields; then everything again
+  const before = (await box(page, 'object/order').boundingBox())!
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  await page.mouse.wheel(0, -240)
+  await rests(page)
+  const after = (await box(page, 'object/order').boundingBox())!
+  expect(after.width).toBeGreaterThan(before.width * 1.3)
+  expect(Math.abs(after.x + after.width / 2 - before.x - before.width / 2)).toBeLessThan(3)
+  await page.getByRole('button', { name: 'Fit: show everything' }).click()
+  await rests(page)
+  expect((await box(page, 'object/order').boundingBox())!.width).toBeCloseTo(before.width, 0)
+  await page.getByRole('button', { name: 'Closer' }).click()
+  await rests(page)
+  expect((await box(page, 'thing/customer').boundingBox())!.width).toBeGreaterThan(before.width * 1.2)
+  await page.getByRole('button', { name: 'Farther away' }).click()
+  await rests(page)
+  // it is moved by its ground
+  const at = (await box(page, 'object/order').boundingBox())!
+  const room = (await page.locator('[data-map-picture]').boundingBox())!
+  await page.mouse.move(room.x + 40, room.y + room.height / 2 + 160)
+  await page.mouse.down()
+  await page.mouse.move(room.x + 100, room.y + room.height / 2 + 100, { steps: 4 })
+  await page.mouse.up()
+  await rests(page)
+  const moved = (await box(page, 'object/order').boundingBox())!
+  expect([Math.round(moved.x - at.x), Math.round(moved.y - at.y)]).toEqual([60, -60])
+})
+
+test('with the keyboard alone: from box to box, open, follow a line, close, fold a group, as a list and back', async ({ page }) => {
+  await open(page)
+  await find(page).focus()
+  // the picture is one stop of the tab key
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Take along' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const at = (): Promise<string | undefined> => page.evaluate(() => (document.activeElement as HTMLElement).dataset.stop)
+  expect(await at()).toBeTruthy()
+  const seen = new Set<string>()
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowLeft']) {
+    await page.keyboard.press(key)
+    await expect.poll(at).toBeTruthy()
+    seen.add((await at())!)
+  }
+  expect(seen.size).toBeGreaterThanOrEqual(5)
+  await box(page, 'thing/customer').focus()
+  await expect(box(page, 'thing/customer')).toHaveAccessibleName('Customer, Thing, Approved, CRM, ERP, Support, 4 lines to others')
+  await page.keyboard.press('Enter')
+  await expect(entry(page).getByRole('heading', { name: 'Customer' })).toBeFocused()
+  await entry(page).getByRole('link', { name: 'Complaint' }).press('Enter')
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/complaint')
+  await page.keyboard.press('Escape')
+  await expect(entry(page)).toHaveCount(0)
+  await expect(box(page, 'object/complaint')).toBeFocused()
+  // what has the focus is seen
+  expect(await box(page, 'object/complaint').evaluate((one) => getComputedStyle(one).outlineStyle)).toBe('solid')
+
+  await page.getByLabel('Groups').focus()
+  await page.getByLabel('Groups').selectOption('By area')
+  await page.getByRole('button', { name: 'Fold Sales' }).press('Enter')
+  await expect(page.getByRole('button', { name: /^Unfold Sales/ })).toBeFocused()
+  await page.keyboard.press(' ')
+  await expect(page.getByRole('button', { name: 'Fold Sales' })).toBeFocused()
+
+  await page.getByRole('button', { name: 'As a list' }).press('Enter')
+  await expect(page.locator('[data-map-list]')).toBeVisible()
+  await page.locator('[data-list-row="object/order"]').getByRole('link', { name: 'Order', exact: true }).press('Enter')
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'object/order')
+  await entry(page).getByRole('button', { name: 'Show it in the graph' }).press('Enter')
+  await expect(box(page, 'object/order')).toHaveAttribute('aria-current', 'true')
+})
+
+test('as a list it is the same, with the same filters, and the words of the field leave what fits', async ({ page }) => {
+  await open(page, 'source=ERP&states=approved')
+  const inPicture = (await taken(page, 'As a drawing (SVG)')).content.toString()
+  expect(inPicture).toContain('Shows 12 of 17 entries')
+  await page.getByRole('button', { name: 'As a list' }).click()
+  const rows = page.locator('[data-list-row]')
+  await expect(page.locator('[data-map-list]')).toHaveAttribute('data-map-list', '12')
+  const titles = await rows.locator('a:first-child').evaluateAll((all) => all.map((one) => one.textContent!.trim()))
+  for (const title of ['Order', 'Invoice', 'Product', 'Customer', 'Turnover', 'contains', 'is billed as']) {
+    expect(titles).toContain(title)
+    expect(inPicture).toContain(title)
+  }
+  for (const title of ['Complaint', 'Contract', 'Open claims']) {
+    expect(titles).not.toContain(title)
+    expect(inPicture).not.toContain(title)
+  }
+  const field = page.getByRole('textbox', { name: 'Find an entry' })
+  await field.fill('invoice')
+  await expect(rows).toHaveCount(1)
+  expect(address(page).get('q')).toBe('invoice')
+  await field.fill('nobody has this')
+  await expect(page.locator('[data-map-nothing]')).toContainText('Nothing fits what you chose.')
+  await page.locator('[data-map-nothing]').getByRole('button', { name: 'Show everything' }).click()
+  await expect(page.locator('[data-map-list]')).toHaveAttribute('data-map-list', '17')
+  await expect(field).toHaveValue('')
+  await expectNoSeriousViolations(page)
+})
+
+test('what somebody moved stays there, and a new entry throws nobody around', async ({ page }) => {
+  await page.clock.install()
+  await open(page)
+  await rests(page)
+  const places = (): Promise<Record<string, { x: number; y: number }>> => page.evaluate(() => Object.fromEntries(window.mapSample!.places.none))
+  await expect.poll(async () => Object.keys(await places()).length).toBe(8)
+  const before = await places()
+  const from = await middle(box(page, 'number/turnover'))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 200, from.y + 30, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await places())['number/turnover']!.x).toBeLessThan(before['number/turnover']!.x - 100)
+  const moved = await places()
+  for (const [key, place] of Object.entries(before)) if (key !== 'number/turnover') expect(moved[key]).toEqual(place)
+  // pressing it after that opens it, and does not move it
+  await pressBox(page, 'number/turnover')
+  await expect(entry(page)).toHaveAttribute('data-map-entry', 'number/turnover')
+  expect(await places()).toEqual(moved)
+
+  // somebody else adds an entry: it comes by itself, to a free place
+  await page.evaluate(() => {
+    window.mapSample!.entries = [...window.mapSample!.entries, { kind: 'number', id: 'late-orders', title: 'Late orders', state: 'draft', sources: ['ERP'], about: ['object/order'] }]
+  })
+  await page.clock.fastForward(70_000)
+  await expect.poll(async () => Object.keys(await places()).length).toBe(9)
+  await page.getByRole('button', { name: 'Fit: show everything' }).click()
+  await expect(box(page, 'number/late-orders')).toBeVisible()
+  const { 'number/late-orders': late, ...others } = await places()
+  expect(others).toEqual(moved)
+  expect(late).toBeDefined()
+
+  // with the keyboard, and a step is said
+  await box(page, 'number/late-orders').focus()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(page.getByRole('status').filter({ hasText: 'Late orders was moved.' })).toHaveCount(1)
+  await expect.poll(async () => (await places())['number/late-orders']).not.toEqual(late)
+  await expect(box(page, 'number/late-orders')).toBeFocused()
+})
+
+test('whoever only looks moves nothing for others', async ({ page }) => {
+  await open(page, 'may=no')
+  await rests(page)
+  const from = await middle(box(page, 'number/turnover'))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 100, from.y - 50, { steps: 4 })
+  await page.mouse.up()
+  await rests(page)
+  // the whole picture went along, as it does on its ground
+  expect(Math.round((await middle(box(page, 'number/turnover'))).x - from.x)).toBe(-100)
+  expect(await page.evaluate(() => window.mapSample!.kept)).toEqual([])
+  await expect(page.getByText('With Alt and the arrow keys')).toHaveCount(0)
+})
+
+test('an answer that takes long, one that fails, and one that fails later', async ({ page, consoleGuard }) => {
+  void consoleGuard
+  await page.goto('/dev/map?wait=1500')
+  await expect(page.getByRole('status').filter({ hasText: 'Loading the map' })).toBeVisible()
+  await expect(page.locator('[data-map-view]')).toBeVisible()
+  await page.goto('/dev/map?fail=1')
+  await expect(page.getByText('The map could not be loaded.')).toBeVisible()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('The map could not be loaded.')).toBeVisible()
+  // where the boxes stand could not be kept: it is said, and the boxes stay where somebody put them
+  await open(page, 'fail=keep')
+  await rests(page)
+  const from = await middle(box(page, 'number/turnover'))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 200, from.y + 20, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.getByText('Where the boxes stand could not be saved.')).toBeVisible()
+  expect((await middle(box(page, 'number/turnover'))).x).toBeLessThan(from.x - 100)
+  await expectNoSeriousViolations(page)
+})
+
+test('nothing, one, sixty at one thing, a circle, several lines between the same two, and names that are hard to draw', async ({ page }) => {
+  await page.goto('/dev/map?sample=none')
+  await expect(page.getByRole('heading', { name: 'Nothing is in the map yet' })).toBeVisible()
+  for (const [sample, boxes] of [['one', 1], ['star', 61], ['circle', 6], ['twins', 3], ['names', 5]] as const) {
+    await open(page, `sample=${sample}`)
+    await expect(page.locator('[data-map-picture]')).toHaveAttribute('data-map-picture', String(boxes))
+  }
+  // a name is a text wherever it stands
+  await expect(box(page, 'object/html')).toHaveAccessibleName(/^<b>Kunden<\/b> & "Gäste" <img/)
+  await pressBox(page, 'object/long')
+  await expect(entry(page).getByRole('heading').first()).toHaveText(/^The list of all customers.*$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  const file = (await taken(page, 'As a drawing (SVG)')).content.toString()
+  expect(file).not.toContain('<img')
+  expect(file).toContain('Invoice[U+202E')
+  await page.getByRole('button', { name: 'As a list' }).click()
+  await expect(page.locator('[data-list-row="object/html"]')).toContainText('<b>Kunden</b> & "Gäste"')
+  expect(await page.locator('[data-map-list] b, [data-map-list] img').count()).toBe(0)
+})
+
+for (const width of [390, 360]) {
+  test(`on a phone that is ${width} pixels wide`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 780 }, hasTouch: true, ...(test.info().project.name === 'firefox' ? {} : { isMobile: true }) })
+    const page = await context.newPage()
+    await open(page)
+    await rests(page)
+    const { x, y } = await middle(box(page, 'thing/customer'))
+    await page.touchscreen.tap(x, y)
+    await expect(entry(page)).toHaveAttribute('data-map-entry', 'thing/customer')
+    // the entry lies over the lower part, and what is open is seen above it
+    await rests(page)
+    const [sheet, chosen] = [(await page.locator('[data-map-sheet]').boundingBox())!, (await box(page, 'thing/customer').boundingBox())!]
+    expect(chosen.y + chosen.height).toBeLessThanOrEqual(sheet.y)
+    await expectNoSeriousViolations(page)
+    await page.getByRole('button', { name: 'Close Customer' }).tap()
+    await expect(page.locator('[data-map-sheet]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show', exact: true }).tap()
+    await page.getByRole('button', { name: /^Sales/ }).tap()
+    await expect.poll(() => address(page).get('area')).toBe('Sales')
+    await page.getByRole('button', { name: 'Close', exact: true }).tap()
+    for (const button of await page.locator('button:visible:not([data-stop])').all()) {
+      const size = (await button.boundingBox())!
+      expect(Math.min(size.width, size.height), (await button.textContent()) ?? '').toBeGreaterThanOrEqual(36)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    await context.close()
+  })
+}
+
+test('in the dark, as a graph, in groups and as a list', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  for (const query of ['entry=thing/customer', 'by=source&entry=link/signed-by', 'view=list&entry=object/order&by=area']) {
+    await open(page, query)
+    await expect(entry(page)).toBeVisible()
+    await expectNoSeriousViolations(page)
+  }
+})
+
+const LANGUAGE = 'nexgile.web.language'
+/** What people wrote, and what scrolls by itself. */
+const THEIRS = '[data-map-entry] h2, [data-goes-to], [data-list-row], [data-stop], dd, select, h1'
+
+test('in German nothing is left in English, and the picture speaks German too', async ({ page }) => {
+  await page.addInitScript((key) => localStorage.setItem(key, 'de'), LANGUAGE)
+  await open(page, 'by=source&entry=thing/customer')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(entry(page)).toContainText(said('de', 'companyMap.kind.thing'))
+  expect(await englishLeft(page, 'de', THEIRS)).toEqual([])
+  await page.getByRole('button', { name: said('de', 'companyMap.graph.take.label') }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: said('de', 'companyMap.graph.take.svg') }).click()])
+  const svg = await readFile(await download.path(), 'utf8')
+  expect(download.suggestedFilename()).toContain(said('de', 'companyMap.graph.take.fileName'))
+  expect(svg).toContain(said('de', 'companyMap.kind.number'))
+  expect(svg).not.toContain('Number')
+  await page.getByRole('button', { name: said('de', 'companyMap.graph.asList') }).click()
+  expect(await englishLeft(page, 'de', THEIRS)).toEqual([])
+})
+
+test('it holds on every screen with texts that are 40 % longer', async ({ page }) => {
+  await page.addInitScript((key) => localStorage.setItem(key, 'de'), LANGUAGE)
+  await withLongerTexts(page)
+  const found: string[] = []
+  for (const query of ['', 'entry=object/order', 'entry=thing/customer&view=list&by=area', 'source=CRM&states=outdated']) {
+    await open(page, query)
+    for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1024, 768], [900, 600], [1440, 900], [2560, 1440]] as const) {
+      await page.setViewportSize({ width, height })
+      await steady(() => page.locator('[data-map-view]').evaluate((one) => one.innerHTML.length), 150, { what: 'the page' })
+      for (const { kind, text, where } of await layoutProblems(page, '[data-stop], h1')) if (kind !== 'cut hint' || width > 390) found.push(`${width} ${query}: ${kind}, ${text} (${where})`)
+    }
+  }
+  expect(found).toEqual([])
+})
+
+test('the picture goes on at once when the page gets another size', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, 'entry=object/order')
+  for (const size of [{ width: 768, height: 1024 }, { width: 1440, height: 900 }, { width: 640, height: 300 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(size)
+    const longest = await page.evaluate(() => new Promise<number>((done) => {
+      const start = performance.now()
+      let [last, most] = [start, 0]
+      const next = (now: number): void => { most = Math.max(most, now - last); last = now; if (now - start < 600) requestAnimationFrame(next); else done(most) }
+      requestAnimationFrame(next)
+    }))
+    expect(longest, JSON.stringify(size)).toBeLessThan(2_000)
+  }
+})
+
+test('a phone on its side, where there is little height: the page scrolls, and the picture can be seen and passed', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 })
+  await open(page)
+  const room = (await page.locator('[data-map-picture]').boundingBox())!
+  expect(room.height).toBeGreaterThanOrEqual(280)
+  expect(await page.locator('[data-map-picture] canvas').evaluate((one) => getComputedStyle(one.parentElement!).touchAction)).toBe('pan-y')
+})
+
+test('who wants less movement is there at once, and with colours of their own everything is still seen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
+  await open(page)
+  const before = (await box(page, 'object/order').boundingBox())!
+  await page.getByRole('button', { name: 'Closer' }).click()
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect((await box(page, 'object/order').boundingBox())!.width).toBeGreaterThan(before.width * 1.3)
+  await expectNoSeriousViolations(page)
+})
+
+test('500 entries are drawn within a second and move smoothly, and the list of 1,000 is there within a second', async ({ page, browserName }) => {
+  // the numbers count for one browser that has the machine to itself; the others say that it works at all
+  const counts = browserName === 'chromium' && test.info().config.workers === 1
+  // from the answer until what it brought has been on the screen for one picture
+  await page.addInitScript(() => {
+    const look = (): void => {
+      const answer = performance.getEntriesByName('company-map-answer')[0]
+      if (answer && document.querySelector('[data-stop], [data-list-row]')) requestAnimationFrame((now) => Object.assign(window, { drawnAfter: Math.round(now - answer.startTime) }))
+      else requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  const drawnAfter = async (): Promise<number> => (await page.waitForFunction(() => (window as unknown as { drawnAfter?: number }).drawnAfter)).jsonValue() as Promise<number>
+  const firsts: number[] = []
+  for (let i = 0; i < (counts ? 20 : 2); i++) {
+    await page.goto('/dev/map?sample=500')
+    firsts.push(await drawnAfter())
+  }
+  const { x, y } = await middle(page.locator('[data-map-picture]'))
+  await page.mouse.move(x, y)
+  const frames = page.evaluate(() => new Promise<number[]>((done) => {
+    const all: number[] = []
+    const next = (now: number): void => { all.push(now); if (now - all[0]! < 1_500) requestAnimationFrame(next); else done(all.slice(1).map((at, i) => at - all[i]!)) }
+    requestAnimationFrame(next)
+  }))
+  await page.mouse.down()
+  for (let i = 0; i < 90; i++) await page.mouse.move(x + 150 * Math.sin(i / 8), y + 100 * Math.cos(i / 8))
+  await page.mouse.up()
+  const took = await frames
+  const perSecond = Math.round(1_000 / (took.reduce((sum, one) => sum + one, 0) / took.length))
+  await open(page, 'sample=1000&view=list')
+  await expect(page.locator('[data-list-row]')).toHaveCount(200)
+  const list = await drawnAfter()
+  firsts.sort((a, b) => a - b)
+  const p95 = firsts[Math.min(firsts.length - 1, Math.floor(firsts.length * 0.95))]!
+  console.log(`[company map] 500 entries: first picture p95 ${p95} ms of ${firsts.length}, ${perSecond} pictures a second while it moves; list of 1,000: ${list} ms`)
+  if (!counts) return
+  expect(p95).toBeLessThan(1_000)
+  expect(perSecond).toBeGreaterThanOrEqual(50)
+  expect(list).toBeLessThan(1_000)
+})
+
+test('on paper the map stands alone on its sheet', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => { window.print = () => { document.documentElement.dataset.printed = String(document.querySelectorAll('.company-map-sheet img').length) } })
+  await page.getByRole('button', { name: 'Take along' }).click()
+  await page.getByRole('menuitem', { name: 'Print' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-printed', '1')
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.company-map-sheet img')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Find an entry' })).toBeHidden()
+  await page.emulateMedia({ media: 'screen' })
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+  await expect(page.locator('.company-map-sheet')).toHaveCount(0)
+})

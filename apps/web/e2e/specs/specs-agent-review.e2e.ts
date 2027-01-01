@@ -123,7 +123,8 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await box(editor).fill(`${REQUEST}\n\nSurtout le paiement 💳`)
   await runDocumentAction(editor, ACTION)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nSurtout le paiement 💳`)
-  await box(editor).focus()
+  // what stands in the box unsent is there again after the next load: taken out
+  await box(editor).fill('')
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
   await expectFocusAt(editor, ACTION)

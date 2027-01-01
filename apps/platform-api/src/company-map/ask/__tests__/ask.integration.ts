@@ -68,6 +68,20 @@ describe('a question', () => {
     expect(got.answer!.card!.notes).toMatchObject([{ id: note.id, note: 'One row for each customer.' }])
   })
 
+  test('0 for a word that the source writes in another way: the model is told once to look, and 0 stays when it is right', async () => {
+    const living = (city: string) => count({ sql: `select count(*) as n from sales.customers where city = '${city}'`, check_sql: `select coalesce(sum(case when city = '${city}' then 1 end), 0) as n from sales.customers` })
+    w.model.reset(first([living('Koeln')], [['look_at_rows', { source: 'shop', title: 'Cities', sql: 'select distinct city from sales.customers' }]], [living('Köln')]))
+    const got = await w.ask('How many customers live in Koeln?')
+    expect(w.model.asked[1]!.talk.at(-1)).toContain('"Koeln"')
+    expect([got.steps, numberOf(got)]).toEqual([['count', 'look', 'count'], '100'])
+    w.model.reset(first([living('Hamburg')], [living('Hamburg')]))
+    const none = await w.ask('How many customers live in Hamburg?')
+    expect([none.steps, numberOf(none)]).toEqual([['count', 'count'], '0'])
+    // one that the source itself has shown is taken at once
+    w.model.reset(first([['look_at_rows', { source: 'shop', title: 'Cities', sql: "select distinct city, 'x' as more from sales.customers" }]], [count({ sql: "select count(*) as n from sales.customers where city = 'Berlin' and id < 0", check_sql: "select coalesce(sum(case when city = 'Berlin' and id < 0 then 1 end), 0) as n from sales.customers" })]))
+    expect(numberOf(await w.ask('How many customers of Berlin have no number?'))).toBe('0')
+  })
+
   test('several numbers, and the largest of them', async () => {
     const sql = 'select city, count(*) as n from sales.customers group by city order by city'
     w.model.reset(first([count({ sql, check_sql: 'select city, count(distinct id) as n from sales.customers group by city order by city', label_column: 'city', row: 'all' })]))

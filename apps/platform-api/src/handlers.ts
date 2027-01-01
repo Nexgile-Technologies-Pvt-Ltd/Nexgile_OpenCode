@@ -46,10 +46,12 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
+import { matchHandlers } from './company-map/matches/handlers.ts'
 import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { computerHandlers } from './modules/computers/index.ts'
+import { tunnelHandlers } from './modules/tunnels/index.ts'
 import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
@@ -204,6 +206,9 @@ import { studioTestsHandlers } from './studio/tests/routes.ts'
 import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
+import { companyMapHandlers } from './company-map/routes.ts'
+import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
+import { companyMapVersionHandlers } from './company-map/versions/routes.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { sourceHandlers } from './company-map/sources/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
@@ -322,6 +327,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...allWorkHandlers(deps),
     ...talkHandlers(deps),
     ...mapAskHandlers(deps),
+    ...matchHandlers(deps),
     ...sharedChatHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
@@ -355,8 +361,12 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...benefitHandlers(deps),
     ...hostedCodeHandlers(deps),
     ...computerHandlers(deps),
+    ...tunnelHandlers(deps),
     ...dataHandlers(deps),
     ...sourceHandlers(deps),
+    ...companyMapHandlers(deps),
+    ...companyMapGraphHandlers(),
+    ...companyMapVersionHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),

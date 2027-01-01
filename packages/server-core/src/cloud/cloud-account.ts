@@ -38,7 +38,8 @@ import { dirname, join } from 'node:path'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { cloudApiResource, cloudGatewayResource, cloudMcpResource, NEXGILE_DESKTOP_CLOUD_CLIENT_ID } from '@nexgile/shared/cloud/config'
-import type { CloudCodeSignIn, CloudProfile, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
+import type { CloudCodeSignIn, CloudProfile, CloudTunnel, CloudTunnelTarget, CloudWorkspaceItem, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
+import type { Workspace as PlatformWorkspace } from '@nexgile/platform-client'
 import {
   askForCloudDeviceTokens,
   buildCloudAuthorizationUrl,
@@ -68,6 +69,8 @@ const EXPIRY_MARGIN_MS = 60_000
 export const GATEWAY_TOKEN_MIN_VALIDITY_MS = 5 * 60_000
 /** Workspaces read per organisation for the Add workspace step (one page of `workspaces.list`). */
 export const CLOUD_WORKSPACES_PAGE = 100
+/** So many pages of an organisation are read at most. */
+const CLOUD_WORKSPACES_PAGES = 20
 
 /** The message a refused callback answer (wrong state or issuer) ends the sign-in with. */
 export const CLOUD_SIGN_IN_MISMATCH = 'The sign-in answer did not match. Try again.'
@@ -648,8 +651,17 @@ export class NexgileCloudAccount {
       const organisations: CloudWorkspaceOrganisation[] = []
       for (const org of profile.organisations) {
         try {
-          const page = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: CLOUD_WORKSPACES_PAGE } })
-          const workspaces = page.items.flatMap((w) => (w.myAccess === 'manage' ? [] : [{ id: w.id, name: w.name, state: w.state, role: w.myAccess }]))
+          const workspaces: CloudWorkspaceItem[] = []
+          let cursor: string | null = null
+          for (let pages = 0; pages < CLOUD_WORKSPACES_PAGES && (pages === 0 || cursor); pages++) {
+            const page: { items: PlatformWorkspace[]; nextCursor: string | null } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: CLOUD_WORKSPACES_PAGE, ...(cursor ? { cursor } : {}) } })
+            for (const { id, name, state, myAccess, repositories } of page.items) {
+              if (myAccess === 'manage') continue
+              const names = repositories.flatMap((one) => (one.removed ? [] : [one.fullName]))
+              workspaces.push({ id, name, state, role: myAccess, ...(names.length > 0 && { repositories: names }) })
+            }
+            cursor = page.nextCursor
+          }
           organisations.push({ ...org, workspaces })
         } catch (error) {
           if (error instanceof PlatformApiError && error.status === 401) {
@@ -662,6 +674,31 @@ export class NexgileCloudAccount {
         }
       }
       return { state: 'ok', address, organisations }
+    } catch (error) {
+      if (error instanceof CloudNotSignedInError) return { state: 'needs_sign_in', address, message: error.message }
+      if (isCloudUnreachable(error)) return { state: 'unreachable', address, message: `Could not reach Nexgile Cloud at ${address}.` }
+      throw error
+    }
+  }
+
+  /** A ticket for SSH into a workspace, or for one of its ports, as the person who is signed in (CLI-4, `cloudAccount:openTunnel`). */
+  async openTunnel(address: string, at: { orgId: string; workspaceId: string }, to: CloudTunnelTarget): Promise<CloudTunnel> {
+    try {
+      this.requireGatewayGrant(address)
+      const { createPlatformClient, PlatformApiError } = await import('@nexgile/platform-client')
+      const client = createPlatformClient({ baseUrl: address.replace(/\/+$/, ''), auth: { type: 'token', token: () => this.getApiToken(address) }, fetch: this.fetchFn, clientName: 'nexgile-tunnels' })
+      try {
+        return { state: 'open', address, ...(await client.call('tunnels.open', { params: at, body: { to } })) }
+      } catch (error) {
+        if (!(error instanceof PlatformApiError) || error.code === 'network' || error.code === 'timeout') throw error
+        if (error.status === 401) {
+          this.markNeedsSignIn()
+          return { state: 'needs_sign_in', address }
+        }
+        this.log('warn', `a way into a workspace at ${address} was refused (HTTP ${error.status} ${error.code})`)
+        const reason = (error.details as { reason?: unknown } | undefined)?.reason
+        return { state: 'refused', address, code: error.code, message: error.sentence, ...(typeof reason === 'string' && { reason }) }
+      }
     } catch (error) {
       if (error instanceof CloudNotSignedInError) return { state: 'needs_sign_in', address, message: error.message }
       if (isCloudUnreachable(error)) return { state: 'unreachable', address, message: `Could not reach Nexgile Cloud at ${address}.` }

@@ -338,6 +338,7 @@ export const WORDS = {
   no_member: 'I cannot start work for you: you are no member of the organisation any more, or your account is switched off.',
   viewer: 'Your role in the organisation lets you read, and start nothing. Ask an administrator.',
   room_who: 'In this channel I take work only from some people. An administrator decides who they are, in the settings under "Chat programs".',
+  no_workspace: 'I cannot start this: you work in no workspace with this repository, and can have no new one made. Ask the owner of a workspace for a place in it.',
   not_there: 'I cannot pass this on: you may not work in the workspace of this thread.',
   not_answer: 'You cannot answer this: only people who may do so in the app can.',
   in_app: 'This is answered in the app only.',

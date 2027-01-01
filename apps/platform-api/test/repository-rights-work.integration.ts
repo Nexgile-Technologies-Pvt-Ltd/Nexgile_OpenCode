@@ -9,9 +9,11 @@ import { MyPersonalSecrets, RepositoriesPage, WorkspaceAccessAnswer, WorkspaceAc
 import { standingIn } from '../src/authz/own-roles.ts'
 import { repositoriesFor } from '../src/cowork/chat/repositories.ts'
 import { Access } from '../src/cowork/task-triggers/access.ts'
+import { coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
+import { configureCoworkThreads, configuredThreadsEnv, startThread } from '../src/cowork/threads/service.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
 import { startCloudTaskWith } from '../src/handoff/start-cloud-task.ts'
-import { peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
+import { ownerIsThere, peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
 import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
 import { rightsWorld, type RightsWorld } from './helpers/rights-world.ts'
@@ -153,6 +155,14 @@ describe('who comes into a workspace', () => {
     expect((await x.call(p.rita, 'DELETE', access(ws, p.olivia))).status).toBe(204)
     expect(await x.placesOf(ws)).toEqual(['rita owner'])
     expect((await x.call(p.rita, 'DELETE', access(ws, p.olivia))).status).toBe(404)
+    // what an owner allowed her there went with her: back on the list, she is asked for like anybody
+    const allow = () => x.call(p.owner, 'PUT', `${access(ws, p.olivia)}/repositories`, { repositoryIds: [pay] })
+    expect((await x.call(p.rita, 'PUT', access(ws, p.olivia), { role: 'editor' })).status).toBe(200)
+    expect((await allow()).body.closed).toBeNull()
+    expect(await x.placesOf(ws)).toEqual(['olivia editor', 'rita owner'])
+    expect((await x.call(p.rita, 'DELETE', access(ws, p.olivia))).status).toBe(204)
+    expect((await x.call(p.rita, 'PUT', access(ws, p.olivia), { role: 'editor' })).body.access).toMatchObject({ closed: closedAt('no_access') })
+    expect((await x.call(p.rita, 'DELETE', access(ws, p.olivia))).status).toBe(204)
     // she may read it now, and is not in again by that
     x.s.gitlab.people.all.get('olivia.m')!.roles.set(71, 'reporter')
     try {
@@ -163,6 +173,29 @@ describe('who comes into a workspace', () => {
     } finally {
       x.s.gitlab.people.all.get('olivia.m')!.roles.set(71, 'guest')
     }
+  })
+
+  test('the others go on with a workspace that is closed for its owner: it starts for them, and nobody reads that its owner left', async () => {
+    const ws = await x.workspace(p.olivia, [pay], [[p.rita, 'editor']])
+    await x.sweep()
+    expect(await x.placesOf(ws)).toEqual(['olivia closed:no_access', 'rita editor'])
+    const shown = async () => {
+      const one = (await x.call(p.rita, 'GET', url(`/workspaces/${ws}`))).body.workspace.owner.left
+      const list = (await x.call(p.rita, 'GET', url('/workspaces'))).body.items.find((w: { id: string }) => w.id === ws).owner.left
+      return [one, list, !(await inOrg((tx) => ownerIsThere(tx, { id: ws, threadOf: null })))]
+    }
+    expect(await shown()).toEqual([false, false, false])
+    // she is there still, so nobody takes it over
+    expect((await x.call(p.adam, 'POST', url(`/workspaces/${ws}/transfer`), { toUserId: p.rita.userId })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'owner_is_member' } })
+    // once she is off the list of the organisation she has left it, as before
+    await x.g.w.t.admin`delete from memberships where org_id = ${x.org.id} and user_id = ${p.olivia.userId}`
+    try {
+      expect(await shown()).toEqual([true, true, true])
+    } finally {
+      await x.g.w.t.admin`insert into memberships (org_id, user_id, role) values (${x.org.id}, ${p.olivia.userId}, 'editor') on conflict do nothing`
+    }
+    // and whoever comes back has no place there before somebody gives it to them
+    expect(await shown()).toEqual([true, true, true])
   })
 
   test('a workspace whose owner left goes to somebody who may not read all of it as a closed one', async () => {
@@ -295,6 +328,33 @@ describe('what starts', () => {
     // where the list holds, the runner is told nobody, as before
     await x.choose('list')
     expect(await people()).toBeUndefined()
+  })
+})
+
+describe('a thread that comes from outside', () => {
+  test('the host is asked before it starts, whichever door it comes through, so a right that was lost a minute ago starts nothing', async () => {
+    const flags = ['cloud.start_outside', 'cloud.tasks.start']
+    for (const key of flags) await switchOn(key)
+    const before = configuredThreadsEnv()
+    configureCoworkThreads(coworkThreadsEnvOf(x.app.deps))
+    try {
+      const ws = await x.workspace(p.rita, [pay])
+      const start = (who: Person, what: { workspaceId?: string; repository?: string }, key = crypto.randomUUID()) =>
+        startThread({ orgId: x.org.id, userId: who.userId, door: 'api', fromName: 'build' }, { key, task: 'Repair the sums', ...what }).then(() => 'started', (e: { code: string }) => e.code)
+      expect(await start(p.rita, { workspaceId: ws })).toBe('started')
+      expect(await start(p.olivia, { repository: pay })).toBe('not_found')
+      await withoutPay(async () => {
+        // nobody opened anything and no sweep came by since: the start itself asks
+        later(2)
+        expect(await start(p.rita, { workspaceId: ws })).toBe('forbidden')
+        expect(await x.placesOf(ws)).toEqual(['rita closed:no_access'])
+        for (const repository of [pay, x.hosts.GitLab.payName]) expect(await start(p.rita, { repository })).toBe('not_found')
+      })
+    } finally {
+      configureCoworkThreads(before)
+      await x.g.w.t.admin`delete from feature_flags where key = any(${`{${flags.join(',')}}`}::text[])`
+      await x.app.deps.flags.refresh()
+    }
   })
 })
 

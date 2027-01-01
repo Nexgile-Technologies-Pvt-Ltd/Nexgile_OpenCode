@@ -12,6 +12,7 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { LINK, SaidHere } from '../../changes/parts'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
+import { useOnce } from '../../once'
 import { studioHostedStatePath } from '../../paths'
 import { FIELD } from '../../release/parts'
 import { Refused, useHostedForm } from '../real/form'
@@ -111,10 +112,12 @@ export function checkGive(fields: Readonly<Record<GiveField, string>>): FieldPro
 
 function GiveDialog({ client, orgId, watch, onWatch, onClose }: Pick<HelpCardProps, 'client' | 'orgId' | 'watch' | 'onWatch'> & { onClose(): void }) {
   const { t } = useTranslation()
+  const once = useOnce()
   const { fields, id, parts, problems, busy, error, under, submit, forget } = useHostedForm<GiveField>({
     place: `hosted.help.${watch.hostedId}`, was: FIELDS, check: checkGive, of: PATHS, words: watchProblem,
     async send({ person, reason, hours, withTexts, areas }) {
-      onWatch(await client.call('studio.hosted.askHelp', { params: { orgId }, body: { person: person.trim(), reason: reason.trim(), hours: Number(hours), withTexts: withTexts === 'yes', areas: withTexts === 'yes' ? areasOf(areas) : [] } }))
+      const body = { person: person.trim(), reason: reason.trim(), hours: Number(hours), withTexts: withTexts === 'yes', areas: withTexts === 'yes' ? areasOf(areas) : [] }
+      onWatch(await once(body, (idempotencyKey) => client.call('studio.hosted.askHelp', { params: { orgId }, body }, { idempotencyKey })))
       onClose()
     },
   })

@@ -161,6 +161,9 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 
 ## Let an agent fix it
 
+- **A pull request that a thread opened** needs nobody for this: the thread hears of each finding when it looks at its pull request the next time, and repairs
+  it in its own branch. After a repair the review reads again. A thread is told of new findings five times a day for one pull request at most; what is found
+  after that waits there for a person. **Tell the thread about failing checks and review comments** on the thread's card turns it off.
 - **Let an agent fix it** at a finding in Nexgile, or a comment `/nexgile fix` under it at GitHub, gives the finding to a thread in Cowork. What stands after
   the words, or below them, goes along: `/nexgile fix with an empty text as the default`.
 - The thread starts from the branch of the pull request, checks whether the finding holds, repairs it and offers the repair as a pull request **into that

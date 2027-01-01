@@ -1,5 +1,5 @@
 /** What the attack tests page reads from the platform (SCN-6). */
-import type { AttackTest, AttackTestAgreement, AttackTestRequest, AttackTestRow, AttackTestStatus, AttackTestTarget, PlatformClient } from '@nexgile/platform-client'
+import type { AttackTest, AttackTestAgreement, AttackTestHole, AttackTestRow, AttackTestStatus, AttackTestTarget, PlatformClient } from '@nexgile/platform-client'
 import { useAnswer, type Read } from '../use-answer'
 import { useRows, type Rows } from '../use-rows'
 
@@ -25,6 +25,13 @@ export const useRunRows = (client: AttackTestsClient, orgId: string, targetId: s
 
 export const useRun = (client: AttackTestsClient, orgId: string, runId: string | null): Read<AttackTest> =>
   useAnswer(runId, (signal) => client.call('attackTests.get', { params: { orgId, runId: runId! } }, { signal }))
+
+/** What a run got in by. Nothing is asked while it has shown nothing. */
+export const useHoles = (client: AttackTestsClient, orgId: string, run: Pick<AttackTestRow, 'id' | 'counts' | 'status'> | null): Read<readonly AttackTestHole[]> => {
+  const runId = run !== null && run.counts.findings > 0 ? run.id : null
+  // a hole has its place in the list when the run is over
+  return useAnswer(runId && `${runId} ${run!.counts.findings} ${run!.status}`, async (signal) => (await client.call('attackTests.holes', { params: { orgId, runId: runId! } }, { signal })).items)
+}
 
 /** The run that stands in the first card: the one at work, or else the newest. */
 export const firstOf = (rows: readonly AttackTestRow[]): AttackTestRow | null =>

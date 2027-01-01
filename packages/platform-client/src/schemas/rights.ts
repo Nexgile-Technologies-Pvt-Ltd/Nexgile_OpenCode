@@ -56,6 +56,9 @@ export const RIGHTS = {
   'knowledge.erase': { group: 'knowledge', actions: ['knowledge.erase'] },
   'data.ask': { group: 'knowledge', actions: ['data.ask'] },
   'data.manage': { group: 'knowledge', actions: ['data.manage'], takes: ['data.ask'] },
+  // CMP-1: the company map. Every member sees it; nobody approves what they wrote
+  'company_map.write': { group: 'knowledge', actions: ['company_map.write'] },
+  'company_map.approve': { group: 'knowledge', actions: ['company_map.approve'] },
   'skills.publish': { group: 'knowledge', actions: ['skills.publish'] },
   'skills.review': { group: 'knowledge', actions: ['skills.review'] },
   // Studio

@@ -300,6 +300,20 @@ describe('the local env file', () => {
     }
   })
 
+  test('adminEnv leaves the made-up GitHub App out while its key is not there, as after local:dev; set values stay', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'admin-env-'))
+    try {
+      const [file, key] = [join(dir, '.env.local'), join(dir, 'app-key.pem')]
+      writeFileSync(file, `DATABASE_URL=postgres://local/db\nGITHUB_APP_ID=1\nGITHUB_APP_PRIVATE_KEY_FILE=${key}\n`)
+      expect(adminEnv({}, file)).toEqual({ DATABASE_URL: 'postgres://local/db' })
+      expect(adminEnv({ GITHUB_APP_ID: '2' }, file)).toEqual({ DATABASE_URL: 'postgres://local/db', GITHUB_APP_ID: '2' })
+      writeFileSync(key, 'made up')
+      expect(adminEnv({}, file)).toEqual({ DATABASE_URL: 'postgres://local/db', GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY_FILE: key })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('resolveEnvReferences: ${NAME} and ${NAME:-default} from the file, then from extra; cycles and unknowns give ""', () => {
     expect(resolveEnvReferences({ PORT: '5442', URL: 'postgres://x@127.0.0.1:${PORT}/db', ROOT: '${NEXGILE_REPO_ROOT}/infra', D: '${NOPE:-7}', E: '${NOPE}', A: '${B}', B: '${A}' }, { NEXGILE_REPO_ROOT: '/repo' }))
       .toEqual({ PORT: '5442', URL: 'postgres://x@127.0.0.1:5442/db', ROOT: '/repo/infra', D: '7', E: '', A: '', B: '' })

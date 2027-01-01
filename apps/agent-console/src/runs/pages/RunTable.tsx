@@ -73,8 +73,12 @@ export function RunTable(props: RunTableProps) {
   const { box, room } = useRoom()
   /** While somebody moves the edge of a column. */
   const [wide, setWide] = useState<{ id: ColumnId; width: number } | null>(null)
+  /** The same, also before it is drawn: somebody lets go in the moment after the last move. */
   const last = useRef(wide)
-  last.current = wide
+  const widen = (now: typeof wide): void => {
+    last.current = now
+    setWide(now)
+  }
   const columns = props.columns.map((column) => (column.id === wide?.id ? { ...column, width: wide.width } : column))
   const hasColumns = room >= COLUMNS_FROM
   const widths = widthsFor(columns, room)
@@ -84,7 +88,7 @@ export function RunTable(props: RunTableProps) {
     const { current } = last
     if (current === null) return
     onColumns(props.columns.map((column) => (column.id === current.id ? { ...column, width: current.width } : column)))
-    setWide(null)
+    widen(null)
   }
   const shared = { ...props, columns, hasColumns, isWider, others: new Set(columns.map(({ id }) => id)) }
   return (
@@ -121,7 +125,7 @@ export function RunTable(props: RunTableProps) {
                         {isBy && <span aria-hidden className="text-[0.65em]">{order === 'asc' ? ' ▲' : ' ▼'}</span>}
                       </button>
                     )}
-                    {hasColumns && <Edge name={name} width={widths[index]!} onWidth={(width) => setWide({ id, width })} onDone={isDone} onUsual={() => onColumns(props.columns.map((column) => (column.id === id ? { ...column, width: null } : column)))} />}
+                    {hasColumns && <Edge name={name} width={widths[index]!} onWidth={(width) => widen({ id, width })} onDone={isDone} onUsual={() => onColumns(props.columns.map((column) => (column.id === id ? { ...column, width: null } : column)))} />}
                   </th>
                 )
               })}

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Lightbulb, ListPlus, LoaderCircle, NotebookText, Pencil, Send, Undo2 } from 'lucide-react'
-import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
 import { familiesWithin, isWrittenAlready } from '@nexgile/spec-model/product-tree'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
@@ -26,6 +26,7 @@ import { openSheet, useSheet } from '../components/sheet-address'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { refusalText } from '../features/FeatureTree'
 import { useSendOf } from '../hooks/use-send'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { PriceByWord } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
@@ -484,7 +485,8 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
 function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree; store: ProductTreeStore; onAdd(): void }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
-  const [key, setKey] = useState(createIdempotencyKey)
+  const [round, setRound] = useState(0)
+  const keyFor = useRequestKey()
   const { busy, problem, send } = useSendOf(treeProblem, () => void store.read())
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -499,9 +501,9 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
   const press = () => {
     if (words === '' || isLong || !mayAsk) return field.current?.focus()
     void send(async () => {
-      await store.ask(words, key)
+      await store.ask(words, keyFor([words, round]))
       setText('')
-      setKey(createIdempotencyKey())
+      setRound((now) => now + 1)
     })
   }
   return (

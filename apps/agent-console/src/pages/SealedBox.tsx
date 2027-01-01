@@ -11,6 +11,7 @@ import { SearchCard } from '../boxes/search/SearchCard.tsx'
 import { type Box, standingOf } from '../boxes/standing.ts'
 import { inUse } from '../boxes/where.ts'
 import { type Shown, useAnswer, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Said } from '../ui/Voice.tsx'
@@ -34,6 +35,7 @@ export function SealedBox({ area, me }: ConsolePageProps) {
           {box.data && <OwnBox area={area} box={box.data} known={box} timeZone={now.timeZone} isAlone={inUse(now.places.filter(({ runs }) => runs === 'code')) === null} />}
         </div>
       )}
+      <AreaClock timeZone={now?.timeZone} />
     </Page>
   )
 }

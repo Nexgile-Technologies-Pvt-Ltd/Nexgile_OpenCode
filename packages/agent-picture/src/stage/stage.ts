@@ -66,6 +66,10 @@ export abstract class PictureStage<Mark, Look> {
   protected hasWheel(): boolean {
     return this.canvas.parentElement!.contains(document.activeElement)
   }
+  /** As long as everything is seen, one finger moves the page and not the picture. */
+  protected letsFingerPass(): boolean {
+    return true
+  }
   /** What else lies over the picture goes with it. */
   protected painted(_camera: Camera, _size: Size): void {}
 
@@ -112,7 +116,7 @@ export abstract class PictureStage<Mark, Look> {
   showAll(): void {
     this.fly(this.all())
     this.isAll = true
-    this.hears.style.touchAction = 'pan-y'
+    this.hears.style.touchAction = this.letsFingerPass() ? 'pan-y' : 'none'
   }
   /** Goes there. Who wants less movement on the screen is there at once. */
   goTo(to: Camera): void {

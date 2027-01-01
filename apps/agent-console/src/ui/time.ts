@@ -4,14 +4,19 @@ import type { Language } from '../i18n/index.ts'
 const tagOf = (language: Language): string => (language === 'en' ? 'en-GB' : 'de-DE')
 
 /** `10:42` */
-export const clockIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }).format(at)
+export const clockIn = (language: Language, at: number, timeZone?: string): string => clearly(new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }), at)
 
 /** `4 December 2026 at 10:42`, and `25 October 2026 at 02:30 (GMT+1)` in the hour that comes twice when summer time ends. */
 export function momentIn(language: Language, at: number, timeZone?: string): string {
-  const moment = new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone })
-  const shown = moment.format(at)
-  if (!CLOCKS_GO_BACK.some((ms) => moment.format(at - ms) === shown || moment.format(at + ms) === shown)) return shown
-  const offset = new Intl.DateTimeFormat(tagOf(language), { timeZone, timeZoneName: 'shortOffset' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')
+  return clearly(new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone }), at)
+}
+
+/** What a format with hours and minutes shows, and how far it is from UTC where the clocks show the same once more an hour before or after: `02:30 (GMT+1)`. */
+export function clearly(format: Intl.DateTimeFormat, at: number): string {
+  const shown = format.format(at)
+  if (!CLOCKS_GO_BACK.some((ms) => format.format(at - ms) === shown || format.format(at + ms) === shown)) return shown
+  const { locale, timeZone } = format.resolvedOptions()
+  const offset = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'shortOffset' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')
   return offset ? `${shown} (${offset.value})` : shown
 }
 /** By an hour, and by half of one on Lord Howe Island. */

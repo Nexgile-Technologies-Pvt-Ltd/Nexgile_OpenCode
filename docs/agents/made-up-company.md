@@ -33,7 +33,24 @@ The CRM, the ERP and Support have three accounts each. They open made-up rows on
 
 The warehouse and Salesforce take a key. The command makes one for each on your machine, and `status` says in which file it lies. They are the fakes that the product's own tests use ([The made-up apps](made-up-apps.md)), with the rows of Lumina Lamps.
 
+If you work as root, and your checkout lies in a folder that the user `postgres` cannot reach, name another folder for the PostgreSQL: `NEXGILE_DEV_COMPANY_PG_DIR=/var/tmp/lumina bun run company:dev`. Set it for the other commands too.
+
 Without Docker, the ERP and Support lie in the PostgreSQL, with the same tables and rows. So does the ERP on a processor that is not x86-64, because SQL Server does not run there. The command says so. Statements that only SQL Server or MySQL understands cannot be tried there. `--stand-ins` asks for it on any machine.
+
+## Ask it in the application
+
+With `bun run local:dev --local-db --detach` beside it, a question goes the whole way: the application, its rights and limits, a model, and the systems.
+
+1. Turn on what is behind a switch, for the made-up organisation of your machine:
+   `bun run admin flags set cloud.data_agent --allow-org acme-dev --reason "On my machine" --operator owner@acme.test`, and the same with `cloud.company_map`.
+2. Sign in as `owner@acme.test`. Under **Settings**, **Databases** press **Connect a database** and enter what `bun run company:dev status` prints: PostgreSQL for the CRM, SQL Server
+   for the ERP, Snowflake for the warehouse. The user is `lumina_reader`. Under **More settings** turn on **Without encryption**. Then choose the schema (`crm`, `dbo`), because a
+   table that nobody has chosen is not there for anybody who asks.
+3. Under **Settings**, **AI** connect a model with a key of your own.
+4. Ask, and hold the answer against `bun run company:dev answers <question>`, which says what each person gets. Somebody who asks without the meanings of the map often steps into a trap:
+   on 1 January 2027 a model counted the orders of test accounts, and took the old copy of the orders in the CRM for the real ones.
+
+Never connect it to staging or to an installation that others use. Its accounts stand in this file.
 
 ## Who sees what
 
@@ -130,6 +147,30 @@ A test file that does this ends in `.integration.ts` and runs with `bun run test
 - `numbers.yaml` lists all 30 numbers of both: which number of the map means the same, why some give another value all the same, and which ones no formula of the map can say.
 
 A test reads both models with the import of the product and sees that it takes in what can be said, and lists the rest.
+
+## The right map
+
+`infra/dev/company/right-map` holds the company map that Lumina Lamps would approve, written by hand before any program had drafted one. A draft is measured against it.
+
+| Part | What it holds |
+| --- | --- |
+| `package/` | The entries in the [format of a package](package-format.md): 6 things, 22 tables, 25 links, 31 numbers and 18 words, in English and German |
+| `left-out.yaml` | 9 tables and ready-made reports that belong in no map, and why. A draft that proposes one is wrong, also when everything in it is true |
+| `matches.yaml` | The two lists in which not everybody has a number: the clients of Support and the accounts of Salesforce |
+| `known.yaml` | For each number: which question holds its known answer, and what its formula alone does not say yet |
+
+- **The right pairs** are in no system. `rightPairs(company)` in `right-map.ts` says for each client of Support and each account of Salesforce which customer it is, and how hard it is to find: by its number, by its name and address, or only by somebody who looks. 142 clients are no customer at all.
+- **The known answers** in the files of the numbers are the ones of the whole company with the usual number. After a change of the company, `bun infra/dev/company/right-map.ts` works them out again.
+- **What the formulas lack**: a formula counts the rows of one table or one thing. That an order belongs to a test account is known only to the CRM, and the rate of a dollar stands in another table of the ERP. `needs` in `known.yaml` names what is missing, number by number, so that nobody takes the formula alone for the whole truth.
+- The tests let the [checks of the product](map-checks.md) look at every table, link and number of the map in the systems. They have nothing against it, except two numbers about invoices that are off behind the point because they count test accounts: that is what `needs: [tests]` says.
+
+To look at it with the product, check a copy of the folder at the command line. The command writes beside the entries what it found, so not the folder itself. Each system has its own call, and `--name` is its name:
+
+```sh
+cp -r infra/dev/company/right-map/package /tmp/lumina-map
+export LUMINA=postgres://lumina_reader:Made-up-reader-1@127.0.0.1:5446/lumina_crm
+bun packages/adk/src/cli/main.ts map check /tmp/lumina-map --from-sql LUMINA --name crm
+```
 
 ## More of the command
 

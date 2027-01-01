@@ -79,6 +79,8 @@ import { workspacePreviews } from '../previews/ShareApp'
 import { hostPublishing } from '../published/host-publishing'
 import { BesideEditor } from '../web-editor/BesideEditor'
 import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
+import { workspaceComputerEditor } from '../tunnels/computer-editor'
+import { OnYourComputerQuestion } from '../tunnels/OnYourComputerQuestion'
 import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -442,6 +444,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // SHW-6: the editor in the browser
   const mayEdit = mayHaveEditor(access, knownWorkspace?.myRights)
   const webEditor = useMemo(() => workspaceWebEditor({ client: platform, orgId: org.orgId, workspaceId, isAllowed: mayEdit }), [org.orgId, workspaceId, mayEdit])
+  // CLI-4: the editor on the person's own computer
+  const computerEditor = useMemo(() => workspaceComputerEditor({ client: platform, orgId: org.orgId, isAllowed: mayEdit }), [org.orgId, mayEdit])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -552,6 +556,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         computer={computer}
         browserSignIns={browserSignIns}
         webEditor={creation ? undefined : webEditor.host}
+        computerEditor={creation ? undefined : computerEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
         chatShares={chatShares}
@@ -573,6 +578,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}
         </div>
+        {knownWorkspace && !creation && <OnYourComputerQuestion editor={computerEditor} workspace={knownWorkspace} />}
         {overlay}
       </div>
     )

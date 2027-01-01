@@ -115,6 +115,11 @@ const EMPTY_ONE: Readonly<Record<WorkspaceDatabase['kind'], string>> = {
 /** MCH-8 (docs/cloud/phone-apps.md); null while there are none. */
 function phoneLines(phones: WorkspaceMachineFacts['phones']): string[] {
   if (!phones) return [];
+  if (phones.isIphone) {
+    return [phones.reason
+      ? `- No iPhone can be shown in this workspace now: ${phones.reason} An iOS app is still built and its tests run with \`xcodebuild test\`; say in your summary that nobody saw it on a phone.`
+      : '- iPhones for the app that you build run in this workspace, in Xcode\'s simulator: `phone_tool` starts one and uses it, and the user sees it. `phone_tool install` takes the folder `.app` of a build for the simulator. An app finds the servers of this workspace at `localhost:<port>`, and nothing beyond this Mac: give it made-up answers for everything else.'];
+  }
   if (phones.reason) return [`- No Android phone can run in this workspace now: ${phones.reason} An Android app is still built, linted and unit tested here; say in your summary that it did not run on a phone.`];
   return [
     '- Android phones for the app that you build run in this workspace: `phone_tool` starts one and uses it, and `adb`, `connectedAndroidTest`, Maestro and Appium find it by themselves. `ANDROID_HOME` is set and its licence accepted, so Gradle fetches the platform and the build tools of a project itself; a JDK is not installed. An app finds the servers of this workspace at `10.0.2.2:<port>`, or at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`. The phone runs apps for x86_64. There is no iOS simulator: it needs a Mac.',
@@ -144,7 +149,7 @@ const OWN_SYSTEM_LINES: Record<OwnSystem, readonly string[]> = {
   macos: [
     '- This is a cloud workspace on a Mac of the organisation. Everything here runs as a user of its own, without administrator rights and without a container, so there is no `sudo`, and Homebrew cannot install for the whole machine. The code and the home folder stay.',
     '- Installed for the workspace: Node.js 22 with npm, Bun, git and gh. Everything else is what the administrator of this machine put there. Look before you rely on it: `xcodebuild -version`, `xcrun simctl list runtimes`, `which brew`. What is missing and needs an administrator (Xcode, a simulator of another iOS version), name to the user; do not search for a way around it.',
-    '- An iOS app is built for the simulator without a signature: `xcodebuild -scheme <name> -destination \'generic/platform=iOS Simulator\' CODE_SIGNING_ALLOWED=NO build`. Other threads use the simulators too: make one of your own with `xcrun simctl create`, name it by its id, and delete it when you are done.',
+    '- An iOS app is built for the simulator without a signature: `xcodebuild -scheme <name> -destination \'generic/platform=iOS Simulator\' CODE_SIGNING_ALLOWED=NO build`. For `xcodebuild test` make a simulator of your own with `xcrun simctl create`, as other threads use them too, name it by its id, and delete it when you are done.',
     '- The disk does not tell `Readme.md` from `README.md`: two files whose names differ only in that cannot be beside each other.',
   ],
 };
@@ -152,7 +157,7 @@ const OWN_SYSTEM_LINES: Record<OwnSystem, readonly string[]> = {
 function ownSystemLines(system: OwnSystem): string[] {
   return [
     ...OWN_SYSTEM_LINES[system],
-    '- Not here, because they need a container: Docker, the databases beside the workspace, Android phones and systems in the company\'s network that an administrator of Nexgile opened. Say which tests did not run because of that, and never count them as passed.',
+    '- Not here, because they need a container: Docker, the databases beside the workspace, Android phones, the editor in the browser and systems in the company\'s network that an administrator of Nexgile opened. Say which tests did not run because of that, and never count them as passed.',
   ];
 }
 

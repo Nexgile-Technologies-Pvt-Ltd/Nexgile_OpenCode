@@ -151,6 +151,9 @@ describe('cloud-ci.yml', () => {
   test("web-e2e: calls WEB-11's workflow, which can be called and needs no more than this workflow grants", () => {
     expect(workflow.jobs['web-e2e']).toEqual({ uses: './.github/workflows/web-e2e.yml' })
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
+    // once for each change: a trigger of its own beside this workflow's would run all its jobs twice
+    expect(Object.keys((yaml.load(calledText) as { on: object }).on).sort()).toEqual(['workflow_call', 'workflow_dispatch'])
+    expect(workflow.on.pull_request.paths).toContain('.github/workflows/web-e2e.yml')
     const called = yaml.load(calledText) as { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> }
     expect(Object.keys(called.on)).toContain('workflow_call')
     // A called workflow can only narrow the caller's permissions, and receives no secret but GITHUB_TOKEN unless
@@ -184,6 +187,8 @@ describe('cloud-ci.yml', () => {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
       expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
     }
+    // Vite's server takes twice as long for each test, and then the jobs reach their time limit
+    expect(jobs.stack!.steps!.find((s) => s.name === 'Start the local stack')?.run).toBe('bun run cloud:dev --detach --web=tests')
     const include = strategy?.matrix?.include ?? []
     expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
     const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)

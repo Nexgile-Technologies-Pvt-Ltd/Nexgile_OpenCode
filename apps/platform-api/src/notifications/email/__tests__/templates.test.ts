@@ -355,6 +355,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     const answer = SAMPLE_PAYLOADS['data.answer']
     for (const check of ['same', 'differs', 'none'] as const) for (const second of ['2850', null]) one('data.answer', { ...answer, check, second: check === 'differs' ? second : null, period: second }, { ...ctx, detail })
+    one('data.answer', { ...answer, ownRows: true }, { ...ctx, detail })
     for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
     for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
   }
@@ -501,6 +502,7 @@ describe('an answer from a database (WIS-5)', () => {
     expect(subject).toBe('Active customers last week: 2,847 customers')
     for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
     expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
+    expect([answer, { ...answer, ownRows: true as const }].map((one) => text('data.answer', one).said.includes('It counts only what you may see'))).toEqual([false, true])
     expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
   })
   test('says no name where there is none to say', () => {

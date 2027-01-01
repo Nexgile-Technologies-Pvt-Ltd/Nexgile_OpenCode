@@ -189,6 +189,15 @@ export function question(seed: number, tables: readonly AppTable[]): Made {
   ])()
 }
 
+/** "The ten largest": only by what it shows, so that two records with the same are one and the same here. */
+export function firstOnes(seed: number, tables: readonly AppTable[]): Made {
+  const roll = dice(seed)
+  const { one, some, chance, below } = roll
+  const t = one([tables[0]!, tables[2]!])
+  const by = some(t.fields.filter(({ type }) => type !== 'text' && type !== 'yes_no' && type !== 'double'), chance(0.3) ? 2 : 1).map(({ name }) => `t.${name}`)
+  return { sql: `select ${named(by)} from ${t.name} t${chance(0.7) ? ` where ${condition(roll, t, 't', 1)}` : ''} order by ${by.map((name) => `${name}${one(['', ' desc', ' asc nulls first', ' desc nulls last', ' desc nulls first'])}`).join(', ')} limit ${1 + below(30)}${chance(0.3) ? ` offset ${below(9)}` : ''}`, inOrder: true }
+}
+
 /** A box that somebody ticks is never without a value. */
 export const ticked = (tables: readonly MadeUpTable[]): MadeUpTable[] => tables.map((table) => ({ ...table, rows: table.rows.map((row) => row.map((cell, at) => (cell === null && table.fields[at]!.type === 'yes_no' ? 'false' : cell))) }))
 

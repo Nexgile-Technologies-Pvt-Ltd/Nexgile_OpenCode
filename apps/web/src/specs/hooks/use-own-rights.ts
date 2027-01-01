@@ -3,7 +3,7 @@
  * project or in the organisation, or the project's system is switched off. The page follows within a second, so that no button stays whose press is refused. Words that
  * the reader has just written are never taken away by that: while a field holds some, the page stays as it is and says so.
  */
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { tellProjectEvent, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { sessionStore } from '../../shell/session'
@@ -62,21 +62,36 @@ function useWrittenWords(): () => boolean {
     document.addEventListener('input', onInput, true)
     return () => document.removeEventListener('input', onInput, true)
   }, [])
-  return () => {
+  return useCallback(() => {
     for (const field of written.current) if (!field.isConnected || field.value.trim() === '') written.current.delete(field)
     return written.current.size > 0
-  }
+  }, [])
 }
 
-/** True while a page keeps what it shows because of the words in its fields, although the reader may do less. */
-export const RightsHold = createContext(false)
+export interface Hold {
+  /** The page keeps what it shows because of the words in its fields, although the reader may do less. */
+  isHeld: boolean
+  /** What the reader may do in the project, as the page shows it. */
+  shown: string
+  /** A field that the reader wrote in still holds words. */
+  hasWords(): boolean
+}
+export const RightsHold = createContext<Hold>({ isHeld: false, shown: '', hasWords: () => false })
 
-/** For a page whose own answers say what the reader may do: `now`, or what it was before while the page keeps what it shows. */
+/** Whether an answer allows less than the one before it: a list of actions, or a yes that became a no. */
+export const allowsLess = (before: unknown, now: unknown): boolean =>
+  Array.isArray(before) && Array.isArray(now) ? before.some((action) => !now.includes(action)) : before === true && now === false
+
+/**
+ * For a page whose own answers say what the reader may do: `now`, or what it was before while the page keeps what it shows. Such an answer may
+ * know of a new role a moment before the project does, when the page was just read again for another reason: words are not taken away by that either.
+ */
 export function useHeldRights<T>(now: T): T {
-  const isHeld = useContext(RightsHold)
-  const before = useRef(now)
-  if (!isHeld) before.current = now
-  return before.current
+  const { isHeld, shown, hasWords } = useContext(RightsHold)
+  const before = useRef({ rights: now, shown })
+  const isSooner = before.current.shown === shown && allowsLess(before.current.rights, now) && hasWords()
+  if (!isHeld && !isSooner) before.current = { rights: now, shown }
+  return before.current.rights
 }
 
 /** The open texts that are written live: they hear at once what the reader may do, and let the page follow when no word is at risk. */

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, CircleHelp, Download, FileDown, FileUp, History, Maximize2, MessageSquarePlus, Minimize2, Monitor, MousePointerClick, Pencil, Presentation, ScrollText, Smartphone, Sparkles, Tablet, Trash2, type LucideIcon } from 'lucide-react'
 import { DRAWINGS_LIMITS, type DrawingDetail, type DrawingPlace } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -192,16 +193,17 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
   const { onChanged } = p
   const keep = () =>
     send(async () => {
-      await client.call('specs.drawings.keep', { params: { ...params, number: version.number } })
+      const kept = await unlessGone(client.call('specs.drawings.keep', { params: { ...params, number: version.number } }))
       await reload(true)
-      say(t('specs.drawings.draft.kept'))
+      // somebody else kept it or dropped it a moment before: the page shows which
+      if (kept) say(t('specs.drawings.draft.kept'))
       onChanged?.()
     })
   const drop = () =>
     send(async () => {
-      const { drawing: left } = await client.call('specs.drawings.drop', { params: { ...params, number: version.number } })
+      const answer = await unlessGone(client.call('specs.drawings.drop', { params: { ...params, number: version.number } }))
       onChanged?.()
-      if (left === null) return navigateShell(p.back.href, { replace: true })
+      if (answer?.drawing === null) return navigateShell(p.back.href, { replace: true })
       if (view.version !== null) onView({ ...view, version: null })
       await reload(true)
       say(t('specs.drawings.draft.dropped'))

@@ -14,6 +14,7 @@ import { platformClient } from '../support/platform.ts'
 import { askedBy, hasTools } from '../support/scripted.ts'
 import { FAKE_OAUTH_HOST } from '../support/sources.ts'
 import { stack } from '../support/stack.ts'
+import type { TerminalComputer } from '../support/terminal-program.ts'
 
 /** What whoever knocked got: whether the door opened, and what they were told. */
 export interface Knock {
@@ -62,11 +63,27 @@ export async function personOf(name: string, email: string, from: string): Promi
 export const told = ({ status, body, text }: { status: number; body: any; text: string }): string =>
   body?.error ? `${status} ${body.error.code} ${JSON.stringify(body.error.details ?? {})} ${body.error.message}` : `${status} ${text.slice(0, 300)}`
 
-export async function tokenOf(person: Person, orgId: string, scopes: string[]): Promise<string> {
+/** A person has one token of each name. */
+export async function tokenOf(person: Person, orgId: string, scopes: string[], name = 'The long walk'): Promise<string> {
   const { request } = await signedInRequestContext(person.email)
-  const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId }, body: { name: 'The long walk', scopes: scopes as ApiTokenScope[], expiresInDays: 1 } })
+  const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId }, body: { name, scopes: scopes as ApiTokenScope[], expiresInDays: 1 } })
   await request.dispose()
   return token
+}
+
+/** What the page does when somebody types the code of their computer there, and says yes. */
+async function allows(person: Person, userCode: string): Promise<void> {
+  const opened = await person.ask('POST', '/api/v1/oauth/device', { userCode })
+  const allowed = await person.ask('POST', `/api/v1/oauth/requests/${opened.body?.requestId}/decision`, { allow: true })
+  if (allowed.status >= 300) throw new Error(`the computer of ${person.name} was not let in: ${told(opened)} ${told(allowed)}`)
+}
+
+/** The real program on a computer of theirs, signed in as them. */
+export async function letsIn(computer: TerminalComputer, person: Person): Promise<TerminalComputer> {
+  const { run, code } = await computer.signsIn()
+  await allows(person, code)
+  if ((await run.code) !== 0) throw new Error(`${person.name} could not sign in on their computer: ${run.said}`)
+  return computer
 }
 
 /** The computer of somebody who signed in there with a code, as the program in the terminal does it (CLI-1, CLI-2). Gives the token for the next call. */
@@ -76,9 +93,7 @@ export async function signsComputerIn(person: Person): Promise<() => Promise<str
     body: new URLSearchParams({ client_id: FIRST_PARTY_CLIENT_ID, scope: TERMINAL_OAUTH_SCOPES.join(' '), resource: `${ISSUER}/api` }).toString(),
   })
   const { device_code, user_code } = (await begun.json()) as { device_code: string; user_code: string }
-  const opened = await person.ask('POST', '/api/v1/oauth/device', { userCode: user_code })
-  const allowed = await person.ask('POST', `/api/v1/oauth/requests/${opened.body?.requestId}/decision`, { allow: true })
-  if (allowed.status >= 300) throw new Error(`the computer of ${person.name} was not let in: ${begun.status} ${told(opened)} ${told(allowed)}`)
+  await allows(person, user_code)
   const asks = async (fields: Record<string, string>) => {
     const { status, body } = await token({ client_id: FIRST_PARTY_CLIENT_ID, ...fields })
     if (status !== 200) throw new Error(`the computer of ${person.name} got no token: ${status} ${JSON.stringify(body)}`)
@@ -239,9 +254,9 @@ export interface Round {
 interface Message { role?: string; tool_call_id?: string; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> }
 const messagesOf = (body: unknown): Message[] => (body as { messages?: Message[] }).messages ?? []
 
-/** Puts a commit on the main branch, as a merge at the command line does. Others may do the same at this moment. */
+/** Puts a commit on the main branch, as a merge at the command line does. Others may do the same at this moment. Only what it prints has the number beside `merged-`, not what is typed. */
 export const mergeFor = (n: number): string =>
-  `git commit -q --allow-empty -m 'walk-${n}'; for i in 1 2 3 4 5; do git pull -q --rebase origin main; git push origin HEAD:main 2>&1 && echo "merged-${n}" && break; sleep 1; done; true`
+  `git commit -q --allow-empty -m 'walk-${n}'; for i in 1 2 3 4 5; do git pull -q --rebase origin main; git push origin HEAD:main 2>&1 && echo "merged-$((${n}))" && break; sleep 1; done; true`
 
 /**
  * The model does what the last "Do the walk <label>" in its messages asks for: what is before the first dash says which things it tries. It reads the guide of the

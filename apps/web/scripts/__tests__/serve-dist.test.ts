@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Server } from 'bun'
 import { ASSET_CACHE_CONTROL, webHeadersTable, webSecurityHeaders } from '../../build/security-headers'
-import { builtFramesOrigin, refusedHandshakeStatus, sendableCode, startServeDist, type ServeDist } from '../serve-dist'
+import { builtFramesOrigin, refusedHandshakeStatus, sendableCode, servedFolder, startServeDist, type ServeDist } from '../serve-dist'
 
 const OPTIONS = { framesOrigin: 'http://127.0.0.1:5181', inlineScriptHashes: ['sha256-AAAA'], production: false }
 /** Longer than Bun's default idle timeout (10 s; it ends a quiet connection after about 12 s), which cut event streams through web:serve (SPC-18 local staging). */
@@ -386,5 +386,13 @@ describe('helpers', () => {
   test('builtFramesOrigin reads frame-src of the built policy', () => {
     expect(builtFramesOrigin(webHeadersTable(OPTIONS))).toBe('http://127.0.0.1:5181')
     expect(builtFramesOrigin({})).toBeNull()
+  })
+
+  test('servedFolder: `dist`, with --tests the build for the browser tests; a folder that is not there names the command that makes it', () => {
+    expect(servedFolder([], ROOT)).toEqual({ folder: 'dist', distDir: DIST })
+    expect(() => servedFolder(['--tests'], ROOT)).toThrow('apps/web/dist-tests is missing: run `bun run web:build:tests` first')
+    write(join(ROOT, 'dist-tests', 'index.html'), '<!doctype html><title>tests</title>')
+    expect(servedFolder(['--tests'], ROOT)).toEqual({ folder: 'dist-tests', distDir: join(ROOT, 'dist-tests') })
+    expect(() => servedFolder([], join(ROOT, 'assets'))).toThrow('run `bun run web:build` first')
   })
 })

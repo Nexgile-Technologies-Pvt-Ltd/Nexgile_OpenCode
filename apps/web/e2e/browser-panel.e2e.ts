@@ -43,6 +43,7 @@ import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { orgsGoneElsewhere } from './support/people.ts'
 import { drawnAt, giveBack, GUIDE_REFUSAL, inPage, liveView, newChat, openPanel, openWithAddressBar, pagePointOf, screenPointOf, serveInRunner, sessionBrowserId, takeOver, type Target, terminalLines, terminalToggle, togglePanel, toolResults } from './support/live-view.ts'
 import { rescueCutLoads } from './support/load.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
@@ -210,7 +211,7 @@ async function joinAs(
   await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: target.workspaceId, userId }, body: { role } }))
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
   rescueCutLoads(page, { guard })
   const log = await recordLiveView(page, prefixes)

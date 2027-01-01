@@ -15,6 +15,7 @@ import { copyText } from '../components/copy-text'
 import { SpecsProblemNotice } from '../components/parts'
 import { selectAll } from '../feedback/connect/copy'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { codeOf } from '../../shell/errors'
 import { hostName, newRepositoryProblem, type NewRepositoryProblem } from './model'
 
 export function CreationSteps({ creation, client, params, focus, onConnected, onGone }: {
@@ -49,6 +50,8 @@ export function CreationSteps({ creation, client, params, focus, onConnected, on
     try {
       onConnected(await client.call('specs.repositoryCreations.connect', { params: { ...params, creationId: creation.id }, body: {} }))
     } catch (error) {
+      // a colleague connected it or gave it up a moment before
+      if (codeOf(error) === 'not_found') return onGone()
       setProblem(newRepositoryProblem(error, host))
       setBusy(false)
     } finally {

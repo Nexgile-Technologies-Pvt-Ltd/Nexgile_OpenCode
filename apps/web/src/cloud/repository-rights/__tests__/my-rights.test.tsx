@@ -5,7 +5,7 @@ import { PlatformApiError, REPOSITORY_RIGHTS_PROBLEMS, type MyRepositoryRights }
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { render, textOf } from '../../../specs/__tests__/fixtures'
 import { ClosedReason, WHY_KEYS } from '../ClosedForYou'
-import { closedOf, FRESH_MS, helpsToLink, MyRights } from '../my-rights'
+import { closedOf, closedWorkspaceOf, FRESH_MS, helpsToLink, MyRights } from '../my-rights'
 
 const words = en as Record<string, string>
 const AT = { provider: 'gitlab', baseUrl: 'https://gitlab.example', host: 'gitlab.example' } as const
@@ -58,11 +58,13 @@ describe('one reading for all pages', () => {
     expect(calls).toEqual([MINE, LOOK])
   })
 
-  test('without an answer nothing is known, and what was known stays', async () => {
+  test('without an answer nothing is known, and what was known stays on the page', async () => {
     const away = new Error('away')
-    const { rights } = store([away, ANSWER, away])
+    const { rights } = store([away, ANSWER, away, ANSWER])
     expect(await rights.read()).toEqual({ rights: null, failed: true })
     expect(await rights.read()).toEqual({ rights: ANSWER })
+    expect(await rights.look(), 'whoever pressed Look again reads that nobody answered, not that it was asked').toEqual({ rights: null, failed: true })
+    expect(rights.getSnapshot()).toEqual({ rights: ANSWER })
     expect(await rights.look()).toEqual({ rights: ANSWER })
   })
 })
@@ -74,6 +76,12 @@ describe('why a door is closed', () => {
     expect(closedOf(refusal({ reason: 'repository_rights', closed: { why: 'away', ...AT } }))).toEqual({ why: 'away', ...AT })
     for (const other of [{ reason: 'repository_rights' }, { reason: 'repository_rights', closed: { why: 'else', ...AT } }, { reason: 'org_viewer', closed: { why: 'away', ...AT } }, undefined]) expect(closedOf(refusal(other))).toBeNull()
     expect(closedOf(new Error('network'))).toBeNull()
+  })
+
+  test('the workspace of their own chats is named by the refusal, and by no other one', () => {
+    const closed = { why: 'no_access', ...AT }
+    expect(closedWorkspaceOf(refusal({ reason: 'repository_rights', closed, workspaceId: 'w1' }))).toBe('w1')
+    for (const other of [{ reason: 'repository_rights', closed }, { reason: 'repository_rights', closed, workspaceId: 7 }, { reason: 'org_viewer', workspaceId: 'w1' }]) expect(closedWorkspaceOf(refusal(other))).toBeNull()
   })
 
   const shown = (why: (typeof REPOSITORY_RIGHTS_PROBLEMS)[number], ownerHelps = true) =>

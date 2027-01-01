@@ -10,7 +10,7 @@ import { EditorState, TextSelection, type Plugin, type Transaction } from '@tipt
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutImages } from '../extensions'
 import { codeFromClipboard, codeOfHtml, fenceLanguage, type ClipboardLike } from '../pasted-code'
-import { looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
+import { joinListsBelow, looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTasksInQuote, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
 import { deleteInTasks } from '../task-ids'
 
 const schema = specSchema('design')
@@ -174,6 +174,19 @@ describe('pasted in a task of a plan', () => {
     expect(paste(marked(PLAN, 'Table').apply(marked(PLAN, 'Table').tr.deleteSelection()), markdownSlice('- [ ] 3. A\n- [ ] 4. B', tasks)!)).toBe('- [ ] 3. A\n  - Make it\n  - _Requirements: 1.1_\n- [ ] 4. B\n- [x] 2. Merge\n  - [ ] 2.1 Test\n')
   })
 
+  test('in the middle of a text its second half, and what stands below, come behind what is pasted', () => {
+    // cut from the first task into a detail, and into another task, and put back
+    for (const [from, to] of [['ble', 'Mak'], ['ble', 'Mer'], ['able', 'Te'], ['rge', 'Te']] as const) {
+      const state = marked(PLAN, from, to)
+      const slice = state.selection.content()
+      let cut = state.apply(state.tr.deleteSelection())
+      deleteInTasks(state, tr => (cut = state.apply(tr)), -1)
+      expect(paste(cut, slice)).toBe(PLAN)
+    }
+    // a task with a detail, and no other task: what stands below stays below
+    expect(paste(behind(PLAN, 'Table'), copied('- [ ] 1. Alpha\n  - its line\n', 'Alpha', 'its line'))).toBe('- [ ] 1. TableAlpha\n  - its line\n  - Make it\n  - _Requirements: 1.1_\n- [x] 2. Merge\n  - [ ] 2.1 Test\n')
+  })
+
   test('one task is its words, and a task without lines of its own takes them as before', () => {
     expect(pasteInPlan(behind(PLAN, 'Table'), copied(PLAN, 'Merge', 'Merge'))).toBeNull()
     expect(pasteInPlan(behind(PLAN, 'Test'), copied(PLAN, 'Merge', 'Test'))).toBeNull()
@@ -213,6 +226,89 @@ describe('pasted in an item of a list', () => {
   test('what comes before the heading belongs to the item, or to its list', () => {
     expect(after(caret(CRITERIA, 'three'), `, and *more*\n\n${SECTION}`)).toBe(`### Requirement 1\n\n1. one\n2. two\n3. three, and *more*\n\n${SECTION}`)
     expect(after(caret(CRITERIA, 'three'), `4. four\n\n${SECTION}`)).toBe(`${CRITERIA}4. four\n\n${SECTION}`)
+  })
+
+  test('cut from a list into the section below it and put back: the words stand in their order, the second half of a text behind all of them', () => {
+    const markdown = '## Rules\n\n- one\n- two\n  - in two\n- three\n\n1. first\n   - in it\n\n## Not part of this\n\n- an *order* of a firm\n\n```ts\nrun(a)\n```\n'
+    const doc = requirements.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
+    const places: number[] = []
+    doc.descendants((node, pos) => {
+      if (node.isTextblock) for (let at = 0; at <= node.content.size; at++) places.push(pos + 1 + at)
+    })
+    const words = (node: typeof doc) => node.textBetween(0, node.content.size, '', ' ').replaceAll('\n', '')
+    const wrong: string[] = []
+    let tries = 0
+    for (const from of places) {
+      for (const to of places) {
+        if (to <= from) continue
+        // behind a whole text with a list below it, a section comes after that list: whose it is nobody can say any more
+        const $to = doc.resolve(to)
+        if ($to.parentOffset === $to.parent.content.size && $to.index(-1) + 1 < $to.node(-1).childCount && $to.depth > 1) continue
+        tries++
+        const state = EditorState.create({ schema: requirements, doc, selection: TextSelection.create(doc, from, to) })
+        const cut = state.apply(state.tr.deleteSelection())
+        const back = cut.apply(pasteTransaction(cut, state.selection.content()))
+        back.doc.check()
+        if (words(back.doc) !== words(doc) || words(back.doc.cut(0, back.selection.from)) !== words(doc.cut(0, to))) wrong.push(`${doc.textBetween(from, to, '|')}: ${words(back.doc)}`)
+      }
+    }
+    expect(tries).toBeGreaterThan(3000)
+    expect(wrong).toEqual([])
+  })
+
+  test('a heading and half a list cut and pasted back: one list again, whose numbers go on; also the list around it', () => {
+    const plugin = smartPastePlugin()
+    const back = (markdown: string, from: string, to: string, kind: 'requirements' | 'tasks' = 'requirements', meta = 'paste') => {
+      const schema = specSchema(kind)
+      const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc)
+      const at = (text: string) => {
+        let found = -1
+        doc.descendants((node, pos) => {
+          if (found < 0 && node.isText && node.text!.includes(text)) found = pos + node.text!.indexOf(text)
+        })
+        return found
+      }
+      const state = EditorState.create({ schema, doc, plugins: [plugin], selection: TextSelection.create(doc, at(from), at(to) + to.length) })
+      const cut = state.apply(state.tr.deleteSelection())
+      return serializeSpecDoc(cut.applyTransaction(pasteTransaction(cut, state.selection.content()).setMeta(meta, true)).state.doc)
+    }
+    const criteria = '#### Acceptance Criteria\n\n1. one is paid\n2. two\n3. three\n'
+    expect(back(criteria, 'Criteria', 'one is')).toBe(criteria)
+    expect(back(criteria, 'Criteria', 'one is paid')).toBe(criteria)
+    const nested = '## Rules\n\n- one\n  - in one\n  - too\n- two\n'
+    expect(back(nested, 'les', 'in o')).toBe(nested)
+    // a cut that ends in a nested list leaves an item there without words of its own
+    const deep = '# Rules\n\n- one\n  - in one\n  - too\n    - far in\n- two\n'
+    expect(back(deep, 'les', 'far')).toBe(deep)
+    const plan = '# Plan\n\n- [ ] 1. Table\n  - Make it\n- [x] 2. Merge\n'
+    expect(back(plan, 'an', 'Tab', 'tasks')).toBe(plan)
+    // another change than a paste joins nothing
+    expect(back(criteria, 'Criteria', 'one is', 'requirements', 'other')).toContain('\n\n1. one is paid\n\n1. two\n')
+    // lists of another kind or with another sign are two in Markdown as well
+    const state = caret('- a\n\n* b\n\n1. c\n', 'a')
+    expect(joinListsBelow(state)).toBeNull()
+    expect(joinListsBelow(caret('- a\n\n* b\n\n1. c\n', 'b'))).toBeNull()
+  })
+
+  test('tasks pasted in a quote come behind it, where Markdown reads them as tasks; the words around them keep their order', () => {
+    const plan = '- [ ] 1. Table\n  - Make it\n- [x] 2. Merge'
+    const whole = markdownSlice(plan, requirements)!
+    const put = (state: EditorState, slice: Slice) => serializeSpecDoc(pasteTransaction(state, slice).doc)
+    expect(put(caret('> A quote of two\n\nbelow\n', 'two'), whole)).toBe(`> A quote of two\n\n${plan}\n\nbelow\n`)
+    expect(put(caret('> A quote of two\n\nbelow\n', 'A '), whole)).toBe(`> A\n\n${plan}\n\n> quote of two\n\nbelow\n`)
+    // copied from the middle of the first task to the middle of the last one
+    const copied = caret('- [ ] 1. Table\n  - Make it\n- [x] 2. Merge\n', 'Ta')
+    const open = copied.doc.slice(copied.selection.from, copied.doc.content.size - 4, true)
+    expect(put(caret('> A quote of two\n>\n> more\n\nbelow\n', 'qu'), open)).toBe('> A quble\n\n  - Make it\n- [x] 2. Merote of two\n\n> more\n\nbelow\n')
+    // one task is a few words, and another place is not a quote
+    expect(put(caret('> A quote\n', 'qu'), new Slice(Fragment.from(open.content.firstChild!.copy(Fragment.from(open.content.firstChild!.firstChild!))), 2, 2))).toBe('> A qubleote\n')
+    expect(pasteTasksInQuote(caret('A text\n', 'text'), whole)).toBeNull()
+    expect(pasteTasksInQuote(caret('> A quote\n', 'quote'), markdownSlice('## Rules\n\n- a', requirements)!)).toBeNull()
+  })
+
+  test('whole blocks pasted into the middle of an item: its second half stands below them, with what was under it', () => {
+    const into = caret('1. one two\n   - in it\n2. three\n', 'one')
+    expect(after(into, `, and *more*\n\n- a\n- b\n\n## Next\n`)).toBe('1. one, and *more*\n   - a\n   - b\n\n## Next\n\ntwo\n\n- in it\n\n1. three\n')
   })
 
   test('items of a list of the same kind come after the item, not as a list inside it', () => {

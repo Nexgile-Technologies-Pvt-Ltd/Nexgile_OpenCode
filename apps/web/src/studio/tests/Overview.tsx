@@ -8,6 +8,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { useOnce } from '../once'
 import { Waiting } from '../proposed/Waiting'
 import { LINK, SaidHere } from '../changes/parts'
 import { Refused, resultWords, Section, SUMMARY } from './parts'
@@ -146,13 +147,14 @@ function OfPackage({ client, params, checkHref, tests, mayEdit, onChanged, onRel
   const [made, setMade] = useState<StudioTestsMade | null>(null)
   const { byHand, made: byProgram, old, without, unreadable } = tests.package
   const press = usePress(testsProblem)
+  const once = useOnce()
   const make = async () => {
     const now = press()
     setBusy(true)
     setError(null)
     setMade(null)
     try {
-      const report = await client.call('studio.tests.make', { params, body: { base: tests.version } })
+      const report = await once(tests.version, (idempotencyKey) => client.call('studio.tests.make', { params, body: { base: tests.version } }, { idempotencyKey }))
       setMade(report)
       if (report.saved) await onReload()
     } catch (caught) {

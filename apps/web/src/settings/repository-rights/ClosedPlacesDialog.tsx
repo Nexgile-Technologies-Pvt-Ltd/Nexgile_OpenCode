@@ -49,7 +49,7 @@ export function ClosedPlacesDialog({ onClose, onChanged }: { onClose(): void; on
       onClose={onClose}
       actions={<SecondaryButton onClick={onClose}>{t('web.settings.workspaces.done')}</SecondaryButton>}
     >
-      <div className="flex"><ListSearch label={t('web.settings.git.rights.closedSearch')} value={words} onChange={setWords} /></div>
+      <div className="flex"><ListSearch isWide label={t('web.settings.git.rights.closedSearch')} value={words} onChange={setWords} /></div>
       <p role="status" className="text-label-sm empty:hidden">{said}</p>
       {places.status === 'loading' && places.items.length === 0 && <SettingsLoading />}
       {places.status === 'error' && places.items.length === 0 && <LoadFailed error={places.error} onRetry={() => void list.refresh()} />}
@@ -67,7 +67,7 @@ export function ClosedPlacesDialog({ onClose, onChanged }: { onClose(): void; on
                 </div>
                 {mayAllow && (
                   <SecondaryButton
-                    className="min-h-9"
+                    className="min-h-9 pointer-coarse:min-h-11"
                     aria-haspopup="dialog"
                     aria-label={t('web.settings.git.rights.allowOf', { person: name, workspace: one.workspace.name })}
                     onClick={() => {
@@ -84,7 +84,7 @@ export function ClosedPlacesDialog({ onClose, onChanged }: { onClose(): void; on
           })}
         </ul>
       )}
-      {places.hasMore && <SecondaryButton className="min-h-9 self-start" disabled={places.loadingMore} onClick={() => void list.loadMore()}>{t('web.settings.table.loadMore')}</SecondaryButton>}
+      {places.hasMore && <SecondaryButton className="min-h-9 pointer-coarse:min-h-11 self-start" disabled={places.loadingMore} onClick={() => void list.loadMore()}>{t('web.settings.table.loadMore')}</SecondaryButton>}
       {opening && (
         <AllowDialog
           orgId={org.orgId}

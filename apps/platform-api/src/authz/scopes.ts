@@ -84,6 +84,9 @@ export const SCOPES = {
   'code_index:write': ['repo.list', 'git.installation.manage'],
   // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
   'data:read': ['data.ask'],
+  // CMP-1: the company map. Writing is proposing: what a token sends is a draft, and no scope approves one
+  'company_map:read': ['company_map.read'],
+  'company_map:write': ['company_map.read', 'company_map.write'],
   // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)
   'pull_requests:read': ['repo.list'],
   // CTL-3: the organisation's own roles, and who has them

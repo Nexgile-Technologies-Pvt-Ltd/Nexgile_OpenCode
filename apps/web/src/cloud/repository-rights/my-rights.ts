@@ -16,12 +16,17 @@ export const FRESH_MS = 60_000
 /** Null: not read yet. `failed`: the platform did not answer, so nothing is known. */
 export type Reading = { rights: MyRepositoryRights; failed?: false } | { rights: null; failed: boolean } | null
 
+/** What somebody who pressed Look again reads when nothing opened: `still`, or that nobody answered. */
+export const outcomeOf = (reading: Reading, still: string): string => (reading?.failed ? 'cloud.common.offline' : still)
+
 type Client = Pick<PlatformClient, 'call'>
 
 export class MyRights {
   private reading: Reading = null
   private readAt = 0
   private running: Promise<Reading> | null = null
+  /** The last question got no answer. What was known before it may still be shown. */
+  private isUnanswered = false
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly client: Client, private readonly orgId: string, private readonly now: () => number = Date.now) {}
@@ -41,20 +46,25 @@ export class MyRights {
     return this.ask('repositoryRights.mine')
   }
 
-  /** The Git hosts are asked again now: a right was given there a moment ago. */
+  /** The Git hosts are asked again now: a right was given there a moment ago. Without an answer it is `failed`, whatever was known before. */
   async look(): Promise<Reading> {
     await this.running
-    return this.ask('repositoryRights.look')
+    const reading = await this.ask('repositoryRights.look')
+    return this.isUnanswered ? { rights: null, failed: true } : reading
   }
 
   private ask(route: 'repositoryRights.mine' | 'repositoryRights.look'): Promise<Reading> {
     this.running = this.client.call(route, { params: { orgId: this.orgId } }).then(
       (rights): Reading => {
         this.readAt = this.now()
+        this.isUnanswered = false
         return { rights }
       },
       // what was known stays: this page says more to a person, and closes nothing
-      (): Reading => this.reading?.rights ? this.reading : { rights: null, failed: true },
+      (): Reading => {
+        this.isUnanswered = true
+        return this.reading?.rights ? this.reading : { rights: null, failed: true }
+      },
     ).then((reading) => {
       this.running = null
       this.reading = reading
@@ -71,6 +81,12 @@ export function myRightsOf(orgId: string, client: Client = platform): MyRights {
   known.set(orgId, store)
   return store
 }
+
+/** What an empty choice or list of repositories says: that none is connected is not true where the ones that a person may not read are left out. */
+export function useNoneWords(orgId: string): typeof NONE | null {
+  return useMyRights(orgId).rights && NONE
+}
+const NONE = { sentence: 'cloud.rights.none', title: 'cloud.rights.noneTitle', about: 'cloud.rights.noneAbout' }
 
 const nobody = () => () => {}
 const nothing = (): Reading => null
@@ -115,6 +131,12 @@ export function closedOf(error: unknown): ClosedPlace | null {
   if (reasonOf(error) !== 'repository_rights') return null
   const closed = ClosedPlace.safeParse(detailsOf(error).closed)
   return closed.success ? closed.data : null
+}
+
+/** The workspace of their own chats, when it is the one that is closed for them: the refusal names it. */
+export function closedWorkspaceOf(error: unknown): string | null {
+  const { workspaceId } = detailsOf(error)
+  return closedOf(error) && typeof workspaceId === 'string' ? workspaceId : null
 }
 
 /** A linked account, or a newer sign-in to it, helps against this. */

@@ -19,7 +19,6 @@ import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
-import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const FLAG = 'cloud.repository_rights'
@@ -28,6 +27,7 @@ const TITLE = 'Voucher makes the total 0.00'
 const CUE = 'Repair the voucher'
 const LINES = ['As before', 'With the right to push', 'With the right to read', 'After the right came back']
 const AS = 'acme-owner'
+const WORKS = 'sleep 5'
 
 const account = (page: Page, org: TestOrg) => page.locator(`[data-commit-accounts="${org.slug}"] [data-commit-account]`)
 const closedPage = (page: Page) => page.locator('[data-closed-for-you]')
@@ -82,8 +82,8 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
       results.push(result)
       return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'The voucher is taken off once.', did: 'Changed voucher.txt.' } }] }
     }
-    // the last but one push begins while the workspace is closed
-    return shell(body, isHeld ? `sleep 25; ${landingPush(body)}` : landingPush(body))
+    // one push begins while the workspace is closed: until then the agent works
+    return shell(body, isHeld ? WORKS : landingPush(body))
   }, { reply: 'Ready.' })
 
   const { installed, route, workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard })
@@ -147,7 +147,7 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
   // 4. not even to read, while the thread works: closed in this tab too, and what the agent still does stays in the workspace
   isHeld = true
   await say(LINES[3]!)
-  await expect.poll(() => commands.at(-1), { timeout: 60_000 }).toContain('sleep 25')
+  await expect.poll(() => commands.at(-1), { timeout: 60_000 }).toBe(WORKS)
   await fakeGithub.setCollaboratorRole(repo, AS, 'none')
   const other = await page.context().newPage()
   await expect(async () => {
@@ -157,8 +157,10 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
   await expect(closedPage(page)).toBeVisible({ timeout: 30_000 })
   await expect(closedPage(page)).not.toContainText(repo)
   await other.close()
-  expect((await messages())[0]).toBe(LINES[1]!)
   isHeld = false
+  await pushed(4)
+  expect(results[3]).toContain('may do no work in this workspace')
+  expect((await messages())[0]).toBe(LINES[1]!)
 
   // 5. the right is back: everything is there as it was, and the work goes on with what had waited
   await fakeGithub.setCollaboratorRole(repo, AS, 'write')
@@ -172,9 +174,9 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
   await expect.poll(async () => (await messages()).filter(one => one === LINES[3]!).length, { timeout: 60_000 }).toBeGreaterThan(0)
   expect(await messages()).toContain(LINES[2]!)
 
+  // nothing needs the account with the rule back, so it is not kept
   await rule(org, 'list')
   await accounts.reload()
-  await account(accounts, org).locator('[data-commit-unlink]').click()
-  await accounts.getByRole('dialog').getByRole('button', { name: en('web.account.gitAccounts.unlink') }).click()
+  await expect(account(accounts, org)).toHaveCount(0)
   await unlinkGithub(accounts)
 })

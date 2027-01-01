@@ -8,16 +8,16 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { ShellLink } from '../../../shell/ShellLink'
 import { useMedia } from '../../../specs/hooks/use-media'
-import { shortName } from '../../repositories'
 import { securityPath } from '../asked'
 import { CARD, LINK, NotRead } from '../parts'
 import { stateWord } from '../words'
 import type { ReadAnswer } from './use-packages'
-import { answerWords, besideWords, counted, hitKey, hitName, ownersWords, problemWords, sinceWords, throughWords, versionWords } from './words'
+import { answerWords, besideWords, counted, hitKey, hitName, namesOf, ownersWords, problemWords, sinceWords, throughWords, versionWords } from './words'
 
 const WIDE = '(min-width: 64rem)'
 const NAMED = 3
 
+type NameOf = ReturnType<typeof namesOf>
 interface AnswerProps {
   read: ReadAnswer
   overview: PackageOverview | null
@@ -38,7 +38,8 @@ export function Answer({ read, overview, slug, onRepair, onUnread }: AnswerProps
   const beside = besideWords(t, value)
   const showsSystem = value.systems.length > 1 || (value.asked.kind === 'weakness' && new Set(value.items.map(({ system }) => system)).size > 1)
   const showsName = value.asked.kind === 'weakness'
-  const rows = value.items.map((hit) => ({ hit, key: hitKey(hit), action: <Action hit={hit} slug={slug} mayRepair={value.mayRepair && isOfferable(value, hit)} onRepair={() => onRepair([hit])} /> }))
+  const nameOf = namesOf([...value.items, ...(overview?.unread.named ?? [])].map(({ repository }) => repository))
+  const rows = value.items.map((hit) => ({ hit, key: hitKey(hit), name: hitName(t, hit, nameOf), action: <Action hit={hit} repository={hitName(t, hit, nameOf)} slug={slug} mayRepair={value.mayRepair && isOfferable(value, hit)} onRepair={() => onRepair([hit])} /> }))
   const about = (hit: PackageHit) => <About hit={hit} name={showsName} system={showsSystem} />
   return (
     <section aria-labelledby={id} aria-busy={isOther || undefined} className={`${CARD} flex flex-col gap-3 p-4 ${isOther ? 'opacity-60' : ''}`} data-answer={isOther ? undefined : value.affected} data-of={value.of}>
@@ -59,9 +60,9 @@ export function Answer({ read, overview, slug, onRepair, onUnread }: AnswerProps
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ hit, key, action }) => (
+            {rows.map(({ hit, key, name, action }) => (
               <tr key={key} className="border-b border-border align-top last:border-b-0" data-hit={hit.repository.id} data-hit-version={hit.versions.join(' ')}>
-                <th scope="row" className="min-w-0 py-2.5 pe-3 text-start font-normal"><span dir="auto" className="block font-semibold wrap-anywhere">{hitName(t, hit)}</span>{about(hit)}</th>
+                <th scope="row" className="min-w-0 py-2.5 pe-3 text-start font-normal"><span dir="auto" className="block font-semibold wrap-anywhere">{name}</span>{about(hit)}</th>
                 <td className="py-2.5 pe-3 tabular-nums wrap-anywhere" dir="auto">{versionWords(t, hit)}</td>
                 <td className="py-2.5 pe-3 wrap-anywhere" dir="auto" data-through="">{throughWords(t, hit)}</td>
                 <td className="py-2.5 pe-3" data-since={hit.since}>{sinceWords(t, hit)}</td>
@@ -73,10 +74,10 @@ export function Answer({ read, overview, slug, onRepair, onUnread }: AnswerProps
         </table>
       ) : (
         <ul role="list" className="flex min-w-0 flex-col" data-hits={rows.length}>
-          {rows.map(({ hit, key, action }) => (
+          {rows.map(({ hit, key, name, action }) => (
             <li key={key} className="flex min-w-0 flex-col gap-1.5 border-t border-border py-3" data-hit={hit.repository.id} data-hit-version={hit.versions.join(' ')}>
               <div className="flex min-w-0 items-start justify-between gap-3">
-                <div className="min-w-0"><p dir="auto" className="text-label font-semibold wrap-anywhere">{hitName(t, hit)}</p>{about(hit)}</div>
+                <div className="min-w-0"><p dir="auto" className="text-label font-semibold wrap-anywhere">{name}</p>{about(hit)}</div>
                 {action}
               </div>
               <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-label-sm">
@@ -92,7 +93,7 @@ export function Answer({ read, overview, slug, onRepair, onUnread }: AnswerProps
           {read.moreFailed && <span role="alert" className="text-destructive">{t('web.security.packages.moreFailed')}</span>}
         </div>
       )}
-      <Foot answer={value} overview={overview} onUnread={onUnread} />
+      <Foot answer={value} overview={overview} nameOf={nameOf} onUnread={onUnread} />
     </section>
   )
 }
@@ -120,10 +121,9 @@ function About({ hit, name, system }: { hit: PackageHit; name: boolean; system: 
   )
 }
 
-function Action({ hit, slug, mayRepair, onRepair }: { hit: PackageHit; slug: string; mayRepair: boolean; onRepair(): void }) {
+function Action({ hit, repository, slug, mayRepair, onRepair }: { hit: PackageHit; repository: string; slug: string; mayRepair: boolean; onRepair(): void }) {
   const { t } = useTranslation()
   const { finding } = hit
-  const repository = hitName(t, hit)
   if (mayRepair) return <SecondaryButton onClick={onRepair} className="min-h-9 shrink-0" aria-haspopup="dialog" aria-label={t('web.security.repair.ofRow', { title: repository })} data-repair-one="">{t('web.security.repair.short')}</SecondaryButton>
   if (!finding) return null
   return (
@@ -134,15 +134,15 @@ function Action({ hit, slug, mayRepair, onRepair }: { hit: PackageHit; slug: str
 }
 
 /** From how much it was answered, and what the answer does not know: by name what could not be read. */
-function Foot({ answer, overview, onUnread }: { answer: PackageAnswer; overview: PackageOverview | null; onUnread(): void }) {
+function Foot({ answer, overview, nameOf, onUnread }: { answer: PackageAnswer; overview: PackageOverview | null; nameOf: NameOf; onUnread(): void }) {
   const { t } = useTranslation()
   const seconds = formatNumber(Math.max(0.01, Math.round(answer.seconds * 100) / 100))
   const { files = 0, repositories = 0, named = [] } = overview?.unread ?? {}
   return (
     <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-label-sm text-secondary" data-answer-foot="">
       <span>{t('web.security.packages.foot.from', { count: answer.entries, number: formatNumber(answer.entries), seconds })}</span>
-      {files > 0 && <><span>{counted(t, 'web.security.packages.foot.files', files)}</span><Unread of={named.filter(({ path }) => path !== null)} onUnread={onUnread} /></>}
-      {repositories > 0 && <><span>{counted(t, 'web.security.packages.foot.repositories', repositories)}</span><Unread of={named.filter(({ path }) => path === null)} onUnread={onUnread} /></>}
+      {files > 0 && <><span>{counted(t, 'web.security.packages.foot.files', files)}</span><Unread of={named.filter(({ path }) => path !== null)} nameOf={nameOf} onUnread={onUnread} /></>}
+      {repositories > 0 && <><span>{counted(t, 'web.security.packages.foot.repositories', repositories)}</span><Unread of={named.filter(({ path }) => path === null)} nameOf={nameOf} onUnread={onUnread} /></>}
       {(overview?.waiting ?? 0) > 0 && <span>{counted(t, 'web.security.packages.foot.waiting', overview!.waiting)}</span>}
       {(answer.others ?? 0) > 0 && <span data-others={answer.others ?? 0}>{counted(t, 'web.security.packages.foot.others', answer.others!)}</span>}
     </p>
@@ -150,12 +150,12 @@ function Foot({ answer, overview, onUnread }: { answer: PackageAnswer; overview:
 }
 
 /** Each name leads to the list below, where the file and the reason stand. */
-function Unread({ of, onUnread }: { of: PackageOverview['unread']['named']; onUnread(): void }) {
+function Unread({ of, nameOf, onUnread }: { of: PackageOverview['unread']['named']; nameOf: NameOf; onUnread(): void }) {
   const { t } = useTranslation()
   const names = [...new Map(of.map((one) => [one.repository.id, one])).values()]
   return (
     <>
-      {names.slice(0, NAMED).map(({ repository, problem }) => <button key={repository.id} type="button" onClick={onUnread} title={problemWords(t, problem)} className={`${LINK} inline-flex min-h-6 items-center wrap-anywhere`} data-unread-name=""><span dir="auto">{shortName(repository.fullName)}</span></button>)}
+      {names.slice(0, NAMED).map(({ repository, problem }) => <button key={repository.id} type="button" onClick={onUnread} title={problemWords(t, problem)} className={`${LINK} inline-flex min-h-6 items-center wrap-anywhere`} data-unread-name=""><span dir="auto">{nameOf(repository.fullName)}</span></button>)}
       {(names.length > NAMED || names.length === 0) && <button type="button" onClick={onUnread} className={`${LINK} inline-flex min-h-6 items-center`} data-unread-all="">{t('web.security.packages.foot.allUnread')}</button>}
     </>
   )

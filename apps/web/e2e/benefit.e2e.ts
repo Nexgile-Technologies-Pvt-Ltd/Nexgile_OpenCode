@@ -430,6 +430,8 @@ test('two people and two tabs at the hours: the second one is told, what they ty
     await adams.locator('[data-benefit-time]').selectOption(time)
     await expect(adams.locator('[data-benefit]')).toHaveAttribute('aria-busy', 'false')
   }
+  // nor is it one to load the page again, or to come back from a time in which nothing happened and the card was away
+  await adams.reload()
   await expect(adams.locator('[data-benefit-calculation]')).toContainText('1.5 h')
   await expect(field(adams, 'request')).toHaveValue('4')
   await save(adams).click()
@@ -511,7 +513,8 @@ test('an answer that fails or is slow says so; a line that is cut and a sign-in 
   await expect(page.locator('[data-benefit]')).toHaveAttribute('aria-busy', 'true')
   await expect(value(page, 'merged')).toHaveText(String(SHOP.merged))
   await expect(page.locator('[data-benefit]')).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 })
-  await expect(value(page, 'merged')).not.toHaveText(String(SHOP.merged))
+  // on the first day of a month nothing of it is known yet, and the page says so in place of the numbers
+  await expect(value(page, 'merged').or(page.locator('[data-benefit-empty]'))).not.toHaveText(String(SHOP.merged))
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 
   // the file does not come

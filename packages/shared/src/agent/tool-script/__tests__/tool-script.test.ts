@@ -9,6 +9,7 @@ import { McpClientPool } from '../../../mcp/mcp-pool.ts'
 import { cleanupModeState, initializeModeState, shouldAllowToolInMode, type PermissionMode } from '../../mode-manager.ts'
 import { permissionsConfigCache } from '../../permissions-config.ts'
 import type { PreToolUseInput } from '../../core/pre-tool-use.ts'
+import { setPersonRights } from '../../core/person-rights.ts'
 import { checkScriptedToolCall, type ScriptCallCheckDeps } from '../check-call.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME, TOOL_SCRIPT_SERVER, isRunToolScriptName } from '../names.ts'
 import {
@@ -275,6 +276,22 @@ describe('the check of a nested call', () => {
     expect(unwatched.allowed).toBe(false)
     expect(unwatched.allowed ? '' : unwatched.reason).toContain('blocked')
     expect(asked).toEqual(['mcp__issues__create_issue'])
+  })
+
+  it('a merge in a script is decided by what holds at that moment, and again after the card (LST-3)', async () => {
+    const merge = (more: Parameters<typeof deps>[1] = {}, mode: PermissionMode = 'allow-all') => checkScriptedToolCall(deps(mode, more), 'mcp__issues__merge_pull_request', { number: 7 }, signal)
+    let known = true
+    let now = false
+    setPersonRights({ behind: () => ['mia'], refusal: (_, act) => (act === 'merge' && !known ? 'no merge' : undefined), known: () => true, askNow: async () => { await Bun.sleep(1); known = now } })
+    try {
+      expect(await merge()).toEqual({ allowed: false, reason: 'no merge' })
+      now = true
+      expect(await merge()).toMatchObject({ allowed: true })
+      // it went while the card waited
+      expect(await merge({ askPermission: async () => { now = false; return true } }, 'ask')).toEqual({ allowed: false, reason: 'no merge' })
+    } finally {
+      setPersonRights(null)
+    }
   })
 
   it('Ask shows the approval card for a write and follows the answer', async () => {

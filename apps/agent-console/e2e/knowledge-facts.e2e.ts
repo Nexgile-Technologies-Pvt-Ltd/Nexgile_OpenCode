@@ -19,7 +19,7 @@ test('a question over two documents names each fact and opens it at its place, a
   await page.keyboard.press('Enter')
   await expect(answer(page)).toContainText('1 × Order: 4711')
   await expect(answer(page).locator('[data-fact]')).toHaveText(['Pump P-20 is built into Unit U-7 1 Parts list, Pumps', 'Order 4711 waits for Unit U-7 2 Order book, June'])
-  await expect(main(page).locator('[data-path]')).toHaveText('Pump “P-20”→ is built into → Unit→ is waited for by → Orderat most 6 links, 200 answers, 2 s')
+  await expect(main(page).locator('[data-path]')).toHaveText('Pump “P-20”→ is built into → Unit→ is waited for by → Orderlinks: 6 at most, answers: 200 at most, 2 s')
   // the picture is around the thing of the question, and only the way of the answer is marked
   const picture = main(page).locator('[data-picture]')
   await expect(picture.locator('[data-in-middle]')).toHaveAttribute('title', 'Pump P-20')

@@ -33,6 +33,10 @@ export const ROLE_ACTION_NAMES = [
   // WIS-4: the databases and warehouses that a chat can ask: connecting them (owners and admins), and asking the ones that are open for a person (editors and above).
   'data.manage',
   'data.ask',
+  // CMP-1: the company map: see what counts (every member), write (editors and above) and approve (owners and admins). Which entries is decided by the sources that somebody may ask (company-map/access.ts).
+  'company_map.read',
+  'company_map.write',
+  'company_map.approve',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',

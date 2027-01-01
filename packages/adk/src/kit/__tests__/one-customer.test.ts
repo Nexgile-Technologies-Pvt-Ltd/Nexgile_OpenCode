@@ -36,6 +36,14 @@ test('a thing brings its objects, and what names a thing brings the thing', () =
   expect(built.package.things.customer!.in).toEqual({ crm: { object: 'account', key: 'no', fields: { name: 'label' } }, erp: { object: 'kna1', key: 'kunnr' } })
 })
 
+test('a part whose partners a match finds', () => {
+  const built = of(thing('customer', { in: { crm: { object: account, key: 'no' }, erp: { object: kna1, key: 'kunnr', match: 'debtor-account' } }, leading: 'crm', ...LIVE }))
+  if (!built.ok) throw new Error(JSON.stringify(built.problems))
+  expect(built.package.things.customer!.in.erp).toEqual({ object: 'kna1', key: 'kunnr', match: 'debtor-account' })
+  const both = of(thing('customer', { in: { crm: { object: account, key: 'no' }, erp: { object: kna1, key: 'kunnr', zeros: 'none', match: 'debtor-account' } }, leading: 'crm', ...LIVE }))
+  expect(both.ok ? null : both.problems.map(({ message }) => message)).toEqual([expect.stringContaining('Take "zeros" out, or take "match" out.')])
+})
+
 test('what is no thing, no word and no side of a link is refused with a sentence', () => {
   const said = (...contents: unknown[]) => { const built = of(...contents); return built.ok ? null : built.problems[0]!.message }
   const aThing = (spec: object) => said(thing('customer', { ...LIVE, ...spec } as never))

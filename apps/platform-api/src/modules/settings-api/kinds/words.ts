@@ -40,6 +40,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'published-pages': { title: 'How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model' },
   'shared-chats': { title: 'How far people may share a single chat with others of the organisation: to read, to write in, or not at all' },
   'own-computers': { title: 'How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all' },
+  'ssh-access': { title: 'Whether people may reach their workspaces from their own computer with SSH, and with which keys' },
   addresses: { title: 'The network addresses from which the organisation can be reached' },
   'ai-connections': { title: 'Providers of AI models with their keys. A key can be written and never read' },
   'ai-use': { title: 'Whether the organisation uses AI at all' },
@@ -130,7 +131,7 @@ export const NOT: readonly NotByCode[] = [
   { name: 'The webhook of a Git server', page: 'git', why: 'its key is shown once, to the person who enters it at the Git server', routes: ['git.connections.webhook'] },
   { name: 'A new secret for a service of your own that checks messages', page: 'message-rules', why: 'it is shown once, to the person who enters it at the service', routes: ['messageRules.newSecret'] },
   { name: 'An outside service that is asked whether new code is like public code', page: 'security', why: 'fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it', routes: ['publicCode.service', 'publicCode.removeService'] },
-  { name: 'What an attack test may reach: its addresses, their proof and the agreement', page: 'security', why: 'an agent attacks what stands there: an Owner who has just signed in agrees to it, for addresses that are proven to be theirs', routes: ['attackTests.targets.add', 'attackTests.targets.remove', 'attackTests.targets.verify', 'attackTests.agreement.accept'] },
+  { name: 'What an attack test may reach: its addresses, their proof, the repository behind them and the agreement', page: 'security', why: 'an agent attacks what stands there: an Owner who has just signed in agrees to it, for addresses that are proven to be theirs', routes: ['attackTests.targets.add', 'attackTests.targets.remove', 'attackTests.targets.verify', 'attackTests.targets.place', 'attackTests.agreement.accept'] },
   { name: 'Taking a library away, and the rule that deletes files which are gone at their source', page: 'knowledge', why: 'files go for good with it: an Owner or Admin decides it on the page', routes: ['specs.knowledge.sources.delete'] },
   { name: 'Installing the app on GitHub', page: 'git', why: 'GitHub asks the person who installs it, in the browser', routes: ['git.install'] },
   { name: 'A sign-in of the browser at a test environment for every workspace', page: 'browser-sign-ins', why: 'somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all', routes: ['browserSignIns.share', 'browserSignIns.renew', 'browserSignIns.end'] },
@@ -173,6 +174,25 @@ export const NOT: readonly NotByCode[] = [
     routes: [],
     starts: ['companySources.'],
   },
+  {
+    name: 'How many people have to approve an action of the company map that cannot be taken back',
+    page: null,
+    why: 'whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them',
+    routes: ['companyMap.settings'],
+  },
+  {
+    name: 'Whether the pairs of a match of the company map are kept',
+    page: null,
+    why: 'whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them',
+    routes: ['companyMap.match.keep'],
+  },
+  {
+    name: 'Who sees which rows of a database that can be asked',
+    page: 'databases',
+    why: 'one wrong word opens the rows of others, so a person looks first at what somebody else would get',
+    routes: ['data.putPerson', 'data.tryRows'],
+  },
+  { name: 'The account that a person has in such a database', page: 'databases', why: 'its password is theirs, and only they enter it', routes: ['data.putMyAccount', 'data.deleteMyAccount'] },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]
 

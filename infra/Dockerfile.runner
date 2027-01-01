@@ -75,8 +75,9 @@ COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
 COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
-# The code graph engine, which bun.lock names as a file (packages/code-graph)
+# The code graph engine and the reader of old workbooks, which bun.lock names as files (packages/code-graph, packages/server-core/vendor/README.md)
 COPY packages/code-graph/vendor/ packages/code-graph/vendor/
+COPY packages/server-core/vendor/ packages/server-core/vendor/
 # --ignore-scripts: no lifecycle script is needed for the build or the runner (sharp and the SDK binaries come
 # as prebuilt platform packages, esbuild runs from its platform package, ripgrep is Debian's), and the ones
 # that download (Electron, @vscode/ripgrep from the GitHub API, @sentry/cli) are what make a build flaky.
@@ -100,7 +101,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     cd /app; \
-    cp --parents package.json bun.lock bunfig.toml patches/*.patch apps/*/package.json packages/*/package.json packages/code-graph/vendor/*.tgz /prod/; \
+    cp --parents package.json bun.lock bunfig.toml patches/*.patch apps/*/package.json packages/*/package.json packages/code-graph/vendor/*.tgz packages/server-core/vendor/*.tgz /prod/; \
     cd /prod; \
     bun install --frozen-lockfile --production --ignore-scripts \
       --filter nexgile-code --filter @nexgile/cloud-runner --filter @nexgile/pi-agent-server; \
@@ -140,7 +141,7 @@ RUN set -eu; \
     mv apps/electron/dist/resources /tmp/resources; \
     find apps/electron apps/test-client apps/platform-api apps/web packages/app-ui packages/db \
       -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; \
-    rm -rf packages/agent-resources/resources packages/code-graph/vendor apps/cloud-runner/engine; \
+    rm -rf packages/agent-resources/resources packages/code-graph/vendor packages/server-core/vendor apps/cloud-runner/engine; \
     mkdir -p apps/electron/dist; \
     mv /tmp/resources apps/electron/dist/resources; \
     chmod -R go-w /app
@@ -243,7 +244,8 @@ ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313
 # (Node.js's tarball below), vim (an editor in the workspace's terminal, RUN-07), then what projects are built with (a C
 # and C++ compiler and make, which Rust, cgo, Python and Node.js packages need too) and the small tools their scripts
 # call, since nobody can install a Debian package in a workspace, ICU (every .NET program ends at its start without
-# it), nftables (on Fly.io the Machine's
+# it), what a person's own computer reaches over SSH (CLI-4: OpenSSH's server, which one of the workspace's sandboxes runs without root rights, tmux and
+# rsync; the package makes keys for a machine at once, and an image must have none), nftables (on Fly.io the Machine's
 # root init loads the runner's or the gateway's firewall with it before it drops to uid 10001, ADR 0015; the runner
 # itself has no capability to use it); then the GitHub CLI and uv, each checked against its SHA-256 before it is
 # installed.
@@ -260,6 +262,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends ca-certificates git openssh-client ripgrep fd-find bubblewrap socat tini curl xz-utils vim nftables; \
     apt-get install -y --no-install-recommends make gcc g++ libc6-dev less procps jq zip unzip bzip2 libicu76; \
+    apt-get install -y --no-install-recommends openssh-server tmux rsync; \
+    rm -f /etc/ssh/ssh_host_*; \
     curl -fsSL --retry 3 -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb"; \
     echo "${gh_sha}  /tmp/gh.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/gh.deb; \

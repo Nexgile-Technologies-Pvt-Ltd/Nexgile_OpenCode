@@ -444,8 +444,9 @@ describe('the open chat', () => {
     await running.cancel()
     expect(running.snapshot().problem).toEqual(inQuestion as never)
     const deleted = await open([question('Q'), message({ status: 'done', text: 'A.' })])
-    expect(await deleted.remove(CHAT)).toBe(false)
-    expect(deleted.snapshot().problem).toEqual({ key: 'specs.agent.chat.errors.chatGone' })
+    // to delete it is what was wanted, so there is nothing to say
+    expect(await deleted.remove(CHAT)).toBe(true)
+    expect(deleted.snapshot()).toMatchObject({ problem: null, chatId: null, messages: [] })
   })
 
   test('a first question refused with 404 is not a chat that is gone: there is none yet', async () => {

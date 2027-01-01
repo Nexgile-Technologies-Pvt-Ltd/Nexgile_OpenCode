@@ -9,9 +9,9 @@
  * connected to a project they can open, it knows the projects that they can open, the last worked on first (`projectsOfPerson`).
  *
  * Who a runner may ask for (`worksHere`): somebody on the workspace's access list now, who is its owner, was connected to it
- * in the last 24 hours, or asked for a cloud run or a thread from outside (DOR-1) in it that works or ended in the last 24
- * hours. A runner that was taken over by what runs in it can so not read as a colleague who has a place in the workspace and
- * is not there.
+ * in the last 24 hours (with the browser, the app, or SSH from their own computer, CLI-4), or asked for a cloud run or a
+ * thread from outside (DOR-1) in it that works or ended in the last 24 hours. A runner that was taken over by what runs in it
+ * can so not read as a colleague who has a place in the workspace and is not there.
  *
  * Every call with such an access is checked again (`coworkCall`, from mcp/route.ts): the operator's switch
  * (`specs.cowork_connected`), the organisation's setting (`settings.specs.cowork`), and that the person still has a role on
@@ -60,6 +60,9 @@ export async function worksHere(tx: OrgTx, workspaceId: string, userId: string, 
     select exists (
         select 1 from gateway_connections c
         where c.org_id = ${tx.orgId} and c.workspace_id = ${workspaceId} and c.user_id = ${userId} and (c.closed_at is null or c.closed_at > ${since}))
+      or exists (
+        select 1 from tunnel_visits v
+        where v.org_id = ${tx.orgId} and v.workspace_id = ${workspaceId} and v.user_id = ${userId} and v.last_at > ${since})
       or exists (
         select 1 from work_item_runs r
         where r.org_id = ${tx.orgId} and r.workspace_id = ${workspaceId} and r.requested_by = ${userId} and (r.finished_at is null or r.finished_at > ${since}))

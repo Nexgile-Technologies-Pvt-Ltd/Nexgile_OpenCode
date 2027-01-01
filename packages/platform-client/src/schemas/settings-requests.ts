@@ -37,6 +37,7 @@ export const SETTING_REQUESTS = {
   previews: ['previews.saveRules'],
   'published-pages': ['publications.saveRules'],
   'own-computers': ['computers.saveRules'],
+  'ssh-access': ['tunnels.saveRules'],
   'shared-chats': ['sharedChats.saveRules'],
   addresses: ['addressList.set'],
   'ai-connections': ['ai.connections.update', 'ai.connections.rotateKey', 'ai.connections.delete'],

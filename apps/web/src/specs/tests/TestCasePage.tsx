@@ -39,6 +39,7 @@ import {
   type TestsAction,
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -58,9 +59,12 @@ import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComm
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -80,6 +84,7 @@ import { useProjectMembers } from '../project-people'
 import { askPath, specPath, testBugPath, testCasePath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
+import { NotStored, unstoredCase } from './NotStored'
 import { WRITER_ROLES } from './TestCasesPage'
 import { BugStatusBadge } from './bug-parts'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, OriginKey, StepsEditor, TestsProblemNotice } from './parts'
@@ -137,6 +142,8 @@ export interface TestCaseViewProps {
   me?: string | null
   /** `version` when the change is to a text that was open while the page read itself again. */
   onChange(change: CaseChange, version?: number): void
+  /** What was not stored. */
+  unstored?: CaseChange | null
   onRetry(): void
   onReloadAndApply(): void
   /** Gives up what was not stored; without it there is nothing to give up. */
@@ -693,6 +700,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         {rights.comment && (
           <form
             className="flex flex-col gap-2"
+            onKeyDown={sendWithKeys}
             onSubmit={(event) => {
               event.preventDefault()
               if (!comment.text.trim() || props.commentBusy) return
@@ -782,6 +790,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         // in sight while the page is scrolled: the steps and the links are far below it
         <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-case-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
+          {props.unstored && !problem.faults && <NotStored fields={unstoredCase(props.unstored, t)} />}
           <div className="flex flex-wrap gap-2">
             {problem.conflict ? (
               <PrimaryButton onClick={props.onReloadAndApply} data-case-reload-apply="">{t('specs.tests.page.reloadAndApply')}</PrimaryButton>
@@ -911,12 +920,14 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
 
   const send = async (change: CaseChange, version: number) => {
     if (!caseId) return
+    const params = { orgId: org.orgId, caseId }
+    const store = (named: number) => sendUnlessSo(change, () => client.call('specs.testCases.update', { params, body: { ...change, version: named } }), () => client.call('specs.testCases.get', { params }))
     if (!turns.unstored) setProblem(null)
     setSaving(true)
     await turns.take(async () => {
       try {
         const named = turns.version(version)
-        const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: named } })
+        const answer = await store(named)
         turns.stored(named, answer.testCase.version)
         if (!alive.current) return true
         order.changed()
@@ -926,7 +937,11 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         void eventList.refresh()
         return true
       } catch (error) {
-        if (!alive.current) return false
+        if (!alive.current) {
+          const again = () => store(turns.version(version))
+          tellRefused({ orgId: org.orgId, name: key, path: testCasePath(org.slug, project.key, number) }, error, testsProblem, again)
+          return false
+        }
         const p = testsProblem(error)
         if (p.gone) {
           setState((s) => ({ ...s, status: 'notFound' }))
@@ -1007,6 +1022,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           variants={variants}
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}
+          unstored={turns.unstored?.change ?? null}
           onRetry={() => {
             setProblem(null)
             if (turns.unstored) void send(turns.unstored.change, turns.unstored.version)
@@ -1068,7 +1084,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } })
+            await unlessGone(client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } }))
             navigateShell(testsPath(org.slug, project.key), { isGone: true })
           }}
         />

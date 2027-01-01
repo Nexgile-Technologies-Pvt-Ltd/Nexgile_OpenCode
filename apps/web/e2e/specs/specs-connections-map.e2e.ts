@@ -617,6 +617,8 @@ test.describe('the line of one criterion', () => {
       await back(page).click()
     })
 
+    // the address follows a moment after Back, in Firefox later than the picture
+    await expect(page).not.toHaveURL(/~b/)
     const address = page.url()
     const drawn = async (on: Page) => {
       await settled(on)

@@ -12,7 +12,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { basePath } from '../address.ts'
 import { type HowSearched as How, writtenOf } from '../searching.ts'
@@ -42,7 +42,7 @@ export function TestSearch(of: OfBase) {
 function WithSettings(of: OfBase) {
   const { area, base } = of
   const how = useAnswer('knowledge_bases.settings', { params: { area: area.id, base: base.id } })
-  if (!how.data) return how.error ? <ErrorNotice error={how.error} isPage /> : <Waiting isLost={how.isLost} />
+  if (!how.data) return how.error ? <Failed error={how.error} isPage /> : <Waiting isLost={how.isLost} />
   return <WithWritten {...of} how={how.data} knownHow={how} />
 }
 function WithWritten({ how, knownHow, ...of }: OfBase & { how: How; knownHow: Shown<How> }) {

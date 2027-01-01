@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument, type RecoveryRun } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, endedWithoutReason, fewerAtOnce, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, namesLostRun, openedRun, PAUSE_KEYS, readProgress, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, endedWithoutReason, fewerAtOnce, isAsPressed, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, namesLostRun, openedRun, PAUSE_KEYS, readProgress, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -14,6 +14,16 @@ test('a plan that was discarded hides no run that did something', () => {
   expect(openedRun([run({ id: uid(4), state: 'planned', startedAt: null }), gone, did])).toBe(uid(4))
   expect(openedRun([gone])).toBe(gone.id)
   expect(openedRun([])).toBeNull()
+})
+
+test('what was pressed is so already after a colleague pressed the same, and not after they pressed something else', () => {
+  const [going, paused, stopped, ended, planned] = [run({ state: 'running' }), run({ state: 'paused' }), run({ state: 'stopped' }), run({ state: 'done' }), run({ state: 'planned', startedAt: null })]
+  const so = (press: Parameters<typeof isAsPressed>[1]) => [going, paused, stopped, ended, planned].map((now) => isAsPressed(now!, press))
+  expect(so('pause')).toEqual([false, true, false, false, false])
+  expect(so('goOn')).toEqual([true, false, false, false, true])
+  expect(so('start')).toEqual([true, false, false, false, false])
+  // a run that came to its end was not stopped
+  expect(so('stop')).toEqual([false, false, true, false, false])
 })
 
 test('that fewer agents write at once than could is said only while somebody waits for that (WLK-1)', () => {

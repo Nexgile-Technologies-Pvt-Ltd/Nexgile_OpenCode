@@ -27,6 +27,7 @@ const FIRST: Readonly<Record<MapKind, readonly string[]>> = {
   link: ['from', 'to', 'many', 'when'],
   thing: ['in', 'leading', 'leads'],
   word: ['also', 'avoid', 'language', 'stands_for'],
+  match: ['from', 'to', 'compare', 'sure', 'look'],
   read: ['object', 'use', 'needs_all'],
   rule: ['expressions', 'table', 'decided_by'],
   variant: ['values', 'cells', 'rows', 'without', 'otherwise', 'note'],

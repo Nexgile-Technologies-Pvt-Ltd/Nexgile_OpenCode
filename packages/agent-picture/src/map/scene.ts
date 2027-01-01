@@ -3,7 +3,7 @@
  * the words in the language of the reader. Pure.
  */
 import type { Edges, Point } from '../stage/camera.ts'
-import { arrange, BOX, type Place } from './arrange.ts'
+import { arrange, BOX, CELL, type Place } from './arrange.ts'
 import type { IconName } from './icons.ts'
 
 /** `draft`: nobody has approved it yet, so its border is broken. `outdated`: it was approved and does not hold any more. */
@@ -36,6 +36,8 @@ export interface MapLine {
 export interface MapGroup {
   key: string
   title: string
+  /** Beside its name: how many are in it. */
+  note?: string
   boxes: readonly string[]
 }
 export interface MapInput {
@@ -43,7 +45,7 @@ export interface MapInput {
   lines: readonly MapLine[]
   /** Left out or empty: no frames. Every box that is in none stands by itself. */
   groups?: readonly MapGroup[]
-  /** Where the boxes stood before: the middle of each, in a group counted from its own corner. */
+  /** Where the boxes stood before: the middle of each, in a group counted from a corner of its own. Of a group (`x`): the how manieth it is, so that no group jumps when one becomes larger. */
   places?: ReadonlyMap<string, Place>
   wide?: number
 }
@@ -56,6 +58,8 @@ export interface SceneBox extends MapBox, Point {
   /** How many lines end at it. */
   lines: number
   group: string | null
+  /** From where its place is counted: `places` has what is left without it. */
+  from: Point
 }
 export interface SceneLine extends MapLine {
   a: SceneBox
@@ -84,7 +88,15 @@ const FREE = 14
 /** Inside the frame of a group, and its name above. */
 const PAD = 36
 const NAME = 34
-const BETWEEN = 72
+export const BETWEEN = 72
+/** A group with one box in a row still has room for its name. */
+const LEAST = 336
+/** A box without a group, and a folded group, have as much room as the boxes in a group. */
+const ALONE = { width: CELL.width - BETWEEN, height: CELL.height - BETWEEN }
+/** What is free above the boxes of a group, for its name. */
+export const ABOVE = PAD + NAME
+/** So many ways to put groups in rows are tried. */
+const WAYS = 24
 
 export const NOTHING: Scene = { boxes: [], lines: [], groups: [], edges: { left: 0, top: 0, right: 0, bottom: 0 }, box: new Map(), places: new Map() }
 
@@ -95,6 +107,7 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
   const joins = lines.filter(({ from, to }) => from !== to && own.has(from) && own.has(to)).map(({ from, to, isQuiet }) => ({ from, to, weight: isQuiet ? 1.5 : 1 }))
   const kept = new Map<string, Place>()
   const spots = new Map<string, Place>()
+  const origins = new Map<string, Point>()
   const frames: SceneGroup[] = []
   if (groups.length === 0) {
     for (const [key, place] of arrange([...own.keys()], joins, { kept: of(own.keys(), places), wide })) {
@@ -109,17 +122,22 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
       const local = arrange(inside, joins.filter(({ from, to }) => here.has(from) && here.has(to)), { kept: of(inside, places), wide })
       for (const [key, place] of local) kept.set(key, place)
       const { left, top, right, bottom } = around([...local.values()])
-      return [{ key: group.key, group, local, left: left - PAD, top: top - PAD - NAME, width: right - left + 2 * PAD, height: bottom - top + 2 * PAD + NAME }]
+      const more = Math.max(LEAST - (right - left + 2 * PAD), 0)
+      return [{ key: group.key, group, local, left: left - PAD - more / 2, top: top - PAD - NAME, width: right - left + 2 * PAD + more, height: bottom - top + 2 * PAD + NAME }]
     })
-    const alone = boxes.filter(({ key }) => !grouped.has(key)).map(({ key }): Block => ({ key, group: null, local: new Map([[key, { x: 0, y: 0 }]]), left: -BOX.width / 2, top: -BOX.height / 2, width: BOX.width, height: BOX.height }))
-    for (const { block, x, y } of packed([...blocks, ...alone], joins, grouped, wide)) {
-      for (const [key, spot] of block.local) spots.set(key, { x: spot.x - block.left + x, y: spot.y - block.top + y })
+    const alone = boxes.filter(({ key }) => !grouped.has(key)).map(({ key }): Block => ({ key, group: null, local: new Map([[key, { x: 0, y: 0 }]]), left: -ALONE.width / 2, top: -ALONE.height / 2, ...ALONE }))
+    packed([...blocks, ...alone], joins, grouped, places, wide).forEach(({ block, x, y }, nth) => {
+      kept.set(block.key, { x: nth, y: 0 })
+      for (const [key, spot] of block.local) {
+        spots.set(key, { x: spot.x - block.left + x, y: spot.y - block.top + y })
+        origins.set(key, { x: x - block.left, y: y - block.top })
+      }
       if (block.group) frames.push({ ...block.group, left: x, top: y, width: block.width, height: block.height })
-    }
+    })
   }
   const ends = new Map<string, number>()
   for (const { from, to } of joins) for (const key of [from, to]) ends.set(key, (ends.get(key) ?? 0) + 1)
-  const placed = boxes.map((box): SceneBox => ({ ...box, ...spots.get(box.key)!, width: BOX.width, height: BOX.height, most: MOST, lines: ends.get(box.key) ?? 0, group: grouped.get(box.key) ?? null }))
+  const placed = boxes.map((box): SceneBox => ({ ...box, ...spots.get(box.key)!, width: BOX.width, height: BOX.height, most: MOST, lines: ends.get(box.key) ?? 0, group: grouped.get(box.key) ?? null, from: origins.get(box.key) ?? { x: 0, y: 0 } }))
   grown(placed)
   const box = new Map(placed.map((one) => [one.key, one]))
   const edges = around(placed)
@@ -162,8 +180,8 @@ interface Block {
   width: number
   height: number
 }
-/** Groups in rows: the largest first, then always the one that has the most lines to those that stand already. */
-function packed(blocks: readonly Block[], joins: readonly { from: string; to: string }[], grouped: ReadonlyMap<string, string>, wide: number): Array<{ block: Block; x: number; y: number }> {
+/** Groups in rows, those that were there before in their order. The others: the largest first, then always the one that has the most lines to those that stand already. */
+function packed(blocks: readonly Block[], joins: readonly { from: string; to: string }[], grouped: ReadonlyMap<string, string>, places: ReadonlyMap<string, Place>, wide: number): Array<{ block: Block; x: number; y: number }> {
   const owner = (box: string): string => grouped.get(box) ?? box
   const between = new Map<string, Map<string, number>>()
   for (const { from, to } of joins) {
@@ -178,16 +196,28 @@ function packed(blocks: readonly Block[], joins: readonly { from: string; to: st
   const waiting = [...blocks].sort((a, b) => b.width * b.height - a.width * a.height || (a.key < b.key ? -1 : 1))
   const pull = new Map<string, number>()
   const order: Block[] = []
+  const before = waiting.filter(({ key }) => places.has(key)).sort((a, b) => places.get(a.key)!.x - places.get(b.key)!.x)
   while (waiting.length > 0) {
-    let next = 0
-    waiting.forEach(({ key }, i) => {
+    let next = before.length > 0 ? waiting.indexOf(before.shift()!) : 0
+    if (!places.has(waiting[next]!.key)) waiting.forEach(({ key }, i) => {
       if ((pull.get(key) ?? 0) > (pull.get(waiting[next]!.key) ?? 0)) next = i
     })
     const [block] = waiting.splice(next, 1)
     order.push(block!)
     for (const [other, count] of between.get(block!.key) ?? []) pull.set(other, (pull.get(other) ?? 0) + count)
   }
-  const most = Math.max(Math.sqrt(order.reduce((sum, { width, height }) => sum + (width + BETWEEN) * (height + BETWEEN), 0) * wide), ...order.map(({ width }) => width))
+  // the rows may be as long as it takes for the whole to have the form of the page: then it is seen from the nearest
+  const [least, all] = [Math.max(...order.map(({ width }) => width)), order.reduce((sum, { width }) => sum + width + BETWEEN, 0)]
+  let best: { spots: Spot[]; high: number } | null = null
+  for (let way = 0; way <= WAYS; way++) {
+    const spots = inRows(order, least + ((all - least) * way) / WAYS)
+    const high = Math.max(...spots.map(({ block, x }) => (x + block.width) / wide), ...spots.map(({ block, y }) => y + block.height))
+    if (!best || high < best.high - 1) best = { spots, high }
+  }
+  return best!.spots
+}
+interface Spot { block: Block; x: number; y: number }
+function inRows(order: readonly Block[], most: number): Spot[] {
   // what fits below another one in the same row goes there, so that a small group beside a large one leaves no hole
   let [row, x, y, high] = [[] as Array<{ x: number; width: number; used: number }>, 0, 0, 0]
   return order.map((block) => {

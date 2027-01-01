@@ -34,7 +34,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, isOneLine, NAME_CURSOR_CHARS, noBidiControls, Timestamp, TOO_DEEP_MESSAGE } from './common.ts'
 import {
   STUDIO_MAP_ALONE, STUDIO_MAP_BECOMES, STUDIO_MAP_FILE_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, StudioMapChange, StudioMapPoint, StudioMapProblem, StudioMapSource,
 } from './studio-map.ts'
@@ -69,8 +69,11 @@ export const COMPANY_MAP_LIMITS = {
 } as const
 const L = COMPANY_MAP_LIMITS
 
-/** The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), and what people say (`word`). */
-export const COMPANY_MAP_KINDS = STUDIO_MAP_FILE_KINDS
+/**
+ * The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), what people say (`word`), and two
+ * lists whose records are matched without a common number (`match`, which no package has: `MatchEntrySchema` of `@nexgile/data-across/match`).
+ */
+export const COMPANY_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'match'] as const
 export type CompanyMapKind = (typeof COMPANY_MAP_KINDS)[number]
 export const COMPANY_MAP_STATES = STUDIO_MAP_STATES
 export type CompanyMapState = (typeof COMPANY_MAP_STATES)[number]
@@ -128,12 +131,19 @@ export const CompanyMapQuery = z.strictObject({
 })
 export type CompanyMapQuery = z.input<typeof CompanyMapQuery>
 
+/**
+ * A version of the map: what counts became another thing. `at` names it, for everybody the same and for no other one. `number`: how many there were up to it. Null for whoever may not ask
+ * every source, because the number would tell them how often something was approved that is not for them. A page then says the day and the time.
+ */
+export const CompanyMapVersionMark = z.strictObject({ at: Timestamp, number: z.number().int().min(1).nullable() })
+export type CompanyMapVersionMark = z.infer<typeof CompanyMapVersionMark>
+
 /** What the caller may do in the map. */
 export const CompanyMapMay = z.strictObject({ write: z.boolean(), approve: z.boolean() })
 
 export const CompanyMapList = z.strictObject({
-  /** The number of the version: how often something was approved, changed back or taken out. 0: nothing counts yet. */
-  version: Count,
+  /** The last version in which something changed that the caller may see: something was approved, changed back or taken out. Null: nothing has counted yet. */
+  version: CompanyMapVersionMark.nullable(),
   entries: z.array(CompanyMapItem).max(L.page),
   /** Where the next page begins, or null after the last one. */
   next: z.string().nullable(),
@@ -163,19 +173,20 @@ export const CompanyMapList = z.strictObject({
 })
 export type CompanyMapList = z.infer<typeof CompanyMapList>
 
-export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'take_out', 'bring_back'] as const
+/** `outdated`: no person, but the daily look at the sources stopped it, because a source is not as the entry says any more. */
+export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'take_out', 'bring_back', 'back'] as const
 export type CompanyMapDecisionKind = (typeof COMPANY_MAP_DECISIONS)[number]
 
 export const CompanyMapDecision = z.strictObject({
   id: Id,
   decision: z.enum(COMPANY_MAP_DECISIONS),
-  /** Null for a person whose account was deleted. */
+  /** Null for the product itself, and for a person whose account was deleted. */
   person: StudioPerson.nullable(),
   at: Timestamp,
   note: z.string(),
   digest: Digest.nullable(),
   /** The version that it made, or null: what counts is the same as before. */
-  version: Count.nullable(),
+  version: CompanyMapVersionMark.nullable(),
 })
 export type CompanyMapDecision = z.infer<typeof CompanyMapDecision>
 
@@ -196,6 +207,8 @@ export const COMPANY_MAP_BLOCKS = [
   'you_did',
   /** It is approved, or taken out. */
   'nothing_to_approve',
+  /** There is more in it than the caller may see (`more`): somebody who may ask all of its sources has to look at it. Nor can the caller change it. */
+  'more',
 ] as const
 export type CompanyMapBlock = (typeof COMPANY_MAP_BLOCKS)[number]
 
@@ -208,13 +221,17 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   origins: z.array(StudioMapSource),
   /** There is more that the caller may not see: parts of a thing in a source that they may not ask. Said only to people who may write. */
   more: z.boolean(),
-  /** The entries that this one names, such as the two objects of a link. `state` is null for one that the map does not have, or that does not count for the caller. */
-  names: z.array(CompanyMapKey.extend({ title: z.string().nullable(), state: z.enum(COMPANY_MAP_STATES).nullable() })),
+  /**
+   * The entries that this one names, such as the two objects of a link. `state` is null for one that the map does not have, or that does not count for the caller. `counts`: an approved text of it is in
+   * use. No answer comes out of an entry that names one that does not count.
+   */
+  names: z.array(CompanyMapKey.extend({ title: z.string().nullable(), state: z.enum(COMPANY_MAP_STATES).nullable(), counts: z.boolean() })),
   open: z.array(StudioMapPoint),
   /** What keeps the entry from being complete: the field, and a sentence. */
   problems: z.array(StudioMapProblem).max(L.problems),
   /** What the automatic checks said about this content. Null: nothing checked it. */
   checks: z.strictObject({ at: Timestamp, results: z.array(CheckResult) }).nullable(),
+  /** `reason` is empty where it can be about a part that the caller may not see. */
   outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
   /** The approval that counts: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
   approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
@@ -248,7 +265,7 @@ const note = z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_
 const Owner = z.string().trim().min(1).max(300)
 const Area = line(L.areaChars).min(1).nullable()
 /** The whole content, as `CompanyMapEntry.content` has it. `source` may stand in it: where it comes from. */
-const Content = z.record(z.string().max(200), z.unknown())
+const Content = z.record(z.string().max(200), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const seen = { seen: Digest, revision: Revision }
 
 /**
@@ -287,7 +304,7 @@ export type CompanyMapDecide = z.input<typeof CompanyMapDecide>
 export const CompanyMapDecided = z.strictObject({
   entry: CompanyMapEntry,
   /** The version of the map that this made, or null: what counts is the same as before. */
-  version: Count.nullable(),
+  version: CompanyMapVersionMark.nullable(),
 })
 export type CompanyMapDecided = z.infer<typeof CompanyMapDecided>
 
@@ -303,7 +320,7 @@ export const CompanyMapDecideMany = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('take_out'), entries: several({ revision: Revision }), note: note.default('') }),
 ])
 export type CompanyMapDecideMany = z.input<typeof CompanyMapDecideMany>
-export const CompanyMapDecidedMany = z.strictObject({ decided: z.array(CompanyMapKey).max(L.together), version: Count.nullable() })
+export const CompanyMapDecidedMany = z.strictObject({ decided: z.array(CompanyMapKey).max(L.together), version: CompanyMapVersionMark.nullable() })
 export type CompanyMapDecidedMany = z.infer<typeof CompanyMapDecidedMany>
 
 /**
@@ -311,7 +328,7 @@ export type CompanyMapDecidedMany = z.infer<typeof CompanyMapDecidedMany>
  * is an entry with this id. `alone`: an action, a number or a rule about money, and a guess are never approved together with others. `some`: `entries` says why
  * for each of them. Otherwise why this decision cannot be made (`COMPANY_MAP_BLOCKS`).
  */
-export const COMPANY_MAP_REFUSALS = ['changed', 'taken', 'nothing_to_stop', 'nothing_to_reject', 'no_such_owner', 'no_such_proposal', 'same_owner', 'same_text', 'not_taken_out', 'taken_out', 'alone', 'not_there', 'full', 'some', ...COMPANY_MAP_BLOCKS] as const
+export const COMPANY_MAP_REFUSALS = ['changed', 'taken', 'nothing_to_stop', 'nothing_to_reject', 'no_such_owner', 'no_such_proposal', 'same_owner', 'same_text', 'not_taken_out', 'taken_out', 'alone', 'not_there', 'full', 'some', 'more_people', ...COMPANY_MAP_BLOCKS] as const
 export type CompanyMapRefusal = (typeof COMPANY_MAP_REFUSALS)[number]
 
 /** `details` of 409 `conflict`. */
@@ -342,7 +359,7 @@ export type CompanyMapTried = z.infer<typeof CompanyMapTried>
 
 const ProgramName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
-const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) })
+const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) }).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const DraftEntries = z.array(z.strictObject({ kind: Kind, content: DraftContent, area: Area.optional(), open: z.array(DraftPoint).max(L.points).optional() })).min(1).max(L.entries)
 
 /**
@@ -442,5 +459,6 @@ export const COMPANY_MAP_ROUTES = {
   'companyMap.try': defineRoute({ ...proposes, id: 'companyMap.try', method: 'POST', path: `${MAP}/try`, params: ofOrg, body: CompanyMapTry, response: CompanyMapTried, maxBodyBytes: L.entryBytes }),
   'companyMap.decideMany': defineRoute({ ...people, id: 'companyMap.decideMany', method: 'POST', path: `${MAP}/decisions`, params: ofOrg, body: CompanyMapDecideMany, response: CompanyMapDecidedMany, idempotency: 'supported' }),
   'companyMap.drafts': defineRoute({ ...proposes, id: 'companyMap.drafts', answerSeconds: 50, method: 'POST', path: `${MAP}/drafts`, params: ofOrg, body: CompanyMapDrafts, response: CompanyMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
-  'companyMap.compare': defineRoute({ ...proposes, id: 'companyMap.compare', answerSeconds: 50, method: 'POST', path: `${MAP}/drafts/compare`, params: ofOrg, body: CompanyMapCompare, response: CompanyMapCompared, maxBodyBytes: L.draftBytes }),
+  /** It shows what is written now, also drafts: for a person in front of the page. */
+  'companyMap.compare': defineRoute({ ...people, id: 'companyMap.compare', answerSeconds: 50, method: 'POST', path: `${MAP}/drafts/compare`, params: ofOrg, body: CompanyMapCompare, response: CompanyMapCompared, maxBodyBytes: L.draftBytes }),
 } as const

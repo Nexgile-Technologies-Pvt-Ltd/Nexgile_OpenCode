@@ -402,7 +402,8 @@ a heading's link opens the document at that heading. A heading that was renamed 
 
 ## Comments
 
-Everybody with at least the role Commenter writes comments on the item page. **An agent that builds the item reads them**: a
+Everybody with at least the role Commenter writes comments on the item page; Ctrl+Enter (Cmd+Enter on macOS) sends one. When somebody
+deletes the item while you write, your words stand there to copy. **An agent that builds the item reads them**: a
 [cloud run](#run-in-cloud), a hand-off to a coding agent and the MCP tool `get_work_item` get a **Comments** section in the
 item's brief. It has the newest 20 comments of people and agents in the order they were written, each with its writer and its
 first 2,000 characters, inside `<untrusted_comments>` tags, as data. So write there what a review found or what was decided

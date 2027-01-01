@@ -9,7 +9,7 @@
  */
 import type { RecoveryUnreadKind } from '@nexgile/platform-client'
 import type { TreeFile as RepositoryFile } from '../design-docs/tree-cache.ts'
-import { isTestPath, isWorthDocumenting } from '@nexgile/shared/codebase-index/worth-documenting'
+import { isProductCode, isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { isFile, leftOutOf, type CoverageExclusions } from '../design-docs/coverage.ts'
 
 export const READ_LIMITS = {
@@ -65,15 +65,15 @@ export interface SortedFiles {
   files: number
 }
 
-/** Each file of a repository in its one place: code to read, or not read and why. */
-export function sortFiles(files: ReadonlyMap<string, Pick<RepositoryFile, 'size' | 'type' | 'link'>>, excluded: CoverageExclusions, unused: ReadonlySet<string>): SortedFiles {
+/** Each file of a repository in its one place: code to read, or not read and why. `withTests`: a person wants the tests read like the code. */
+export function sortFiles(files: ReadonlyMap<string, Pick<RepositoryFile, 'size' | 'type' | 'link'>>, excluded: CoverageExclusions, unused: ReadonlySet<string>, withTests = false): SortedFiles {
   const code: CodeFileToRead[] = []
   const unread = new Map<UnreadKind, string[]>()
   let all = 0
   for (const [path, file] of files) {
     if (!isFile(file)) continue
     all++
-    const kind = unreadKind(path, file, excluded, unused)
+    const kind = unreadKind(path, file, excluded, unused, withTests)
     if (kind === null) code.push({ path, bytes: file.size })
     else {
       const list = unread.get(kind)
@@ -87,7 +87,7 @@ export function sortFiles(files: ReadonlyMap<string, Pick<RepositoryFile, 'size'
 /** Texts for people: documents of the readers, or of nobody. */
 const TEXT = /\.(?:md|mdx|markdown|rst|adoc|txt)$/i
 
-function unreadKind(path: string, file: Pick<RepositoryFile, 'size' | 'type' | 'link'>, excluded: CoverageExclusions, unused: ReadonlySet<string>): UnreadKind | null {
+function unreadKind(path: string, file: Pick<RepositoryFile, 'size' | 'type' | 'link'>, excluded: CoverageExclusions, unused: ReadonlySet<string>, withTests: boolean): UnreadKind | null {
   const out = leftOutOf(path, file, excluded)
   if (out) {
     if (isTestPath(path)) return 'tests'
@@ -106,9 +106,10 @@ function unreadKind(path: string, file: Pick<RepositoryFile, 'size' | 'type' | '
         return 'other'
     }
   }
-  if (isTestPath(path)) return 'tests'
+  // what only belongs to tests (a list of made-up orders) is no code, also when they are read
+  if (isTestPath(path) && !(withTests && isProductCode(path))) return 'tests'
   if (unused.has(path)) return 'unused'
-  if (isWorthDocumenting(path)) return null
+  if (isProductCode(path)) return null
   return TEXT.test(path) ? 'other' : 'settings'
 }
 
@@ -122,7 +123,8 @@ const PAGES = /\.(?:tsx|jsx|vue|svelte|astro|jsp|jspx|aspx|cshtml|razor|erb|twig
 /** The files that are opened when there are more than a run opens: of each folder the most telling one first, then its second. */
 export function chosenFiles(files: readonly CodeFileToRead[], max: number): Set<string> {
   if (files.length <= max) return new Set(files.map((f) => f.path))
-  const score = (f: CodeFileToRead): number => (PAGES.test(f.path) ? 2 : 0) + (TELLING.test(f.path.slice(folderOf(f.path).length)) ? 1 : 0)
+  // a test never takes the place of the code beside it
+  const score = (f: CodeFileToRead): number => (PAGES.test(f.path) ? 2 : 0) + (TELLING.test(f.path.slice(folderOf(f.path).length)) ? 1 : 0) - (isTestPath(f.path) ? 4 : 0)
   const ranked = [...Map.groupBy(files, (f) => folderOf(f.path)).values()].flatMap((of) => of.toSorted((a, b) => score(b) - score(a) || (b.bytes ?? 0) - (a.bytes ?? 0) || byName(a.path, b.path)).map((f, rank) => ({ path: f.path, rank })))
   return new Set(ranked.sort((a, b) => a.rank - b.rank || byName(a.path, b.path)).slice(0, max).map((f) => f.path))
 }

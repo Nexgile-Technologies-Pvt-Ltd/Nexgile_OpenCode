@@ -8,12 +8,13 @@
 import type { ColumnKind } from '../../from-sql/describe.ts'
 import { emptyModel, refuse, type Left, type Lies, type ModelFile, type Place, type ReadModel, type TheirLink, type TheirModel, type TheirTable, type Translated } from '../model.ts'
 import { Notes, type Columns } from '../scope.ts'
+import { wholeTable } from '../sql/column.ts'
 import { tablesOf, type ColumnName } from '../tree.ts'
 import { filled, get, groupOf, listOf, unknownIn, valueOf, type Group } from '../values.ts'
 import { Untold, type WhyCode } from '../why.ts'
 import { DaxFormula } from './formula.ts'
 import { readDax, type Dax } from './parse.ts'
-import { Queries, wholeTable, type Origin } from './query.ts'
+import { Queries, type Origin } from './query.ts'
 import type { DaxColumn, Model } from './rows.ts'
 import { partsIn, readTmdl } from './tmdl.ts'
 
@@ -357,7 +358,7 @@ class ModelReader implements Model {
     const description = textIn(group.description)
     this.into.numbers.push({
       name, ...(/_/.test(name) ? {} : { title: name }), place, said, ...(description === undefined ? {} : { description }), ...this.also(`${table.name}|${name}`), ...(unit === undefined ? {} : { unit }),
-      translate: (columns, notes) => this.translated(name, format, columns, notes),
+      translate: (columns, notes) => { const made = this.translated(name, format, columns, notes); if (isYes(group.isHidden)) notes.add('hidden'); return made },
     })
   }
 

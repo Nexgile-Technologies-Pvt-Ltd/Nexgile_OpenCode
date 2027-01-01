@@ -3424,7 +3424,7 @@ const ReadBusinessMapInput = z
   .strictObject({
     find: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words that stand in the id, the title or the description of an entry'),
     entries: z
-      .array(z.string().max(300).regex(/^(object|link|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
+      .array(z.string().max(300).regex(/^(object|link|thing|word|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
       .min(1)
       .max(30)
       .optional()

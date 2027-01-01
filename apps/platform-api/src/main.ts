@@ -392,11 +392,15 @@ import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
+import { matchEnv } from './company-map/matches/env.ts'
+import { registerMatchJobs } from './company-map/matches/jobs.ts'
 import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
 import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
+import { registerMatchExportParts } from './company-map/matches/privacy.ts'
+import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -609,6 +613,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
   deps.lifecycle.onShutdown('computers.lines', () => deps.computers.close())
+  deps.lifecycle.onShutdown('tunnels.lines', () => deps.tunnels.close())
   deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
@@ -898,6 +903,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     webSockets.register(deps.ownMachines.doors.route)
     // CLI-7: the lines of people's own computers that let the cloud use a folder
     webSockets.register(deps.computers.lines.route)
+    // CLI-4: SSH into workspaces, and their ports
+    webSockets.register(deps.tunnels.lines.route)
     // SHW-1: the WebSockets of the apps that run in workspaces
     const previews = previewsDoor(deps)
     if (previews) {
@@ -1551,6 +1558,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerDataJobs(registry, () => dataEnv(deps))
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
+    // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
+    registerMatchJobs(registry, () => matchEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1692,6 +1701,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerMapAskExportParts()
     // CMP-3: the sources of the company map
     registerSourcesExportParts()
+    registerMatchExportParts()
+    // CMP-1: the company map, and what a person decided about it
+    registerCompanyMapExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()
@@ -1915,6 +1927,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       deps.ownMachines.drain()
       // CLI-7: people's computers connect to another copy at once
       deps.computers.close()
+      deps.tunnels.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)

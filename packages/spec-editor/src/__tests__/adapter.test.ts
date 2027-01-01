@@ -330,6 +330,83 @@ describe('applyMarkdown: exactly B, and the CRDT items of unchanged blocks stay 
   })
 })
 
+describe('applyMarkdown while somebody types: what Markdown cannot say stays under their cursor (#2231)', () => {
+  /** The shared text of the line that says `words`. */
+  const lineOf = (doc: Y.Doc, words: string): Y.XmlText => {
+    const look = (at: Y.XmlFragment): Y.XmlText[] => at.toArray().flatMap((node) => (node instanceof Y.XmlText ? (node.toString() === words ? [node] : []) : node instanceof Y.XmlElement ? look(node) : []))
+    return look(doc.getXmlFragment(SPEC_COLLAB_FIELD))[0]!
+  }
+  const text = '# One\n\nThe first.\n\nI type\n\n- an item\n- my item\n\nThe last.\n'
+
+  for (const [name, line, change] of [
+    ['a line of its own, and another line changed', 'I type', ['The first.', 'The second.']],
+    ['a line of its own, and the one before it went', 'I type', ['The first.\n\n', '']],
+    ['a line of its own, and the next block changed', 'I type', ['an item', 'some item']],
+    ['an item, and the item before it changed', 'my item', ['an item', 'some item']],
+    ['an item, and something else changed', 'my item', ['The last.', 'The end.']],
+  ] as Array<[string, string, [string, string]]>) {
+    it(`the space before the next word: ${name}`, () => {
+      const doc = A.fromMarkdown(text, 'design')
+      const typed = lineOf(doc, line)
+      typed.insert(typed.length, ' by ')
+      A.applyMarkdown(doc, text.replace(line, `${line} by`).replace(...change), 'design', 'import')
+      typed.insert(typed.length, 'hand')
+      expect(A.toMarkdown(doc, 'design')).toBe(text.replace(line, `${line} by hand`).replace(...change))
+    })
+  }
+
+  it('the empty line that somebody just began, also after a line that changed', () => {
+    for (const change of [['The last.', 'The end.'], ['I type', 'I typed']] as Array<[string, string]>) {
+      const doc = A.fromMarkdown(text, 'design')
+      const line = new Y.XmlElement('paragraph')
+      const typed = new Y.XmlText()
+      line.insert(0, [typed])
+      doc.getXmlFragment(SPEC_COLLAB_FIELD).insert(3, [line])
+      A.applyMarkdown(doc, text.replace(...change), 'design', 'import')
+      expect(A.toMarkdown(doc, 'design')).toBe(text.replace(...change))
+      typed.insert(0, 'A new line.')
+      expect(A.toMarkdown(doc, 'design')).toBe(text.replace(...change).replace('\n\n- an item', '\n\nA new line.\n\n- an item'))
+    }
+  })
+
+  it('an empty line at the very start stays one, whatever else is new', () => {
+    const doc = A.fromMarkdown(text, 'design')
+    const lines = doc.getXmlFragment(SPEC_COLLAB_FIELD)
+    lines.insert(0, [new Y.XmlElement('paragraph')])
+    const before = lines.length
+    A.applyMarkdown(doc, text.replace('I type', 'New.\n\nAlso new.\n\nI type'), 'design', 'import')
+    expect(lines.length).toBe(before + 2)
+  })
+
+  it('spaces and empty lines anywhere in every corpus file: the document says the new text to the letter (seeded)', () => {
+    const seed = baseSeed()
+    const random = seededRandom(seed)
+    let stayed = 0
+    for (const file of corpusFiles().filter((f) => f.kind === 'tasks' || f.kind === 'requirements' || f.kind === 'design')) {
+      const doc = A.fromMarkdown(file.markdown, file.kind)
+      const at = doc.getXmlFragment(SPEC_COLLAB_FIELD)
+      const spaces: Y.XmlText[] = []
+      for (let k = 0; k < 4; k++) {
+        const node = at.get(Math.floor(random() * at.length))
+        if (node instanceof Y.XmlElement && node.nodeName === 'paragraph' && node.get(0) instanceof Y.XmlText) {
+          const words = node.get(0) as Y.XmlText
+          words.insert(words.length, ' ')
+          spaces.push(words)
+        }
+        if (random() < 0.5) at.insert(Math.floor(random() * (at.length + 1)), [new Y.XmlElement('paragraph')])
+      }
+      const lines = A.toMarkdown(doc, file.kind).split(/(?<=\n)/)
+      const i = Math.floor(random() * lines.length)
+      lines[i] = lines[i]!.replace(/(\S+)(\r?\n?)$/, '$1 edited$2')
+      const markdown = lines.join('')
+      A.applyMarkdown(doc, markdown, file.kind, 'import')
+      if (A.toMarkdown(doc, file.kind) !== markdown) throw new Error(`${file.name}, seed ${seed}: ${byteDiff(markdown, A.toMarkdown(doc, file.kind))}`)
+      stayed += spaces.filter((words) => words.parent !== null && words.toString().endsWith(' ')).length
+    }
+    expect(stayed).toBeGreaterThan(20)
+  })
+})
+
 /**
  * Applies B to a document holding A (and synced to a second one), then checks that both give B,
  * that one update was sent (none when A = B), and that every block A and B share (a longest common

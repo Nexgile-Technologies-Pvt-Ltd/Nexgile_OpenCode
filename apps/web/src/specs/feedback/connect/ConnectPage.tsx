@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Plus } from 'lucide-react'
 import { FEEDBACK_SENDER_LIMITS, type FeedbackSender, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { guidePath } from '../../../guides/guides'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
@@ -45,6 +46,7 @@ import { CoworkCard, type CoworkCardProps } from './CoworkCard'
 import { LiveExample } from './LiveExample'
 import { HEARD_REFRESH_MS, linesFor, PLAIN_LOOK, placeOfSearch, promptFor, searchOfPlace, senderProblem, testProblem, withAddress, type ConnectPlace, type Words } from './model'
 import { OtherWays } from './OtherWays'
+import { tellUnsaved } from '../../components/unsaved-elsewhere'
 import { SendersStore } from './saver'
 import { SenderSettings, type Asked } from './SenderSettings'
 import { TwoLines, type TwoLinesProps } from './TwoLines'
@@ -60,7 +62,11 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   const mayChange = mayTriage(project) && !project.switchedOff
   const isOn = useFlag('specs.feedback_button', org.orgId)
   const usesAi = useFlag('cloud.ai', org.orgId)
-  const [store] = useState(() => new SendersStore(client, { orgId: org.orgId, projectId: project.id }))
+  const [store] = useState((): SendersStore => {
+    const path = feedbackConnectPath(org.slug, project.key)
+    const own = new SendersStore(client, { orgId: org.orgId, projectId: project.id }, ({ name }, problem) => tellUnsaved({ orgId: org.orgId, name, problem, path, again: problem.retryable ? () => void own.save() : null }))
+    return own
+  })
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const [now, setNow] = useNow()
 
@@ -473,7 +479,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
           describe={senderProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.feedbackSenders.delete', { params: { orgId: org.orgId, senderId: sender.id } })
+            await unlessGone(client.call('specs.feedbackSenders.delete', { params: { orgId: org.orgId, senderId: sender.id } }))
             store.drop(sender.id)
             setDialog(null)
             go({ sender: null, open: null })

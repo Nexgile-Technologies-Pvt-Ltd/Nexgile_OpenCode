@@ -74,8 +74,7 @@ describe('what the map says about texts', () => {
 })
 
 describe('a key that is made here', () => {
-  // as a key rule says it: "take C- off, no zeros in front", and a table of two values
-  const rule: MadeKey = { field: 'key', write: ({ column, place }) => `case when starts_with(${column('buyer')}, ${place('C-')}) then ltrim(substr(${column('buyer')}, 3), '0') when ${column('buyer')} = ${place("old'1")} then ${place('1')} end` }
+  const rule: MadeKey = { field: 'key', of: ['buyer'], rule: { strip: 'C-', zeros: 'none', values: [{ from: "old'1", to: '1' }, { from: 'D-1', to: 'nobody' }] } }
   const part = (keys: MadeKey[], fields: object = { buyer: text, key: text, amount }): Part[] => {
     const [sale, client] = two([['C-0001', '1'], ['C-2', '2'], ["old'1", '4'], ['D-1', '8'], [null, '16']], [['1', 'one'], ['2', 'two'], [null, 'nobody']]) as [Part, Part]
     return [{ ...sale, fields: fields as unknown as Columns, keys }, client]
@@ -85,8 +84,14 @@ describe('a key that is made here', () => {
   test('brings two sources together that write their numbers in two ways, and what has no key has no partner', async () => {
     expect(lines(await putTogether({ parts: part([rule]), asks: [byKey], asker }))).toEqual([['one', '5'], ['two', '2'], [null, '24']])
   })
+  test('of a number and a day too, and a row without one of them has none', async () => {
+    const [sale, client] = two([['2027-01-31', '1.50'], ['2027-02-01', '2'], [null, '4']], [['2027-01-31|1.5', 'one'], ['2027-02-01|2', 'two']]) as [Part, Part]
+    const parts = [{ ...sale, fields: { buyer: { type: 'string', format: 'date' }, key: text, amount } as unknown as Columns, keys: [{ field: 'key', of: ['buyer', 'amount'], rule: { join: '|' } }] }, client]
+    expect(lines(await putTogether({ parts, asks: [byKey], asker }))).toEqual([['one', '1.5'], ['two', '2'], [null, '4']])
+  })
   test('is made of fields that its rows have, and is a text', async () => {
-    await expect(putTogether({ parts: part([{ field: 'key', write: ({ column }) => column('nothing') }]), asks: [byKey], asker })).rejects.toThrow('is made of "nothing"')
+    for (const of of [['nothing'], ['key'], ['buyer', 'nothing'], ['constructor']]) await expect(putTogether({ parts: part([{ ...rule, of }]), asks: [byKey], asker })).rejects.toThrow('which is no text, no number and no day of its rows')
+    await expect(putTogether({ parts: part([{ ...rule, of: [] }]), asks: [byKey], asker })).rejects.toThrow('at least one column')
     await expect(putTogether({ parts: part([{ ...rule, field: 'other' }]), asks: [byKey], asker })).rejects.toThrow('no field of it that holds a text')
     await expect(putTogether({ parts: part([rule], { buyer: text, key: amount, amount }), asks: [byKey], asker })).rejects.toThrow('no field of it that holds a text')
   })

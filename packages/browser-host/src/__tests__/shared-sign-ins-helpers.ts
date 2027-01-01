@@ -5,7 +5,7 @@
 import { totpCode } from '@nexgile/shared/config/browser-test-accounts'
 import type { HeldSignIn, SharedAccountAt, SharedAnswer, SharedPlace, SharedSignInsPlatform } from '../shared-sign-ins'
 
-export const PASSWORD = 'Correct-Horse-7421'
+export const PASSWORD = 'Correct-Horse-7421' // gitleaks:allow: a test value, not a secret (OPS-05)
 export const AUTHENTICATOR = 'JBSWY3DPEHPK3PXP'
 export const ADMIN: SharedAccountAt = { name: 'admin', user: 'admin@shop.test', password: PASSWORD, sites: ['127.0.0.1'] }
 

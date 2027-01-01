@@ -4,10 +4,13 @@ import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Choices } from '../../ui/PageField.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import type { Held } from '../form.ts'
 
 /** With more than so many there is a search. */
 const FEW = 8
+/** So many stand below it: a thousand rows take a slow browser more than a second, and nobody reads them. */
+const MOST_SHOWN = 50
 
 interface WhoAnswersProps {
   held: Held
@@ -20,11 +23,15 @@ interface WhoAnswersProps {
 export function WhoAnswers({ held, chosen, isLocked, error, set }: WhoAnswersProps) {
   const { t } = useTexts()
   const [part, setPart] = useState('')
+  const [before] = useState(() => new Set(chosen))
   const known = new Map(held.agents.map(({ id, title }) => [id, title]))
   // one that somebody takes out stays in the list, so that it can come back
   const away = [...new Set([...chosen, ...agentsOf(held)])].filter((id) => !known.has(id))
   const all = [...held.agents.map(({ id, title }) => ({ id, title: visible(title) })), ...away.map((id) => ({ id, title: t('channels.agents.away', { agent: visible(id) }) }))]
-  const found = all.filter(({ id, title }) => [id, title].some((text) => text.toLowerCase().includes(part.trim().toLowerCase())))
+  // in a long list those that answer already stand first, so that nobody has to look for them
+  const inOrder = all.length > MOST_SHOWN ? all.toSorted((a, b) => Number(before.has(b.id)) - Number(before.has(a.id))) : all
+  const found = inOrder.filter(({ id, title }) => [id, title].some((text) => text.toLowerCase().includes(part.trim().toLowerCase())))
+  const shown = found.slice(0, MOST_SHOWN)
   if (isLocked) {
     return (
       <div>
@@ -39,7 +46,7 @@ export function WhoAnswers({ held, chosen, isLocked, error, set }: WhoAnswersPro
       {all.length > FEW && <input type="search" aria-label={t('channels.agents.search')} placeholder={t('channels.agents.search')} value={part} maxLength={200} autoComplete="off" onChange={(event) => setPart(event.target.value)} className={`${FIELD} mb-2`} />}
       {all.length > 0 && (
         <ul className="max-h-64 overflow-y-auto rounded-lg border px-3 py-1">
-          {found.map(({ id, title }) => (
+          {shown.map(({ id, title }) => (
             <li key={id}>
               <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
                 <input type="checkbox" className="size-4 shrink-0" checked={chosen.includes(id)} onChange={({ target }) => set(target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))} />
@@ -52,6 +59,7 @@ export function WhoAnswers({ held, chosen, isLocked, error, set }: WhoAnswersPro
           {found.length === 0 && <li className="py-1 text-label">{t('channels.agents.noMatch')}</li>}
         </ul>
       )}
+      {all.length > MOST_SHOWN && <Said className="mt-1 text-label text-secondary">{found.length > shown.length ? t('choices.search.more', { count: found.length - shown.length }) : null}</Said>}
     </Choices>
   )
 }

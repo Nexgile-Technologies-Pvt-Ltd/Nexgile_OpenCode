@@ -56,6 +56,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FilePlus2, Files, FolderOpen, FolderUp, NotebookPen, UploadCloud } from 'lucide-react'
+import { unlessGone } from '../specs-errors'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
 import { Id, KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -649,7 +650,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     const name = folderName(id)
     const parent = folders?.find((f) => f.id === id)?.parentId ?? null
     try {
-      await client.call('specs.knowledge.folders.delete', { params: { orgId, folderId: id } })
+      await unlessGone(client.call('specs.knowledge.folders.delete', { params: { orgId, folderId: id } }))
       setAnnouncement(t('specs.knowledge.folders.announce.deleted', { name }))
       if (folderId === id) setFolderId(parent)
       await loadFolders()

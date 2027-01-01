@@ -78,7 +78,9 @@ export const lineFrom = (text: string | undefined, max: number = PACKAGE_LIMITS.
 }
 /** A formula as it stands in the file, without signs that nobody can see. */
 const quoteFrom = (said: string): string => upTo(withoutStrange(said.slice(0, 4 * PACKAGE_LIMITS.quote).toWellFormed().replace(/\r\n?/g, '\n')).trim(), PACKAGE_LIMITS.quote)
-const titleOfName = (name: string): string => lineFrom(/[\s\p{Lu}]/u.test(name.slice(1)) && !/_/.test(name) ? name : titleFrom(wordsOf(name), name)) ?? 'No name'
+/** "Net turnover", "GrossMargin" and "GMV" are written for people. "NET_TURNOVER" and "TURNOVER" come from a database. */
+const isWritten = (name: string): boolean => /[\s\p{Lu}]/u.test(name.slice(1)) && !/_/.test(name) && (/[\s\p{Ll}]/u.test(name) || /\d/.test(name) || [...name].length <= 4)
+const titleOfName = (name: string): string => lineFrom(isWritten(name) ? name : titleFrom(wordsOf(name), name)) ?? 'No name'
 /** An agent reads the title of an entry in every answer, so one that speaks to a program is none. */
 const titleOf = (said: Said, name: string): string => { const line = lineFrom(said.title); return line === undefined || isOrder(line) ? titleOfName(name) : line }
 /** In some programs people write the name of a table themselves, and it can be an order too. Then it is called what the source calls it. */
@@ -86,7 +88,7 @@ const titleOfTable = (table: TheirTable): string => { const title = titleOf(tabl
 /** "orders" is the number of orders, and not one of them. */
 const titleOfNumber = ({ title, name }: TheirNumber): string => {
   const line = lineFrom(title)
-  return line !== undefined && !isOrder(line) ? line : (lineFrom(/[\s\p{Lu}]/u.test(name) && !/_/.test(name) ? name : wordsOf(name).join(' ').replace(/^./u, (first) => first.toUpperCase())) ?? 'No name')
+  return line !== undefined && !isOrder(line) ? line : (lineFrom(isWritten(name) ? name : wordsOf(name).join(' ').replace(/^./u, (first) => first.toUpperCase())) ?? 'No name')
 }
 const hasOrder = (...said: readonly (Said & { name?: string; column?: string })[]): boolean => said.some(({ title, description, name, column }) => [title, description, name, column].some(isOrder) || (name !== undefined && isOrder(titleOfName(name))) || (column !== undefined && isOrder(titleOfName(column))))
 
@@ -152,6 +154,7 @@ class Known implements Columns {
   }
   isKnown({ table }: ColumnName): boolean { return this.described.has(table) }
   canBeMissing(name: ColumnName): boolean { return this.column(name)?.nullable ?? true }
+  isLearned({ table, field }: ColumnName): boolean { return !this.described.has(table) && this.said.get(table)?.get(field)?.kind === undefined }
   learn(name: ColumnName, kind: ColumnKind): void {
     if (this.described.has(name.table)) return
     const own = this.learned.get(name.table) ?? new Map<string, ColumnKind>()
@@ -202,7 +205,9 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   for (const table of model.tables) {
     const match = matches.get(table.id)
     const place = match ? JSON.stringify(['known', match.source, match.database ?? '', match.table.schema, match.table.name]) : table.lies === null ? JSON.stringify(['made', table.id]) : JSON.stringify(['said', liesAs(table.lies).toLowerCase()])
-    byPlace.set(place, [...(byPlace.get(place) ?? []), table])
+    const before = byPlace.get(place)
+    if (before) before.push(table)
+    else byPlace.set(place, [table])
   }
   const finds: Find[] = []
   const tables = new Map<string, Table>()
@@ -241,6 +246,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
 
   // the links
   let linksTaken = 0
+  const said = new Set<string>()
   for (const link of model.links) {
     const [from, to] = [tables.get(link.from.table), tables.get(link.to.table)]
     const stays = (code: WhyCode, name?: string) => left.push({ kind: 'link', name: link.title ?? link.name, place: link.place, why: name === undefined ? { code } : { code, name } })
@@ -252,6 +258,10 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     if (fromFields!.length > PACKAGE_LIMITS.keyParts) { stays('link_by_formula'); continue }
     const role = lineFrom(link.role)
     linksTaken++
+    // several files can say the same about two tables
+    const same = JSON.stringify([from.content.id, to.content.id, link.many, ...fromFields!.map((name, at) => [name, toFields![at]]).sort()])
+    if (said.has(same)) continue
+    said.add(same)
     finds.push({
       kind: 'link',
       content: {
@@ -293,7 +303,8 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     const [problem] = checkNumber(draft, { fields: withAllRights(table.content) }).problems.filter(({ severity }) => severity === 'error')
     if (problem) { stays('does_not_fit', problem.message); continue }
     const title = titleOfNumber(number)
-    const twins = names_.get(plain(title))!.filter((other) => other.number !== number)
+    // the first few are enough, and the number itself can be one of them
+    const twins = names_.get(plain(title))!.slice(0, MOST_TWINS + 1).filter((other) => other.number !== number)
     for (const { number: twin } of twins.slice(0, MOST_TWINS)) notes.add('same_name', `${twin.place.file} ${twin.place.at}`)
     const also = otherWords([...(number.also ?? []), number.title === undefined ? undefined : titleOfNumber({ ...number, title: undefined })], title)
     giveRights(table, formula, where, draft.day)
@@ -419,4 +430,4 @@ function openOf(notes: readonly Note[], { format, isConnected, orders }: { forma
 }
 /** So many others of the same name are shown with a number. */
 const MOST_TWINS = 5
-const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar'])
+const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar', 'hidden'])

@@ -32,7 +32,7 @@
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
-import { noteDone, noteRefused } from './refused-request'
+import { noteAnswer, noteDone, noteRefused } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
@@ -127,9 +127,10 @@ export interface WebPlatformClientOptions {
 
 /** What a page needs without the rest: the schemas of all routes take a browser nearly half a second. The bell is on every page. */
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
+const mapRoutes = async () => (await import('@nexgile/platform-client/company-map-routes')).COMPANY_MAP_AREA_ROUTES
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'me.notification': notificationRoutes }
 
 /** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
@@ -159,6 +160,8 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.ok) noteDone(init.method, url)
+      // What a form holds when it closes now was not sent (`closed-typing.ts`)
+      noteAnswer(init.method, res.status)
       if (res.status === 401) {
         reauth = await reauthOf(res)
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)

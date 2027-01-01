@@ -63,7 +63,7 @@ import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { labelAsked, labelsTakenOff } from '../label-starts/service.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
-import { readAutomation, recentChainDepth, runOfCloudRun } from '../store.ts'
+import { lockLiveAutomation, recentChainDepth, runOfCloudRun } from '../store.ts'
 import { triggerMatches, type Facts } from './filters.ts'
 import { DEBOUNCE_MIN_GAP_MS, enqueueDebounce, enqueueDebounceAfterRun, enqueueEvent } from './queue.ts'
 import {
@@ -316,7 +316,7 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
   return db.withOrg(
     orgId,
     async (tx) => {
-      const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
+      const automation = await lockLiveAutomation(tx, payload.automationId)
       const activity = await readEventActivity(tx, payload.activityId)
       const types = activity ? typesOf(activity.verb) : []
       if (!automation || !activity || types.length === 0) return 'gone'
@@ -352,7 +352,7 @@ export async function runDebounceJob(
   return db.withOrg(
     orgId,
     async (tx) => {
-      const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
+      const automation = await lockLiveAutomation(tx, payload.automationId)
       const debounce = await readDebounce(tx, payload.automationId, subject)
       if (!automation || !debounce) return 'gone'
       const matches = await matchingTriggers(tx, automation, [editTypeOf(subject)], editFacts(subject))

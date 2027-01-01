@@ -12,7 +12,7 @@ import { SESSION_TOOL_REGISTRY, type ToolResult as SessionToolResult } from '@ne
 import { createClaudeContext, type SessionToolContext } from '../claude-context.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
-import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
@@ -208,6 +208,8 @@ export async function handlePreToolUseRequest(
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 
+  const rights = beforeToolChecks(toolName, input);
+  if (rights) await rights;
   let checkResult = runPreToolUseChecks(buildCheckInput());
 
   // Activate an inactive source first, then run the whole pipeline again so the
@@ -447,6 +449,12 @@ export async function handlePreToolUseRequest(
       }
       if (!allowed) {
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: this.takeHookPermissionDenial(permRequestId) ?? 'Permission denied by user.' });
+        return;
+      }
+      const meanwhile = await refusedMeanwhile(buildCheckInput());
+      if (meanwhile) {
+        this.debug(`PreToolUse(sessionId=${sessionId}): ${toolName} was allowed, but may not run any more`);
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: meanwhile });
         return;
       }
       if (toolCallId) rememberPromptAllowed(this, toolCallId);

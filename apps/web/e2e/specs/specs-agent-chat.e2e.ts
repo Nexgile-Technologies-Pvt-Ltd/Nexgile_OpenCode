@@ -400,8 +400,14 @@ test.describe('Ask the agent with runner containers', () => {
     // Delete chat asks first, then the chat is gone; the focus goes along at each step
     await chat(ana).locator('[data-chat-delete]').press('Enter')
     await expect(chat(ana).locator('[data-chat-delete-no]')).toBeFocused()
-    // its words stay on one line, inside the button
-    expect(await chat(ana).locator('[data-chat-delete-no]').evaluate((b) => b.scrollHeight <= b.clientHeight)).toBe(true)
+    // its words stay on one line, inside the button (by the words: Firefox counts a button's own room into its scrollHeight)
+    expect(await chat(ana).locator('[data-chat-delete-no]').evaluate((b) => {
+      const words = document.createRange()
+      words.selectNodeContents(b)
+      const button = b.getBoundingClientRect()
+      const all = words.getBoundingClientRect()
+      return { lines: new Set([...words.getClientRects()].map((line) => Math.round(line.top))).size, inside: all.top >= button.top && all.bottom <= button.bottom && all.left >= button.left && all.right <= button.right }
+    })).toEqual({ lines: 1, inside: true })
     await ana.keyboard.press('Enter')
     await expect(chat(ana).locator('[data-chat-delete]')).toBeFocused()
     await ana.keyboard.press('Enter')

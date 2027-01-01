@@ -150,9 +150,11 @@ import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
-import { answersWithFileText, maskTexts, SECRET_ENV_NAMES_ENV, sessionSecretMask } from '../../shared/src/agent/secret-output.ts';
+import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
+import { withHiddenValues } from './hidden-values.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
+import { OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
 import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
@@ -736,6 +738,7 @@ function getSessionSandbox(): SessionSandbox {
     additionalDirectories: () => initConfig?.additionalDirectories ?? [],
     rulesOf: chatRules,
     onRuledOut: addressRefused,
+    ownSecretsOf: () => initConfig?.sessionId ?? null,
     log: debugLog,
   });
   return sessionSandbox;
@@ -793,7 +796,7 @@ async function createMainSession(): Promise<AgentSession> {
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(withBoundedOutput(operations)), () =>
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(withHiddenValues(withBoundedOutput(operations), secretMask)), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,
@@ -1099,8 +1102,13 @@ async function toolHookText(
   return text ? `\n\n<tool_hooks>\n${text}\n</tool_hooks>` : null;
 }
 
-/** Keeps the values of the workspace's and the project's secrets out of the tools' answers; null when there are none. */
-const secretMask = sessionSecretMask(process.env);
+/** Keeps the values of the workspace's and the project's secrets, and of people's own, out of the tools' answers; null when there can be none. */
+const fixedMask = sessionSecretMask(process.env);
+/** People's own come and go while this process runs (CTL-8). */
+const maskNow = () => together(fixedMask, ownSecretMask());
+const secretMask: SecretMask | null = process.env[OWN_SECRETS_ROOT_ENV]
+  ? Object.assign((text: string) => maskNow()?.(text) ?? text, { opensAt: (text: string) => maskNow()?.opensAt(text) ?? text.length })
+  : fixedMask;
 delete process.env[SECRET_ENV_NAMES_ENV];
 
 /** A model may ask for hundreds of commands in one message; so many of them are at work at once (LST-4). */
@@ -1154,7 +1162,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // timeout set (or lowered) bash's `timeout` and the command ran past it, Pi has killed it and
     // fails the call with "Command timed out after N seconds"; add which setting that was.
     const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
-    const mask = answersWithFileText(sdkToolName) ? null : secretMask;
+    const mask = showsSecrets(sdkToolName, inputObj, resolvedCwd()) ? null : secretMask;
     const looks = toolHooks?.looksAtResults === true;
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     // What a call printed so far is shown only where its result has no text, so that is soon enough to look at it (CTL-13)

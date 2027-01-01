@@ -5,6 +5,7 @@ import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -122,6 +123,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
         {one}
         {leftBehind.length > 0 && <LeftBehind area={area.id} values={leftBehind} mayDelete={mayChange && hasSettings} timeZone={last.current!.timeZone} known={known} />}
       </div>
+      {(counts?.all ?? 0) + leftBehind.length > 0 && <AreaClock timeZone={last.current!.timeZone} />}
     </Page>
   )
 }

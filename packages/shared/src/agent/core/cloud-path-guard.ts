@@ -27,6 +27,7 @@ import { lstatSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
+import { engineTempRoot } from '../../sandbox/engine-output.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
 import { isSessionKeptApart } from '../session-scoped-tool-callback-registry.ts';
 
@@ -67,6 +68,8 @@ export function cloudDenyList(folders: CloudDenyFolders): CloudDenyEntry[] {
     { path: config, pathClass: 'config', kind: 'config-top' },
     { path: join(config, 'browser'), pathClass: 'config', kind: 'tree' },
     { path: join(resolve(folders.homeDir), '.claude', '.credentials.json'), pathClass: 'home', kind: 'file' },
+    // Of each chat alone (CTL-8); `cloudFileToolRefusal` lets the chat's own through
+    { path: engineTempRoot(), pathClass: 'run', kind: 'tree' },
   ];
 }
 
@@ -151,6 +154,19 @@ export function classifyCloudSearchRoot(root: string, list: readonly CloudDenyEn
     for (const entry of list) if (inside(entry.path, candidate)) return entry.pathClass;
   }
   return null;
+}
+
+/** What the Claude engine wrote of each chat (CTL-8): with the values of secrets in it, which a file tool hides when it answers and an attachment would not. */
+const engineChats = (home: string): CloudDenyEntry => ({ path: join(home, '.claude', 'projects'), pathClass: 'home', kind: 'tree' });
+
+/**
+ * Whether a path that a person asks the app for (a file to read, a folder to search or to work in) is closed in the
+ * cloud: it is on the deny list, or holds something that is. The temporary folder is one of the folders the app reads,
+ * and the runner keeps there what belongs to one person; the home folder is another, with what the engine wrote of every
+ * chat's commands. Never on the desktop, where the computer is the person's.
+ */
+export function isClosedInCloud(path: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return isSandboxForced(env) && classifyCloudSearchRoot(path, [...getCloudDenyList(env), engineChats(env.HOME || homedir())]) !== null;
 }
 
 /** File tools and the field that holds their path (Pi's tools name it `path`). */
@@ -243,7 +259,11 @@ export function cloudFileToolRefusal(toolName: string, input: Record<string, unk
     const attaching = ATTACHING_TOOLS[toolName];
     if (!tool && !attaching) return null;
     const home = ctx.homeDir ?? ctx.env?.HOME ?? process.env.HOME ?? homedir();
-    const list = getCloudDenyList(ctx.env ?? process.env);
+    const temp = engineTempRoot();
+    const ownTemp = ctx.sessionId ? join(temp, ctx.sessionId) : null;
+    const list = getCloudDenyList(ctx.env ?? process.env)
+      .map(entry => (ownTemp && tool && entry.path === temp ? { ...entry, except: [ownTemp, canonical(ownTemp)] } : entry));
+    if (attaching) list.push(engineChats(home));
     if (isSessionKeptApart(ctx.sessionId)) {
       const config = list.find(entry => entry.kind === 'config-top')?.path ?? resolveConfigDir(ctx.env ?? process.env);
       list.push(keptApartDenyEntry(config, ctx.sessionPath));

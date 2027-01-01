@@ -158,6 +158,78 @@ describe('what is refused', () => {
     void added
   })
 
+  test('each wrong body is refused with the field that is wrong, and nothing of it is kept', async () => {
+    const wrong = async (method: string, path: string, body: unknown) => {
+      const { status, body: said } = await ask(aPeople.owner, method, path, body)
+      return [status, said.error?.details?.map?.((d: { path: string }) => d.path)[0] ?? said.error?.code]
+    }
+    for (const address of ['', ' ', 'https://x.test/a', 'x.test:8443', 'a b.test', 'x.test/../y', '169.254.169.254', `${'a'.repeat(64)}.test`]) expect([address, ...(await wrong('POST', '/targets', { address, proof: 'file' }))]).toEqual([address, 400, 'body.address'])
+    expect(await wrong('POST', '/targets', { address: 'x.acme.test', proof: 'mail' })).toEqual([400, 'body.proof'])
+    expect(await wrong('POST', '/targets', { address: 'x.acme.test', proof: 'dns', repositoryId: 'acme/shop' })).toEqual([400, 'body.repositoryId'])
+
+    const target = await provenTarget('bodies.acme.test')
+    expect(await wrong('POST', '/targets', { address: 'BODIES.acme.test', proof: 'dns' })).toEqual([409, 'conflict'])
+    const agree = (over: object) => wrong('PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [target.address], version: 0, ...over })
+    expect(await agree({ contact: ' ' })).toEqual([400, 'body.contact'])
+    expect(await agree({ accounts: ['somebody@example.com'] })).toEqual([400, 'body.accounts.0'])
+    expect(await agree({ addresses: ['https://x.test'] })).toEqual([400, 'body.addresses.0'])
+    expect(await agree({ ratePerSecond: 21 })).toEqual([400, 'body.ratePerSecond'])
+    expect(await agree({ window: { ...AGREEMENT.window, timeZone: 'Nowhere/Land' } })).toEqual([400, 'body.window.timeZone'])
+    expect(await agree({ window: { ...AGREEMENT.window, fromHour: 5, toHour: 5 } })).toEqual([400, 'body.window.toHour'])
+    expect((await ask(aPeople.owner, 'GET', `/targets/${target.id}/agreement`)).body).toBeNull()
+
+    await ask(aPeople.owner, 'PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [target.address], version: 0 })
+    expect(await wrong('POST', '', { targetId: target.id, checks: Array(9).fill('files'), limitUsd: 5 })).toEqual([400, 'body.checks'])
+    const run = await ask(aPeople.owner, 'POST', '', { targetId: target.id, checks: ['files', 'files', 'limits'], limitUsd: 5 })
+    expect([run.status, run.body.checks]).toEqual([202, ['files', 'limits']])
+    for (const cursor of ['abc', '-1', '99999999999999']) expect((await ask(aPeople.owner, 'GET', `/${run.body.id}/requests?cursor=${Buffer.from(cursor).toString('base64url')}`)).status).toBe(400)
+  })
+
+  test('one address, one run at a time, also through the agreement of another target and for two starts at the same moment', async () => {
+    const [one, two] = [await provenTarget('pace-one.acme.test'), await provenTarget('pace-two.acme.test')]
+    for (const target of [one, two]) await ask(aPeople.owner, 'PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [one.address, two.address], version: 0 })
+    const both = await Promise.all([one, two, one].map((target) => ask(aPeople.owner, 'POST', '', { targetId: target.id, ...START })))
+    expect(both.map(({ status }) => status).sort()).toEqual([202, 409, 409])
+    const open = both.find(({ status }) => status === 202)!.body.id
+    expect(both.filter(({ status }) => status === 409).map(({ body }) => body.error.details)).toEqual([{ reason: 'run_open', runId: open }, { reason: 'run_open', runId: open }])
+    await ask(aPeople.owner, 'POST', `/${open}/stop`)
+    expect((await ask(aPeople.owner, 'POST', '', { targetId: two.id, ...START })).status).toBe(202)
+  })
+
+  test('Stop now on a run at work: it is stopping, and pressed once more it is over', async () => {
+    const target = await provenTarget('stopping.acme.test')
+    await ask(aPeople.owner, 'PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [target.address], version: 0 })
+    const { id } = (await ask(aPeople.owner, 'POST', '', { targetId: target.id, ...START })).body
+    await w.t.admin`update attack_tests set status = 'running', reason = null, started_at = now() where id = ${id}`
+    const first = await ask(aPeople.editor, 'POST', `/${id}/stop`)
+    expect([first.status, first.body.status, first.body.reason, first.body.stoppedBy]).toEqual([200, 'stopping', null, aPeople.editor.userId])
+    const second = await ask(aPeople.owner, 'POST', `/${id}/stop`)
+    expect([second.body.status, second.body.reason, second.body.stoppedBy, second.body.endedAt !== null]).toEqual(['stopped', 'person_stopped', aPeople.editor.userId, true])
+  })
+
+  test('who chooses the repository of a target, and who sees its name and the holes', async () => {
+    const target = await provenTarget('placed.acme.test')
+    const [installation, repositoryId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${installation}, ${A}, 'github', '700900', 'made-up', 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${aPeople.admin.userId}, now(), now())`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${repositoryId}, ${A}, ${installation}, 'github', '800900', 'acme/placed', 'main', true, 'https://github.com/acme/placed', 'https://github.com/acme/placed.git', now(), now())`
+    const path = `/targets/${target.id}/repository`
+    for (const who of [aPeople.editor, aPeople.viewer]) expect((await ask(who, 'PUT', path, { repositoryId })).status).toBe(403)
+    expect((await ask(bOwner, 'PUT', path, { repositoryId })).status).toBe(404)
+    expect((await ask(bOwner, 'PUT', path, { repositoryId }, B)).status).toBe(404)
+    expect((await ask(aPeople.admin, 'PUT', path, {})).status).toBe(400)
+    expect((await ask(aPeople.admin, 'PUT', path, { repositoryId })).body.repository).toEqual({ id: repositoryId, fullName: 'acme/placed' })
+    expect((await ask(aPeople.viewer, 'GET', `/targets/${target.id}`)).body).toMatchObject({ repository: { fullName: 'acme/placed' }, isRepositoryHidden: false })
+
+    await w.t.admin`update repositories set removed_at = now() where id = ${repositoryId}`
+    expect((await ask(aPeople.viewer, 'GET', `/targets/${target.id}`)).body).toMatchObject({ repository: null, isRepositoryHidden: true })
+    expect((await ask(aPeople.admin, 'POST', '/targets', { address: 'placed-too.acme.test', proof: 'dns', repositoryId })).status).toBe(404)
+    expect((await ask(aPeople.admin, 'PUT', path, { repositoryId: null })).body).toMatchObject({ repository: null, isRepositoryHidden: false })
+  })
+
   test('accepting an agreement needs a fresh sign-in', async () => {
     const address = `fresh-${Date.now().toString(36)}.acme.test`
     const target = await provenTarget(address)

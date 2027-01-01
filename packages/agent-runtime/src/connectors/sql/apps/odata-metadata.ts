@@ -4,6 +4,7 @@
  * (https://github.com/oasis-tcs/odata-vocabularies). Read on 1 January 2027.
  */
 import { attribute, child, children, parseXml, type XmlElement } from '@nexgile/file-readers/xml'
+import { NAME } from './app.ts'
 
 export interface ODataField {
   name: string
@@ -54,6 +55,19 @@ const all = (parent: XmlElement | null, name: string): XmlElement[] => children(
 /** The names of the fields that a part of an annotation lists. */
 const namesIn = (part: XmlElement | null): string[] => children(part).flatMap((one) => (one.localName === 'PropertyPath' || one.localName === 'Path' || one.localName === 'String' ? [(one.textContent ?? '').trim()] : namesIn(one)))
 
+/** In all sets of one service. The largest of SAP have some thousand. */
+export const MOST_FIELDS = 200_000
+const MOST_BASES = 50
+export class TooManyFields extends Error {}
+/** Counts the fields of a set with those of the ones before, and leaves out what has no name that can stand in a question. */
+const counting = (): ((fields: ODataField[]) => ODataField[]) => {
+  let all = 0
+  return (fields) => {
+    if ((all += fields.length) > MOST_FIELDS) throw new TooManyFields()
+    return fields.filter(({ name }) => NAME.test(name))
+  }
+}
+
 /** Throws when the text is no such description. */
 export function readMetadata(text: string): ODataService {
   const root = parseXml(text).documentElement
@@ -92,17 +106,18 @@ function oldSets(schemas: readonly XmlElement[]): ODataSet[] {
     const [to, from] = [all(principal, 'PropertyRef'), all(dependent, 'PropertyRef')]
     const [other, own] = [setOf(principal), setOf(dependent)]
     // a key of several fields is no key of one of them
-    if (other !== undefined && own !== undefined && from.length === 1 && to.length === 1) links.set(own, [...(links.get(own) ?? []), { field: attribute(from[0], 'Name'), set: other, to: attribute(to[0], 'Name') }])
+    if (other !== undefined && own !== undefined && from.length === 1 && to.length === 1) (links.get(own) ?? links.set(own, []).get(own)!).push({ field: attribute(from[0], 'Name'), set: other, to: attribute(to[0], 'Name') })
   }
+  const counted = counting()
   return containers.flatMap((container) => all(container, 'EntitySet')).flatMap((set): ODataSet[] => {
     const [name, type] = [attribute(set, 'Name'), types.get(lastOf(attribute(set, 'EntityType')))]
     // one that adds up by the fields that are asked for has no records, and one with the values of a view before it is no list of its own
-    if (!type || says(set, 'addressable') === 'false' || says(type, 'semantics') === 'aggregate' || says(type, 'semantics') === 'parameters') return []
+    if (!type || !NAME.test(name) || says(set, 'addressable') === 'false' || says(type, 'semantics') === 'aggregate' || says(type, 'semantics') === 'parameters') return []
     const properties = all(type, 'Property')
     const isFalse = (mark: string): boolean => says(set, mark) === 'false'
     return [{
-      name, label: says(set, 'label') ?? says(type, 'label'), key: all(child(type, 'Key'), 'PropertyRef').map((one) => attribute(one, 'Name')), fields: properties.map(fieldOf), links: links.get(name) ?? [],
-      needs: properties.filter((one) => says(one, 'required-in-filter') === 'true').map((one) => attribute(one, 'Name')), needsFilter: says(set, 'requires-filter') === 'true',
+      name, label: says(set, 'label') ?? says(type, 'label'), key: all(child(type, 'Key'), 'PropertyRef').map((one) => attribute(one, 'Name')), fields: counted(properties.map(fieldOf)), links: links.get(name) ?? [],
+      needs: properties.filter((one) => says(one, 'required-in-filter') === 'true').map((one) => attribute(one, 'Name')).filter((one) => NAME.test(one)), needsFilter: says(set, 'requires-filter') === 'true',
       canCount: !isFalse('countable'), canPage: !isFalse('pageable') && !isFalse('topable'), canSum: false,
     }]
   })
@@ -125,28 +140,37 @@ function newSets(root: XmlElement, schemas: readonly XmlElement[]): ODataSet[] {
   const places = new Map<string, Map<string, XmlElement>>()
   for (const annotations of schemas.flatMap((schema) => all(schema, 'Annotations'))) {
     const place = placeOf(attribute(annotations, 'Target'))
-    places.set(place, new Map([...(places.get(place) ?? []), ...notesIn(annotations)]))
+    const notes = places.get(place) ?? places.set(place, new Map()).get(place)!
+    for (const [term, note] of notesIn(annotations)) notes.set(term, note)
   }
   const notesOf = (place: string, element: XmlElement): Notes => new Map([...notesIn(element), ...(places.get(place) ?? [])])
   const types = new Map(schemas.flatMap((schema) => all(schema, 'EntityType').map((one) => [attribute(one, 'Name'), one] as const)))
-  const withBase = (type: XmlElement): XmlElement[] => { const base = types.get(lastOf(attribute(type, 'BaseType'))); return base && base !== type ? [...withBase(base), type] : [type] }
+  /** The type, behind those that it is made from. */
+  const withBase = (type: XmlElement): XmlElement[] => {
+    const family = [type]
+    for (let base = types.get(lastOf(attribute(type, 'BaseType'))); base && !family.includes(base); base = types.get(lastOf(attribute(base, 'BaseType')))) {
+      if (family.push(base) > MOST_BASES) throw new Error('A type of this service is made from too many others.')
+    }
+    return family.reverse()
+  }
 
+  const counted = counting()
   return schemas.flatMap((schema) => all(schema, 'EntityContainer')).flatMap((container) => all(container, 'EntitySet').flatMap((set): ODataSet[] => {
     const [name, type] = [attribute(set, 'Name'), types.get(lastOf(attribute(set, 'EntityType')))]
-    if (!type) return []
+    if (!type || !NAME.test(name)) return []
     const typeName = attribute(type, 'Name')
     const family = withBase(type)
     const notes = notesOf(`${attribute(container, 'Name')}/${name}`, set)
     const [filter, sort, apply] = [valuesOf(notes.get(`${CAPABILITIES}.FilterRestrictions`)), valuesOf(notes.get(`${CAPABILITIES}.SortRestrictions`)), valuesOf(notes.get(`${AGGREGATION}.ApplySupported`) ?? notesOf(typeName, type).get(`${AGGREGATION}.ApplySupported`))]
     if (flagOf(valuesOf(notes.get(`${CAPABILITIES}.ReadRestrictions`)).get('Readable')) === false) return []
-    const [closed, unsorted, needs] = [new Set(namesIn(filter.get('NonFilterableProperties') ?? null)), new Set(namesIn(sort.get('NonSortableProperties') ?? null)), namesIn(filter.get('RequiredProperties') ?? null)]
+    const [closed, unsorted, needs] = [new Set(namesIn(filter.get('NonFilterableProperties') ?? null)), new Set(namesIn(sort.get('NonSortableProperties') ?? null)), namesIn(filter.get('RequiredProperties') ?? null).filter((one) => NAME.test(one))]
     const only = new Map(recordsIn(filter.get('FilterExpressionRestrictions')).map((one) => [pathOf(one.get('Property')), textOf(one.get('AllowedExpressions'))] as const))
     const ways = apply.has('Transformations') ? namesIn(apply.get('Transformations')!) : null
     const canSum = notes.has(`${AGGREGATION}.ApplySupported`) && (ways === null || ['filter', 'groupby', 'aggregate'].every((way) => ways.includes(way)))
     const groups = apply.has('GroupableProperties') ? new Set(namesIn(apply.get('GroupableProperties')!)) : null
     const sums = apply.has('AggregatableProperties') ? new Map(recordsIn(apply.get('AggregatableProperties')).map((one) => [pathOf(one.get('Property')), one.has('SupportedAggregationMethods') ? namesIn(one.get('SupportedAggregationMethods')!) : ['sum', 'min', 'max']] as const)) : null
     const isOff = (values: ReadonlyMap<string, XmlElement>, what: string): boolean => flagOf(values.get(what)) === false
-    const fields = family.flatMap((one) => all(one, 'Property').map((property): ODataField => {
+    const fields = counted(family.flatMap((one) => all(one, 'Property').map((property): ODataField => {
       const field = fieldOf(property)
       const said = notesOf(`${attribute(one, 'Name')}/${field.name}`, property)
       const word = (term: string): string | null => textOf(said.get(term)) || null
@@ -157,7 +181,7 @@ function newSets(root: XmlElement, schemas: readonly XmlElement[]): ODataSet[] {
         only: only.has(field.name) ? ({ SingleValue: 'one' as const, SingleRange: 'one' as const, MultiValue: 'some' as const }[only.get(field.name)!] ?? null) : null,
         sums: sums?.get(field.name) ?? null,
       }
-    }))
+    })))
     const targets = new Map(all(set, 'NavigationPropertyBinding').map((one) => [attribute(one, 'Path'), lastOf(attribute(one, 'Target')).split('/').at(-1)!] as const))
     const links = family.flatMap((one) => all(one, 'NavigationProperty')).flatMap((link) => {
       const [own, more] = all(link, 'ReferentialConstraint')

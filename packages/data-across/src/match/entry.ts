@@ -1,6 +1,6 @@
 /**
  * A match as an entry of the company map: which two lists, by which fields, from where on a pair is sure. Somebody approves it, and from then on a question may go from the one list to
- * the other. What a run found stands beside the entry and not in it, so a new client does not make a new entry.
+ * the other. What a run found, and whether its pairs are kept, stands beside the entry and not in it, so a new client does not make a new entry.
  *
  * Both lists are objects of the map, so where they lie, their keys and what may be seen of them is said there, once.
  */
@@ -23,6 +23,10 @@ const side = (which: string) =>
     changed: FieldNameSchema.describe('The field that says when a record was changed last. With it, each night asks only for what is new.').optional(),
   })
 
+/** A share is a text, as every number with a point in the map: so each program reads the same one. */
+const border = (least: number, most: number) =>
+  z.string().refine((text) => /^0\.\d{1,3}$/.test(text) && Number(text) >= least && Number(text) <= most, { message: `has to be a share from "${least}" to "${most}", written as a text` })
+
 export const MatchEntrySchema = z
   .strictObject({
     ...entryHead,
@@ -36,9 +40,8 @@ export const MatchEntrySchema = z
       }))
       .min(1)
       .max(FIELDS.length),
-    sure: z.number().min(0.5).max(0.999).describe(`From here on two records are the same thing. Without it, ${BORDERS.sure}.`).optional(),
-    look: z.number().min(0.05).max(0.998).describe(`From here on somebody should look. Below it, they are two things. Without it, ${BORDERS.look}.`).optional(),
-    keep: z.boolean().describe('Keep the two keys of each pair, encrypted. Without it, the match is made anew for each question.').optional(),
+    sure: border(0.5, 0.999).describe(`From here on two records are the same thing. Without it, "${BORDERS.sure}".`).optional(),
+    look: border(0.05, 0.998).describe(`From here on somebody should look. Below it, they are two things. Without it, "${BORDERS.look}".`).optional(),
     ...entryFields,
   })
   .superRefine((value, ctx) => {
@@ -52,10 +55,4 @@ export const MatchEntrySchema = z
   .meta({ id: 'Match', title: 'Match' })
 export type MatchEntry = z.infer<typeof MatchEntrySchema>
 
-export const bordersOf = ({ sure = BORDERS.sure, look = BORDERS.look }: { sure?: number; look?: number }): Borders => ({ sure, look })
-
-/** What the match itself needs to know of an entry. When this is the same, what an earlier run has learned and found still holds. */
-export function gistOf(entry: Pick<MatchEntry, 'from' | 'to' | 'compare' | 'sure' | 'look'>): string {
-  const { sure, look } = bordersOf(entry)
-  return JSON.stringify([entry.from.object, entry.to.object, FIELDS.flatMap((field) => entry.compare.filter(({ as }) => as === field).map((one) => [one.as, one.from, one.to])), sure, look])
-}
+export const bordersOf = ({ sure, look }: { sure?: string; look?: string }): Borders => ({ sure: Number(sure ?? BORDERS.sure), look: Number(look ?? BORDERS.look) })

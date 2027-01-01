@@ -22,9 +22,9 @@ export interface ChangeWords {
   after: string | null
 }
 
-const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', documents: 'document', examples: 'example', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', tables: 'table_file', templates: 'template', tests: 'test', workflows: 'workflow' }
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', documents: 'document', examples: 'example', facts: 'facts', judges: 'judge', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', personas: 'persona', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', tables: 'table_file', templates: 'template', tests: 'test', things: 'map_thing', wishes: 'wish', words: 'map_word', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
-const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', class: 'class', row: 'row', variant: 'variant', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
+const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', class: 'class', row: 'row', variant: 'variant', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement', kept: 'kept', thing: 'thing', fact: 'fact', source: 'thing_part' }
 
 /** While a Runtime is replaced, a newer one can answer an older page: then the key itself stands there. */
 const nameOf = ({ t }: Texts, key: string): string => {

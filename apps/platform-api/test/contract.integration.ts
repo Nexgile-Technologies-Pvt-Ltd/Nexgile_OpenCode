@@ -119,6 +119,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.refresh': 'runner credential: test/runner-control.integration.ts',
   'runner.heartbeat': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
   'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
+  'runner.people': 'runner credential: test/runner-control.integration.ts',
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
   'runner.aiSettings': 'runner credential: test/ai-settings.integration.ts',

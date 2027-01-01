@@ -15,7 +15,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import type { CommitIdentity } from '@nexgile/platform-client'
 import { requestNumber, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { isDriftCommand } from '../../drift/command.ts'
 import { enqueuePullRequestJob as enqueueDrift } from '../../drift/pull-request-job.ts'
@@ -173,7 +173,7 @@ async function refuseWriter(env: CommandsEnv, orgId: string, a: Pick<Asked, 'rep
     const [how, page] = await howToLink(env, orgId, a, true)
     return [`${name} does not tell Nexgile who may push here. ${how}`, page]
   }
-  if (may === 'no') await noteRefused(env, orgId, a, command, a.person ? 'rights' : 'not_known')
+  if (may === 'no') await noteRefused(env, orgId, a, command, !a.person ? 'not_known' : a.person.who ? 'rights' : 'not_member')
   const [sentence, link] = await say()
   await a.host.answer(a.at, a.comment.conversation, null, commandMark(a.at.place, a.at.commentId), oneLine(a.at, sentence, a.host.words, link))
   return may === 'no' ? 'not_writer' : 'writer_unknown'
@@ -201,12 +201,12 @@ async function run(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, a: Asked, c
 async function actorOf(env: CommandsEnv, a: Asked): Promise<string> {
   const { person, repository, orgId } = a
   if (person) {
-    if (!memberAllows(person.who, 'cowork.threads.start')) throw new Refused(MAY_NOT_START, undefined, 'rights')
+    if (!person.who || !memberAllows(person.who, 'cowork.threads.start')) throw new Refused(MAY_NOT_START, undefined, person.who ? 'rights' : 'not_member')
     return person.userId
   }
   const { actsFor } = repository
   if (actsFor) {
-    const who = await env.db.withOrg(orgId, (tx) => standingIn(tx, actsFor), { name: 'comment_commands.acts_for' })
+    const who = await env.db.withOrg(orgId, (tx) => memberNow(tx, actsFor), { name: 'comment_commands.acts_for' })
     if (who && memberAllows(who, 'cowork.threads.start')) return actsFor
   }
   if (repository.isRelayed) throw new Refused('Nexgile does not know who you are. An owner or admin can name the person for whom such commands work (Settings, Git)', undefined, 'not_known')

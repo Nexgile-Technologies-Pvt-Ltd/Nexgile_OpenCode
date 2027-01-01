@@ -1,0 +1,21 @@
+id: invoice
+title: Invoices
+description: "One row for each invoice, also for those that were cancelled."
+table: dbo.VBRK
+key: [invoice_no]
+fields:
+  invoice_no: { type: string, title: Invoice number, column: VBELN, agents_may: [show] }
+  order_no: { type: string, title: Order number, column: AUBEL, agents_may: [show, join] }
+  written_on: { type: string, format: date, title: Written on, column: FKDAT, agents_may: [show, group] }
+  due_on: { type: string, format: date, title: Due on, column: ZFBDT, agents_may: [show, group] }
+  paid_on: { type: string, nullable: true, format: date, title: Paid on, column: AUGDT, description: "Empty as long as nobody has paid.", agents_may: [show, group] }
+  amount: { type: string, format: decimal, title: Amount, column: NETWR, description: "In the currency of the order.", agents_may: [show, add_up] }
+  currency: { type: string, title: Currency, column: WAERK, enum: [EUR, USD], agents_may: [show, group] }
+  cancelled: { type: string, nullable: true, title: Cancelled, column: FKSTO, description: "X when it was cancelled.", agents_may: [show, group] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBRK }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

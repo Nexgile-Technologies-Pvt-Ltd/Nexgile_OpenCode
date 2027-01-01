@@ -48,6 +48,9 @@ export type Against =
   | { sign: 'only_a_part'; side: 'left' | 'right' }
   /** Each of its rows belongs to one of another table of the same source, which is where the things are. */
   | { sign: 'belongs_to'; side: 'left' | 'right'; table: string }
+  /** A model that was asked (`with-model.ts`) does not hold it for the same, does not know, or takes another table of the same source for the real one. */
+  | { sign: 'model_says_no' | 'model_not_sure' }
+  | { sign: 'model_prefers'; table: string }
 
 export interface Judged { sure: number; reasons: For[]; against: Against[] }
 

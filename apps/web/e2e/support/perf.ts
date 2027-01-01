@@ -4,6 +4,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stack } from './stack.ts'
 
@@ -20,11 +21,18 @@ export function runtimeBudgets(): RuntimeBudgets {
 }
 
 /**
- * A `@perf` budget is the built app's (the production bundle people get, `cloud:dev --web=dist`): true when the stack
- * serves the Vite development server instead (its client script in the page), whose unbundled modules it is not for.
+ * True when the stack has the development version of the app: from Vite's server (its client script in the page) or in
+ * the files that are built for the tests (`cloud:dev --web=tests`, which the page says of itself). It keeps its reports of
+ * errors for the tests. A `@perf` budget is not for it, but for what people get (`cloud:dev --web=dist`).
  */
-export async function onDevelopmentServer(page: Page): Promise<boolean> {
-  return (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
+export async function isDevelopmentVersion(page: Pick<Page, 'request'>): Promise<boolean> {
+  return /\/@vite\/client|<meta name="nexgile-build" content="tests"/.test(await (await page.request.get(`${stack.web}/`)).text())
+}
+
+/** Where the page finds a module of the tests in `apps/web`: Vite's server gives every file, the build for the tests has it in `tests/` (build/test-modules.ts). */
+export async function moduleForPage(page: Pick<Page, 'request'>, file: string): Promise<string> {
+  const isFromVite = (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
+  return isFromVite ? `/@fs${fileURLToPath(new URL(`../../${file}`, import.meta.url))}` : `/tests/${basename(file).replace(/\.tsx?$/, '.js')}`
 }
 
 /**
@@ -33,7 +41,7 @@ export async function onDevelopmentServer(page: Page): Promise<boolean> {
  * itself: CI's `@perf` step runs it once more like that, with one worker.
  */
 export async function budgetCounts(page: Page): Promise<boolean> {
-  return test.info().config.workers === 1 && !(await onDevelopmentServer(page))
+  return test.info().config.workers === 1 && !(await isDevelopmentVersion(page))
 }
 
 /**

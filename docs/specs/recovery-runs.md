@@ -47,6 +47,9 @@ and with what is attached to it, and a source of Knowledge with every file that 
 **After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
 you typed stays in this tab until you send it, also when you sign in again.
 
+**Somebody else starts a run while the form is open,** also in the moment of your own press: only one goes on at a time, so the page shows theirs. Above it stands who started
+it, and that what you chose does not count for it. It is kept for the next run. If you had typed what the run may cost and theirs has no budget, it names your amount and where to set it.
+
 **Take over first what you want to keep.** A run knows the pages of the project only. When pages of an earlier run still wait for somebody, the start says how many and leads
 to them: a new run writes them once more, and they cost the same again.
 

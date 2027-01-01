@@ -30,15 +30,28 @@ export async function handleLargeResultGateRequest(this: PiAgent, msg: PiLargeRe
 }
 
 /**
- * Send a JSONL command to the subprocess stdin.
+ * Send a JSONL command to the subprocess stdin. A request that cannot be sent is refused at once: the process ended
+ * between its start and this line, so nothing would answer, and whoever asked would wait for the time limit.
  */
 export function send(this: PiAgent, cmd: Record<string, unknown>): void {
   if (!this.subprocess?.stdin?.writable) {
     this.debug('Cannot send to subprocess: stdin not writable');
+    if (typeof cmd.id === 'string') refuseUnsent.call(this, cmd.id);
     return;
   }
   const line = JSON.stringify(cmd);
   this.subprocess.stdin.write(line + '\n');
+}
+
+/** Refuses the one that waits for the answer to a request, if anybody does. */
+function refuseUnsent(this: PiAgent, id: string): void {
+  const reason = new Error('The agent process has ended');
+  (this.takePendingEphemeral(this.pendingLlmQueries, id) ?? this.takePendingEphemeral(this.pendingMiniCompletions, id))?.reject(reason);
+  for (const waiting of [this.pendingEnsureSessionReady, this.pendingCompactions, this.pendingAutoCompactionToggles, this.pendingRuntimeConfigUpdates]) {
+    const request = waiting.get(id);
+    waiting.delete(id);
+    request?.reject(reason);
+  }
 }
 
 /**

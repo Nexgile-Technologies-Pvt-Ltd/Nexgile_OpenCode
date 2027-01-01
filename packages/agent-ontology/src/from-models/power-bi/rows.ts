@@ -7,7 +7,7 @@
 import type { CompareOp, Expr } from '@nexgile/agent-spec/expr'
 import type { ColumnKind } from '../../from-sql/describe.ts'
 import { dayIn, firstOf, laterBy, nextOf } from '../days.ts'
-import { isDayKind, isNumberKind, type Columns, type Notes } from '../scope.ts'
+import { isDayKind, isNumberKind, type Columns, type Notes, type Work } from '../scope.ts'
 import { all, any, call, column, compare, day, either, isNumber, math, minus, missing, not, number, text, yes, ZERO, type ColumnName } from '../tree.ts'
 import { Untold, type WhyCode } from '../why.ts'
 import type { Compare, Dax, Like } from './parse.ts'
@@ -106,12 +106,6 @@ export function casesOf(dax: Dax): { when: { on: Dax; then: Dax }[]; otherwise: 
 }
 
 const MOST_TERMS = 24
-/** What is left to do for one number. A column that names another one twice doubles the work with each step. */
-export class Work {
-  private left = 20_000
-  step(): void { if (--this.left < 0) throw new Untold('too_large') }
-}
-
 export class DaxRows {
   private readonly model: Model
   private readonly columns: Columns

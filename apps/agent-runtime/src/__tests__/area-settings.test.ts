@@ -128,6 +128,7 @@ describe('the kinds', () => {
       { title: 'Letters to customers', at: ['0 7 * * 1-5', '30 12 L * *'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2027-05-07'] }, catchUp: { all: 5 }, whileRunning: 'wait', input: { order: { time: 'day_before' }, pieces: { value: 3 } }, case: 'each_time' },
       { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: {} },
     ],
+    tellsSources: [true, false],
     tellsUse: ['no', 'numbers', 'people'],
     tellsWhoChanged: [true, false],
     testsFromCases: [true, false],
@@ -219,6 +220,19 @@ describe('the kinds', () => {
       expect([tellsWhoChanged.read('finance', 'yes', null).ok, tellsWhoChanged.read('finance', null, null).ok, tellsWhoChanged.second]).toEqual([false, false, 'looser'])
     }
     expect([kinds().tellsWhoChanged.ofFile('finance'), kinds().tellsWhoChanged.isInFile('finance')]).toEqual([false, false])
+  })
+
+  test('the databases of an area: no page lets Studio know them where the file says no, and allowing it needs a second person', () => {
+    for (const [file, joined] of [[true, [true, false]], [false, [false, false]]] as const) {
+      const { tellsSources } = kinds(`tellsSources: ${file}`)
+      const { console: how, looser } = tellsSources
+      if (how.how !== 'stricter') throw new Error('a page could allow it')
+      expect([tellsSources.ofFile('finance'), tellsSources.isInFile('finance'), [true, false].map((own) => how.join(file, own))]).toEqual([file, true, [...joined]])
+      expect([looser!(false, true), looser!(true, false), looser!(true, true)]).toEqual([[{ path: [], message: 'lets Studio know the databases of the area, with the names of their tables and columns' }], [], []])
+      expect([tellsSources.read('finance', 'yes', null).ok, tellsSources.read('finance', null, null).ok, tellsSources.second]).toEqual([false, false, 'looser'])
+    }
+    // nothing leaves the network without a word of an administrator
+    expect([kinds().tellsSources.ofFile('finance'), kinds().tellsSources.isInFile('finance')]).toEqual([false, false])
   })
 
   test('the use of agents: no page lets Studio know more than the file says, and each step to more needs a second person', () => {

@@ -7,9 +7,15 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
+import { checkMap, postgresRows } from '../../../../packages/agent-ontology/src/checks/index.ts'
+import type { MapEntry } from '../../../../packages/agent-ontology/src/entry/index.ts'
+import { postgresReader } from '../../../../packages/agent-ontology/src/from-sql/index.ts'
 import { ANSWERS } from '../answers.ts'
-import { installInPostgres, removeFromPostgres, SOURCES, TRUTH } from '../install.ts'
+import { PEOPLE as ALL_PEOPLE, PERSON_SETTING } from '../crm.ts'
+import { type Installed, installInPostgres, removeFromPostgres, SCHEMAS, SOURCES, SYSTEMS, TRUTH } from '../install.ts'
+import { LAST_DAY } from '../numbers.ts'
 import { answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps } from '../questions.ts'
+import { entriesOf, knownAnswers, readKnown, written } from '../right-map.ts'
 import { makeCompany } from '../truth.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL
@@ -19,9 +25,11 @@ const company = makeCompany()
 const questions = readQuestions()
 let client: pg.Client
 let url: string
+let made: Installed
 
 beforeAll(async () => {
-  ;({ url } = await installInPostgres({ adminUrl, database, company, withTruth: true }))
+  made = await installInPostgres({ adminUrl, database, company, withTruth: true })
+  url = made.url
   client = new pg.Client({ connectionString: url })
   await client.connect()
 }, 60_000)
@@ -59,6 +67,43 @@ test('each answer is the same in both ways, and the same out of the systems, for
   expect(asked).toBeGreaterThan(800)
 }, 120_000)
 
+test('an account of whom the database decides sees the rows of the person it asks for, and without a person none at all', async () => {
+  const own = new pg.Client({ connectionString: made.personUrl })
+  await own.connect()
+  try {
+    const counts = async (person: string | null) => {
+      await own.query(`select set_config('${PERSON_SETTING}', $1, false)`, [person ?? ''])
+      const { rows: [row] } = await own.query(`select (select count(*) from crm.accounts)::int accounts, (select count(*) from crm.contracts)::int contracts, (select count(*) from dbo."KNA1")::int customers, (select count(*) from dbo."VBAK")::int orders, (select count(*) from dbo."VBAP")::int lines`)
+      return row as Record<'accounts' | 'contracts' | 'customers' | 'orders' | 'lines', number>
+    }
+    const nothing = { accounts: 0, contracts: 0, customers: 0, orders: 0, lines: 0 }
+    // a connection that never said for whom it asks has no such setting at all
+    expect((await own.query('select count(*)::int as n from crm.accounts')).rows).toEqual([{ n: 0 }])
+    for (const person of [null, 'nobody@acme.test', 'viewer@acme.test']) expect(await counts(person)).toEqual(nothing)
+    for (const { mail, regions, mayNotAsk } of ALL_PEOPLE.filter((one) => one.regions.length > 0)) {
+      const orders = company.orders.customer.reduce((sum, customer) => sum + (regions.includes(company.customers[customer]!.town.region) ? 1 : 0), 0)
+      const seen = await counts(mail)
+      // who may not ask a system is a stranger to it
+      const [inCrm, inErp] = [!mayNotAsk.includes('crm'), !mayNotAsk.includes('erp')]
+      expect({ mail, orders: seen.orders, accounts: seen.accounts > 0, contracts: seen.contracts > 0, customers: seen.customers > 0, lines: seen.lines > 0 }).toEqual({ mail, orders: inErp ? orders : 0, accounts: inCrm, contracts: inCrm, customers: inErp, lines: inErp })
+    }
+  } finally { await own.end() }
+}, 30_000)
+
+test('the account for reading changes nothing, and the one that a connection has to refuse can change rows', async () => {
+  const change = async (address: string, statement: string): Promise<number | string> => {
+    const own = new pg.Client({ connectionString: address })
+    await own.connect()
+    try { await own.query('begin'); return (await own.query(statement)).rowCount ?? 0 } catch (error) { return (error as { code?: string }).code ?? 'other' } finally { await own.query('rollback'); await own.end() }
+  }
+  for (const table of ['crm.accounts', 'crm.calls', 'dbo."VBAK"', 'dbo."MARA"', 'support.clients', '"LOGISTICS"."SHIPMENTS"']) {
+    const statement = `delete from ${table} where ctid = (select min(ctid) from ${table})`
+    for (const address of [made.readerUrl, made.personUrl]) expect({ table, answer: await change(address, statement) }).toEqual({ table, answer: '42501' })
+  }
+  expect(await change(made.writerUrl, 'update crm.calls set topic = topic where id = (select min(id) from crm.calls)')).toBe(1)
+  expect(await change(made.writerUrl, 'update dbo."VBAK" set "ERDAT" = "ERDAT" where "VBELN" = (select min("VBELN") from dbo."VBAK")')).toBe(1)
+}, 30_000)
+
 test('each trap is in the systems', async () => {
   const missing: string[] = []
   for (const { name, shows } of readTraps()) if (shows !== null && !(Number(Object.values((await query(shows)).rows[0] ?? {})[0]) >= (name === 'outside_time' ? 0 : 1))) missing.push(name)
@@ -74,4 +119,29 @@ test('whoever steps into a trap gets another number', async () => {
     for (const [trap, statement] of Object.entries(question.wrong)) if (isSame(await askSql(query, question, { schema: SOURCES, statement }), answer.rows)) same.push(`${question.id}: ${trap}`)
   }
   expect(same).toEqual([])
+}, 60_000)
+
+/** What the product says itself about the right map, when it looks at the systems (docs/agents/map-checks.md). It looks at one source at a time. */
+test('the checks of the product have nothing against the right map, and find the numbers whose formula is not enough', async () => {
+  const pool = new pg.Pool({ connectionString: url, max: 6 })
+  try {
+    const answers = knownAnswers(company)
+    const entries = (['objects', 'links', 'numbers'] as const).flatMap((kind) => [...entriesOf(kind)].map(([id, content]): MapEntry => {
+      // all five systems lie in one database here, each in a schema of its own, and the answers are the ones of the small company
+      if (kind === 'objects' && !content.table.includes('.')) content.table = `${SCHEMAS[content.questions.connection as 'support']}.${content.table}`
+      if (kind === 'numbers' && content.known) content.known.is = written(answers.get(id)!)
+      return { kind: kind.slice(0, -1) as MapEntry['kind'], content: content as MapEntry['content'], state: 'approved', writtenBy: { kind: 'person', id: 'person:somebody', roles: [] }, writtenAt: '2027-01-01T00:00:00Z' }
+    }))
+    const connection = { query: async (text: string, values: readonly (string | number)[]) => (await pool.query(text, [...values])).rows as Array<Record<string, unknown>> }
+    const databases = new Map(SYSTEMS.map((system) => [system as string, { reader: postgresReader(connection, system), rows: postgresRows(connection) }]))
+    const looks = await checkMap({ map: { entries, removed: [] }, databases, today: LAST_DAY })
+    expect(looks.size).toBe(entries.length)
+    const said = (outcome: string) => [...looks].flatMap(([key, { results }]) => results.filter((one) => one.outcome === outcome).map(({ name }) => `${key}: ${name}`)).sort()
+    const needs = new Map(readKnown().map(({ number, needs: all }) => [`number/${number}`, all ?? []]))
+    // over the rows of one table, these two are only wrong because they count the orders of our test accounts
+    expect(said('failed')).toEqual(['number/days-to-pay: known answer', 'number/paid-late: known answer'])
+    for (const key of ['number/days-to-pay', 'number/paid-late']) expect(needs.get(key)).toEqual(['tests'])
+    const across = (key: string): boolean => { const { content } = entries.find(({ kind, content: { id } }) => `${kind}/${id}` === key)!; return [content, content.from, content.to].some((one) => (one as { thing?: string } | undefined)?.thing !== undefined) }
+    expect(said('not_run').map((one) => one.split(':')[0]!).filter((key) => !across(key))).toEqual([])
+  } finally { await pool.end() }
 }, 60_000)

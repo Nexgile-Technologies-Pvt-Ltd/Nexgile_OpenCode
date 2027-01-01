@@ -7,6 +7,7 @@ import { ApiError, type Client } from '../../api/client.ts'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -146,6 +147,8 @@ function Form({ area, agents, timeZone, isInCard }: { area: string; agents: read
         </Button>
       </form>
       {state && <Answered area={area} state={state} timeZone={timeZone} isInCard={isInCard} again={() => void ask(state.asked)} />}
+      {/* the page around a card says it itself */}
+      {state && !isInCard && <AreaClock timeZone={timeZone} />}
     </>
   )
 }

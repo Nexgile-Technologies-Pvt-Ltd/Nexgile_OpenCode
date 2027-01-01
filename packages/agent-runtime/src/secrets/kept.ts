@@ -58,7 +58,7 @@ export interface ShownConnection extends Pick<ConnectionRow, 'name' | 'kind' | '
 }
 
 /** `not_right`: it does not do what the settings of the connection say. `part`: which of its secrets it is, where it has several. */
-export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'not_stored' | 'not_usable' | 'not_right' | 'wrong_time'; message: string; part?: string; time?: keyof SecretTimes }
+export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'changed' | 'not_stored' | 'not_usable' | 'not_right' | 'wrong_time'; message: string; part?: string; time?: keyof SecretTimes }
 
 /** The secret with which the system of a ready connection signs its events: its name for people, and the one of its row, which no connection can have. */
 export const EVENT_SECRET = 'events'
@@ -95,6 +95,7 @@ interface ToKeep {
   endsAt: Date | null
   oldUntil: Date | null
 }
+const isSameTime = (one: Date | null, other: Date | null): boolean => (one?.getTime() ?? null) === (other?.getTime() ?? null)
 const earlier = (one: Date | null, other: Date | null): Date | null => (one && other ? (one < other ? one : other) : one ?? other)
 
 /** Only the site knows whether a password is right. */
@@ -199,8 +200,11 @@ export class KeptSecrets {
     return null
   }
 
-  /** Another end of what is kept, such as after a look at the page of the vendor. A certificate says itself when it ends at the latest. */
-  async setEnd(areaId: string, name: string, endsAt: Date | null, actor: Person, part: string | null = null): Promise<SecretKept> {
+  /**
+   * Another end of what is kept, such as after a look at the page of the vendor. A certificate says itself when it ends at the latest. `was`: the end that somebody has seen before; another one
+   * since then is not overwritten.
+   */
+  async setEnd(areaId: string, name: string, endsAt: Date | null, actor: Person, part: string | null = null, was?: Date | null): Promise<SecretKept> {
     const { store, clock } = this.deps
     const wrongTime = this.problemOfTimes({ endsAt })
     if (wrongTime) return wrongTime
@@ -212,7 +216,8 @@ export class KeptSecrets {
       const value = this.valueOf(areaId, secret)
       const looked = value === null || (connection.kind !== 'worker' && part !== null) ? null : ((await this.deps.look?.(connection, value)) ?? null)
       const end = earlier(endsAt, looked?.problem === null ? looked.endsAt : null)
-      if (await setSecretEnds(tx, row, { endsAt: end, oldUntil: secret.oldUntil })) await addAreaEvent(tx, clock, { type: 'connection.secret_end_set', v: 1, actor, details: { connection: name, endsAt: end?.toISOString() ?? null, ...(part !== null && { part }) } })
+      if (await setSecretEnds(tx, row, { endsAt: end, oldUntil: secret.oldUntil }, was)) await addAreaEvent(tx, clock, { type: 'connection.secret_end_set', v: 1, actor, details: { connection: name, endsAt: end?.toISOString() ?? null, ...(part !== null && { part }) } })
+      else if (was !== undefined && !isSameTime((await getSecret(tx, row))?.endsAt ?? null, end)) return { kind: 'refused', code: 'changed', message: 'Somebody else has changed this day meanwhile. Look at it again.' }
       return { kind: 'kept', wasCut: false }
     }, 'secrets.set_end')
   }

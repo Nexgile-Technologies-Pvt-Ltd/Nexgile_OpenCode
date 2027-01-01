@@ -10,7 +10,7 @@ const KEY_READING = [...KEY_RULE, 'join', 'byField'] as const
 /** The names that the kit takes for each thing of the format, as in `MAP_FIELDS`. */
 export const THING_FIELDS = {
   thing: ['in', 'leading', 'leads', ...ENTRY_FIELDS],
-  part: ['source', 'object', 'key', ...KEY_READING, 'fields'],
+  part: ['source', 'object', 'key', ...KEY_READING, 'match', 'fields'],
   keyRule: KEY_RULE,
   keyReading: KEY_READING,
   value: ['from', 'to'],
@@ -53,6 +53,8 @@ export interface ThingPart<F extends Shape = Shape> extends KeyReading<keyof F &
   object: Ref<ObjectEntry<F>>
   /** Its field that holds the number or the code by which the other sources know it too, or several of them. */
   key: (keyof F & string) | readonly (keyof F & string)[]
+  /** In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. */
+  match?: string
   /** Fields that have another name here than in the thing: `{ name: 'account_name' }`. */
   fields?: { readonly [common: string]: keyof F & string }
 }
@@ -123,9 +125,9 @@ export function thing<const Parts extends { readonly [source: string]: Shape }>(
       const what = `the part "${name}" of a thing`
       only(part, `The part "${name}" of a thing`, THING_FIELDS.part)
       needs(part, 'object', 'key')
-      const { source, object, key, fields } = part
+      const { source, object, key, match, fields } = part
       const { id: of } = compiler.use(object as Ref<ObjectEntry>, `in.${name}.object`, 'objects')
-      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), fields: fields && { ...fields } })] as const
+      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), match, fields: fields && { ...fields } })] as const
     })
     return { ...headOf(id, spec), in: Object.fromEntries(parts), ...said({ leading: spec.leading, leads: spec.leads && { ...spec.leads } }), ...fieldsOf(spec) }
   })

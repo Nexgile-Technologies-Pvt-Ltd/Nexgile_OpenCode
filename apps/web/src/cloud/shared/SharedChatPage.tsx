@@ -17,7 +17,7 @@ import { currentReturnTo } from '../../shell/return-to'
 import { sessionStore } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
-import { FOCUS } from '../looks'
+import { FOCUS, LINK } from '../looks'
 import type { VisitClient } from '../published/visit'
 import { ClosedReason } from '../repository-rights/ClosedForYou'
 import { closedOf, useMyRights } from '../repository-rights/my-rights'
@@ -52,7 +52,8 @@ export function SharedChatPage({ client, sharedChatId }: { client: VisitClient; 
   useShellTitle(title === null ? 'web.titles.sharedChat' : 'cloud.sharedChat.reader.title', title === null ? undefined : { title: shortName(title, 80) })
   // CTL-5: its workspace works with a repository that the reader may not read at its Git host
   const closed = state.status === 'failed' ? closedOf(state.error) : null
-  const problem = state.status === 'over' ? { key: 'cloud.sharedChat.problem.over', values: undefined, silent: false } : state.status === 'failed' ? sharedProblem(state.error) : null
+  const itself = state.status === 'over' ? state.itself : undefined
+  const problem = state.status === 'over' ? { key: itself ? 'cloud.sharedChat.problem.worksThere' : 'cloud.sharedChat.problem.over', values: undefined, silent: false } : state.status === 'failed' ? sharedProblem(state.error) : null
   return (
     <div className="mx-auto flex min-h-full w-full max-w-5xl min-w-0 flex-col gap-4 px-4 pt-4 font-sans text-foreground sm:px-8 sm:pt-6" data-shared-chat={sharedChatId} data-shared-state={state.status}>
       <ShellLink href={sharedChatsPath(slug)} className={`${PROJECT_BACK} self-start`}><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('web.titles.sharedChats')}</ShellLink>
@@ -66,8 +67,9 @@ export function SharedChatPage({ client, sharedChatId }: { client: VisitClient; 
       )}
       {problem && !closed && !problem.silent && (
         <div className="flex flex-col items-start gap-3 pb-8">
-          <Notice>{t(problem.key, problem.values)}</Notice>
+          <Notice tone={itself ? 'info' : 'error'}>{t(problem.key, problem.values)}</Notice>
           {state.status === 'failed' && <SecondaryButton onClick={() => follow.again()}>{t('cloud.sharedChat.reader.again')}</SecondaryButton>}
+          {itself && <ShellLink href={chatInWorkspacePath(slug, itself.workspaceId, itself.chatId)} className={`${LINK} inline-flex min-h-10 items-center text-label`} data-shared-itself="">{t('cloud.sharedChat.reader.inWorkspace')}</ShellLink>}
           <UnsentWords text={draft} />
         </div>
       )}

@@ -4,6 +4,7 @@
  */
 import type { Answer } from '../../api/client.ts'
 import { FIELDS, type Filter } from '../filter.ts'
+import { clearly } from '../../ui/time.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 
 export type AskedQuestion = Answer<'run_questions.list'>['questions'][number]
@@ -78,7 +79,8 @@ export function factWords({ kind, value, name }: Pick<AnswerFact, 'kind' | 'valu
       const zone = kind === 'day' ? 'UTC' : timeZone
       const yearOf = (moment: number, of: string): string => new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: of }).format(moment)
       const isThisYear = yearOf(at, zone) === yearOf(Date.parse(askedAt), timeZone)
-      return new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', ...(!isThisYear && { year: 'numeric' }), ...(kind === 'moment' && { hour: '2-digit', minute: '2-digit' }), timeZone: zone }).format(at)
+      const format = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', ...(!isThisYear && { year: 'numeric' }), ...(kind === 'moment' && { hour: '2-digit', minute: '2-digit' }), timeZone: zone })
+      return kind === 'moment' ? clearly(format, at) : format.format(at)
     }
     case 'release': return name ?? String(value)
     case 'run': return null

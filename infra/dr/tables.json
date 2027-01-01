@@ -1096,6 +1096,12 @@
   "talk_days": {
     "optional": true
   },
+  "tunnel_rules": {
+    "optional": true
+  },
+  "tunnel_visits": {
+    "optional": true
+  },
   "shared_chat_entries": {
     "optional": true
   },
@@ -2738,6 +2744,24 @@
   "cowork_tasks": {
     "optional": true
   },
+  "company_map_decisions": {
+    "optional": true
+  },
+  "company_map_entries": {
+    "optional": true
+  },
+  "company_map_texts": {
+    "optional": true
+  },
+  "company_map_uses": {
+    "optional": true
+  },
+  "company_map_versions": {
+    "optional": true
+  },
+  "company_maps": {
+    "optional": true
+  },
   "company_source_keys": {
     "optional": true
   },
@@ -2762,6 +2786,18 @@
   "company_map_asked": {
     "optional": true
   },
+  "company_map_places": {
+    "optional": true
+  },
+  "company_match_keeps": {
+    "optional": true
+  },
+  "company_match_pairs": {
+    "optional": true
+  },
+  "company_match_runs": {
+    "optional": true
+  },
   "data_connections": {
     "optional": true
   },
@@ -2769,6 +2805,12 @@
     "optional": true
   },
   "data_pages": {
+    "optional": true
+  },
+  "data_people": {
+    "optional": true
+  },
+  "data_person_accounts": {
     "optional": true
   },
   "data_questions": {

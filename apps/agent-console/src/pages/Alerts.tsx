@@ -15,6 +15,7 @@ import type { TextKey, TextValues } from '../i18n/index.ts'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
@@ -141,13 +142,11 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
           {open.kind !== 'nothing' && (
             <Box
               key={open.kind === 'new' ? '' : open.alert}
-              title={open.kind === 'new' ? t('alerts.new') : one ? undefined : t('alerts.title')}
+              title={open.kind === 'new' ? t('alerts.new') : one ? undefined : t('alerts.isGone')}
               one={one}
               close={() => go({ kind: 'nothing' })}
             >
-              {open.kind === 'alert' && !one ? (
-                <p className="text-label">{t('alerts.isGone')}</p>
-              ) : changing && !(one?.locked ?? false) ? (
+              {open.kind === 'alert' && !one ? null : changing && !(one?.locked ?? false) ? (
                 <AlertForm
                   area={area}
                   all={data}
@@ -170,6 +169,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
           </div>
         </div>
       )}
+      <AreaClock timeZone={data?.timeZone} />
     </Page>
   )
 }

@@ -19,7 +19,9 @@ import { Notes, type Columns, type Found, type Names } from './scope.ts'
 import { Formula, withCondition } from './sql/formula.ts'
 import { HOLE, MOST_CHARACTERS, readSql, type Sql } from './sql/parse.ts'
 import { all, math, tablesOf, yes, type ColumnName } from './tree.ts'
-import { filled, get, groupOf, has, listOf, textsOf, unknownIn, valueOf } from './values.ts'
+import { Ids, Nested, sameDay } from './nested.ts'
+import { dayColumn, kindOfType, plainColumn } from './sql/column.ts'
+import { filled, get, groupOf, has, listOf, pair, textsOf, unknownIn, valueOf } from './values.ts'
 import { Untold, type WhyCode } from './why.ts'
 
 interface Dimension {
@@ -73,8 +75,6 @@ const METRIC_FIELDS: ReadonlySet<string> = new Set(['name', 'description', 'labe
 
 /** Longer than this, no name and no reference is one. */
 const LONGEST_REFERENCE = 2_000
-/** So many numbers that are each made of the next one. */
-const DEEPEST = 100
 const REF = /\b(ref|source)\(\s*(['"])([^'"]*)\2\s*(?:,\s*(['"])([^'"]*)\4\s*)?(?:,[^)]*)?\)/
 
 export function readDbt(files: readonly ModelFile[]): ReadModel {
@@ -104,11 +104,8 @@ class DbtReader {
   /** Models that only say what a table and its columns are. */
   private readonly described = new Map<string, { group: unknown; place: Place; isUsed: boolean }>()
   private readonly sources = new Map<string, { lies: Lies; place: Place; isUsed: boolean }>()
-  /** The numbers that are being translated, from the outside to the inside. */
-  private readonly begun = new Set<Metric>()
-  /** What each number became, so that one that stands in many others is translated once. */
-  private readonly ready = new WeakMap<Columns, Map<Metric, { made: Translated; notes: Notes['all'] }>>()
-  private readonly ids = new Map<string, number>()
+  private readonly nested = new Nested<Metric>()
+  private readonly ids = new Ids()
   private readonly model: TheirModel
 
   constructor(model: TheirModel) { this.model = model }
@@ -145,15 +142,6 @@ class DbtReader {
     this.model.tables.push(semantic.table)
   }
 
-  private idFor(name: string): string {
-    const before = this.ids.get(name)
-    if (before === undefined) { this.ids.set(name, 1); return name }
-    let at = before + 1
-    while (this.ids.has(`${name} (${at})`)) at++
-    this.ids.set(name, at)
-    return this.idFor(`${name} (${at})`)
-  }
-
   /** A model of the newer form, with its fields, its keys and its numbers inside. */
   private dbtModel(one: unknown, at: (where: string) => Place): void {
     const name = filled(get(one, 'name'))
@@ -171,7 +159,7 @@ class DbtReader {
     const called = filled(get(own, 'name')) ?? name
     const config = get(one, 'config')
     const table: TheirTable = {
-      id: this.idFor(called), name: called, place, fields: [], key: [],
+      id: this.ids.for(called), name: called, place, fields: [], key: [],
       lies: { name: filled(get(config, 'alias')) ?? filled(get(one, 'alias')) ?? name },
       ...words(filled(get(one, 'label')) ?? filled(get(own, 'label')), filled(get(one, 'description')), one, config),
     }
@@ -207,7 +195,7 @@ class DbtReader {
     if (!name) { this.leave('table', 'a semantic model without a name', at('semantic_models'), 'not_readable', 'it has no name'); return }
     const place = at(`semantic_models.${name}`)
     this.model.left.push(...unknownIn(one, SEMANTIC_FIELDS, place))
-    const table: TheirTable = { id: this.idFor(name), name, place, fields: [], key: [], lies: null, ...words(filled(get(one, 'label')), filled(get(one, 'description')), one, get(one, 'config')) }
+    const table: TheirTable = { id: this.ids.for(name), name, place, fields: [], key: [], lies: null, ...words(filled(get(one, 'label')), filled(get(one, 'description')), one, get(one, 'config')) }
     const semantic: Semantic = { table, name, entities: [], dimensions: [], measures: new Map(), ...pair('primary', filled(get(one, 'primary_entity'))), ...pair('aggTime', filled(get(get(one, 'defaults'), 'agg_time_dimension'))) }
     if (get(get(one, 'config'), 'enabled') === false) { this.leave('table', name, place, 'switched_off'); return }
     this.add(semantic)
@@ -318,7 +306,7 @@ class DbtReader {
       model.numbers.push({
         name: metric.name, place: metric.place, said: saidOf(metric, this.measures),
         ...words(filled(get(metric.group, 'label')), filled(get(metric.group, 'description')), metric.group, get(metric.group, 'config')),
-        translate: (columns, notes) => this.formulaOf(metric)(columns, notes),
+        translate: (columns, notes) => { const made = this.formulaOf(metric)(columns, notes); if (get(metric.group, 'hidden') === true) notes.add('hidden'); return made },
       })
     }
     // a measure that no number uses is a number that nobody has made yet
@@ -354,21 +342,7 @@ class DbtReader {
   }
 
   private formulaOf(metric: Metric): (columns: Columns, notes: Notes) => Translated {
-    return (columns, notes) => {
-      if (this.begun.has(metric)) throw new Untold('circle', metric.name)
-      if (this.begun.size >= DEEPEST) throw new Untold('too_large')
-      const ready = this.ready.get(columns) ?? new Map<Metric, { made: Translated; notes: Notes['all'] }>()
-      this.ready.set(columns, ready)
-      let one = ready.get(metric)
-      if (!one) {
-        const own = new Notes()
-        this.begun.add(metric)
-        try { one = { made: this.translated(metric, columns, own), notes: own.all } } finally { this.begun.delete(metric) }
-        ready.set(metric, one)
-      }
-      for (const { code, name } of one.notes) notes.add(code, name)
-      return one.made
-    }
+    return (columns, notes) => this.nested.of(metric, metric.name, columns, notes, (own) => this.translated(metric, columns, own))
   }
 
   private translated(metric: Metric, columns: Columns, notes: Notes): Translated {
@@ -556,8 +530,6 @@ class DbtReader {
 const semanticRefs = new WeakMap<TheirTable, RegExpExecArray | null>()
 const measurePlaces = new WeakMap<Simple, { place: Place; group: unknown }>()
 
-const pair = <Name extends string, Value>(name: Name, value: Value | undefined): { [Key in Name]?: Value } => (value === undefined ? {} : ({ [name]: value } as { [Key in Name]: Value }))
-
 /** Titles, texts and other words. dbt has no field for other words: teams write them into `meta`. */
 function words(title: string | undefined, description: string | undefined, ...groups: unknown[]): { title?: string; description?: string; also?: string[] } {
   const also = groups.flatMap((group) => { const meta = get(group, 'meta'); return [...textsOf(get(meta, 'synonyms')), ...textsOf(get(meta, 'aliases'))] })
@@ -567,44 +539,12 @@ function words(title: string | undefined, description: string | undefined, ...gr
   return { ...pair('title', title), ...pair('description', text), ...(also.length > 0 ? { also } : {}) }
 }
 
-/** A name alone, such as `order_id`, `"Order Id"` or `order_id::text`. */
-export function plainColumn(expr: string): string | null {
-  const plain = /^\s*(?:"([^"]+)"|`([^`]+)`|([\p{L}_][\p{L}\p{N}_$]*))\s*$/u.exec(expr)
-  const name = plain?.[1] ?? plain?.[2] ?? plain?.[3] ?? null
-  return name !== null && /^(?:true|false|null|current_date|current_timestamp)$/i.test(name) ? null : name
-}
-/** The column behind `date_trunc('day', ordered_at)` and `cast(ordered_at as date)`: it lies on the same day. */
-function dayColumn(expr: string): string | null {
-  try {
-    const sql = readSql(expr)
-    const of = sql.is === 'cast' && /^(?:date|timestamp.*|datetime)$/.test(sql.type) ? sql.of : sql.is === 'call' && sql.name === 'date' ? sql.args[0] : sql.is === 'call' && sql.name === 'date_trunc' && sql.args[0]?.is === 'text' && sql.args[0].text.toLowerCase() === 'day' ? sql.args[1] : undefined
-    return of?.is === 'name' && of.parts.length === 1 ? of.parts[0]!.text : null
-  } catch { return null }
-}
-
 function kindOf(type: string | undefined, isTime: boolean, grain: unknown): ColumnKind | undefined {
   const known = type === undefined ? undefined : kindOfType(type)
   if (known !== undefined) return known
   if (!isTime) return undefined
   return /^(?:hour|minute|second|millisecond)/.test(filled(grain) ?? '') ? 'moment' : 'date'
 }
-/** What a type of a database holds, by its name. */
-export function kindOfType(type: string): ColumnKind | undefined {
-  const name = type.toLowerCase().trim()
-  if (/^(?:bool|bit$)/.test(name)) return 'boolean'
-  if (/^date$/.test(name)) return 'date'
-  if (/^(?:timestamp|datetime)/.test(name)) return 'moment'
-  if (/^time/.test(name)) return 'time'
-  if (/^(?:big|small|tiny|medium)?int|^(?:serial|long|short|byte)/.test(name) || /^(?:number|numeric|decimal)\(\d+(?:,\s*0)?\)$/.test(name)) return 'integer'
-  if (/^(?:num|dec|float|double|real|money)/.test(name)) return 'decimal'
-  if (/^(?:char|varchar|nvarchar|nchar|text|string|clob|enum)/.test(name)) return 'text'
-  if (/^uuid|^uniqueid/.test(name)) return 'uuid'
-  if (/^(?:json|variant|object|struct|map|super)/.test(name)) return 'json'
-  if (/^(?:array|list)/.test(name)) return 'list'
-  if (/^(?:binary|varbinary|bytea|blob|bytes)/.test(name)) return 'binary'
-  return undefined
-}
-
 function inputOf(value: unknown): Input | null {
   const name = filled(value)
   if (name !== undefined && groupOf(value) === null) return { name, filters: [], isShifted: false }
@@ -637,15 +577,6 @@ function withHoles(filter: string): { sql: Sql; holes: string[] } {
     const hole = error instanceof Untold && error.why.code === 'macro' ? holes[Number(error.why.name?.replaceAll(HOLE, ''))] : undefined
     throw hole === undefined ? error : new Untold('macro', hole.trim())
   }
-}
-
-function sameDay(parts: readonly Translated[], notes: Notes): ColumnName | null {
-  const days = parts.map(({ day }) => day)
-  const [first] = days
-  if (!first) return null
-  const others = new Map(days.flatMap((day) => (day ? [[JSON.stringify(day), day.field] as const] : [])))
-  if (others.size > 1) { notes.add('several_days', [...others.values()].join(', ')); return null }
-  return days.every((day) => day !== null) ? first : null
 }
 
 function measuresIn({ params, type }: Metric): string[] {

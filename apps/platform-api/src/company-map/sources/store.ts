@@ -122,6 +122,16 @@ export async function openKeys(tx: OrgTx, asker: Asker): Promise<string[]> {
   return rows.map(({ key }) => key)
 }
 
+/** Which source of the list each of these keys leads to for somebody, by the key and the name that it has there. A key that leads to nothing that is open for them is left out. */
+export async function facesOfKeys(tx: OrgTx, asker: Asker, keys: readonly string[]): Promise<Array<{ key: string; source: string; name: string }>> {
+  if (keys.length === 0) return []
+  const rows = await tx.named('company_sources.faces')<{ key: string; source: string; name: string }>`
+    select k.key, (select own.key from company_source_keys own where own.org_id = s.org_id and own.source_id = face.id) as source, face.name
+    from ${seenSources(tx, asker)} join company_sources f on f.org_id = s.org_id and f.root_id = s.id join company_source_keys k on k.org_id = f.org_id and k.source_id = f.id
+    where s.org_id = ${tx.orgId} and s.into_id is null and k.key = any(${textArray(keys)}::text[]) and ${isPartOpen(tx, asker)}`
+  return rows.map((row) => ({ ...row }))
+}
+
 const wayColumns = (tx: OrgTx): SqlFragment => tx.fragment`
   w.id, f.root_id as "rootId", w.source_id as "sourceId", w.kind, w.name, w.connection_id as "connectionId", w.runtime_id as "runtimeId", w.area, w.connection,
   case when f.into_id is null then null else jsonb_build_object('key', (select k.key from company_source_keys k where k.org_id = f.org_id and k.source_id = f.id), 'name', f.name) end as part`

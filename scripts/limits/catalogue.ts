@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
+  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -278,6 +278,7 @@ import {
   PUBLICATION_DAYS,
   COMPUTER_LIMITS,
   TALK_LIMITS,
+  TUNNEL_LIMITS,
   PUBLICATION_LIMITS,
   PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
@@ -324,6 +325,8 @@ import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/
 import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
+import { EVENTS_AT_ONCE as COMPANY_MAP_EVENTS_AT_ONCE } from '../../apps/platform-api/src/company-map/events.ts'
+import { MOST_QUESTIONS as MATCH_QUESTIONS } from '../../apps/platform-api/src/company-map/matches/lists.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
 import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/sessions.ts'
@@ -539,12 +542,16 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['wiki.*', 'WIS-3'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
+  ['companyMap.match.*', 'ONE-3'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
   ['data.deleteNote', 'WIS-5'],
   ['companySources.*', 'CMP-3'],
   ['data.*', 'WIS-4'],
+  ['companyMap.*', 'CMP-1'],
+  ['companyMapGraph.*', 'GRF-1'],
+  ['companyMapVersions.*', 'CMP-7'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
   ['orgs.personalData.*', 'DSI-6'],
@@ -593,6 +600,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['publications.*', 'SHW-3'],
   ['computers.*', 'CLI-7'],
   ['talk.*', 'EVR-4'],
+  ['tunnels.*', 'CLI-4'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -1603,6 +1611,24 @@ function publicationsArea(): LimitArea {
       row('One row, and rows in one request', 'request', `${bytes(PUBLICATION_LIMITS.rowBytes)} and ${num(PUBLICATION_LIMITS.writes)}`, '422 `limit_reached`, 400 `validation_failed`'),
       row('Requests that write, from everybody', 'page', num(WRITES_OF_A_PAGE.limit), '429 `rate_limited` (`details.reason`: `busy_page`)', duration(WRITES_OF_A_PAGE.windowSeconds)),
       row('Questions to a model', 'page', num(PUBLICATION_LIMITS.asksPerDay), '429 `rate_limited` (`details.reason`: `asks_of_a_day`)', duration(86_400)),
+    ],
+  }
+}
+
+/** CLI-4: workspaces and their ports from people's own computers. */
+function tunnelsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-4' })
+  return {
+    title: 'SSH and ports from an own computer',
+    intro: 'Connections of the `nexgile` program to a workspace ([ssh.md](ssh.md)). Connections are counted by each copy of platform-api, and by the workspace.',
+    limits: [
+      row('Connections at the same time', 'person and workspace', num(TUNNEL_LIMITS.perPerson), 'the line is refused (`too_many`)'),
+      row('How long a key may be used', 'SSH connection', duration(TUNNEL_LIMITS.sshSeconds), 'the program asks again'),
+      row('How long a port may be used without asking again', 'forwarded port', duration(TUNNEL_LIMITS.portSeconds), 'the program asks again by itself'),
+      row('Ports that can be reached', 'port', `${num(1024)} to ${num(65535)}`, '400 `validation_failed`'),
+      row('A public key', 'key', `${num(TUNNEL_LIMITS.keyChars)} characters`, '400 `validation_failed`'),
+      row('How long a silent line stays', 'line', 'no limit, as long as both ends answer', 'a computer that is gone is noticed within a minute'),
+      row('How long what runs in `tmux` stays without a connection', 'person and workspace', duration(12 * 3600), 'it ends; without a job after 30 minutes'),
     ],
   }
 }
@@ -2716,6 +2742,9 @@ function dataArea(): LimitArea {
       row('Tables and views that are read of a database', 'connection', num(d.tablesKept), 'the others cannot be asked, and the page says so'),
       row('Rules for hidden columns', 'connection', num(d.hidden), invalid),
       row('Schemas and single tables that may be seen', 'connection', `${num(d.schemas)} and ${num(d.tables)}`, invalid),
+      { ...row('Fields that are kept of a person so that a column says whose a row is, and the values of one', 'person', `${num(d.fields)} and ${num(d.fieldValues)}`, invalid), owner: 'ACR-5' },
+      { ...row('The length of the name of such a field, and of a value', 'person', `${num(d.fieldChars)} and ${num(d.fieldValueChars)} characters`, invalid), owner: 'ACR-5' },
+      { ...row('Tables that are counted when somebody looks what another person would get', 'connection', num(d.triedTables), 'it says how many more there are'), owner: 'ACR-5' },
       noted('Notes that people keep on tables and words', 'connection', num(DATA_NOTE_LIMITS.notes), '422 `limit_reached` (`details.limit`: `data_notes`)'),
       noted('Notes that agents have proposed and nobody has taken over', 'connection', num(DATA_NOTE_LIMITS.proposed), 'the agent is told that it cannot propose one'),
       noted('The length of a note, and of the word that it is about', 'note', `${num(DATA_NOTE_LIMITS.noteChars)} and ${num(DATA_NOTE_LIMITS.termChars)} characters`, invalid),
@@ -2747,6 +2776,46 @@ function sourcesArea(): LimitArea {
       row('Name and sentence of a source', 'source', `${num(s.nameChars)} and ${num(s.aboutChars)} characters`, '400 `validation_failed`'),
       row('People who see a source that only Runtimes reach', 'source', num(s.people), '400 `validation_failed`'),
       row('What waits for a word, in one answer', 'organisation', num(s.found), 'the first ones are given, and how many there are'),
+    ],
+  }
+}
+
+/** CMP-1: the company map (docs/cloud/company-map.md). */
+function companyMapArea(): LimitArea {
+  const m = COMPANY_MAP_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CMP-1' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'The company map',
+    intro: 'CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes, and what one request may ask for.',
+    limits: [
+      row('Entries, without those that somebody took out', 'organisation', num(m.entries), '422 `limit_reached` (`details.limit`: `company_map_entries`)'),
+      row('The size of an entry, and of everything that a program sends at once', 'request', `${bytes(m.entryBytes)} and ${bytes(m.draftBytes)}`, '413 `payload_too_large`; an entry of a program that is larger is left out and counted'),
+      row('Entries on one page of the list', 'request', num(m.page), invalid),
+      row('Entries that are decided together', 'request', num(m.together), invalid),
+      row('Decisions of the past in one answer', 'request', num(m.history), 'the answer says that there are more'),
+      row('Open pages that hear what changes', 'person and instance', num(m.streams), '429 `limit_reached` (`details.limit`: `company_map_streams`)'),
+      row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
+      row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
+      { ...row('Boxes of the graph that are moved at once', 'request', num(COMPANY_MAP_GRAPH_LIMITS.places), invalid), owner: 'GRF-1' },
+    ],
+  }
+}
+
+/** ONE-3: lists without a common number that are matched (docs/agents/matching.md). */
+function mapMatchArea(): LimitArea {
+  const m = MAP_MATCH_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'ONE-3' })
+  const says = 'the match ends and says so, with what to do'
+  return {
+    title: 'Matches of the company map',
+    intro: 'ONE-3 ([matching.md](../agents/matching.md)): how large two lists may be that are compared by name, address and phone. Their sources have their own limits, which are kept too.',
+    limits: [
+      row('Records of each list, when its pairs are found anew for each question', 'match', num(m.rowsAnew), says),
+      row('Records of each list, when its pairs are kept', 'match', num(m.rowsKept), says),
+      row('Questions to one source for one list', 'match', num(MATCH_QUESTIONS), says),
+      row('Pairs on one page', 'request', num(m.pairs), 'the next page has the others'),
+      row('How long the numbers of a match are kept', 'match', `${num(m.keptDays)} days`, 'they are deleted'),
     ],
   }
 }
@@ -3627,6 +3696,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     publicationsArea(),
     computersArea(),
     talkArea(),
+    tunnelsArea(),
     chatMovesArea(),
     allWorkArea(),
     sharedChatsArea(),
@@ -3638,6 +3708,8 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     wikiArea(),
     dataArea(),
     sourcesArea(),
+    companyMapArea(),
+    mapMatchArea(),
     threadsArea(config),
     studioArea(),
   ]

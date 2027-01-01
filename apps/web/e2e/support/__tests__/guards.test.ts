@@ -17,6 +17,31 @@ function page(): EventEmitter & { on: any } {
 }
 
 describe('ConsoleGuard', () => {
+  it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {
+    const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    const at = (orgId: string, rest = '/flags') => `http://localhost:5180/api/v1/orgs/${orgId}${rest}`
+    const p = page()
+    const guard = new ConsoleGuard(() => new Set(['gone-1', 'gone-2'])).attach(p)
+    for (const rest of ['/flags', '/home?as=me', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('gone-1', rest)))
+    p.emit('console', message('error', NOT_FOUND, at('gone-2', '/setup')))
+    expect(guard.problems()).toEqual([])
+    const wrong: Array<[string, string | undefined]> = [
+      [NOT_FOUND, at('own')],
+      [NOT_FOUND, at('gone-12')],
+      [NOT_FOUND, 'http://localhost:5180/assets/gone-1.js'],
+      [NOT_FOUND, 'https://elsewhere.test/api/v1/orgs/gone-1/flags'],
+      [NOT_FOUND, undefined],
+      ['Failed to load resource: the server responded with a status of 500 (Internal Server Error)', at('gone-1')],
+      ['Something broke', at('gone-1')],
+    ]
+    for (const [text, url] of wrong) p.emit('console', message('error', text, url))
+    expect(guard.problems().map(({ text, where }) => [text, where])).toEqual(wrong)
+    // without the list, as in a test of its own, nothing is let through
+    const alone = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', NOT_FOUND, at('gone-1')))
+    expect(alone.problems()).toHaveLength(1)
+  })
+
   it('fails on a console.error and an uncaught exception, naming each', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

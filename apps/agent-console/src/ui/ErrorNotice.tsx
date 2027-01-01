@@ -1,6 +1,7 @@
+import { useLayoutEffect } from 'react'
 import { type ApiError, DISK_FULL, ONLY_LOOK, RUNTIME_FULL } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
-import { useConnection, useTexts } from '../state/console.tsx'
+import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
 import { Said } from './Voice.tsx'
 
@@ -38,6 +39,8 @@ export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: b
 /** The same for a place that is read out itself, because it has other sentences too. The number is the one under which the log of the Runtime has more. */
 export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   const { t } = useTexts()
+  const { answers } = useConsole()
+  useLayoutEffect(() => answers.says(error, isPage), [answers, error, isPage])
   const wasSignedOut = useWasSignedOut(error)
   const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other')
   return (

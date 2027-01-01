@@ -74,6 +74,7 @@ on:
       - "bunfig.toml"
       - ".dockerignore"
       - ".github/workflows/cloud-ci.yml"
+      - ".github/workflows/web-e2e.yml"
   push:
     branches:
       - main

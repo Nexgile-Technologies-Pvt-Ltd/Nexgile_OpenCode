@@ -222,13 +222,18 @@ export function runEndKey(run: Pick<CloudRun, 'status' | 'errorCode'>): string |
 /** How long after a run finished its pull request may still be on its way (the platform's `NO_PR_GRACE_MS`, and some). */
 export const PULL_REQUEST_GRACE_MS = 75_000
 
-/**
- * Whether a finished run's pull request is still being looked up: the runner reports Finished first and the branch's
- * pull request a moment later. Until then the panel says so and reads the run again, instead of "without a pull request".
- */
-export function awaitsPullRequest(run: Pick<CloudRun, 'status' | 'mode' | 'prUrl' | 'finishedAt'>, now: number): boolean {
+/** Whether a run finished a moment ago without a pull request: one, or the video of its last step, may still come, so the page reads it again soon. */
+export function endedJustNow(run: Pick<CloudRun, 'status' | 'mode' | 'prUrl' | 'finishedAt'>, now: number): boolean {
   if (run.status !== 'finished' || run.mode === 'chat' || run.prUrl || !run.finishedAt) return false
   return now - Date.parse(run.finishedAt) < PULL_REQUEST_GRACE_MS
+}
+
+/**
+ * Whether a finished run's pull request is still being looked up: the runner reports Finished first and the branch's
+ * pull request a moment later. Until then the page says so, instead of "without a pull request". Not when nobody asked for one: its last step says that.
+ */
+export function awaitsPullRequest(run: Pick<CloudRun, 'status' | 'mode' | 'prUrl' | 'finishedAt' | 'steps'>, now: number): boolean {
+  return endedJustNow(run, now) && !run.steps.some((step) => step.step === 'pull_request' && step.reason === 'not_wanted')
 }
 
 /**
