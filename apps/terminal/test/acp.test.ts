@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { Ask, Chat } from '../src/chat/chat'
 import { AcpAgent } from '../src/acp/agent'
-import { SessionBridge } from '../src/acp/bridge'
+import { SessionBridge, unsupportedLink } from '../src/acp/bridge'
 import { Peer, RPC_ERROR, RpcError } from '../src/acp/json-rpc'
 import type { RequestPermissionParams, SessionUpdate } from '../src/acp/protocol'
 import { MadeUpEngine } from './support/engine'
@@ -45,6 +45,16 @@ describe('the JSON-RPC peer', () => {
     peer.receive('   ')
     expect(errors).toHaveLength(1)
     expect(errors[0]).toContain('no JSON')
+  })
+
+  it('carries a very long line through unharmed', async () => {
+    const sent: Array<{ result?: { echo?: string } }> = []
+    const peer = new Peer({ send: (m) => sent.push(m as { result?: { echo?: string } }) })
+    const huge = 'x'.repeat(1_000_000)
+    peer.onRequest('echo', (params) => ({ echo: (params as { s: string }).s }))
+    peer.receive(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'echo', params: { s: huge } }))
+    await Bun.sleep(5)
+    expect(sent[0]?.result?.echo).toHaveLength(1_000_000)
   })
 })
 
@@ -258,5 +268,37 @@ describe('the acp agent', () => {
     await client.request('initialize', { protocolVersion: 1 })
     const { sessionId } = await client.request<{ sessionId: string }>('session/new', { cwd: '/work/shop' })
     await expect(client.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: 'Do it' }] })).rejects.toThrow(/model/i)
+  })
+
+  it('keeps two sessions apart in one process', async () => {
+    const { client } = wire(new MadeUpEngine())
+    await client.request('initialize', { protocolVersion: 1 })
+    const one = await client.request<{ sessionId: string }>('session/new', { cwd: '/work/one' })
+    const two = await client.request<{ sessionId: string }>('session/new', { cwd: '/work/two' })
+    expect(one.sessionId).not.toBe(two.sessionId)
+    // Each still answers its own mode change.
+    await client.request('session/set_mode', { sessionId: two.sessionId, modeId: 'plan' })
+    expect(client.request('session/set_mode', { sessionId: 'no-such', modeId: 'plan' })).rejects.toThrow(/no session/i)
+  })
+
+  it('takes a Windows path and turns a relative one away', async () => {
+    const { client } = wire(new MadeUpEngine())
+    await client.request('initialize', { protocolVersion: 1 })
+    const made = await client.request<{ sessionId: string }>('session/new', { cwd: 'C:\\Users\\dev\\shop' })
+    expect(made.sessionId).toBeTruthy()
+    await expect(client.request('session/new', { cwd: 'relative/path' })).rejects.toThrow(/absolute/i)
+  })
+
+  it('answers an older client at version 1', async () => {
+    const { client } = wire(new MadeUpEngine())
+    const init = await client.request<{ protocolVersion: number }>('initialize', { protocolVersion: 0, clientCapabilities: {} })
+    expect(init.protocolVersion).toBe(1)
+  })
+})
+
+describe('unsupported content', () => {
+  it('becomes a link that opens the app or the web', () => {
+    const link = unsupportedLink('A recording', 'https://app.nexgile.test/r/1')
+    expect(link).toMatchObject({ type: 'resource_link', name: 'A recording', uri: 'https://app.nexgile.test/r/1' })
   })
 })
