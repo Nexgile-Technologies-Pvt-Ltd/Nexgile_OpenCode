@@ -18,7 +18,19 @@ Whoever looks after the databases finds more there:
 - **Not in Cowork** and **Not in a Runtime** stand at a source that only one of them reaches, with a link to where the other way is added.
 - **Waits for your word** has what may be one, and what is not in the list yet ([below](#for-who-looks-after-it)).
 - **Change** sets the name, the sentence, who is responsible, and who sees a source that only Runtimes reach. Where Cowork has a way, who sees it is set at the database.
-- **Same as another one** joins two by hand, **Take it away** at a way takes them apart again, and with **Take out** one that is not needed any more leaves the list.
+- **Same as another one** joins two by hand, **Take it away** at a way takes them apart again, and **Take out** takes one that is not needed any more out of the list. That button is there when nothing leads to the source any more: end its connection first, under **Settings**, **Databases**.
+
+## Connect one
+
+For who looks after the databases. It takes about five minutes when the account is there: one that can only read, made for this alone.
+
+1. Open **Map**, **Sources** and press **Connect a source**. Under **In Cowork** press **Connect a database**, when the platform can reach the system, or [a relay in your network](data-connections.md#a-database-inside-your-network) can. Under **Through a Runtime** press **Open the Runtimes** for a system that only your own network reaches, or of another kind ([how](../agents/connect-studio.md#the-databases-of-an-area)).
+2. In the form choose the kind of system, give it the name that people use, such as `crm`, one line that says what is in it, its address and the account. Press **Connect**. An account that can change something is refused.
+3. Under **What may be seen** tick the schemas and tables that may be asked, and press **Save**. Until then the source says **Nothing chosen yet**, and nobody can ask it.
+4. Go back to **Map**, **Sources**. The source stands there with **Ready**. Press its name. **What is in it** has its tables and columns, with their keys.
+5. Does **Waits for your word** ask whether two are one? Say so there, before entries are written: the map then has one source for the system and not two.
+
+What comes next is [the draft](company-map-drafts.md), or [the first entry](company-map-entries.md#write-an-entry).
 
 ## For who looks after it
 

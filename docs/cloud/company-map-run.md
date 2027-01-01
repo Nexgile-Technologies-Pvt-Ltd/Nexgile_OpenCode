@@ -76,11 +76,16 @@ Try these four as the people, not as an Owner:
 
   | Job | What it does |
   | --- | --- |
-  | `company_map.watch_due` | compares what was read from a source with what the map says, and stops what rests on something that is gone |
+  | `company_sources.due` | takes the databases that were connected while the map was off into the list of sources |
+  | `company_map.watch_due` | compares what was read from a source with what the map says, and stops what rests on something that is gone. Looks at the documents on which entries rest |
+  | `company_map.count_keys`, `company_map.count_fields` | count how many keys of a link still find a partner, and where two systems do not say the same of one customer |
   | `company_map.notes_due`, `company_map.read_notes` | makes drafts out of notes on databases and terms |
   | `company_map.draft_due`, `company_map.draft` | the agent that drafts |
   | `company_map.match_due`, `company_map.match` | compares two lists, such as the customers of two systems |
   | `company_map.measure_due`, `company_map.measure` | asks the questions with known answers again, also before a new version or another model counts |
+  | `company_map.wrong_due`, `company_map.wrong_look` | the agent that looks at an answer of which somebody said **This is wrong** |
+  | `company_map.tell` | tells who uses an entry that it changes their numbers |
+  | `company_map.home_due`, `company_map.home` | brings the map and its repository into step, when it has one |
 
   A job that gives up shows as `jobs_dead_total` with its name ([jobs that gave up](../runbooks/jobs-dead.md)).
 - Answers of the map that take long or fail stand in the latency and the errors of the API, by the name of the route: `companyMap.…`, `companySources.…` ([API latency](../runbooks/api-latency.md)).
