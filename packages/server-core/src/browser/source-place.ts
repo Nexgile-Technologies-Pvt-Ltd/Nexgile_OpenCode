@@ -154,7 +154,7 @@ export function projectPath(name: string, folder: string | null): string | null 
   } catch {
     // a % that stands for itself
   }
-  path = path.replace(/^\([\w-]+\)\/(?=\.\/)/, '').replace(/^\/@fs(?=\/)/, '')
+  path = path.replace(/^\([\w-]+\)\/(?=\.\/)/, '').replace(/^\/@fs(?=\/)/, '').replace(/^\/(?=[a-z]:\/)/i, '')
   // eslint-disable-next-line no-control-regex
   if (!path || path.length > 500 || /[\u0000-\u001f\u007f]/.test(path) || /node_modules/.test(path) || !/\.[a-z0-9]{1,10}$/i.test(path)) return null
   if (!folder) return isAbsolute(path) || path.startsWith('..') ? null : path.replace(/^\.\//, '')

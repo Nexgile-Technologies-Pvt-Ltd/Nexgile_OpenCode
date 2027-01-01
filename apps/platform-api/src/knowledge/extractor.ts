@@ -258,7 +258,7 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       if (!files) throw new ExtractError('convert_error')
       return files
     },
-    reads: (contentType) => Promise.resolve(!isOldOfficeType(contentType) || Bun.which(OFFICE_COMMAND) !== null),
+    reads: (contentType) => Promise.resolve(!isOldOfficeType(contentType) || Bun.which(OFFICE_COMMAND, { PATH: process.env.PATH ?? '' }) !== null),
     async examples(bytes, contentType, opts = {}) {
       const { out, failure, code } = await run([contentType, 'examples', String(maxChars)], bytes, 100_000, opts.signal)
       if (failure) throw new ExtractError(failure)

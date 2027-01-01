@@ -384,6 +384,32 @@ function connectFirst(addresses: string[], port: number): Promise<net.Socket> {
   });
 }
 
+/** How long an address may take to take a connection before the next one is tried (`firstThatAnswers`). */
+const ADDRESS_ANSWERS_WITHIN_MS = 2000;
+
+/**
+ * The address a plain HTTP request goes to, of those that were checked: the first that takes a connection. A name often
+ * has an address of each kind, and only one leads anywhere: on a Mac `localhost` is `::1` first, and a development
+ * server listens on 127.0.0.1 alone. When none answers it is the first, and its error is what the client hears.
+ */
+async function firstThatAnswers(addresses: string[], port: number): Promise<string> {
+  for (const address of addresses) {
+    const answers = await new Promise<boolean>((resolve) => {
+      const socket = net.connect(port, address);
+      const end = (isThere: boolean) => {
+        clearTimeout(timer);
+        socket.destroy();
+        resolve(isThere);
+      };
+      const timer = setTimeout(() => end(false), ADDRESS_ANSWERS_WITHIN_MS);
+      socket.once('connect', () => end(true));
+      socket.on('error', () => end(false));
+    });
+    if (answers) return address;
+  }
+  return addresses[0]!;
+}
+
 /** Calls `onIdle` once nothing has called `touch` for `ms` (Bun's socket.setTimeout is not used: it did not fire on CONNECT sockets). */
 function idleTimer(ms: number | undefined, onIdle: () => void): { touch(): void; stop(): void } {
   if (!ms) return { touch: () => {}, stop: () => {} };
@@ -547,11 +573,18 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
 
   /** A plain HTTP request that goes out over the network. `note`: what is said when it may not. */
   const serveHttp = (req: http.IncomingMessage, res: http.ServerResponse, target: URL, host: string, port: number, note: string | null) => {
-    void admit(req, host, port, 'http').then((admission) => {
+    void admit(req, host, port, 'http').then(async (admission) => {
       if (!admission.ok) {
         res.writeHead(refusalStatus(admission.reason).code, {
           'Content-Type': 'text/plain; charset=utf-8', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason, ...noteHeader(note),
         }).end(refusalBody(host, admission.reason, note));
+        return;
+      }
+      // One kind of address: the first, as it is. Both kinds: a request cannot fall back to the other on its way, as a tunnel does
+      const checked = admission.addresses;
+      const address = checked && new Set(checked.map(net.isIP)).size > 1 ? await firstThatAnswers(checked, port) : checked?.[0];
+      if (res.destroyed) {
+        admission.release();
         return;
       }
       const started = now();
@@ -587,7 +620,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       if (via?.auth) headers['proxy-authorization'] = via.auth;
       const forward = http.request({
         // With checkAddress: the address that was checked (the Host header is the checked host, above)
-        host: admission.addresses ? admission.addresses[0] : via ? via.host : host,
+        host: address ?? (via ? via.host : host),
         port: via ? via.port : port,
         method: req.method,
         path: via ? target.href : `${target.pathname}${target.search}`,

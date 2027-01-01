@@ -22,6 +22,7 @@
  */
 
 import type { WorkspaceDatabase, WorkspaceMachineFacts } from '../agent/workspace-machine.ts';
+import { ours } from '../message-rules/own-texts.ts';
 import type { OwnSystem } from '../sandbox/own-system.ts';
 import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
 import type { WindowsBash } from '../terminal/windows-bash.ts';
@@ -104,6 +105,7 @@ function automaticShellLines(facts: EnvironmentFacts): string[] {
 
 /** More hosts than this are counted, not named: an organisation may list 200. */
 const NAMED_HOSTS = 60;
+const HOSTS_LINE = '- Commands reach only these hosts: ';
 
 /** How a thread begins again with nothing in its own database. */
 const EMPTY_ONE: Readonly<Record<WorkspaceDatabase['kind'], string>> = {
@@ -189,7 +191,7 @@ function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cl
     ...(memoryMb ? [
       `- All chats and threads of this workspace share its ${Math.max(1, Math.round(memoryMb / 1024))} GB of memory; \`free\` may show the memory of the machine around it, which is more. When a command ends with "Killed" or exit code 137, or a build says that its daemon or compiler disappeared, the memory was used up, mostly because other threads build at the same time. Do not run the same command again as it was: let it use less (one worker, a smaller heap, no second daemon, only the tests you need), or wait a few minutes. If it still does not fit, say so: a larger size of the workspace helps.`,
     ] : []),
-    `- Commands reach only these hosts: ${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
+    `${HOSTS_LINE}${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
     // An agent asked to delete a source tried a dozen commands: `rm` in the shell met a read-only folder, and as a dev
     // server, which does not see the folder at all, it "succeeded" while the source was still there.
     ...(folders ? [
@@ -215,6 +217,8 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
     lines.push('- A command\'s processes end with it: what `&`, `nohup` or `setsid` starts is stopped as soon as the Bash/bash call returns. Start what has to go on with `dev_server`, also a job that ends by itself.');
   }
   if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts));
+  // On a Mac a rule that hides names took "Darwin" for a person. The hosts are what an organisation has written, so their line is looked at.
+  for (const line of lines) if (!line.startsWith(HOSTS_LINE)) ours(line);
   const shell = facts.profile ? `\n\n${shellProfileNote(facts.profile)}` : '';
   return `\n## Environment\n\n${lines.join('\n')}${shell}\n`;
 }
