@@ -9,6 +9,7 @@
 import { latinOf } from '@nexgile/ui/letter-key'
 import { normalizeHotkey } from '@nexgile/shared/keybindings'
 import { isMac } from '@/lib/platform'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 /** The parts of a KeyboardEvent the helpers read (so tests can pass plain objects). */
 export type HotkeyEvent = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>
@@ -149,8 +150,8 @@ export function hotkeyFromKeyboardEvent(e: HotkeyEvent, mac: boolean = isMac): s
 
 function keyLabel(part: string, mac: boolean): string {
   switch (part) {
-    case 'mod': return mac ? '⌘' : 'Ctrl'
-    case 'ctrl': return mac ? '⌃' : 'Ctrl'
+    case 'mod': return mac ? '⌘' : ctrlKeyName()
+    case 'ctrl': return mac ? '⌃' : ctrlKeyName()
     case 'shift': return mac ? '⇧' : 'Shift'
     case 'alt': return mac ? '⌥' : 'Alt'
     case 'escape': return 'Esc'

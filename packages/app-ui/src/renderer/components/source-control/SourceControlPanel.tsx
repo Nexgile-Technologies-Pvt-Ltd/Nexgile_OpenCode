@@ -75,6 +75,7 @@ import { keepDrafts, keptDrafts, withDraft } from './commit-drafts'
 import { commitHintKey } from './commit-hint'
 import { sameSidesKey } from './same-sides'
 import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 export interface SourceControlPanelProps {
   sessionId: string
@@ -367,7 +368,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
             <div className="relative">
               <Textarea
                 aria-label={t('sourceControl.commitMessage')}
-                placeholder={t('sourceControl.commitPlaceholder', { shortcut: isMac ? '⌘↵' : 'Ctrl+Enter' })}
+                placeholder={t('sourceControl.commitPlaceholder', { shortcut: isMac ? '⌘↵' : `${ctrlKeyName()}+Enter` })}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyDown={(e) => {

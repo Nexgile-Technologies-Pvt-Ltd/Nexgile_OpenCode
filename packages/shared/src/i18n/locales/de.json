@@ -22600,7 +22600,7 @@
   "threads.review.send": "Senden",
   "threads.review.sendAll_one": "Alle Kommentare senden ({{count}})",
   "threads.review.sendAll_other": "Alle Kommentare senden ({{count}})",
-  "threads.review.sendHint": "Jetzt senden (Ctrl+Enter)",
+  "threads.review.sendHint": "Jetzt senden (Strg+Enter)",
   "threads.review.show": "Anzeigen",
   "threads.review.status.added": "Hinzugefügt",
   "threads.review.status.deleted": "Gelöscht",

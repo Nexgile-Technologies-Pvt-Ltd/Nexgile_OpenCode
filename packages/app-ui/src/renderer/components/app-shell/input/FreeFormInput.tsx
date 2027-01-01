@@ -142,6 +142,7 @@ import { withInserted } from '@/components/projects/threads/composer-inserts'
 import { ChatPromptHint } from './ChatPromptHint'
 import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -1663,12 +1664,12 @@ export function FreeFormInput({
 
   // While the agent works the box says what Enter does now, as Claude Code's does
   const queueKeyLabel = sendMessageKey === 'enter'
-    ? (isMac ? '⌘Enter' : 'Ctrl+Enter')
-    : (isMac ? '⌘⇧Enter' : 'Ctrl+Shift+Enter')
+    ? (isMac ? '⌘Enter' : `${ctrlKeyName()}+Enter`)
+    : (isMac ? '⌘⇧Enter' : `${ctrlKeyName()}+Shift+Enter`)
   const workingPlaceholder = isProcessing && sessionId && !compactMode && isFocusedPanel
     ? (sendMessageKey === 'enter'
       ? t('chatInput.placeholder.whileWorking', { queue: queueKeyLabel })
-      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : 'Ctrl+Enter', queue: queueKeyLabel }))
+      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : `${ctrlKeyName()}+Enter`, queue: queueKeyLabel }))
     : undefined
 
   const dictationRef = React.useRef<ComposerDictation | null>(null)

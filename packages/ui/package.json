@@ -33,6 +33,7 @@
     "./markdown/mermaid-inline-svg": "./src/components/markdown/mermaid-inline-svg.ts",
     "./markdown/mermaid-raw-svg": "./src/components/markdown/mermaid-raw-svg.ts",
     "./loading-indicator": "./src/components/ui/LoadingIndicator.tsx",
+    "./shortcut-label": "./src/lib/shortcut-label.ts",
     "./lazy-part": "./src/components/ui/lazy-part.tsx",
     "./artifacts": "./src/components/artifacts/index.ts",
     "./styles/artifact-theme.css": "./src/styles/artifact-theme.css",

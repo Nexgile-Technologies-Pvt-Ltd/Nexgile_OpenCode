@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from '../../format'
 import { reasonOf, statusOf } from '../../shell/errors'
 import { nameAndTell, tellTwins } from '../by-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 /** The box searches this long after the last key press. */
 export const SEARCH_DEBOUNCE_MS = 200
@@ -267,7 +268,7 @@ export function isSearchShortcut(event: Pick<KeyboardEvent, 'code' | 'key' | 'al
 
 /** The shortcut as the box shows it. */
 export function searchShortcutLabel(mac: boolean): string {
-  return mac ? '⌘⇧F' : 'Ctrl+Shift+F'
+  return mac ? '⌘⇧F' : `${ctrlKeyName()}+Shift+F`
 }
 
 // ---- filter chips ----
