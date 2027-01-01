@@ -52,6 +52,19 @@ First both sides are cleaned, so that the same thing is written in the same way:
 
 Then each field that agrees speaks for the pair and each one that differs against it. A rare name says more than a common one. How much each field says is learned from the two lists themselves, without examples, each time anew. Neighbours are a case of their own: father and son, or two companies in one house, share an address and a phone for one reason, and that does not count three times. [ADR 0056](../adr/0056-matching-records.md) has the reasons and what was measured against what.
 
+### How often it is right
+
+Measured on 1 January 2027, always with made-up or published lists whose right pairs are known:
+
+| Lists | Sure pairs that are right | Right pairs found, sure or to look at |
+| --- | --- | --- |
+| 4,000 and 4,000 customers of five countries, six different sets | 99.5 to 99.9 % | 97.6 to 98.3 % |
+| The [made-up company](made-up-company.md): 10,320 clients of Support and 12,004 accounts of the CRM | 10,069 of 10,069 | 99.4 % |
+| The same without the customer number that some clients have | 10,114 of 10,114 | 99.4 % |
+| Its 5,200 accounts of Salesforce and the 12,004 of the CRM | 5,200 of 5,200 | 100 % |
+
+Your own lists can be better or worse: many empty fields and many people of one name in one house leave more for somebody to look at. Look at some of the sure pairs before you approve a match.
+
 ## What is kept
 
 **As long as nobody wants more: numbers.** How many records, how many sure pairs, how many to look at, how long it took, for 90 days. The records are read, compared in the [closed process](questions-across.md#what-holds-it-back), and forgotten. When a question needs the pairs, the match is made again for it, with the rights of whoever asks, for lists of up to 50,000 records.
