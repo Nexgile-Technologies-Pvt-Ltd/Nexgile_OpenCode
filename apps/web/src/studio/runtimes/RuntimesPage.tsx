@@ -106,7 +106,9 @@ function useByUs(client: StudioClient, orgId: string): { trial: boolean; hosted:
   const trial = useCallback((signal: AbortSignal) => client.call('studio.trial.get', { params: { orgId } }, { signal }), [client, orgId])
   const hosted = useCallback((signal: AbortSignal) => client.call('studio.hosted.get', { params: { orgId } }, { signal }), [client, orgId])
   const [one, other] = [useRead(isOn ? trial : null), useRead(isOn ? hosted : null)]
-  return { trial: one.value !== null, hosted: other.value !== null && (other.value.hosted !== null || other.value.offer.regions.length > 0) }
+  // Nobody knows whether it is offered: the way there stays, and its page says what there is
+  const isUnknown = (error: unknown) => error !== null && studioProblem(error).switchedOff !== true
+  return { trial: one.value !== null || isUnknown(one.error), hosted: other.value !== null ? other.value.hosted !== null || other.value.offer.regions.length > 0 : isUnknown(other.error) }
 }
 
 function Runtimes({ client }: { client: StudioClient }) {

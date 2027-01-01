@@ -598,6 +598,103 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
   })
 })
 
+test('when the units cannot be read, each place that needs them says so, and one press brings them back', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
+  const [europe] = [await makeUnit(page.request, org, 'Europe'), await makeUnit(page.request, org, 'Asia')]
+  const project = await makeProject(page.request, org, 'Refunds', refund)
+  await put(page.request, org, project.id, europe.id)
+  await setGaps(page.request, org, 'lib', true)
+  const missing = page.locator('[data-field-missing]'), again = missing.getByRole('button', { name: en('common.retry') })
+  let isBroken = false, broken: readonly RegExp[] = []
+  await page.route(/\/api\/v1\//, (route) =>
+    isBroken && route.request().method() === 'GET' && broken.some((one) => one.test(new URL(route.request().url()).pathname))
+      ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }) : route.continue())
+  const UNITS = /\/studio\/units$/, WHO = /\/studio\/access$/, TEXTS = /\/studio\/texts$/
+  const without = async (path: string, ...what: RegExp[]) => {
+    ;[isBroken, broken] = [true, what]
+    await page.goto(`/o/${org.slug}/studio${path}`)
+  }
+
+  await test.step('the projects: the choice of a unit and the way to the units', async () => {
+    await without('', UNITS)
+    await expect(missing).toContainText(en('studio.unit.filter.label'))
+    await expect(page.locator('[data-studio-project-row]')).toHaveCount(1)
+    await expect(missing).not.toContainText('a word of the service')
+    await expectAccessible(page)
+    // It fails once more, and stays said
+    await again.click()
+    await expect(again).toBeEnabled()
+    isBroken = false
+    await again.click()
+    await expect(page.locator('[data-filter-unit]')).toBeVisible()
+    await expect(missing).toHaveCount(0)
+    await expect(page.getByRole('link', { name: en('studio.unit.title') })).toBeVisible()
+  })
+
+  await test.step('everything is missing: the one button of the page brings all of it', async () => {
+    await without('', /\/studio(\/|$)/)
+    const retry = page.locator('main').getByRole('button', { name: en('common.retry') })
+    await expect(retry).toHaveCount(1)
+    isBroken = false
+    await retry.click()
+    await expect(page.locator('[data-filter-unit]')).toBeVisible()
+    await expect(page.locator('main').getByRole('button', { name: en('common.retry') })).toHaveCount(0)
+  })
+
+  await test.step('a new project: where it belongs, who sees it, and the texts that come with it', async () => {
+    isBroken = false
+    await page.goto(`/o/${org.slug}/studio`)
+    await expect(page.locator('[data-studio-project-row]')).toHaveCount(1)
+    ;[isBroken, broken] = [true, [UNITS, WHO, TEXTS]]
+    await page.locator('[data-studio-new]').click()
+    await expect(missing).toHaveCount(3)
+    for (const key of ['studio.unit.belongs.label', 'studio.access.who.label', 'studio.texts.proposed.heading'] as const) await expect(missing.filter({ hasText: en(key) })).toHaveCount(1)
+    isBroken = false
+    for (const left of [2, 1, 0]) {
+      await again.first().click()
+      await expect(missing).toHaveCount(left)
+    }
+    await expect(page.locator('[data-unit-select-new]')).toBeVisible()
+    await expect(page.locator('[data-new-project-access]')).toBeVisible()
+  })
+
+  for (const [name, path] of [['a first wish', '/start'], ['a new text', '/texts/new'], ['a new skill', '/skills/new']] as const) {
+    await test.step(name, async () => {
+      await without(path, UNITS)
+      await expect(missing).toContainText(en('studio.unit.belongs.label'))
+      isBroken = false
+      await again.click()
+      await expect(page.locator('[data-unit-select-new]')).toBeVisible()
+      await expect(missing).toHaveCount(0)
+    })
+  }
+
+  await test.step('to which unit a project belongs: the way to move it reads them again', async () => {
+    await without(`/projects/${project.id}/members`, UNITS)
+    const belongs = page.locator('[data-belongs]')
+    await expect(belongs).toContainText(say('studio.unit.belongs.to', { name: 'Europe' }))
+    await belongs.locator('[data-unit-place]').click()
+    await expect(missing).toContainText(en('studio.unit.move.to'))
+    isBroken = false
+    await again.click()
+    await expect(page.locator('[data-unit-select-place]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(missing).toHaveCount(0)
+  })
+
+  await test.step('a chat that hears of findings: it would hear of all units', async () => {
+    await setGaps(page.request, org, 'qua', true)
+    await without('/findings/messages', UNITS)
+    await page.locator('[data-chat-add]').first().click()
+    await expect(missing).toContainText(en('studio.findings.chat.unit'))
+    await expect(page.locator('[data-chat-unit]')).toHaveCount(0)
+    isBroken = false
+    await again.click()
+    await expect(page.locator('[data-chat-unit]')).toBeVisible()
+    await expect(missing).toHaveCount(0)
+  })
+})
+
 test('@speed of 1,000 units and 500 projects, as many as there can be, the right ones are found, and the pages stay quick', async ({ page, org }) => {
   test.slow()
   const ofOrg = { orgId: org.id }

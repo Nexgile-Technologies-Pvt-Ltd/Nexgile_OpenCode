@@ -3,7 +3,7 @@
  * is. Also those of other platforms. The words, the filters and the order stand in the address. Whoever may change packages chooses some or
  * all of them, and puts them into a folder, gives them a tag or names who answers.
  */
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Columns3, Download, FileUp, Plus, Search } from 'lucide-react'
 import {
@@ -25,7 +25,7 @@ import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { fileNameOf } from '../../../specs/demands/model'
 import { spreadsheetQuery } from '../../../specs/spreadsheet'
-import { LINK, MoreButton, Problem, SaidHere } from '../../changes/parts'
+import { FieldMissing, LINK, MoreButton, Problem, SaidHere } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { useKeptBar } from '../../kept-bar'
@@ -86,6 +86,8 @@ export interface RegistryViewProps {
   orgSlug: string
   list: Registry
   views: readonly StudioRegistryView[]
+  /** In their place, when they could not be read. */
+  viewsMissing: ReactNode
   onViews(): void
   filters: Filters
   onFilters(next: Filters): void
@@ -94,7 +96,7 @@ export interface RegistryViewProps {
   now: number
 }
 
-export function RegistryView({ client, orgId, orgSlug, list, views, onViews, filters, onFilters, mayEdit, mayDecide, now }: RegistryViewProps) {
+export function RegistryView({ client, orgId, orgSlug, list, views, viewsMissing, onViews, filters, onFilters, mayEdit, mayDecide, now }: RegistryViewProps) {
   const { t } = useTranslation()
   const { said, items, error, reading, readingMore, again, more, rest } = list
   const id = useId()
@@ -162,7 +164,7 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
         <>
           <Named said={said} filters={filters} orgSlug={orgSlug} />
           <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
-            <SidePanel client={client} orgId={orgId} orgSlug={orgSlug} said={said} filters={filters} views={views} mayEdit={mayEdit} mayDecide={mayDecide} onRead={again} onViews={onViews} onFilters={onFilters} />
+            <SidePanel client={client} orgId={orgId} orgSlug={orgSlug} said={said} filters={filters} views={views} viewsMissing={viewsMissing} mayEdit={mayEdit} mayDecide={mayDecide} onRead={again} onViews={onViews} onFilters={onFilters} />
             <div className="flex min-w-0 flex-col gap-3">
               <Tools id={id} said={said} filters={filters} words={words} onWords={setWords} onFilters={onFilters} onColumns={() => setDialog('columns')} />
               <div className="flex min-w-0 flex-wrap items-start gap-2" data-registry-chips="">
@@ -290,6 +292,7 @@ function ChosenBar({ items, chosen, mayEdit, now, done, onAll, total, reading, o
 }
 
 function OpenRegistry({ client }: { client: RegistryClient }) {
+  const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const filters = filtersOf(useShellSearch())
@@ -303,7 +306,7 @@ function OpenRegistry({ client }: { client: RegistryClient }) {
   if (off) return off
   return (
     <RegistryView
-      client={client} orgId={orgId} orgSlug={slug} list={list} views={known.current} onViews={views.again} filters={filters} onFilters={(next) => navigateShell(filtersPath(slug, next), { replace: true })}
+      client={client} orgId={orgId} orgSlug={slug} list={list} views={known.current} viewsMissing={views.value === null && <FieldMissing answer={views} label={t('studio.registry.views.title')} />} onViews={views.again} filters={filters} onFilters={(next) => navigateShell(filtersPath(slug, next), { replace: true })}
       mayEdit={memberAllows(org, 'studio.package.edit')} mayDecide={memberAllows(org, 'studio.runtime.manage')} now={list.said ? Date.parse(list.said.at) : 0}
     />
   )

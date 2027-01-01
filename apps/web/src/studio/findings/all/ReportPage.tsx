@@ -18,7 +18,7 @@ import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { FilterMenu } from '../../agents/register/FilterMenu'
-import { Problem } from '../../changes/parts'
+import { FieldMissing, Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import { SeverityMark } from '../../judges/Severity'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
@@ -163,7 +163,8 @@ function OpenReport({ client }: { client: FindingsClient }) {
   const file = useReportFile(client, orgId, asked)
   const isOther = value !== null && value.of !== `${asked.months} ${asked.unit} ${asked.project}`
   // what can be chosen from is what the page of all agents knows
-  const choices = useRead(useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId])).value
+  const chosenFrom = useRead(useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId]))
+  const choices = chosenFrom.value
   const off = useWhileOn(error, orgId)
   if (off) return off
   const report = value?.report
@@ -188,7 +189,8 @@ function OpenReport({ client }: { client: FindingsClient }) {
         </div>
       </header>
       <Refused error={file.error} />
-      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={() => { again(); if (chosenFrom.error !== null) chosenFrom.again() }} />}
+      {error === null && <FieldMissing answer={chosenFrom} label={t('studio.findings.all.filter.project')} />}
       {!report && error === null && <LoadingRows label={t('studio.findings.report.reading')} />}
       {report && (
         <div aria-busy={isOther || undefined} className={`flex min-w-0 flex-col gap-4 sm:gap-6 ${isOther ? 'opacity-60' : ''}`}>

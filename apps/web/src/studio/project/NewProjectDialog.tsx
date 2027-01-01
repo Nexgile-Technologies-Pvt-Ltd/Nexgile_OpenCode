@@ -11,6 +11,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useGap } from '../gaps'
+import { FieldMissing } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
@@ -20,7 +21,7 @@ import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { ProposedTexts } from '../texts/ProposedTexts'
 import { textProblem } from '../texts/text-words'
-import { UnitField } from '../units/Belongs'
+import { UnitChoice, useUnitsAnswer } from '../units/Belongs'
 import type { UnitId } from '../units/unit-words'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
 import { nameOf } from './name'
@@ -69,10 +70,10 @@ function WhoSees({ client, orgId, chosen, disabled, onChoose }: { client: Studio
   const { t } = useTranslation()
   const id = useId()
   const read = useCallback((signal: AbortSignal) => client.call('studio.access.settings', { params: { orgId } }, { signal }), [client, orgId])
-  const { value } = useRead(read)
+  const answer = useRead(read)
   // Without an answer nothing is offered that may not be so: the service makes it as the organisation says
-  const now = chosen ?? value?.newProjects
-  if (!now) return null
+  const now = chosen ?? answer.value?.newProjects
+  if (!now) return <FieldMissing answer={answer} label={t('studio.access.who.label')} />
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="text-label-sm font-medium">{t('studio.access.who.label')}</label>
@@ -103,6 +104,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const { personal } = useCurrentOrg()
   const hasAccess = useGap('org', orgId) && !personal
   const hasTexts = useGap('lib', orgId)
+  const units = useUnitsAnswer(client)
   /** The texts that the organisation proposes for it, and those of them that the person does not want. */
   const [proposed, setProposed] = useState<readonly StudioTextInfo[]>([])
   const [without, setWithout] = useState<ReadonlySet<string>>(new Set())
@@ -184,9 +186,9 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
-      {hasAccess && <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
+      {hasAccess && <UnitChoice units={units} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
       {hasAccess && <WhoSees client={client} orgId={orgId} chosen={access} disabled={busy} onChoose={setAccess} />}
-      {hasTexts && <ProposedTexts client={client} orgId={orgId} unitId={unitId} round={round} without={without} disabled={busy} onWithout={setWithout} onProposed={setProposed} />}
+      {hasTexts && <ProposedTexts client={client} orgId={orgId} units={units.value} unitId={unitId} round={round} without={without} disabled={busy} onWithout={setWithout} onProposed={setProposed} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice
         chosen={beginning} disabled={busy || isKept} onChoose={(next) => { setBeginning(next); setFile(null); setReading(false); setKept(false); setFileProblem(null) }}
