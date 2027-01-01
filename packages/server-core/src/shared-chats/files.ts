@@ -5,11 +5,11 @@
  * people of the workspace shows, the folder it works in. A link that leads out of them is no file of the chat.
  */
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { open, realpath, stat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve, sep } from 'node:path'
 import type { Message } from '@nexgile/core/types'
 import { extractScreenFilm } from '@nexgile/shared/computer-use'
+import { openReal } from '@nexgile/shared/utils/open-real'
 
 const WRITES: ReadonlySet<string> = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
@@ -87,15 +87,41 @@ function decoded(path: string): string {
 
 const isIn = (path: string, folder: string): boolean => path.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`)
 
-/** The file itself when it lies in one of these folders, whatever links lead there; null: it is not there, or somewhere else. */
-export async function fileIn(path: string, folders: readonly string[], from?: string | null): Promise<{ path: string; size: number; stamp: string } | null> {
+/** A file of a chat, open: what is said of it, its name by what is in it and its text are of the same file, whatever somebody puts in its place meanwhile. */
+export interface FileOfChat {
+  path: string
+  size: number
+  first(count: number): Promise<Uint8Array>
+  sha256(): Promise<string>
+  close(): Promise<void>
+}
+
+const PART = 1024 * 1024
+
+/** The file itself when it lies in one of these folders, whatever links lead there; null: it is not there, or somewhere else. The caller closes it. */
+export async function fileIn(path: string, folders: readonly string[], from?: string | null): Promise<FileOfChat | null> {
   if (!isAbsolute(path) && !from) return null
   try {
     const at = await realpath(isAbsolute(path) ? path : resolve(from!, path))
     const real = await Promise.all(folders.map(folder => realpath(folder).catch(() => null)))
     if (!real.some(folder => folder !== null && isIn(at, folder))) return null
-    const found = await stat(at)
-    return found.isFile() ? { path: at, size: found.size, stamp: `${found.ino}/${found.size}/${found.mtimeMs}` } : null
+    const file = await openReal(at)
+    if (!file) return null
+    const first = async (count: number): Promise<Uint8Array> => {
+      const bytes = new Uint8Array(count)
+      const { bytesRead } = await file.read(bytes, 0, count, 0)
+      return bytes.subarray(0, bytesRead)
+    }
+    const sha256 = async (): Promise<string> => {
+      const hash = createHash('sha256')
+      const bytes = new Uint8Array(PART)
+      for (let done = 0, read = -1; read !== 0; done += read) {
+        read = (await file.read(bytes, 0, PART, done)).bytesRead
+        hash.update(bytes.subarray(0, read))
+      }
+      return hash.digest('hex')
+    }
+    return { path: at, size: (await file.stat()).size, first, sha256, close: () => file.close() }
   } catch {
     return null
   }
@@ -113,21 +139,4 @@ export function typeByBytes(bytes: Uint8Array): { type: string; kind: 'picture' 
   if (begins(bytes, 0, '\x1a\x45\xdf\xa3')) return { type: 'video/webm', kind: 'film' }
   if (begins(bytes, 4, 'ftyp')) return { type: 'video/mp4', kind: 'film' }
   return null
-}
-
-export async function firstBytes(path: string, count: number): Promise<Uint8Array> {
-  const file = await open(path, 'r')
-  try {
-    const bytes = new Uint8Array(count)
-    const { bytesRead } = await file.read(bytes, 0, count, 0)
-    return bytes.subarray(0, bytesRead)
-  } finally {
-    await file.close()
-  }
-}
-
-export async function sha256Of(path: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const part of createReadStream(path)) hash.update(part as Buffer)
-  return hash.digest('hex')
 }

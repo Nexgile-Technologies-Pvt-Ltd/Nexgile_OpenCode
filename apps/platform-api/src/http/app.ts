@@ -148,8 +148,8 @@ function onError(deps: AppDeps) {
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
       apiError = ROOM_GONE.has(err.reason) ? noRoom() : new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
-      // A busy pool, a cancelled statement, a lost connection, a full disk or a deadlock: 503, never a 500 (PLT-02).
-      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : takesNoChanges(err) ? 'db_no_changes' : 'db_unavailable'
+      // A busy pool, a cancelled statement, a lost connection, a full disk, a deadlock or a table with a new column: 503, never a 500 (PLT-02).
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : err.reason === 'new_shape' ? 'db_new_shape' : takesNoChanges(err) ? 'db_no_changes' : 'db_unavailable'
       log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName, ...(err instanceof DbDeadlockError ? { waited_at: err.waitedAt } : {}) })
       apiError = err.reason === 'disk_full' ? noRoom() : takesNoChanges(err) ? noChanges() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': String(Math.round((err instanceof DbUnavailableError ? err.againMs : 1_000) / 1_000)) } })
     } else if (callerGone(err, c)) {

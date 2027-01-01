@@ -12,7 +12,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
-import { fieldLabel, rowsOf, valueWords } from './entry-words'
+import type { StepTitles } from '../words'
+import { fieldLabel, ownerWords, rowsOf, valueWords } from './entry-words'
 import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>
@@ -80,15 +81,15 @@ function described(kind: MapKind, beforeAsEntry: Content, afterAsEntry: Content,
 
 const ORDER: readonly Risk[] = ['riskier', 'unclear', 'neutral', 'safer']
 
-/** `rule`: of a variant, what its rule says now. */
-export function changeLines(t: TFunction, kind: MapKind, before: Content, after: Content, rule: RuleOfVariant = null): ChangeLine[] {
+/** `rule`: of a variant, what its rule says now. `titles`: what the columns in a formula and in a condition are called, where somebody knows it. */
+export function changeLines(t: TFunction, kind: MapKind, before: Content, after: Content, rule: RuleOfVariant = null, titles: StepTitles = 'action'): ChangeLine[] {
   const changes = described(kind, before, after, rule)
   if (changes) {
     return [...changes]
       .sort((a, b) => ORDER.indexOf(a.risk) - ORDER.indexOf(b.risk))
       .map((change) => {
         const said = { ...change, title: change.title ?? change.id } as unknown as StudioChange
-        return { form: 'sentence', sentence: sentenceOf(said, t, 'action'), risk: change.risk, inside: placesOf(said, t).slice(kind === 'variant' ? 2 : 1) }
+        return { form: 'sentence', sentence: sentenceOf(said, t, titles), risk: change.risk, inside: placesOf(said, t).slice(kind === 'variant' ? 2 : 1) }
       })
   }
   const found = diffContents(before as EntryContent, after as EntryContent)
@@ -97,10 +98,11 @@ export function changeLines(t: TFunction, kind: MapKind, before: Content, after:
     const said = (content: Content, field: string) => rowsOf(t, kind, content).find((row) => row.field === field)?.lines.join('; ') ?? null
     return [...new Set(found.map(({ path }) => path[0]!))].map((field) => ({ form: 'values', label: written(fieldLabel(t, kind, field)), before: said(before, field), after: said(after, field) }))
   }
+  const words = (path: readonly string[], value: unknown) => (value === undefined ? null : path.length === 1 && path[0] === 'owner' && typeof value === 'string' ? ownerWords(t, value) : valueWords(t, value))
   return found.map(({ path, before: was, after: is }) => ({
     form: 'values',
     label: written([fieldLabel(t, kind, path[0]!), ...path.slice(1)].join(', ')),
-    before: was === undefined ? null : valueWords(t, was),
-    after: is === undefined ? null : valueWords(t, is),
+    before: words(path, was),
+    after: words(path, is),
   }))
 }

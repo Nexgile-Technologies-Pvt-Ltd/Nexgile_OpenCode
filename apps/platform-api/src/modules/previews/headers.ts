@@ -111,7 +111,8 @@ const NOT_BACK = ['alt-svc', 'strict-transport-security', 'public-key-pins', 'ne
 
 /** One `Set-Cookie` of the app for the visitor; null: it is not given. */
 export function cookieForVisitor(line: string, passCookie: string): string | null {
-  const name = line.split(/[=;]/)[0]!.trim()
+  // A cookie without a name comes back as its value alone: `=ours=x` would read as ours
+  const name = line.replace(/^[\s=]+/, '').split(/[=;]/)[0]!.trim()
   // Our own name, with or without the prefix, is not the app's
   if (name === passCookie || name.replace(/^__Host-|^__Secure-/i, '') === passCookie.replace(/^__Host-/, '')) return null
   return line.split(';').filter((part, index) => index === 0 || !/^\s*domain\s*(?:=|$)/i.test(part)).join(';')

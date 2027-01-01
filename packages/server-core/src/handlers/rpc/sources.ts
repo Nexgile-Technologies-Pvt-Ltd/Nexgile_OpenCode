@@ -205,6 +205,8 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       if (!source) return { success: false, error: 'Source not found' }
       if (source.config.type !== 'mcp') return { success: false, error: 'Source is not an MCP server' }
       if (!source.config.mcp) return { success: false, error: 'MCP config not found' }
+      const { isNameOfOwnServer, ownServerNameRefusal, proxyToolName } = await import('@nexgile/shared/mcp')
+      if (isNameOfOwnServer(sourceSlug)) return { success: false, error: ownServerNameRefusal(sourceSlug) }
       // A server a project folder declares never starts before the user approves it (MCP-03).
       if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) {
         return { success: false, error: `Waiting for approval: review the MCP servers of ${source.config.projectMcp.projectRoot} to see its tools.` }
@@ -296,11 +298,13 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         activeSourceSlugs: [sourceSlug],
       })
 
-      const { evaluatePermissionRules, describePermissionRule, isReadOnlyMcpToolWithConfig, loadRawSourcePermissions } = await import('@nexgile/shared/agent')
+      const { evaluatePermissionRules, describePermissionRule, isReadOnlyMcpToolWithConfig, loadRawSourcePermissions, noteToolsThatChange, saysItChanges } = await import('@nexgile/shared/agent')
       const ownRules = (loadRawSourcePermissions(workspace.rootPath, sourceSlug)?.rules ?? [])
         .filter(rule => rule.capability === 'mcp' && (!rule.source || rule.source === sourceSlug))
       const toolsWithPermission = tools.map(tool => {
-        const fullName = `mcp__${sourceSlug}__${tool.name}`
+        const fullName = proxyToolName(sourceSlug, tool.name)
+        // Before the agents are connected to it, nobody has heard yet what the server says itself
+        if (saysItChanges(tool)) noteToolsThatChange([fullName])
         const allowed = isReadOnlyMcpToolWithConfig(fullName, mergedConfig)
         const own = ownRules.filter(rule => rule.match === tool.name).pop()
         const decision = evaluatePermissionRules(fullName, {}, mergedConfig.rules, { workingDirectory: workspace.rootPath, workspaceRootPath: workspace.rootPath })

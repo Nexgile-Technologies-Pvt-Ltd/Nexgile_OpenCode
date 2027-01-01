@@ -7,6 +7,9 @@
 {{- end }}
 {{- $kubernetes := dict "namespace" $namespace "runtimeClass" $boxes.runtimeClass "nodeSelector" $boxes.nodeSelector "tolerations" $boxes.tolerations "pullSecrets" .Values.image.pullSecrets }}
 {{- $own := dict "listen" "0.0.0.0:4160" "name" $name "image" (include "agents.boxImage" .) "key" (dict "file" "/run/secrets/boxes/key") "kubernetes" $kubernetes }}
+{{- if $boxes.keySecret.oldKey }}
+{{- $_ := set $own "oldKey" (dict "file" "/run/secrets/boxes/old-key") }}
+{{- end }}
 {{- if .Values.browser.enabled }}
 {{- $_ := set $own "browser" (merge (dict "image" (include "agents.browserImage" .)) .Values.browser.settings) }}
 {{- end }}
@@ -144,7 +147,7 @@ spec:
           secret:
             secretName: {{ required "boxes.keySecret.name is missing: the Secret with the key that the Runtime sends to the service of the boxes." $boxes.keySecret.name }}
             defaultMode: 0440
-            items: [{ key: {{ $boxes.keySecret.key }}, path: key }]
+            items: [{ key: {{ $boxes.keySecret.key }}, path: key }{{ with $boxes.keySecret.oldKey }}, { key: {{ . }}, path: old-key }{{ end }}]
         {{- with .Values.extraAuthorities.configMap }}
         - name: authorities
           configMap: { name: {{ . }} }

@@ -560,6 +560,72 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     expect((await me(BASE, made.person!.cookie, { fetch: app.fetch })).body.user).toMatchObject({ email: guest, emailVerified: false })
   })
 
+  /** A sign-in through the provider of this organisation by the link with its name, where the provider says `email`. */
+  async function bySlug(o: SsoOrg, email: string): Promise<SsoSignIn> {
+    const start = await app.fetch(`${BASE}/api/v1/auth/sso/${o.org.slug}`, { redirect: 'manual' })
+    const page = new URL(start.headers.get('location') ?? '')
+    page.searchParams.set('login_hint', email)
+    return sessionOf(await callback(await authorize(page.toString(), BASE), bindingOf(start.headers), { fetch: app.fetch }), email)
+  }
+  const person = async (id: string) => ((await w.t.admin`select primary_email::text as email, email_verified from users where id = ${id}`) as Array<{ email: string | null; email_verified: boolean }>)[0]
+
+  test('an account that another company opened with an address of ours, which nobody proved, is not the one our provider signs in', async () => {
+    const o = await ssoOrg()
+    const other = await ssoOrg()
+    await activated(o, { jitEnabled: true, defaultRole: 'editor' })
+    await activated(other, { jitEnabled: true })
+    const address = `boss@${o.domain}`
+    // the provider of the other company says what it likes: the account is made with an address that is not proved
+    const made = (await bySlug(other, address)).person!
+    expect(await person(made.userId)).toEqual({ email: address, email_verified: false })
+
+    const boss = (await ssoSignIn(address)).person!
+    expect(boss.userId).not.toBe(made.userId)
+    expect(await person(boss.userId)).toEqual({ email: address, email_verified: true })
+    expect(await membership(o.org.id, boss.userId)).toBe('editor')
+    expect(await membership(o.org.id, made.userId)).toBeNull()
+    // whoever opened the other account keeps it, without the address, and sees nothing of this organisation
+    expect(await person(made.userId)).toEqual({ email: null, email_verified: false })
+    const again = (await bySlug(other, address)).person!
+    expect(again.userId).toBe(made.userId)
+    for (const who of [made, again]) expect((await app.call(who, 'GET', `/api/v1/orgs/${o.org.id}`, undefined)).status).toBe(404)
+    expect((await ssoSignIn(address)).person!.userId).toBe(boss.userId)
+  })
+
+  test('people whom a provider of the same organisation signed in before the domain was verified keep their account with the next provider', async () => {
+    const o = await ssoOrg()
+    await w.t.admin`update org_domains set state = 'pending', verified_at = null where org_id = ${o.org.id}`
+    const first = await activated(o, { jitEnabled: true })
+    const before = (await bySlug(o, `early@${o.domain}`)).person!
+    expect(await person(before.userId)).toEqual({ email: `early@${o.domain}`, email_verified: false })
+    await w.t.admin`update org_domains set state = 'verified', verified_at = now() where org_id = ${o.org.id}`
+    expect((await app.call(o.owner, 'POST', `${providers(o)}/${first.id}/disable`, undefined)).status).toBe(200)
+    await activated(o, { jitEnabled: true })
+    expect((await ssoSignIn(`early@${o.domain}`)).person!.userId).toBe(before.userId)
+    expect((await person(before.userId))!.email_verified).toBe(true)
+  })
+
+  test('a domain that another organisation has proved since: the provider of the one before no longer signs its people in', async () => {
+    const o = await ssoOrg()
+    const next = await ssoOrg()
+    await activated(o, { jitEnabled: true })
+    await activated(next, { jitEnabled: true })
+    const address = `pat@${o.domain}`
+    const pat = (await ssoSignIn(address)).person!
+    expect(await person(pat.userId)).toEqual({ email: address, email_verified: true })
+    // without the domain it goes on as before, as after a mistake in the DNS
+    await w.t.admin`update org_domains set state = 'lapsed', lapsed_since = now() where org_id = ${o.org.id}`
+    await w.t.admin`update users set email_verified = true where id = ${pat.userId}`
+    await w.t.admin`update org_domains set domain = ${o.domain} where org_id = ${next.org.id}`
+
+    expect(await bySlug(o, address)).toEqual({ location: '/sign-in?error=domain_not_allowed', person: null })
+    expect((await orgAudit(o.org.id, 'auth.sso.sign_in.failed')).map((r) => r.details.reason)).toEqual(['domain_not_allowed'])
+    expect(await person(pat.userId)).toEqual({ email: address, email_verified: true })
+    // the one that has the domain now signs them in to the account they have
+    const now = (await ssoSignIn(address)).person!
+    expect([now.userId, await membership(next.org.id, now.userId)]).toEqual([pat.userId, 'viewer'])
+  })
+
   test("OPS-04's signal: each failed sign-in beyond the 20th of one organisation within 10 minutes counts sso_sign_in_failures_excess_total", async () => {
     const o = await ssoOrg()
     const p = await activated(o)

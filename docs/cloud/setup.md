@@ -77,6 +77,9 @@ app they connected gets nothing from it.
 that ended or that the colleague called done too early: what they had open they have again. They get a new email with a new link,
 and the old link stops working. It takes the same right as handing over.
 
+When whoever handed a step over leaves the organisation, the step stays open for its seven days. An owner or an admin sees it under
+Settings, Members, **Withdraw what they set up**, also while they remove that person, and takes it back there or on the Setup page.
+
 What they set up stays. A step that ended stays on the Setup page, with the note, until the step is done, for at most 7 days. Then
 its row is deleted ([retention](../privacy/data-inventory.md)).
 

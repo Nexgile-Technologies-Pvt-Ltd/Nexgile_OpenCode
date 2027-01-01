@@ -386,7 +386,7 @@ test.describe('shown to others, as one way (#2298)', () => {
     { how: 'with the keyboard only', size: { width: 1440, height: 900 }, hand: keyboardOf },
     { how: 'at 390 pixels', size: { width: 390, height: 844 }, hand: () => pointer },
   ]) {
-    test(`@slow ${how}: an app, a chat and a page are shared, looked at, written about and ended`, async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+    test(`@slow ${how}: an app, a chat and a page are shared, looked at, written about and ended`, async ({ page, browser, browserName, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
       test.setTimeout(480_000)
       page.setDefaultTimeout(20_000)
       page.setDefaultNavigationTimeout(90_000)
@@ -487,7 +487,12 @@ test.describe('shown to others, as one way (#2298)', () => {
       await expect.poll(async () => (await words()) !== null, { timeout: 15_000, message: 'the card for the comment' }).toBe(true)
       const frame = (await words())!
       if (byVictor === pointer) await frame.locator('#text').fill('Is it ready, this button?')
-      else { await expect(frame.locator('#text')).toBeFocused(); await victor.keyboard.type('Is it ready, this button?') }
+      else {
+        // Safari's engine lets a window of another address take the keyboard into a field only with a key that is pressed in it
+        if (browserName === 'webkit') await byVictor.write(frame.locator('#text'), '')
+        await expect(frame.locator('#text')).toBeFocused()
+        await victor.keyboard.type('Is it ready, this button?')
+      }
       await shot(victor, `${mark}-5-comment`)
       await byVictor.press(frame.getByRole('button', { name: 'Send to the chat' }))
       await expect.poll(() => barSays(victor, 'Your comment is in the chat.').then(async said => said || (await frame.getByText('Your comment is in the chat.').count()) > 0), { timeout: 30_000 }).toBe(true)

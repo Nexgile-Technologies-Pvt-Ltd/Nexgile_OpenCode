@@ -4,6 +4,7 @@
  */
 import { PARITY_LEVELS, PARITY_LIMITS, PARITY_SHOWS, type FeatureTreeNode, type ParityCounts, type ParityEntity, type ParityEventKind, type ParityGone, type ParityItem, type ParityLevel, type ParityLookAgain, type ParityPlan, type ParityResult, type ParityShow, type ParityState } from '@nexgile/platform-client'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
+import { nameInWhole } from '../by-name'
 import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -208,7 +209,7 @@ export function nodesInside(nodes: readonly FeatureTreeNode[], folder: { id: str
 }
 
 /** "Checkout: REQ-PAY-001", or the feature's name with the rule's first words. */
-export const entityLabel = (e: Pick<ParityEntity, 'name' | 'ref' | 'text'>): string => (e.ref ? `${e.name}: ${e.ref}` : e.text ? `${e.name}: ${e.text.slice(0, 80)}` : e.name)
+export const entityLabel = (e: Pick<ParityEntity, 'name' | 'ref' | 'text'>): string => (e.ref ? nameInWhole(e.name, e.ref) : e.text ? nameInWhole(e.name, e.text.slice(0, 80)) : e.name)
 
 // ---- what goes wrong ----
 

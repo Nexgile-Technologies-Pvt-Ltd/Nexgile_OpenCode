@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentItem, type StudioAgentList, type StudioAgentPlace, type StudioAgentQuery } from '@nexgile/platform-client'
+import { folded as searched } from '../../text-search/looked-for.ts'
 import { packageReading } from '../reading/index.ts'
 import { listRuntimes, type RuntimeRow } from '../runtimes/store.ts'
 import type { AgentSays } from './says.ts'
@@ -80,9 +81,8 @@ export async function readAll(tx: OrgTx, files: readonly db.OneFile[], until = r
   return said
 }
 
-/** The marks that people and keyboards write for an apostrophe, as in apps/web/src/shell/find-words.ts. */
-const APOSTROPHES = /['’‘ʼʹʻ`´′]/g
-export const folded = (text: string): string => text.replace(APOSTROPHES, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+/** As in every search, and a text without its vowel points finds the one that has them. */
+export const folded = (text: string): string => searched(text).replace(/\p{M}/gu, '')
 
 export const idOf = (path: string): string => path.slice('agents/'.length, -'.yaml'.length)
 export const ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })

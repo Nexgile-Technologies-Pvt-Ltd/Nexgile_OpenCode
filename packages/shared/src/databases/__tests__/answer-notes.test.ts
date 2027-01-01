@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { isBesideNote, isKnownNote, neverThere, noteInWords, notesForReaders, notOfTime, onlyOne } from '../answer-notes.ts';
+import { isBesideNote, isKnownNote, neverThere, noLineFor, noteInWords, notesForReaders, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { restsInWords } from '../missing.ts';
 
@@ -19,7 +19,9 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Claims" has no number in 12 of these 1200 lines, because one of its sources has nothing of that time yet, and that is not 0. Say so, and do not write 0.', '“Claims” has no number in 12 of 1,200 rows, because one of its systems has nothing of that time yet. That is not 0.'],
   [onlyOne('Turnover', ['Complaints']), 'Only “Turnover” stands here. Ask for this by itself: Complaints.'],
   [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
-  ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'In none of these rows is what belongs to no "Region": "Turnover" 120.50 EUR.'],
+  ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'What has no Region is not shown here: Turnover €120.50.'],
+  ['What belongs to no "Region" and "City, as written" is in none of these lines: "Turnover" -21339.7 EUR, "Orders" 1204 and "Returned" 4.5 %. Say so.', 'What has no Region and City, as written is not shown here: Turnover -€21,339.70, Orders 1,204, and Returned 4.5%.'],
+  ['What belongs to no "Region" is in none of these lines: "Last order" 2026-12-01. Say so.', 'What has no Region is not shown here: "Last order" 2026-12-01.'],
   ['The first row of "Claims" is of 2026-11-28. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.', '“Claims” begins on Nov 28, 2026. Nothing is known of it before that day, so a part of the time is missing in this number.'],
   ['"Active customers" looks back 90 days. It counts 2026-10-03 to 2026-12-31 here.', '“Active customers” looks back 90 days: here it counts Oct 3, 2026 to Dec 31, 2026.'],
   ['"Active customers" looks back 1 quarter from the last day of each line.', '“Active customers” looks back 3 months from the last day of each line.'],
@@ -41,6 +43,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [notOfTime('2025'), 'The question names 2025, and this number is not of that time. It counts what is there now.'],
   [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
+  [noLineFor(['Birch Trade', 'Oak, Ash and Sons']), 'Nothing was found for Birch Trade and Oak, Ash and Sons.'],
   ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
   ["Counted without a number of the company: most of them take only the rows of order with state != 'cancelled' and not customer.is_test, and this question says nothing about that.", "All rows of order count here. Most numbers of the company take only those with state != 'cancelled' and not customer.is_test."],
   ["Looked for among all rows of order: most numbers of the company take only those with state != 'cancelled', and this question says nothing about that.", "Looked for among all rows of order. Most numbers of the company take only those with state != 'cancelled'."],

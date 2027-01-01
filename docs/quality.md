@@ -364,13 +364,21 @@ Conventions for web pages, on top of the desktop's above:
   with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
 - **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
   with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
-  were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
+  were asked for), `useKeptLength` (a list that reads itself again as long as it is), and `useKeptOpen`, `useKeptLine`, `useKeptLines` and `useKeptTurned`
+  (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`; a list with `usePagedList` has it already, and a
+  part of the page that scrolls by itself, also to the side, such as a board, gets a name of its own in `data-keeps-place`. In the
   Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`, for what somebody looks for in a list and ticks there too. A `<details>` is
   open again without more.
 - **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document
   itself (`firstFiles()` of `@nexgile/ui/first-files`, a plugin of each Vite config) then load the page again once its address answers, with longer and
   longer waits, and say what is wrong from the third time on. A style sheet alone is asked for without that. The Runtime lets these lines in by their
-  sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for `fetchCode` and `OpenPage`.
+  sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for the next point.
+- **So may the files of a part that is loaded later**, and then Chrome (153 does, 159 does not) and Safari answer every further `import()` that needs
+  the file with the loss, until the page is loaded again. So nothing runs before all its files are there: `lateFiles()` of `@nexgile/ui/late-files`, a
+  plugin of each Vite config, puts `packages/ui/src/lib/fetched-first.ts` around every `import()` of a build. It asks once more for what was lost, and a
+  part that did not come all the same comes the next time in every browser. The code needs nothing for it: `fetchCode`, `lazyPart` and `OpenPage` ask
+  again and say what is missing, and a button that loads a library asks again when it is pressed again. Chromium is newer on some machines than on
+  GitHub: `NEXGILE_BROWSER_AT` of `late-files.browser.test.ts` takes one that runs elsewhere.
 - **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
   `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
 - **Ctrl+Z brings a person's own words back after a press that wrote over them.** A browser forgets what was typed in a field as soon as the page writes

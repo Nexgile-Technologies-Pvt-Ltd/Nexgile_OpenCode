@@ -281,7 +281,6 @@ export async function killSubprocessGracefully(this: PiAgent, timeoutMs = 2_000)
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
   this.subprocessReadyReject = null;
-  this.callbackPort = 0;
   this.preToolMetadataByCallId.clear();
   this.adapter.resetRecoveryState();
 
@@ -333,7 +332,6 @@ export function killSubprocess(this: PiAgent): void {
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
   this.subprocessReadyReject = null;
-  this.callbackPort = 0;
   this.preToolMetadataByCallId.clear();
 
   // Clear any in-flight overflow/auto-retry recovery state so a stale

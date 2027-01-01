@@ -4,8 +4,9 @@
  */
 import { written } from '@nexgile/agent-spec/signs'
 import type { COMPANY_MAP_NUMBER_ROUTES, CompanyMapNumberOffer, PlatformClient } from '@nexgile/platform-client'
-import { useAnswer } from '../cloud/use-answer'
+import { isGone, useAnswer } from '../cloud/use-answer'
 import { formatList, formatNumber } from '../format'
+import { SecondaryButton } from '../pages/page-parts'
 import { useMapText } from '../studio/ontology/map-text'
 
 export type NumbersClient = Pick<PlatformClient<typeof COMPANY_MAP_NUMBER_ROUTES>, 'call'>
@@ -32,6 +33,14 @@ export function SplitBy({ id, revision, orgId, client }: { id: string; revision:
   })
   // whoever may not ask it reads the rest of the page as before
   const offer = read.isOther ? null : read.value?.offer
+  if (read.error !== null && !isGone(read.error)) {
+    return (
+      <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-number-splits="failed">
+        <p role="status" className="text-secondary">{t('companyMap.card.splitNotRead')}</p>
+        <SecondaryButton onClick={read.again}>{t('common.retry')}</SecondaryButton>
+      </div>
+    )
+  }
   if (!offer) return null
   const { groups, single } = groupsOf(offer.splits)
   return (

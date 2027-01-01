@@ -3,6 +3,7 @@
  * and kinds of record, and below it each step with its conditions and its way back. Editors change it here; everyone who
  * reads the project reads it, and prints it.
  */
+import { useKeptMost } from '../../../shell/kept-place'
 import { SPECS_LIST } from '../../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -139,7 +140,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const [dialog, setDialog] = useState<{ of: Dialog; opened: Transition } | null>(null)
   const [{ steps: filter }, setFilter] = useChoicesInAddress<{ steps: Filter }>(ALL_STEPS, { steps: Object.keys(FILTERS) as Filter[] })
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useKeptMost('transition-steps', ROWS, filter)
   const [printing, setPrinting] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const round = useRef(0)
@@ -247,7 +248,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-3" data-print-hide="">
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor="transition-filter" className="text-label-sm font-medium">{t('specs.transition.filter.label')}</label>
-              <select id="transition-filter" className={SPECS_FIELD} value={filter} onChange={(event) => { setFilter({ steps: event.target.value as Filter }); setRows(ROWS) }} data-transition-filter="">
+              <select id="transition-filter" className={SPECS_FIELD} value={filter} onChange={(event) => setFilter({ steps: event.target.value as Filter })} data-transition-filter="">
                 {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{t(FILTERS[f])}</option>)}
               </select>
             </div>

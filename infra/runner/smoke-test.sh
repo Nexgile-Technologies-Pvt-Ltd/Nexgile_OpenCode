@@ -323,7 +323,7 @@ if [ "$(exsh 'command -v node')" = /usr/local/bin/node ] && pty_line="$(ex node 
 else
   fail "the terminal's PTY host: ${pty_line:-node on PATH is $(exsh 'command -v node')}"
 fi
-# RUN-13: the editor's language servers: Node.js 22, typescript-language-server and TypeScript in the production
+# RUN-13: the editor's language servers: Node.js 24, typescript-language-server and TypeScript in the production
 # install, and Pyright's language server on PATH
 node_version="$(exsh 'node --version')"
 if [[ "$node_version" == v22.* ]]; then pass "Node.js $node_version"; else fail "node --version is '$node_version', not v22"; fi

@@ -34,6 +34,7 @@ import { useKnownSession } from '../shell/session'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
+import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import { UsesNoAiPage } from '../shell/UsesNoAiPage'
 import { HandedStep } from '../setup-step/HandedStep'
 import { useGroupsOn } from '../studio/gaps'
@@ -101,6 +102,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   /** The page that the navigation marks: this one, or the one that it is opened from. */
   const navId = def?.under ?? pageId
   const activeLink = useRef<HTMLAnchorElement>(null)
+  const area = useFillsFromAbove()
   useEffect(() => {
     activeLink.current?.scrollIntoView({ block: 'nearest' })
   }, [navId, pages])
@@ -133,7 +135,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
 
   if (org.handedStep) {
     return (
-      <div className="min-h-full" data-org-settings="" data-settings-content="">
+      <div ref={area} className="min-h-full" data-org-settings="" data-settings-content="">
         <ScrollDialogBodyContext.Provider value={true}><Suspense fallback={loading}>{content}</Suspense></ScrollDialogBodyContext.Provider>
       </div>
     )
@@ -204,7 +206,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
       </nav>
       <WayBack orgSlug={org.slug} />
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
-      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:col-start-2 md:row-span-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+      <div key={pageId} ref={area} data-settings-content="" className="min-w-0 flex-1 md:col-start-2 md:row-span-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
         <ScrollDialogBodyContext.Provider value={true}>
           <Suspense fallback={loading}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>

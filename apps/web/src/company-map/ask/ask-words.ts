@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { checkOf, numberInWords } from '@nexgile/shared/databases/answer-words'
+import { checkOf, lineName, numberInWords } from '@nexgile/shared/databases/answer-words'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { numberWords as inWords } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
@@ -43,7 +43,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   const checked = checkOf(card.check, activeLanguage())
   const { beside, below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
   const said = (all: readonly string[]) => (all.length === 0 ? [] : [all.map(plain).join('\n\n')])
-  const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(label)}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
+  const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(lineName(label, (key) => t(key)))}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
   const facts = [
     [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),

@@ -6,6 +6,7 @@
 
 import { join } from 'path'
 import { readFile, writeFile, mkdir } from 'fs/promises'
+import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
 
 // validateSpawnAttachmentPath removed — use shared validateFilePath from @nexgile/server-core/handlers
 
@@ -61,6 +62,7 @@ export async function savePiTurnAnchor(sessionPath: string, messageId: string, a
   index.anchors[messageId] = anchorId
 
   const filePath = getPiTurnAnchorsPath(sessionPath)
+  mustNotLeadOut(filePath)
   await mkdir(join(sessionPath, 'meta'), { recursive: true })
   await writeFile(filePath, JSON.stringify(index), 'utf-8')
 }
@@ -174,6 +176,7 @@ export async function saveClaudeTurnAnchor(
   }
 
   const filePath = getClaudeTurnAnchorsPath(sessionPath)
+  mustNotLeadOut(filePath)
   await mkdir(join(sessionPath, 'meta'), { recursive: true })
   await writeFile(filePath, JSON.stringify(index), 'utf-8')
 }

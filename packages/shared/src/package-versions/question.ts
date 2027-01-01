@@ -82,7 +82,7 @@ function spansOf(text: string): VersionSpan[] | null {
   const out: VersionSpan[] = []
   let rest = text
   for (const [form, read] of [
-    [/([[(])\s*([^\s,[\]()]*)\s*,\s*([^\s,[\]()]*)\s*([\])])/, (found: RegExpExecArray) => {
+    [/([[(])\s*(?:([^\s,[\]()]+)\s*)?,\s*(?:([^\s,[\]()]+)\s*)?([\])])/, (found: RegExpExecArray) => {
       const [, open, from, to, close] = found as unknown as [string, string, string, string, string]
       if ((from && !VERSION.test(from)) || (to && !VERSION.test(to)) || (!from && !to)) return null
       return { ...(from ? { from: { version: from, isIn: open === '[' } } : {}), ...(to ? { to: { version: to, isIn: close === ']' } } : {}) }

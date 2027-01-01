@@ -15,6 +15,7 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 import type { StudioDecisionTable, StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -166,6 +167,8 @@ const expectFocusKept = (page: Page) => expect.poll(() => page.evaluate(() => do
 
 test('a table from a DMN file goes into the library and into a second project, and a newer version of it too', async ({ page, org, addMember, browser }) => {
   test.slow()
+  // one about another test of the same person lay over "Put into the library"
+  await closeMessages(page)
   const second = await member(org, addMember, 'admin')
   await page.setViewportSize({ width: 1440, height: 1000 })
   const [first, other] = [await makeProject(page.request, org, 'Late deliveries', example('delays')), await makeProject(page.request, org, 'Letters to customers', example('delays'))]

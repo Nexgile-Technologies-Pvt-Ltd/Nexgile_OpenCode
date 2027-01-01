@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, ChevronDown, Circle, GitPullRequest } from 'lucide-react'
 import type { SpecWorkPlan, WorkPlanItem, WorkPlanRun, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
+import { useKeptTurned } from '../../shell/kept-place'
 import { ItemLink } from '../items/ItemLink'
 import { initialsOf } from '../items/model'
 import { STATUS_ICONS } from '../items/status-icons'
@@ -164,7 +165,7 @@ export function WorkPlanTree({ plan, place, lead, ticketsOf = NO_TICKETS }: Work
   const { t } = useTranslation()
   const id = useId()
   // what a person opened or closed stays so when the plan is read again
-  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [turned, setTurned] = useKeptTurned('stories')
   const [first] = useState(() => openAtFirst(plan))
   const isOpen = (story: string) => turned.get(story) ?? first.has(story)
   return (

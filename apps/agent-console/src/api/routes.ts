@@ -3571,6 +3571,7 @@ export interface ApiRoutes {
         name: string
         shownName: string
         email: string | null
+        addressTakenAt: string | null
         lastSeenAt: string | null
         roles: Array<{
           role: string
@@ -20455,6 +20456,7 @@ export interface ApiRoutes {
         at: string
       } | null
       service: "there" | "none" | "silent"
+      why: string | null
       state: {
         way: "gvisor" | "container" | "e2b" | null
         why: string | null
@@ -20504,6 +20506,7 @@ export interface ApiRoutes {
         at: string
       } | null
       service: "there" | "none" | "silent"
+      why: string | null
       state: {
         way: "gvisor" | "container" | "e2b" | null
         why: string | null

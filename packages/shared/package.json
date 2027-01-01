@@ -29,6 +29,7 @@
     "./account/types": "./src/account/types.ts",
     "./agent/command-timeout": "./src/agent/core/command-timeout.ts",
     "./agent/cloud-path-guard": "./src/agent/core/cloud-path-guard.ts",
+    "./agent/project-files": "./src/agent/core/project-files.ts",
     "./agent/session-callbacks": "./src/agent/session-scoped-tool-callback-registry.ts",
     "./agent/owner-settings-guard": "./src/agent/core/owner-settings-guard.ts",
     "./agent/shared-chat-guard": "./src/agent/core/shared-chat-guard.ts",
@@ -145,6 +146,7 @@
     "./sandbox": "./src/sandbox/index.ts",
     "./sandbox/egress-proxy": "./src/sandbox/egress-proxy.ts",
     "./sandbox/command-launcher": "./src/sandbox/command-launcher.ts",
+    "./sandbox/script-launch": "./src/sandbox/script-launch.ts",
     "./sandbox/http-relay": "./src/sandbox/http-relay.ts",
     "./sandbox/graphics": "./src/sandbox/graphics.ts",
     "./sandbox/own-system": "./src/sandbox/own-system.ts",
@@ -374,9 +376,12 @@
     "./utils/written-address": "./src/utils/written-address.ts",
     "./utils/child-command-wrapper": "./src/utils/child-command-wrapper.ts",
     "./utils/append-lines": "./src/utils/append-lines.ts",
+    "./utils/file-place": "./src/utils/file-place.ts",
     "./utils/new-work-guard": "./src/utils/new-work-guard.ts",
     "./utils/front-matter-safety": "./src/utils/front-matter-safety.ts",
     "./utils/redaction": "./src/utils/redaction.ts",
+    "./utils/program-files": "./src/utils/program-files.ts",
+    "./utils/written-out": "./src/utils/written-out.ts",
     "./utils/redaction-in-markdown": "./src/utils/redaction-in-markdown.ts",
     "./utils/logo": "./src/utils/logo.ts",
     "./utils/mermaid-source": "./src/utils/mermaid-source.ts",
@@ -636,11 +641,10 @@
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/sheet-cells": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
-    "@isaacs/ttlcache": "^2.1.4",
     "@leeoniya/ufuzzy": "^1.0.19",
     "bash-parser": "^0.5.0",
     "croner": "^10.0.1",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.3",
     "filtrex": "^3.1.0",
     "glob": "^15.0.15",
     "date-fns": "^4.4.0",
@@ -655,7 +659,10 @@
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-codemode": "1.12.0",
     "@earendil-works/pi-coding-agent": "1.12.0",
-    "beautiful-mermaid": "*"
+    "beautiful-mermaid": "*",
+    "marked": "^17.0.6",
+    "marked-cjk-friendly": "0.1.4",
+    "open": "^11.0.4"
   },
   "peerDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.354",
@@ -664,7 +671,6 @@
   },
   "devDependencies": {
     "@nexgile/agent-resources": "workspace:*",
-    "@types/shell-quote": "^1.7.5",
-    "@types/uuid": "^11.0.0"
+    "@types/shell-quote": "^1.7.5"
   }
 }

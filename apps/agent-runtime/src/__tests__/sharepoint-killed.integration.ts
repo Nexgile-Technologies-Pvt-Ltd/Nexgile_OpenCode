@@ -169,7 +169,7 @@ const isThereOnce = async (all: { pages: readonly string[]; lists: readonly stri
 }
 
 test(`two programs are killed ${KILLS} times while 53 runs work in SharePoint and Outlook with one account: every page, list, copy, right and folder is there once`, async () => {
-  const soon = () => Bun.sleep(Math.random() * KILLS * 550)
+  const soon = () => programs.amongTheFalls(KILLS)
   // the start has to know which files were there before new ones come
   await programs.start()
   await untilSame('the first look', () => programs.t.owner`select remembered is not null as "isKnown" from app_starts`, [{ isKnown: true }])

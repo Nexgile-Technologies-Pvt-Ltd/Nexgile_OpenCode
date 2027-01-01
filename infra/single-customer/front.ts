@@ -15,10 +15,12 @@ import { createServer as createPlainServer, request as askUpstream, type Incomin
 import { createServer } from 'node:https'
 import { connect, type AddressInfo, type Socket } from 'node:net'
 import { lookup } from 'node:dns/promises'
+import { existsSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { pipeline } from 'node:stream'
 import { isPlatformPath } from '../../apps/web/build/dev-proxy.ts'
-import { answerStatic, loadSite, type StaticSite } from '../../apps/web/scripts/serve-dist.ts'
-import { placedTexts, type SiteNames } from './names.ts'
+import { answerStatic, loadSite, siteFile, type StaticSite } from '../../apps/web/scripts/serve-dist.ts'
+import { placedText, placedTexts, type SiteNames } from './names.ts'
 
 const LOOK_MS = 1_000
 const KEPT_ALIVE_MS = 75_000
@@ -32,6 +34,8 @@ const OF_THE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'pr
 export interface FrontOptions {
   /** The folder with `app/` and `frames/`: the web app's `dist` and `dist-frames`. */
   web: string
+  /** The folder of every version (`versions/`), each with such a folder `web/`: a page that was opened before an update finds the files of its own version there. Null: this one alone. */
+  versions?: string | null
   names: SiteNames
   tls: { cert: string; key: string }
   /** `host:port`. Every address that the name has is a copy of platform-api. */
@@ -136,7 +140,27 @@ export async function startFront(o: FrontOptions): Promise<Front> {
   const platform = new Copies(o.platform, '/readyz', addressesOf, log)
   const storage = new Copies(o.storage, '/healthz', addressesOf, log)
   const site = (folder: string, spaFallback: boolean): StaticSite => loadSite(`${o.web}/${folder}`, spaFallback, placedTexts(`${o.web}/${folder}`, o.names))
-  const sites = new Map([[o.names.app, site('app', true)], [o.names.frames, site('frames', false)]])
+  const sites = new Map([[o.names.app, { folder: 'app', site: site('app', true) }], [o.names.frames, { folder: 'frames', site: site('frames', false) }]])
+  /**
+   * A file of the code that this version does not have, of another one that lies beside it. A page loads much of its code only when somebody needs it, also what it takes to send a form.
+   * Whoever had it open while the version changed, forwards or back, goes on with the version that they have; `pack.ts` leaves the one before in its place. The names of
+   * these files hold a sum of what is in them, so none is ever taken for another.
+   */
+  const ofAnotherVersion = (folder: string, path: string): StaticSite | null => {
+    if (!o.versions || !path.startsWith('/assets/')) return null
+    for (const version of readdirSync(o.versions)) {
+      const dir = resolve(o.versions, version, 'web', folder)
+      if (dir === resolve(o.web, folder) || !existsSync(join(dir, '_headers.json'))) continue
+      const texts = new Map<string, string>()
+      const other = loadSite(dir, false, texts)
+      const file = siteFile(other, path)
+      if (!file || !existsSync(file)) continue
+      const text = placedText(file, o.names)
+      if (text !== null) texts.set(file, text)
+      return other
+    }
+    return null
+  }
   const { previews } = o.names
   const isPreview = (host: string): boolean => previews !== null && host.endsWith(`.${previews}`)
   /** Whether platform-api answers there. */
@@ -144,8 +168,12 @@ export async function startFront(o: FrontOptions): Promise<Front> {
   const packed = new Map<string, Uint8Array<ArrayBuffer>>()
   const open = new Set<Socket>()
 
-  async function serve(from: StaticSite, req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const answer = answerStatic(from, new Request(new URL(req.url ?? '/', `https://${req.headers.host}`), { method: req.method }))
+  async function serve(folder: string, from: StaticSite, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', `https://${req.headers.host}`)
+    const asked = () => new Request(url, { method: req.method })
+    let answer = answerStatic(from, asked())
+    const other = answer.status === 404 ? ofAnotherVersion(folder, url.pathname) : null
+    if (other) answer = answerStatic(other, asked())
     const head = Object.fromEntries(answer.headers)
     const type = head['content-type'] ?? ''
     if (req.method !== 'GET' || !answer.body) {
@@ -156,7 +184,7 @@ export async function startFront(o: FrontOptions): Promise<Front> {
     if (PACKED.test(type) && bytes.length >= PACK_FROM_BYTES) {
       head.vary = head.vary ? `${head.vary}, Accept-Encoding` : 'Accept-Encoding'
       if (/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
-        const key = `${req.headers.host} ${answer.status} ${new URL(req.url ?? '/', 'https://x').pathname}`
+        const key = `${req.headers.host} ${answer.status} ${url.pathname}`
         const kept = packed.get(key) ?? Bun.gzipSync(bytes)
         // the paths of pages are many and all the same file: only files are kept
         if (/\.[a-z0-9]+$/i.test(key)) packed.set(key, kept)
@@ -197,7 +225,7 @@ export async function startFront(o: FrontOptions): Promise<Front> {
     if (isPlatforms(host, pathname)) return void passOn(platform, 'platform', req, res)
     const from = sites.get(host)
     if (!from) return plain(res, 421, 'This machine does not answer for that name.')
-    serve(from, req, res).catch((err) => {
+    serve(from.folder, from.site, req, res).catch((err) => {
       log('front.failed', { reason: err instanceof Error ? err.message.slice(0, 200) : 'unknown' })
       if (!res.headersSent) plain(res, 500, 'This did not work.')
       else res.destroy()

@@ -26,7 +26,7 @@ import { byMaker, listenersOf, type Listener } from '../task-triggers/store.ts'
 import { isOn } from '../task-starts/env.ts'
 import type { NewsEnv } from './env.ts'
 import { matchRepository } from './match.ts'
-import { newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, type PullsSeen, type RepositoryEvent } from './news.ts'
+import { isOfWriter, newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, type PullsSeen, type RepositoryEvent } from './news.ts'
 import { calledAt, LOOK_LIMITS, NEWS_MAX, NEWS_PARTS, NoRightToRead, PART_OF, type NewsHost, type NewsPart, type NewsPerson } from './shape.ts'
 import { dropLook, dueLooks, keepFailure, keepFirst, keepIdle, keepLook, takeLook, typesOf, type LookKey, type LookProblem, type LookRow } from './store.ts'
 
@@ -172,14 +172,17 @@ async function hitsOf(env: NewsEnv, tx: OrgTx, listeners: readonly Listener[], r
 
 /** Whether whoever did it may write to the repository. Only they may, by the kind of the event, or the host says so; a program never counts as a person who may. */
 class Writers {
-  private readonly known = new Map<string, Promise<boolean>>()
+  private readonly known = new Map<string, Promise<boolean | null>>()
   constructor(
     private readonly ask: (person: NewsPerson) => Promise<boolean | null>,
     private readonly warn: (err: unknown) => void,
   ) {}
-  may(e: RepositoryEvent): Promise<boolean> {
-    if (e.isByWriter) return Promise.resolve(true)
-    const who = e.by
+  async may(e: RepositoryEvent): Promise<boolean> {
+    return e.isByWriter === true || isOfWriter(e, await this.told(e.by))
+  }
+
+  /** Null: nobody can say it. */
+  private told(who: NewsPerson | null): Promise<boolean | null> {
     const key = who?.id ?? who?.login
     if (!who || !key || who.isProgram) return Promise.resolve(false)
     const known = this.known.get(key)
@@ -187,14 +190,13 @@ class Writers {
     const asked =
       this.known.size >= WRITERS_MAX
         ? Promise.resolve(false)
-        : this.ask(who).then(
-            (may) => may === true,
+        : this.ask(who).catch(
             (err) => {
               // away is not "no": the look is taken again
               const failure = hostFailureOf(err)
               if (!failure || failure.kind === 'rate_limited' || failure.kind === 'unavailable') throw err
               this.warn(err)
-              return false
+              return null
             },
           )
     this.known.set(key, asked)

@@ -8,6 +8,8 @@
  * - Script path is workspace-relative and must resolve inside the workspace
  *   (symlink-aware isPathWithinDirectory).
  * - Child env is NEXGILE_*-only (see buildScriptEnv in utils.ts).
+ * - In a cloud workspace it runs in the sandbox: it reads the workspace's folder,
+ *   and writes to NEXGILE_SCRIPT_DATA_DIR and its page's data folder.
  * - SIGTERM on timeout with a SIGKILL fallback so trapped signals can't hang
  *   the host process. Both reach the programs the script started too.
  * - Page refreshes record their outcome on page.json LAST, making it the
@@ -18,16 +20,18 @@
  */
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import {
   resolveScriptRuntime,
   isPathWithinDirectory,
 } from '@nexgile/session-tools-core';
+import { launchWorkspaceScript } from '../sandbox/script-launch.ts';
 import { createLogger } from '../utils/debug.ts';
-import { recordPageRefresh } from '../pages/storage.ts';
+import { getPageDataPath, recordPageRefresh } from '../pages/storage.ts';
 import { HISTORY_FIELD_MAX_LENGTH } from './constants.ts';
+import { scriptDataDir } from './utils.ts';
 import type { ScriptAction, ScriptActionResult } from './types.ts';
 
 const log = createLogger('script-executor');
@@ -134,12 +138,23 @@ export async function executeScriptAction(
   // --- Spawn (argv, no shell) ---
   const timeoutMs = clampScriptTimeout(action.timeoutMs);
   const spawnArgs = [...argsPrefix, scriptPath, ...(action.args ?? [])];
+  const page = ctx.env.NEXGILE_PAGE_SLUG;
+  let launch: Awaited<ReturnType<typeof launchWorkspaceScript>>;
+  try {
+    mkdirSync(scriptDataDir(ctx.workspaceRootPath), { recursive: true });
+    launch = await launchWorkspaceScript({
+      command, args: spawnArgs, env: ctx.env, cwd: ctx.workspaceRootPath,
+      writable: [scriptDataDir(ctx.workspaceRootPath), ...(page ? [getPageDataPath(ctx.workspaceRootPath, page)] : [])],
+    });
+  } catch (e) {
+    return blockedResult(action, e instanceof Error ? e.message : 'The sandbox could not be started');
+  }
   const startTime = Date.now();
 
   const result = await new Promise<ScriptActionResult>((resolvePromise) => {
-    const child = spawn(command, spawnArgs, {
+    const child = spawn(launch?.command ?? command, launch?.args ?? spawnArgs, {
       cwd: ctx.workspaceRootPath,
-      env: ctx.env,
+      env: launch?.env ?? ctx.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       // A process group of its own, for endWithChildren
       detached: process.platform !== 'win32',
@@ -220,6 +235,8 @@ export async function executeScriptAction(
       }
     });
   });
+
+  launch?.release();
 
   // --- Page refresh completion marker (must be the LAST write of the run) ---
   if (action.page) {

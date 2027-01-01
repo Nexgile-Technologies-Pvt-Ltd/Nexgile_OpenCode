@@ -319,8 +319,48 @@ describe('the catalogue', () => {
   test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
     // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email.
     // A release of Studio is often signed a minute after its approval (#1580), and so are content rules (SAF-1). Notes on a picture are written several at a time (FLW-8), and so are findings that somebody gives away (EVA-8)
+    // Whoever looks at what waits in the library decides about one after the other (#2215)
     // Whoever goes through a list gives one thing after the other to somebody (QAL-1). Whoever looks at a run that waits decides within minutes: no email then
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['automations.run_waits', 'join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.open_point.assigned', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'specs.test_bug.assigned', 'specs.test_case.assigned', 'specs.work_item.assigned', 'studio.answer.not_right', 'studio.finding.given', 'studio.note.named', 'studio.promotion.decided', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['automations.run_waits', 'join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.open_point.assigned', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'specs.test_bug.assigned', 'specs.test_case.assigned', 'specs.work_item.assigned', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.finding.given', 'studio.library.decided', 'studio.note.named', 'studio.promotion.decided', 'studio.proposal.decided', 'studio.release.decided', 'studio.rules.decided', 'studio.unit.no_administrator', 'thread.finished', 'thread.turn_finished'])
+  })
+
+  // Batched, or the reason why one thing that happens cannot send a hundred of them to one person (#2215)
+  test('a kind of message of Studio says how it stays one when much happens at once', () => {
+    const oneAt = new Map<string, string>([
+      ['studio.release.waits', 'one release, which one person asks for and another reads before they say yes'],
+      ['studio.promotion.waits', 'one project on its way to the next Runtime, each asked for by hand'],
+      ['studio.access.let_in', 'an Owner lets themselves into one project'],
+      ['studio.lock.asked', 'one file that somebody has locked, once from each person'],
+      ['studio.lock.ended', 'one lock that somebody ended by hand'],
+      ['studio.rules.waits', 'an organization has one set of rules for content'],
+      ['studio.library.waits', 'one message for everything that one press puts in, and once a day for each thing'],
+      ['studio.proposal.waits', 'one set of cases or one judge, once a day'],
+      ['studio.part.opened', 'Studio has a handful of parts, and each opens once'],
+      ['studio.trial.ends', 'an organization has one trial'],
+      ['studio.hosted.needs_you', 'of one hosted Runtime of the organization'],
+      ['studio.hosted.export_ready', 'an export that somebody asked for'],
+      ['studio.hosted.break', 'of one hosted Runtime of the organization, once for each break'],
+      ['studio.hosted.elsewhere', 'goes to another address while the Runtime is away, once for each break'],
+      ['studio.hosted.planned', 'of one hosted Runtime of the organization, once for each planned break'],
+      ['studio.hosted.limit', 'of one hosted Runtime of the organization, once for each month and limit'],
+      ['studio.hosted.help', 'one door that the organization opened by hand'],
+      ['studio.hosted.help_open', 'one door that an organization opened by hand'],
+      ['studio.hosted.update', 'of one hosted Runtime of the organization, once for each version'],
+      ['studio.hosted.restore', 'one restore that somebody asked for, or of one Runtime that was lost'],
+      ['studio.hosted.takeaway', 'of one hosted Runtime of the organization'],
+      ['studio.hosted.operators', 'to the operators of Nexgile, who look after each Runtime by itself: once a day for each and each trouble'],
+      ['studio.given.decided', 'one project that somebody at Nexgile decided about by hand'],
+      ['studio.given.ended', 'one project that was taken back by hand'],
+      ['studio.given.answered', 'one report, answered by hand'],
+      ['studio.given.waits', 'one project or report, to those at Nexgile who look at each'],
+      ['studio.all_runtimes.weekly', 'one a week'],
+      ['studio.finding.critical', 'one message for everything that one look finds'],
+      ['studio.finding.back', 'one message for everything that one look finds'],
+      ['studio.findings.digest', 'one a day or a week'],
+    ])
+    const ofStudio = ENTRIES.filter(([type]) => type.startsWith('studio.'))
+    expect(ofStudio.filter(([type, { batch }]) => !batch && !oneAt.has(type)).map(([type]) => type), 'batched, or a reason here').toEqual([])
+    expect([...oneAt.keys()].filter((type) => !ofStudio.some(([one, { batch }]) => one === type && !batch)), 'no such kind, or it is batched').toEqual([])
   })
 
   test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {

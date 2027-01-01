@@ -380,6 +380,19 @@ describe('a second file after the change', () => {
     expect((await call(P.editor, 'specs.measurements.delete', { projectId, importId: file.importId! })).status).toBe(404)
   })
 
+  test('worse values come after the suggestion was rejected, and the rejection is undone: they are held against its targets all the same', async () => {
+    const projectId = await aProject()
+    const documentId = await aSpec(projectId)
+    await bring(projectId, nights(10))
+    const made = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, [{ measurement: 'Nightly run: end', margin: 5 }]), 201)
+    const id = made.suggestionId
+    good(await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${id}/reject`))
+    await bring(projectId, nights(11, 30, 10))
+    expect(good<{ undone: Array<{ id: string }> }>(await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/suggestions/undo`, { ids: [id] })).undone).toMatchObject([{ id }])
+    await accept(id)
+    expect((await toCheck(projectId)).items.map((i) => [i.source.anchor, i.source.measurement!.change, i.source.measurement!.beyond])).toEqual([['2.1', { minutes: 10 }, true]])
+  })
+
   test('whoever changes the limit in the sentence changes the target; in words of its own the limit is the one it was set with', async () => {
     const projectId = await aProject()
     const documentId = await aSpec(projectId)

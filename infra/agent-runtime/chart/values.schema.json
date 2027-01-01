@@ -145,7 +145,7 @@
             "tag": { "type": "string" }
           }
         },
-        "keySecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 } } },
+        "keySecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 }, "oldKey": { "type": "string" } } },
         "namespace": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?)?$" }, "create": { "type": "boolean" } } },
         "runtimeClass": { "type": "string", "minLength": 1 },
         "nodeSelector": { "$ref": "#/definitions/words" },
@@ -255,7 +255,7 @@
             "tag": { "type": "string" }
           }
         },
-        "keySecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 } } },
+        "keySecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 }, "oldKey": { "type": "string" } } },
         "replicas": { "type": "integer", "minimum": 1 },
         "atOnce": { "type": "integer", "minimum": 1, "maximum": 32 },
         "resources": { "type": "object" }

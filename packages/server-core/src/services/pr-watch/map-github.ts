@@ -219,9 +219,9 @@ export function mapDetails(details: GqlPullRequestDetails): PrDetails | null {
 }
 
 /**
- * Who may trigger auto-fix: the repository's owner, members and collaborators. Anyone can comment on
- * a public repo's PR, and auto-fix turns feedback into an unattended agent turn — a stranger's comment
- * must never start one.
+ * Who may trigger auto-fix: the repository's owner, members and collaborators, unless GitHub says that
+ * they may not push to it. Anyone can comment on a public repo's PR, and auto-fix turns feedback into an
+ * unattended agent turn — a stranger's comment must never start one.
  */
 const TRUSTED_ASSOCIATIONS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
 
@@ -235,16 +235,16 @@ const TRUSTED_ASSOCIATIONS: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'C
  */
 export function mapReviewSignature(pr: GqlReviewSignaturePr, viewerLogin: string | null): string[] {
   const viewer = viewerLogin?.toLowerCase() ?? null
-  const counts = (login: string | undefined, association: string) =>
-    TRUSTED_ASSOCIATIONS.has(association) && !(viewer && login?.toLowerCase() === viewer)
+  const counts = (login: string | undefined, association: string, mayPush: boolean | undefined) =>
+    TRUSTED_ASSOCIATIONS.has(association) && mayPush !== false && !(viewer && login?.toLowerCase() === viewer)
   const tokens: string[] = []
   for (const thread of pr.reviewThreads.nodes) {
     if (thread.isResolved) continue
-    const latestTrusted = [...thread.comments.nodes].reverse().find(comment => counts(comment.author?.login, comment.authorAssociation))
+    const latestTrusted = [...thread.comments.nodes].reverse().find(comment => counts(comment.author?.login, comment.authorAssociation, comment.pullRequestReview?.authorCanPushToRepository))
     if (latestTrusted) tokens.push(`t:${thread.id}:${latestTrusted.id}`)
   }
   for (const review of pr.latestOpinionatedReviews.nodes) {
-    if (review.state === 'CHANGES_REQUESTED' && counts(review.author?.login, review.authorAssociation)) tokens.push(`r:${review.id}`)
+    if (review.state === 'CHANGES_REQUESTED' && counts(review.author?.login, review.authorAssociation, review.authorCanPushToRepository)) tokens.push(`r:${review.id}`)
   }
   return tokens.sort()
 }

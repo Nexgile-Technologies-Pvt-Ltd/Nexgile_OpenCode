@@ -3,9 +3,9 @@
  * text of a fixed length. The index of the company finds the row in each of them, and what comes back is to the letter what came back before without it.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
+import { isAnyCaseInMysql, isAnyCaseOnSqlServer, type SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
-import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { columnIn, FIGURES_TODAY } from '../../testing/figures.ts'
@@ -16,9 +16,14 @@ type Engine = Extract<SqlEngine, 'postgresql' | 'mysql' | 'mariadb' | 'sqlserver
 const ROWS = 3000
 const ID = '00000000-0000-4000-8abc-'
 const SAME = { whole: 'bigint', padded: 'char(12)', short: 'varchar(40)' }
+/** Whose row it is. */
+const MAIL = { mysql: 'varchar(80)', mariadb: 'varchar(80)', sqlserver: 'nvarchar(80)', postgresql: 'varchar(80)', oracle: 'varchar2(80)' } as const
+/** A text of any length. Such a type can have no index, and in the old ones of SQL Server not even an equal sign. */
+const MEMO = { mysql: 'longtext', mariadb: 'longtext', sqlserver: 'ntext', postgresql: 'text', oracle: 'clob' } as const
 /** The columns with the number of a row, and their types. */
 const TYPES: Record<Engine, Record<string, string>> = {
-  postgresql: { ...SAME, own: 'uuid' },
+  // the type in which capitals do not count stands in a schema, and no question looks there by itself
+  postgresql: { ...SAME, own: 'uuid', loose: 'public.citext' },
   mysql: { ...SAME, short: 'varchar(40) character set latin1 collate latin1_german1_ci', old: 'varchar(40) character set utf8mb3 collate utf8mb3_unicode_ci', filled: 'int(8) zerofill' },
   mariadb: { ...SAME, short: 'varchar(40) character set latin1 collate latin1_german1_ci', old: 'varchar(40) character set utf8mb3 collate utf8mb3_unicode_ci', filled: 'int(8) zerofill', own: 'uuid' },
   // the order of letters of an installation in the USA
@@ -46,14 +51,16 @@ const WRITTEN: Record<string, { right: string; odd: string[] }> = {
 }
 WRITTEN.nation = WRITTEN.padded!
 WRITTEN.old = WRITTEN.short!
+WRITTEN.loose = WRITTEN.short!
 
 export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServer>): void {
   const sql = QUESTION_SQL[engine]
   const name = columnIn(engine, 'numbered')
   let own = Object.keys(TYPES[engine])
   const column = (field: string): string => columnIn(engine, field)
-  const fields = Object.fromEntries(['row_no', ...own].map((field) => [field, { type: field === 'row_no' ? 'integer' : 'string', column: column(field), nullable: true, agents_may: ['show', 'group', 'join'] }]))
+  const fields = Object.fromEntries(['row_no', 'mail', 'memo', ...own].map((field) => [field, { type: field === 'row_no' ? 'integer' : 'string', column: column(field), nullable: true, agents_may: ['show', 'group', 'join'] }]))
   const objects = { numbered: { title: 'Numbered', table: `x.${name}`, key: ['row_no'], fields, questions: { connection: 'c', time_zone: 'UTC', rows: [{ who: 'all', all: true }] } } }
+  const OWN_ROWS = rowsFor({ ...objects.numbered, questions: { ...objects.numbered.questions, rows: [{ who: 'role:rep', where: 'mail == ${person.email}' }] } } as never, ['rep'])!.where
   const askable = askableOf({ objects, links: {}, numbers: {}, examples: {} } as never, ['numbered'], () => true)
   let server: MeaningsServer
   let opened: OpenedDatabase
@@ -63,6 +70,7 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
     server = await start()
     // MariaDB has a type for ids from 10.7 on
     if (engine === 'mariadb' && !(await server.run('select cast(null as uuid) as id').then(() => true, () => false))) own = own.filter((field) => field !== 'own')
+    if (engine === 'postgresql') await server.run('create extension if not exists citext with schema public')
     const place = `${sql.quoted(server.schema)}.${sql.quoted(name)}`
     const values: Record<string, string> = {
       whole: 'i', filled: 'i', padded: engine === 'sqlserver' ? "concat('K-', i)" : engine === 'mysql' || engine === 'mariadb' ? "concat('K-', i)" : "'K-' || i", short: engine === 'oracle' || engine === 'postgresql' ? "'Zug-' || i" : "concat('Zug-', i)",
@@ -70,11 +78,16 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
     }
     values.nation = values.padded!
     values.old = values.short!
+    values.loose = values.short!
+    const mail = engine === 'oracle' || engine === 'postgresql' ? "'Rep_' || i || '@Acme.test'" : "concat('Rep_', i, '@Acme.test')"
     const [wide, filler] = engine === 'oracle' ? ['varchar2(900)', "rpad('x', 900, 'x')"] : ['varchar(900)', engine === 'sqlserver' ? "replicate('x', 900)" : "repeat('x', 900)"]
-    await server.run(`create table ${place} (${sql.quoted(column('row_no'))} int, ${own.map((field) => `${sql.quoted(column(field))} ${TYPES[engine][field]!}`).join(', ')}, ${sql.quoted(column('filler'))} ${wide})`)
-    await server.run(`insert into ${place} select i, ${own.map((field) => values[field]!).join(', ')}, ${filler} from ${COUNTED[engine]}`)
+    await server.run(`create table ${place} (${sql.quoted(column('row_no'))} int, ${own.map((field) => `${sql.quoted(column(field))} ${TYPES[engine][field]!}`).join(', ')}, ${sql.quoted(column('mail'))} ${MAIL[engine]}, ${sql.quoted(column('memo'))} ${MEMO[engine]}, ${sql.quoted(column('filler'))} ${wide})`)
+    await server.run(`insert into ${place} select i, ${own.map((field) => values[field]!).join(', ')}, ${mail}, ${mail}, ${filler} from ${COUNTED[engine]}`)
     await server.run(`insert into ${place} (${sql.quoted(column('row_no'))}) values (0)`)
     for (const field of own) await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}by_${field} on ${place} (${sql.quoted(column(field))})`)
+    // where capitals count in a column, the company makes the index for the small letters
+    const mailIn = engine === 'postgresql' || engine === 'oracle' ? `lower(${sql.quoted(column('mail'))})` : sql.quoted(column('mail'))
+    await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}by_mail on ${place} (${mailIn})`)
     if (engine === 'postgresql' || engine === 'mysql' || engine === 'mariadb') await server.run(`analyze ${engine === 'postgresql' ? '' : 'table '}${place}`)
     opened = openDatabase({ url: server.url as string, name: 'made-up' })!
     const found = await opened.reader.describe([{ schema: server.schema, name }])
@@ -87,14 +100,15 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
   }, 60_000)
 
   /** `keys`: the question is a part of one over several sources, and another source gave these numbers. */
-  const write = (where: string, keys?: { field: string; of: string[] }): WrittenQuestion => {
+  const write = (where: string, keys?: { field: string; of: string[] }, person: string | null = null): WrittenQuestion => {
     const found = checkQuestion(`select row_no from numbered where ${where}${keys ? '' : ' order by row_no'}`, askable, { today: FIGURES_TODAY, limit: 1000 })
     if (!found.ok) throw new Error(`${where}: ${found.problems[0]!.message}`)
-    return writeQuestion(sql, { ...found.question, ...(keys && { isPart: true }) }, new Map(found.question.tables.map(({ as }) => [as, { alias: as, fields: askable.tables[0]!.fields, table, clocks: { from: 'UTC', to: 'UTC' }, seen: null }])), {
-      today: FIGURES_TODAY, person: MIA, ...(keys && { among: { engine, columns: [`${found.question.tables[0]!.as}.${keys.field}`], rule: null, keys: keys.of } }),
+    return writeQuestion(sql, { ...found.question, ...(keys && { isPart: true }) }, new Map(found.question.tables.map(({ as }) => [as, { alias: as, fields: askable.tables[0]!.fields, table, clocks: { from: 'UTC', to: 'UTC' }, seen: person === null ? null : OWN_ROWS }])), {
+      today: FIGURES_TODAY, person: { id: 'u-7', email: person ?? MIA.email }, ...(keys && { among: { engine, columns: [`${found.question.tables[0]!.as}.${keys.field}`], rule: null, keys: keys.of } }),
     })
   }
   const textOf = ({ parts }: WrittenQuestion): string => parts.map((part) => (typeof part === 'string' ? part : sql.place(part + 1))).join('')
+  const asked = (written: WrittenQuestion): [string, WrittenQuestion['values']] => [textOf(written), written.values]
   const firstOf = (lines: readonly Record<string, unknown>[]): number[] => lines.map((line) => Number(Object.values(line)[0]))
   const rowsOf = async (where: string): Promise<number[]> => { const written = write(where); return firstOf(await opened.connection.query(textOf(written), written.values)) }
   /** The comparison alone that says what is the same, as every question asked it before. */
@@ -157,6 +171,43 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
       }
       expect(readWhole).toEqual([])
     }, 60_000)
+
+    test('whoever sees only their own rows gets them from the index, in whatever letters their address is written', async () => {
+      const wrong: unknown[] = []
+      for (const person of ['rep_17@acme.test', 'REP_17@ACME.TEST', 'Rep_17@Acme.test']) {
+        const written = write('row_no < 5000', undefined, person)
+        const rows = firstOf(await opened.connection.query(textOf(written), written.values))
+        const way = await wayOf(textOf(written), written.values, columnIn(engine, 'by_mail'))
+        if (String(rows) !== '17' || !way.includes(columnIn(engine, 'by_mail'))) wrong.push([person, rows, way.slice(0, 400)])
+      }
+      expect(wrong).toEqual([])
+      for (const person of ['repx17@acme.test', 'rep_17@acme', 'rep_17@acme.tests', 'rép_17@acme.test', '%', 'rep_17 @acme.test']) expect([person, firstOf(await opened.connection.query(...asked(write('row_no < 5000', undefined, person))))]).toEqual([person, []])
+      // and whoever asks for a name in small letters finds it in the same way
+      expect(await rowsOf("lower(mail) in ('rep_17@acme.test', 'rep_18@acme.test')")).toEqual([17, 18])
+      // the same words in a text of any length, where no index helps
+      expect([await rowsOf("lower(memo) = 'rep_17@acme.test'"), await rowsOf("memo = 'Rep_17@Acme.test'"), await rowsOf("memo = 'rep_17@acme.test'")]).toEqual([[17], [17], await plainly('memo', 'rep_17@acme.test')])
+      if (engine !== 'postgresql') return
+      const loose = write("lower(loose) = 'zug-17'")
+      expect(firstOf(await opened.connection.query(...asked(loose)))).toEqual([17])
+      expect(await wayOf(...asked(loose), 'by_loose')).toContain('by_loose')
+    }, 60_000)
+
+    // two letters can be one in an alphabet, and then "aA" is another word than "aa"
+    test.skipIf(engine === 'postgresql' || engine === 'oracle')('capitals count for nothing in every order of letters of which we say so, whatever two signs of a keyboard stand beside each other', async () => {
+      const isSqlServer = engine === 'sqlserver'
+      const all = (await server.run(isSqlServer ? "select name, '' as letters from sys.fn_helpcollations()" : 'select collation_name as name, character_set_name as letters from information_schema.collations where character_set_name is not null')) as Array<{ name: string; letters: string }>
+      const known = all.filter(({ name: order }) => (isSqlServer ? isAnyCaseOnSqlServer(order) : isAnyCaseInMysql(order)))
+      expect(known.length).toBeGreaterThan(10)
+      const signs = [...'abcdefghijklmnopqrstuvwxyz019@._-'].map((sign) => `select '${sign}' as s`).join(' union all ')
+      const wrong: unknown[] = []
+      for (const { name: order, letters } of known) {
+        const as = (...parts: string[]): string => (isSqlServer ? `(${parts.join(' + ')}) collate ${order}` : `convert(concat(${parts.join(', ')}) using ${letters}) collate ${order}`)
+        const other = ['upper(a.s), b.s', 'a.s, upper(b.s)', 'upper(a.s), upper(b.s)'].map((form) => `${as('a.s', 'b.s')} <> ${as(...form.split(', '))}`)
+        const said = (await server.run(`select count(*) as n from (${signs}) a cross join (${signs}) b where ${other.join(' or ')}`)) as Array<{ n: number | string }>
+        if (Number(said[0]!.n) !== 0) wrong.push([order, said[0]!.n])
+      }
+      expect(wrong).toEqual([])
+    }, 120_000)
 
     test('comes from the index of its column', async () => {
       const readWhole: unknown[] = []

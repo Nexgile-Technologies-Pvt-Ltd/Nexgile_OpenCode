@@ -33,6 +33,9 @@ Somebody who wants a number types a question and gets an answer with what it res
 **Go on in Cowork** on a card begins a chat that knows the question, the answer, what is missing in it, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
 
+The chat begins with the card itself, and the next question for a number goes on from it in Ask. The model of the chat gets the words of the card as an answer that the app gave, never as words of
+its own (`byMap` of a turn, `messagesOf` in `cowork-models.ts`): a model that finds such an answer among its own words writes the next one like it, with a number that nobody counted.
+
 With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.
 
 The question stands in the address as a number that means nothing outside (`?question=…`), never with its words. Whoever opens the address of somebody else reads that it is not there.
@@ -103,7 +106,7 @@ one of its other words. The model hears the same of every other question. When i
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
-| 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
+| 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days, and also when it is counted with a statement of one source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
 | Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
 | A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |
 | A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
@@ -111,6 +114,8 @@ one of its other words. The model hears the same of every other question. When i
 | A number for each sales office, though the question wants one by the person in charge | The model is told once that nothing in its question to the sources is called so, and that it can say that nobody has decided it |
 | A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
 | 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
+| A statement of one source, past the map that has this source | The model is told once, before anything is counted: what people approved does not hold there, and a table that the map does not name can be an old copy. When the map has nothing for it, it counts all the same, and the card says that it is not out of the map |
+| Something else for a word of several words that the company has written down, such as "quiet customer" | The model is told once what the word means. It is not told when its question says the word, or uses a number whose sentence has it |
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
 
@@ -119,9 +124,15 @@ Two numbers in one row, such as the turnover of this year and of the year before
 **How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
 
+**What stands beside a name.** "Which ten customers bring the most, and in which city are they?" has one row for each customer. The city stands behind the name, as in "North Bakery · Berlin", and is no
+colour of the chart, because each row has it once. Of two different numbers a card shows the one that was named first, and says which one it left out.
+
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
 model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
+
+When five customers are listed and four lines come, because the fifth has sent no claim, the card says for whom nothing was found. It says so where a column shows others of the same list and no line was
+cut off.
 
 What can be wrong with one question is said to the model all at once, so that its nine questions are left for the answer.
 

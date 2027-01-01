@@ -153,6 +153,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           case when b.typname in ('varchar', 'bpchar') and m.mod > 4 then m.mod - 4 end as max_length,
           case when b.typname = 'numeric' and m.mod > 4 then (((m.mod - 4) & 2047) # 1024) - 1024 end as scale,
           b.typname = 'citext' or exists (select from pg_collation l where l.oid = a.attcollation and not l.collisdeterministic) as loose,
+          t.typname = 'citext' and lower('I') = 'i' as any_case,
           case when 'e' in (b.typtype, e.typtype) then (select json_agg(l.enumlabel order by l.enumsortorder) from pg_enum l where l.enumtypid = coalesce(e.oid, b.oid)) end as labels
         ${WANTED}
         join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
@@ -292,6 +293,7 @@ function columnFrom(row: Record<string, unknown>, checks: readonly string[]): Co
     type: String(row.type),
     nullable: row.nullable !== false,
     ...(row.max_length === null || row.max_length === undefined ? {} : { maxLength: asNumber(row.max_length) }),
+    ...(row.any_case === true ? { anyCase: true as const } : {}),
     ...(row.base === 'int8' || (kind === 'integer' && row.base === 'numeric') ? { big: true } : {}),
     ...digitsOf(kind, scale),
     ...(row.counted === true ? { counted: true } : {}),

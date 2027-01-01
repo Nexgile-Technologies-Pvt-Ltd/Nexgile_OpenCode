@@ -51,7 +51,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   const only = new Map(parts.filter(({ group }) => [...keys.values()].includes(group.id)).map((part) => [part.group.id, givesKeys(part, grouped)]))
   // whoever reads the first lines of a list sees in them what is empty
   let objects: ReturnType<typeof objectsOf> | undefined
-  const beside = partners && first === null ? partnersOf({ ...partners, parts: groups.length + before.length, named: new Set(everyTableOf(question).map(({ as }) => as)), groups, divided: made, keys, rowsOf, canChoose, seesSome: (object) => (objects ??= objectsOf(tables)).get(object)?.seen?.where != null }) : null
+  const beside = partners && first === null ? partnersOf({ ...partners, parts: groups.length + before.length, named: new Set(everyTableOf(question).map(({ as }) => as)), ...(question.stays && { stays: new Set(question.stays) }), groups, divided: made, keys, rowsOf, canChoose, seesSome: (object) => (objects ??= objectsOf(tables)).get(object)?.seen?.where != null }) : null
   const extra = (beside?.extra ?? []).map(({ part, from, once: which, isIfNeeded }: Extra): PlanPart => {
     const { rows } = sizeOf(part.group, rowsOf, fits)
     return {

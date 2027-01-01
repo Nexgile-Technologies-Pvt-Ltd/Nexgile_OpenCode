@@ -569,7 +569,7 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         const left = await store.listMemberCreatedAccess(tx, params.userId)
         // Somebody who has gone is known here by what they left. Of an id of another organisation, or one that nobody has, there is nothing to say (#2422)
-        const isNothing = left.taskStarts.length + left.invitations.length + left.alarms.length === 0
+        const isNothing = Object.values(left).every((kind) => kind.length === 0)
         if (isNothing && (await store.member(tx, params.userId)) === null) throw new ApiError('not_found')
         return left
       },

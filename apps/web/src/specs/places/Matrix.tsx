@@ -229,6 +229,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
     <div className="@container min-w-0">
       <div
         ref={region}
+        data-keeps-place="places"
         role="grid"
         // One cell takes the Tab key; without this Firefox stops at the box that scrolls, too
         tabIndex={-1}

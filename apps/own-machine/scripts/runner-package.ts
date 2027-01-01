@@ -17,23 +17,23 @@ const isWindows = process.platform === 'win32'
 const SYSTEM = isWindows ? 'windows' : process.platform === 'darwin' ? 'macos' : null
 export type PackageTarget = 'windows-x64' | 'macos-arm64' | 'macos-x64'
 
-const NODE_VERSION = '22.23.5'
+const NODE_VERSION = '24.24.0'
 const GH_VERSION = '2.106.0'
 const UV_VERSION = '0.10.6'
 /** Each was read from the list that its makers publish beside the files of that version, as for the image (infra/runner/README.md, "Versions"). */
 const DOWNLOADS: Record<PackageTarget, Record<'node' | 'gh' | 'uv', [url: string, sha256: string]>> = {
   'windows-x64': {
-    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-win-x64.zip`, '4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3'],
+    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-win-x64.zip`, '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'],
     gh: [`https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_windows_amd64.zip`, 'd406f442ca0baa3d3e9c695e9cded1aa48e67dad3294b8947e5ab84f980b4844'],
     uv: [`https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-pc-windows-msvc.zip`, 'b27eb789f281e398a82197477de727fc8faf08605152115686da2c3cba0d25f7'],
   },
   'macos-arm64': {
-    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-arm64.tar.gz`, 'e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d'],
+    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-arm64.tar.gz`, 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14'],
     gh: [`https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_macOS_arm64.zip`, '22b2b723dfbc69b6022b1b08604ff51c0db5aa8b6774b4ced1a47b8413a995d6'],
     uv: [`https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-aarch64-apple-darwin.tar.gz`, '3993249d8f51deaf34cfce037e57e294e82267ff1f9dc45b7983a17afaf065b4'],
   },
   'macos-x64': {
-    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-x64.tar.gz`, 'c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422'],
+    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-x64.tar.gz`, '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272'],
     gh: [`https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_macOS_amd64.zip`, 'f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3'],
     uv: [`https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-apple-darwin.tar.gz`, 'd7647571fb17a5107d4d23cc190418039c157fd7361ddb59bc6f8127a49e3eac'],
   },

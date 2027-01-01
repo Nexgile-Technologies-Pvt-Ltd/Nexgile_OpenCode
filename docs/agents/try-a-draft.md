@@ -344,7 +344,7 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
   After a restart it hears all of them again, and what was done is not done twice.
 - **Pinned answers.** `pins` of the order has them (`TryPins` in `packages/agent-spec/src/studio-link/pins.ts`, link version 5), and `problemOfPin` there says for the
   page, the server and the Runtime alike what cannot be pinned. Studio keeps them in `studio_try_pins`, with
-  `GET`, `POST` and `DELETE …/try-pins` (`apps/platform-api/src/studio/tries/pins.ts`). Whoever starts a try names the pins that it takes (`pins` of
+  `GET` and `POST …/try-pins`, and `DELETE …/try-pins/:pinId` (`apps/platform-api/src/studio/tries/pins.ts`). Whoever starts a try names the pins that it takes (`pins` of
   `POST …/tries`): one that is gone by then is refused (`pin_gone`), so no try quietly asks for what the person thought was pinned.
 - **A message of a chat** is an order `try` with `chat` for each model: the text, its files, the role of the person and the order of the message before (`TryChat`). The answer comes as the step `answer` with
   `talk`, and what the model was given once for each call under the key `answer@told`. Studio keeps no conversation of its own: `studio_tries.chat_id` and `chat_turn` say which tries belong together

@@ -304,8 +304,8 @@ SETTING_AREAS.moat = '    locked: [checks]\n    checks: { content-safety: { plac
 const RULES_AREA = 'assembly'
 SETTING_AREAS[RULES_AREA] = "    content: { places: { input: { email: hide, birth_date: note } }, own: [{ name: Project names, words: [Bluebird], then: note }], readable: [Rose & Partner, Ada Lovelace], shownToPeople: [birth_date, email] }\n"
 SETTING_AREAS.parish = ''
-// and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, one for a long list, and one with two people of the same name (#2215)
-const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake']
+// and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, one for a long list, and two with two people of the same name, one of them also with the same address (#2215)
+const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake', 'handedon']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything
 const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation']

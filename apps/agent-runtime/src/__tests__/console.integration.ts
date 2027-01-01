@@ -125,6 +125,27 @@ describe('what is not a page', () => {
   })
 })
 
+describe('while an update replaces one copy after the other', () => {
+  test('both copies have the code of both versions; one that keeps nothing, as a program for a test, has its own alone', async () => {
+    const next = join(t.folder, 'console-next')
+    mkdirSync(join(next, 'assets'), { recursive: true })
+    writeFileSync(join(next, 'index.html'), DOCUMENT.replace('a-1', 'a-2'))
+    writeFileSync(join(next, 'assets/a-2.js'), `${CODE} + 2`)
+    const before = await t.start({ consoleFolder: folder, parts: () => [], keepsConsole: true })
+    const after = await t.start({ consoleFolder: next, parts: () => [], keepsConsole: true })
+    const codeOf = async ({ url }: Program, name: string) => {
+      const response = await fetch(`${new URL(url).origin}/agents/assets/${name}.js`)
+      return [response.status, response.headers.get('content-type'), response.headers.get('cache-control'), response.ok ? await response.text() : null]
+    }
+    for (const one of [before, after]) {
+      expect(await codeOf(one, 'a-1')).toEqual([200, 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable', CODE])
+      expect(await codeOf(one, 'a-2')).toEqual([200, 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable', `${CODE} + 2`])
+      expect((await codeOf(one, 'a-3'))[0]).toBe(404)
+    }
+    expect((await codeOf(program, 'a-2'))[0]).toBe(404)
+  })
+})
+
 describe('the build', () => {
   test('a person and a program hear it with each answer, also with a refusal; nobody else does', async () => {
     const build = /content="([^"]+-[0-9a-f]{12})"/.exec(await (await get('/')).text())![1]!

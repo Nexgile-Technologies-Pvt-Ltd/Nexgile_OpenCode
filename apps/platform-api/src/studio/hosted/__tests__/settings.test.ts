@@ -102,9 +102,9 @@ describe('on real machines', () => {
     expect(wrong({ STUDIO_TRIALS_DATABASE: 'postgres://127.0.0.1/x' })).toStartWith('STUDIO_TRIALS_DATABASE: is only for made-up')
   })
 
-  test('outside of a developer\'s machine: no made-up place, no plain address, and never the address of Studio', () => {
+  test('outside of a developer\'s machine: no made-up place, no plain address, and never a domain that is ours', () => {
     expect(wrong({ STUDIO_TRIALS_PROVIDER: 'made-up' })).toBe('STUDIO_TRIALS_PROVIDER: made-up is for development and tests, and is refused in staging')
-    for (const address of ['http://trials.localhost', 'http://trials.example.net', 'https://app.staging.example.com', 'https://staging.example.com', 'https://example.com']) expect([address, wrong({ STUDIO_TRIALS_ADDRESS: address }).split(':')[0]]).toEqual([address, 'STUDIO_TRIALS_ADDRESS'])
+    for (const address of ['http://trials.localhost', 'http://trials.example.net', 'https://app.staging.example.com', 'https://staging.example.com', 'https://example.com', 'https://trials.example.com', 'https://trials.app.staging.example.com']) expect([address, wrong({ STUDIO_TRIALS_ADDRESS: address }).split(':')[0]]).toEqual([address, 'STUDIO_TRIALS_ADDRESS'])
   })
 })
 

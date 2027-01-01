@@ -17,6 +17,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useJobInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptOpen } from '../../shell/kept-place'
 import { guardLeaving } from '../../shell/router'
 import { useWithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
@@ -618,7 +619,7 @@ const LEFT_SHOWN = 6
 function LeftOutAndWhy({ left, tree, features, onTakeBack }: { left: readonly RecoveryFeature[]; tree: RecoveryTree; features: readonly RecoveryFeature[]; /** Null for who may not. */ onTakeBack: ((f: RecoveryFeature) => void) | null }) {
   const { t } = useTranslation()
   const id = useId()
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useKeptOpen('tree-left-out')
   const lines = [
     ...left.map((f) => {
       const parts = features.filter((one) => one.leftWith === f.id).length

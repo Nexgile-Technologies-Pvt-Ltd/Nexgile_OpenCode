@@ -39,6 +39,7 @@ export function startCleanForNewChat(this: BrowserPaneManager, instance: Browser
   const mobile = isMobileBrowserDevice(instance.device)
   const emulated = mobile || instance.offline || Object.values(instance.media).some(value => value !== undefined && value !== null)
   instance.mocks = []
+  instance.openedFiles.clear()
   instance.offline = false
   instance.media = {}
   instance.networkLogs = []

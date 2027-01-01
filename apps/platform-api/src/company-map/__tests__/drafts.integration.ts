@@ -182,6 +182,15 @@ test('of a thing that somebody sees only a part of, a find changes nothing', asy
   expect((await m.entry('thing/customer-2')).state).toBe('draft')
 })
 
+test('two of the same name are said to whoever brings one of them in, and to nobody who brings in something else', async () => {
+  const parcels = { kind: 'object' as const, name: 'parcels', ids: ['parcel', 'parcel-b'] }
+  expect((await put([find('parcel', { title: 'Parcels' })])).sameNames).toEqual([])
+  expect((await put([find('parcel-b', { title: 'Parcels' })])).sameNames).toEqual([parcels])
+  // the first one again is about them too, also when nothing of it is new
+  expect(await put([find('parcel', { title: 'Parcels' })])).toEqual({ ...nothing, unchanged: 1, sameNames: [parcels] })
+  expect(await put([find('pallet')])).toEqual({ ...nothing, added: 1 })
+})
+
 test('what an agent found by itself can be approved by everybody, and a thousand finds come in at once', async () => {
   const actor = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
   const env = { audit: m.w.deps.auditSink, now: m.w.deps.now }

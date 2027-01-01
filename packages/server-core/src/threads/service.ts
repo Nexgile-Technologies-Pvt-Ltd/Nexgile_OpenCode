@@ -172,6 +172,7 @@ import {
   startOfLocalDay,
   threadsMadeSince,
 } from '@nexgile/shared/threads/limits'
+import { readProjectBytes } from '@nexgile/shared/agent/project-files'
 
 /** AUT-1: messages from outside that wait for a thread that takes nothing now (at its budget), before the next ones are skipped. */
 const STARTS_THAT_WAIT = 10
@@ -1465,7 +1466,7 @@ export class ThreadsService {
     try {
       const size = statSync(video).size
       if (!statSync(video).isFile() || size > RECORDING_PREVIEW_MAX_BYTES) return null
-      return { mime, base64: readFileSync(video).toString('base64') }
+      return { mime, base64: readProjectBytes(video).toString('base64') }
     } catch {
       return null
     }

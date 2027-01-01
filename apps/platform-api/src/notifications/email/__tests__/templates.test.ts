@@ -337,6 +337,21 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
     // BLD-9: a branch that comes into another one. Without a name it happened at the host
     one('studio.promotion.waits', { ...SAMPLE_PAYLOADS['studio.promotion.waits'], actorName: null }, { ...ctx, detail })
+    // #2215: what waits for a second person, and what became of it, of each kind; skills also several at once
+    for (const decision of [null, 'approved', 'refused'] as const) {
+      for (const what of ['skill', 'table', 'app'] as const) {
+        for (const more of what === 'skill' ? [0, 1, 39] : [0]) {
+          const said = { ...SAMPLE_PAYLOADS['studio.library.waits'], what, more, actorName: more === 1 ? null : 'Ada Admin' }
+          if (decision === null) one('studio.library.waits', said, { ...ctx, detail })
+          else one('studio.library.decided', { ...said, decision }, { ...ctx, detail })
+        }
+      }
+      for (const what of ['set', 'judge'] as const) {
+        const said = { ...SAMPLE_PAYLOADS['studio.proposal.waits'], what, at: what === 'set' ? SAMPLE_PAYLOADS['studio.proposal.waits'].at : 'polite-answer' }
+        if (decision === null) one('studio.proposal.waits', said, { ...ctx, detail })
+        else one('studio.proposal.decided', { ...said, decision }, { ...ctx, detail })
+      }
+    }
     for (const what of ['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone'] as const) for (const actorName of ['Ada Admin', null]) one('studio.promotion.decided', { ...SAMPLE_PAYLOADS['studio.promotion.decided'], what, actorName }, { ...ctx, detail })
     one('studio.rules.waits', { ...SAMPLE_PAYLOADS['studio.rules.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })

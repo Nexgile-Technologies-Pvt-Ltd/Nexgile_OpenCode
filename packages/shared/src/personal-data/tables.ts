@@ -421,7 +421,7 @@ export function cellsApart(text: string, table: TextTable): string {
   return parts.join(';');
 }
 
-const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const TABLE_RULE = /^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/;
 
 /** The tables of a Markdown text (a heading row, a rule, rows), each under the heading above it. */
 export function markdownTables(text: string): TextTable[] {
@@ -443,7 +443,7 @@ export function markdownTables(text: string): TextTable[] {
       tables.push(open);
       addRow(open, previous[0], previous[1]);
     } else if (first === 35) {
-      const m = /^#{1,6}\s+(.*?)\s*#*$/.exec(text.slice(start, Math.min(end, start + 300)));
+      const m = /^#{1,6}\s+(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+)?$/.exec(text.slice(start, Math.min(end, start + 300)));
       if (m) sheet = m[1]!;
     }
     previous = !open && (first === 124 || first === 32) && text.slice(start, Math.min(end, start + 200)).trimStart().startsWith('|') ? [start, end] : null;

@@ -39,6 +39,7 @@ import {
   type TestsAction,
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
@@ -388,7 +389,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const [pickedCriterion, setPickedCriterion] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
-  const [showLogs, setShowLogs] = useState(false)
+  const [showLogs, setShowLogs] = useKeptOpen('logs')
   const titleFault = problem?.faults ? faultOf(problem.faults, 'title') : undefined
   const itemKey = itemDraft.trim().toUpperCase()
   const itemOk = ITEM_KEY.test(itemKey) && !tc.workItems.some((w) => w.key === itemKey) && tc.workItems.length < TEST_LIMITS.workItemsPerCase
@@ -747,7 +748,7 @@ export function TestCaseView(props: TestCaseViewProps) {
       <section aria-labelledby={id('history-h')} className={panel} data-case-history="">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id={id('history-h')} className={heading}><History aria-hidden="true" className={icon} />{t('specs.tests.page.history')}</h2>
-          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-case-logs="">
+          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs(!showLogs)} data-case-logs="">
             {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
           </SecondaryButton>
         </div>

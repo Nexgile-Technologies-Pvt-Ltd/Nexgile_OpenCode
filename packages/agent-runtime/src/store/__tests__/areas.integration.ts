@@ -86,6 +86,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endSignIn: 'as findSignIn',
   takeSignInsToCheck: 'the sign-in service is asked for people, who belong to several areas',
   deleteOldGroupRoles: 'as setGroupRoles',
+  rolesOfWhoLeft: 'as setGroupRoles: which of these roles are of somebody who had the address before',
   appendAreaEventIn: 'as setGroupRoles: what it changed stands in the record of each area',
   deleteOldSignIns: 'cleaning up',
   findAccessKey: 'a program comes with its key, which says itself for which area it is',
@@ -126,6 +127,8 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listOrganizationRules: 'as lookAtOrganizationRules',
   addOrganizationRules: 'as lookAtOrganizationRules',
   listRulesForRecord: 'as lookAtOrganizationRules',
+  takeSealedRules: 'as lookAtOrganizationRules',
+  putRulesSeal: 'as lookAtOrganizationRules',
   listMailDesigns: 'the designs of the organisation for emails are there for every area',
   getMailDesignFile: 'as listMailDesigns',
   lockMailDesigns: 'as listMailDesigns',
@@ -687,8 +690,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   setFileClass: { call: (tx) => store.setFileClass(tx, 'file-1', { class: 'protected', rank: 3, from: 'text' }), answer: false },
   classesOfFiles: { call: (tx) => store.classesOfFiles(tx, ['file-1']), answer: [] },
   classesOfShelves: { call: (tx) => store.classesOfShelves(tx, 'base', 'rules'), answer: [] },
-  classFile: { call: (tx) => store.classFile(tx, 'file-1', { class: 'protected', rank: 3, from: 'text', prints: ['a'] }), answer: undefined },
-  putClassPrints: { call: (tx) => store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, ['b']), answer: undefined },
+  classFile: { call: (tx) => store.classFile(tx, 'file-1', { class: 'protected', rank: 3, from: 'text', prints: [{ key: 'k', print: 'a' }] }), answer: undefined },
+  putClassPrints: { call: (tx) => store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, [{ key: 'k', print: 'b' }]), answer: undefined },
+  leavePrintsTo: { call: (tx) => store.leavePrintsTo(tx, { key: 'next', keys: ['k'] }), answer: undefined },
   findClassPrint: { call: (tx) => store.findClassPrint(tx, ['said']), answer: null },
   documentsToClass: { call: (tx) => store.documentsToClass(tx, { known: ['protected'] }), answer: [] },
   setDocumentClass: { call: (tx) => store.setDocumentClass(tx, HANDBOOK, 'secret'), answer: undefined },
@@ -2744,6 +2748,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findActiveDigest: { call: (tx) => store.findActiveDigest(tx, 'refunds'), answer: null },
   lastSigners: { call: (tx) => store.lastSigners(tx), answer: [] },
   listActiveReleases: { call: (tx) => store.listActiveReleases(tx), answer: [] },
+  // another area has releases, and nobody here has a role
+  findFirstSteps: { call: (tx) => store.findFirstSteps(tx), answer: { installed: 0, hasOperator: false } },
   listReleasesBefore: { call: (tx) => store.listReleasesBefore(tx), answer: [] },
   listReleasesToActivate: { call: (tx) => store.listReleasesToActivate(tx), answer: [] },
   // attempts.ts and limits.ts
@@ -3039,7 +3045,7 @@ beforeAll(async () => {
     const ofRun = (await store.classOfRun(tx, runId))!.caseId
     await store.addOutsideSession(tx, { id: OUTSIDE_SESSION, place: 'e2b', settings: {}, holdSeconds: 600, seconds: 3600 })
     await store.raiseClass(tx, ofRun, { mark: 'a', class: 'protected', rank: 3, source: 'file', sourceId: 'file-1' }, at)
-    await store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, ['said'])
+    await store.putClassPrints(tx, 'file-1', { class: 'protected', rank: 3 }, [{ key: 'k', print: 'said' }])
     await store.askLowerClass(tx, { id: 'change', of: { caseId: ofRun }, runId, from: 'protected', to: null, reason: 'x', askedBy: PERSON, at })
     await store.takeOutsideComputer(tx, { ...OUTSIDE_COMPUTER, place: 'browserbase', holdSeconds: 600 })
     await store.askOutsideAct(tx, { ...OUTSIDE_ACT, key: 'open', ask: SEALED })
@@ -3814,7 +3820,7 @@ describe('no function reaches a row of another area', () => {
       await store.noteOutsideWord(tx, { id: 'jonas', runId: ids.runId }, { said: 'no', answer: { inline: 'theirs' } })
       expect(await store.listOutsideWords(tx, 'question', 'question', ids.runId)).toMatchObject([{ id: 'jonas', said: 'no', answer: { inline: 'theirs' } }])
       expect(await Promise.all((['files', 'releases', 'runs'] as const).map(async (of) => (await store.listNamedObjects(tx, { of, after: '' }, 20)).named.length))).toEqual([10, 2, 2])
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'document_record', count: 3 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'class_print', count: 1 }, { keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'document_record', count: 3 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       expect(await store.countCallsAtWork(tx, ids.runId)).toEqual({ calls: 1, unsaid: 1 })
       // nobody but a person can look at this server, so its age says nothing
@@ -3977,15 +3983,15 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` and `letters.ts` ask for no row: they run before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts`, `count-tables.ts` and `letters.ts` belong to the migration. `delete-area.ts` has the login of the owner, and the command `areas` alone calls it. `knowledge-rows.ts`, `order.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'viewer.ts', 'own-connections.ts', 'letters.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'delete-area.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'whole-room.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'order.ts', 'vectors.ts', 'area-events.ts', 'program-grant.ts'].includes(name))) {
+    // `own-connections.ts` and `letters.ts` ask for no row: they run before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts`, `count-tables.ts` and `letters.ts` belong to the migration. `delete-area.ts` has the login of the owner, and the command `areas` alone calls it. `knowledge-rows.ts`, `order.ts`, `titled.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'viewer.ts', 'own-connections.ts', 'letters.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'delete-area.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'whole-room.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'order.ts', 'titled.ts', 'vectors.ts', 'area-events.ts', 'program-grant.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])
       // `readAsSet` makes no query: it opens the transaction of the one area that it is given, twice when the settings were old, and hands it on
       for (const [, name, first] of heads) expect([file, name, first]).toEqual([file, name!, SEES_ALL.includes(file) ? 'tx: AdminTx' : name === 'readAsSet' ? 'store: Pick<Store' : 'tx: AreaTx'])
     }
-    for (const file of ['knowledge-rows.ts', 'order.ts']) expect([file, readFileSync(join(FOLDER, file), 'utf8').includes('sqlOf')]).toEqual([file, false])
+    for (const file of ['knowledge-rows.ts', 'order.ts', 'titled.ts']) expect([file, readFileSync(join(FOLDER, file), 'utf8').includes('sqlOf')]).toEqual([file, false])
   })
 
   test('a value stays a value, whatever it holds', async () => {

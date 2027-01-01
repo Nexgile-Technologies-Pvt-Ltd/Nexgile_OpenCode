@@ -1,6 +1,6 @@
 /** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, startup errors (audit rows: src/audit/__tests__). */
 import { describe, expect, test } from 'bun:test'
-import { DbDeadlockError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
 import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, NAMED_QUERIES, NAMED_QUERY_MS, SLOW_QUERY_MS } from '../database.ts'
 import { toolErrorOf } from '../mcp/errors.ts'
@@ -125,6 +125,14 @@ describe('database errors in requests', () => {
     const res = await post(app)
     expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
     expect(app.logs().find((e) => e.event === 'db_deadlock')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create', waited_at: 'while updating tuple (0,1) in relation "things"' })
+    expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+  })
+
+  test('a table that got a column during an update answers 503: nothing was written, and the next try goes through', async () => {
+    const app = appThrowing(new DbNewShapeError('things.insert', { errno: '0A000' }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
+    expect(app.logs().find((e) => e.event === 'db_new_shape')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create' })
     expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
   })
 

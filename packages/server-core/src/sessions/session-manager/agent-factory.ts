@@ -14,9 +14,10 @@ import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
-import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { getWorkspaceAllowedDirs, judgeOfPlaces } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment } from '../../handlers/allowed-files'
 import { join } from 'path'
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { writeFile, mkdir } from 'fs/promises'
 import { randomUUID } from 'node:crypto'
 import {
   type AgentEvent,
@@ -63,7 +64,7 @@ import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import { checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './plan-execution'
-import { perf, readFileAttachment } from '@nexgile/shared/utils'
+import { perf } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
 import { isCodeGraphOffered } from '@nexgile/shared/code-graph'
@@ -115,6 +116,7 @@ import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
 import { editorCallbacks } from './editor'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -475,7 +477,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Image resize callback — prevents oversized images from entering conversation history
       onImageResize: async (filePath: string, maxSizeBytes: number): Promise<string | null> => {
         try {
-          const buffer = await readFile(filePath)
+          const buffer = await readProjectFile(filePath)
           const result = await resizeImageForAPI(buffer, { maxSizeBytes })
           if (!result) return null
 
@@ -1157,7 +1159,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       sessionLog.info(`Plan submitted for session ${managed.id}:`, planPath)
       try {
         // Read the plan file content
-        const planContent = await readFile(planPath, 'utf-8')
+        const planContent = (await readProjectFile(planPath)).toString('utf-8')
 
         // Mark the SubmitPlan tool message as completed (it won't get a tool_result due to forceAbort)
         const submitPlanMsg = managed.messages.find(
@@ -1331,8 +1333,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
             const childFolder = request.worktreePath ?? request.workingDirectory
             if (childFolder) extraDirs.push(childFolder)
-            const safePath = await validateFilePath(a.path, extraDirs)
-            const attachment = readFileAttachment(safePath)
+            const attachment = await readAllowedAttachment(a.path, extraDirs, judgeOfPlaces)
             if (attachment) {
               if (a.name) attachment.name = a.name
               attachments.push(attachment)

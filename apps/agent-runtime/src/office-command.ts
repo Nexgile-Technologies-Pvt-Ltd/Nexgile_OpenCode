@@ -46,10 +46,10 @@ export function readOfficeCommand(args: string[]): OfficeCommand | null {
 const COMMAND = 'soffice'
 
 /** Opens the port of the service. For tests and for `office serve`. */
-export function startOffice({ listen, key, atOnce }: OfficeSettings, log: Log = jsonLog()): { url: string; stop(): Promise<void> } {
+export function startOffice({ listen, key, oldKey, atOnce }: OfficeSettings, log: Log = jsonLog()): { url: string; stop(): Promise<void> } {
   try {
     return serveOffice({
-      reader: officeProcess(atOnce), atOnce, key, version: VERSION, listen,
+      reader: officeProcess(atOnce), atOnce, key, oldKey, version: VERSION, listen,
       onRead: ({ do: what, type, bytes, ms, ended }) => log.info('file_opened', { do: what, type, bytes, ms, ended }),
       onError: (error) => log.error('request_failed', errorWords(error)),
     })

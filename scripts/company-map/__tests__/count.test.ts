@@ -70,11 +70,16 @@ test('the line of what belongs to nobody may be missing when the answer says tha
   // a list of nobody alone is not right when it is empty
   expect(await of(card('0'), should([[null, 5]]), said)).toEqual(['wrong', 'number', null, false])
 })
+test('a number without those that only another system knows is right only when the answer says so', async () => {
+  const expected = { rows: [[[null, 7811]]], whenSaid: [[[null, 7802]]], ranked: false } as Expected
+  const said = { ...wrongs(), saysMissing: true }
+  for (const [value, more, verdict] of [['7811', wrongs(), 'right'], ['7811', said, 'right'], ['7802', said, 'right'], ['7802', wrongs(), 'wrong'], ['7803', said, 'wrong']] as const) expect([value, (await of(card(value), expected, more))[0]]).toEqual([value, verdict])
+})
 test('two days may be called now and before, and each has to have its own number', async () => {
   const expected = should([['2025-12-31', 650], ['2026-12-31', 775]])
   const two = (...rows: Array<[string, string]>) => card('775', { kind: 'rows', points: { labels: rows.map(([label]) => label), series: [{ name: 'number', values: rows.map(([, value]) => value) }], isCut: false } })
-  for (const right of [two(['now', '775'], ['before', '650']), two(['a_year_before', '650'], ['active', '775']), two(['2026-12-31', '775'], ['2025-12-31', '650'])]) expect(await of(right, expected)).toEqual(['right', null, null, false])
-  for (const wrong of [two(['now', '650'], ['before', '775']), two(['now', '775'], ['before', '651']), two(['one', '775'], ['two', '650']), two(['now', '775']), two(['before', '650'], ['year_before', '775'])]) expect(await of(wrong, expected)).toEqual(['wrong', 'number', null, false])
+  for (const right of [two(['now', '775'], ['before', '650']), two(['a_year_before', '650'], ['active', '775']), two(['2026-12-31', '775'], ['2025-12-31', '650']), two(['2025', '650'], ['2026', '775'])]) expect(await of(right, expected)).toEqual(['right', null, null, false])
+  for (const wrong of [two(['now', '650'], ['before', '775']), two(['now', '775'], ['before', '651']), two(['one', '775'], ['two', '650']), two(['now', '775']), two(['before', '650'], ['year_before', '775']), two(['2026', '650'], ['2025', '775']), two(['2024', '650'], ['2026', '775'])]) expect(await of(wrong, expected)).toEqual(['wrong', 'number', null, false])
   expect(await of(two(['now', '4'], ['before', '3']), should([['North', 3], ['South', 4]]))).toEqual(['wrong', 'number', null, false])
 })
 test('a number for a question that nobody can answer is a wrong one, by the trap of this question', async () => {

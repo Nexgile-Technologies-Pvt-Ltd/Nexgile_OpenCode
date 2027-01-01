@@ -460,8 +460,8 @@ export function hideInWorkbook(zip: ZipParts, out: ZipWriter, choice: HideChoice
   for (const path of zip.names) {
     if (done.has(path) || !/\.(?:xml|rels|vml)$/i.test(path)) continue
     let xml = zip.text(path)
-    if (chain && path === TYPES) xml = xml.replace(/<Override\s[^>]*calcChain\.xml[^>]*\/>/g, '')
-    if (chain && path === WORKBOOK_RELS) xml = xml.replace(/<Relationship\s[^>]*calcChain\.xml[^>]*\/>/g, '')
+    if (chain && path === TYPES) xml = xml.replace(/<Override\s(?=[^<>]*calcChain\.xml)[^<>]*\/>/g, '')
+    if (chain && path === WORKBOOK_RELS) xml = xml.replace(/<Relationship\s(?=[^<>]*calcChain\.xml)[^<>]*\/>/g, '')
     const text = path === TYPES ? xml : hideLoose(xml, choice, hidden, { unique: PIVOT_PART.test(path) })
     out.addText(path, (push) => push(text))
     done.add(path)

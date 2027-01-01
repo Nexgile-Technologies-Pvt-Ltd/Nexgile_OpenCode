@@ -506,6 +506,33 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(render({ ...LEAST, boxes: { ...BOXES, namespace: { name: 'elsewhere', create: false } } }, ['--set-file', `settings=${WITH_BOXES}`]).resources.map(({ kind }) => kind)).not.toContain('Namespace')
   })
 
+  test('while the key of a service is changed, its pod gets both, its program reads both, and afterwards only the new one is left', () => {
+    writeFileSync(join(folder, 'key-of-before'), randomBytes(32).toString('hex'))
+    for (const { service, more, runtime, read } of [
+      { service: 'boxes', more: BOXES, runtime: WITH_BOXES, read: parseBoxesSettings },
+      { service: 'office', more: OFFICE, runtime: WITH_OFFICE, read: parseOfficeSettings },
+    ]) {
+      const made = (keySecret: object) => {
+        const { resources, problem } = render({ ...LEAST, [service]: { ...more, keySecret } }, ['--set-file', `settings=${runtime}`])
+        expect(problem).toBe('')
+        const text = find(resources, 'ConfigMap', `agents-${service}`).data![`${service}.yaml`]!
+        const { metadata, spec } = find(resources, 'Deployment', `agents-${service}`).spec.template
+        return {
+          entries: spec.volumes.find(({ name }: { name: string }) => name === 'key').secret.items,
+          sum: metadata.annotations['checksum/settings'],
+          settings: read(text.replace(`/run/secrets/${service}/key`, join(folder, 'boxes-key')).replace(`/run/secrets/${service}/old-key`, join(folder, 'key-of-before')), { file: `${service}.yaml`, folder, env: {} }),
+        }
+      }
+      const [changing, over] = [made({ name: 'agents-files', key: 'new-key', oldKey: 'first-key' }), made({ name: 'agents-files', key: 'new-key' })]
+      expect(changing.entries).toEqual([{ key: 'new-key', path: 'key' }, { key: 'first-key', path: 'old-key' }])
+      expect(over.entries).toEqual([{ key: 'new-key', path: 'key' }])
+      const [now, before] = ['boxes-key', 'key-of-before'].map((file) => readFileSync(join(folder, file), 'utf8'))
+      expect([changing.settings, over.settings]).toMatchObject([{ key: now, oldKey: before }, { key: now, oldKey: null }])
+      // other settings, other pods: so the service starts again for both steps, and nobody has to remember it
+      expect(changing.sum).not.toBe(over.sum)
+    }
+  })
+
   test('the service for files of old Office programs is off, and then nothing of it is there', () => {
     expect(render(LEAST).resources.map((one) => JSON.stringify(one)).filter((text) => /office/i.test(text))).toEqual([])
     expect(render(LEAST, ['--set-file', `settings=${WITH_OFFICE}`]).resources.map(({ metadata }) => metadata.name)).not.toContain('agents-office')

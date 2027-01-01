@@ -911,7 +911,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       const applied = loadPageConfig(deps.workspace.rootPath, id)
         ? (await writePageData(deps.workspace.rootPath, id, patch)).result
         : await applyDataPatchAt(
-          { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+          { dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
           patch,
         )
       service.notifyData(deps.workspace, config)

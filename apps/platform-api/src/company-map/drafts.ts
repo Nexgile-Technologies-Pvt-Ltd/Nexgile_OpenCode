@@ -17,7 +17,7 @@ import { withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { memberNamed } from './people.ts'
 import { mapIsFull, record, type Doer, type MapEnv } from './service.ts'
-import { asEntry, beginWrite, endWrite, fromEntry, insertDecisions, lockMap, readEntries, stateOf, writeEntries, type CompanyEntry, type MapRow, type NewRow } from './store.ts'
+import { asEntry, beginWrite, endWrite, entriesNaming, fromEntry, insertDecisions, lockMap, readEntries, stateOf, writeEntries, type CompanyEntry, type MapRow, type NewRow } from './store.ts'
 
 /** One entry as a program found it. Its kind can be one of those that go across sources. */
 export type CompanyFind = Omit<Find, 'kind'> & { kind: CompanyEntry['kind']; area?: string | null }
@@ -266,8 +266,40 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   const counts = { added: added.length, updated: updated.length, proposed: proposed.length, unchanged: unchanged.length, stayRemoved: stayRemoved.length }
   await record(env, tx, act, 'company_map.drafts_put', { from, ...counts })
   for (const { key, before: row, digestAfter } of decided) await record(env, tx, act, 'company_map.entry_changed', { entry: nameOf(key), digest: row.digest, digestAfter, version: null })
-  const sameNames = report.sameNames.slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
+  // only what came in now: whoever brings a model in is not asked about two entries that somebody else has put there
+  const came = new Set(report.placed)
+  const sameNames = report.sameNames.filter(({ kind, ids }) => ids.some((id) => came.has(entryKey(kind, id)))).slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
   const placed = finds.map((): string | null => null)
   for (const [index, place] of taken.places.entries()) placed[place] = report.placed[index]!
   return { drafted: { ...counts, withoutSource, notReadable: taken.notReadable, noSuchSource: taken.noSuchSource, sameNames }, placed, news: new Set([...added, ...updated, ...proposed]) }
+}
+
+/**
+ * A program takes drafts of its own back, because it knows now that another entry says the same. Only what nobody has looked after: what a person wrote, changed, gave away, approved or decided on stays,
+ * and so does what another entry names. Gives the keys of those that went.
+ */
+export async function takeBack(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, { from, keys, note }: { from: string; keys: readonly CompanyMapKey[]; note: string }): Promise<string[]> {
+  if (keys.length === 0) return []
+  const head = await lockMap(tx)
+  const names = keys.map(nameOf)
+  const decided = new Set((await tx.named('company_map.decided_ever')<{ kind: string; id: string }>`
+    select distinct d.kind, d.entry_id as id from company_map_decisions d join jsonb_to_recordset((${{ values: keys.map(({ kind, id }) => ({ kind, id })) }}::jsonb)->'values') as k(kind text, id text) on d.kind = k.kind and d.entry_id = k.id
+    where d.org_id = ${tx.orgId}`).map(({ kind, id }) => `${kind}/${id}`))
+  const named = new Set((await entriesNaming(tx, viewer, await openSources(tx, viewer), names)).flatMap(({ names: some }) => some))
+  const rows = (await readEntries(tx, keys)).filter((row) => {
+    const key = keyOf(asEntry(row.entry))
+    const { state, writtenBy, inUse, proposals } = row.entry
+    return !row.removed && state === 'draft' && inUse === undefined && writtenBy.kind === 'program' && writtenBy.name === from && !row.writers?.length && !proposals?.length && !decided.has(key) && !named.has(key)
+  })
+  if (rows.length === 0) return []
+  const write = beginWrite(head, env.now())
+  await writeEntries(tx, write, rows.map((row): NewRow => {
+    const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...rest } = row
+    return { ...rest, removed: { at: write.at.toISOString(), by: { kind: 'program', name: from } }, restart: true }
+  }))
+  const keyOfRow = ({ entry }: MapRow): CompanyMapKey => ({ kind: entry.kind, id: entry.content.id })
+  await insertDecisions(tx, write, rows.map((row) => ({ key: keyOfRow(row), decision: 'take_out' as const, digest: row.digest, digestAfter: null, revision: row.revision, personId: null, note })), null, new Map(rows.map((row) => [nameOf(keyOfRow(row)), row.needs])))
+  await endWrite(tx, write, { by: null, decision: 'take_out', entries: rows.length, note })
+  for (const row of rows) await record(env, tx, act, 'company_map.entry_taken_out', { entry: nameOf(keyOfRow(row)), digest: row.digest, digestAfter: null, version: null })
+  return rows.map((row) => nameOf(keyOfRow(row)))
 }

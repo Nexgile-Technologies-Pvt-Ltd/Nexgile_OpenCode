@@ -26,6 +26,9 @@ const wasCut = (request: Request): boolean => {
   return text === NETWORK_CHANGED || text === CONNECTION_GONE
 }
 
+/** A file of the app without which a part of it does not open: a module, or the style sheet that a built app loads before a module. */
+const isPart = (request: Request): boolean => ['script', 'stylesheet'].includes(request.resourceType())
+
 /** A question of the app to the platform that changes nothing. */
 const isRead = (request: Request): boolean => ['fetch', 'xhr'].includes(request.resourceType()) && request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/api/')
 
@@ -178,7 +181,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
   const onFailed = (request: Request) => {
     if (!wasCut(request)) return
     cut.push(request.url())
-    if (request.resourceType() === 'script') moduleCut = true
+    if (isPart(request)) moduleCut = true
   }
   page.on('requestfailed', onFailed)
   const release = holdRescue(page)
@@ -256,7 +259,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const log = options.log ?? ((line: string) => console.log(line))
   const cut: Array<{ url: string; module: boolean; at: number }> = []
   const onFailed = (request: Request) => {
-    if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
+    if (wasCut(request)) cut.push({ url: request.url(), module: isPart(request), at: Date.now() })
   }
   let lookedAt = ''
   const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
@@ -387,7 +390,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
       if (n === null) return
       reads.set(request.url(), (n ?? 0) + 1)
       if ((n ?? 0) + 1 < TRIES) return
-    } else if (request.resourceType() !== 'script') return
+    } else if (!isPart(request)) return
     cut.push(request.url())
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => { void look() }, settleMs)

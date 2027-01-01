@@ -48,7 +48,7 @@ What speaks against it:
 
 ### Who leads
 
-One part leads: it says which customers there are. It is the one that most tables of its system name, that has the most rows and says most about them, and that is looked after. For a field in which two systems say something else, nobody but you can know who is right. Until you say it, an answer shows both.
+One part leads: it says which customers there are. It is the one that most tables of its system name, that has the most rows and says most about them, and that is looked after. For a field in which two systems say something else, nobody but you can know who is right, unless [a document of yours says it](company-map-drafts.md#documents). Until you say it, an answer shows both.
 
 ## What was not proposed
 

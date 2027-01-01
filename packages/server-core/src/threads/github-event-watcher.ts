@@ -51,6 +51,7 @@ import { PR_WATCH_TICK_MS } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
 import { runCommand, type CommandRunner } from './github'
+import { GitHubWriters } from './github-writers'
 
 export const GITHUB_EVENTS_FILE = 'github-events.json'
 export const GITHUB_EVENTS_VERSION = 1
@@ -96,6 +97,8 @@ export interface GitHubEventReader {
   workflowRuns(cwd: string): Promise<GitHubEvent[]>
   pushes(cwd: string): Promise<GitHubEvent[]>
   releases(cwd: string): Promise<GitHubEvent[]>
+  /** Whether GitHub says that somebody may only read there. */
+  mayOnlyRead(cwd: string, login: string): Promise<boolean>
 }
 
 export interface GitHubEventWatcherHost {
@@ -145,7 +148,9 @@ export async function ghApi(run: CommandRunner, binary: string, cwd: string, api
 /** The reads, with the `gh` the person signed in. */
 export function githubEventReader(run: CommandRunner = runCommand, binary = 'gh'): GitHubEventReader {
   const page = `per_page=${GITHUB_EVENTS_PAGE}`
+  const writers = new GitHubWriters(run, binary)
   return {
+    mayOnlyRead: (cwd, login) => writers.mayOnlyRead(cwd, { repository: '{owner}/{repo}' }, login),
     pulls: async cwd => parsePulls(await ghApi(run, binary, cwd, `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&${page}`)),
     workflowRuns: async cwd => parseWorkflowRuns(await ghApi(run, binary, cwd, `repos/{owner}/{repo}/actions/runs?status=completed&${page}`)),
     pushes: async cwd => parsePushes(await ghApi(run, binary, cwd, `repos/{owner}/{repo}/activity?${page}`)),
@@ -321,7 +326,7 @@ export class GitHubEventWatcher {
       // Kept as handled before anything starts: a restart never starts it twice.
       markSeen(event.key)
       this.writeWatch(project, file)
-      if (trigger.requireWriteAccess && !event.writeAccess) {
+      if (trigger.requireWriteAccess && !(await this.isByWriter(event, cwd))) {
         await this.host.note(project, task.id, { skipped: 'no write access', event: runEventOf(event) }).catch((error: unknown) => {
           this.host.log?.warn(`[threads] ${project.config.slug}: could not note ${event.key}: ${errorText(error)}`)
         })
@@ -334,6 +339,11 @@ export class GitHubEventWatcher {
         this.host.log?.warn(`[threads] ${project.config.slug}: ${task.name} did not run for ${event.key}: ${errorText(error)}`)
       }
     }
+  }
+
+  /** What the event says of its author, and GitHub's own word where that says too little. */
+  private async isByWriter(event: GitHubEvent, cwd: string): Promise<boolean> {
+    return event.writeAccess && !(event.isAuthorAsked && event.author && (await this.reader.mayOnlyRead(cwd, event.author)))
   }
 
   private watchPath(project: LoadedProject): string {

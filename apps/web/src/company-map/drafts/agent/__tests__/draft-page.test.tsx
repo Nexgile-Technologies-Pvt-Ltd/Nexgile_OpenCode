@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { MAP_DRAFT_NOT_TRIED, MAP_DRAFT_NUMBER_WHYS, MAP_DRAFT_PAPER_STATES, MAP_DRAFT_WHYS, type CompanyMapDraftPaper, type CompanyMapDraftRun } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { formatDateTime } from '../../../../format'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { MapWords } from '../../../../studio/ontology/map-text'
 import { HeadPlace } from '../../../in-head'
@@ -84,7 +85,18 @@ describe('one draft of the agent', () => {
     expect(textOf(pause('source'))).toContain('waits for a source')
     expect(textOf(pause('source'))).toMatch(/ERP gives no answer\. The agent tries again by itself at .+2027/)
     expect(pause('source')).not.toContain('animate-spin')
-    expect(textOf(pause('day'))).toContain('ERP has answered as much as it may in one day')
+    // at ten it looks whether somebody raised the limit, and the day of the source ends at midnight UTC
+    expect(textOf(pause('day'))).toContain(`ERP has answered as much as it may in one day. The next day begins at ${formatDateTime('2027-01-02T00:00:00.000Z')}, and the agent goes on then. If somebody raises the limit before, it goes on within an hour.`)
+    const midnight = whyWords(t, draft({ pause: { why: 'day', source: 'erp', next: '2027-01-02T00:00:00.000Z' } }))
+    expect(midnight).toContain(formatDateTime('2027-01-02T00:00:00.000Z'))
+    // the agent ended before its first question: it says so, and nothing that it did not do
+    const early = draft({ state: 'done', why: 'money', seconds: 0, usd: 0, mostUsd: 0.02, sources: [], groups: [], drafts: 0, openDrafts: 0, questions: [], paperCount: 1, papers: [{ file: '019c2b0a-0000-7000-8000-0000000000f1', name: 'sales-handbook.md', state: 'later', from: null, dated: null, used: 0, dropped: 0, newer: 0, quotes: [] }], steps: [{ do: 'papers', isDone: true, papers: 0, of: 1, sentences: 0, dropped: 0 }, { do: 'rest', isDone: true, points: 0 }] })
+    expect([stateWords(t, early), linesOf(early)]).toEqual([{ text: 'ended early, 0 sec', tone: 'warn' }, ['not: Read none of the documents']])
+    const earlyPage = textOf(page(early))
+    for (const words of ['The agent has not read 1 document', 'The agent has not read these documents', 'It wrote nothing.', 'The next question to the model could have cost more than its limit leaves, so the agent ended before.']) expect(earlyPage).toContain(words)
+    for (const words of ['finished', 'The agent read', 'It read', 'Read 0', 'Nothing stayed open', 'It found no sentence']) expect(earlyPage).not.toContain(words)
+    // beside databases it goes on without them, and says so at once
+    expect(linesOf(draft({ paperCount: 2, steps: [{ do: 'papers', isDone: true, papers: 0, of: 2, sentences: 0, dropped: 0 }, ...draft().steps] }))[0]).toBe('not: Read none of the documents')
     expect(linesOf(draft({ state: 'stopped' })).at(-1)).toBe('later: Gave names and meanings to 10 tables')
     expect(linesOf(draft({ state: 'stopped', steps: [] }))).toEqual([])
     expect(textOf(page(draft({ state: 'stopped', groups: [], drafts: 0, openDrafts: 0, questions: [], may: { stop: false, answer: false } })))).toMatch(/Somebody stopped it\..*It wrote nothing\./)
@@ -182,6 +194,8 @@ describe('the form with which one begins', () => {
     const markup = form({ sources: [source('crm', { isTaken: true }), source('erp', { isReady: false }), source('wms', { inMap: 4 })] })
     expect([...markup.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([input]) => input.includes('disabled=""'))).toEqual([true, true, false])
     for (const said of ['another draft works with it', 'cannot be asked now', '10 tables, 4 in the map already']) expect(textOf(markup)).toContain(said)
+    // its own page says what to do. Somebody who uses it is a matter of minutes, and needs none
+    expect([...markup.matchAll(/<a [^>]*data-why-not="([^"]+)"/g)].map(([link, key]) => [key, /href="([^"]+)"/.exec(link)?.[1], /aria-label="([^"]+)"/.exec(link)?.[1]])).toEqual([['erp', '/sources/erp', 'Why can ERP not be asked now?']])
   })
   test('without a source it leads to the sources, and without a model to where one is connected', () => {
     expect(textOf(form({ sources: [] }))).toContain('No source can be asked yet')

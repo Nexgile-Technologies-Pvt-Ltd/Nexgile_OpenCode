@@ -433,7 +433,8 @@ describe('groups and order', () => {
 test('nothing of the query stands in what comes out but values, titles and names of the map', () => {
   const question = asked("select o.region as r, turnover from \"sales orders\" as o join clients c where c.name = 'zz1' group by o.market")
   const texts: string[] = []
-  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return key === 'words' ? undefined : value })
+  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return key === 'words' || key === 'allDays' ? undefined : value })
+  expect(question.allDays).toEqual(['Turnover'])
   // what people call the values of a column comes out of the map too
   expect(question.columns[0]!.words).toEqual(Object.fromEntries(FIGURES.objects.order!.fields.region!.value_words!.toReversed().flatMap(({ word, values }) => (values.length === 1 ? [[values[0], word]] : []))))
   for (const one of texts) expect(one).toMatch(/^(t\d(\.[a-z_]+)?|[a-z-]+|==|!=|>=|<=|and|EUR)$/)

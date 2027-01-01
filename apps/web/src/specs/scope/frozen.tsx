@@ -2,11 +2,11 @@
  * What was decided about requirements where nobody changes it any more (SCP-11): in a frozen release, what it is worth
  * and takes by importance, and in a comparison of two releases, what was decided differently.
  */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReleaseContents, ReleaseRequirementScope, ReleaseScopeChange, RequirementDecision } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptMost } from '../../shell/kept-place'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { COLUMN_KEYS, columnOf, daysText, decisionText, effortText, requirementName, SCOPE_COLUMNS, titleWords } from './model'
@@ -24,7 +24,7 @@ export function frozenColumns(scope: readonly ReleaseRequirementScope[]) {
 
 export function FrozenScope({ contents, documentPath }: { contents: Pick<ReleaseContents, 'requirementScope' | 'specs'>; documentPath(documentId: string): string }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(SHOWN)
+  const [shown, setShown] = useKeptMost('release-scope', SHOWN)
   const scope = contents.requirementScope ?? []
   const specs = new Map(contents.specs.map((s) => [s.id, s.title]))
   return (
@@ -53,7 +53,7 @@ export function FrozenScope({ contents, documentPath }: { contents: Pick<Release
               )
             })}
           </ul>
-          {column.items.length > shown && <SecondaryButton className="m-3 self-start" onClick={() => setShown((n) => n + SHOWN)} data-release-scope-more="">{t('specs.releases.compare.more', { count: column.items.length - shown })}</SecondaryButton>}
+          {column.items.length > shown && <SecondaryButton className="m-3 self-start" onClick={() => setShown(shown + SHOWN)} data-release-scope-more="">{t('specs.releases.compare.more', { count: column.items.length - shown })}</SecondaryButton>}
         </section>
       ))}
     </section>

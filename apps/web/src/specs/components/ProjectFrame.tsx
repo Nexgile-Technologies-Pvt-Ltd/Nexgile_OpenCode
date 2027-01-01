@@ -138,7 +138,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
         {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} loading={loading} />}
       </header>
       <ScrollPlace>
-        <div className={SPECS_PAGE}>
+        <div className={`project-page-sheet ${SPECS_PAGE}`}>
           {!loading && project.areas && <PartNote areas={project.areas} />}
           {!loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">

@@ -48,14 +48,14 @@ import type {
 } from '@nexgile/shared/protocol'
 import { generateMessageId, type Message, type MessageAuthor } from '@nexgile/core/types'
 import type { FileAttachment } from '@nexgile/shared/protocol'
-import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
-import { readFileAttachment } from '@nexgile/shared/utils'
+import { readStoredAttachment } from '../../handlers/allowed-files'
 import { sessionLog } from './runtime'
 import { getClaudeTurnAnchor, getPiTurnAnchor, isClaudeMessageUuid } from './turn-anchors'
 import { findPiCutBeforePrompt } from './pi-session-cut'
 import type { ManagedSession } from './managed-session'
 import { assertPersonsPrompt } from '../persons-prompt'
 import type { SessionManager } from '../SessionManager'
+import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
 
 /** Where a restore moves the Pi session files it forks from (inside the checkpoints folder, so it stays out of the Files panel). */
 const RESTORED_BACKEND_DIR = '.restored-backend'
@@ -306,6 +306,7 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
     // The dropped turns' checkpoints stay until the undo is let go of (an undo brings them back).
     await dropRestoreUndo(sessionPath)
     await mkdir(getCheckpointsRoot(sessionPath), { recursive: true })
+    mustNotLeadOut(restoreUndoPath(sessionPath))
     await writeFile(restoreUndoPath(sessionPath), JSON.stringify(undo), 'utf8')
   } else {
     await deleteCheckpointTurns(sessionPath, turnIds)
@@ -333,11 +334,10 @@ export async function editCheckpointMessage(this: SessionManager, sessionId: str
   // A reply stays a reply to the same message once edited
   const replyTo = original?.replyTo
   const outcome = await restoreCheckpoint.call(this, sessionId, messageId, { prompt: false, stopReply: true })
-  const files = stored.flatMap((attachment): FileAttachment[] => {
-    // Who sent the message said where its file is
-    const file = isClosedInCloud(attachment.storedPath) ? null : readFileAttachment(attachment.storedPath)
-    return file ? [{ ...file, name: attachment.name }] : []
-  })
+  const files = (await Promise.all(stored.map(async ({ storedPath, name }): Promise<FileAttachment[]> => {
+    const file = await readStoredAttachment(storedPath)
+    return file ? [{ ...file, name }] : []
+  }))).flat()
   if (files.length < stored.length) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${stored.length - files.length} attachment(s) could not be read again`)
   const options = replyTo || author ? { ...(replyTo ? { replyTo } : {}), ...(author ? { author } : {}) } : undefined
   void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined, options).catch(error =>

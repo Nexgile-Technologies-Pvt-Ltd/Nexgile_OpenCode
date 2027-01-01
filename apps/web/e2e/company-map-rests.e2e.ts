@@ -14,6 +14,7 @@ import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { en } from './support/session-checks.ts'
 import { CUSTOMERS, twoSources, type TwoSources } from './support/two-sources.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
@@ -31,6 +32,8 @@ test.afterEach(async ({ page, org }) => {
 const INVOICES = CUSTOMERS * 3
 const IN_ALL = 'select sum(i.amount) as total from invoice i join customer c on c.customer_no = i.customer_no'
 const QUESTION = 'What did we invoice to the customers that Support knows?'
+const BY_REGION = 'What did we invoice, by region?'
+const OF_REGIONS = 'select c.region, sum(i.amount) as total from invoice i left join customer c on c.customer_no = i.customer_no group by c.region order by c.region'
 const WHO_BUYS = 'How many customers have an invoice?'
 const IN_SUPPORT = 'select count(*) as n from customer c where exists (select 1 from invoice i where i.customer_no = c.customer_no)'
 const counts = (query: string, more: Record<string, unknown> = {}) => call('count_with_map', { query, check_query: null, no_check: 'there is one list of invoices', row: 'last', ...more })
@@ -49,7 +52,7 @@ test('rows without a partner stand below the number when they are few, beside it
   sources = await twoSources(page, org)
   const errors: string[] = []
   page.on('pageerror', ({ message }) => errors.push(message))
-  await useModel(org, await scriptedModel(() => counts(IN_ALL, { unit: 'EUR' })))
+  await useModel(org, await scriptedModel((body) => (questionOf(body) === BY_REGION ? counts(OF_REGIONS, { row: 'all', label_column: 'region', value_column: 'total', unit: 'EUR' }) : counts(IN_ALL, { unit: 'EUR' }))))
   await page.setViewportSize(WIDE)
 
   const all = await again(page, org)
@@ -91,6 +94,20 @@ test('rows without a partner stand below the number when they are few, beside it
     await expect(many.locator('[data-answer-missing]')).toBeInViewport()
     await shot(page, `rests-many-${width}`)
   }
+  await page.setViewportSize(WIDE)
+
+  // where they are in the answer, they are a line of their own, and it has a name
+  const regions = await again(page, org, BY_REGION)
+  await ended(regions, 'card')
+  await expect(regions.locator('[data-answer-missing]')).toContainText('They are in this answer, and what comes from there is empty.')
+  await expect(regions.locator('[data-point]')).toHaveCount(5)
+  await expect(regions.locator('[data-point=""]')).toContainText('€450')
+  await expect(regions.locator('[data-point=""]')).toContainText(en('dataAnswer.emptyLine'))
+  await shot(page, 'rests-empty-line')
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 360, height: 844 })
+  await expect(regions.locator('[data-point=""]')).toContainText(en('dataAnswer.emptyLine'))
+  await expectNoSidewaysScroll(page, 'an answer by region with a line that is empty, 360 wide')
   await page.setViewportSize(WIDE)
 
   await strangers(sources, 400)

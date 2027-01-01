@@ -459,11 +459,14 @@ export async function addBudgetTurn(tx: AreaTx, { runId, callKey, budgets, most,
     on conflict (area_id, run_id, call_key) do update set budgets = excluded.budgets, most_usd = excluded.most_usd, most_tokens = excluded.most_tokens, at = excluded.at, until = excluded.until`
 }
 
-/** The call is over. Most of the time the record has taken it away already. Tells whether somebody of the area waits before a call. */
+/**
+ * The call is over. Most of the time the record has taken it away already. Tells whether somebody of the area may wait before a call. When it was still there, that is a yes: somebody who
+ * begins to wait right now has seen it on its way, and is seen only after this transaction.
+ */
 export async function endBudgetTurn(tx: AreaTx, { runId, callKey }: { runId: string; callKey: string }): Promise<boolean> {
   return (await sqlOf(tx)`
-    with gone as (delete from budget_turns where area_id = ${tx.area} and run_id = ${runId} and call_key = ${callKey})
-    select 1 from budget_rests where area_id = ${tx.area} limit 1`).length > 0
+    with gone as (delete from budget_turns where area_id = ${tx.area} and run_id = ${runId} and call_key = ${callKey} returning 1)
+    select 1 from gone union all (select 1 from budget_rests where area_id = ${tx.area} limit 1)`).length > 0
 }
 
 /** A step that waits before a call of a model. */

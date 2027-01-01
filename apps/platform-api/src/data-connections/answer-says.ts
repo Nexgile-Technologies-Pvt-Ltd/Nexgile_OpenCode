@@ -2,7 +2,7 @@
 import { plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { changeOf, type MapChange, mapChangesInWords, noteInLine, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, EMPTY_LINE, type MapChange, mapChangesInWords, noteInLine, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import type { NotificationPayload } from '../notifications/catalogue.ts'
 import { emailTranslator } from '../notifications/email/templates/layout.ts'
@@ -19,7 +19,7 @@ const cut = (text: string, most: number): string => (text.length > most ? `${tex
 /** The first rows of the answer, one after the other. */
 export function rowsOf({ points }: Pick<DataAnswerCard, 'points'>, most = ROWS_SAID): { rows: Array<{ label: string; value: string | null }>; more: number } {
   if (!points) return { rows: [], more: 0 }
-  const all = points.series.flatMap(({ name, values }) => points.labels.map((label, at) => ({ label: name ? `${label}, ${name}` : label, value: values[at] ?? null })))
+  const all = points.series.flatMap(({ name, values }) => points.labels.map((label, at) => ({ label: [label.trim() || EMPTY_LINE, ...(name || points.series.length > 1 ? [name.trim() || EMPTY_LINE] : [])].join(', '), value: values[at] ?? null })))
   return { rows: all.slice(0, most), more: Math.max(0, all.length - most) }
 }
 

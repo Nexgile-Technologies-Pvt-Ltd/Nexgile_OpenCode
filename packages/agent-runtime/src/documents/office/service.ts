@@ -4,8 +4,8 @@
  * that the Runtime sends, and needs no way to anywhere (docs/adr/0024-old-office-files.md). It keeps no file: each is read in a process of its
  * own, whose folder is deleted afterwards.
  */
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { hasNoRoom } from '@nexgile/file-readers/office-run'
+import { hasOneOf } from '../../http/service-key.ts'
 import { NoRoomOnDisk, type WorksOnBytes } from '../../own-process/index.ts'
 import { MOST_BYTES, NO_ROOM, OfficeOrder, type OfficeState } from './order.ts'
 
@@ -15,17 +15,18 @@ export interface OfficeServiceOptions {
   atOnce: number
   /** The Runtime sends it with each request. */
   key: string
+  /** Counts as well, while the key is changed. */
+  oldKey?: string | null
   version: string
   listen: { host: string; port: number }
   onRead?(done: { do: string; type: string; bytes: number; ms: number; ended: string }): void
   onError(error: unknown): void
 }
 
-const sameKey = (one: string, other: string): boolean => timingSafeEqual(createHash('sha256').update(one).digest(), createHash('sha256').update(other).digest())
 const no = (error: string, status: number, headers?: Record<string, string>): Response => Response.json({ error }, { status, ...(headers && { headers }) })
 
 /** Opens the port. */
-export function serveOffice({ reader, atOnce, key, version, listen, onRead, onError }: OfficeServiceOptions): { url: string; state(): OfficeState; stop(): Promise<void> } {
+export function serveOffice({ reader, atOnce, key, oldKey = null, version, listen, onRead, onError }: OfficeServiceOptions): { url: string; state(): OfficeState; stop(): Promise<void> } {
   let open = 0
   const state = (): OfficeState => ({ version, atWork: Math.min(open, atOnce), waiting: Math.max(0, open - atOnce), atOnce })
   const stopped = new AbortController()
@@ -65,7 +66,7 @@ export function serveOffice({ reader, atOnce, key, version, listen, onRead, onEr
     async fetch(request, own) {
       const { pathname } = new URL(request.url)
       if (pathname === '/health/live') return new Response('ok')
-      if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return no('This key is not right.', 401)
+      if (!hasOneOf([key, oldKey], request)) return no('This key is not right.', 401)
       if (pathname === '/v1/state' && request.method === 'GET') return (await hasNoRoom(0)) ? no(new NoRoomOnDisk().message, NO_ROOM) : Response.json(state())
       if (pathname !== '/v1/read' || request.method !== 'POST') return no('There is nothing here.', 404)
       // each file that waits is in the memory of this program

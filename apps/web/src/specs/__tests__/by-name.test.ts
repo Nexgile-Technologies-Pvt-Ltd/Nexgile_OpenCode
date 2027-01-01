@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { formatDateTime } from '../../format'
-import { byName, byTitle, datesApart, documentsApart, projectsApart, withNames } from '../by-name'
+import { byName, byTitle, datesApart, documentsApart, nameInWhole, projectsApart, withNames } from '../by-name'
 import { allSpecs } from '../every-page'
 import { managersOf } from '../project-people'
 
@@ -95,3 +95,12 @@ describe('two of one name', () => {
 
 /** With the time, as the machine that runs the test says it. */
 const at = (time: string) => formatDateTime(time).replace(/\u202f/g, ' ')
+
+describe('a part of something by both names', () => {
+  test('a name in Arabic is held, every other one stays letter for letter', () => {
+    expect(nameInWhole('Checkout', 'Requirements')).toBe('Checkout: Requirements')
+    expect(nameInWhole('سلة', 'Requirements')).toBe('\u2068سلة\u2069: Requirements')
+    expect(nameInWhole('سلة', 'عقد')).toBe('\u2068سلة\u2069: \u2068عقد\u2069')
+    expect([nameInWhole(null, 'سلة'), nameInWhole('', 'Handbook')]).toEqual(['سلة', 'Handbook'])
+  })
+})

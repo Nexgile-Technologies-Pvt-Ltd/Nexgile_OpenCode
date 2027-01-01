@@ -66,6 +66,7 @@ async function createCallbackServer(options: { appType?: 'electron'; port?: numb
   return {
     url,
     promise: ipcRenderer.invoke('__oauth:callback:wait', id) as Promise<CallbackPayload>,
+    expectState: (state: string): Promise<void> => ipcRenderer.invoke('__oauth:callback:expect', id, state),
     close: () => { void ipcRenderer.invoke('__oauth:callback:close', id).catch(() => {}) },
   }
 }
@@ -244,6 +245,7 @@ const sourceSignIn = createLocalSourceSignIn({
     state = startResult.state
 
     // 3. Open browser for user consent
+    await callbackServer.expectState(startResult.state)
     await shell.openExternal(startResult.authUrl)
 
     // 4. Wait for OpenAI to redirect to our callback server

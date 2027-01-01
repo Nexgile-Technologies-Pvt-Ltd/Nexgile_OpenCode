@@ -280,4 +280,16 @@ describe('mapReviewSignature (auto-fix trigger)', () => {
     expect(strangerReply).toEqual(before)
     expect(collaboratorReply).not.toEqual(before)
   })
+
+  it('a member of the organisation who may not push to the repository counts as a stranger', () => {
+    const comment = (id: string, login: string, authorCanPushToRepository: boolean) => ({ id, authorAssociation: 'MEMBER', author: { login }, pullRequestReview: { authorCanPushToRepository } })
+    const review = (id: string, login: string, authorCanPushToRepository: boolean) => ({ id, state: 'CHANGES_REQUESTED', authorAssociation: 'MEMBER', authorCanPushToRepository, author: { login } })
+    expect(mapReviewSignature({
+      reviewThreads: { nodes: [
+        { id: 'T1', isResolved: false, comments: { nodes: [comment('C1', 'rev', true), comment('C2', 'reader', false)] } },
+        { id: 'T2', isResolved: false, comments: { nodes: [comment('C3', 'reader', false)] } },
+      ] },
+      latestOpinionatedReviews: { nodes: [review('R1', 'reader', false), review('R2', 'rev', true)] },
+    }, 'me')).toEqual(['r:R2', 't:T1:C1'])
+  })
 })

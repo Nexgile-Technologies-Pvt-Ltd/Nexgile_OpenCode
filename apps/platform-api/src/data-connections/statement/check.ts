@@ -16,6 +16,7 @@
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
+import { isAlike } from './alike.ts'
 import { givesRows, isCall, mayCall } from './functions.ts'
 import { conditionToCopy, copiesOf, listOfRows, type OnlyRows, ROWS, withoutCopies } from './rows.ts'
 import { wide, WRITING, type SystemKind, type Writing } from './systems.ts'
@@ -131,16 +132,6 @@ function sentenceOf(error: unknown): string {
   const at = /at Line: (\d+), Column: (\d+)/.exec(said)
   const expected = /Expected: ([^,]{1,60}), found/.exec(said)?.[1]
   return [expected && `expected ${expected}`, at && `at line ${at[1]}, column ${at[2]}`].filter(Boolean).join(' ') || 'it does not follow the rules of this language'
-}
-
-/** What the parts of one are called, without where they stand in the text. */
-const namesOf = (part: Part): string[] => Object.keys(part).filter((name) => name !== 'span' && name !== 'token' && !name.endsWith('_token'))
-/** Two statements, or parts of them, that are the same and only laid out in another way. It ends at the first thing that differs. */
-function isAlike(one: Json, other: Json): boolean {
-  if (Array.isArray(one)) return Array.isArray(other) && one.length === other.length && one.every((part, at) => isAlike(part, other[at]!))
-  if (!isPart(one) || !isPart(other)) return one === other
-  const [names, others] = [namesOf(one), namesOf(other)]
-  return names.length === others.length && names.every((name, at) => name === others[at] && isAlike(one[name]!, other[name]!))
 }
 
 /** A text, or the texts of a list: `in ('a', 'b')` stands as one of them while the rest is worked on, because a question for the keys of another source has thousands. */

@@ -3,10 +3,10 @@
  * The company here is a music school.
  */
 import { describe, expect, test } from 'bun:test'
-import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
+import { type MapForNumbers, Reach } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import { checkQuestion, evidenceOf, groupNumbers, measureIn, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, withAllRows, withLimit, withoutRows } from '../index.ts'
+import { checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, withAllRows, withLimit, withoutRows } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'school', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -159,7 +159,7 @@ describe('what code takes of the answer', () => {
   ])('%s is given back with a reason', (_what, number, reason) => { expect(problem(number)).toContain(reason) })
   test('a limit rests on a sentence that the number names and that is about it', () => {
     const active = { title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(held_on, today()) < 90', unit: 'pupils' }
-    expect(one({ ...active, sentences: ['s2'] }).said.where).toBe('days_between(DAT, today()) < 90')
+    expect(one({ ...active, sentences: ['s2'] }).said.looks_back).toBe('90 days')
     // the sentence of this very name is its own, also when the model did not say so. Of two papers the newer one holds
     expect(one(active).sentences).toEqual(['s2'])
     const newer = { ...given, sentences: [...SENTENCES, { id: 's9', word: 'Active pupils', text: 'A pupil is active with a lesson in the last 60 days.', paper: 'new.md', dated: '2026-12-01' }] }
@@ -168,6 +168,39 @@ describe('what code takes of the answer', () => {
     expect(problem(busy)).toContain('Nothing says "90"')
     expect(problem({ ...busy, sentences: ['s1'] })).toContain('Nothing says "90"')
     expect(problem({ ...active, where: 'days_between(held_on, today()) < 60', sentences: ['s2'] })).toContain('Nothing says "60"')
+  })
+  test('"in the last 90 days" looks back from the day that somebody asks for, and is the same number as the condition that counts from today', () => {
+    const active = { name: 'active_pupils', title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'not pupil.guest and days_between(held_on, today()) < 90 and state != "C"', unit: 'pupils' }
+    for (const day of ['', 'held_on']) expect(one({ ...active, day })).toMatchObject({ said: { thing: 'lesson', where: 'not pupil.guest and ST != "C"', day: 'DAT', looks_back: '90 days' }, written: { where: active.where, day } })
+    // whoever asks by month asks for a day of its own, so that column may be asked by time
+    expect(one(active).objects.find(({ id }) => id === 'ustd')!.fields.DAT!.agents_may).toContain('group')
+    // another day is another rule: bills that were sent lately, by the day of the lesson
+    expect(one({ ...active, day: 'planned_on' }).said).toMatchObject({ day: 'PLN', where: 'not pupil.guest and days_between(DAT, today()) < 90 and ST != "C"' })
+    const { said: now, measure } = one(active)
+    const before = { thing: 'lesson', formula: now.formula, where: 'ST != "C" and not pupil.guest and days_between(DAT, today()) <= 89', day: 'DAT' }
+    expect(isSame(measure, measureIn(before, map)!)).toBe(true)
+    // so the next draft knows it again in the map, though the model writes it as before
+    const inMap = { ...map, numbers: { active: { id: 'active', title: 'Active', ...ENTRY, ...now } as unknown as MapForNumbers['numbers'][string] } }
+    expect(isSame(measure, measuresOf(inMap, new Reach(inMap)).get('active')!)).toBe(true)
+    for (const other of ['60 days', '3 months', undefined]) expect(isSame(measure, measureIn({ ...now, looks_back: other }, map)!)).toBe(false)
+    expect(isSame(measureIn({ ...now, looks_back: '3 months' }, map)!, measureIn({ ...now, looks_back: '2 months' }, map)!)).toBe(false)
+    // a model reads it in the way in which it writes it
+    expect(shownSaid(map, now)).toMatchObject({ where: 'not pupil.guest and state != "C" and days_between(held_on, today()) < 90', day: 'held_on' })
+    const { content, open } = numberToFind({ title: 'Active pupils', said: now, instead: null, notes: [], places: [], tried: '', at: '2027-01-01T00:00:00Z' })
+    expect(content).toMatchObject({ day: 'DAT', looks_back: '90 days' })
+    expect(open![0]).toMatchObject({ code: 'guessed_number', value: `${now.formula} where not pupil.guest and ST != "C" and days_between(DAT, today()) < 90` })
+  })
+  test('over a table that is no thing of its own it goes over the thing to which its rows lead, and without one it counts from today', () => {
+    const paid = { title: 'Bills paid lately', over: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90', sentences: ['s2'] }
+    const lately = { ...given, sentences: [{ id: 's2', word: 'Bills paid lately', text: 'A bill was paid lately when that is less than 90 days ago.', paper: 'handbook.md', dated: null }] }
+    expect(one(paid, { given: lately }).said).toEqual({ thing: 'lesson', formula: 'count_different(bill.no)', day: 'bill.paid_on', looks_back: '90 days' })
+    expect(one({ ...paid, where: '', day: 'paid_on' }, { given: lately }).said).toEqual({ object: 'bill', formula: 'count()', day: 'paid_on' })
+    expect(one(paid, { given: { ...lately, map: { ...map, things: {} } } }).said).toEqual({ object: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90' })
+  })
+  test('a limit that a person chooses becomes the days that it looks back', () => {
+    const asked = one({ title: 'Busy pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(held_on, today()) < {limit}', asks: { question: 'Within how many days is a pupil busy?', choices: [30, 60] } })
+    expect(asked.limit).toMatchObject({ where: 'days_between(DAT, today()) < {limit}' })
+    expect(withLimit(asked, '60', map)!.said).toEqual({ thing: 'lesson', formula: asked.said.formula, day: 'DAT', looks_back: '60 days' })
   })
   test('"within 5 days" is not the same day: a span that a sentence says is the one in the formula', () => {
     const own = { given: { ...given, sentences: [...SENTENCES, { id: 's4', word: 'Bill', text: 'A bill is paid on time within 5 days after the lesson.', paper: 'handbook.md', dated: null }, { id: 's5', word: 'Bill', text: 'A bill goes out on the day of the lesson.', paper: 'handbook.md', dated: null }] } }
@@ -351,6 +384,9 @@ test('two ways to write one number are one number, and what only looks like it i
   expect([bill(waits, 'not is_missing(paid_on)'), bill(waits, 'not is_missing(sent_on) and not is_missing(paid_on)')]).toEqual([bill(waits), bill(waits)])
   expect(bill(waits, 'late and not is_missing(paid_on)')).toBe(bill(waits, 'late'))
   expect([bill('count_different(no)'), bill('count_different(no, late)')]).toEqual([bill('count()'), bill('count(late)')])
+  // a program writes a list of one, and a person writes "is not"
+  expect([bill('count()', 'not one_of(no, "B-1")'), bill('count()', 'one_of(no, "B-1")')]).toEqual([bill('count()', 'no != "B-1"'), bill('count()', 'no == "B-1"')])
+  expect(bill('count()', 'one_of(no, "B-1", "B-2")')).not.toBe(bill('count()', 'no == "B-1"'))
   // of these some rows have no day, and the rows of a lesson are not the lessons
   expect(bill('count()', 'not is_missing(paid_on)')).not.toBe(bill('count()'))
   expect(bill('100 * count(late) / count()', 'not is_missing(paid_on)')).not.toBe(bill('100 * count(late) / count()'))

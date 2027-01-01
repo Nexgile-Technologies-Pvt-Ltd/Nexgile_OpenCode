@@ -2,6 +2,7 @@
  * What somebody reads on a page of Specs stays where it is, also when the answers of the page come one after the other, as over a slow line: what stands below a part
  * that waits for its answer is not seen before it (`@nexgile/ui/from-above`). Chromium measures what moves.
  */
+import type { Page } from '@playwright/test'
 import { moves } from '../support/moves.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -112,6 +113,24 @@ test('the title and the buttons of a dialog stay in their place while its answer
       press: (other) => other.getByRole('button', { name }).first().click(),
       part: `[data-settings-dialog="${dialog}"]`,
     }))))
+  }
+  expect(found).toEqual([])
+})
+
+test('what another view of a page shows comes from the top down too, also what the view before had', async ({ browserName, bigProject }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const shop = await bigProject()
+  const { page } = shop.team.owner
+  const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  const found: string[] = []
+  await page.setViewportSize(COMPUTER)
+  const VIEWS = [
+    ['settings/templates', (other: Page) => other.getByRole('tab', { name: 'Change', exact: true }).click(), '[data-writing-standard]'],
+    ['design', (other: Page) => other.locator('[data-map-view="text"]').click(), '#design-documents-title'],
+  ] as const
+  for (const [path, press, part] of VIEWS) {
+    for (const order of [7, 8]) await test.step(`${path}, order ${order}`, async () => found.push(...(await moves(page, `${project}/${path}`, order, { press, part }))))
   }
   expect(found).toEqual([])
 })

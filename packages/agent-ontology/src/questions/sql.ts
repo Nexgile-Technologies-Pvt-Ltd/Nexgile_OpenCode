@@ -32,6 +32,8 @@ export interface QuestionSql {
    * says to the letter what is the same. Undefined: nothing in such a column is ever written so. Null: `same` asks the index already, or only it can say.
    */
   ownType?(sort: ColumnSort, text: string, place: PlaceText): string | null | undefined
+  /** That a column is one of these values of `ownType`, for a system in which a type of a column has an equal sign of its own. */
+  isOne?(name: string, sort: ColumnSort, values: readonly string[]): string | null
   /** The same for two columns, which can have different orders of letters. */
   sameColumns(left: string, right: string): string
   /** The same, and capitals never count: for an address of a person. */
@@ -92,8 +94,10 @@ const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 /** An id with a type of its own. It is put together from its digits, as a number is. */
 const uuidIn = (text: string, type: string): string | null | undefined => (UUID.test(text) ? `cast('${text}' as ${type})` : UUID.test(text.trimEnd()) ? null : undefined)
 /** Signs of a keyboard are the same in every set of letters. */
-const isPlain = (text: string, longest: number): boolean => text.length <= longest && /^[ -~]+$/.test(text)
+export const isPlain = (text: string, longest: number): boolean => text.length <= longest && /^[ -~]+$/.test(text)
 
+/** The type of PostgreSQL for texts in which capitals do not count, with the schema in which a company installed it. */
+const CITEXT = /^(?:("(?:[^"]|"")+"|[a-z_]\w*)\.)?citext$/
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
 
 const postgres: QuestionSql = {
@@ -102,7 +106,12 @@ const postgres: QuestionSql = {
   text: (name, { type }) => (/^(?:text|character varying)/.test(type) ? name : `${name}::text`),
   hasValue: (name, { kind }) => (kind === 'text' ? `btrim(${name}::text) <> ''` : `${name} is not null`),
   same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
-  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : null),
+  ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : CITEXT.test(type) ? `${place()}::text::${type}` : null),
+  // a question looks for nothing outside of the schemas that it names, and the equal sign of this type lives in the schema of the type
+  isOne: (name, { type }, values) => {
+    const schema = CITEXT.exec(type)?.[1]
+    return schema === undefined ? null : `${name} operator(${schema}.=) any (array[${values.join(', ')}])`
+  },
   sameColumns: (left, right) => `${left} collate "C" = ${right} collate "C"`,
   // in a database of the Turkish language the small letter of "I" is "ı". Everywhere else the server leaves the second part out before it begins, and an index is used as ever
   sameAddress: (name, sort, text) => {

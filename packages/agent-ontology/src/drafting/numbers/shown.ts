@@ -6,6 +6,7 @@ import { isKeptWord } from '@nexgile/agent-spec/expr'
 import { fieldOfThing, nameOfId, namesInText, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { leadingPart, type BusinessObject, type MapThing, type ObjectField } from '@nexgile/agent-spec/schema'
 import type { SaidNumber } from '../../from-queries/index.ts'
+import { whereToday } from './back.ts'
 
 export const isClosed = ({ agents_may: rights }: ObjectField): boolean => rights === 'never'
 
@@ -76,8 +77,9 @@ export function fieldNamed(map: Pick<MapForNumbers, 'objects' | 'things'>, names
 }
 
 /** A number of the map in the words of the question: `sum(net_amount)` over `order`, and not `sum(NETWR)`. */
-export function shownSaid(map: MapForNumbers, { thing: thingId, object: objectId, formula, where, day, unit }: SaidNumber): { over: string; formula: string; where: string; day: string; unit: string } {
+export function shownSaid(map: MapForNumbers, { thing: thingId, object: objectId, formula, day, unit, ...rows }: SaidNumber): { over: string; formula: string; where: string; day: string; unit: string } {
   const names = shownNames(map)
+  const where = whereToday({ ...rows, day })
   const thing = thingId === undefined ? null : map.things[thingId] ?? null
   const object = map.objects[thing ? thing.in[leadingPart(thing)]!.object : objectId ?? '']
   if (!object) return { over: '', formula, where: where ?? '', day: day ?? '', unit: unit ?? '' }

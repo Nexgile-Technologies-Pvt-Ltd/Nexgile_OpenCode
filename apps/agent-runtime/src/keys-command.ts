@@ -54,7 +54,9 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   session: ['session of a person', 'sessions of people'],
   studio: ['connection with Studio', 'connections with Studio'],
   studio_trust: ['decision about Studio and its keys', 'decisions about Studio and its keys'],
+  organization_rules: ['change of the rules of the organization', 'changes of the rules of the organization'],
   setting: ['change of a setting', 'changes of settings'],
+  class_print: ['text with a class that is known again by its parts', 'texts with a class that are known again by their parts'],
   forgotten_action: ['action of a deleted record', 'actions of deleted records'],
   signed_list: ['signed list of the record', 'signed lists of the record'],
 }

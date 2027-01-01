@@ -9,6 +9,7 @@ import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
 import { withOnly } from './helpers/own-role.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
+import { whileShut } from './helpers/shut-organisation.ts'
 import { addMember, type Person } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
@@ -359,6 +360,22 @@ describe('people without an account', () => {
     // And the rules of the organisation throw them out
     expect((await rules({})).ended).toBeGreaterThanOrEqual(1)
     expect((await unlock({ name: open.name, password: 'a completely new one' })).status).toBe(403)
+  })
+
+  test('find the door shut while the organisation is suspended, deleted or without its own key, also with a pass that they have', async () => {
+    await rules({ owners: 'public' })
+    const open = await newApp({ audience: 'public', password: PASSWORD })
+    const url = new URL((await unlock({ name: open.name, password: PASSWORD, seen: true })).body.url as string)
+    const entered = await all.go(open, `${url.pathname}${url.search}`, { headers: { ...PAGE, 'sec-fetch-site': 'cross-site' } })
+    const cookie = entered.headers.getSetCookie()[0]!.split(';')[0]!
+    const answers = async () => [(await unlock({ name: open.name, password: PASSWORD })).status, (await all.go(open, '/', { cookie, headers: PAGE })).status]
+    expect(await answers()).toEqual([200, 200])
+    await whileShut(all.w.t.admin, all.ctx.orgA.id, async (state) => {
+      later()
+      expect([state, ...(await answers())]).toEqual([state, 403, 303])
+    })
+    later()
+    expect(await answers()).toEqual([200, 200])
   })
 
   test('guess a few times from one place, and one address does not take guesses without end', async () => {

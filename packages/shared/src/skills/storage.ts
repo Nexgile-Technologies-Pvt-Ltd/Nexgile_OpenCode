@@ -7,7 +7,6 @@
 
 import {
   existsSync,
-  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -39,6 +38,7 @@ import {
   needsIconDownload,
   isIconUrl,
 } from '../utils/icon.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Agent Skills Paths (Issue #171)
@@ -115,7 +115,7 @@ export function withModeSkillsDirs(dirs: readonly string[]): SkillsDirEntry[] {
 function withFolderMode(skill: LoadedSkill, mode: string | undefined): LoadedSkill {
   if (!mode || skill.metadata.modeSlugs) return skill;
   try {
-    if (frontMatterNamesModes(readFileSync(join(skill.path, 'SKILL.md'), 'utf-8'))) return skill;
+    if (frontMatterNamesModes(readProjectText(join(skill.path, 'SKILL.md')))) return skill;
   } catch {
     // Unreadable now: the folder's mode
   }
@@ -250,7 +250,7 @@ function loadSkillFromDir(skillsDir: string, slug: string, source: SkillSource):
   // Read and parse SKILL.md
   let content: string;
   try {
-    content = readFileSync(skillFile, 'utf-8');
+    content = readProjectText(skillFile);
   } catch {
     return null;
   }

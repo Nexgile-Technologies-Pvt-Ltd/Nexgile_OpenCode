@@ -13,6 +13,7 @@ import { TEST_IMPORT_KEYS, TEST_IMPORT_LIMITS, TEST_IMPORT_STEPS, type ImportTes
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { apart } from '../../shell/display'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { TestsProblem } from './errors'
 import { bodyOf, canCheck, CASES_ACCEPT, COLUMN_KEYS, COLUMN_ORDER, countLines, FIELD_KEYS, formFaults, formOf, importProblem, isTooMany, OTHER_TOOL, problemWords, proposalQuery, queryOf, tooLarge, toolOf, toolsOf, withColumn, writes, type ImportForm, type ImportFormField } from './import-model'
@@ -396,7 +397,7 @@ export function ImportPreview({ answer, form, seen, disabled, onChange }: { answ
               <li key={c.key} className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-label-sm" data-cases-first={c.key}>
                 <p className="min-w-0 wrap-anywhere"><bdi className="font-mono">{c.key}</bdi> <bdi className="font-medium">{c.title}</bdi></p>
                 <p className="min-w-0 text-foreground/70 wrap-anywhere">
-                  {[c.folder, t('specs.tests.import.stepCount', { count: c.steps })].filter(Boolean).join(' · ')}
+                  {[c.folder && apart(c.folder), t('specs.tests.import.stepCount', { count: c.steps })].filter(Boolean).join(' · ')}
                 </p>
                 {(c.action || c.expected) && <p className="line-clamp-2 min-w-0 text-foreground/70 wrap-anywhere"><bdi>{[c.action, c.expected].filter(Boolean).join(' → ')}</bdi></p>}
               </li>

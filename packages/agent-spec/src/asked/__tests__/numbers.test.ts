@@ -95,6 +95,7 @@ describe('a query about a number over several sources', () => {
   test('is added up over the lines of an answer only when it is a single sum, and two times are compared by its own day', () => {
     const facts = (query: string, lines: string[][]) => factsOf(asked(query), lines, false)
     expect(facts('SELECT region, turnover, claims_per_thousand FROM customer GROUP BY region', [['East', '100.00', '2'], ['North', '250.50', '4'], ['South', '50.00', '9']])).toEqual([
+      'The query chooses no time: "Turnover" and "Claims for each 1,000 orders" count all days that there are, and not one year, quarter or month.',
       'Turnover of all 3 lines together: 400.50 EUR.', 'Turnover is highest for North (250.50 EUR, which is 62.5 % of all) and lowest for South (50.00 EUR).',
     ])
     expect(facts("SELECT date_trunc('quarter'), orders FROM order WHERE during('2025-Q1', '2026-Q1') GROUP BY 1", [['2025-Q1', '40'], ['2026-Q1', '50']]).join(' ')).toContain('10 more, which is 25 %')

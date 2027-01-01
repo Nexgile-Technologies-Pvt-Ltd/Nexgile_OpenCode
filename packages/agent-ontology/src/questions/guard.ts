@@ -41,11 +41,17 @@ const isObject = (part: Part): part is { [name: string]: Part } => typeof part =
 function filter(part: Part): void {
   if (Array.isArray(part)) return part.forEach(filter)
   if (!isObject(part)) return
+  if ('$regex' in part) return pattern(part)
   for (const [name, inside] of Object.entries(part)) {
     if (name === '$expr') expression(inside)
     else if (name.startsWith('$') && !FILTERS.has(name)) refused(`"${name}" in its filter`)
     else filter(inside)
   }
+}
+
+/** What a text looks like, as the program has written it: a text of the question is never one. */
+function pattern(part: { [name: string]: Part }): void {
+  if (!(part.$regex instanceof Beside) || part.$regex.kind !== 'pattern' || part.$options !== 'i' || !(part.$in instanceof Beside) || part.$in.kind !== 'begins' || Object.keys(part).length !== 3) refused('such a pattern in its filter')
 }
 
 function expression(part: Part): void {

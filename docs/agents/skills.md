@@ -195,6 +195,10 @@ Studio has looked at the folder before, and says what a person has to see for th
 Behind each mark stands its file and line, and a click shows them. The person says for each kind of mark that they have seen it, and before that they cannot approve the version, also
 not with a program (409 `not_seen`). Refusing a version needs a reason, and its writer reads it on the page of the skill. The list says so of a skill that was refused before any version of it was approved.
 
+**Who is told.** Everybody who may approve it and wrote nothing in it gets a message that it waits, in the app and by [email](../cloud/notifications.md): once a day for each
+skill, however often somebody changes it, and one message for all that came in together. Of a skill of a [unit](units.md) only those hear who approve there. Whoever wrote in the version
+hears that it was approved or refused, and reads the reason on its page.
+
 ### Take it, and take a newer one
 
 A project takes a skill with all its files (menu beside the name of the project, then **Skills**). A newer version changes no project: the project says that there is one, and a

@@ -9,7 +9,7 @@ import type { Handlers, RateLimitRule } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { resubscribe } from '../../../notifications/handlers.ts'
-import { runExportFileName } from '../../../testing/run-csv.ts'
+import { partOfAll, runExportFileName } from '../../../testing/run-csv.ts'
 import { actorOf } from '../../projects/routes.ts'
 import { improveEnv } from '../routes.ts'
 import { agentsOfFindings } from './agents.ts'
@@ -71,12 +71,12 @@ export function studioAllFindingsHandlers(deps: AppDeps): Handlers<typeof STUDIO
     'studio.findings.auditFile': {
       authz: { ...AUDIT, transaction: 'authz-only' }, rateLimit: FILES, audit: EXPORTED,
       async handle(ctx, { params, query: { separator, timeZone, ...query } }) {
-        const { body } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { body, lines, all } = await deps.db.withOrg(params.orgId, async (tx) => {
           const file = await auditedFile(tx, query, { separator, timeZone })
           await exported(ctx, params.orgId, 'audit', file.lines, tx)
           return file
         }, { userId: actorOf(ctx).userId, name: 'studio.findings.audit_file' })
-        return asFile(ctx, `findings audit ${today()}`, body)
+        return asFile(ctx, `findings audit ${today()}${partOfAll(lines, all)}`, body)
       },
     },
     'studio.findings.told': {

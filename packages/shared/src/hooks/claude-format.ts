@@ -13,7 +13,7 @@
  * project file's hooks wait for the folder's trust and the user's approval.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { getClaudeUserSettingsFile } from '../claude-code-sync/paths.ts';
 import type { HookEventName } from './events.ts';
@@ -27,6 +27,7 @@ import {
   type HooksJsonScope,
   type LoadedHooksJsonHook,
 } from './hooks-file.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 /** Claude Code event → the event it runs on here. */
 export const CLAUDE_HOOK_EVENT_MAP: Readonly<Record<string, HookEventName>> = {
@@ -422,7 +423,7 @@ export function loadClaudeSettingsHooks(filePath: string, options: Omit<ClaudeHo
   }
   let raw: unknown;
   try {
-    raw = parseHooksJsonText(readFileSync(filePath, 'utf-8'));
+    raw = parseHooksJsonText(readProjectText(filePath));
   } catch (error) {
     return { hooks: [], issues: [{ scope: options.scope, filePath, level: 'error', message: `Not valid JSON: ${error instanceof Error ? error.message : String(error)}` }] };
   }

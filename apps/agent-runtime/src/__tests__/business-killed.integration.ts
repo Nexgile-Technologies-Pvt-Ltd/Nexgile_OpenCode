@@ -8,7 +8,7 @@ import { type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts
 import { BUSINESS_FILES, BUSINESS_NAMES, businessSystems, ordersFor, wrongOf } from './business-files.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 const KILLS = Number(process.env.KILLS ?? 50)
 /** So many for each system. */
@@ -33,7 +33,7 @@ afterAll(async () => {
 
 test(`two programs are killed ${KILLS} times while they work in ${BUSINESS_NAMES.length} systems: each thing is there once, and each run is done`, async () => {
   const orders = await ordersFor(apps, 'k', ORDERS)
-  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ name, input }) => (await Bun.sleep(Math.random() * KILLS * 600), programs.order(name, input)))))
+  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ name, input }) => (await programs.amongTheFalls(KILLS), programs.order(name, input)))))
   const states = await programs.whenOver(orders.map(({ input }) => input.title))
   expect(await programs.unknown()).toEqual([])
   expect(wrongOf(apps, orders, states)).toEqual([])

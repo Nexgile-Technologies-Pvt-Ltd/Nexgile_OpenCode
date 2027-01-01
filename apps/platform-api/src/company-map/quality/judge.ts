@@ -8,6 +8,7 @@
 import { exactOf, isAsWritten, times } from '@nexgile/agent-ontology/questions'
 import type { DataAnswerCard, MapAnswer, MapKnownAnswer } from '@nexgile/platform-client'
 import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
+import { BESIDE } from '../ask/with-map.ts'
 
 /**
  * `right`: the known answer, or none where nobody can know it. `wrong`: another number, or a number that nobody can know. `open`: no number, though there is one: it was refused, or asked back.
@@ -52,7 +53,7 @@ function isSame(card: DataAnswerCard, known: Exclude<MapKnownAnswer, { kind: 'no
   if (card.points?.isCut) return false
   const rows = rowsOf(card)
   if (rows.length !== known.rows.length) return false
-  const fits = (row: (typeof rows)[number] | undefined, { label, is }: { label: string; is: string }): boolean => row !== undefined && row.label === plain(label) && row.values.some((value) => isNumber(value, card.unit, is))
+  const fits = (row: (typeof rows)[number] | undefined, { label, is }: { label: string; is: string }): boolean => row !== undefined && (row.label === plain(label) || row.label.startsWith(`${plain(label)}${BESIDE}`)) && row.values.some((value) => isNumber(value, card.unit, is))
   if (known.ranked) return known.rows.every((one, at) => fits(rows[at], one))
   const left = [...rows]
   return known.rows.every((one) => {

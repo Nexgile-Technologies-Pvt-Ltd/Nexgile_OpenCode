@@ -4,6 +4,7 @@
  * where they mean the same (the runner, the network, the session).
  */
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { codeOf, detailString, invalidFields, invalidPaths, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
 import { moneyWords, limitWords, refusalWords } from '../../refusal-words'
@@ -229,7 +230,9 @@ export function questionToAskAgain(messages: readonly AgentChatMessage[], answer
 }
 
 /** The box after **Ask again**: the question, and after it what somebody wrote meanwhile. A second press adds it no second time. */
-export function draftToAskAgain(question: string, draft: string): string {
+export function draftToAskAgain(asked: string, draft: string): string {
+  // as the box holds it: without the signs that hold a name in Arabic in its place
+  const question = outOfItsPlace(asked)
   if (!draft.trim()) return question
   return draft === question || draft.startsWith(`${question}\n\n`) ? draft : `${question}\n\n${draft}`
 }

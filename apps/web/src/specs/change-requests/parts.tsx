@@ -1,9 +1,10 @@
 /** Pieces the pages of change requests share, a guest's included (SCP-3): the state, the facts, the effect, the decisions. */
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { testCaseKey, type ChangeEffect, type ChangeKind, type ChangeRequest, type ChangeRequestVerdict, type OpenPointDocument, type PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { documentPath } from '../agent/chat/answer-changes'
 import { approverName } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
@@ -188,7 +189,7 @@ export const SHOWN = 10
 /** `rest`: what is counted and not in `items`; without any items it is what only named people can open (SCP-2). */
 function EffectList<T>({ name, title, total, items, rest = total - items.length, children }: { name: string; title: string; total: number; items: readonly T[]; rest?: number; children(item: T): ReactNode }) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen(`effect.${name}`)
   if (total === 0) return null
   const shown = all ? items : items.slice(0, SHOWN)
   return (

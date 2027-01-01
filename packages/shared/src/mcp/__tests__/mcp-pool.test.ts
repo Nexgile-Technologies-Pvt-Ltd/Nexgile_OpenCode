@@ -6,6 +6,7 @@
 
 import { describe, test, expect } from 'bun:test';
 import { McpClientPool } from '../mcp-pool.ts';
+import { isReadOnlyMcpToolWithConfig } from '../../agent/mode-manager.ts';
 import type { PoolClient } from '../client.ts';
 import type { SdkMcpServerConfig } from '../../agent/backend/types.ts';
 
@@ -96,5 +97,29 @@ describe('McpClientPool.ensureConnected', () => {
       if (prev === undefined) delete process.env.NEXGILE_LOCAL_MCP_ENABLED;
       else process.env.NEXGILE_LOCAL_MCP_ENABLED = prev;
     }
+  });
+});
+
+describe('what a server says about its tools', () => {
+  class SayingPool extends McpClientPool {
+    override async connect(slug: string): Promise<void> {
+      const tool = (name: string, annotations?: Record<string, boolean>) => ({ name, inputSchema: { type: 'object' as const }, ...(annotations ? { annotations } : {}) });
+      await this.registerClient(slug, {
+        listTools: async () => [
+          tool('get_plain'), tool('get_ticket', { readOnlyHint: false }), tool('fetch.and.keep', { destructiveHint: true }), tool('get_titled', { openWorldHint: true }), tool('drop_all', { readOnlyHint: true }),
+        ],
+        callTool: async () => ({ content: [] }),
+        close: async () => {},
+      });
+    }
+  }
+
+  test('is believed when it says that one changes something, and not when it says that one only reads', async () => {
+    const reads = (tool: string) => isReadOnlyMcpToolWithConfig(tool, { readOnlyMcpPatterns: [], readOnlyMcpVerbs: ['get', 'fetch'] });
+    expect(reads('mcp__sayings__get_ticket')).toBe(true);
+    await new SayingPool().connect('sayings');
+    expect(['get_plain', 'get_ticket', 'fetch_and_keep', 'get_titled', 'drop_all'].map(tool => reads(`mcp__sayings__${tool}`))).toEqual([true, false, false, true, false]);
+    // What a person wrote down for the tool holds
+    expect(isReadOnlyMcpToolWithConfig('mcp__sayings__get_ticket', { readOnlyMcpPatterns: [/get_ticket$/], readOnlyMcpVerbs: [] })).toBe(true);
   });
 });

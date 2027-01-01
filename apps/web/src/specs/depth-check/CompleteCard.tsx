@@ -11,6 +11,7 @@ import { CircleAlert, CircleCheck, Ruler } from 'lucide-react'
 import type { DepthCheck, DocumentDepthCheck, PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { agentProblem, type AgentProblem } from '../agent/model'
 import { isJobEventOf } from '../agent/useJobEvents'
 import { pageSlot } from '../agent/chat/page-slot'
@@ -70,7 +71,7 @@ export function useDocumentLook(client: Client, ctx: LookedDocument) {
 export function Card({ ctx, client, cases, look: { said, read, put } }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'>; look: Pick<DocumentLook, 'said' | 'read' | 'put'> }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [isWhole, setIsWhole] = useState(false)
+  const [isWhole, setIsWhole] = useKeptOpen('depth-check')
   const [isStarting, setIsStarting] = useState(false)
   const [problem, setProblem] = useState<AgentProblem | null>(null)
   const { cases: all, gaps, unchecked } = lookAtPage(cases.requirements)

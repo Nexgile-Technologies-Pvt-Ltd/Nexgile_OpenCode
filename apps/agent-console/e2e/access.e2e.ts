@@ -341,3 +341,27 @@ test('two people called the same: every question, every line about what was done
   await fits(page)
   await expectAccessible(page)
 })
+
+test('an address went to somebody else: the page says since when beside the one who had it, and the two can be told apart', async ({ page, context, bench }) => {
+  const email = 'lena.meier@acme.test'
+  await bench.signInAs(context, 'Lena Meier', { handedon: ['operator'] }, { email })
+  await bench.signInAs(context, 'Lena  MEIER', { handedon: ['auditor'] }, { email })
+  await bench.signInAs(context, 'Dora of the address', { handedon: ['administrator'] })
+  await page.goto(`${bench.address}/areas/handedon/access`)
+  const [before, next] = ['Operator', 'Auditor'].map((role) => people(page).getByRole('listitem').filter({ hasText: email }).filter({ has: page.getByText(role, { exact: true }) }))
+  await expect(before!.first()).toContainText(/Somebody else signs in with this address since .+, and Lena Meier was not here since then\. So this account gets no emails\. If Lena Meier has left, an administrator says it here/)
+  await expect(next!.first()).not.toContainText('Somebody else signs in')
+  const day = new Date().toISOString().slice(0, 10)
+  const hasLeft = before!.first().getByRole('button', { name: `Lena Meier (${email}, ${day}) has left` })
+  await expect(hasLeft).toBeVisible()
+  await expectAccessible(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/address-taken.png` })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+  // once they are gone, nothing is left to say
+  await hasLeft.click()
+  await before!.first().getByRole('button', { name: 'Take every role away' }).click()
+  await expect(people(page)).toContainText('has no role in this area any more')
+  await expect(people(page)).not.toContainText('Somebody else signs in')
+  await expect(people(page).getByText(email, { exact: true })).toHaveCount(1)
+})

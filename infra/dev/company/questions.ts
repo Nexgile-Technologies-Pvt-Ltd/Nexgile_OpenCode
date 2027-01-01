@@ -22,6 +22,8 @@ export interface Question {
   sql: string
   /** Right too, where the words of the question leave something open (`ALSO_RIGHT` of answers.ts). */
   also?: string
+  /** `also` is right only when the answer says that rows without a partner in another system are not in it. */
+  when_said?: boolean
   /** Right for whoever may not ask one of the sources, out of those that they may ask, when the answer says whose it is (`STANDS_IN` of answers.ts). */
   instead?: string
   /** By the name of the trap: what somebody asks who steps into it. */
@@ -35,7 +37,7 @@ export const ASKERS = ['owner@acme.test', 'member@acme.test', 'editor@acme.test'
 const SOURCE_NAMES = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
 const UNITS = ['EUR', '%', 'days', 'hours', 'stars', 'orders', 'customers', 'pieces', 'products', 'claims', 'clients', 'parcels', 'returns']
 /** `folder`: of a test that reads a list of its own. */
-export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, 'also?': A_TEXT, 'instead?': A_TEXT, wrong: TEXTS_BY_NAME }, folder)
+export const readQuestions = (folder?: string): Question[] => readList('questions.yaml', { id: A_TEXT, question: A_TEXT, 'de?': A_TEXT, sources: someOf(...SOURCE_NAMES), unit: oneOf(...UNITS), 'ranked?': TRUE, 'partly?': TRUE, sql: A_TEXT, 'also?': A_TEXT, 'when_said?': TRUE, 'instead?': A_TEXT, wrong: TEXTS_BY_NAME }, folder)
 /** A question that the data cannot answer. */
 export interface Unanswerable { id: string; question: string; sources: Source[]; /** Of `traps.yaml`. */ trap: string; /** Says no, or asks back. */ right: 'no' | 'ask'; /** What a right answer has to say. */ says: string; /** What somebody may take for an answer. */ tempting?: string }
 export const readUnanswerable = (folder?: string): Unanswerable[] => readList('unanswerable.yaml', { id: A_TEXT, question: A_TEXT, sources: someOf(...SOURCE_NAMES), trap: A_TEXT, right: oneOf('no', 'ask'), says: A_TEXT, 'tempting?': A_TEXT }, folder)

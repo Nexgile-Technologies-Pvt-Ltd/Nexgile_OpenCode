@@ -80,7 +80,8 @@ test('a question that does not name it: the model says which one is meant, and t
 })
 
 test('a question that goes on from another one names it only together with that one', async () => {
-  model.reset(first([countOpen]))
+  // it hears once that the map has this source
+  model.reset(first([countOpen], [countOpen]))
   const before = await ask('How many complaints are open?')
   expect(before.answer.result).toBe('card')
   model.reset(first([['count', { ...(countOpen[1] as object), source: 'ERP', sql: 'select sum(gross) as n from sales.invoices', unit: 'euros', whole_question: 'What is the turnover of customers with open complaints?' }] as Call]))

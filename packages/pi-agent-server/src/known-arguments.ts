@@ -5,6 +5,8 @@
  * judged is what the tool gets.
  */
 
+import { withPlainPaths } from '../../shared/src/utils/file-place.ts';
+
 /** Words about the call, which no rule reads: what it is for. */
 const ABOUT = new Set(['_intent', '_displayName', 'description']);
 /** The tools whose file the rules call `file_path` */
@@ -23,9 +25,9 @@ function onlyKnown(value: unknown, schema: unknown, isCall: boolean): unknown {
   }));
 }
 
-/** The call as it is judged: nothing but what the tool knows, and its file also under the name that the rules use. */
-export function toJudge(toolName: string, input: Readonly<Record<string, unknown>>, schema: unknown): Record<string, unknown> {
-  const known = onlyKnown(input, schema, true) as Record<string, unknown>;
+/** The call as it is judged: nothing but what the tool knows, its file by the path that the tool opens from `cwd`, and also under the name that the rules use. */
+export function toJudge(toolName: string, input: Readonly<Record<string, unknown>>, schema: unknown, cwd: string): Record<string, unknown> {
+  const known = withPlainPaths(toolName, onlyKnown(input, schema, true) as Record<string, unknown>, cwd);
   return CHANGES_A_FILE.has(toolName) && typeof known.path === 'string' ? { ...known, file_path: known.path } : known;
 }
 

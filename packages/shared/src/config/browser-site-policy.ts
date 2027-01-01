@@ -269,8 +269,8 @@ export type SitePolicyDecision =
   | { allowed: true }
   | {
       allowed: false
-      /** `blocked`: matches a block-list entry; `not-allowed`: an allow-list is set and nothing on it matches. */
-      reason: 'blocked' | 'not-allowed'
+      /** `blocked`: matches a block-list entry; `not-allowed`: an allow-list is set and nothing on it matches; `file`: a file of the computer that the page may not have. */
+      reason: 'blocked' | 'not-allowed' | 'file'
       /** The block-list entry that matched (for `blocked`). */
       rule?: string
       /** The host that was refused. */

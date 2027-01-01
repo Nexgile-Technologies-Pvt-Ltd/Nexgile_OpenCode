@@ -151,7 +151,8 @@ test('IMP-4: a log with user names is refused by the column; one without says wh
   await expect(editor.locator('[data-api-callers-find]')).toHaveValue('delete')
   await expect(editor.locator('[data-api-route]')).toHaveCount(1)
   await editor.locator('[data-api-callers-find]').fill('')
-  await get.locator('[data-api-route-open]').press('Enter')
+  // what was unfolded before the reload still is
+  await expect(get.locator('[data-api-route-open]')).toHaveAttribute('aria-expanded', 'true')
 
   // whom to tell: the contact of a caller of the log, by keyboard
   await get.locator('[data-api-outside="Warehouse sync"] [data-api-outside-add-contact]').press('Enter')

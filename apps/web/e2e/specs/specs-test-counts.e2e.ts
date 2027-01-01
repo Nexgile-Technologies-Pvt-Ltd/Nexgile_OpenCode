@@ -9,6 +9,7 @@
  * - Typing a new criterion gives it "No test" within a few seconds; typing at the end of a counted one keeps its count
  *   after the new words. Then the criterion has other words than the test was linked to: "1 test, 1 to check", until
  *   somebody says on the case's page that it still fits. The Viewer sees the counts too; the design document has none. axe has no serious violation.
+ * - The counts come after the text: no line of it moves then, also where the last one of a criterion is nearly full (#2500).
  * - With the kill switch `specs.tests` off for the organisation, no count shows; on again, they are back.
  */
 import type { Page } from '@playwright/test'
@@ -191,4 +192,40 @@ test('with the kill switch specs.tests off no count shows; on again they are bac
   }
   await owner.reload()
   await expect(countOf(owner, '2.1')).toHaveText(nTests(1), { timeout: 15_000 })
+})
+
+test('#2500: the counts come after the text, and no line goes down for them, however full it is; on a computer and on a phone', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  // each criterion is a short word longer than the one before: wherever a line ends, some of them leave no place for "No test"
+  const criteria = Array.from({ length: 24 }, (_, i) => `${i + 1}. WHEN a person asks for a code THEN THE system SHALL send it${' once'.repeat(i)}`)
+  await seedDocument(team, target.documents.requirements!, ['# Requirements Document', '', '### Requirement 1: Codes', '', '#### Acceptance Criteria', '', ...criteria, ''].join('\n'))
+  const page = team.people[EDITOR]!.page
+  /** Where each criterion stands in the text, and how high it is. */
+  const lines = () => editorContent(page).locator('li').evaluateAll(all => all.map((li) => `${Math.round(li.getBoundingClientRect().top - li.closest('[data-spec-editor-content]')!.getBoundingClientRect().top)}+${Math.round(li.getBoundingClientRect().height)}`))
+
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size)
+    let answer = () => {}
+    const held = new Promise<void>(resolve => (answer = resolve))
+    await page.route(/\/test-criteria\?/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await openDocument(page, team, target, 'requirements')
+    await expect(editorContent(page).locator('li.spec-numbered')).toHaveCount(criteria.length)
+    // the checks have read the text, and the counts are still on their way
+    await expect(editorContent(page)).toHaveAttribute('data-criterion-room', '')
+    await expect(async () => holds(lines, await lines(), 400)).toPass({ timeout: 15_000 })
+    const before = await lines()
+    expect(await counts(page).count()).toBe(0)
+    answer()
+    await expect(counts(page)).toHaveCount(criteria.length)
+    expect(await lines()).toEqual(before)
+    await expect(editorContent(page)).not.toHaveAttribute('data-criterion-room')
+    // there were lines that would have grown
+    await page.addStyleTag({ content: '[data-criterion-tests] { display: none !important }' })
+    expect(await lines()).not.toEqual(before)
+    await page.unroute(/\/test-criteria\?/)
+  }
 })

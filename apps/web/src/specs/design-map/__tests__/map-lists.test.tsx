@@ -26,7 +26,7 @@ describe('the tree beside the map', () => {
 })
 
 test('the hint of a feature that nothing places says its name and then what is open, also when the name is written from right to left', () => {
-  const of = (title: string) => render(<FeatureTray features={[{ id: 'f1', name: 'f1', title, parentId: null, flags: 3, work: 'not_built', hasTests: false, code: 0, boxes: [], said: null }]} look={null} onLook={() => {}} onGrab={null} />)
+  const of = (title: string) => render(<FeatureTray features={[{ id: 'f1', name: 'f1', title, parentId: null, flags: 3, work: 'not_built', hasTests: false, code: 0, boxes: [], said: null, lost: [], version: 1 }]} look={null} onLook={() => {}} onGrab={null} />)
   expect(of('Gift cards')).toContain('title="Gift cards: 3 flags')
   expect(of('سلة')).toContain('title="\u2068سلة\u2069: 3 flags')
 })

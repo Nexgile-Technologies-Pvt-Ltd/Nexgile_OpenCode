@@ -31,6 +31,7 @@ import type { ManagedSession } from './managed-session'
 import { translated } from './project-usage'
 import { sessionLog } from './runtime'
 import { gitPersonOf } from './turn-persons'
+import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
 
 export interface ComputerAsk {
   /** The same for a call that is sent once more. */
@@ -242,6 +243,7 @@ async function keepCopy(managed: ManagedSession, computerId: string, path: strin
   const folder = join(getSessionDataPath(managed.workspace.rootPath, managed.id), 'computer', createHash('sha256').update(fileKey(computerId, path)).digest('hex').slice(0, 8))
   const name = nameOfCopy(path.split(/[\\/]/).at(-1) ?? '')
   try {
+    mustNotLeadOut(join(folder, name))
     await mkdir(folder, { recursive: true })
     await writeFile(join(folder, name), content)
     return join(folder, name)

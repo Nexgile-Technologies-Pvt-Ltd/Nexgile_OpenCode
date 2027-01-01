@@ -6,10 +6,12 @@
  * workspace, so the skills loader can use it without an import cycle.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from 'fs';
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
+import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';
 import { readInside } from '../utils/read-inside.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 import { isFileInPackage } from '../security-scan/package-links.ts';
 import type {
   PluginActivationMode,
@@ -101,7 +103,7 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
     if (!isFileInPackage(pluginRoot, candidate)) continue;
     manifestFile = candidate;
     try {
-      const parsed = JSON.parse(readFileSync(path, 'utf-8'));
+      const parsed = JSON.parse(readProjectText(path));
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         raw = parsed as Record<string, unknown>;
       } else {
@@ -119,7 +121,7 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
   const hasPower = isFileInPackage(pluginRoot, PLUGIN_POWER_FILE);
   if (hasPower) {
     try {
-      const parsed = matter(readFileSync(powerPath, 'utf-8'));
+      const parsed = matter(readProjectText(powerPath));
       const fm = parsed.data as Record<string, unknown>;
       for (const key of ['name', 'displayName', 'description', 'keywords', 'version', 'author'] as const) {
         if (raw[key] === undefined && fm[key] !== undefined) raw[key] = fm[key];
@@ -290,8 +292,8 @@ export interface PluginMarkdownFile {
   body: string;
 }
 
-/** `isOutside` for a file of a repository: one that is a link out of it is not read. */
-export function readPluginMarkdownFile(path: string, isOutside: (place: string) => boolean = () => false): PluginMarkdownFile | null {
+/** `isOutside` for a file of a repository: one that is a link out of it is not read. Of any other, a link to what is closed in the cloud. */
+export function readPluginMarkdownFile(path: string, isOutside: (place: string) => boolean = isClosedInCloud): PluginMarkdownFile | null {
   const text = readInside(path, isOutside, Infinity);
   if (text === null) return null;
   const name = basename(path, extname(path));
@@ -395,7 +397,7 @@ export function readPluginMcpServers(pluginRoot: string, manifest: Pick<PluginMa
       if (!existsSync(path)) continue;
       file = candidate;
       try {
-        const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Record<string, unknown>;
+        const parsed = JSON.parse(readProjectText(path)) as Record<string, unknown>;
         // Claude Code wraps servers in "mcpServers"; Kiro and some tools use the bare map
         const servers = parsed && typeof parsed === 'object' && parsed.mcpServers && typeof parsed.mcpServers === 'object'
           ? parsed.mcpServers as Record<string, unknown>

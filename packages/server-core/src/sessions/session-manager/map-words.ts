@@ -19,6 +19,7 @@ import type { UserQuestion, UserQuestionAnswer } from '@nexgile/session-tools-co
 import { isBackgroundSubtask } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
+import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
 
 export type AskPerson = (question: Extract<UserQuestion, { kind: 'followup' }>) => Promise<UserQuestionAnswer>
 /** `keep`: what the person chose. */
@@ -50,7 +51,7 @@ async function askedBefore(managed: ManagedSession): Promise<string[]> {
 }
 async function rememberAsked(managed: ManagedSession, words: readonly string[]): Promise<void> {
   await mkdir(getSessionDataPath(managed.workspace.rootPath, managed.id), { recursive: true }).catch(() => undefined)
-  await writeFile(askedFile(managed), JSON.stringify(words)).catch((error) => sessionLog.warn(`[databases] session ${managed.id}: which words were asked about was not kept: ${(error as { code?: string }).code ?? 'error'}`))
+  await (async () => { mustNotLeadOut(askedFile(managed)); await writeFile(askedFile(managed), JSON.stringify(words)) })().catch((error) => sessionLog.warn(`[databases] session ${managed.id}: which words were asked about was not kept: ${(error as { code?: string }).code ?? 'error'}`))
 }
 
 /** What the words of this message mean, asked back where nobody can tell. Never throws. */

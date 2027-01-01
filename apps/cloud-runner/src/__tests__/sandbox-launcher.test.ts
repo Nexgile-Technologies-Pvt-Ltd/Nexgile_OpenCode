@@ -15,7 +15,9 @@ import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { detectSandboxBackend, OTHER_COMMANDS, OWN_SECRETS_ENV, OWN_SECRETS_ROOT_ENV, ownSecretsFolder, ownSecretsGrant, ownSecretsPlace, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, sessionGitName, sessionIdentityFolder, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
-import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { buildBaseScriptEnv, executeScriptAction } from '@nexgile/shared/automations'
+import { createPage, readPageDataSnapshot, writePageData } from '@nexgile/shared/pages'
+import { setCommandLauncher, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, hiddenFoldersOnDisk, droppedForCommands, makeHiddenFolders, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
@@ -827,6 +829,41 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     expect(readFileSync(join(cwd, 'out.txt'), 'utf8')).toBe('THE-INPUT')
     for (const hidden of ['CONFIG-SECRET', 'ENCRYPTED-CREDENTIALS', 'LEASE', 'DEV-TOKEN-VALUE', 'GIT-SIGN-IN', 'WROTE-THE-INPUT', 'NPM_TOKEN']) expect(out).not.toContain(hidden)
     await launcher.dispose()
+  })
+
+  it('a script of an automation or a page reads the folder of the workspace, writes to its own folders, and sees nothing else of the runner', async () => {
+    const launcher = createSandboxLauncher({ paths, env: rules, limitRun: () => [] })
+    const workspaceRootPath = join(paths.configDir, 'workspaces', 'cloud')
+    mkdirSync(workspaceRootPath, { recursive: true })
+    const page = createPage(workspaceRootPath, { name: 'Numbers', kind: 'live' }).slug
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    setCommandLauncher(launcher.launch)
+    const config = join(paths.configDir, 'config.json')
+    const tries = [
+      `for (const path of ${JSON.stringify([config, join(paths.configDir, 'credentials.enc'), join(paths.dataDir, '.lease'), paths.tokenFiles[0], `/proc/${process.pid}/environ`])}) { try { console.log(fs.readFileSync(path, 'utf8')) } catch {} }`,
+      `for (const path of [process.env.NEXGILE_SCRIPT_DATA_DIR, process.env.NEXGILE_PAGE_DATA_DIR, process.env.NEXGILE_PAGE_DIR, process.env.NEXGILE_WORKSPACE_PATH]) { try { fs.writeFileSync(path + '/note.txt', 'x'); console.log('WROTE ' + path) } catch {} }`,
+      // what the next reader and the next writer of the page's data would follow
+      `fs.symlinkSync(${JSON.stringify(config)}, process.env.NEXGILE_PAGE_DATA_DIR + '/snapshot.json')`,
+      'console.log(Object.keys(process.env).sort().join(" "))',
+    ]
+    writeFileSync(join(workspaceRootPath, 'try.ts'), `import fs from 'node:fs'\n${tries.join('\n')}\n`)
+    try {
+      const env: Record<string, string> = { ...buildBaseScriptEnv({ workspaceRootPath, page }), NEXGILE_RUNNER_CREDENTIAL_FILE: '/run/nexgile/runner-credential' }
+      const ran = await executeScriptAction({ type: 'script', script: 'try.ts' }, { workspaceRootPath, env })
+      expect(ran).toMatchObject({ success: true, stderr: '' })
+      for (const hidden of ['CONFIG-SECRET', 'ENCRYPTED-CREDENTIALS', 'LEASE', 'DEV-TOKEN-VALUE', 'NEXGILE_RUNNER_', 'NPM_TOKEN']) expect([hidden, ran.stdout.includes(hidden)]).toEqual([hidden, false])
+      expect(ran.stdout.split('\n').filter(line => line.startsWith('WROTE '))).toEqual([`WROTE ${env.NEXGILE_SCRIPT_DATA_DIR}`, `WROTE ${env.NEXGILE_PAGE_DATA_DIR}`])
+      const config0 = readFileSync(config, 'utf8')
+      expect((await writePageData(workspaceRootPath, page, { set: { total: 42 } })).result.kvCount).toBe(1)
+      expect(readPageDataSnapshot(workspaceRootPath, page)?.kv.total).toBe(42)
+      expect(readFileSync(config, 'utf8')).toBe(config0)
+    } finally {
+      setCommandLauncher(null)
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = before
+      await launcher.dispose()
+    }
   })
 
   it('a script of a session kept apart sees its own folder, not the other sessions of the workspace (other people\'s chats)', async () => {

@@ -70,7 +70,7 @@ const PYTHON: Rule[] = [
 const JAVA: Rule[] = [
   ['command_injection', /\bRuntime\.getRuntime\(\)\.exec\s*\(|\bnew\s+ProcessBuilder\s*\(/],
   ['code_injection', /\bScriptEngine\b|\.eval\s*\(|\bSpelExpressionParser\b|\bparseExpression\s*\(|\bOgnl\b|\bGroovyShell\b|\bClass\.forName\s*\(\s*(?!")/],
-  ['sql_injection', /\b(?:createStatement|createQuery|createNativeQuery|prepareStatement|executeQuery|executeUpdate|jdbcTemplate\.\w+|queryForObject|queryForList)\s*\(\s*(?:[^)"]*\w+\s*[),]|"[^"]*"\s*\+|String\.format)/],
+  ['sql_injection', /\b(?:createStatement|createQuery|createNativeQuery|prepareStatement|executeQuery|executeUpdate|jdbcTemplate\.\w+|queryForObject|queryForList)\s*\((?:[^)"]*\w\s*[),]|\s*"[^"]*"\s*\+|\s*String\.format)/],
   ['path_traversal', /\bnew\s+(?:File|FileInputStream|FileOutputStream|FileReader|FileWriter|RandomAccessFile)\s*\(|\bPaths\.get\s*\(|\bPath\.of\s*\(|\bFiles\.\w+\s*\(|\bgetResourceAsStream\s*\(\s*(?!")|\bZipEntry\b/],
   ['request_forgery', /\bnew\s+URL\s*\(\s*(?!")|\bURI\.create\s*\(\s*(?!")|\bRestTemplate\b.*\.\w+\s*\(|\bWebClient\b|\bHttpClient\b|\.openConnection\s*\(|\brestTemplate\.\w+\s*\(\s*(?!")/],
   ['cross_site_scripting', /\bth:utext\b|\bgetWriter\(\)\.(?:print|write|append)|<%=|\bescapeXml\s*=\s*"false"|\bHtmlUtils\b/],
@@ -97,7 +97,7 @@ const CSHARP: Rule[] = [
   ['unsafe_upload', /\bIFormFile\b|\.SaveAs\s*\(|\bCopyTo(?:Async)?\s*\(/],
   ['prototype_pollution', /\bTryUpdateModelAsync\b|\bUpdateModel\s*\(|\.CurrentValues\.SetValues\s*\(/],
   ['weak_cryptography', /\bnew\s+Random\s*\(|\bRandom\.Shared\b|\b(?:MD5|SHA1|DES|TripleDES|RC2)\b(?:\.Create|CryptoServiceProvider)?|\bCipherMode\.ECB\b/],
-  ['race_condition', /\bstatic\s+(?!readonly\s+(?:string|int|ILogger))[\w<>, ]*(?:Dictionary|List|HashSet|int|long|decimal)\b[^(]*[=;]/],
+  ['race_condition', /\bstatic\s+(?!readonly\s+(?:string|int|ILogger))(?=([\w<>, ]*?(?:Dictionary|List|HashSet|int|long|decimal)\b))\1[^(]*[=;]/],
   ['data_exposed', /\bex(?:ception)?\.(?:ToString\(\)|StackTrace|Message)|\bUseDeveloperExceptionPage\b|\b_?log(?:ger)?\.\w+\([^)]*(?:password|token|secret)/i],
   ['missing_access_check', /\[AllowAnonymous\]/],
   ['cross_site_request', /\bIgnoreAntiforgeryToken\b/],
@@ -131,7 +131,7 @@ const PHP: Rule[] = [
   ['unsafe_upload', /\bmove_uploaded_file\s*\(|\$_FILES\b|->store(?:As)?\s*\(/],
   ['prototype_pollution', /\bextract\s*\(|\bparse_str\s*\(|\$\$\w+|::create\(\s*\$request->all\(\)|\$guarded\s*=\s*\[\s*\]|->fill\(\s*\$request->all\(\)/],
   ['weak_cryptography', /\b(?:rand|mt_rand|uniqid|lcg_value)\s*\(|\b(?:md5|sha1|crypt)\s*\(|\bmcrypt_/],
-  ['weak_sign_in', /\bstrcmp\s*\(|(?:password|token|hash)\w*\s*==\s*\$|\$\w*(?:password|token|hash)\w*\s*(?:\)|])?\s*==(?!=)/i],
+  ['weak_sign_in', /\bstrcmp\s*\(|(?:password|token|hash)\w*\s*==\s*\$|\$\w*(?:password|token|hash)\w*\s*(?:[)\]]\s*)?==(?!=)/i],
   ['data_exposed', /\b(?:phpinfo|var_dump|print_r|debug_backtrace)\s*\(|\bdisplay_errors\b|->getTraceAsString\s*\(|->getMessage\s*\(/],
 ]
 const PAGE: Rule[] = [

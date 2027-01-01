@@ -13,16 +13,34 @@ import type { AskingMap } from './with-map.ts'
 export const daysOfFacts = (facts: string): DaysAsked => [...facts.matchAll(/" is (\d{4}-\d\d-\d\d)(?: to (\d{4}-\d\d-\d\d))?\./g)].map(([, from, to]) => ({ from: from!, to: to ?? from! }))
 
 /** What ends the days of a query that are written out: `< '2023-01-01'`, `between '2022-01-01' and '2022-12-31'`, `year(ordered_on) = 2022`. */
-const ENDS_AT = /(?:<=?|(?<![<>!])=|\bbetween\s+(?:(?:date|timestamp)\s*)?'[^']*'\s+and)\s*(?:(?:date|timestamp)\s*)?'((?:19|20)\d\d-\d\d-\d\d)|\byear\s*\([^()]*\)\s*(?:(?:<=?|=)\s*|between\s+\d{4}\s+and\s+|in\s*\([\d\s,]*?)((?:19|20)\d\d)(?!\d)(?!\s*,)/gi
+const ENDS_AT = /(<=?|(?<![<>!])=|\bbetween\s+(?:(?:date|timestamp)\s*)?'[^']*'\s+and)\s*(?:(?:date|timestamp)\s*)?'((?:19|20)\d\d-\d\d-\d\d)|\b(?:year\s*\([^()]*\)|extract\s*\(\s*year\s+from\s[^()]*\)(?:::\w+)?)\s*(?:(?:<=?|=)\s*|between\s+\d{4}\s+and\s+|in\s*\([\d\s,]*?)((?:19|20)\d\d)(?!\d)(?!\s*,)/gi
+const dayBefore = (day: string): string => { const at = Date.parse(`${day}T00:00:00Z`); return Number.isNaN(at) ? day : new Date(at - 86_400_000).toISOString().slice(0, 10) }
 /** The last day that a question counts, as far as it names one. Null: none, or it goes on until today. */
 export function lastDayOf({ question, days }: Pick<Counted, 'question' | 'days'>): string | null {
-  const written = [...question.matchAll(ENDS_AT)].map(([, day, year]) => day ?? `${year}-12-31`)
+  // "before the first of January" ends with the day before it
+  const written = [...question.matchAll(ENDS_AT)].map(([, how, day, year]) => (day === undefined ? `${year}-12-31` : how === '<' ? dayBefore(day) : day))
   return [...daysOfFacts(days).map(({ to }) => to), ...written].sort().at(-1) ?? null
 }
 
 /** The columns by whose days a question chooses, as it writes them. None: by the own day of its numbers, or by none. */
-const BY_DAY = /\b(?:during|year)\s*\(\s*([\w".]+)\s*[,)]|\bdate_trunc\s*\(\s*'[^']*'\s*,\s*([\w".]+)\s*\)|([\w".]+)\s*(?:[<>]=?|=|\bbetween\b)\s*(?:(?:date|timestamp)\s*)?'(?:19|20)\d\d-\d\d-\d\d/gi
+const BY_DAY = /\b(?:during|year|extract)\s*\(\s*(?:year\s+from\s+)?([\w".]+)\s*[,)]|\bdate_trunc\s*\(\s*'[^']*'\s*,\s*([\w".]+)\s*\)|([\w".]+)\s*(?:[<>]=?|=|\bbetween\b)\s*(?:(?:date|timestamp)\s*)?'(?:19|20)\d\d-\d\d-\d\d/gi
 export const dayColumnsOf = (question: string): string[] => [...new Set([...question.matchAll(BY_DAY)].map((found) => (found[1] ?? found[2] ?? found[3])!))]
+
+/**
+ * The same for a statement in the SQL of one source: what gives the first day of the rows that it counts, and the last day that it asks for. Null: it names no such day, or more than one SELECT
+ * stands in it, and then nobody can read out of its words which rows are counted.
+ */
+export function beginOf(statement: string): { last: string; first: string } | null {
+  const [last, [day, ...others]] = [lastDayOf({ question: statement, days: '' }), dayColumnsOf(statement)]
+  const from = fromIn(statement)
+  return last === null || day === undefined || others.length > 0 || from === null || (statement.match(/\bselect\b/gi) ?? []).length !== 1 ? null : { last, first: firstDayIn(day, from) }
+}
+const firstDayIn = (day: string, from: string): string => `SELECT min(${day}) AS first_day FROM ${from}`
+const fromIn = (question: string): string | null => /\bfrom\b(?!\s+[\w".]+\s*\))([\s\S]+?)(?=\bwhere\b|\bgroup\s+by\b|\border\s+by\b|\bhaving\b|\blimit\b|;|$)/i.exec(question)?.[1]?.trim() || null
+/** What is said in the place of a 0. */
+export const notKnownBefore = (first: string): string => `The first row of what was counted is of ${first}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.`
+/** The day at the beginning of what a source gives. Null: it gives none. */
+export const dayIn = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value) ? value.slice(0, 10) : null)
 
 /** At most so many tables are looked at: a number of more of them says nothing about the time before. */
 const MOST_TABLES = 6
@@ -30,11 +48,10 @@ const quoted = (name: string): string => name.split('.').map((one) => `"${one.re
 
 /** The tables of the numbers that a question rests on, each with the field by which its rows have a day. Of one without a number, what it says itself. Null: not to be told. */
 async function firstDaysOf(env: DataEnv, { orgId, userId }: AskingMap, question: string, numbers: readonly string[]): Promise<string[] | null> {
-  const ask = (day: string, from: string) => `SELECT min(${day}) AS first_day FROM ${from}`
   if (numbers.length === 0) {
-    const from = /\bfrom\b([\s\S]+?)(?=\bwhere\b|\bgroup\s+by\b|\border\s+by\b|\bhaving\b|\blimit\b|;|$)/i.exec(question)?.[1]?.trim()
+    const from = fromIn(question)
     const [day] = dayColumnsOf(question)
-    return from && day ? [ask(day, from)] : null
+    return from && day ? [firstDayIn(day, from)] : null
   }
   return env.db.withOrg(orgId, async (tx) => {
     const standing = await memberNow(tx, userId)
@@ -47,7 +64,7 @@ async function firstDaysOf(env: DataEnv, { orgId, userId }: AskingMap, question:
     // turnover of customers who came before 2024: that there is none says nothing about the time of the orders
     const by = dayColumnsOf(question).map((column) => column.slice(column.lastIndexOf('.') + 1).replaceAll('"', '').toLowerCase())
     if (by.length > 0 && !days.some(({ field }) => field !== null && by.includes(field.toLowerCase()))) return null
-    const asked = days.map(({ object, field }) => { const table = tables.find(({ id }) => id === object); return table && field !== null ? ask(`${quoted(table.name)}.${quoted(field)}`, quoted(table.name)) : null })
+    const asked = days.map(({ object, field }) => { const table = tables.find(({ id }) => id === object); return table && field !== null ? firstDayIn(`${quoted(table.name)}.${quoted(field)}`, quoted(table.name)) : null })
     return asked.every((one) => one !== null) && asked.length <= MOST_TABLES ? [...new Set(asked)] : null
   }, { name: 'data.page_days' })
 }
@@ -58,6 +75,6 @@ export interface Counted { question: string; numbers: readonly string[]; days: s
 export async function firstDayOfAll(env: DataEnv, asking: AskingMap, { question, numbers }: Counted, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<string | null> {
   const queries = await firstDaysOf(env, asking, question, numbers)
   if (!queries || queries.length === 0) return null
-  const firsts = await Promise.all(queries.map(async (query) => (await ask(query)).answer?.rows[0]?.[0]))
-  return firsts.every((day) => typeof day === 'string' && /^\d{4}-\d\d-\d\d/.test(day)) ? (firsts as string[]).sort().at(-1)!.slice(0, 10) : null
+  const firsts = await Promise.all(queries.map(async (query) => dayIn((await ask(query)).answer?.rows[0]?.[0])))
+  return firsts.every((day) => day !== null) ? firsts.sort().at(-1)! : null
 }

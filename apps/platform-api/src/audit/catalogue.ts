@@ -1268,8 +1268,8 @@ export const AUDIT_ACTIONS = {
   },
   'member.access.withdrawn': {
     targetType: 'user',
-    details: z.strictObject({ kind: z.enum(['task_start', 'invitation', 'alarm']) }),
-    description: 'LST-5 (#2419): an owner or admin withdrew something a member created that would have outlived their membership — a task-start address, an open invitation they sent, or a feedback-alarm address. Never the address or token itself, only its kind.',
+    details: z.strictObject({ kind: z.enum(['task_start', 'invitation', 'alarm', 'handover']) }),
+    description: 'LST-5 (#2419): an owner or admin withdrew something a member created that would have outlived their membership — a task-start address, an open invitation they sent, a step of the setup they handed over, or a feedback-alarm address. Never the address or token itself, only its kind.',
     sample: { kind: 'task_start' },
   },
   'member.work_passed_on': {

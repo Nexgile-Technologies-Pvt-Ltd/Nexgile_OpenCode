@@ -30,6 +30,7 @@ import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { readInside } from '../utils/read-inside.ts';
 import { isWindowsDeviceName } from '../slash-commands/command-names.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 export {
   MAX_STEERING_FILE_BYTES,
@@ -223,6 +224,7 @@ export function findSteeringFile(dirs: SteeringDirs, scope: SteeringScope, name:
 }
 
 function writeFileAtomic(path: string, content: string): void {
+  mustNotLeadOut(path);
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmp, content, 'utf-8');
@@ -317,7 +319,7 @@ export function updateFolderInstructions(projectRoot: string, update: FolderInst
   let frontMatter: string;
   let body: string;
   if (fileExisted) {
-    const text = readFileSync(path, 'utf-8');
+    const text = readProjectText(path);
     const m = text.match(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/);
     frontMatter = m ? m[0].replace(/\s*$/, '\n') : '';
     body = m ? text.slice(m[0].length) : text;
@@ -328,7 +330,7 @@ export function updateFolderInstructions(projectRoot: string, update: FolderInst
 
   // Locate `## section` (case-insensitive) and its extent (up to the next `## ` heading)
   const lines = body.split('\n');
-  const headingRe = /^##\s+(.*?)\s*$/;
+  const headingRe = /^##\s+(?!\s)((?:\S(?:.*\S)?)?)\s*$/;
   let start = -1;
   let heading = section;
   for (let i = 0; i < lines.length; i++) {

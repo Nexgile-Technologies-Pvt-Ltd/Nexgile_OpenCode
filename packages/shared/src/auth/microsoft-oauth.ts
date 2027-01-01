@@ -478,6 +478,7 @@ export async function startMicrosoftOAuth(
     const appType = options.appType || 'electron';
     const deeplinkUrl = buildOAuthDeeplinkUrl(options.sessionContext);
     const callbackServer = await createCallbackServer({ appType, deeplinkUrl });
+    callbackServer.expectState(state);
     const redirectUri = `${callbackServer.url}/callback`;
 
     // Build authorization URL

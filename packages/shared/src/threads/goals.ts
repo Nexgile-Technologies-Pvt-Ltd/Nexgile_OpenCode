@@ -386,7 +386,7 @@ export function filesNamedBy(command: string): string[] {
 
 /** The names of the scripts of package.json that a command runs: `npm run measure`, `bun run ci:time`, `yarn time`. */
 export function scriptsNamedBy(command: string): string[] {
-  const names = [...command.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:--?[\w-]+(?:=\S+)?\s+)*(?:run(?:-script)?\s+(?:--?[\w-]+(?:=\S+)?\s+)*)?([\w@:.][\w@:./-]*)/g)].map(match => match[1]!)
+  const names = [...command.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:-[\w-]+(?:=\S+)?\s+)*(?:run(?:-script)?\s+(?:-[\w-]+(?:=\S+)?\s+)*)?([\w@:.][\w@:./-]*)/g)].map(match => match[1]!)
   return [...new Set(names)].filter(name => !['run', 'install', 'ci', 'exec', 'x', 'add'].includes(name))
 }
 

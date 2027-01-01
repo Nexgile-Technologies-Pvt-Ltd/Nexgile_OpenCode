@@ -32,6 +32,12 @@ const brokenView = (error: SqlFailed): string | null => {
   return `The database cannot read it: ${what} (${code}).`
 }
 
+/**
+ * Whether two texts in the signs of a keyboard are the same for this order of letters when only their capitals are not. The ones that are known to do so: for some languages two letters are one in their
+ * alphabet, and "aA" is not "aa" in Danish. The general orders of cp866 and latin7 keep the capital of one letter apart.
+ */
+export const isAnyCaseInMysql = (order: string): boolean => /^(?!(?:cp866|latin7)_)[a-z\d]+_(?:(?:general|unicode|unicode_520|swedish|german1|german2)(?:_nopad)?|0900_a[is]|uca1400(?:_nopad)?_a[is])_ci$/i.test(order)
+
 const quoted = (name: string): string => `\`${name.replaceAll('`', '``')}\``
 const isLong = (type: string): boolean => /^(?:text|mediumtext|longtext|json)/i.test(type)
 
@@ -250,6 +256,7 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined,
     nullable: String(row.nullable).toUpperCase() !== 'NO',
     ...(kind === 'text' && base !== 'enum' && base !== 'set' && row.max_length !== null && row.max_length !== undefined ? { maxLength: asNumber(row.max_length) } : {}),
     ...(kind === 'text' && row.letters && String(row.letters) !== 'utf8mb4' ? { signs: { set: String(row.letters), order: String(row.letter_order) } } : {}),
+    ...(kind === 'text' && row.letter_order && isAnyCaseInMysql(String(row.letter_order)) ? { anyCase: true as const } : {}),
     ...(base === 'bigint' || (kind === 'integer' && (base === 'decimal' || base === 'bit')) ? { big: true } : {}),
     ...(base === 'decimal' ? digitsOf(kind, scale) : {}),
     ...(/auto_increment/i.test(String(row.extra)) || /^\(?nextval\(/i.test(String(row.filled ?? '')) ? { counted: true } : {}),

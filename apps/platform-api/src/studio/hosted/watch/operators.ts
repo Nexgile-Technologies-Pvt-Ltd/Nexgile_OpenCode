@@ -102,7 +102,7 @@ export function hostedOperatorHandlers(deps: AppDeps): Handlers<typeof HOSTED_OP
         const at = now()
         const [row] = await tx.named('studio.hosted.operator_one')<Row>`select ${rowsWith(tx, at)} where h.id = ${hostedId}`
         if (!row) throw nothing()
-        const { breaks, next } = await listBreaks(tx, config, row.orgId, hostedId, { find: '', after })
+        const { breaks, next } = await listBreaks(tx, config, row.orgId, hostedId, { after })
         return { runtime: json(config, row, at), breaks, next, windows: plannedOf(await readWindows(tx, row.orgId, hostedId, at), at) }
       },
       { name: 'studio.hosted.operator_one' },

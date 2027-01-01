@@ -19,6 +19,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -330,6 +331,14 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
     }
   }
 
+  const cursor = state.status === 'ready' ? state.nextCursor : null
+  const more = () => void run(async () => {
+    if (!cursor) return
+    const page = await client.call('specs.drift.checks', { params, query: { limit: DRIFT_PAGE_SIZE, cursor } })
+    setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
+  })
+  useMoreAgain('drift-checks', state.status === 'ready' ? state.checks.length : null, cursor && !busy && problem === null ? more : null)
+
   if (state.status === 'loading') return <SkeletonRows rows={4} label={t('specs.drift.settings.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />
   const ready = state
@@ -371,11 +380,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
         order.changed()
         setState(s => (s.status === 'ready' ? { ...s, checks: s.checks.map(c => (c.id === check.id ? check : c)) } : s))
       })}
-      onMore={() => void run(async () => {
-        if (!ready.nextCursor) return
-        const page = await client.call('specs.drift.checks', { params, query: { limit: DRIFT_PAGE_SIZE, cursor: ready.nextCursor } })
-        setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
-      })}
+      onMore={more}
     >
       <AfterMerges client={client} org={org} project={project} />
       {hasOthers && (

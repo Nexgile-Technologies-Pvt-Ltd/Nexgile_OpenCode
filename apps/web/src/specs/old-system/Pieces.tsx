@@ -9,6 +9,7 @@ import { CODE_SORT_KINDS, type CodeSortDecision, type CodeSortKind, type CodeSor
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptLine } from '../../shell/kept-place'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FILTER_SELECT, SPECS_LINK, SPECS_LIST } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -294,7 +295,7 @@ export function PieceList({ client, params, filter, onFilter, version, mayDecide
   const [read, setRead] = useState<{ of: string; pieces: readonly CodeSortPiece[]; next: string | null } | null>(null)
   const [unread, setUnread] = useState<OldSystemProblem | null>(null)
   const [isReading, setReading] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useKeptLine('pieces')
   const round = useRef(0)
   const of = `${sortId} ${filter}`
   const loaded = useRef(0)

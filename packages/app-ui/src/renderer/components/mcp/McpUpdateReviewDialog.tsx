@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useRegisterModal } from '@/context/ModalContext'
 import type { McpUpdateReview } from '@nexgile/shared/catalog/types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 
 export function McpUpdateReviewDialog({ name, review, onConfirm, onCancel }: {
   name: string
@@ -47,7 +48,7 @@ export function McpUpdateReviewDialog({ name, review, onConfirm, onCancel }: {
                   ? t('mcpMarketplace.updateReview.afterVersion', { version: review.version })
                   : t(`mcpMarketplace.updateReview.${key}`)}
               </div>
-              <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid={`mcp-update-${key}`}>{target}</code>
+              <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid={`mcp-update-${key}`}>{writtenOut(target)}</code>
             </div>
           ))}
           {review.findings.length > 0 && (

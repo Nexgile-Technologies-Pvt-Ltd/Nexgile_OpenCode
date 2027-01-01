@@ -4,8 +4,8 @@
  * the rule's new words. Everything here is the server's answer; the document says what the product does today until a
  * person accepts the new words there.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isOtherToday, type CodeToday, type OpenPoint, type OpenPointBug, type OpenPointRule, type RuleFixStage } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -49,7 +49,7 @@ const changedSince = (point: Pick<OpenPoint, 'rule' | 'state' | 'verdict'>): boo
 
 export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'number' | 'state' | 'verdict' | 'hidesCode'>; at: Place }) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('point-rule-code')
   const { rule } = point
   if (!rule) return null
   const feature = rule.document

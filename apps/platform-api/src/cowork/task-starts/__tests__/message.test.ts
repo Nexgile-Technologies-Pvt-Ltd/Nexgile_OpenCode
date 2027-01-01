@@ -119,6 +119,24 @@ describe('the fields of a run', () => {
   })
 })
 
+describe('a message that somebody wrote to hold the server up', () => {
+  // 256 KB, the most that an address takes. Before, each of them took between twelve seconds and some minutes, and nobody else was answered meanwhile
+  const KB = 250_000
+  const long = (part: string) => part.repeat(Math.ceil(KB / part.length))
+  test.each([
+    ['one name a hundred thousand times', 'application/x-www-form-urlencoded', long('&=')],
+    ['beginnings of keys', 'text/plain', long('sk-')],
+    ['names of passwords', 'text/plain', long('password:')],
+    ['beginnings of keys in JSON', 'application/json', JSON.stringify({ a: long('glpat-'), b: 1 })],
+  ])('is read in a moment: %s', (_name, type, text) => {
+    const began = performance.now()
+    const got = hidden(taken(read(type, text)))
+    titleOf(got)
+    runFields(got, [], null)
+    expect(performance.now() - began).toBeLessThan(3_000)
+  })
+})
+
 describe('the first words and the id', () => {
   test('a title from the usual names, in one line', () => {
     expect(titleOf(content({ issue: { title: 'Login fails\non Safari' } }))).toBe('Login fails')

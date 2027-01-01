@@ -96,14 +96,16 @@ describe('changing a role', () => {
 
 describe('a new role', () => {
   test('starts with the rights of another one, without those that the person does not have and what needs them', () => {
-    expect(startOf('', list())).toEqual({ rights: [], leftOut: [] })
-    expect(startOf('viewer', list()).rights).toEqual([])
-    expect(startOf(list().own[0]!.id, list())).toEqual({ rights: ['cowork.approve', 'cowork.merge'], leftOut: [] })
-    expect(startOf(list().own[0]!.id, list({ mine: ['cowork.merge'] }))).toEqual({ rights: [], leftOut: ['cowork.approve'] })
-    const editor = startOf('editor', list({ mine: ['cowork.comment'] }))
+    expect(startOf('', list(), true)).toEqual({ rights: [], leftOut: [] })
+    expect(startOf('viewer', list(), true).rights).toEqual([])
+    expect(startOf(list().own[0]!.id, list(), true)).toEqual({ rights: ['cowork.approve', 'cowork.merge'], leftOut: [] })
+    expect(startOf(list().own[0]!.id, list({ mine: ['cowork.merge'] }), true)).toEqual({ rights: [], leftOut: ['cowork.approve'] })
+    const editor = startOf('editor', list({ mine: ['cowork.comment'] }), true)
     expect(editor.rights).toEqual(['cowork.comment'])
     expect(editor.leftOut.length).toBe(rightsOfRole('editor').length - 1)
-    expect(startOf('gone', list())).toEqual({ rights: [], leftOut: [] })
+    // a role that is made without the company map does not get a right that nobody saw
+    expect([true, false].map(isMapOn => startOf('editor', { ...list({ mine: [...RIGHT_IDS] }), builtIn: [{ id: 'editor', rights: ['company_map.write', 'cowork.comment'], people: 1 }] }, isMapOn).rights)).toEqual([['cowork.comment', 'company_map.write'], ['cowork.comment']])
+    expect(startOf('gone', list(), true)).toEqual({ rights: [], leftOut: [] })
   })
   test('is sent with the role that it was made from', () => {
     expect(createBody({ name: ' Lead ', description: ' x ', from: 'editor' }, ['usage.read'])).toEqual({ name: 'Lead', description: 'x', madeFrom: 'editor', rights: ['usage.read'] })
@@ -143,7 +145,7 @@ describe('refusals', () => {
 test('the rights of a person by group, each with what gives it', () => {
   const source = { via: 'own_role' as const, role: { id: role().id, name: 'Release lead' }, group: null }
   const answer: MemberRights = { userId: role().id, role: 'viewer', roles: [], rights: [{ right: 'cowork.merge', from: [source] }, { right: 'later.right', from: [source] }] }
-  const groups = rightsOf(answer)
+  const groups = rightsOf(answer, true)
   expect(groups.map(one => one.has)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0])
   expect(groups[0]!.rights.find(one => one.id === 'cowork.merge')!.from).toEqual([source])
   expect(groups[0]!.rights.find(one => one.id === 'cowork.approve')!.from).toEqual([])

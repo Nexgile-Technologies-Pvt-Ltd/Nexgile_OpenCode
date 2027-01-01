@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { LostFiles } from '../lost-files'
 
-const link = (href: string, rel = 'modulepreload') => ({ target: { tagName: 'LINK', rel, href } as unknown as EventTarget })
+const link = (href: string, rel = 'modulepreload', as = '') => ({ target: { tagName: 'LINK', rel, href, as } as unknown as EventTarget })
 /** Answers each file with its status; without one there is no network. */
 const site = (answers: Record<string, number | undefined>) => {
   const asked: string[] = []
@@ -19,7 +19,8 @@ describe('LostFiles', () => {
     const { lost, asked } = site({ '/a.js': 200, '/b.js': 200 })
     await lost.askAgain()
     expect(asked).toEqual([])
-    for (const file of ['/a.js', '/b.js', '/a.js']) lost.onError(link(file))
+    for (const file of ['/a.js', '/a.js']) lost.onError(link(file))
+    lost.onError(link('/b.js', 'preload', 'script'))
     await lost.askAgain()
     await lost.askAgain()
     expect(asked).toEqual(['/a.js', '/b.js'])
@@ -41,6 +42,7 @@ describe('LostFiles', () => {
   it('leaves styles, pictures and other faults of the page alone', async () => {
     const { lost, asked } = site({})
     lost.onError(link('/a.css', 'stylesheet'))
+    lost.onError(link('/a.woff2', 'preload', 'font'))
     lost.onError({ target: { tagName: 'IMG', src: '/a.png' } as unknown as EventTarget })
     lost.onError({ target: null })
     await lost.askAgain()

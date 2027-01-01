@@ -11,6 +11,14 @@
 /** Every powerful feature off for the frames. */
 export const FRAMES_PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()'
 
+/**
+ * Chrome's and Edge's firewall for a page (https://w3c.github.io/connection-allowlists/, since version 152): every
+ * connection that is not to the frames origin is refused, also those that no content policy knows, which are WebRTC
+ * (`webrtc=block` is the default), a name that is looked up in advance, and the page going elsewhere. Frames that the page
+ * makes have the same rule. Firefox and Safari do not know the header.
+ */
+export const FRAMES_CONNECTION_ALLOWLIST = '(response-origin)'
+
 /** `frame.html` is read again each time; kit names carry no hash, so an hour. */
 export const FRAME_HTML_CACHE_CONTROL = 'no-cache'
 export const KIT_CACHE_CONTROL = 'public, max-age=3600'
@@ -40,6 +48,7 @@ export function framesSecurityHeaders(framesOrigin: string, appOrigins: readonly
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': FRAME_HTML_CACHE_CONTROL,
     'Content-Security-Policy': framesContentSecurityPolicy(framesOrigin, appOrigins),
+    'Connection-Allowlist': FRAMES_CONNECTION_ALLOWLIST,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Resource-Policy': 'cross-origin',

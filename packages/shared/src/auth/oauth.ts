@@ -3,7 +3,9 @@ import { URL } from 'url';
 import { randomBytes, createHash } from 'crypto';
 import { NO_SIGN_IN_FOUND } from '../mcp-config/server-error.ts';
 import { openUrl } from '../utils/open-url.ts';
+import { isWebPage } from '../utils/url-safety.ts';
 import { generateCallbackPage } from './callback-page.ts';
+import { answerOfSignIn } from './callback-server.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from './oauth-flow-types.ts';
 
@@ -370,9 +372,18 @@ export class CraftOAuth {
         const url = new URL(req.url || '/', `http://localhost:${port}`);
 
         if (url.pathname === CALLBACK_PATH) {
-          const code = url.searchParams.get('code');
-          const state = url.searchParams.get('state');
-          const error = url.searchParams.get('error');
+          // Any page can open this address. An answer that is not this sign-in's own is told so, and the wait goes on
+          const answer = answerOfSignIn(Object.fromEntries(url.searchParams), expectedState);
+          if (!answer) {
+            res.writeHead(400, { 'Content-Type': 'text/html' });
+            res.end(generateCallbackPage({
+              title: 'Security Error',
+              isSuccess: false,
+              errorDetail: 'State mismatch - possible CSRF attack.',
+            }));
+            return;
+          }
+          const { code, error } = answer;
 
           if (error) {
             res.writeHead(400, { 'Content-Type': 'text/html' });
@@ -384,19 +395,6 @@ export class CraftOAuth {
             clearTimeout(timeout);
             this.stopServer();
             rejectCode(new Error(`OAuth error: ${error}`));
-            return;
-          }
-
-          if (state !== expectedState) {
-            res.writeHead(400, { 'Content-Type': 'text/html' });
-            res.end(generateCallbackPage({
-              title: 'Security Error',
-              isSuccess: false,
-              errorDetail: 'State mismatch - possible CSRF attack.',
-            }));
-            clearTimeout(timeout);
-            this.stopServer();
-            rejectCode(new Error('OAuth state mismatch'));
             return;
           }
 
@@ -731,11 +729,15 @@ async function tryFetchAuthServerMetadata(
     const response = await fetch(url);
     if (response.ok) {
       const data = await response.json() as OAuthMetadata;
-      if (data.authorization_endpoint && data.token_endpoint) {
+      if (!data.authorization_endpoint || !data.token_endpoint) {
+        onLog?.(`  ✗ Invalid metadata at ${url} (missing required fields)`);
+      } else if (![data.authorization_endpoint, data.token_endpoint, ...[data.registration_endpoint, data.revocation_endpoint].filter((one) => one != null)].every(isWebPage)) {
+        // The first one is opened on the person's computer, which starts a program for an address of another kind
+        onLog?.(`  ✗ Invalid metadata at ${url} (an address in it is no page of the web)`);
+      } else {
         onLog?.(`  ✓ Found OAuth metadata at ${url}`);
         return data;
       }
-      onLog?.(`  ✗ Invalid metadata at ${url} (missing required fields)`);
     } else {
       onLog?.(`  ✗ ${response.status} at ${url}`);
     }

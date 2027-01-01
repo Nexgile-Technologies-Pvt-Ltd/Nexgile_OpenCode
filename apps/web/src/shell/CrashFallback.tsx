@@ -83,9 +83,9 @@ export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
     let isOpen = true
     let stayed: ReturnType<typeof setTimeout> | undefined
     let forget: (() => void) | undefined
-    const decide = (site: SiteNow) => {
+    const decide = (site: SiteNow, areMissing: boolean) => {
       const said = site.is === 'new' ? 'newBuild' : 'notLoaded'
-      const isHelped = site.is === 'new' || (site.is === 'same' && !filesAreMissing())
+      const isHelped = site.is === 'new' || (site.is === 'same' && !areMissing)
       if (!isHelped || hasWordsToLose() || !mayReloadFor(site.is === 'new' ? site.entry : `${site.entry} ${window.location.pathname}`)) setProblem(said)
       else {
         onReload()
@@ -94,8 +94,8 @@ export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
       }
     }
     // Firefox and Safari break off what a page still loads when a link leads away. Who stays after all gets the page
-    void siteNow().then((site) => {
-      if (isOpen) forget = leaving.whenHere(() => decide(site))
+    void Promise.all([siteNow(), filesAreMissing()]).then(([site, areMissing]) => {
+      if (isOpen) forget = leaving.whenHere(() => decide(site, areMissing))
     })
     return () => {
       isOpen = false

@@ -4,6 +4,7 @@
  */
 import { resolve } from 'node:path'
 import { firstFiles } from '@nexgile/ui/first-files'
+import { lateFiles } from '@nexgile/ui/late-files'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -27,7 +28,7 @@ export default defineConfig({
   root: resolve(import.meta.dirname, 'src'),
   // Relative to the <base> of the document, into which the Runtime writes the path of its settings
   base: './',
-  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), unusedTokens(), windowOfVisitors(), firstFiles({ box: '.not-begun', says: LOST })],
+  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), unusedTokens(), windowOfVisitors(), firstFiles({ box: '.not-begun', says: LOST }), lateFiles()],
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),
@@ -35,7 +36,7 @@ export default defineConfig({
     target: 'es2022',
     // The policy allows no `data:` but for pictures
     assetsInlineLimit: 0,
-    // Without it, WebKit keeps a file that did not come because the Runtime was away as "failed", also after the page is loaded again
+    // The lists of what comes with a part would be 4 KB of the start: `lateFiles` reads the files for it
     modulePreload: false,
     rolldownOptions: {
       // the Console, and the page on which people without an account talk

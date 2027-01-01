@@ -145,9 +145,6 @@ export class PiAgent extends BaseAgent {
   // Proxy tool set last sent to the current subprocess (JSON; null: none yet), see syncProxyTools
   sentProxyTools: string | null = null;
 
-  // Callback server port (managed by subprocess)
-  callbackPort: number = 0;
-
   // State
   _isProcessing: boolean = false;
   /**

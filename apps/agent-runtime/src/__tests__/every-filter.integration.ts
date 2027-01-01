@@ -1,8 +1,9 @@
 /** Every filter of every list shows what it says, alone and with each other one (#2215). What is asked and what has to come stands in `every-filter.ts`. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { forgottenOf } from '@nexgile/agent-runtime/testing'
 import { ROUTES } from '../routes/index.ts'
-import { ASKED, filtersOf, isInParts, VARIED, wrongOf } from './every-filter.ts'
-import { type FilledLists, fillLists, type Json, LISTS, pagesOf, rowsOf } from './filled-lists.ts'
+import { ASKED, filtersOf, VARIED, wrongOf } from './every-filter.ts'
+import { fieldsOf, type FilledLists, fillLists, type Json, LISTS, pagesOf, rowsOf } from './filled-lists.ts'
 
 setDefaultTimeout(120_000)
 
@@ -30,13 +31,7 @@ test('each list with a filter is looked at here or elsewhere, and so is each of 
   expect(LISTS.filter((route) => filtersOf(route).length > 0 && !(route.id in ASKED) && !(route.id in ELSEWHERE)).map(({ id }) => id)).toEqual([])
   expect(Object.keys(ELSEWHERE).filter((id) => id in ASKED || !LISTS.some((route) => route.id === id))).toEqual([])
   expect(Object.keys(ASKED).filter((id) => !ROUTES.some((route) => route.id === id))).toEqual([])
-  const left = routes.flatMap((route) => {
-    const { fits, finds, whole, not = {} } = ASKED[route.id]!
-    const known = new Set([...Object.keys(fits), ...Object.keys(not), ...(finds ? ['search'] : []), ...(isInParts(whole) ? [whole.each] : [])])
-    const there = filtersOf(route)
-    return [...there.filter((name) => !known.has(name)).map((name) => `${route.id} has a new filter ${name}`), ...[...known].filter((name) => !there.includes(name as string)).map((name) => `${route.id} has no filter ${name}`)]
-  })
-  expect(left).toEqual([])
+  expect(routes.flatMap((route) => forgottenOf(route.id, { asked: ASKED[route.id]!, fields: fieldsOf(route.query) }))).toEqual([])
 })
 
 describe('what comes is what fits', () => {

@@ -27,7 +27,7 @@
  * not sent again (the caller keeps the `shown` map and clears it on compaction).
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from 'fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { placeOutsideProject } from '../config/project-boundary.ts';
@@ -37,6 +37,7 @@ import { expandSteeringReferences, type SteeringReference } from './file-referen
 import { getGlobalAgentsMdPath, loadEffectiveSteeringFiles } from './storage.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import type { SteeringFile, SteeringIncludeReason, SteeringScope } from './types.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 /** Total characters of steering text added to one turn. */
 export const STEERING_TURN_MAX_CHARS = 32_000;
@@ -278,7 +279,7 @@ export function findNestedAgentsMdFiles(projectRoot: string, involvedFiles: read
 function readTextFile(path: string, maxBytes: number): string | null {
   try {
     if (!existsSync(path)) return null;
-    const text = readFileSync(path, 'utf-8');
+    const text = readProjectText(path);
     return text.length > maxBytes ? text.slice(0, maxBytes) : text;
   } catch {
     return null;

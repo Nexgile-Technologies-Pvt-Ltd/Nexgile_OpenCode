@@ -1,6 +1,7 @@
 /** What a permission prompt says beside its command: a file edit's lines and the arguments of a connector's call. */
 import { useTranslation } from 'react-i18next'
 import type { PermissionArgument, PermissionFileChange } from '@nexgile/core/types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { cn } from '@/lib/utils'
 import { DecisionPreview } from './DecisionCard'
 
@@ -27,7 +28,7 @@ export function FileChangePreview({ change }: { change: PermissionFileChange }) 
           {change.lines.map((line, index) => (
             <div key={index} className={cn('flex px-2.5', CHANGE_LINE[line.kind].className)} data-change-line={line.kind}>
               <span className="w-4 shrink-0 select-none">{CHANGE_LINE[line.kind].sign}</span>
-              <span className="min-w-0 flex-1">{line.text}</span>
+              <span className="min-w-0 flex-1">{writtenOut(line.text)}</span>
             </div>
           ))}
           {change.more !== undefined && (
@@ -48,9 +49,9 @@ export function PermissionArguments({ list }: { list: readonly PermissionArgumen
       <dl data-testid="permission-arguments" className="flex flex-col gap-1.5">
         {list.map(({ name, value, more }, index) => (
           <div key={index}>
-            <dt className="font-medium text-foreground">{name}</dt>
+            <dt className="font-medium text-foreground">{writtenOut(name)}</dt>
             <dd>
-              {value === '' ? <span className="italic">{t('chat.permissionArgumentEmpty')}</span> : value}
+              {value === '' ? <span className="italic">{t('chat.permissionArgumentEmpty')}</span> : writtenOut(value)}
               {more !== undefined && (
                 <span className="block italic">{t('chat.permissionArgumentMore', { count: more })}</span>
               )}

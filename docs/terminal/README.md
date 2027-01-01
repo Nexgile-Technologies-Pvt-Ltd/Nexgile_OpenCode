@@ -186,6 +186,10 @@ The modes are those of the app: `plan` (only look), `manual` (ask before each ch
 and `bypass` (everything, without asking). The rules for commands, the sandbox, the limits, your organisation's settings and the record of what was done are the
 app's own, in the same engine: the program has no way around any of them. Where commands run in a sandbox, `nexgile config sandbox` says so and turns it on.
 
+What a model, a file, a command or a server wrote never steers your terminal: signs that would move the cursor, hide text, write your clipboard or turn a line around are
+taken out of what you read. In what you are asked to allow they are written out instead, such as `\u{202e}`, so that you say yes to what runs. The answer of `nexgile -p`
+goes into a pipe as it is.
+
 When an agent runs `nexgile` itself, you are asked each time, except in `bypass`: with it the agent could trust a folder, choose a mode for itself or start
 another agent. What only shows something (`nexgile sessions`, `doctor`, `config`, `mcp list`) does not ask.
 

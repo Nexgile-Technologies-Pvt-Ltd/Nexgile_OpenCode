@@ -73,6 +73,7 @@ import { excludeFromWindowsMenu } from './browser-pane-manager/popups'
 import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
+import type { PageRequest } from './browser-pane-manager/file-pages'
 import * as takeoverModule from './browser-pane-manager/takeover'
 import { createPauseRecord } from './browser-pane-manager/pause'
 import * as pageEditsModule from './browser-pane-manager/page-edits'
@@ -339,6 +340,7 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
       boundSessionId: ownerSessionId,
       ownerType,
       ownerSessionId,
+      openedFiles: new Set(),
       browserSession,
       partition,
       takeover: null,
@@ -684,7 +686,11 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
     return sitePolicy.showBlockedPage.call(this, wc, url, decision)
   }
 
-  shouldCancelForSitePolicy(details: { url: string; resourceType?: string; webContentsId?: number }): boolean {
+  decisionForRequest(details: PageRequest): SitePolicyDecision {
+    return sitePolicy.decisionForRequest.call(this, details)
+  }
+
+  shouldCancelForSitePolicy(details: PageRequest): boolean {
     return sitePolicy.shouldCancelForSitePolicy.call(this, details)
   }
 

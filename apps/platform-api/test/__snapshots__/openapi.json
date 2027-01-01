@@ -190136,6 +190136,54 @@
             "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
           },
           {
+            "name": "find",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "type": "string",
+              "enum": [
+                "en",
+                "de",
+                "fr",
+                "es",
+                "pt-BR",
+                "it",
+                "ja",
+                "ko",
+                "zh-Hans"
+              ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
             "name": "of",
             "in": "query",
             "required": true,
@@ -190149,25 +190197,6 @@
               ]
             },
             "example": "copies"
-          },
-          {
-            "name": "find",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "default": "",
-              "type": "string",
-              "maxLength": 100
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            }
           }
         ],
         "responses": {
@@ -192562,6 +192591,35 @@
               "default": "",
               "type": "string",
               "maxLength": 100
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "type": "string",
+              "enum": [
+                "en",
+                "de",
+                "fr",
+                "es",
+                "pt-BR",
+                "it",
+                "ja",
+                "ko",
+                "zh-Hans"
+              ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
             }
           },
           {

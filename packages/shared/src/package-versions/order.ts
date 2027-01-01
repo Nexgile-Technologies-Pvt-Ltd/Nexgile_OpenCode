@@ -200,7 +200,7 @@ const composer: Order = (a, b) => {
   const read = (version: string): string[] | null => {
     const day = /^v?(\d{4}(?:[.:-]\d{2}){1,6}(?:[.:-]\d{1,3}){0,2})$/.exec(version.trim())
     if (day && /[:-]/.test(day[1]!)) return day[1]!.split(/[.:-]/)
-    const found = /^v?(\d{1,18})(\.\d+)?(\.\d+)?(\.\d+)?(?:[._-]?(?:(stable|beta|b|rc|alpha|a|patch|pl|p)((?:[.-]?\d+)*)?)?([.-]?dev)?)?(?:\+\S*)?$/i.exec(version.trim().replace(/@\w+$/, ''))
+    const found = /^v?(\d{1,18})(\.\d+)?(\.\d+)?(\.\d+)?(?:[._-]?(?:(stable|beta|b|rc|alpha|a|patch|pl|p)((?:[.-]?\d+(?:[.-]\d+)*)?))?([.-]?dev)?)?(?:\+\S*)?$/i.exec(version.trim().replace(/@\w+$/, ''))
     if (!found) return null
     const numbers = [found[1]!, ...found.slice(2, 5).map((part) => part?.slice(1) ?? '0')]
     const word = found[5]?.toLowerCase()

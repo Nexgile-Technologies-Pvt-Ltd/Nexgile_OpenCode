@@ -64,6 +64,10 @@ export function idOfMeaning(orgId: string, name: string): string {
 const sentence = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`)
 
 /** One word of the map: its text and that of a number with the same name are one. */
+/** `{ thing: customer }` as one word, so that two of them can be held against each other. */
+function standsFor({ content: { stands_for: what } }: Pick<CountingEntry, 'content'>): Pick<KeptNote, 'stands'> {
+  return typeof what === 'object' && what !== null && !Array.isArray(what) ? { stands: Object.entries(what).map(([kind, id]) => `${kind} ${String(id)}`).sort().join(', ') } : {}
+}
 interface Meaning {
   entry: CountingEntry
   words: string[]
@@ -198,8 +202,8 @@ export async function meaningsOn(tx: OrgTx, map: MapForNotes | null, connectionI
     }
   }
   const itemOf = (meaning: Meaning, about: Pick<KeptNote, 'schema' | 'table' | 'term'>): KeptNote => ({
-    ...about, id: idOfMeaning(tx.orgId, nameOf(meaning.entry)), note: textOfMeaning(meaning), person: map.ownerOf(meaning.entry), at: new Date(meaning.entry.approvedAt), entry: nameOf(meaning.entry),
-    ...(meaning.words.length > 1 && { also: meaning.words.slice(1) }), ...(meaning.of.length > 0 && { of: meaning.of }), ...(meaning.scope && { scope: meaning.scope }), ...(meaning.stopped !== undefined ? { stopped: meaning.stopped } : meaning.differs.length > 0 && { isDisputed: true as const }),
+    ...about, id: idOfMeaning(tx.orgId, nameOf(meaning.entry)), note: textOfMeaning(meaning), person: map.ownerOf(meaning.entry), at: new Date(meaning.entry.approvedAt), entry: nameOf(meaning.entry), ...standsFor(meaning.entry),
+    ...(meaning.words.length > 1 && { also: meaning.words.slice(1) }), ...(meaning.of.length > 0 && { of: meaning.of }), ...(meaning.scope && { scope: meaning.scope }), ...(meaning.entry.needs && { needs: meaning.entry.needs }), ...(meaning.stopped !== undefined ? { stopped: meaning.stopped } : meaning.differs.length > 0 && { isDisputed: true as const }),
   })
   return [
     ...meanings.filter(({ isOwn }) => !isOwn).sort((one, other) => Number(other.stopped !== undefined) - Number(one.stopped !== undefined)).map((meaning) => itemOf(meaning, { schema: null, table: null, term: clip(oneLine(meaning.entry.title), 200) })),

@@ -5,7 +5,7 @@
 import type { Expr } from '../expr/tree.ts'
 import { columnsIn, partsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
-import type { Askable, AskableTable } from './askable.ts'
+import type { Askable, AskableNumber, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import type { AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
@@ -38,17 +38,27 @@ function isOfSomeDay({ where, tables, keys, columns, having, across }: CheckedQu
   return [...paths, ...grouped].some((path) => isDay(all.find(({ id }) => id === ids.get(sideOf(path)))?.fields[path.slice(path.lastIndexOf('.') + 1)]))
     || (across?.asked ?? []).some(({ wanted }) => wanted.where !== null && columnsOf(wanted.where.expr).some(([object, field]) => isDay(overThings?.map.objects[object!]?.fields[field!])))
 }
+/** The numbers of a question that have a day of their own, and so are another number in each month. */
+const withDays = ({ used }: CheckedQuestion, { numbers, overThings }: Askable): Array<Pick<AskableNumber, 'title' | 'written'>> => used.numbers.flatMap((id): Array<Pick<AskableNumber, 'title' | 'written'>> => {
+  const one = numbers.find((number) => number.id === id)
+  if (one) return one.day === null ? [] : [one]
+  const over = overThings?.numbers.find((number) => number.id === id)
+  return over?.number?.parts.some(({ day, looksBack }) => day !== null && looksBack === undefined) ? [over] : []
+})
+/**
+ * The titles of the numbers that count every day there is, because nothing in the query is of some day. Who was asked for a quarter and forgot it in the query reads it beside the answer: an agent
+ * said the turnover of all years for that of the fourth quarter (#2430). Not those that say by themselves how things are today.
+ */
+export function ofAllDays(question: CheckedQuestion, askable: Askable): string[] {
+  if (question.used.periods.length > 0 || isOfSomeDay(question, askable)) return []
+  return withDays(question, askable).filter(({ written: { where } }) => !where?.includes('today()')).map(({ title }) => title)
+}
 /** "Who bought most in 2026", with 2026 only where the customers are chosen: what they bought is then that of all years. */
 function alwaysCounted(question: CheckedQuestion, askable: Askable): string | null {
   const { used, chosen = [] } = question
   const inside = new Map(chosen.flatMap((one) => one.tables.map(({ as, id }) => [as, id] as const)))
   if (used.periods.length === 0 || used.periods.some(({ field }) => !inside.has(sideOf(field))) || isOfSomeDay(question, askable)) return null
-  const titles = used.numbers.flatMap((id) => {
-    const one = askable.numbers.find((number) => number.id === id)
-    if (one) return one.day === null ? [] : [one.title]
-    const over = askable.overThings?.numbers.find((number) => number.id === id)
-    return over?.number?.parts.some(({ day }) => day !== null) ? [over.title] : []
-  })
+  const titles = withDays(question, askable).map(({ title }) => title)
   if (titles.length === 0) return null
   const names = [...new Set(used.periods.map(({ field }) => askable.tables.find(({ id }) => id === inside.get(sideOf(field)))?.name ?? sideOf(field)))]
   return `${COUNTED_ALWAYS}: the time in this query chooses only among the rows of ${names.join(' and ')}, and ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'has' : 'have'} none here.`

@@ -122,8 +122,8 @@ describe('the query of a question', () => {
 describe('one row by its number', () => {
   const ID = '00000000-0000-4000-8abc-000000000017'
   /** What stands in a condition for this text, when the column of the table is of another type than the map says. */
-  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[]) => {
-    const found = checkQuestion(`select order_no from order where region = '${text}'`, ASKABLE, { today: TODAY, limit: 5 })
+  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[], asked = 'region') => {
+    const found = checkQuestion(`select order_no from order where ${asked} = '${text}'`, ASKABLE, { today: TODAY, limit: 5 })
     if (!found.ok) throw new Error(found.problems[0]!.message)
     const table = described('order')
     const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
@@ -139,6 +139,7 @@ describe('one row by its number', () => {
     expect(condition('oracle', { type: 'CHAR(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = cast({0} as char(2000)) and rtrim(t0."ctry_cd") = {1})')
     expect(condition('sqlserver', { type: 'varchar(40)' }, 'K-17').where).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and (t0.[ctry_cd] = {1} and ')
     expect(condition('mysql', { type: 'varchar(40)', signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'Łódź').where).toStartWith('(t0.`ctry_cd` = convert(cast({0} as char) using latin1) collate latin1_german1_ci and (upper(')
+    expect(condition('postgresql', { type: '"My types".citext' }, 'K-17').where).toBe('(t0."ctry_cd" operator("My types".=) any (array[{0}::text::"My types".citext]) and t0."ctry_cd"::text = {1})')
     // what an index finds by itself stays as it was
     expect(condition('postgresql', {}, 'AT').where).toBe('t0."ctry_cd" = {0}')
     expect(condition('mysql', { kind: 'integer', type: 'int(8) zerofill' }, '00000017').where).not.toContain('= 17')
@@ -150,6 +151,18 @@ describe('one row by its number', () => {
     // who knows how a database writes it is the database
     for (const text of ['17 ', '9'.repeat(40), '1 7']) expect([text, condition('postgresql', { kind: 'integer', type: 'bigint' }, text).where]).toEqual([text, expect.stringContaining('::text = {0}')])
     expect(condition('sqlserver', { type: 'varchar(40)' }, 'Müller').where).not.toContain('varchar(8000)')
+  })
+
+  test('an address is asked as it stands first where capitals do not count for the column, so that its index finds the person', () => {
+    const address = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text = 'mia@acme.test'): string => condition(engine, column, text, undefined, 'lower(region)').where
+    expect(address('mysql', { type: 'varchar(80)', anyCase: true })).toStartWith('(t0.`ctry_cd` = {0} and (upper(convert(')
+    expect(address('sqlserver', { type: 'nvarchar(80)', anyCase: true })).toStartWith('(t0.[ctry_cd] = {0} and upper(')
+    // a varchar against a text of SQL Server's other kind would read every row again
+    expect(address('sqlserver', { type: 'varchar(80)', anyCase: true })).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and upper(')
+    expect(address('postgresql', { type: 'extensions.citext', anyCase: true })).toStartWith('(t0."ctry_cd" operator(extensions.=) any (array[{0}::text::extensions.citext]) and (lower(')
+    // where capitals count, or where nobody knows, nothing may be left out by it. Nor for a letter that is no letter of every keyboard
+    for (const engine of ['mysql', 'sqlserver', 'postgresql', 'oracle'] as const) expect([engine, address(engine, {})]).toEqual([engine, expect.stringMatching(/^(?!\(t0\.\S+ = \{0\} and )/)])
+    expect(address('mysql', { anyCase: true }, 'müller@acme.test')).not.toContain('= {0} and ')
   })
 
   test('and so are the numbers that another source gave', () => {

@@ -29,7 +29,8 @@ import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
 import { cliEnvOverrides } from './cli-env.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { withPlainPaths } from '../../utils/file-place.ts'
+import { asJudged, beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
 import { CLAUDE_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
@@ -55,20 +56,18 @@ import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import {
   isExistingDirectory,
   extractSdkReportedBinaryPath,
   isSpawnEnoent as detectSpawnEnoent,
 } from '../spawn-helpers.ts'
-import { IMAGE_LIMITS } from '../../utils/files.ts'
 import type { AgentEvent } from '@nexgile/core/types'
 import { parseWorkflowIdFromTranscriptPath } from '../tool-matching.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
 import { keepPasswordEntryLines } from '../browser-tool-redaction.ts'
 import { AbortReason } from '../core/index.ts'
 import { claudeBuiltInTools } from './mini-agent.ts'
-import { IMAGE_READ_EXTENSIONS, CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
+import { CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
 import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers, createToolScriptServer } from './source-proxy-servers.ts'
 import { getMcpToolSettings } from '../../mcp-config/tool-settings.ts'
@@ -79,7 +78,7 @@ import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
-import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues } from './turn-control.ts'
+import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues, withPictureThatFits } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -537,7 +536,7 @@ export async function* chatTurn(
         PreToolUse: [{
           // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
           ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
-          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withPictureThatFits.call(this, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -560,54 +559,13 @@ export async function* chatTurn(
               this.prerequisiteManager.trackReadTool(input.tool_input as Record<string, unknown>);
             }
 
-            // --- Image size guard for Read tool ---
-            // Must run before runPreToolUseChecks. Once an oversized image enters
-            // the conversation history, the session becomes permanently stuck
-            // (API rejects with 400, SDK reports success, no recovery).
-            if (input.tool_name === 'Read') {
-              const filePath = (input.tool_input as { file_path?: string }).file_path;
-              if (filePath) {
-                const ext = filePath.toLowerCase().split('.').pop() || '';
-                if (IMAGE_READ_EXTENSIONS.has(ext)) {
-                  try {
-                    const stats = await stat(filePath);
-
-                    if (stats.size > IMAGE_LIMITS.MAX_RAW_SIZE) {
-                      const sizeMB = (stats.size / (1024 * 1024)).toFixed(1);
-                      this.onDebug?.(`Image ${filePath} is ${sizeMB}MB, attempting resize...`);
-
-                      if (this.config.onImageResize) {
-                        const resizedPath = await this.config.onImageResize(filePath, IMAGE_LIMITS.MAX_RAW_SIZE);
-                        if (resizedPath) {
-                          this.onDebug?.(`Image resized, redirecting Read to: ${resizedPath}`);
-                          return {
-                            continue: true,
-                            hookSpecificOutput: {
-                              hookEventName: 'PreToolUse' as const,
-                              updatedInput: { ...input.tool_input as Record<string, unknown>, file_path: resizedPath },
-                            },
-                          };
-                        }
-                      }
-
-                      return blockWithReason(
-                        `Image too large (${sizeMB}MB). The API limit is 5MB base64 (~3.5MB raw). Use a smaller or compressed version.`
-                      );
-                    }
-                  } catch (err) {
-                    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-                      this.onDebug?.(`Image size check failed for ${filePath}: ${err}`);
-                    }
-                  }
-                }
-              }
-            }
-
             // Get current permission mode (single source of truth)
             const permissionMode = getPermissionMode(sessionId);
             this.onDebug?.(`PreToolUse hook: ${input.tool_name} (sessionId=${sessionId}, permissionMode=${permissionMode})`);
 
-            const toolInput = input.tool_input as Record<string, unknown>;
+            // Everybody from here on reads the path that the tool opens
+            const givenInput = input.tool_input as Record<string, unknown>;
+            const toolInput = withPlainPaths(input.tool_name, givenInput, resolvedCwd);
 
             // Supervised mode (#35): before a later step runs any tool, the user reviews the
             // earlier steps' file edits. Sub-agent calls run inside the parent's step.
@@ -681,7 +639,7 @@ export async function* chatTurn(
             };
             const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
             if (rights) await rights;
-            let baseResult = runPreToolUseChecks(preToolUseInput);
+            let baseResult = asJudged(runPreToolUseChecks(preToolUseInput), toolInput === givenInput ? null : toolInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
             const hookAsk = this.hooksJsonAsks.get(input.tool_use_id);
             if (hookAsk) baseResult = forceHookPermissionPrompt(baseResult, input.tool_name, toolInput, hookAsk);
@@ -873,7 +831,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })))))],
+          }))))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,

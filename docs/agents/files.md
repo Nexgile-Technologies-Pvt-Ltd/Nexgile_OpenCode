@@ -409,6 +409,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 | Setting in `office.yaml` | What it is |
 | --- | --- |
 | `key` (secret) | The Runtime sends it with each file. At least 32 characters |
+| `oldKey` (secret) | The one before. It counts as well, [while the key is changed](change-secrets.md#the-keys-of-the-services-beside-the-runtime) |
 | `listen` | `127.0.0.1:4170` without it. In a container `0.0.0.0:4170` |
 | `atOnce` | So many files at the same time: 2 without it, at most 32. As many again wait, and the next one is told to come back |
 

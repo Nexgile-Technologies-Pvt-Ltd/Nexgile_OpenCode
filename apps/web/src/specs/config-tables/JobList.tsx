@@ -142,7 +142,7 @@ export function JobTable({ jobs, chains, onAskAgent }: { jobs: readonly PlannedB
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border [container-type:inline-size]" tabIndex={0} role="region" aria-label={t('specs.configTables.jobs.region')}>
+    <div data-keeps-place="jobs" className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border [container-type:inline-size]" tabIndex={0} role="region" aria-label={t('specs.configTables.jobs.region')}>
       <table className="w-full border-collapse text-left text-label-sm">
         <thead className="sticky top-0 z-10 bg-background">
           <tr className="border-b border-border">

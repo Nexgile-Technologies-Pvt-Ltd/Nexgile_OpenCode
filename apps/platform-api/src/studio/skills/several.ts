@@ -8,21 +8,26 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
+import { type ForPeople, type TellEnv, tellKeptDecided } from '../second-person.ts'
 import { noText } from '../texts/service.ts'
 import { decideOne, mayDecide, type Caller } from './service.ts'
 import * as db from './store.ts'
 
-export async function decideAll(env: StudioEnv, tx: OrgTx, by: Caller, { decision, skills, reason }: z.output<typeof StudioSkillsDecide>): Promise<StudioSkillsDecided> {
+export async function decideAll(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, { decision, skills, reason }: z.output<typeof StudioSkillsDecide>): Promise<StudioSkillsDecided> {
+  const concerns: ForPeople[] = []
   // held in one order, so that two people do not wait for each other in a circle
   for (const { id, version, seen } of [...skills].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     try {
-      await decideOne(env, tx, by, id, version, { decision, seen, reason })
+      const one = await decideOne(env, tx, by, id, version, { decision, seen, reason })
+      if (one) concerns.push(one)
     } catch (err) {
       if (!(err instanceof ApiError)) throw err
       // which one, by its place in the request: an answer never says an id back that may belong to somebody else
       throw new ApiError(err.code, err.message, { details: { ...(err.details as object | undefined), at: skills.findIndex((one) => one.id === id) } })
     }
   }
+  // each writer once, about everything of theirs
+  await tellKeptDecided(env, tx, by.userId, 'skill', decision, concerns)
   return { skills: skills.map(({ id, version }) => ({ id, version, state: decision === 'approve' ? 'open' : 'refused' })) }
 }
 

@@ -44,6 +44,7 @@ import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
+import { installTypingPlace } from './typing-place'
 import { installWholeNames } from './printing'
 import { installSeldomStyles } from './seldom-styles'
 import { serverNow } from './server-clock'
@@ -91,6 +92,7 @@ const cleanupPressFocus = installPressFocus()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
+const cleanupTypingPlace = installTypingPlace()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFocusClear = installFocusClear()
@@ -113,6 +115,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
+if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)

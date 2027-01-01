@@ -86,9 +86,12 @@ export const PUBLIC_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   'rediffmail.com',
 ])
 
+/** As many labels as a name of the list can have, and more: a made-up name of ten thousand of them is not looked up as often. */
+const LABELS = 8
+
 /** True when `domain` (lower case, punycode) is a public email domain or a name under one. */
 export function isPublicEmailDomain(domain: string): boolean {
-  const labels = domain.split('.')
+  const labels = domain.split('.').slice(-LABELS)
   for (let i = 0; i < labels.length - 1; i++) {
     if (PUBLIC_EMAIL_DOMAINS.has(labels.slice(i).join('.'))) return true
   }

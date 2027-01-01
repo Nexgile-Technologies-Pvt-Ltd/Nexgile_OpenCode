@@ -57,7 +57,7 @@ test('without a search everything stays in its order', () => {
 test('small words say nothing, and alone they are what somebody looks for', () => {
   expect(askedWords("What's wrong with the invoice?")).toEqual(['whats', 'wrong', 'invoice'])
   expect(askedWords('who')).toEqual(['who'])
-  expect(askedWords('Größe größe GRÖSSE')).toEqual(['große', 'grosse'])
+  expect(askedWords('Größe größe GRÖSSE')).toEqual(['grosse'])
 })
 
 test('a text full of signs is a text, and 200 characters are read at once', () => {

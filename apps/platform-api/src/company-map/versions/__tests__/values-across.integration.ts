@@ -128,6 +128,16 @@ describe('a number that is made of several sources', () => {
     expect([alone.why, alone.message]).toEqual(['not_complete', expect.stringContaining('No link of the map leads from "Visit" to "Account". Draw one.')])
     await a.write('link/visit-account', { title: 'was with', from: { object: 'visit', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' })
     expect(await short('visits-north', LATER, await revisionOf('number/visits-north'))).toEqual(both(['not_there', 'not_there'], [String(callsOf(isNorth, DECEMBER)), String(callsOf(isNorth))]))
+    // somebody approves the link before the table, as it goes when the easy ones are approved together: it lacks its table then, which waits here as well
+    await a.approve('link/visit-account')
+    expect(await short('visits-north', LATER, await revisionOf('number/visits-north'))).toEqual(both(['not_there', 'not_there'], [String(callsOf(isNorth, DECEMBER)), String(callsOf(isNorth))]))
+    // and so it is with a table that the number only passes on its way, and does not name
+    await a.write('object/room', { title: 'Room', table: 'sales.calls', key: ['id'], questions: inSource('crm'), fields: { id: { type: 'integer', description: 'Its number.', ...may('show', 'join') }, account_no: { ...TEXT, ...may('show', 'group', 'join') } } })
+    await a.write('object/guest', { title: 'Guest', table: 'sales.calls', key: ['id'], questions: inSource('crm'), fields: { id: { type: 'integer', description: 'Its number.', ...may('show', 'join') }, called_on: { type: 'string', format: 'date', description: 'A day.', ...may('show', 'group') } } })
+    await a.write('link/guest-room', { title: 'was in', from: { object: 'guest', fields: ['id'] }, to: { object: 'room', fields: ['id'] }, many: 'none' })
+    await a.write('link/room-account', { title: 'belongs to', from: { object: 'room', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' })
+    await a.write('number/guests-north', { title: 'Guests in the North', thing: 'buyer', formula: 'count_different(guest.id)', where: 'buyer.region == "North"', unit: 'guests', day: 'guest.called_on' })
+    expect(await short('guests-north', LATER, await revisionOf('number/guests-north'))).toEqual(both(['not_there', 'not_there'], [String(callsOf(isNorth, DECEMBER)), String(callsOf(isNorth))]))
     // what waits counts for nobody else: as an ordinary question there is no such number
     expect((await a.ask('SELECT visits_north()')).question.reason).toBe('not_understood')
   })

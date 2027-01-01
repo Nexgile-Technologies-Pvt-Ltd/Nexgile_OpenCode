@@ -221,8 +221,13 @@ describe('the organisation', () => {
     const plain = await a.signIn(await newcomer(), ['specs:read'])
     const service = await a.token(null, ['company_map:read'])
     const had = await a.token(a.editor, ['company_map:read', 'data:read'])
+    const reader = await a.token(a.editor, ['specs:read', 'company_map:read'])
+    /** Whether the list says anything of a map: `list_terms` does, to whoever hears of it there. */
+    const says = async (who: typeof tool) => /company.?map/i.test(JSON.stringify((await a.mcp(who, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).body))
+    expect([await says(tool), await says(reader), await says(plain)]).toEqual([true, true, false])
     await a.flag(COMPANY_MAP_FLAG, false)
     try {
+      expect([await says(tool), await says(reader), await says(plain)]).toEqual([false, false, false])
       expect(await a.tools(tool)).toEqual(await a.tools(plain))
       expect((await a.refused(tool, 'company_map_search', SEARCH)).code).toBe('feature_disabled')
       // somebody who never had them hears what they hear of any made-up tool
