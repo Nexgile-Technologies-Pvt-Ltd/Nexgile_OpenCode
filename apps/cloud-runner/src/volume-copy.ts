@@ -105,12 +105,8 @@ function cleanRepositories(root: string): { branches: number; settings: number }
 function removeOutsideWorktrees(gitDir: string, root: string): number {
   const worktrees = join(gitDir, 'worktrees')
   const gone: string[] = []
-  let names: string[] = []
-  try {
-    names = readdirSync(worktrees)
-  } catch {
-    return 0
-  }
+  // What lies in them goes, so not behind a link that somebody put in their place
+  const names = isFolder(worktrees) ? readdirSync(worktrees) : []
   for (const name of names) {
     const own = join(worktrees, name)
     const place = read(join(own, 'gitdir')).trim()
@@ -154,13 +150,7 @@ function cleanSettings(gitDir: string): number {
     rmSync(join(dir, 'FETCH_HEAD'), { force: true })
     if (depth > 8) return
     const modules = join(dir, 'modules')
-    let names: string[] = []
-    try {
-      names = readdirSync(modules)
-    } catch {
-      return
-    }
-    for (const name of names) walk(join(modules, name), depth + 1)
+    for (const name of isFolder(modules) ? readdirSync(modules) : []) walk(join(modules, name), depth + 1)
   }
   walk(gitDir, 0)
   return cleaned
@@ -187,6 +177,8 @@ function read(file: string): string {
 
 function replace(file: string, text: string): void {
   const next = `${file}.nexgile`
-  writeFileSync(next, text, { mode: statSync(file).mode & 0o777 })
+  // The workspace that it was copied from wrote in this folder: nothing that it left under this name is followed
+  rmSync(next, { recursive: true, force: true })
+  writeFileSync(next, text, { mode: statSync(file).mode & 0o777, flag: 'wx' })
   renameSync(next, file)
 }

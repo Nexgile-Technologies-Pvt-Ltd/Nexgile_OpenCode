@@ -1,10 +1,10 @@
 /**
- * Writing where commands write too: below a folder of `HOME` that they have (`tool-folders.ts`), or in the folder of a sandbox. A link that one of them put in the
+ * Reading and writing where commands write too: below a folder of `HOME` that they have (`tool-folders.ts`), or in the folder of a sandbox. A link that one of them put in the
  * place of a folder or of a file would lead the runner out of it, and the runner may write far more than a command. So each folder on the way is opened without
  * following a link, and stays the same one while the runner works in it; and a file comes into its place as a new one.
  */
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const A_FOLDER = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
@@ -37,13 +37,29 @@ export function inRealFolder<T>(root: string, names: readonly string[], work: (f
 }
 
 /** A file with this text, in the place of whatever has the name: a link goes, and what it led to stays as it is. */
-export function putFile(folder: string, name: string, text: string): void {
+export function putFile(folder: string, name: string, text: string, mode = 0o644): void {
   const next = join(folder, `.${name}.${randomBytes(6).toString('hex')}`)
   try {
-    writeFileSync(next, text, { flag: 'wx' })
+    writeFileSync(next, text, { flag: 'wx', mode })
     renameSync(next, join(folder, name))
   } catch (error) {
     rmSync(next, { force: true })
     throw error
+  }
+}
+
+/** The text of a plain file in the folder; null when there is none, and for anything else that has the name, also a link, and for a file over `mostBytes`. */
+export function textIn(folder: string, name: string, mostBytes: number): string | null {
+  let file: number
+  try {
+    file = openSync(join(folder, name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
+  } catch {
+    return null
+  }
+  try {
+    const about = fstatSync(file)
+    return about.isFile() && about.size <= mostBytes ? readFileSync(file, 'utf8') : null
+  } finally {
+    closeSync(file)
   }
 }
