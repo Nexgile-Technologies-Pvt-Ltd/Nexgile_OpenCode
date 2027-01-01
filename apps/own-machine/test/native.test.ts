@@ -13,7 +13,7 @@ import { runSnapshotContract } from '../../platform-api/src/modules/runners/volu
 import { Doors } from '../src/doors.ts'
 import type { Log } from '../src/log.ts'
 import { REGION } from '../src/machine.ts'
-import { Disks, DiskSnapshots } from '../src/native/disks.ts'
+import { Disks, DiskSnapshots, hasEachFolder } from '../src/native/disks.ts'
 import { familyOf, straysOf } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
 import { LOG, startFileIn } from '../src/native/keeper.ts'
@@ -248,6 +248,17 @@ describe('a runner without a container', () => {
 })
 
 describe('disks', () => {
+  test('what came back from a snapshot has each of its folders, and none of them is a link (`robocopy` does not say so)', async () => {
+    const [from, to] = [join(folder, 'whole'), join(folder, 'came')]
+    for (const at of [from, to]) mkdirSync(join(at, 'a', 'b', 'c'), { recursive: true })
+    writeFileSync(join(from, 'a', 'file'), '')
+    expect(await hasEachFolder(from, to)).toBe(true)
+    mkdirSync(join(from, 'a', 'b', 'd'))
+    expect(await hasEachFolder(from, to)).toBe(false)
+    // a whole folder behind a link counts as little as one that is not there
+    symlinkSync(from, join(to, 'a', 'b', 'd'), process.platform === 'win32' ? 'junction' : 'dir')
+    expect(await hasEachFolder(from, to)).toBe(false)
+  })
   const [a, orgId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   test('an id that is none is no path', async () => {
     for (const odd of ['../../etc', 'x', '', `${a}/..`]) expect(disks.workspaceOf(`nexgile-ws-${odd}`)).toBeNull()

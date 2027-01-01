@@ -29,7 +29,7 @@ a yes before it shows the commands.
   the files of the people of the machine, install anything for the whole machine, or read the key and the certificates of the program.
 - **The firewall of the system.** That account reaches nothing outside of the machine by itself. Each workspace has a small gateway, which lets through what your organisation allows for it, as on Linux.
   Some connections Windows makes itself, for every program that asks: to the folders and the printers that other computers share. The firewall cannot tell for whom, so while the program is installed **nobody on
-  that computer reaches shared folders and printers of other computers**, but for the addresses that `network.windows` names ([settings](#the-settings-of-both)). On a Mac nobody can `ping` another computer, for the same reason, and **nobody reaches
+  that computer reaches shared folders and printers of other computers, or can `ping` them**, but for the addresses that `network.windows` names ([settings](#the-settings-of-both)). On a Mac nobody can `ping` another computer, for the same reason, and **nobody reaches
   the shared folders of other computers** at their usual ports (SMB, AFP and NFS), but at the addresses that `network.macos` names.
 - **Every copy of a workspace is made by that account too**: a snapshot, and the files that come back from one. So no link and no second name of a file leads the program, which may do everything, to a file of somebody
   else. What the account may not read is not in the snapshot, and the log of the program says how many files that were (`snapshot.files_left_out`).

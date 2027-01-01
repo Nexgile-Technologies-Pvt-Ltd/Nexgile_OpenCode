@@ -90,10 +90,7 @@ describe.skipIf(!isRoot && !isWhole)('copies of what an agent wrote', () => {
       if (to.endsWith('.new')) symlinkSync(theirs, join(to, 'd'), isWindows ? 'junction' : 'dir')
     }
     try {
-      const came = await back(one).then((at) => at, (err: Error) => err)
-      // Windows puts the folder of the snapshot in the place of the link; what it led to is as it was, below
-      if (isWindows && typeof came === 'string') expect([lstatSync(join(came, 'd')).isSymbolicLink(), everythingIn(came)]).toEqual([false, 'of the workspace'])
-      else expect(String(came)).toContain('restoring the snapshot failed')
+      await expect(back(one)).rejects.toThrow('restoring the snapshot failed')
     } finally {
       account.give = give
     }
