@@ -21,6 +21,7 @@ import { MachineReleases } from './releases.ts'
 import { Placement, type CloudPlace } from './placement.ts'
 import { OwnMachineRunners } from './runners.ts'
 import { OWN_MACHINES_FLAG, OwnMachines, type SignedIn } from './service.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export { OWN_MACHINES_FLAG }
 
@@ -133,7 +134,7 @@ export class OwnMachineServices {
         logger,
       }),
       onBack: (me) => this.back(me),
-      mayKnock: async (clientIp, perMinute) => (await o.rateLimitStore.hit(`machines.line:${clientIp}`, perMinute, 60)).allowed,
+      mayKnock: async (clientIp, perMinute) => (await o.rateLimitStore.hit(`machines.line:${networkOf(clientIp)}`, perMinute, 60)).allowed,
       metrics: { connected: (n) => this.metrics.connected.set(n), opened: (how) => this.metrics.opened.inc({ how }), lost: (reason) => this.metrics.lost.inc({ reason }) },
       ...(o.timing ? { timing: o.timing } : {}),
     })

@@ -50,6 +50,7 @@ import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { safeReturnTo } from './return-to.ts'
 import { cut, EMAIL_CODE_TTL_MS, emailDomain, IdentityStore } from './store.ts'
 import { isTokenShape, randomToken, sha256 } from './tokens.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 type Routes = typeof ROUTES
 
@@ -173,10 +174,10 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         const key = addressKey(email)
         for (const [name, limit, windowSeconds] of [
           ...(expected
-            ? ([[`auth.email.codes.ip.expected:${ctx.clientIp}`, EXPECTED_EMAIL_CODES_PER_IP_HOUR, 3600]] as const)
+            ? ([[`auth.email.codes.ip.expected:${networkOf(ctx.clientIp)}`, EXPECTED_EMAIL_CODES_PER_IP_HOUR, 3600]] as const)
             : ([
-                [`auth.email.codes.ip.minute:${ctx.clientIp}`, EMAIL_CODES_PER_IP_MINUTE, 60],
-                [`auth.email.codes.ip:${ctx.clientIp}`, EMAIL_CODES_PER_IP_HOUR, 3600],
+                [`auth.email.codes.ip.minute:${networkOf(ctx.clientIp)}`, EMAIL_CODES_PER_IP_MINUTE, 60],
+                [`auth.email.codes.ip:${networkOf(ctx.clientIp)}`, EMAIL_CODES_PER_IP_HOUR, 3600],
               ] as const)),
           [`auth.email.codes.address:${key}`, EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS],
           [`auth.email.codes.address.day:${key}`, EMAIL_CODES_PER_ADDRESS_DAY, 86_400],
@@ -231,7 +232,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         requireEnabled()
         requireOwnOrigin(ctx)
         const started = performance.now()
-        const lockKey = `auth.email.exhausted:${ctx.clientIp}`
+        const lockKey = `auth.email.exhausted:${networkOf(ctx.clientIp)}`
         // Whoever guesses uses up the tries of code after code: past the limit no code of this address is taken, not even the right one.
         const lock = await deps.rateLimitStore.peek(lockKey, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {

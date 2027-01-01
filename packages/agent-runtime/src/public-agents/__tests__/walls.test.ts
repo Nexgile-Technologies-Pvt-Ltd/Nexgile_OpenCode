@@ -26,6 +26,8 @@ describe('websites', () => {
 test('a network is one address of version 4, and the first half of one of version 6, however it is written', () => {
   for (const [address, network] of [
     ['203.0.113.7', '203.0.113.7'], ['::ffff:203.0.113.7', '203.0.113.7'], ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::'], ['2001:0DB8:0001:0002::9', '2001:db8:1:2::'], ['[2001:db8:1:2::1]', '2001:db8:1:2::'], ['fe80::1%eth0', 'fe80:0:0:0::'], ['::1', '0:0:0:0::'],
+    // with its port, as some proxies write it: else all visitors behind one of them would be one network
+    ['203.0.113.7:51234', '203.0.113.7'], ['[2001:db8:1:2::1]:51234', '2001:db8:1:2::'], ['[::ffff:203.0.113.7]:51234', '203.0.113.7'],
     ['203.0.113.300', 'unknown'], ['nonsense', 'unknown'], ['', 'unknown'], ['1:2:3', 'unknown'], ['1::2::3', 'unknown'],
   ]) expect([address, networkOf(address!)]).toEqual([address, network])
 })

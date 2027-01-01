@@ -20,6 +20,7 @@ import { trialEnvOf } from './routes.ts'
 import { hashOfPass, newPass, wakeTrial } from './service.ts'
 import { labelOf, type TrialsConfig } from './settings.ts'
 import { readTrial } from './store.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** So long an answer about a pass is taken as it was. */
 const KNOWN_MS = 5_000
@@ -87,7 +88,7 @@ export class TrialDoor {
 
   private async of(request: Request, url: URL, label: string, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
-    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, TRIAL_REQUESTS.limit, TRIAL_REQUESTS.windowSeconds)
+    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${networkOf(meta.clientIp)}`, TRIAL_REQUESTS.limit, TRIAL_REQUESTS.windowSeconds)
     if (!allowed) return this.page(request, 429, { title: 'Too many requests', text: 'Wait a minute, then try again.' }, { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
     const from = fromRequest(request, meta.clientIp, deps.config.trustProxyHops)
     const pass = readCookie(request.headers.get('cookie'), this.cookie)

@@ -652,7 +652,8 @@ Every request on both listeners passes, in this order:
 1. **Request id**: a client `X-Request-Id` of 8–64 letters, digits and `-` is kept; anything else is replaced by a
    new UUIDv7. It comes back in `X-Request-Id`, in every error body and in every log line.
 2. **Client IP**: the socket address, or with `PLATFORM_TRUST_PROXY_HOPS=n` the n-th address from the right of
-   `X-Forwarded-For`.
+   `X-Forwarded-For`. The access line and the record take it whole. A limit per address counts an IPv6 address by its first
+   64 bits (`networkOf`), because all of them belong to one household or company, which could take another for each try.
 3. **Observe**: a span (W3C `traceparent` accepted), a child logger with `request_id`, `trace_id`, `span_id`, the
    in-flight gauge, and at the end the metrics and one access line (`event: request`: route id, method, status,
    `duration_ms`, client IP; never the query string or a body).

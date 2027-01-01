@@ -84,6 +84,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "https://<host>/api/v1/orgs/$ORG/membe
 
 Answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds); a refusal is 429 with
 `Retry-After`. Each route sets its own limit, per person, per organisation or per address.
+Of an IPv6 address the first 64 bits count.
 
 API tokens have their own limits on top:
 - 600 requests a minute per token;

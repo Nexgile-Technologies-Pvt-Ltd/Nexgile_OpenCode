@@ -34,6 +34,7 @@ import { applyJit, type JitOutcome } from './jit.ts'
 import type { OrgVerifiedIdentity } from './oidc-provider.ts'
 import { recordTest, type ProviderRow } from './providers-store.ts'
 import { emailDomainOf } from './sign-in.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export type OrgFailureReason = SignInFailureReason | 'seats_full'
 
@@ -130,7 +131,7 @@ export function signInFlows(deps: AppDeps) {
     const started = performance.now()
     const state = { providerMs: 0, bindingChecked: false, org: null as Pick<OrgAttempt, 'orgId' | 'providerId'> | null }
     // the same lockout as PLT-03's callback
-    const lockKey = `auth.callback.failed:${ctx.clientIp}`
+    const lockKey = `auth.callback.failed:${networkOf(ctx.clientIp)}`
 
     const checkLock = async () => {
       const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)

@@ -1,5 +1,6 @@
 /** The settings of a connection of the kind `sftp`: a server that takes and gives files over SSH. The password or the private key is no part of them. */
 import { z } from 'zod'
+import { MACHINE } from '../machine.ts'
 import { problemIn } from '../settings.ts'
 
 const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 'Write one line.')
@@ -7,7 +8,7 @@ const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 
 const HOST_KEY = /^SHA256:[A-Za-z0-9+/]{43}$/
 
 export const SftpSettingsSchema = z.strictObject({
-  host: line(255).regex(/^[^\s/@?#]+$/, 'Write only the name or the address of the machine, without "sftp://" and without a port.').describe('The name or the address of the machine, such as sftp.example.com.'),
+  host: line(255).regex(MACHINE, 'Write only the name or the address of the machine, without "sftp://" and without a port.').describe('The name or the address of the machine, such as sftp.example.com.'),
   port: z.int().min(1).max(65_535).meta({ usual: 22 }).optional(),
   user: line(128),
   /** Without it, anybody who answers in the place of the server would get the password and the files. */

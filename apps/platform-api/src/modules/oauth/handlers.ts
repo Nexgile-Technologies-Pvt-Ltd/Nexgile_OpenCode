@@ -39,6 +39,7 @@ import { scopeString } from './resources.ts'
 import { listGrants, revokeOwnGrant } from './grants.ts'
 import { decideRequest, openRequest, touchClient } from './store.ts'
 import { readForm, revokeRequest, TOKEN_REQUESTS_PER_CLIENT_MINUTE, tokenError, tokenRequest } from './token.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** Registrations from one address per hour (the route's rule): each coding agent on each computer of an office registers itself once. */
 export const REGISTRATIONS_PER_IP_HOUR = 200
@@ -218,7 +219,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         const clientId = form.get('client_id')
         if (clientId) {
           // With the address: every desktop app has the same client id, and no one place may use up what all of them share.
-          const own = await deps.rateLimitStore.hit(`oauth.token|client:${clientId.slice(0, 200)}|ip:${ctx.clientIp}`, TOKEN_REQUESTS_PER_CLIENT_MINUTE, 60)
+          const own = await deps.rateLimitStore.hit(`oauth.token|client:${clientId.slice(0, 200)}|ip:${networkOf(ctx.clientIp)}`, TOKEN_REQUESTS_PER_CLIENT_MINUTE, 60)
           if (!own.allowed) {
             const retryAfter = Math.max(1, Math.ceil((own.resetAt - deps.now()) / 1000))
             throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })

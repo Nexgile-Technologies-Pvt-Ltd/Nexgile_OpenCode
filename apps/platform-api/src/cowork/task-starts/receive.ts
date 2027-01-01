@@ -37,6 +37,7 @@ import { signatureProblem, type SignatureProblem } from './signature.ts'
 import { planLimitNotice } from './limit-notices.ts'
 import { planAfter } from './start.ts'
 import { addMessages, addRefused, dropOldContents, fullNow, openAddress, readTask, type AddressRow, type NewMessage, type Taken } from './store.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** Messages that one transaction takes at most. */
 const TOGETHER = 50
@@ -101,7 +102,7 @@ export function receiveHandler(deps: AppDeps, env: TaskStartsEnv): Pick<Handlers
   async function receive(ctx: RequestContext, secret: string, body: Uint8Array): Promise<TaskMessageReceived> {
     const orgId = orgOfSecret(secret)
     const nothing = async (): Promise<ApiError> => {
-      const wrong = await hit('wrong', WRONG_ADDRESSES, `ip:${ctx.clientIp}`)
+      const wrong = await hit('wrong', WRONG_ADDRESSES, `ip:${networkOf(ctx.clientIp)}`)
       return refused(ctx, 'address', wrong.allowed ? new ApiError('not_found', NO_ADDRESS) : tooMany(wrong.resetAt, 'Too many messages to addresses that start nothing. Try again later.'))
     }
     const { address, signedWith } = await env.db.withOrg(

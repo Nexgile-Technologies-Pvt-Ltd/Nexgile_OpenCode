@@ -11,6 +11,7 @@ import { ApiError } from '../errors.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { networkOf } from './client-ip.ts'
 
 export type RateLimitKey = 'ip' | 'user' | 'caller' | 'org' | 'token' | 'runner' | 'global'
 
@@ -211,17 +212,17 @@ export function rateLimitSubject(rule: RateLimitRule, principal: Principal, clie
   const p = principal as Principal & { userId?: string; orgId?: string; tokenId?: string; tokenKind?: string; runnerInstanceId?: string }
   switch (rule.key) {
     case 'ip':
-      return `ip:${clientIp}`
+      return `ip:${networkOf(clientIp)}`
     case 'user':
-      return p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'caller':
-      return p.tokenKind === 'service' ? `token:${p.tokenId}` : p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.tokenKind === 'service' ? `token:${p.tokenId}` : p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'org':
-      return p.orgId ? `org:${p.orgId}` : p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.orgId ? `org:${p.orgId}` : p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'token':
-      return p.tokenId ? `token:${p.tokenId}` : `ip:${clientIp}`
+      return p.tokenId ? `token:${p.tokenId}` : `ip:${networkOf(clientIp)}`
     case 'runner':
-      return p.runnerInstanceId ? `runner:${p.runnerInstanceId}` : `ip:${clientIp}`
+      return p.runnerInstanceId ? `runner:${p.runnerInstanceId}` : `ip:${networkOf(clientIp)}`
     case 'global':
       return 'global'
   }

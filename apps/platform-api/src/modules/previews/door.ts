@@ -48,6 +48,7 @@ import { COMMENT_HOST, previewNameOf, previewOrigin, type PreviewsConfig } from 
 import { type AppPlace, insertGuestPass, insertPass, PREVIEW_CHANGED_CHANNEL, type PreviewRow, type PreviewSort, readGuestPass, readPass, readVisit, takeCode, takeGuestCode } from './store.ts'
 import { Starting } from './starting.ts'
 import { signVisitor, VISITOR_TOKEN_SECONDS } from './visitor-token.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 import { bestLanguage } from '@nexgile/shared/i18n/app-languages'
 import { type AppLanguageCode, mayThere, type PersonPlace, type WebEditorStatus, writeAddress } from '@nexgile/platform-client'
 
@@ -309,7 +310,7 @@ export class PreviewsDoor {
 
   /** Counted by network address: whoever is not known yet. Null: go on. */
   async lookUps(meta: DoorMeta): Promise<number | null> {
-    const { allowed, resetAt } = await this.o.deps.rateLimitStore.hit(`previews:ip:${meta.clientIp}`, PREVIEW_LOOK_UPS.limit, PREVIEW_LOOK_UPS.windowSeconds)
+    const { allowed, resetAt } = await this.o.deps.rateLimitStore.hit(`previews:ip:${networkOf(meta.clientIp)}`, PREVIEW_LOOK_UPS.limit, PREVIEW_LOOK_UPS.windowSeconds)
     return allowed ? null : Math.max(1, Math.ceil((resetAt - this.o.deps.now()) / 1000))
   }
 
