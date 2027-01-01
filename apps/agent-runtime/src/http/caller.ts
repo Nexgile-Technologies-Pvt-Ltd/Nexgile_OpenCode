@@ -5,7 +5,7 @@ import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, hiddenC
 import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
-import { HttpError } from './errors.ts'
+import { HttpError, noteUse } from './errors.ts'
 import type { Route } from './routes.ts'
 
 export interface PersonCaller {
@@ -123,12 +123,12 @@ export async function callerByHash({ store, clock, whole, settings }: Pick<Runti
     whole.countCall()
   }
   if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) {
-    await store.asAdministrator(async (tx) => {
+    await noteUse(() => store.asAdministrator(async (tx) => {
       const last = found.lastUsedAt ?? found.createdAt
       const isFirst = await touchAccessKey(tx, found.area, found.id, now, found.lastUsedAt)
       if (!isFirst || now.getTime() - last.getTime() < RESTED_DAYS * 86_400_000 || !hasFeature(settings, found.area, 'changes_overview')) return
       await addAreaEventIn(tx, found.area, clock, { type: 'key.used_again', v: 1, actor: { kind: 'access_key', id: found.id }, details: { id: found.id, last: last.toISOString() } })
-    }, 'access_key.used')
+    }, 'access_key.used'))
   }
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, guard: found.guard, program: found.program, madeBy: found.createdBy }
 }

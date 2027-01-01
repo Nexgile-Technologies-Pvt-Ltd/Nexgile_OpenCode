@@ -55,6 +55,19 @@ export function overBudget(budget: BudgetStopTold): Pick<HttpError['more'], 'bud
   return { budget, headers: { 'retry-after': wait === undefined ? new Date(until).toUTCString() : String(wait), ...(own && limitHeaders({ ...own, seconds: wait! })) } }
 }
 
+/**
+ * Writes down that somebody has used a session or a key. A database that takes no changes for a while, or whose disk is full, can still be read: then the use
+ * is not written down, and the request goes on.
+ */
+export async function noteUse(write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write()
+  } catch (thrown) {
+    const err = asStoreError(thrown)
+    if (!(err instanceof StoreError && (err.takesNoChanges || err.code === 'full'))) throw thrown
+  }
+}
+
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
 export function httpError(thrown: unknown): HttpError {
   if (thrown instanceof HttpError) return thrown
