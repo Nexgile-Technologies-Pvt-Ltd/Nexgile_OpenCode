@@ -7425,7 +7425,7 @@
   "companyMap.paperChanges.was": "Before",
   "companyMap.paperChanges.what.around": "The sentence is the same, and the words around it are not",
   "companyMap.paperChanges.what.back": "The document says it again as it did",
-  "companyMap.paperChanges.what.deleted": "The document was deleted",
+  "companyMap.paperChanges.what.deleted": "The document is not in Knowledge any more",
   "companyMap.paperChanges.what.ended": "The document does not count any more",
   "companyMap.paperChanges.what.gone": "This sentence is not there any more",
   "companyMap.paperChanges.what.paperBack": "The document is there again, and counts",

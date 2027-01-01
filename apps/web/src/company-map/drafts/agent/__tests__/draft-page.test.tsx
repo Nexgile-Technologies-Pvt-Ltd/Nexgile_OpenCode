@@ -139,7 +139,7 @@ describe('the documents that it reads (DRF-3)', () => {
     }
   })
   test('with documents alone it has no steps of a source, and its title says that it reads', () => {
-    const alone = reads([paper()], { sources: [], groups: [] })
+    const alone = reads([paper()], { sources: [], groups: [], openQuestions: 0 })
     expect([titleWords(t, alone), titleWords(t, { ...alone, state: 'done' })]).toEqual(['The agent reads 1 document', 'The agent read 1 document'])
     expect(stepLines(t, { ...alone, steps: [] }).map(({ do: what }) => what)).toEqual(['papers', 'rest'])
     expect(progressOf({ ...alone, steps: [{ do: 'papers', isDone: false, papers: 1, of: 4, sentences: 0, dropped: 0 }] })).toBe(13)

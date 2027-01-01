@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { CompanyMapDraftRun, type CompanyMapDraftRuns, DATA_NOTE_LIMITS, type DataTableEntry, MAP_DRAFT_UNKNOWN, MapAnswer, MapAskLine } from '@nexgile/platform-client'
 import { parse } from 'yaml'
 import { dataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
+import { addPaper } from '../../apps/platform-api/src/company-map/drafting/__tests__/papers-world.ts'
 import { draftEnv } from '../../apps/platform-api/src/company-map/drafting/env.ts'
 import { workOnDraft } from '../../apps/platform-api/src/company-map/drafting/work.ts'
 import { sourcesEnv } from '../../apps/platform-api/src/company-map/sources/env.ts'
@@ -69,12 +70,18 @@ export interface DraftOrder {
   withModel: boolean
   mostUsd: number
   language?: string
+  /** Files of Knowledge that it reads, with the day on which each was changed last (DRF-3, #2448). */
+  papers?: ReadonlyArray<{ name: string; text: string; changedAt: string }>
+  /** What stands in the map before it begins. Nothing, when nobody says it. */
+  before?: ReadonlyArray<{ kind: string; content: object }>
+  /** Without the databases it reads the papers alone. */
+  databases?: boolean
   /** One of the answers of the question, or null: “I do not know”. */
   answer(question: CompanyMapDraftRun['questions'][number]): string | null
 }
 export interface DraftCame {
   run: CompanyMapDraftRun
-  entries: Array<{ kind: string; id: string; content: Record<string, any> }>
+  entries: Array<{ kind: string; id: string; state?: string; content: Record<string, any> }>
   seconds: number
   /** What the sources were asked, by what became of it: `ok`, or why it was refused. */
   asked: Record<string, number>
@@ -195,9 +202,10 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
         const error = lines.flatMap((line) => ('error' in line ? [line.error] : []))[0] ?? 'nothing'
         return { out: answer ?? { error }, answer, steps: lines.flatMap((line) => ('step' in line ? [line.step.do] : [])), ms: Math.round(performance.now() - from), usd: answer?.usd ?? null }
       },
-      async draft({ withModel, mostUsd, language = 'en', answer }) {
+      async draft({ withModel, mostUsd, language = 'en', papers = [], before: there = [], databases: withDatabases = true, answer }) {
         const began = performance.now()
-        const [me, at] = [people.get(ASKERS[0])!, `/api/v1/orgs/${x.A}/company-map/draft-runs`]
+        const [me, map] = [people.get(ASKERS[0])!, `/api/v1/orgs/${x.A}/company-map`]
+        const at = `${map}/draft-runs`
         const call = async <T>(method: string, rest: string, body?: unknown): Promise<T> => {
           const res = await app.call(me, method, `${at}${rest}`, body)
           if (res.status !== 200) throw new Error(`${method} draft-runs${rest} answered ${res.status} ${res.text.slice(0, 300)}`)
@@ -206,12 +214,19 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
         await takeInWhatIsNew(sourcesEnv(x.w.deps))
         await x.w.t.admin`delete from company_map_entries where org_id = ${x.A}`
         await x.w.t.admin`delete from company_draft_runs where org_id = ${x.A}`
+        for (let from = 0; from < there.length; from += 50) {
+          const res = await app.call(me, 'POST', `${map}/drafts`, { from: 'right-map', entries: there.slice(from, from + 50) })
+          if (res.status !== 200) throw new Error(`The entries before the draft were not put there: ${res.status} ${res.text.slice(0, 300)}`)
+        }
+        await x.w.t.admin`delete from knowledge_files where org_id = ${x.A}`
+        const files: string[] = []
+        for (const paper of papers) files.push(await addPaper({ x, P: x.P }, { ...paper, by: me }))
         const before = await x.w.t.admin`select count(*)::int as n from data_questions`
         const env = draftEnv(app.deps)
         try {
           const { start } = await call<CompanyMapDraftRuns>('GET', '')
           const id = Bun.randomUUIDv7()
-          await call('POST', '', { id, sources: start!.sources.map(({ key }) => key), areas: [], model: withModel ? start!.models[0]!.id : null, mostUsd, language })
+          await call('POST', '', { id, sources: withDatabases ? start!.sources.map(({ key }) => key) : [], papers: files.map((file) => ({ kind: 'file', id: file })), areas: [], model: withModel ? start!.models[0]!.id : null, mostUsd, language })
           // as the jobs do it: until it waits for somebody, and again after the answer. What is away gets some tries
           for (let round = 0; round < 40; round += 1) {
             const state = await workOnDraft(env, x.A, id, AbortSignal.timeout(900_000))
@@ -221,7 +236,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
             if (run.state === 'waiting' && state === 'waiting') { await Bun.sleep(500); x.w.clock.now += 60_000 }
           }
           const run = CompanyMapDraftRun.parse(await call('GET', `/${id}`))
-          const entries = (await x.w.t.admin`select kind, entry_id as id, content from company_map_entries where org_id = ${x.A} and state <> 'removed' order by kind, entry_id`) as unknown as DraftCame['entries']
+          const entries = (await x.w.t.admin`select kind, entry_id as id, state, content from company_map_entries where org_id = ${x.A} and state <> 'removed' order by kind, entry_id`) as unknown as DraftCame['entries']
           const asked = (await x.w.t.admin`select coalesce(reason, state) as what, count(*)::int as n from (select * from data_questions order by asked_at, id offset ${before[0]!.n as number}) later group by 1 order by 1`) as unknown as Array<{ what: string; n: number }>
           return { run, entries, seconds: Math.round((performance.now() - began) / 100) / 10, asked: Object.fromEntries(asked.map(({ what, n }) => [what, n])) }
         } finally { env.sessions.close() }

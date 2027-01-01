@@ -43,6 +43,8 @@ A database says what is in a column. Why an order is on time, or since when a cu
 
 **What is not read.** A scan without text, until Knowledge has read its pages. A document whose [label](../specs/confidentiality-labels.md) keeps it from this model. And what is left when the money is spent: with databases in the same draft, documents get at most half of it. Each document on the page of the draft says what became of it.
 
+[How much of it the agent finds](../agents/company-map-measured.md#papers-of-the-company) is measured with a handbook and a glossary of a made-up company: each run with the cheapest model found at least 24 of the 30 meanings that stand there, for about one US cent.
+
 ## When a document changes
 
 An approved entry rests on a sentence, and the sentence can change. Once a minute the platform looks whether a document on which the map rests has a new version, and looks up each sentence in it.
@@ -53,14 +55,14 @@ An approved entry rests on a sentence, and the sentence can change. Once a minut
 | The sentence says something else, such as 12 months and not 24 | somebody is asked. The entry stays in use for 7 days, and then it is outdated |
 | The sentence is the same and the paragraph around it is not: "except in France" | the same |
 | The sentence is gone | the same |
-| The document was deleted, does not hold any more, or another one counts instead of it | the same, for each entry that rests on it |
+| The document is not in Knowledge any more, does not count any more, or another one counts instead of it | the same, for each entry that rests on it |
 | The change was taken back | the question is gone. What was outdated in between counts again with one press |
 
 **Where you see it.** On **Map**, **Sources**, below the sources: the document, the sentence before and now, and the entries that rest on it. **It is right as it is** says that the entry holds all the same. It stays said until the sentence changes once more. When the entry has to say something else, open it and change it: a new text that somebody approves is an answer too. Both need the right to approve, and the document has to be one that you may open. The others see that there is a question, and not what the document says.
 
 **Who hears of it** is the same as when [a source changes](company-map-changes.md#what-happens-by-itself): whoever is responsible, once. The message names the document only to somebody who may open it.
 
-**When a file is deleted for legal reasons** ([removed files](../specs/removed-files.md)), its sentences and its name go out of the map, out of its history and out of the drafts in the same step. The entry stays, and says that its document is gone.
+**When a file has to go for legal reasons** ([what goes with it](../specs/removed-files.md)), its sentences and its name go out of the map, out of its history and out of the drafts in the same step. The entry stays, and says that its document is gone.
 
 ## When it stops
 

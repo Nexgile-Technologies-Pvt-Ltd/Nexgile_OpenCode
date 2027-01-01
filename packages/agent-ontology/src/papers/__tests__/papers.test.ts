@@ -132,6 +132,11 @@ describe('where a sentence belongs', () => {
     expect(groups).toEqual([{ entry: 'object/erp-kna1', word: 'Customers', of: [0] }, { entry: 'number/turnover', word: 'Turnover', of: [1] }, { entry: null, word: 'New customer', of: [2] }])
     expect(withoutPlace).toEqual([])
   })
+  test('a model that chooses an entry without a word in common does not win against the entry of just this name, and wins where there is none', () => {
+    const all: FromPaper[] = [says('Active customer', 'A customer is active when the last order is at most 90 days old.'), says('Umsatz', 'Der Betrag aller Bestellungen.'), says('Active customer', 'A customer is active for a year.')].map((meaning) => ({ paper: 0, meaning }))
+    const { groups } = groupsOf(all, ENTRIES, new Map([[0, 'number/turnover'], [1, 'number/turnover'], [2, 'thing/customer']]))
+    expect(groups.map(({ entry: to, of }) => [to, of])).toEqual([['number/active-customers', [0]], ['number/turnover', [1]], ['thing/customer', [2]]])
+  })
   test('with a thousand entries only those that could be meant are shown', () => {
     const many = [...ENTRIES, ...Array.from({ length: 1_000 }, (_, index) => entry(`object/table-${index}`, `Table number ${index}`))]
     const more = [...many, ...Array.from({ length: 400 }, (_, index) => entry(`number/count-${index}`, `Count of sort ${index}`))]

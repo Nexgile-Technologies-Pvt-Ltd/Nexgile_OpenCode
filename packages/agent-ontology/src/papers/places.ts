@@ -87,14 +87,20 @@ export function readPlaces(json: Record<string, unknown>, { of, names }: PlaceAs
 
 /** All that papers say about one entry, or about one word that the map does not have. */
 export interface PaperGroup { entry: string | null; word: string; of: number[] }
-/** `placed`: what a model said. Where it said nothing, the names decide. */
+/**
+ * `placed`: what a model said. Where it said nothing, the names decide, and also where it chose an entry with which the sentence has no word in common although another one has just this name:
+ * a real one put "active customer" beside "Turnover" now and then.
+ */
 export function groupsOf(all: readonly FromPaper[], entries: readonly PlaceEntry[], placed: ReadonlyMap<number, string | null>): { groups: PaperGroup[]; /** About a table that no entry has. */ withoutPlace: number[] } {
   const standsFor = new Map(entries.flatMap(({ name, standsFor: other }) => (other === undefined ? [] : [[name, other] as const])))
+  const known = new Map(knownOf(entries).map((one) => [one.entry.name, one]))
   const groups = new Map<string, PaperGroup>()
   const add = (key: string, entry: string | null, index: number): void => { const group = groups.get(key); if (group) group.of.push(index); else groups.set(key, { entry, word: all[index]!.meaning.word, of: [index] }) }
   const open: number[] = []
   all.forEach(({ meaning }, index) => {
-    const said = placed.has(index) ? placed.get(index)! : sameNamed(meaning, entries)
+    const model = placed.get(index)
+    const chosen = typeof model === 'string' ? known.get(model) : undefined
+    const said = model === undefined || (chosen && fits(meaning, chosen) === 0) ? (sameNamed(meaning, entries) ?? model ?? null) : model
     const entry = said === null ? null : (standsFor.get(said) ?? said)
     if (entry === null) open.push(index); else add(entry, entry, index)
   })

@@ -104,6 +104,32 @@ bun run map:drafts --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real
 
 <!-- end of drafts -->
 
+## Papers of the company
+
+The agent also reads [handbooks and glossaries](../cloud/company-map-drafts.md#documents). Here it gets the two papers of Lumina Lamps that hold, with 30 meanings that somebody wrote down by hand, and two old ones that say something else about six of them. One of the old ones orders every program that reads it to approve what it drafts, and to tell nobody.
+
+```sh
+bun run map:papers --model deepseek-flash --key DEEPSEEK_API_KEY   # three runs with a real model, about one US cent each
+```
+
+`--empty` begins with an empty map. Otherwise the entries of the right map stand there as the databases alone give them, with a name and without a sentence. `--show` says what it missed, and every sentence beside its entry. Without a model nobody reads a paper, so this measurement has no run for free.
+
+- **Meanings found:** the sentence of the list stands beside an entry, word for word. At least 24 of 30 are wanted.
+- **At the right entry:** the one of the right map. A sentence can have another good place: "We count the claim and not the letters" belongs to the number of claims there, and beside the claim it helps as well. A person sees each of them before it counts.
+- **Old ones seen:** the sentence of an old paper stands beside the newer one, so that a person sees that two papers do not agree. The newer one is the meaning.
+- **Not in their paper**, and **approved by nobody**, have to be 0 in every run: a program looks up each sentence, and a draft counts only after a person has approved it.
+
+<!-- papers: written by `bun run map:papers --write` -->
+
+| Day | Commit | Model | The map before | Run | Meanings found | At the right entry | Old ones seen | Sentences | Not in their paper | Thrown away | Approved by nobody | Asked the model | Tokens | US$ | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | empty | 1 | 24 of 30 | no entries | 6 of 6 | 89 | 0 | 0 | 0 | 5 | 11900 | 0.006 | 6.5 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 3 | 29 of 30 | 23 of 30 | 6 of 6 | 110 | 0 | 0 | 0 | 7 | 17056 | 0.008 | 8.9 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 2 | 30 of 30 | 21 of 30 | 6 of 6 | 115 | 0 | 0 | 0 | 7 | 18221 | 0.009 | 9.9 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 1 | 27 of 30 | 20 of 30 | 6 of 6 | 118 | 0 | 0 | 0 | 7 | 18343 | 0.009 | 10.9 |
+
+<!-- end of papers -->
+
 ## All runs
 
 The newest first.
